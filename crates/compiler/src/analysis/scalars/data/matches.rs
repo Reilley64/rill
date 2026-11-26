@@ -37,10 +37,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         node: NodeId,
         context: &Context<'r, 'g>,
     ) -> Work<Option<Type<'g>>> {
-        let key = (&module.key, node);
-        self.elab
-            .step(self.match_hints.len().checked_ilog2().unwrap_or(0) as usize + 1)?;
-        if let Some(hint) = self.match_hints.get(&key) {
+        let slot = self.elab.slot(module);
+        if let Some(hint) = self.match_hints.get(slot, &node, &mut self.elab)? {
             return Ok(hint.clone());
         }
         self.data_depth += 1;
@@ -52,7 +50,13 @@ impl<'r, 'g> Checker<'r, 'g> {
         self.data_depth -= 1;
         let hint = hint?;
         self.elab.reserve(1)?;
-        self.match_hints.insert(key, hint.clone());
+        insert_at(
+            &mut self.match_hints,
+            slot,
+            node,
+            hint.clone(),
+            &mut self.elab,
+        )?;
         Ok(hint)
     }
     fn prepare_nested_hint(
@@ -102,7 +106,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                     let flow = self.statement(module, body, self.data_depth + 1, &mut scope)?;
                     let ty = self.primitive(if flow.normal { "void" } else { "never" })?;
                     self.elab.reserve(1)?;
-                    self.match_blocks.insert((&module.key, body), flow);
+                    insert_at(
+                        &mut self.match_blocks,
+                        self.elab.slot(module),
+                        body,
+                        flow,
+                        &mut self.elab,
+                    )?;
                     Some(ty)
                 } else {
                     self.arm_hint(module, body, &scope)?
@@ -117,7 +127,13 @@ impl<'r, 'g> Checker<'r, 'g> {
             }
         }
         self.elab.reserve(1)?;
-        self.match_inputs.insert((&module.key, node), input);
+        insert_at(
+            &mut self.match_inputs,
+            self.elab.slot(module),
+            node,
+            input,
+            &mut self.elab,
+        )?;
         Ok(hint)
     }
     fn arm_hint(
@@ -189,7 +205,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         let ty = call.result.clone();
                         self.elab.reserve(1)?;
-                        self.prepared_calls.insert((&module.key, node), call);
+                        insert_at(
+                            &mut self.prepared_calls,
+                            self.elab.slot(module),
+                            node,
+                            call,
+                            &mut self.elab,
+                        )?;
                         Some(ty)
                     } else {
                         None
@@ -396,7 +418,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         let n = &module.syntax.nodes[node];
         let before = self.marks();
         let scrutinee = n.children[0];
-        let input = if let Some(input) = self.match_inputs.remove(&(&module.key, node)) {
+        let slot = self.elab.slot(module);
+        let input = if let Some(input) = self.match_inputs.remove(slot, &node, &mut self.elab)? {
             input
         } else {
             self.expression(module, scrutinee, None, context)?
@@ -583,7 +606,10 @@ impl<'r, 'g> Checker<'r, 'g> {
             }
             let block = module.syntax.nodes[arm.body].kind == NodeKind::Block;
             let (ty, branch) = if block {
-                let f = if let Some(flow) = self.match_blocks.remove(&(&module.key, arm.body)) {
+                let slot = self.elab.slot(module);
+                let f = if let Some(flow) =
+                    self.match_blocks.remove(slot, &arm.body, &mut self.elab)?
+                {
                     flow
                 } else {
                     self.statement(module, arm.body, self.data_depth + 1, &mut scope)?
