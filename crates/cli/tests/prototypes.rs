@@ -19,6 +19,7 @@ const APPEND: &str = include_str!("../../../tests/prototypes/string-append.rill"
 const APPEND_OUTPUT: &[u8] = b"Hello Ada\n";
 const APPEND_GROWTH: &str = include_str!("../../../tests/prototypes/string-append-growth.rill");
 const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
+const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
 
 struct Workspace {
     rill: PathBuf,
@@ -574,6 +575,50 @@ fn build_refuses_to_overwrite_the_entry() {
     assert_eq!(
         fs::read_to_string(workspace.work.join(&entry)).unwrap(),
         HELLO
+    );
+}
+
+fn assert_panicked(output: &Output, stderr_text: &str) {
+    assert_eq!(output.status.code(), Some(101), "{}", stderr(output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(output), stderr_text);
+}
+
+#[test]
+fn run_a_panic_writes_the_message_to_stderr_and_exits_101() {
+    let workspace = Workspace::new("panic-run");
+    let entry = workspace.entry("panic.rill", PANIC);
+    let before = workspace.files();
+    assert_panicked(&workspace.rill(&["run", &entry]), "panic: x\n");
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn run_a_panic_with_check_allocations_reports_live_allocations_after_the_message() {
+    let workspace = Workspace::new("panic-check");
+    let entry = workspace.entry("panic.rill", PANIC);
+    let output = workspace.rill(&["run", "--check-allocations", &entry]);
+    assert_eq!(output.status.code(), Some(101), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let report = stderr(&output);
+    let count = report
+        .strip_prefix("panic: x\nlive allocations: ")
+        .and_then(|rest| rest.strip_suffix('\n'))
+        .unwrap_or_else(|| panic!("{report:?}"));
+    count.parse::<u64>().unwrap();
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_built_panic_exits_101_when_run_directly() {
+    let workspace = Workspace::new("panic-build");
+    let entry = workspace.entry("panic.rill", PANIC);
+    let built = workspace.rill(&["build", &entry, "-o", "app/panics"]);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    assert_panicked(
+        &workspace.command(&workspace.work.join("app/panics"), &[], None),
+        "panic: x\n",
     );
 }
 
