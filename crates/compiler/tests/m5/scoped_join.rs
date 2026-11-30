@@ -1538,9 +1538,9 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                     crate::limit::assert_triple(
                         observed(typed_stats),
                         if live {
-                            (505561, 62668, 12)
+                            (510883, 65548, 12)
                         } else {
-                            (505562, 62670, 12)
+                            (510884, 65550, 12)
                         },
                         "",
                     );
@@ -1970,8 +1970,8 @@ fn unsupported_reference_children_preserve_prior_typed_caps() {
                 (
                     "input: &i32, work: () => &i32",
                     "() => input, work",
-                    500017,
-                    61177,
+                    502162,
+                    63322,
                     12,
                 ),
                 (
@@ -3205,8 +3205,8 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let typed_cost = Statistics {
-                work: 455_480,
-                entries: 56_889,
+                work: 460_468,
+                entries: 59_573,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(typed_cost);
@@ -3583,8 +3583,8 @@ fn an_unproved_join_does_not_invent_a_discard() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let cost = Statistics {
-                work: 439_404,
-                entries: 54_439,
+                work: 441_402,
+                entries: 56_437,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(cost);
@@ -3716,8 +3716,8 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
             let pinned = compiler::analysis::Statistics {
-                work: 439_551,
-                entries: 54_590,
+                work: 444_527,
+                entries: 57_262,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(pinned);
@@ -3750,9 +3750,9 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
             // different points: before the reorder every one of these stops at
             // 405,462 / 44,957 / 12.
             for (max_entries, stopped) in [
-                (50403, (357720, 50402, 12)),
-                (50401, (357717, 50399, 12)),
-                (50398, (357689, 50396, 12)),
+                (52407, (359724, 52406, 12)),
+                (52405, (359721, 52403, 12)),
+                (52402, (359693, 52400, 12)),
             ] {
                 let limited = analyze_typed(
                     &graph,

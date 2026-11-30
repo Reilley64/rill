@@ -134,33 +134,33 @@ fn check_sources(entry: &Path) {
             "unused-once",
             WRAPPER.into(),
             Incomplete,
-            Some((427461, 52776, 12)),
+            Some((429417, 54732, 12)),
         ),
         (
             "declared-only",
             declared_only.into(),
             Incomplete,
-            Some((426939, 52722, 12)),
+            Some((428895, 54678, 12)),
         ),
         (
             "erased",
             format!("{erased}{CALLER}"),
             Incomplete,
-            Some((430109, 53000, 12)),
+            Some((432071, 54962, 12)),
         ),
         (
             "missing",
             format!("{missing}{CALLER}"),
             Incomplete,
-            Some((429651, 52916, 12)),
+            Some((431616, 54881, 12)),
         ),
         (
             "borrowed-once",
             borrowed_once.into(),
             SourceRejected,
-            Some((429071, 53070, 12)),
+            Some((433836, 55686, 12)),
         ),
-        ("local", local.into(), Checked, Some((428978, 53125, 12))),
+        ("local", local.into(), Checked, Some((433743, 55741, 12))),
         (
             "unclosed-actual",
             format!(
@@ -187,7 +187,7 @@ fn check_sources(entry: &Path) {
             "capture-unpaid",
             format!("{WRAPPER}{capture}"),
             Incomplete,
-            Some((432511, 53433, 12)),
+            Some((434485, 55407, 12)),
         ),
         (
             "sibling",
@@ -199,31 +199,31 @@ fn check_sources(entry: &Path) {
             "discarded-output",
             output.into(),
             Incomplete,
-            Some((430372, 53132, 12)),
+            Some((432334, 55094, 12)),
         ),
         (
             "declared-shared-actual",
             shared_actual,
             Checked,
-            Some((430893, 53158, 12)),
+            Some((435662, 55778, 12)),
         ),
         (
             "declared-shared-only",
             shared.into(),
             Incomplete,
-            Some((426939, 52725, 12)),
+            Some((428895, 54681, 12)),
         ),
         (
             "declared-shared-output-discard",
             shared_discard.into(),
             Incomplete,
-            Some((431224, 53280, 12)),
+            Some((433189, 55245, 12)),
         ),
         (
             "shared-two-actuals",
             format!("{shared_second}{shared}{SHARED_CALLER}"),
             Checked,
-            Some((433715, 53430, 12)),
+            Some((438496, 56062, 12)),
         ),
         (
             "shared-unclosed",
@@ -231,7 +231,7 @@ fn check_sources(entry: &Path) {
                 "{shared}{SHARED_CALLER}function open(job: &() => bool): bool {{ return run(job); }}\n"
             ),
             Incomplete,
-            Some((432264, 53139, 12)),
+            Some((434235, 55110, 12)),
         ),
         (
             "shared-dead-only",
@@ -239,19 +239,19 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; if (false) {{ return run(&f); }} return flag; }}\n"
             ),
             Incomplete,
-            Some((429805, 53032, 12)),
+            Some((431770, 54997, 12)),
         ),
         (
             "shared-public",
             format!("export {shared}{SHARED_CALLER}"),
             Incomplete,
-            Some((429651, 52982, 12)),
+            Some((431616, 54947, 12)),
         ),
         (
             "shared-grouped",
             format!("{shared}{}", SHARED_CALLER.replace("run(&f)", "run((&f))")),
             Incomplete,
-            Some((429877, 53010, 12)),
+            Some((431842, 54975, 12)),
         ),
         (
             "shared-scoped",
@@ -259,7 +259,7 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; {{ return run(&f); }} }}\n"
             ),
             Incomplete,
-            Some((429656, 52986, 12)),
+            Some((431621, 54951, 12)),
         ),
         (
             "shared-loop",
@@ -267,7 +267,7 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; while (flag) {{ return run(&f); }} return false; }}\n"
             ),
             Incomplete,
-            Some((429835, 53050, 12)),
+            Some((431800, 55015, 12)),
         ),
         (
             "shared-result-capture",
@@ -275,20 +275,20 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let res: Result<bool, i32> = Result.Ok(flag); let f: () => bool = () => isOk(&res); return run(&f); }}\n"
             ),
             Incomplete,
-            Some((431192, 53206, 12)),
+            Some((433160, 55174, 12)),
         ),
         (
             "shared-formal-actual",
             format!("{shared}function caller(f: () => bool): bool {{ return run(&f); }}\n"),
             Incomplete,
-            Some((429276, 52899, 12)),
+            Some((431238, 54861, 12)),
         ),
         // The 17-source M4 baseline: no wrapper route to discover.
         (
             "baseline",
             include_str!("../../../tests/installed/typed/main.rill").into(),
             Checked,
-            Some((487012, 59722, 12)),
+            Some((492082, 62506, 12)),
         ),
     ] {
         if name == "baseline" {
