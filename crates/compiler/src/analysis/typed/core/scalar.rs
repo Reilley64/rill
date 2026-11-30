@@ -2,6 +2,7 @@
 use super::*;
 use crate::analysis::ordinary::{Compatibility, FamilyFacts, ImplementationFacts, patterns};
 use crate::loader::DeclarationId;
+use crate::loader::keyed::DeclarationTable;
 use crate::parser::NodeKind;
 use std::sync::Arc;
 
@@ -68,7 +69,7 @@ pub(in crate::analysis) struct PrimitiveCore<'g> {
     pub equality: Option<&'g Declaration>,
     pub providers: Vec<PrimitiveProvider<'g>>,
     pub protection: Vec<PrimitiveProtection<'g>>,
-    pub bridges: std::collections::BTreeMap<&'g DeclarationId, PrimitiveOperation>,
+    pub bridges: DeclarationTable<'g, PrimitiveOperation>,
     /// The exported `log` and `panic` families of the pinned output module.
     pub output: Vec<(&'g DeclarationId, PrimitiveOperation)>,
 }
@@ -360,6 +361,11 @@ impl<'g> PrimitiveCore<'g> {
                 else {
                     continue;
                 };
+                if !self.bridges.is_sized() {
+                    let count = inventory.graph().declaration_count();
+                    budget.reserve(count)?;
+                    self.bridges.size_for(inventory.graph().id(), count);
+                }
                 budget.reserve(2)?;
                 self.bridges.insert(&bridge.id, operation);
                 self.output.push((&family.id, operation));
@@ -374,12 +380,23 @@ impl<'g> PrimitiveCore<'g> {
                 ("decodeArguments", PrimitiveOperation::DecodeArguments, 1),
             ] {
                 if let Some(bridge) = check_env_binding(inventory, module, name, arity, budget)? {
+                    if !self.bridges.is_sized() {
+                        let count = inventory.graph().declaration_count();
+                        budget.reserve(count)?;
+                        self.bridges.size_for(inventory.graph().id(), count);
+                    }
                     budget.reserve(1)?;
-                    crate::loader::keyed::charge(&bridge.id.module, self.bridges.len(), budget)?;
                     self.bridges.insert(&bridge.id, operation);
                 }
             }
         }
+        self.bridges.follow_order(
+            graph
+                .modules()
+                .iter()
+                .flat_map(|module| module.declarations.iter().map(|d| &d.id)),
+        );
+        debug_assert!(self.bridges.keys().is_sorted());
         Ok(())
     }
 
@@ -419,6 +436,11 @@ impl<'g> PrimitiveCore<'g> {
                 None
             };
             if let Some(binding) = binding {
+                if !self.bridges.is_sized() {
+                    let count = inventory.graph().declaration_count();
+                    budget.reserve(count)?;
+                    self.bridges.size_for(inventory.graph().id(), count);
+                }
                 budget.reserve(1)?;
                 self.bridges
                     .insert(&binding.declaration.id, binding.operation);
