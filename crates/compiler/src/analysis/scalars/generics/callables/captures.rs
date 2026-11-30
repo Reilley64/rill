@@ -66,14 +66,19 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut captures = Vec::new();
         self.elab.reserve(1)?;
         let mut stack = vec![(body, Demand::Value, true)];
+        let slot = self.elab.slot(module);
+        let probes = std::cell::Cell::new(0usize);
         while let Some((node, use_, reachable)) = stack.pop() {
-            self.elab.step(1)?;
+            self.elab.step(1 + probes.take())?;
             let syntax = &module.syntax.nodes[node];
             let children = &syntax.children;
             let node_fact = |node| {
                 facts.get(&node).map(|&i| &self.facts.nodes[i]).or_else(|| {
                     self.arrow_premise.filter(|p| p.has_conversion())?;
-                    self.conditional_conversion_nodes.get(&(&module.key, node))
+                    probes.set(probes.get() + 1);
+                    self.conditional_conversion_nodes
+                        .table(slot)
+                        .and_then(|table| table.get(&node))
                 })
             };
             let expression = |node| {
@@ -83,7 +88,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 })
             };
             if syntax.kind == NodeKind::Arrow {
-                if let Some(inner) = self.facts.arrows.get(&(&module.key, node)).cloned() {
+                if let Some(inner) = self.facts.arrows.get(slot, &node, &mut self.elab)?.cloned() {
                     for capture in &inner.captures {
                         self.elab.step(1)?;
                         if !local(&capture.path) {
@@ -345,6 +350,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             }
         }
+        self.elab.step(probes.take())?;
         let mut mode = Some(InvocationMode::ReadOnly);
         self.elab.step(captures.len())?;
         for capture in captures.iter().filter(|c| c.reachable) {

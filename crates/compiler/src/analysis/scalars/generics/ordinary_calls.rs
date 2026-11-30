@@ -334,12 +334,12 @@ impl<'r, 'g> Checker<'r, 'g> {
     ) -> Work<ScopedRetention> {
         // The stamp lives in the expression slot already read by the caller.
         // No other ordinary call needs to look up an earlier determination.
-        let levels = 1 + self.ordinary_calls.len().max(1).ilog2() as usize;
-        let lookup = levels
-            .checked_mul(1 + inference.module.key.path.len())
-            .ok_or(())?;
-        self.elab.step(lookup.checked_add(2).ok_or(())?)?;
-        let prior = &self.ordinary_calls[&(&inference.module.key, node)];
+        self.elab.step(2)?;
+        let module_at = self.elab.slot(inference.module);
+        let prior = self
+            .ordinary_calls
+            .get(module_at, &node, &mut self.elab)?
+            .expect("a scoped result call has a prior determination");
         let call = &inference.calls[&node];
         let id = prior.goal.as_ref().unwrap();
         let goal = self.evidence.get(id).unwrap();
@@ -807,8 +807,11 @@ impl<'r, 'g> Checker<'r, 'g> {
                 .unwrap()
                 .scoped_result_determination = retainable;
         }
-        self.ordinary_calls.insert(
-            (&module.key, node),
+        let call_slot = self.elab.slot(module);
+        insert_at(
+            &mut self.ordinary_calls,
+            call_slot,
+            node,
             OrdinaryCall {
                 site: Self::site(module, node),
                 family: call.fact.callee,
@@ -838,7 +841,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                 selected_result: output.ty,
                 output_agreement: output.agreement,
             },
-        );
+            &mut self.elab,
+        )?;
         self.elab.reserve(1)?;
         inference.calls.insert(node, call);
         Ok(false)
@@ -1382,7 +1386,9 @@ impl<'r, 'g> Checker<'r, 'g> {
             let substitution = self.slot_substitutions(&selected.body.header.binders, &slots)?;
             solved = Some((selected, slots, substitution));
         }
-        let previous = self.ordinary_calls.get(&(&module.key, node));
+        let previous = self
+            .ordinary_calls
+            .get(self.elab.slot(module), &node, &mut self.elab)?;
         let (prior_goal, prior_instantiation) = if retention == ScopedRetention::Refresh {
             (None, None)
         } else {
@@ -1716,14 +1722,17 @@ impl<'r, 'g> Checker<'r, 'g> {
                 && !scoped
                 && self.form_ordinary_value(inference, node, written, &goal, &output)?;
             self.elab.reserve(1)?;
-            self.ordinary_values.insert(
-                (&inference.module.key, node),
+            insert_at(
+                &mut self.ordinary_values,
+                self.elab.slot(inference.module),
+                node,
                 OrdinaryValue {
                     goal,
                     instantiation: output.instantiation,
                     output_agreement: output.agreement,
                 },
-            );
+                &mut self.elab,
+            )?;
             if formed {
                 return Ok(true);
             }
@@ -1937,9 +1946,10 @@ impl<'r, 'g> Checker<'r, 'g> {
         node: NodeId,
         facts: &mut CallFacts<'g>,
     ) -> Work<()> {
+        let slot = self.elab.slot(module);
         let Some(call) = self
             .ordinary_calls
-            .get(&(&module.key, node))
+            .get(slot, &node, &mut self.elab)?
             .filter(|call| call.checked)
         else {
             return Ok(());
@@ -1997,7 +2007,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 )
                 || self
                     .ordinary_calls
-                    .get(&(&module.key, node))
+                    .get(self.elab.slot(module), &node, &mut self.elab)?
                     .is_some_and(|fact| {
                         fact.checked
                             || matches!(fact.output_agreement, OutputAgreement::Disagrees { .. })

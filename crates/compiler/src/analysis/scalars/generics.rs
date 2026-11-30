@@ -49,11 +49,11 @@ pub struct GenericReport<'g> {
     completion: ScalarFailureKind,
     integrated: bool,
     not_reached: Vec<Stage>,
-    ordinary_calls: BTreeMap<(&'g ModuleKey, NodeId), OrdinaryCall<'g>>,
-    ordinary_values: BTreeMap<(&'g ModuleKey, NodeId), OrdinaryValue<'g>>,
+    ordinary_calls: ModuleTables<NodeId, OrdinaryCall<'g>>,
+    ordinary_values: ModuleTables<NodeId, OrdinaryValue<'g>>,
     conditional_findings: Vec<ConditionalFinding<'g>>,
-    conversion_uses: BTreeMap<(&'g ModuleKey, NodeId), ConversionUse<'g>>,
-    conditional_conversion_nodes: BTreeMap<(&'g ModuleKey, NodeId), NodeFacts<'g>>,
+    conversion_uses: ModuleTables<NodeId, ConversionUse<'g>>,
+    conditional_conversion_nodes: ModuleTables<NodeId, NodeFacts<'g>>,
     declaration_issues: Vec<ordinary::DeclarationIssue<'g>>,
 }
 
@@ -351,7 +351,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.ordinary_calls.get(&(&module.key, node)))
+        Ok(self
+            .ordinary_calls
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// Conditional determination of a contextual overloaded name, not a checked value.
@@ -364,7 +367,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.ordinary_values.get(&(&module.key, node)))
+        Ok(self
+            .ordinary_values
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// Conditional endpoints and selection for an original conversion call or function value.
@@ -377,7 +383,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.conversion_uses.get(&(&module.key, node)))
+        Ok(self
+            .conversion_uses
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// An expression fact available only under its retained conversion premise.
@@ -390,7 +399,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.conditional_conversion_nodes.get(&(&module.key, node)))
+        Ok(self
+            .conditional_conversion_nodes
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// Formation facts may retain a signature and sources when mode is unresolved.
@@ -403,7 +415,16 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.facts.arrows.get(&(&module.key, node)).map(Arc::as_ref))
+        Ok(self
+            .facts
+            .arrows
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node))
+            .map(Arc::as_ref))
+    }
+
+    fn slot(&self, module: &'g Module) -> ModuleSlot {
+        module_slot(self.graph.modules(), module).expect("a module of the graph")
     }
 
     fn check_module(&self, module: &Module) -> Result<&'g Module, QueryError> {
