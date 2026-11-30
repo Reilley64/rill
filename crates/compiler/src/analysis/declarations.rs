@@ -575,11 +575,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             self.changed = true;
         }
         let key = (input.origin, input.source.annotation.node);
-        if !self
-            .facts
-            .obligations
-            .contains_key(&key, &mut self.budget)?
-        {
+        if !self.facts.obligations.contains_key(key, &mut self.budget)? {
             self.budget.reserve(1)?;
             self.facts.obligations.insert(
                 key,
@@ -658,11 +654,15 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 .and_then(|n| n.checked_add(1))
                                 .ok_or(())?,
                         )?;
-                        (
-                            &input.source.member.id,
-                            input.source.annotation.span.start(),
-                        )
-                            .cmp(&(&old.source.member.id, old.source.annotation.span.start()))
+                        compare_declarations(&input.source.member.id, &old.source.member.id)
+                            .then_with(|| {
+                                input
+                                    .source
+                                    .annotation
+                                    .span
+                                    .start()
+                                    .cmp(&old.source.annotation.span.start())
+                            })
                             .then_with(|| {
                                 route
                                     .iter()

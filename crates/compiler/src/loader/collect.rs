@@ -216,7 +216,9 @@ pub(super) fn collect(
             stack.push((child, child_scope, child_public, n.kind == NodeKind::Module));
         }
     }
-    module.declarations.sort_by(|a, b| a.id.cmp(&b.id));
+    module.declarations.sort_by(|a, b| {
+        (a.id.start, a.id.kind, a.id.ordinal).cmp(&(b.id.start, b.id.kind, b.id.ordinal))
+    });
     imports.sort_by_key(|i| i.span.start());
     Ok(imports)
 }
