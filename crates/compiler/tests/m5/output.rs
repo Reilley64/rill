@@ -248,10 +248,10 @@ fn the_log_string_root_sets_the_graph_depth() {
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             let mut depths = Vec::new();
             for (prefix, triple) in [
-                ("implement log(text: string)", (2677, 126, 6)),
-                ("implement log(text: &string)", (2674, 124, 5)),
-                ("implement panic(message: string)", (2640, 103, 5)),
-                ("implement panic(message: &string)", (2637, 101, 4)),
+                ("implement log(text: string)", (2461, 126, 6)),
+                ("implement log(text: &string)", (2458, 124, 5)),
+                ("implement panic(message: string)", (2424, 103, 5)),
+                ("implement panic(message: &string)", (2421, 101, 4)),
             ] {
                 let root = output_root(&report, prefix);
                 let module = module_of(graph, root.site().module);
@@ -388,7 +388,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "init \"boom\"",
             "call implement panic(message: string): never",
         ],
-        (4345, 85, 4),
+        (4185, 85, 4),
     ),
     (
         "panic group",
@@ -397,7 +397,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "init (\"boom\")",
             "call implement panic(message: string): never",
         ],
-        (4351, 86, 5),
+        (4191, 86, 5),
     ),
     (
         "panic scope",
@@ -406,7 +406,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "init \"boom\"",
             "call implement panic(message: string): never",
         ],
-        (4350, 86, 5),
+        (4190, 86, 5),
     ),
     (
         "panic borrow",
@@ -416,7 +416,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "borrow s in &s",
             "call implement panic(message: &string): never",
         ],
-        (4413, 114, 5),
+        (4253, 114, 5),
     ),
 ];
 
@@ -455,31 +455,31 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
 }
 
 const GROUPED: [(&str, &str, (usize, usize, usize)); 6] = [
-    ("literal", "import std::log;\nlog(\"x\");\n", (4378, 104, 5)),
+    ("literal", "import std::log;\nlog(\"x\");\n", (4218, 104, 5)),
     (
         "literal group",
         "import std::log;\nlog((\"x\"));\n",
-        (4384, 105, 6),
+        (4224, 105, 6),
     ),
     (
         "literal scope",
         "import std::log;\n{ log(\"x\"); }\n",
-        (4383, 105, 6),
+        (4223, 105, 6),
     ),
     (
         "borrow",
         "import std::log;\nlet s = \"x\";\nlog(&s);\n",
-        (4489, 155, 6),
+        (4329, 155, 6),
     ),
     (
         "borrow groups",
         "import std::log;\nlet s = \"x\";\nlog(((&s)));\n",
-        (4501, 157, 8),
+        (4341, 157, 8),
     ),
     (
         "move",
         "import std::log;\nlet s = \"x\";\nlog(s);\n",
-        (4479, 152, 5),
+        (4319, 152, 5),
     ),
 ];
 
