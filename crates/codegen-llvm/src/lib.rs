@@ -25,11 +25,9 @@ use std::path::Path;
 /// types, literals and call arguments from its facts and from the program's
 /// MIR, never from source spelling.
 ///
-/// The object defines exactly three external symbols, `rill_startup` (the
-/// entry module's startup body), `rill_startup_cleanup` and the one-byte constant
-/// `rill_check_allocations`, which is 1 when `check_allocations` is set and 0
-/// otherwise (the runtime reads it to decide whether to report live
-/// allocations at exit), and needs the runtime's `rill_rt_allocate`,
+/// The object defines exactly two external symbols, `rill_startup` (the
+/// entry module's startup body) and `rill_startup_cleanup`, and needs the
+/// runtime's `rill_rt_allocate`,
 /// `rill_rt_release`, `rill_rt_write_line` and `rill_rt_panic`. Everything
 /// else is internal. The runtime owns `main`.
 ///
@@ -46,7 +44,6 @@ pub fn emit_object(
     typed: &TypedReport<'_>,
     program: &CompilableProgram<'_, '_>,
     object: &Path,
-    check_allocations: bool,
 ) -> Result<(), BackendError> {
-    lower::emit_object(graph, typed, program, object, check_allocations)
+    lower::emit_object(graph, typed, program, object)
 }
