@@ -13,7 +13,7 @@ permissions:
 env:
   CARGO_HOME: ${{ github.workspace }}/target/ci/cargo
   RUSTUP_HOME: ${{ github.workspace }}/target/ci/rustup
-  # Incremental artifacts roughly double the cached target directory and speed up no CI build.
+  # Incremental artifacts add about 40% to the cached target directory and a fresh checkout cannot reuse them.
   CARGO_INCREMENTAL: "0"
 
 jobs:
