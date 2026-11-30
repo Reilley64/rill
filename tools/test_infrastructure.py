@@ -668,6 +668,11 @@ class CargoCacheTests(unittest.TestCase):
                 self.assertEqual(save["continue-on-error"], "true")
                 self.assertLessEqual(int(save["timeout-minutes"]), 5)
 
+    def test_ci_builds_are_not_incremental_so_the_cached_target_directory_stays_small(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                self.assertEqual(self.load(file, job)[0]["env"]["CARGO_INCREMENTAL"], "0")
+
     def test_the_two_workflows_cache_the_same_paths(self):
         paths = {self.cache_steps(file, job)[1][0]["with"]["path"] for file, job, _ in self.WORKFLOWS}
         self.assertEqual(len(paths), 1)
