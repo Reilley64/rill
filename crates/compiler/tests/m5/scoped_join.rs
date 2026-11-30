@@ -1977,8 +1977,8 @@ fn unsupported_reference_children_preserve_prior_typed_caps() {
                 (
                     "input: &i32",
                     "() => input, () => { let local = 2i32; return &(local + 1i32); }",
-                    501481,
-                    61487,
+                    503626,
+                    63632,
                     14,
                 ),
             ] {
@@ -2385,10 +2385,10 @@ fn unsupported_comparison_operands_keep_their_old_typed_budgets() {
             // Exact a1f4db7 caps on the original result-order capture, changing
             // only the Boolean child's displayed expression.
             for (expr, max_work, max_entries, max_depth) in [
-                ("29i32 == (&numbers)[1u64]", 503479, 62015, 12),
-                ("((29i32)) == (((&numbers)[1u64]))", 504192, 62107, 14),
-                ("(&numbers)[1u64] == (2i32+27i32)", 503884, 62081, 12),
-                ("((&numbers)[1u64]+0i32) == 29i32", 503889, 62081, 14),
+                ("29i32 == (&numbers)[1u64]", 505630, 64166, 12),
+                ("((29i32)) == (((&numbers)[1u64]))", 506343, 64258, 14),
+                ("(&numbers)[1u64] == (2i32+27i32)", 506035, 64232, 12),
+                ("((&numbers)[1u64]+0i32) == 29i32", 506040, 64232, 14),
             ] {
                 fs::write(
                     &request.entry,

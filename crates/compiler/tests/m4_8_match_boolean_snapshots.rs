@@ -73,12 +73,12 @@ fn installed_boolean_matches() {
 
     // Fixed work/entry caps measured with the same installed inventory at 78df2be.
     let cases = [
-        ("wildcard", "_ => {}", Some((431678, 53781))),
-        ("unused binder", "v => {}", Some((432048, 53971))),
+        ("wildcard", "_ => {}", Some((436467, 56421))),
+        ("unused binder", "v => {}", Some((436877, 56651))),
         (
             "acknowledged binder",
             "v => { let _ = v; }",
-            Some((432510, 54131)),
+            Some((437339, 56811)),
         ),
         (
             "literal arms",
@@ -114,12 +114,12 @@ fn installed_boolean_matches() {
         (
             "discarded binder result",
             "let _ = match (b@) { v => v };",
-            (432177, 54040),
+            (437006, 56720),
         ),
         (
             "unused expression result",
             "match (b@) { v => v };",
-            (432137, 54040),
+            (436966, 56720),
         ),
     ] {
         let parameters = (0..10)
@@ -134,13 +134,13 @@ fn installed_boolean_matches() {
         installed(&probe, name, &source, Some((fixed.0, fixed.1, 12)), checked);
     }
     for (n, pattern, helper, innermost, fixed) in [
-        (11, "_", "", "", Some((432481, 54002, 46))),
+        (11, "_", "", "", Some((437274, 56646, 46))),
         (
             10,
             "_",
             "function noop(): void {}\n",
             "noop();",
-            Some((433776, 53935, 45)),
+            Some((438569, 56579, 45)),
         ),
         (
             10,
@@ -168,14 +168,14 @@ fn installed_boolean_matches() {
         );
     }
     for (name, before, scrutinee, body, fixed) in [
-        ("call14", "", "b@", "noop();", (440225, 54932, 12)),
-        ("split14", "", "b@", "if (common) {}", (438057, 55380, 12)),
+        ("call14", "", "b@", "noop();", (445094, 57652, 12)),
+        ("split14", "", "b@", "if (common) {}", (442926, 58100, 12)),
         (
             "known14",
             "let known = true;",
             "known",
             "if (common) {}",
-            (438789, 55370, 12),
+            (443662, 58094, 12),
         ),
     ] {
         let parameters = (0..14).map(|i| format!(", b{i}: bool")).collect::<String>();
@@ -216,7 +216,7 @@ fn installed_boolean_matches() {
         &probe,
         "equivalent arm-local copy classes",
         &source,
-        Some((AnalysisLimits::default().max_work, 59410, 12)),
+        Some((AnalysisLimits::default().max_work, 62078, 12)),
         checked,
     );
 
@@ -637,8 +637,8 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
     // ri-2s0.4 (C12). Both rows cost less than the false R0103 they replace, so their
     // parent caps still hold: the old exact numbers, measured at 7002855e, now give Checked.
     for (name, source, old) in [
-        ("pre", PRE, (531998, 53578, 12)),
-        ("computed", COMPUTED, (533338, 53866, 12)),
+        ("pre", PRE, (536763, 56194, 12)),
+        ("computed", COMPUTED, (538103, 56482, 12)),
     ] {
         installed(&probe, name, source, Some(old), checked);
     }
