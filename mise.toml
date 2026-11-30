@@ -164,3 +164,7 @@ run = "mkdir -p target/experiments && python experiments/sqlite-provider/referen
 [tasks."verify:release"]
 description = "Require infrastructure, product build, language, standard-library and runtime checks"
 run = ["mise run check", "mise run build", "mise run test:language", "mise run test:stdlib", "mise run test:runtime"]
+
+[tasks."verify:product-gates"]
+description = "Require the product build, language, standard-library and runtime checks, without the repository checks that verify:release runs first and Test: Scaffold checks runs on its own"
+run = ["mise run build", "mise run test:language", "mise run test:stdlib", "mise run test:runtime"]
