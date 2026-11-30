@@ -540,14 +540,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             nested_tuple_bindings: OrdinalMap::new(),
             narrow_variant_parameters: BTreeMap::new(),
             whole_child_patterns: BTreeSet::new(),
-            retained: BTreeMap::new(),
-            retains_exclusive_bool: false,
-            incoming_exclusive_bools: Vec::new(),
-            incoming_shared_i32: BTreeSet::new(),
+            contract: FrameContract {
+                return_contract,
+                ..FrameContract::default()
+            },
             text_list_disposal: None,
             record_field_disposal: None,
             program: Program::default(),
-            incoming_list_arrow: None,
             forwarding_statement: None,
             retaining_gate: None,
             retaining_gate_values: [true; 2],
@@ -558,8 +557,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             declared_shared_frame: false,
             consumed_receiver: None,
             dispose: typed.dispose_role().map(|d| &d.id),
-            return_contract,
-            callable_frame: None,
             proved_variant_cleanup: Vec::new(),
             budget,
         }
@@ -595,7 +592,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         };
         let formal = &formal.declaration.id;
         if !matches!(self.fact(statement).map(|fact| &fact.kind),
-            Some(NodeFactKind::Return { target }) if self.return_contract.is_some_and(|(owner, _)| std::ptr::eq(*target, owner)))
+            Some(NodeFactKind::Return { target }) if self.contract.return_contract.is_some_and(|(owner, _)| std::ptr::eq(*target, owner)))
         {
             return Err(pending);
         }
@@ -654,7 +651,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
         }
         if matches!(ty.as_ref(), TypeTerm::Variant { declaration, .. } if declaration.module.origin == Origin::Application)
-            && self.return_contract.is_some_and(|(owner, _)| {
+            && self.contract.return_contract.is_some_and(|(owner, _)| {
                 owner.kind == DeclarationKind::Function
                     && owner.module.origin == Origin::Application
             })
@@ -2063,7 +2060,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         // doesn't admit a dereference here, and the one-hop cases cannot
         // move, replace, or expose the inner exclusive descriptor.
         let descriptor = *self.locals.get(root).ok_or(Stop::Pending(node))?;
-        let Some(&RetainedContents::TwoHop(contents)) = self.retained.get(&descriptor) else {
+        let Some(&RetainedContents::TwoHop(contents)) = self.contract.retained.get(&descriptor)
+        else {
             return Err(Stop::Pending(node));
         };
         Ok(OriginalTwoHopBool {
@@ -2180,7 +2178,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn check_retained(&mut self, node: NodeId, next: Pc) -> ResultOf<Pc> {
-        if self.retained.is_empty() {
+        if self.contract.retained.is_empty() {
             Ok(next)
         } else {
             self.emit(node, Action::CheckRetained, Edges::Next(next))
@@ -2635,11 +2633,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 Ok(stage)
             }
             NodeKind::Return => {
-                let (_, result) = self.return_contract.ok_or(Stop::Pending(node))?;
+                let (_, result) = self.contract.return_contract.ok_or(Stop::Pending(node))?;
                 let returning =
                     self.check_retained(node, exits.returning.ok_or(Stop::Pending(node))?)?;
                 if let Some(&value) = children.first() {
-                    if let Some((_, output)) = self.callable_frame {
+                    if let Some(CallableFrame { output, .. }) = self.contract.callable_frame {
                         let checked = self.emit(
                             node,
                             Action::CheckCallableReturn(output),
@@ -3951,7 +3949,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         statement: bool,
     ) -> ResultOf<CheckedPropagation<'a, 'g>> {
         let syntax = &self.module.syntax.nodes[node];
-        let (id, result) = self.return_contract.ok_or(Stop::Pending(node))?;
+        let (id, result) = self.contract.return_contract.ok_or(Stop::Pending(node))?;
         let (exit, wrap, fresh) = match &facts.data {
             Some(DataExpression::Propagation(exit)) => (exit.as_ref(), None, None),
             Some(DataExpression::Wrapping(wrap)) => (&wrap.branch, Some(&wrap.construction), None),
@@ -4208,7 +4206,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         } else {
             None
         };
-        let (_, result) = self.return_contract.ok_or(Stop::Pending(node))?;
+        let (_, result) = self.contract.return_contract.ok_or(Stop::Pending(node))?;
         let scratch = self.slot(source, operand)?;
         let return_slot = if exit.can_return {
             let output = self.slot(node, result)?;
@@ -4810,7 +4808,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(node));
         };
         let retained = data.retained.as_ref().ok_or(Stop::Pending(node))?;
-        let (_, result) = self.return_contract.ok_or(Stop::Pending(node))?;
+        let (_, result) = self.contract.return_contract.ok_or(Stop::Pending(node))?;
         self.budget.step(1)?;
         let rhs = self.fact(&right).ok_or(Stop::Pending(right))?;
         let NodeFactKind::Expression(value) = &rhs.kind else {
@@ -6181,7 +6179,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let (Ok(facts), Ok(input), Some((id, result))) = (
             self.value(postfix),
             self.value(operand),
-            self.return_contract,
+            self.contract.return_contract,
         ) else {
             return false;
         };
@@ -6777,17 +6775,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             self.budget.step(2)?;
             let descriptor = *self.locals.get(path.root).ok_or(Stop::Pending(argument))?;
-            let storage =
-                if let Some(&RetainedContents::OneHop(contents)) = self.retained.get(&descriptor) {
-                    CallStorage::ThroughParameter {
-                        descriptor,
-                        contents,
-                    }
-                } else if !option_call && path.root.kind == DeclarationKind::Binding {
-                    CallStorage::ThroughAlias { descriptor }
-                } else {
-                    return Err(Stop::Pending(argument));
-                };
+            let storage = if let Some(&RetainedContents::OneHop(contents)) =
+                self.contract.retained.get(&descriptor)
+            {
+                CallStorage::ThroughParameter {
+                    descriptor,
+                    contents,
+                }
+            } else if !option_call && path.root.kind == DeclarationKind::Binding {
+                CallStorage::ThroughAlias { descriptor }
+            } else {
+                return Err(Stop::Pending(argument));
+            };
             return Ok(destination(storage));
         }
         // The Option case only forwards the original incoming descriptor.

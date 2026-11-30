@@ -2431,10 +2431,10 @@ pub(super) fn run<'a, 'g>(
     let application_function =
         collect_trace && build.module.key.origin == crate::loader::Origin::Application;
     let mut candidate = application_function
-        && !build.retains_exclusive_bool
-        && build.retained.len() <= 1
+        && !build.contract.retains_exclusive_bool
+        && build.contract.retained.len() <= 1
         && !matches!(
-            build.retained.values().next(),
+            build.contract.retained.values().next(),
             Some(RetainedContents::TwoHop(_))
         );
     let mut flat = true;
@@ -2448,7 +2448,7 @@ pub(super) fn run<'a, 'g>(
     let mut displacement = None;
     let mut active_leaf = None;
     let mut single_active_call = true;
-    let mut replacement_candidate = application_function && build.retained.is_empty();
+    let mut replacement_candidate = application_function && build.contract.retained.is_empty();
     let Build {
         typed,
         copied_origins,
@@ -2457,17 +2457,20 @@ pub(super) fn run<'a, 'g>(
         module,
         body,
         mut facts,
-        callable_frame,
         locals: bindings,
-        return_contract,
         program,
-        incoming_list_arrow,
         list_delivery_loop,
         dispose,
-        retained,
-        retains_exclusive_bool,
-        incoming_exclusive_bools,
-        incoming_shared_i32,
+        contract:
+            FrameContract {
+                retained,
+                retains_exclusive_bool,
+                incoming_exclusive_bools,
+                incoming_shared_i32,
+                incoming_list_arrow,
+                callable_frame,
+                return_contract,
+            },
         budget,
         ..
     } = build;
@@ -2576,7 +2579,12 @@ pub(super) fn run<'a, 'g>(
             ..Held::default()
         });
     }
-    if let Some((view, backing, exclusive)) = incoming_list_arrow {
+    if let Some(IncomingListArrow {
+        view,
+        backing,
+        exclusive,
+    }) = incoming_list_arrow
+    {
         budget.reserve(1)?;
         state[view] = State::Initialized(Held {
             loans: Arc::from([Loan {
@@ -2590,7 +2598,7 @@ pub(super) fn run<'a, 'g>(
     }
     let mut callable_exported = false;
     let mut unsupported_cleanup = Vec::new();
-    if let Some((layout, _)) = callable_frame {
+    if let Some(CallableFrame { layout, .. }) = callable_frame {
         budget.step(slots.len())?;
         for (slot, local) in slots.iter().enumerate() {
             if local.custom_disposer.is_some()
@@ -4527,7 +4535,14 @@ pub(super) fn run<'a, 'g>(
                         return Err(Stop::Pending(node));
                     };
                     let (backing, exclusive) = (*backing, *exclusive);
-                    if exclusive && incoming_list_arrow != Some((view, backing, true)) {
+                    if exclusive
+                        && incoming_list_arrow
+                            != Some(IncomingListArrow {
+                                view,
+                                backing,
+                                exclusive: true,
+                            })
+                    {
                         return Err(Stop::Pending(node));
                     }
                     require_initialized(&slots, &state, backing, node, budget)?;
@@ -4888,7 +4903,7 @@ pub(super) fn run<'a, 'g>(
                             kind: Conflict::Escape,
                         });
                     }
-                    if let Some((layout, output)) = callable_frame {
+                    if let Some(CallableFrame { layout, output }) = callable_frame {
                         if slot != output || owner != Some(CallableOwner::Formal(layout)) {
                             return Err(Stop::Pending(node));
                         }

@@ -405,7 +405,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             cleanup: StorageCleanup::End,
             ..backing
         });
-        frame.incoming_list_arrow = Some((view, incoming, exclusive));
+        frame.contract.incoming_list_arrow = Some(IncomingListArrow {
+            view,
+            backing: incoming,
+            exclusive,
+        });
         let end = frame.emit(result, Action::None, Edges::End)?;
         let cleanup = frame.cleanup(result, &[view], end)?;
         let exported = frame.emit(result, Action::Export(output), Edges::Next(cleanup))?;

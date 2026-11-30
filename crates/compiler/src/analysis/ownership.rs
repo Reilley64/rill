@@ -1811,7 +1811,7 @@ fn lower<'a, 'g>(
         };
         build.check_scalar_copy_body(formal, result)?;
     }
-    build.retains_exclusive_bool = retains_exclusive_bool;
+    build.contract.retains_exclusive_bool = retains_exclusive_bool;
     build.budget.reserve(parameters.len())?;
     let mut params = Vec::with_capacity(parameters.len());
     let mut owns_guard = false;
@@ -1828,6 +1828,7 @@ fn lower<'a, 'g>(
             let contents = build.slot(parameter.declaration.node, ty)?;
             build.budget.reserve(1)?;
             build
+                .contract
                 .retained
                 .insert(slot, RetainedContents::OneHop(contents));
         } else if let Some((destination, ty)) = two_hop
@@ -1836,6 +1837,7 @@ fn lower<'a, 'g>(
             let contents = build.slot(parameter.declaration.node, ty)?;
             build.budget.reserve(1)?;
             build
+                .contract
                 .retained
                 .insert(slot, RetainedContents::TwoHop(contents));
         } else if matches!(parameter.ty.as_ref(),
@@ -1843,7 +1845,7 @@ fn lower<'a, 'g>(
                 if matches!(referent.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool"))
         {
             build.budget.reserve(1)?;
-            build.incoming_exclusive_bools.push(slot);
+            build.contract.incoming_exclusive_bools.push(slot);
         }
     }
     if owns_guard {
@@ -1886,7 +1888,7 @@ fn lower<'a, 'g>(
     let end = build.emit(body, Action::None, Edges::End)?;
     let end = if let Frame::CallableTransfer(layout) = frame {
         let output = build.slot(body, result)?;
-        build.callable_frame = Some((layout, output));
+        build.contract.callable_frame = Some(CallableFrame { layout, output });
         build.emit(body, Action::Export(output), Edges::Next(end))?
     } else {
         end
@@ -1901,7 +1903,7 @@ fn lower<'a, 'g>(
             (params.as_slice(), parameters.as_slice())
         && retained_bool_contents_type(&bool_destination.ty).is_some()
         && matches!(
-            build.retained.get(destination),
+            build.contract.retained.get(destination),
             Some(RetainedContents::OneHop(_))
         )
         && matches!(gate.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool")
@@ -2847,6 +2849,30 @@ impl<V> std::ops::Index<&DeclarationId> for OrdinalMap<V> {
     }
 }
 
+#[derive(Default)]
+struct FrameContract<'a, 'g> {
+    retained: BTreeMap<Slot, RetainedContents>,
+    retains_exclusive_bool: bool,
+    incoming_exclusive_bools: Vec<Slot>,
+    incoming_shared_i32: BTreeSet<Slot>,
+    incoming_list_arrow: Option<IncomingListArrow>,
+    callable_frame: Option<CallableFrame>,
+    return_contract: Option<(&'g DeclarationId, &'a Type<'g>)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct IncomingListArrow {
+    view: Slot,
+    backing: Slot,
+    exclusive: bool,
+}
+
+#[derive(Clone, Copy)]
+struct CallableFrame {
+    layout: CallableLayout,
+    output: Slot,
+}
+
 struct Build<'a, 'g, 'b> {
     typed: &'a TypedReport<'g>,
     module: &'g Module,
@@ -2866,21 +2892,13 @@ struct Build<'a, 'g, 'b> {
     narrow_variant_parameters:
         BTreeMap<*const DeclarationId, build::NarrowVariantParameter<'a, 'g>>,
     whole_child_patterns: BTreeSet<NodeId>,
-    /// Separate contents of checked caller destinations from the access descriptors.
-    retained: BTreeMap<Slot, RetainedContents>,
-    retains_exclusive_bool: bool,
-    incoming_exclusive_bools: Vec<Slot>,
-    /// Incoming shared descriptors used by the exact scoped-join route.
-    incoming_shared_i32: BTreeSet<Slot>,
+    contract: FrameContract<'a, 'g>,
     /// Receipt-local storage proof opened by an eligible incoming List<string>.
     text_list_disposal: Option<TextListDisposal<'g>>,
     /// The protected string winner proved for the record yield of the
     /// enclosing consuming loop, while its body is lowered.
     record_field_disposal: Option<TextElementDisposal<'g>>,
     program: build::Program<'a, 'g>,
-    // A transferred descriptor, its external backing, and its exclusivity.
-    // This is not a new acquisition.
-    incoming_list_arrow: Option<(Slot, Slot, bool)>,
     /// The sole call in the straight top-level prefix, and its reached length.
     forwarding_statement: Option<(NodeId, usize)>,
     /// The exact Bool formal of a potential retaining leaf, and its lexical path.
@@ -2898,8 +2916,6 @@ struct Build<'a, 'g, 'b> {
     declared_shared_frame: bool,
     consumed_receiver: Option<NodeId>,
     dispose: Option<&'g DeclarationId>,
-    return_contract: Option<(&'g DeclarationId, &'a Type<'g>)>,
-    callable_frame: Option<(CallableLayout, Slot)>,
     proved_variant_cleanup: Vec<Type<'g>>,
     budget: &'b mut Budget,
 }
