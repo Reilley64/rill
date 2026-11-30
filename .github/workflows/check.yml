@@ -13,6 +13,8 @@ permissions:
 env:
   CARGO_HOME: ${{ github.workspace }}/target/ci/cargo
   RUSTUP_HOME: ${{ github.workspace }}/target/ci/rustup
+  # Incremental artifacts add about 40% to the cached target directory and a fresh checkout cannot reuse them.
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   check:
@@ -41,6 +43,22 @@ jobs:
       - name: "Setup: Install the locked tools"
         run: mise install --locked
 
+      # Every run restores. Only main and integration runs save (see the save
+      # step), so ticket-branch runs cannot evict their entries. When no entry
+      # matches the lockfiles, the newest entry for the platform seeds the build.
+      # The "-lock-" separator keeps macos-15 from matching macos-15-intel keys.
+      - name: "Setup: Restore the Cargo build cache"
+        id: cargo-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            target/debug
+            target/*/debug
+            target/ci/cargo/registry
+          key: cargo-check-${{ matrix.os }}-lock-${{ hashFiles('Cargo.lock', 'mise.lock') }}
+          restore-keys: |
+            cargo-check-${{ matrix.os }}-lock-
+
       - name: "Test and scan: Check the LLVM-free scaffold"
         run: mise run check
 
@@ -52,3 +70,43 @@ jobs:
 
       - name: "Policy: Preserve the committed locks"
         run: git diff --exit-code -- Cargo.lock mise.lock tools/python/uv.lock
+
+      # One entry per platform per lockfile: an exact hit saves nothing. The
+      # save cannot fail or time out the job; the prune job keeps one entry.
+      - name: "Setup: Save the Cargo build cache"
+        if: >-
+          steps.cargo-cache.outputs.cache-hit != 'true'
+          && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/'))
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            target/debug
+            target/*/debug
+            target/ci/cargo/registry
+          key: cargo-check-${{ matrix.os }}-lock-${{ hashFiles('Cargo.lock', 'mise.lock') }}
+
+  prune:
+    name: "Build: Prune superseded Cargo build caches"
+    needs: check
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push'
+      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    permissions:
+      actions: write
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: "Setup: Delete all but the newest Cargo build cache entry per platform"
+        run: |
+          for os in ubuntu-24.04 ubuntu-24.04-arm macos-15 macos-15-intel; do
+            gh cache list --ref "$GITHUB_REF" --key "cargo-check-$os-lock-" --sort created_at --order desc --json id --jq '.[1:][].id' |
+              while read -r id; do gh cache delete "$id"; done
+          done

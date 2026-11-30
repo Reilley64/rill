@@ -473,7 +473,7 @@ class NativeAcceptanceTests(unittest.TestCase):
     BUILD_STEP = "Build: Stage the prototypes installation"
     TEST_STEP = "Test: Run the prototype acceptance through the staged rill"
     RUNTIME_STEP = "Test: Verify native runtime acceptance is unavailable"
-    RELEASE_STEP = "Build and test: Verify release acceptance stops at the unavailable build task"
+    RELEASE_STEP = "Build and test: Verify the product gates stop at the unavailable build task"
     SCOPE = "Setup: Decide whether native paths changed"
     GATE = "steps.scope.outputs.native == 'true'"
     BUILD_STUB = f'exec "{sys.executable}" tools/unavailable.py build\n'
@@ -578,72 +578,26 @@ class NativeAcceptanceTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("::error::test:runtime no longer reports the scaffold stub", result.stdout)
 
-    CACHE_PIN = re.compile(r"^actions/cache/(restore|save)@[0-9a-f]{40}$")
-
-    def cache_steps(self):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        steps = workflow["jobs"]["native"]["steps"]
-        return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
-
-    def test_the_cargo_cache_is_restored_by_every_run_and_keyed_without_the_commit(self):
-        steps, cache = self.cache_steps()
-        restore = [step for step in cache if "/restore@" in step["uses"]]
-        self.assertEqual(len(restore), 1)
-        [restore] = restore
-        self.assertRegex(restore["uses"], self.CACHE_PIN)
-        self.assertEqual(restore["if"], self.GATE)
-        self.assertNotIn("github.sha", restore["with"]["key"])
-        self.assertIn("hashFiles('Cargo.lock', 'mise.toml', 'mise.lock')", restore["with"]["key"])
-        self.assertIn("matrix.os", restore["with"]["key"])
-        self.assertNotIn("github.sha", restore["with"].get("restore-keys", ""))
-        self.assertLess(steps.index(restore), next(i for i, s in enumerate(steps) if "setup:llvm" in s.get("run", "")))
-
-    def test_a_platform_never_restores_another_platforms_cache(self):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        systems = [entry["os"] for entry in workflow["jobs"]["native"]["strategy"]["matrix"]["include"]]
-        [restore] = [step for step in self.cache_steps()[1] if "/restore@" in step["uses"]]
-
-        def render(template, system):
-            return template.replace("${{ matrix.os }}", system).replace("${{ hashFiles('Cargo.lock', 'mise.toml', 'mise.lock') }}", "HASH")
-
-        for system in systems:
-            prefixes = [render(line, system) for line in restore["with"]["restore-keys"].splitlines()]
-            for other in systems:
-                with self.subTest(system=system, other=other):
-                    key = render(restore["with"]["key"], other)
-                    self.assertEqual(any(key.startswith(prefix) for prefix in prefixes), system == other)
-
-    def test_only_main_and_integration_runs_save_the_cargo_cache_once_per_lockfile(self):
-        steps, cache = self.cache_steps()
-        [restore] = [step for step in cache if "/restore@" in step["uses"]]
-        save = [step for step in cache if "/save@" in step["uses"]]
-        self.assertEqual(len(save), 1)
-        [save] = save
-        self.assertRegex(save["uses"], self.CACHE_PIN)
-        self.assertEqual(save["with"]["path"], restore["with"]["path"])
-        self.assertEqual(save["with"]["key"], restore["with"]["key"])
-        self.assertEqual(steps[-1], save)
-        condition = save["if"]
-        self.assertIn(self.GATE, condition)
-        self.assertIn(f"steps.{restore['id']}.outputs.cache-hit != 'true'", condition)
-        self.assertIn("github.ref == 'refs/heads/main'", condition)
-        self.assertIn("startsWith(github.ref, 'refs/heads/integration/')", condition)
-        self.assertNotIn("pull_request", condition)
-
     def run_release(self, mise_script):
-        guard = '[ "$1 $2" != "run verify:release" ] && exit 64\n'
-        return self.run_step(guard + mise_script, self.RELEASE_STEP, "mise run verify:release")
+        guard = '[ "$1 $2" != "run verify:product-gates" ] && exit 64\n'
+        return self.run_step(guard + mise_script, self.RELEASE_STEP, "mise run verify:product-gates")
 
     def test_the_release_step_runs_only_on_dispatch(self):
         step = next(step for step in self.native_steps() if step["name"] == self.RELEASE_STEP)
         self.assertEqual(step["if"], "github.event_name == 'workflow_dispatch'")
 
-    def test_the_build_stub_after_passing_checks_is_asserted(self):
-        result = self.run_release("echo 'checks passed'\n" + self.BUILD_STUB)
+    def test_the_release_step_runs_the_product_gates_and_not_the_repository_checks(self):
+        step = next(step for step in self.native_steps() if step["name"] == self.RELEASE_STEP)
+        self.assertIn("mise run verify:product-gates", step["run"])
+        self.assertNotIn("verify:release", step["run"])
+        self.assertNotIn("mise run check", step["run"])
+
+    def test_the_build_stub_is_asserted(self):
+        result = self.run_release(self.BUILD_STUB)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_a_failing_check_still_fails_the_release_step(self):
-        for script in ["echo 'check failed' >&2\nexit 1\n", "echo 'check failed' >&2\nexit 2\n",
+    def test_a_failing_gate_still_fails_the_release_step(self):
+        for script in ["echo 'gate failed' >&2\nexit 1\n", "echo 'gate failed' >&2\nexit 2\n",
                        "echo 'build is not implemented in this scaffold' >&2\nexit 1\n"]:
             with self.subTest(script=script):
                 self.assertNotEqual(self.run_release(script).returncode, 0)
@@ -654,7 +608,183 @@ class NativeAcceptanceTests(unittest.TestCase):
             with self.subTest(script=script):
                 result = self.run_release(script)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("::error::verify:release no longer stops at the build stub", result.stdout)
+                self.assertIn("::error::verify:product-gates no longer stops at the build stub", result.stdout)
+
+
+class SharedSuiteTests(unittest.TestCase):
+    def tasks(self):
+        return doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+
+    def test_the_release_task_still_runs_everything_and_the_ci_task_runs_all_but_the_checks(self):
+        tasks = self.tasks()
+        self.assertEqual(tasks["verify:release"]["run"],
+                         ["mise run check", "mise run build", "mise run test:language", "mise run test:stdlib", "mise run test:runtime"])
+        self.assertEqual(tasks["verify:product-gates"]["run"], tasks["verify:release"]["run"][1:])
+        self.assertNotIn("depends", tasks["verify:release"])
+        self.assertNotIn("depends", tasks["verify:product-gates"])
+
+    def test_native_acceptance_calls_no_task_that_runs_the_checks_scaffold_checks_runs(self):
+        workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
+        scripts = "\n".join(step.get("run", "") for step in workflow["jobs"]["native"]["steps"])
+        self.assertNotRegex(scripts, r"mise run (check|verify:release)\b")
+        check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertIn("mise run check", [step.get("run") for step in check["jobs"]["check"]["steps"]])
+
+    def test_scaffold_checks_runs_wherever_native_acceptance_runs(self):
+        triggers = {}
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            triggers[name] = workflow["on"]
+        self.assertEqual(triggers["check.yml"], triggers["native.yml"])
+
+    def test_scaffold_checks_runs_on_the_platforms_native_acceptance_runs_on(self):
+        check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
+        native = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(check["jobs"]["check"]["strategy"]["matrix"]["os"],
+                         [entry["os"] for entry in native["jobs"]["native"]["strategy"]["matrix"]["include"]])
+
+
+class CargoCacheTests(unittest.TestCase):
+    CACHE_PIN = re.compile(r"^actions/cache/(restore|save)@[0-9a-f]{40}$")
+    HASH = "${{ hashFiles('Cargo.lock', 'mise.lock') }}"
+    MAIN_OR_INTEGRATION = "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/'))"
+    WORKFLOWS = [("check.yml", "check", "check"), ("native.yml", "native", "native")]
+
+    def load(self, file, job):
+        workflow = yaml.load((doctor.ROOT / ".github/workflows" / file).read_text(), Loader=yaml.BaseLoader)
+        return workflow, workflow["jobs"][job]
+
+    def cache_steps(self, file, job):
+        steps = self.load(file, job)[1]["steps"]
+        return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
+
+    def systems(self, file, job):
+        matrix = self.load(file, job)[1]["strategy"]["matrix"]
+        return matrix["os"] if "os" in matrix else [entry["os"] for entry in matrix["include"]]
+
+    def test_the_cargo_cache_is_restored_by_every_run_and_keyed_by_workflow_platform_and_lockfiles(self):
+        for file, job, prefix in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                steps, cache = self.cache_steps(file, job)
+                restore = [step for step in cache if "/restore@" in step["uses"]]
+                self.assertEqual(len(restore), 1)
+                [restore] = restore
+                self.assertRegex(restore["uses"], self.CACHE_PIN)
+                self.assertEqual(restore["with"]["key"], f"cargo-{prefix}-${{{{ matrix.os }}}}-lock-{self.HASH}")
+                self.assertEqual(restore["with"]["restore-keys"].strip(), f"cargo-{prefix}-${{{{ matrix.os }}}}-lock-")
+                self.assertNotIn("github.sha", restore["with"]["key"])
+                self.assertNotIn("mise.toml", restore["with"]["key"])
+                self.assertIn(restore.get("if", ""), ["", "steps.scope.outputs.native == 'true'"])
+                self.assertEqual(restore.get("if") == "steps.scope.outputs.native == 'true'", file == "native.yml")
+                first_build = next(i for i, s in enumerate(steps) if re.search(r"mise run (check|setup:llvm)\b", s.get("run", "")))
+                self.assertLess(steps.index(restore), first_build)
+
+    def test_the_two_workflows_never_share_a_cache_entry(self):
+        keys = {file: self.cache_steps(file, job)[1][0]["with"]["key"] for file, job, _ in self.WORKFLOWS}
+        self.assertEqual(len(set(keys.values())), 2)
+        for file, _, prefix in self.WORKFLOWS:
+            other = next(other for other, _, _ in self.WORKFLOWS if other != file)
+            restore_keys = self.cache_steps(file, "check" if file == "check.yml" else "native")[1][0]["with"]["restore-keys"]
+            for line in restore_keys.splitlines():
+                self.assertFalse(keys[other].replace("${{ matrix.os }}", "ubuntu-24.04").startswith(line.replace("${{ matrix.os }}", "ubuntu-24.04")))
+
+    def test_a_platform_never_restores_another_platforms_cache(self):
+        for file, job, _ in self.WORKFLOWS:
+            systems = self.systems(file, job)
+            [restore] = [step for step in self.cache_steps(file, job)[1] if "/restore@" in step["uses"]]
+
+            def render(template, system):
+                return template.replace("${{ matrix.os }}", system).replace(self.HASH, "HASH")
+
+            for system in systems:
+                prefixes = [render(line, system) for line in restore["with"]["restore-keys"].splitlines()]
+                for other in systems:
+                    with self.subTest(workflow=file, system=system, other=other):
+                        key = render(restore["with"]["key"], other)
+                        self.assertEqual(any(key.startswith(prefix) for prefix in prefixes), system == other)
+
+    def test_only_main_and_integration_runs_save_the_cargo_cache_once_per_lockfile(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                steps, cache = self.cache_steps(file, job)
+                [restore] = [step for step in cache if "/restore@" in step["uses"]]
+                save = [step for step in cache if "/save@" in step["uses"]]
+                self.assertEqual(len(save), 1)
+                [save] = save
+                self.assertRegex(save["uses"], self.CACHE_PIN)
+                self.assertEqual(save["with"]["path"], restore["with"]["path"])
+                self.assertEqual(save["with"]["key"], restore["with"]["key"])
+                self.assertEqual(steps[-1], save)
+                condition = " ".join(save["if"].split())
+                self.assertIn(f"steps.{restore['id']}.outputs.cache-hit != 'true'", condition)
+                self.assertIn(self.MAIN_OR_INTEGRATION, condition)
+                self.assertNotIn("pull_request", condition)
+                self.assertEqual("steps.scope.outputs.native == 'true'" in condition, file == "native.yml")
+
+    def test_a_slow_or_failed_save_cannot_fail_the_job(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                [save] = [step for step in self.cache_steps(file, job)[1] if "/save@" in step["uses"]]
+                self.assertEqual(save["continue-on-error"], "true")
+                self.assertLessEqual(int(save["timeout-minutes"]), 5)
+
+    def test_ci_builds_are_not_incremental_so_the_cached_target_directory_stays_small(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                self.assertEqual(self.load(file, job)[0]["env"]["CARGO_INCREMENTAL"], "0")
+
+    def test_the_two_workflows_cache_the_same_paths(self):
+        paths = {self.cache_steps(file, job)[1][0]["with"]["path"] for file, job, _ in self.WORKFLOWS}
+        self.assertEqual(len(paths), 1)
+
+    def test_one_entry_per_workflow_and_platform_survives_on_each_branch(self):
+        for file, job, prefix in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                workflow, build = self.load(file, job)
+                prune = workflow["jobs"]["prune"]
+                self.assertEqual(prune["needs"], job)
+                condition = " ".join(prune["if"].split())
+                self.assertIn("github.event_name == 'push'", condition)
+                self.assertIn(self.MAIN_OR_INTEGRATION, condition)
+                self.assertEqual(prune["permissions"], {"actions": "write"})
+                self.assertNotIn("actions", workflow.get("permissions", {}))
+                self.assertNotIn("permissions", build)
+                self.assertFalse([step for step in prune["steps"] if "uses" in step], "the prune job runs no third-party code")
+                [step] = prune["steps"]
+                script = step["run"]
+                self.assertIn(f'--key "cargo-{prefix}-$os-lock-"', script)
+                self.assertIn('--ref "$GITHUB_REF"', script)
+                self.assertIn("--sort created_at --order desc", script)
+                self.assertIn(".[1:]", script)
+                for system in self.systems(file, job):
+                    self.assertIn(system, script)
+
+    def run_prune(self, file, listing):
+        _, prune = self.load(file, "prune")
+        script = prune["steps"][0]["run"]
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "log"
+            gh = Path(directory) / "gh"
+            gh.write_text(
+                "#!/bin/sh\n"
+                f'echo "$@" >> {log}\n'
+                'if [ "$1 $2" = "cache list" ]; then\n'
+                '  key=""; while [ $# -gt 0 ]; do [ "$1" = "--key" ] && key="$2"; shift; done\n'
+                f'  cat {directory}/"$key".json 2>/dev/null | python3 -c "import json,sys; [print(i) for i in json.load(sys.stdin)[1:]]"\n'
+                "fi\n")
+            gh.chmod(0o755)
+            for key, ids in listing.items():
+                (Path(directory) / f"{key}.json").write_text(json.dumps(ids))
+            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}", "GITHUB_REF": "refs/heads/integration/x"}
+            result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [line for line in log.read_text().splitlines() if line.startswith("cache delete")]
+
+    def test_the_prune_step_deletes_every_entry_but_the_newest_of_its_workflow_and_platform(self):
+        for file, _, prefix in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                listing = {f"cargo-{prefix}-ubuntu-24.04-lock-": [30, 20, 10], f"cargo-{prefix}-macos-15-lock-": [7]}
+                self.assertEqual(self.run_prune(file, listing), ["cache delete 20", "cache delete 10"])
 
 
 class TestTaskTests(unittest.TestCase):
