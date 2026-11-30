@@ -72,6 +72,16 @@ fn sequence(report: &GraphReport<'_>, mir: &Mir<'_>) -> Vec<String> {
                 events.push(format!("write-line {}", text(place)))
             }
             Operation::Panic { message } => events.push(format!("panic {}", text(message))),
+            Operation::BorrowStatic { holder } => {
+                events.push(format!("borrow-static in {}", text(holder)))
+            }
+            Operation::Reborrow { parent, holder, .. } => {
+                events.push(format!("reborrow {} in {}", text(parent), text(holder)))
+            }
+            Operation::AppendText {
+                target,
+                text: source,
+            } => events.push(format!("append {} to {}", text(source), text(target))),
             Operation::Cleanup(actions) => {
                 for action in actions {
                     events.push(match action {
@@ -238,10 +248,10 @@ fn the_log_string_root_sets_the_graph_depth() {
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             let mut depths = Vec::new();
             for (prefix, triple) in [
-                ("implement log(text: string)", (2366, 126, 6)),
-                ("implement log(text: &string)", (2363, 124, 5)),
-                ("implement panic(message: string)", (2329, 103, 5)),
-                ("implement panic(message: &string)", (2326, 101, 4)),
+                ("implement log(text: string)", (2461, 126, 6)),
+                ("implement log(text: &string)", (2458, 124, 5)),
+                ("implement panic(message: string)", (2424, 103, 5)),
+                ("implement panic(message: &string)", (2421, 101, 4)),
             ] {
                 let root = output_root(&report, prefix);
                 let module = module_of(graph, root.site().module);
@@ -304,32 +314,32 @@ const SIBLINGS: [(&str, &str, &str, Triple, Triple); 7] = [
         (1902, 8, 4),
     ),
     (
-        "panic",
-        "import std::panic;\npanic(\"boom\");\n",
-        "panic(\"boom\")",
-        (1892, 5, 3),
-        (1896, 7, 3),
+        "piped panic",
+        "import std::panic;\n\"x\" |> panic();\n",
+        "\"x\" |> panic()",
+        (1894, 5, 3),
+        (1894, 5, 3),
     ),
     (
-        "panic group",
-        "import std::panic;\npanic((\"boom\"));\n",
-        "panic((\"boom\"))",
-        (1895, 6, 3),
-        (1899, 8, 3),
+        "piped panic group",
+        "import std::panic;\n(\"x\") |> panic();\n",
+        "(\"x\") |> panic()",
+        (1897, 6, 3),
+        (1897, 6, 3),
     ),
     (
-        "panic scope",
-        "import std::panic;\n{ panic(\"boom\"); }\n",
-        "panic(\"boom\")",
-        (1896, 6, 4),
-        (1900, 8, 4),
+        "piped panic scope",
+        "import std::panic;\n{ \"x\" |> panic(); }\n",
+        "\"x\" |> panic()",
+        (1898, 6, 4),
+        (1898, 6, 4),
     ),
     (
-        "panic borrow",
-        "import std::panic;\nlet s = \"x\";\npanic(&s);\n",
+        "panic bound",
+        "import std::panic;\nlet s = \"x\";\nlet t = panic(&s);\n",
         "panic(&s)",
-        (1908, 15, 3),
-        (1911, 17, 3),
+        (1918, 19, 3),
+        (1918, 19, 3),
     ),
 ];
 
@@ -370,32 +380,106 @@ fn unsupported_output_siblings_stay_incomplete_at_their_call_and_pay_nothing_mor
     );
 }
 
+const PANICS: [(&str, &str, &[&str], Triple); 4] = [
+    (
+        "panic",
+        "import std::panic;\npanic(\"boom\");\n",
+        &[
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+        (4185, 85, 4),
+    ),
+    (
+        "panic group",
+        "import std::panic;\npanic((\"boom\"));\n",
+        &[
+            "init (\"boom\")",
+            "call implement panic(message: string): never",
+        ],
+        (4191, 86, 5),
+    ),
+    (
+        "panic scope",
+        "import std::panic;\n{ panic(\"boom\"); }\n",
+        &[
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+        (4190, 86, 5),
+    ),
+    (
+        "panic borrow",
+        "import std::panic;\nlet s = \"x\";\npanic(&s);\n",
+        &[
+            "init s",
+            "borrow s in &s",
+            "call implement panic(message: &string): never",
+        ],
+        (4253, 114, 5),
+    ),
+];
+
+#[test]
+fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
+    let sources: Vec<String> = PANICS
+        .iter()
+        .map(|(_, body, ..)| format!("{}\n{body}", super::IMPORTS))
+        .collect();
+    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
+    programs(
+        "output::a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup",
+        &sources,
+        |index, graph, receipt| {
+            let (name, _, expected, triple) = PANICS[index];
+            let (module, targeted) = startup_report(graph, receipt);
+            assert_eq!(targeted.completion(), Completion::Incomplete, "{name}");
+            assert_eq!(
+                targeted.blocked_at().unwrap().module.path,
+                "output.rill",
+                "{name}"
+            );
+            assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let root = startup(&report);
+            assert_eq!(root.completion(), Completion::Checked, "{name}");
+            let mir = root.mir().unwrap();
+            assert_eq!(sequence(&report, mir), expected, "{name}");
+            assert_eq!(
+                straight_blocks(mir, mir.entry).last().unwrap().terminator,
+                Terminator::FinishStartup,
+                "{name}"
+            );
+        },
+    );
+}
+
 const GROUPED: [(&str, &str, (usize, usize, usize)); 6] = [
-    ("literal", "import std::log;\nlog(\"x\");\n", (4158, 104, 5)),
+    ("literal", "import std::log;\nlog(\"x\");\n", (4218, 104, 5)),
     (
         "literal group",
         "import std::log;\nlog((\"x\"));\n",
-        (4164, 105, 6),
+        (4224, 105, 6),
     ),
     (
         "literal scope",
         "import std::log;\n{ log(\"x\"); }\n",
-        (4163, 105, 6),
+        (4223, 105, 6),
     ),
     (
         "borrow",
         "import std::log;\nlet s = \"x\";\nlog(&s);\n",
-        (4269, 155, 6),
+        (4329, 155, 6),
     ),
     (
         "borrow groups",
         "import std::log;\nlet s = \"x\";\nlog(((&s)));\n",
-        (4281, 157, 8),
+        (4341, 157, 8),
     ),
     (
         "move",
         "import std::log;\nlet s = \"x\";\nlog(s);\n",
-        (4259, 152, 5),
+        (4319, 152, 5),
     ),
 ];
 
@@ -488,6 +572,223 @@ fn importing_log_adds_exactly_the_declarations_of_output_rill() {
             fs::write(&request.entry, "import std::log;\n").unwrap();
             let graph = loader::load_installed(request).unwrap();
             assert_eq!(graph.declaration_count() - without, 18);
+        },
+    );
+}
+
+const APPEND_IMPORTS: &str = "import std::log;\nimport std::string::append::append;\n";
+const APPEND_HELLO: &str = "let mut s = \"Hello \";\nappend(&mut s, &\"Ada\");\nlog(&s);\n";
+
+fn loads_append(graph: &loader::Graph) -> bool {
+    graph
+        .modules()
+        .iter()
+        .any(|m| m.key.origin == Origin::Standard && m.key.path == loader::APPEND_MODULE)
+}
+
+#[test]
+fn append_rill_loads_only_when_a_program_imports_it() {
+    const CASES: [(&str, bool, bool); 8] = [
+        ("", false, false),
+        ("import std::{Result};\n", false, false),
+        ("import std::string::Utf8Error;\n", false, false),
+        ("import std::log;\n", false, true),
+        ("import std::{log, panic};\n", false, true),
+        ("import std::string::append;\n", true, false),
+        ("import std::string::append::append;\n", true, false),
+        (
+            "import std::log;\nimport std::string::append::append;\n",
+            true,
+            true,
+        ),
+    ];
+    installed(
+        "output::append_rill_loads_only_when_a_program_imports_it",
+        |request| {
+            for (source, appends, outputs) in CASES {
+                fs::write(&request.entry, source).unwrap();
+                for test_mode in [false, true] {
+                    let request = InstalledRequest {
+                        test_mode,
+                        ..request.clone()
+                    };
+                    let graph = loader::load_installed(request).unwrap();
+                    assert_eq!(
+                        loads_append(&graph),
+                        appends,
+                        "{source:?} test_mode {test_mode}"
+                    );
+                    assert_eq!(
+                        loads_output(&graph),
+                        outputs,
+                        "{source:?} test_mode {test_mode}"
+                    );
+                    let standard = graph
+                        .modules()
+                        .iter()
+                        .filter(|m| m.key.origin == Origin::Standard)
+                        .count();
+                    assert_eq!(
+                        standard,
+                        17 + usize::from(appends) + usize::from(outputs),
+                        "{source:?}"
+                    );
+                }
+            }
+        },
+    );
+}
+
+fn append_root<'a, 'g>(report: &'a GraphReport<'g>, prefix: &str) -> &'a RootReport<'g> {
+    report
+        .roots()
+        .iter()
+        .find(|root| {
+            root.site().module.origin == Origin::Standard
+                && root.site().module.path == loader::APPEND_MODULE
+                && root.site().span.bytes().starts_with(prefix.as_bytes())
+        })
+        .unwrap()
+}
+
+#[test]
+fn append_hello_lowers_to_an_exclusive_borrow_a_call_and_an_append() {
+    program(
+        "output::append_hello_lowers_to_an_exclusive_borrow_a_call_and_an_append",
+        &format!("{APPEND_IMPORTS}{APPEND_HELLO}"),
+        |_, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let root = startup(&report);
+            assert_eq!(root.completion(), Completion::Checked);
+            assert_eq!(
+                sequence(&report, root.mir().unwrap()),
+                [
+                    "init s",
+                    "borrow s in &mut s",
+                    "borrow-static in &\"Ada\"",
+                    "call function append(target: &mut string, text: &string): void",
+                    "borrow s in &s",
+                    "call implement log(text: &string): void",
+                    "drop s",
+                ]
+            );
+            let root = append_root(&report, "function append(");
+            assert_eq!(root.completion(), Completion::Checked);
+            assert!(root.dependencies().is_empty());
+            assert_eq!(
+                sequence(&report, root.mir().unwrap()),
+                [
+                    "reborrow target: &mut string in target",
+                    "copy text: &string into text",
+                    "append text to target",
+                    "end text: &string",
+                    "end target: &mut string",
+                ]
+            );
+        },
+    );
+}
+
+const AFTER_PANIC: [(&str, &str, &str, &[&str]); 8] = [
+    (
+        "feasible",
+        "import std::{log, panic};\nlog(\"a\");\npanic(\"boom\");\n",
+        "",
+        &[
+            "init \"a\"",
+            "call implement log(text: string): void",
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+    ),
+    (
+        "feasible unsupported",
+        "import std::{log, panic};\n\"x\" |> log();\npanic(\"boom\");\n",
+        "\"x\" |> log()",
+        &[],
+    ),
+    (
+        "dead",
+        "import std::{log, panic};\npanic(\"boom\");\nlog(\"after\");\n",
+        "",
+        &[
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+    ),
+    (
+        "dead unsupported",
+        "import std::{log, panic};\npanic(\"boom\");\n\"x\" |> log();\n",
+        "",
+        &[
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+    ),
+    (
+        "scoped dead",
+        "import std::{log, panic};\n{ panic(\"boom\"); log(\"after\"); }\n",
+        "",
+        &[
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+    ),
+    (
+        "scoped dead unsupported",
+        "import std::{log, panic};\n{ panic(\"boom\"); \"x\" |> log(); }\n",
+        "",
+        &[
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+    ),
+    (
+        "pruned local",
+        "import std::{log, panic};\npanic(\"boom\");\nlet s = \"after\";\nlog(&s);\n",
+        "",
+        &[
+            "init \"boom\"",
+            "call implement panic(message: string): never",
+        ],
+    ),
+    (
+        "pruned cleanup",
+        "import std::{log, panic};\nlet s = \"x\";\nlet t = \"y\";\n{ log(&t); panic(&s); }\n",
+        "",
+        &[
+            "init s",
+            "init t",
+            "borrow t in &t",
+            "call implement log(text: &string): void",
+            "borrow s in &s",
+            "call implement panic(message: &string): never",
+        ],
+    ),
+];
+
+#[test]
+fn code_after_a_panic_grants_nothing_and_the_feasible_control_checks() {
+    let sources: Vec<&str> = AFTER_PANIC.iter().map(|row| row.1).collect();
+    programs(
+        "output::code_after_a_panic_grants_nothing_and_the_feasible_control_checks",
+        &sources,
+        |index, _, receipt| {
+            let (name, _, blocker, expected) = AFTER_PANIC[index];
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let root = startup(&report);
+            if blocker.is_empty() {
+                assert_eq!(root.completion(), Completion::Checked, "{name}");
+                assert_eq!(sequence(&report, root.mir().unwrap()), expected, "{name}");
+                return;
+            }
+            assert_eq!(root.completion(), Completion::Incomplete, "{name}");
+            assert_eq!(
+                root.blocked_at().unwrap().span.bytes(),
+                blocker.as_bytes(),
+                "{name}"
+            );
+            assert!(root.mir().is_none(), "{name}");
         },
     );
 }

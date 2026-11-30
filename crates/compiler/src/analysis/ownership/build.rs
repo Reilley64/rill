@@ -2341,6 +2341,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut prefix = children.len();
         let mut straight = node == self.body;
         let mut forwarding = None;
+        let mut ends_program = false;
         for (index, &child) in children.iter().enumerate() {
             self.budget.step(1)?;
             let statement = &self.module.syntax.nodes[child];
@@ -2367,11 +2368,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             // Typed statement flow already composes nested exits.
             // An infeasible suffix introduces no slots or obligations.
-            if self
-                .fact(&control)
-                .is_some_and(|facts| !facts.flow.normal && !facts.flow.pending)
+            if let Some(facts) = self.fact(&control)
+                && !facts.flow.normal
+                && !facts.flow.pending
             {
                 prefix = index + 1;
+                ends_program = matches!(
+                    statement.kind,
+                    NodeKind::ExpressionStatement | NodeKind::Block
+                ) && facts.flow.diverges
+                    && !facts.flow.returns
+                    && facts.flow.breaks.is_empty()
+                    && facts.flow.continues.is_empty();
                 break;
             }
         }
@@ -2395,7 +2403,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         } else {
             node
         };
-        let mut tail = self.cleanup_scope(exit_site, &locals, next)?;
+        let mut tail = if ends_program {
+            next
+        } else {
+            self.cleanup_scope(exit_site, &locals, next)?
+        };
         if node == self.body {
             if straight {
                 self.forwarding_statement = forwarding.map(|call| (call, prefix));
@@ -8141,8 +8153,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     && selection.substitution.is_empty()
                     && selection.implementation.module == call.callee.module
                     && selection.implementation.kind == DeclarationKind::Implementation
-                    && substitution.argument == actual
-                    && result_is("void"),
+                    && substitution.argument == actual,
             )
         } else {
             return Err(pending());
@@ -8150,17 +8161,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if !shape_ok {
             return Err(pending());
         }
-        graph::charge_key(&call.callee.module, 1, self.budget)?;
+        keyed::charge(&call.callee.module, self.typed.bridge_count(), self.budget)?;
         let result = if call.substitution.is_empty() {
             match self.typed.output_bridge(call.callee) {
                 Some(PrimitiveOperation::WriteLine) if result_is("void") => CallResult::WriteLine,
                 Some(PrimitiveOperation::Panic) if result_is("never") => CallResult::Panic,
                 _ => return Err(pending()),
             }
-        } else if self.typed.output_family(call.callee) == Some(PrimitiveOperation::WriteLine) {
-            result
         } else {
-            return Err(pending());
+            match self.typed.output_family(call.callee) {
+                Some(PrimitiveOperation::WriteLine) if result_is("void") => result,
+                Some(PrimitiveOperation::Panic) if result_is("never") => result,
+                _ => return Err(pending()),
+            }
         };
         self.budget.reserve(2)?;
         let stage = self.slot(*argument, &actual)?;
@@ -8175,6 +8188,86 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         });
         let call_pc = self.emit(node, Action::Call(index), Edges::Next(next))?;
         self.expression(*argument, Some(stage), call_pc, depth + 1)
+    }
+
+    fn call_append(
+        &mut self,
+        node: NodeId,
+        facts: &ExpressionFacts<'g>,
+        call: &CallFacts<'g>,
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let pending = || Stop::Pending(node);
+        let [target, text] = call.arguments.as_slice() else {
+            return Err(pending());
+        };
+        let bridge = call.callee.kind == DeclarationKind::Family;
+        if !(bridge || call.callee.kind == DeclarationKind::Function)
+            || !call.substitution.is_empty()
+            || call.selection.is_some()
+            || call.pipe_input.is_some()
+            || !call.defaults.is_empty()
+            || call.scoped_join.is_some()
+            || call.list_arrows.is_some()
+            || !matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "void")
+        {
+            return Err(pending());
+        }
+        let target_ty = self.value(*target)?.ty.clone();
+        let text_ty = self.value(*text)?.ty.clone();
+        let string =
+            |ty: &TypeTerm<'_>| matches!(ty, TypeTerm::Primitive(p) if p.name() == "string");
+        if !matches!(target_ty.as_ref(), TypeTerm::Reference { mutable: true, referent } if string(referent))
+            || !matches!(text_ty.as_ref(), TypeTerm::Reference { mutable: false, referent } if string(referent))
+        {
+            return Err(pending());
+        }
+        if bridge {
+            keyed::charge(&call.callee.module, self.typed.bridge_count(), self.budget)?;
+            if !self.typed.append_bridge(call.callee) {
+                return Err(pending());
+            }
+        }
+        self.budget.reserve(3)?;
+        let target_stage = self.slot(*target, &target_ty)?;
+        let text_stage = self.slot(*text, &text_ty)?;
+        let index = self.calls.len();
+        self.calls.push(Call {
+            callee: call.callee,
+            forwarding_prefix: None,
+            args: vec![target_stage, text_stage],
+            into,
+            result: if bridge {
+                CallResult::AppendText
+            } else {
+                CallResult::Plain
+            },
+            destination: None,
+        });
+        let call_pc = self.emit(node, Action::Call(index), Edges::Next(next))?;
+        let staged_text = self.expression(*text, Some(text_stage), call_pc, depth + 1)?;
+        self.budget.step(1)?;
+        let root = self.ungroup(*target)?;
+        if matches!(
+            self.module.syntax.nodes[root].kind,
+            NodeKind::Prefix("&mut")
+        ) {
+            return self.expression(*target, Some(target_stage), staged_text, depth + 1);
+        }
+        self.budget.step(1)?;
+        let parent = self.place(root)?;
+        self.emit(
+            *target,
+            Action::Reborrow {
+                parent,
+                into: target_stage,
+                exclusive: true,
+                suspends: true,
+            },
+            Edges::Next(staged_text),
+        )
     }
 
     fn call(
@@ -8295,6 +8388,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && call.callee.module.path == "output.rill"
         {
             return self.call_output(node, facts, call, into, next, depth);
+        }
+        if checked_carrier.is_none()
+            && call.callee.module.origin == Origin::Standard
+            && call.callee.module.path == crate::loader::APPEND_MODULE
+        {
+            return self.call_append(node, facts, call, into, next, depth);
         }
         if checked_carrier.is_none()
             && let Some(join) = call.scoped_join.as_deref()

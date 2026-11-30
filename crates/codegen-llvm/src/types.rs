@@ -20,6 +20,7 @@ pub(crate) enum Type {
 pub(crate) enum Shape {
     Owned,
     View,
+    Exclusive,
 }
 
 impl Type {
@@ -60,6 +61,10 @@ impl Type {
                 mutable: false,
                 referent,
             } if **referent == Type::Primitive("string") => Some(Shape::View),
+            Type::Reference {
+                mutable: true,
+                referent,
+            } if **referent == Type::Primitive("string") => Some(Shape::Exclusive),
             _ => None,
         }
     }
@@ -150,6 +155,11 @@ mod tests {
         };
         assert_eq!(string.shape(), Some(Shape::Owned));
         assert_eq!(view.shape(), Some(Shape::View));
+        let exclusive = Type::Reference {
+            mutable: true,
+            referent: Box::new(string.clone()),
+        };
+        assert_eq!(exclusive.shape(), Some(Shape::Exclusive));
     }
 
     #[test]
@@ -159,7 +169,7 @@ mod tests {
             Type::Primitive("i32"),
             Type::Reference {
                 mutable: true,
-                referent: string.clone(),
+                referent: Box::new(Type::Primitive("i32")),
             },
             Type::Reference {
                 mutable: false,

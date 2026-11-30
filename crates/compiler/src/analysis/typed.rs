@@ -212,6 +212,19 @@ impl<'g> TypedReport<'g> {
             })
     }
 
+    pub(in crate::analysis) fn output_count(&self) -> usize {
+        self.core.primitives.output.len()
+    }
+
+    pub(in crate::analysis) fn bridge_count(&self) -> usize {
+        self.core.primitives.bridges.len()
+    }
+
+    /// Whether `bridge` is the private `appendBytes` binding of the pinned append module.
+    pub fn append_bridge(&self, bridge: &crate::loader::DeclarationId) -> bool {
+        self.core.primitives.bridges.get(bridge) == Some(&PrimitiveOperation::AppendText)
+    }
+
     /// The operation of a private `captureInputs` or `decodeArguments` binding in the pinned env module.
     pub fn env_bridge(&self, bridge: &crate::loader::DeclarationId) -> Option<PrimitiveOperation> {
         self.core
