@@ -644,7 +644,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                 mode,
                 captures,
             });
-            self.facts.arrows.insert((&module.key, node), facts.clone());
+            insert_at(
+                &mut self.facts.arrows,
+                self.elab.slot(module),
+                node,
+                facts.clone(),
+                &mut self.elab,
+            )?;
             if let Some(mode) = mode {
                 self.elab.reserve(1 + facts.parameters.len())?;
                 let ty = Arc::new(TypeTerm::Callable {

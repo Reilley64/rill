@@ -20,6 +20,25 @@ use generics::callables::{
     InvocationFacts,
 };
 
+fn size_table<K: Ord, V>(elab: &mut Analyzer<'_>, table: &mut ModuleTables<K, V>) -> Work<()> {
+    let modules = elab.graph.modules().len();
+    if table.is_sized() || modules == 0 {
+        return Ok(());
+    }
+    elab.reserve(modules)?;
+    table.size_for(modules);
+    Ok(())
+}
+fn insert_at<K: Ord, V>(
+    table: &mut ModuleTables<K, V>,
+    slot: ModuleSlot,
+    key: K,
+    value: V,
+    elab: &mut Analyzer<'_>,
+) -> Work<Option<V>> {
+    size_table(elab, table)?;
+    table.insert(slot, key, value, elab)
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BodyOwner<'g> {
     Startup,
@@ -313,7 +332,7 @@ pub struct ScalarFacts<'g> {
     pub findings: Vec<ScalarFinding<'g>>,
     pub obligations: Vec<ScalarObligation<'g>>,
     pub annotations: PartialFacts<'g>,
-    pub arrows: BTreeMap<(&'g ModuleKey, NodeId), Arc<ArrowFacts<'g>>>,
+    pub(in crate::analysis) arrows: ModuleTables<NodeId, Arc<ArrowFacts<'g>>>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScalarFailureKind {
@@ -565,16 +584,16 @@ struct Checker<'r, 'g> {
     conversion_work: BTreeMap<usize, generics::ConversionWork<'r, 'g>>,
     arrow_depth: usize,
     arrow_premise: Option<ordinary::InputPremise>,
-    arrow_bindings: BTreeMap<&'g DeclarationId, Arc<ArrowFacts<'g>>>,
-    prepared_calls: BTreeMap<(&'g ModuleKey, NodeId), PreparedCall<'g>>,
-    match_inputs: BTreeMap<(&'g ModuleKey, NodeId), Option<ExpressionResult<'g>>>,
-    match_hints: BTreeMap<(&'g ModuleKey, NodeId), Option<Type<'g>>>,
-    match_blocks: BTreeMap<(&'g ModuleKey, NodeId), Flow>,
-    ordinary_calls: BTreeMap<(&'g ModuleKey, NodeId), generics::OrdinaryCall<'g>>,
-    ordinary_values: BTreeMap<(&'g ModuleKey, NodeId), generics::OrdinaryValue<'g>>,
+    arrow_bindings: ModuleTables<(usize, DeclarationKind), Arc<ArrowFacts<'g>>>,
+    prepared_calls: ModuleTables<NodeId, PreparedCall<'g>>,
+    match_inputs: ModuleTables<NodeId, Option<ExpressionResult<'g>>>,
+    match_hints: ModuleTables<NodeId, Option<Type<'g>>>,
+    match_blocks: ModuleTables<NodeId, Flow>,
+    ordinary_calls: ModuleTables<NodeId, generics::OrdinaryCall<'g>>,
+    ordinary_values: ModuleTables<NodeId, generics::OrdinaryValue<'g>>,
     conditional_findings: Vec<generics::ConditionalFinding<'g>>,
-    conversion_uses: BTreeMap<(&'g ModuleKey, NodeId), generics::ConversionUse<'g>>,
-    conditional_conversion_nodes: BTreeMap<(&'g ModuleKey, NodeId), NodeFacts<'g>>,
+    conversion_uses: ModuleTables<NodeId, generics::ConversionUse<'g>>,
+    conditional_conversion_nodes: ModuleTables<NodeId, NodeFacts<'g>>,
 }
 impl<'r, 'g> Checker<'r, 'g> {
     fn new(input: BodyInput<'r, 'g>, limits: AnalysisLimits, data: bool) -> Self {
@@ -603,26 +622,40 @@ impl<'r, 'g> Checker<'r, 'g> {
             conversion_work: BTreeMap::new(),
             arrow_depth: 0,
             arrow_premise: None,
-            arrow_bindings: BTreeMap::new(),
-            prepared_calls: BTreeMap::new(),
-            match_inputs: BTreeMap::new(),
-            match_hints: BTreeMap::new(),
-            match_blocks: BTreeMap::new(),
-            ordinary_calls: BTreeMap::new(),
-            ordinary_values: BTreeMap::new(),
+            arrow_bindings: ModuleTables::default(),
+            prepared_calls: ModuleTables::default(),
+            match_inputs: ModuleTables::default(),
+            match_hints: ModuleTables::default(),
+            match_blocks: ModuleTables::default(),
+            ordinary_calls: ModuleTables::default(),
+            ordinary_values: ModuleTables::default(),
             conditional_findings: Vec::new(),
-            conversion_uses: BTreeMap::new(),
-            conditional_conversion_nodes: BTreeMap::new(),
+            conversion_uses: ModuleTables::default(),
+            conditional_conversion_nodes: ModuleTables::default(),
         }
     }
 
-    fn record_node(&mut self, fact: NodeFacts<'g>) {
+    fn record_node(&mut self, fact: NodeFacts<'g>) -> Work<()> {
         if self.arrow_premise.is_some_and(|p| p.has_conversion()) {
-            self.conditional_conversion_nodes
-                .insert((fact.site.module, fact.site.node), fact);
+            let slot = self.slot_of_key(fact.site.module)?;
+            insert_at(
+                &mut self.conditional_conversion_nodes,
+                slot,
+                fact.site.node,
+                fact,
+                &mut self.elab,
+            )?;
         } else {
             self.facts.nodes.push(fact);
         }
+        Ok(())
+    }
+
+    fn slot_of_key(&mut self, key: &ModuleKey) -> Work<ModuleSlot> {
+        let modules = self.input.graph.modules();
+        let position = crate::loader::keyed::module_position(modules, key, &mut self.elab)?
+            .expect("a site of the graph");
+        Ok(module_slot(modules, &modules[position]).expect("a module of the graph"))
     }
 
     fn site(module: &'g Module, node: NodeId) -> Site<'g> {
@@ -1649,7 +1682,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         node: NodeId,
         context: &Context<'r, 'g>,
     ) -> Work<Option<PreparedCall<'g>>> {
-        if let Some(call) = self.prepared_calls.remove(&(&module.key, node)) {
+        let slot = self.elab.slot(module);
+        if let Some(call) = self.prepared_calls.remove(slot, &node, &mut self.elab)? {
             return Ok(Some(call));
         }
         let n = &module.syntax.nodes[node];
@@ -1876,7 +1910,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             flow: Flow::normal(),
             kind: NodeFactKind::Callee { declaration },
             callable: None,
-        });
+        })?;
         Ok(())
     }
     fn context(&mut self, signature: Option<&'r DeclarationFacts<'g>>) -> Work<Context<'r, 'g>> {
@@ -2202,7 +2236,16 @@ impl<'r, 'g> Checker<'r, 'g> {
                             }
                         }
                         slot.binding = Some(local.declaration);
-                        slot.arrow = self.arrow_bindings.get(local.declaration).cloned();
+                        debug_assert!(local.declaration.module == module.key);
+                        let bindings = self.elab.slot(module);
+                        slot.arrow = self
+                            .arrow_bindings
+                            .get(
+                                bindings,
+                                &(local.declaration.start, local.declaration.kind),
+                                &mut self.elab,
+                            )?
+                            .cloned();
                         slot.copy_of = local.copy_of;
                         slot.written_before = local.written.as_ref().is_some_and(|w| w.get());
                         slot.written = local.written.clone();
@@ -2818,8 +2861,11 @@ impl<'r, 'g> Checker<'r, 'g> {
             self.elab.step(1)?;
             if self.conversions.is_some()
                 && !self.integrated
-                && (self.conversion_uses.contains_key(&(&module.key, node))
-                    || inference.conversion_clause_calls.contains(&node))
+                && (self.conversion_uses.contains_key(
+                    self.elab.slot(module),
+                    &node,
+                    &mut self.elab,
+                )? || inference.conversion_clause_calls.contains(&node))
             {
                 self.defer(module, node, ScalarUnsupported::ConversionAdmission)?;
             }
@@ -2963,8 +3009,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                     }),
                 };
                 if premise.is_some_and(|p| p.has_conversion()) {
-                    self.conditional_conversion_nodes
-                        .insert((&module.key, node), facts);
+                    insert_at(
+                        &mut self.conditional_conversion_nodes,
+                        self.elab.slot(module),
+                        node,
+                        facts,
+                        &mut self.elab,
+                    )?;
                     // A source argument may be checked inside an already conditional
                     // arrow. Only its local equations can use these provisional facts.
                     if !inherited_conversion || earlier_uses != self.conversion_uses.len() {
@@ -3264,7 +3315,14 @@ impl<'r, 'g> Checker<'r, 'g> {
                             && let Some(arrow) = arrow
                         {
                             self.elab.reserve(1)?;
-                            self.arrow_bindings.insert(&declaration.id, arrow);
+                            debug_assert!(declaration.id.module == module.key);
+                            insert_at(
+                                &mut self.arrow_bindings,
+                                self.elab.slot(module),
+                                (declaration.id.start, declaration.id.kind),
+                                arrow,
+                                &mut self.elab,
+                            )?;
                         }
                         self.elab.reserve(1)?;
                         context
@@ -3292,7 +3350,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 blocked_by: ty.is_none().then(|| Self::site(module, initializer)),
                                 ty,
                             }),
-                        });
+                        })?;
                     }
                 }
             }
@@ -3548,7 +3606,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 kind,
                 flow: flow.clone(),
                 callable: None,
-            });
+            })?;
         }
         Ok(flow)
     }
