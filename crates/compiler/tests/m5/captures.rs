@@ -4325,7 +4325,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let stats = typed.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (436_559, 55_905, 12)
+                (436_956, 55_923, 12)
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             let target = check_local_capture_root(module, receipt, &graph, "caller", None);
@@ -4416,7 +4416,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
             let stats = typed.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (447_879, 57_305, 12)
+                (448_302, 57_323, 12)
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, rejection, caps) in [
@@ -4522,7 +4522,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
             let stats = typed.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (431_875, 54_962, 12)
+                (432_272, 54_980, 12)
             );
             let pending = typed.result_use().unwrap().pending();
             assert!(
@@ -4558,26 +4558,26 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
             "grouped-actual",
             wrapper.clone() + &caller("return invoke((() => [flag, seed]));"),
             "job()",
-            (432_686, 55_092, 12),
+            (433_083, 55_110, 12),
         ),
         (
             "grouped-call",
             wrapper.clone() + &caller("return (invoke(() => [flag, seed]));"),
             "job()",
-            (432_590, 55_085, 12),
+            (432_987, 55_103, 12),
         ),
         (
             "grouped-receiver",
             wrapper.replace("return job();", "return (job)();")
                 + &caller("return invoke(() => [flag, seed]);"),
             "(job)()",
-            (432_604, 55_082, 12),
+            (433_001, 55_100, 12),
         ),
         (
             "scoped",
             wrapper.clone() + &caller("{ return invoke(() => [flag, seed]); }"),
             "job()",
-            (432_489, 55_077, 12),
+            (432_886, 55_095, 12),
         ),
         (
             "loop",
@@ -4586,13 +4586,13 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
                     "while (seed) { return invoke(() => [flag, seed]); } return [flag, seed];",
                 ),
             "job()",
-            (432_864, 55_188, 12),
+            (433_264, 55_206, 12),
         ),
         (
             "bound",
             wrapper.clone() + &caller("let out = invoke(() => [flag, seed]); return out;"),
             "job()",
-            (432_441, 55_089, 12),
+            (432_839, 55_107, 12),
         ),
     ] {
         probe_report(

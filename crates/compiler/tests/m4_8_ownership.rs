@@ -1794,8 +1794,8 @@ fn installed_pair_invocation(request: &InstalledRequest) {
             analyze_typed(
                 &graph,
                 AnalysisLimits {
-                    max_work: 491852,
-                    max_entries: 62506,
+                    max_work: 492365,
+                    max_entries: 62563,
                     max_depth: 12
                 }
             )

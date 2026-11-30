@@ -178,8 +178,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "enum Fake<T,E> { Ok(T), Err(E) } function joined(): [Fake<bool,i32>, bool] { return join([(): Fake<bool,i32> => Fake.Ok(true), () => false]); }\n",
-            442108,
-            56570,
+            442536,
+            56608,
             12,
             0,
             None,
@@ -189,8 +189,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             BASE,
             "\nimport std::routine::join;\nfunction joined(): void {\n    join([() => Result.Ok(true), () => 29i32]);\n}\n",
-            501561,
-            63354,
+            502090,
+            63414,
             12,
             0,
             Some(ScalarUnsupported::FamilySelection),

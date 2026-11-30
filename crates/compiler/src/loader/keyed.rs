@@ -127,6 +127,19 @@ impl<K: Ord, V> ModuleTables<K, V> {
         Ok(self.0.get_mut(slot.0).and_then(|table| table.get_mut(key)))
     }
 
+    pub(crate) fn contains_key(
+        &self,
+        slot: ModuleSlot,
+        key: &K,
+        meter: &mut impl Meter,
+    ) -> Result<bool, ()> {
+        meter.step(1)?;
+        Ok(self
+            .0
+            .get(slot.0)
+            .is_some_and(|table| table.contains_key(key)))
+    }
+
     pub(crate) fn insert(
         &mut self,
         slot: ModuleSlot,
@@ -140,6 +153,16 @@ impl<K: Ord, V> ModuleTables<K, V> {
             .get_mut(slot.0)
             .expect("a module table is sized for its graph before it is filled")
             .insert(key, value))
+    }
+
+    pub(crate) fn remove(
+        &mut self,
+        slot: ModuleSlot,
+        key: &K,
+        meter: &mut impl Meter,
+    ) -> Result<Option<V>, ()> {
+        meter.step(1)?;
+        Ok(self.0.get_mut(slot.0).and_then(|table| table.remove(key)))
     }
 
     pub(crate) fn table(&self, slot: ModuleSlot) -> Option<&BTreeMap<K, V>> {
@@ -160,6 +183,10 @@ impl<K: Ord, V> ModuleTables<K, V> {
 
     pub(crate) fn values(&self) -> impl Iterator<Item = &V> {
         self.0.iter().flat_map(BTreeMap::values)
+    }
+
+    pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
+        self.0.iter_mut().flat_map(BTreeMap::values_mut)
     }
 }
 
@@ -760,6 +787,27 @@ mod tests {
         );
         assert_eq!(tables.table(ModuleSlot(2)).map(BTreeMap::len), Some(2));
         assert!(tables.table(ModuleSlot(3)).is_none());
+        let spent = meter.spent;
+        assert_eq!(
+            tables.contains_key(ModuleSlot(2), &(5, 0), &mut meter),
+            Ok(true)
+        );
+        assert_eq!(
+            tables.contains_key(ModuleSlot(1), &(5, 0), &mut meter),
+            Ok(false)
+        );
+        assert_eq!(
+            tables.remove(ModuleSlot(2), &(5, 0), &mut meter),
+            Ok(Some(4))
+        );
+        assert_eq!(tables.remove(ModuleSlot(2), &(5, 0), &mut meter), Ok(None));
+        assert_eq!(meter.spent, spent + 4);
+        for value in tables.values_mut() {
+            *value += 1;
+        }
+        assert_eq!(tables.values().copied().collect::<Vec<_>>(), [4, 2, 16]);
+        assert_eq!(tables.len(), 3);
+        tables.insert(ModuleSlot(2), (5, 0), 4, &mut meter).unwrap();
         let mut refused = Meterstick::with_limit(0);
         assert!(tables.get(ModuleSlot(0), &(3, 7), &mut refused).is_err());
         assert!(
