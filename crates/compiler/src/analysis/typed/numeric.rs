@@ -4,7 +4,7 @@ use super::core::{export, pinned_module, unconditional_declaration};
 use super::*;
 use crate::analysis::conversions::{self, ConversionFamily, RegistrationIssueKind, RoleHypothesis};
 use crate::analysis::{Binding, Declaration, DeclarationShape, Payload, Type};
-use crate::loader::keyed::DeclarationTable;
+use crate::loader::keyed::{DeclarationTable, compare_declarations};
 use crate::loader::{Implementation, Module, Namespace, Target};
 use crate::parser::NodeKind;
 
@@ -152,7 +152,15 @@ impl<'g> ConversionCore<'g> {
             };
             self.registered.follow_order(order());
             self.bridges.follow_order(order());
-            debug_assert!(self.registered.keys().is_sorted() && self.bridges.keys().is_sorted());
+            debug_assert!(
+                self.registered
+                    .keys()
+                    .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
+                    && self
+                        .bridges
+                        .keys()
+                        .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
+            );
         }
         Ok(())
     }

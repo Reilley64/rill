@@ -1222,8 +1222,13 @@ pub fn lower_root<'g>(
         {
             let index = module
                 .declarations
-                .binary_search_by(|candidate| candidate.id.cmp(id))
-                .map_err(|_| QueryError::InvalidRequest)?;
+                .binary_search_by(|candidate| {
+                    (candidate.id.start, candidate.id.kind, candidate.id.ordinal)
+                        .cmp(&(id.start, id.kind, id.ordinal))
+                })
+                .ok()
+                .filter(|&index| module.declarations[index].id == *id)
+                .ok_or(QueryError::InvalidRequest)?;
             let declaration = &module.declarations[index];
             if id.kind == DeclarationKind::Implementation {
                 RootPlan::Implementation(declaration)
@@ -1407,7 +1412,7 @@ fn checked_graph<'g>(
                 | DependencyContract::RetainedErrorDisplay => return Ok(()),
             };
             let callee = edge.declaration;
-            if seen.contains_key(&callee, budget)? {
+            if seen.contains_key(callee, budget)? {
                 return Ok(());
             }
             let scalar = !is_disposer && callee.kind == DeclarationKind::Implementation;
@@ -1579,7 +1584,7 @@ fn checked_graph<'g>(
             unknown_entry |= empty_entry.is_none();
             if let Some(entry) = empty_entry {
                 *seen
-                    .get_mut(&id, budget)
+                    .get_mut(id, budget)
                     .map_err(|()| (target, Stop::Limit))?
                     .unwrap() = Some(entry);
             }
@@ -1612,7 +1617,7 @@ fn checked_graph<'g>(
         root.cancellation = trace
             .finish(
                 &root,
-                |_, callee, budget| Ok(seen.get(&callee, budget)?.copied().flatten()),
+                |_, callee, budget| Ok(seen.get(callee, budget)?.copied().flatten()),
                 known_entry,
                 unknown_entry,
                 budget,
@@ -1624,7 +1629,7 @@ fn checked_graph<'g>(
         // any replacement-only scan, lookup or cleanup allocation.
         if let Some(body) = root
             .disposer_bodies
-            .get(&candidate.site.implementation, budget)
+            .get(candidate.site.implementation, budget)
             .map_err(|()| (module, Stop::Limit))?
         {
             root.replacement = candidate

@@ -6,14 +6,30 @@ use crate::analysis::ordinary::RequirementTarget;
 use crate::analysis::scalars::CallFacts;
 use crate::loader::{Origin, Target};
 
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) struct Route<'g> {
     declaration: &'g DeclarationId,
     name: NodeId,
     invocation: NodeId,
 }
 
-pub(super) type ClosedCalls<'g> = BTreeMap<Route<'g>, BTreeMap<NodeId, bool>>;
+type RouteKey<'g> = (&'g DeclarationId, (NodeId, NodeId));
+
+impl<'g> Route<'g> {
+    fn key(self) -> RouteKey<'g> {
+        (self.declaration, (self.name, self.invocation))
+    }
+
+    fn from_key((declaration, (name, invocation)): RouteKey<'g>) -> Self {
+        Self {
+            declaration,
+            name,
+            invocation,
+        }
+    }
+}
+
+pub(super) type ClosedCalls<'g> = keyed::PathMap<RouteKey<'g>, BTreeMap<NodeId, bool>>;
 
 /// How the written actual reaches the wrapper's formal.
 #[derive(Clone, Copy)]
@@ -405,14 +421,8 @@ impl<'a, 'g> Check<'a, 'g> {
         proved: bool,
     ) -> Work<()> {
         self.budget.reserve(2)?;
-        keyed::charge(
-            &route.declaration.module,
-            self.once_calls.len(),
-            self.budget,
-        )?;
         self.once_calls
-            .entry(route)
-            .or_default()
+            .get_or_insert_with(route.key(), BTreeMap::new, self.budget)?
             .entry(name)
             .and_modify(|closed| *closed &= proved)
             .or_insert(proved);
@@ -420,7 +430,9 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     pub(super) fn finish_once_calls(&mut self) -> Work<()> {
-        for (route, sites) in std::mem::take(&mut self.once_calls) {
+        let calls = std::mem::take(&mut self.once_calls);
+        for (&key, sites) in calls.iter() {
+            let route = Route::from_key(key);
             let nodes = &self.module.syntax.nodes;
             let name = nodes[route.name].span.bytes();
             let mut closed = true;

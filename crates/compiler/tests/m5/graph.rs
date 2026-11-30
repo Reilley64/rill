@@ -644,7 +644,10 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
                     )
                 })
                 .collect();
-            assert!(ordered.windows(2).all(|pair| pair[0] < pair[1]));
+            assert!(ordered.windows(2).all(|pair| {
+                (pair[0].0.origin, &pair[0].0.path, &pair[0].1)
+                    < (pair[1].0.origin, &pair[1].0.path, &pair[1].1)
+            }));
             if let Some((normal_context, normal_order, normal_stats)) = normal.take() {
                 assert_ne!(report.context(), normal_context);
                 assert_eq!(ordered, normal_order);
