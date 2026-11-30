@@ -39,7 +39,7 @@ fn insert_at<K: Ord, V>(
     size_table(elab, table)?;
     table.insert(slot, key, value, elab)
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BodyOwner<'g> {
     Startup,
     Declaration(&'g DeclarationId),

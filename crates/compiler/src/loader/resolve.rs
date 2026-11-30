@@ -1,24 +1,26 @@
 use super::collect::{self, Import};
 use super::filesystem::{self, Kind};
+use super::keyed::Order;
+use super::ordered::{OrderedMap, OrderedSet, sort_by_order};
 use super::*;
 use crate::lexer::{LexStatus, lex};
 use crate::parser::{EntryPoint, parse};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Component, Path};
 
 mod cycles;
 use cycles::{CYCLIC, MISSING, PRIVATE, alias_causes};
 
 type Slot = (ModuleKey, Namespace, String);
-type Facts = BTreeMap<Slot, BTreeSet<Target>>;
-type Privacy = BTreeMap<Slot, Vec<(Span, Target)>>;
+type Facts = OrderedMap<Slot, OrderedSet<Target>>;
+type Privacy = OrderedMap<Slot, Vec<(Span, Target)>>;
 
 struct Engine {
     id: GraphId,
     request: Request,
     host: Host,
     roots: BTreeMap<Origin, PathBuf>,
-    modules: BTreeMap<ModuleKey, Module>,
+    modules: OrderedMap<ModuleKey, Module>,
     imports: Vec<Import>,
     outcomes: Vec<ImportOutcome>,
     findings: Vec<Finding>,
@@ -38,7 +40,7 @@ pub(super) fn load(
         host: Host::new(request.limits),
         request,
         roots: BTreeMap::new(),
-        modules: BTreeMap::new(),
+        modules: OrderedMap::new(),
         imports: Vec::new(),
         outcomes: Vec::new(),
         findings: Vec::new(),
@@ -114,7 +116,7 @@ pub(super) fn load(
                         (module, span.start())
                     })
                 };
-                key(a).cmp(&key(b)).then(a.code.cmp(&b.code))
+                key(a).order(&key(b)).then(a.code.cmp(&b.code))
             });
             error.partial.modules = engine.modules.into_values().collect();
             error.partial.imports = engine.outcomes;
@@ -240,7 +242,7 @@ impl Engine {
         }
         let metadata = self.capture_installed_metadata(complete)?;
         self.imports
-            .sort_by(|a, b| (&a.module, a.span.start()).cmp(&(&b.module, b.span.start())));
+            .sort_by(|a, b| (&a.module, a.span.start()).order(&(&b.module, b.span.start())));
         let (facts, names, public_names) = self.seeds()?;
         let mut facts = facts;
         let no_privacy = Privacy::new();
@@ -262,8 +264,7 @@ impl Engine {
                             for target in targets {
                                 self.host.charge(1)?;
                                 changed |= facts
-                                    .entry((import.module.clone(), ns, name.clone()))
-                                    .or_default()
+                                    .entry_or_default((import.module.clone(), ns, name.clone()))
                                     .insert(target);
                             }
                         }
@@ -351,7 +352,7 @@ impl Engine {
                             &mut self.host,
                         )?);
                     }
-                    for target in targets {
+                    for target in targets.iter() {
                         self.host.charge(1 + resolution.routes.len())?;
                         bindings.push(Binding {
                             module: import.module.clone(),
@@ -367,16 +368,15 @@ impl Engine {
                 }
             }
         }
-        let mut by_slot: BTreeMap<Slot, BTreeSet<Target>> = BTreeMap::new();
+        let mut by_slot: OrderedMap<Slot, OrderedSet<Target>> = OrderedMap::new();
         for binding in &bindings {
             self.host.charge(1)?;
             by_slot
-                .entry((
+                .entry_or_default((
                     binding.module.clone(),
                     binding.namespace,
                     binding.name.clone(),
                 ))
-                .or_default()
                 .insert(binding.target.clone());
         }
         for binding in &bindings {
@@ -401,16 +401,15 @@ impl Engine {
             return Err(rejected(std::mem::take(findings)));
         }
         bindings.sort_by(|a, b| {
-            (&a.module, a.span.start(), a.namespace, &a.name, &a.target).cmp(&(
-                &b.module,
-                b.span.start(),
-                b.namespace,
-                &b.name,
-                &b.target,
-            ))
+            a.module
+                .order(&b.module)
+                .then_with(|| a.span.start().cmp(&b.span.start()))
+                .then_with(|| a.namespace.cmp(&b.namespace))
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.target.order(&b.target))
         });
         // Repeated routes are idempotent; retain public visibility on any route.
-        let mut installed: BTreeMap<(ModuleKey, Namespace, String), Binding> = BTreeMap::new();
+        let mut installed: OrderedMap<Slot, Binding> = OrderedMap::new();
         for binding in bindings {
             let slot = (
                 binding.module.clone(),
@@ -420,7 +419,7 @@ impl Engine {
             if let Some(old) = installed.get_mut(&slot) {
                 old.public |= binding.public;
                 old.routes.extend(binding.routes);
-                old.routes.sort();
+                sort_by_order(&mut old.routes);
                 old.routes.dedup();
             } else {
                 installed.insert(slot, binding);
@@ -691,8 +690,8 @@ impl Engine {
     fn private_bindings(
         &mut self,
         facts: &Facts,
-        names: &BTreeSet<Slot>,
-        public_names: &BTreeSet<Slot>,
+        names: &OrderedSet<Slot>,
+        public_names: &OrderedSet<Slot>,
     ) -> Result<Privacy> {
         let mut privacy = Privacy::new();
         for binding in self
@@ -702,8 +701,7 @@ impl Engine {
         {
             self.host.charge(1)?;
             privacy
-                .entry((binding.module, binding.namespace, binding.name))
-                .or_default()
+                .entry_or_default((binding.module, binding.namespace, binding.name))
                 .push((binding.span, binding.target));
         }
         for import in self.imports.iter().filter(|i| !i.public) {
@@ -714,8 +712,7 @@ impl Engine {
                     for target in targets {
                         self.host.charge(1)?;
                         privacy
-                            .entry((import.module.clone(), ns, name.clone()))
-                            .or_default()
+                            .entry_or_default((import.module.clone(), ns, name.clone()))
                             .push((span.clone(), target));
                     }
                 }
@@ -1134,17 +1131,17 @@ impl Engine {
             .collect())
     }
 
-    fn seeds(&mut self) -> Result<(Facts, BTreeSet<Slot>, BTreeSet<Slot>)> {
+    fn seeds(&mut self) -> Result<(Facts, OrderedSet<Slot>, OrderedSet<Slot>)> {
         let mut facts = Facts::new();
-        let mut names = BTreeSet::new();
-        let mut public_names = BTreeSet::new();
+        let mut names = OrderedSet::new();
+        let mut public_names = OrderedSet::new();
         for b in self.declaration_bindings()? {
             self.host.charge(1)?;
             let slot = (b.module, b.namespace, b.name);
             names.insert(slot.clone());
             if b.public {
                 public_names.insert(slot.clone());
-                facts.entry(slot).or_default().insert(b.target);
+                facts.entry_or_default(slot).insert(b.target);
             }
         }
         for import in &self.imports {
@@ -1169,30 +1166,30 @@ impl Engine {
 
 #[derive(Default)]
 struct Resolution {
-    targets: BTreeMap<Namespace, BTreeSet<Target>>,
+    targets: BTreeMap<Namespace, OrderedSet<Target>>,
     private: bool,
     witnesses: Vec<PrivacyWitness>,
     missing: bool,
-    dependencies: BTreeSet<(ModuleKey, String)>,
-    routes: BTreeSet<RouteEdge>,
+    dependencies: OrderedSet<(ModuleKey, String)>,
+    routes: OrderedSet<RouteEdge>,
 }
 
 impl Resolution {
     fn new() -> Self {
         Self {
             targets: [
-                (Namespace::TypeModule, BTreeSet::new()),
-                (Namespace::ValueFunction, BTreeSet::new()),
+                (Namespace::TypeModule, OrderedSet::new()),
+                (Namespace::ValueFunction, OrderedSet::new()),
             ]
             .into(),
             ..Self::default()
         }
     }
     fn empty(&self) -> bool {
-        self.targets.values().all(BTreeSet::is_empty)
+        self.targets.values().all(OrderedSet::is_empty)
     }
     fn candidates(&self, host: &mut Host) -> Result<Vec<Candidate>> {
-        let count: usize = self.targets.values().map(BTreeSet::len).sum();
+        let count: usize = self.targets.values().map(OrderedSet::len).sum();
         host.charge(
             count
                 .checked_mul(
@@ -1219,7 +1216,7 @@ impl Resolution {
 
 struct Tables<'a> {
     facts: &'a Facts,
-    public_names: &'a BTreeSet<Slot>,
+    public_names: &'a OrderedSet<Slot>,
     privacy: &'a Privacy,
 }
 
@@ -1231,7 +1228,7 @@ fn lookup(
     tables: &Tables<'_>,
     result: &mut Resolution,
     host: &mut Host,
-) -> Result<BTreeSet<Target>> {
+) -> Result<OrderedSet<Target>> {
     let Tables {
         facts,
         public_names,
@@ -1239,7 +1236,7 @@ fn lookup(
     } = tables;
     host.charge(1)?;
     let slot = (module.clone(), ns, name.to_owned());
-    if facts.get(&slot).is_none_or(BTreeSet::is_empty)
+    if facts.get(&slot).is_none_or(OrderedSet::is_empty)
         && let Some(bindings) = privacy.get(&slot)
     {
         host.charge(bindings.len())?;
@@ -1260,9 +1257,9 @@ fn lookup(
             .dependencies
             .insert((module.clone(), name.to_owned()));
     }
-    host.charge(facts.get(&slot).map_or(0, BTreeSet::len))?;
+    host.charge(facts.get(&slot).map_or(0, OrderedSet::len))?;
     let targets = facts.get(&slot).cloned().unwrap_or_default();
-    for target in &targets {
+    for target in targets.iter() {
         result.routes.insert(RouteEdge {
             module: module.clone(),
             name: name.to_owned(),
@@ -1275,8 +1272,8 @@ fn lookup(
 fn resolve_path(
     import: &Import,
     facts: &Facts,
-    names: &BTreeSet<Slot>,
-    public_names: &BTreeSet<Slot>,
+    names: &OrderedSet<Slot>,
+    public_names: &OrderedSet<Slot>,
     privacy: &Privacy,
     host: &mut Host,
 ) -> Result<Resolution> {
@@ -1297,10 +1294,10 @@ fn resolve_path(
             });
             continue;
         }
-        let mut frontier = BTreeSet::from([module.clone()]);
+        let mut frontier = OrderedSet::of(module.clone());
         for (index, name) in import.path.iter().enumerate().skip(*consumed) {
             let terminal = index + 1 == import.path.len();
-            let mut next = BTreeSet::new();
+            let mut next = OrderedSet::new();
             for module in frontier {
                 let namespaces = if terminal {
                     &[Namespace::TypeModule, Namespace::ValueFunction][..]
@@ -1350,8 +1347,8 @@ fn resolve_path(
 fn resolve_import(
     import: &Import,
     facts: &Facts,
-    names: &BTreeSet<Slot>,
-    public_names: &BTreeSet<Slot>,
+    names: &OrderedSet<Slot>,
+    public_names: &OrderedSet<Slot>,
     privacy: &Privacy,
     host: &mut Host,
 ) -> Result<Vec<(String, Span, Resolution)>> {
@@ -1380,7 +1377,7 @@ fn resolve_import(
         result.missing = base.missing;
         result.dependencies = base.dependencies.clone();
         result.routes = base.routes.clone();
-        for target in &base.targets[&Namespace::TypeModule] {
+        for target in base.targets[&Namespace::TypeModule].iter() {
             if let Target::Module(module) = target {
                 if ![Namespace::TypeModule, Namespace::ValueFunction]
                     .iter()

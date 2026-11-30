@@ -1,14 +1,96 @@
 use super::{DeclarationId, GraphId, Module, ModuleKey};
-use std::borrow::Borrow;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Index;
+
+mod order {
+    use std::cmp::Ordering;
+
+    pub trait Order {
+        fn order(&self, other: &Self) -> Ordering;
+    }
+}
+pub(in crate::loader) use order::Order;
+
+pub(in crate::loader) struct Ordered<K>(pub(in crate::loader) K);
+
+impl<K: Order> PartialEq for Ordered<K> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.order(&other.0) == Ordering::Equal
+    }
+}
+
+impl<K: Order> Eq for Ordered<K> {}
+
+impl<K: Order> PartialOrd for Ordered<K> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<K: Order> Ord for Ordered<K> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.order(&other.0)
+    }
+}
+
+impl<K: Clone> Clone for Ordered<K> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<K: fmt::Debug> fmt::Debug for Ordered<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl Order for ModuleKey {
+    fn order(&self, other: &Self) -> Ordering {
+        self.origin
+            .cmp(&other.origin)
+            .then_with(|| self.path.cmp(&other.path))
+    }
+}
+
+impl Order for DeclarationId {
+    fn order(&self, other: &Self) -> Ordering {
+        self.context
+            .cmp(&other.context)
+            .then_with(|| self.module.order(&other.module))
+            .then_with(|| self.start.cmp(&other.start))
+            .then_with(|| self.kind.cmp(&other.kind))
+            .then_with(|| self.ordinal.cmp(&other.ordinal))
+    }
+}
+
+impl<T: Order + ?Sized> Order for &T {
+    fn order(&self, other: &Self) -> Ordering {
+        (**self).order(other)
+    }
+}
+
+impl<T: Order, X: Ord> Order for (T, X) {
+    fn order(&self, other: &Self) -> Ordering {
+        self.0.order(&other.0).then_with(|| self.1.cmp(&other.1))
+    }
+}
+
+impl<T: Order, X: Ord, Y: Ord> Order for (T, X, Y) {
+    fn order(&self, other: &Self) -> Ordering {
+        self.0
+            .order(&other.0)
+            .then_with(|| (&self.1, &self.2).cmp(&(&other.1, &other.2)))
+    }
+}
 
 pub(crate) trait Meter {
     fn step(&mut self, n: usize) -> Result<(), ()>;
 }
 
-pub(crate) trait PathKey {
+pub(crate) trait PathKey: Order {
     fn path(&self) -> &ModuleKey;
 }
 
@@ -30,16 +112,20 @@ impl<T: PathKey + ?Sized> PathKey for &T {
     }
 }
 
-impl<T: PathKey, X> PathKey for (T, X) {
+impl<T: PathKey, X: Ord> PathKey for (T, X) {
     fn path(&self) -> &ModuleKey {
         self.0.path()
     }
 }
 
-impl<T: PathKey, X, Y> PathKey for (T, X, Y) {
+impl<T: PathKey, X: Ord, Y: Ord> PathKey for (T, X, Y) {
     fn path(&self) -> &ModuleKey {
         self.0.path()
     }
+}
+
+pub(crate) fn compare_declarations(a: &DeclarationId, b: &DeclarationId) -> Ordering {
+    a.order(b)
 }
 
 pub(crate) fn probes(len: usize) -> usize {
@@ -65,7 +151,9 @@ pub(crate) fn module_position(
     meter: &mut impl Meter,
 ) -> Result<Option<usize>, ()> {
     charge(key, modules.len(), meter)?;
-    Ok(modules.binary_search_by(|module| module.key.cmp(key)).ok())
+    Ok(modules
+        .binary_search_by(|module| module.key.order(key))
+        .ok())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,7 +278,7 @@ impl<K: Ord, V> ModuleTables<K, V> {
     }
 }
 
-pub(crate) struct PathMap<K, V>(BTreeMap<K, V>);
+pub(crate) struct PathMap<K, V>(BTreeMap<Ordered<K>, V>);
 
 impl<K, V> Default for PathMap<K, V> {
     fn default() -> Self {
@@ -198,40 +286,24 @@ impl<K, V> Default for PathMap<K, V> {
     }
 }
 
-impl<K: PathKey + Ord, V> PathMap<K, V> {
+impl<K: PathKey, V> PathMap<K, V> {
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub(crate) fn get<Q>(&self, key: &Q, meter: &mut impl Meter) -> Result<Option<&V>, ()>
-    where
-        K: Borrow<Q>,
-        Q: PathKey + Ord + ?Sized,
-    {
+    pub(crate) fn get(&self, key: K, meter: &mut impl Meter) -> Result<Option<&V>, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.get(key))
+        Ok(self.0.get(&Ordered(key)))
     }
 
-    pub(crate) fn get_mut<Q>(
-        &mut self,
-        key: &Q,
-        meter: &mut impl Meter,
-    ) -> Result<Option<&mut V>, ()>
-    where
-        K: Borrow<Q>,
-        Q: PathKey + Ord + ?Sized,
-    {
+    pub(crate) fn get_mut(&mut self, key: K, meter: &mut impl Meter) -> Result<Option<&mut V>, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.get_mut(key))
+        Ok(self.0.get_mut(&Ordered(key)))
     }
 
-    pub(crate) fn contains_key<Q>(&self, key: &Q, meter: &mut impl Meter) -> Result<bool, ()>
-    where
-        K: Borrow<Q>,
-        Q: PathKey + Ord + ?Sized,
-    {
+    pub(crate) fn contains_key(&self, key: K, meter: &mut impl Meter) -> Result<bool, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.contains_key(key))
+        Ok(self.0.contains_key(&Ordered(key)))
     }
 
     pub(crate) fn insert(
@@ -241,7 +313,7 @@ impl<K: PathKey + Ord, V> PathMap<K, V> {
         meter: &mut impl Meter,
     ) -> Result<Option<V>, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.insert(key, value))
+        Ok(self.0.insert(Ordered(key), value))
     }
 
     pub(crate) fn get_or_insert_with(
@@ -251,17 +323,13 @@ impl<K: PathKey + Ord, V> PathMap<K, V> {
         meter: &mut impl Meter,
     ) -> Result<&mut V, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.entry(key).or_insert_with(make))
+        Ok(self.0.entry(Ordered(key)).or_insert_with(make))
     }
 
     #[cfg_attr(not(test), expect(dead_code))]
-    pub(crate) fn remove<Q>(&mut self, key: &Q, meter: &mut impl Meter) -> Result<Option<V>, ()>
-    where
-        K: Borrow<Q>,
-        Q: PathKey + Ord + ?Sized,
-    {
+    pub(crate) fn remove(&mut self, key: K, meter: &mut impl Meter) -> Result<Option<V>, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.remove(key))
+        Ok(self.0.remove(&Ordered(key)))
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -273,11 +341,11 @@ impl<K: PathKey + Ord, V> PathMap<K, V> {
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.0.iter()
+        self.0.iter().map(|(key, value)| (&key.0, value))
     }
 
     pub(crate) fn keys(&self) -> impl Iterator<Item = &K> {
-        self.0.keys()
+        self.0.keys().map(|key| &key.0)
     }
 
     pub(crate) fn values(&self) -> impl Iterator<Item = &V> {
@@ -291,7 +359,7 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for PathMap<K, V> {
     }
 }
 
-pub(crate) struct PathSet<K>(BTreeSet<K>);
+pub(crate) struct PathSet<K>(BTreeSet<Ordered<K>>);
 
 impl<K> Default for PathSet<K> {
     fn default() -> Self {
@@ -299,33 +367,25 @@ impl<K> Default for PathSet<K> {
     }
 }
 
-impl<K: PathKey + Ord> PathSet<K> {
+impl<K: PathKey> PathSet<K> {
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub(crate) fn contains<Q>(&self, key: &Q, meter: &mut impl Meter) -> Result<bool, ()>
-    where
-        K: Borrow<Q>,
-        Q: PathKey + Ord + ?Sized,
-    {
+    pub(crate) fn contains(&self, key: K, meter: &mut impl Meter) -> Result<bool, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.contains(key))
+        Ok(self.0.contains(&Ordered(key)))
     }
 
     pub(crate) fn insert(&mut self, key: K, meter: &mut impl Meter) -> Result<bool, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.insert(key))
+        Ok(self.0.insert(Ordered(key)))
     }
 
     #[cfg_attr(not(test), expect(dead_code))]
-    pub(crate) fn remove<Q>(&mut self, key: &Q, meter: &mut impl Meter) -> Result<bool, ()>
-    where
-        K: Borrow<Q>,
-        Q: PathKey + Ord + ?Sized,
-    {
+    pub(crate) fn remove(&mut self, key: K, meter: &mut impl Meter) -> Result<bool, ()> {
         charge(key.path(), self.0.len(), meter)?;
-        Ok(self.0.remove(key))
+        Ok(self.0.remove(&Ordered(key)))
     }
 
     #[cfg_attr(not(test), expect(dead_code))]
@@ -340,7 +400,7 @@ impl<K: PathKey + Ord> PathSet<K> {
 
     #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn iter(&self) -> impl Iterator<Item = &K> {
-        self.0.iter()
+        self.0.iter().map(|key| &key.0)
     }
 }
 
@@ -555,17 +615,19 @@ mod tests {
                 let expected = (path.len() + 1) * probes(entries);
                 let probe_key = key(path);
                 assert_charges_exactly(expected, |m| {
-                    map_of(entries).get(&probe_key, m).map(|_| ())
+                    map_of(entries).get(probe_key.clone(), m).map(|_| ())
                 });
                 assert_charges_exactly(expected, |m| {
-                    map_of(entries).get_mut(&probe_key, m).map(|_| ())
+                    map_of(entries).get_mut(probe_key.clone(), m).map(|_| ())
                 });
-                assert_charges_exactly(expected, |m| map_of(entries).contains_key(&probe_key, m));
+                assert_charges_exactly(expected, |m| {
+                    map_of(entries).contains_key(probe_key.clone(), m)
+                });
                 assert_charges_exactly(expected, |m| {
                     map_of(entries).insert(probe_key.clone(), 0, m).map(|_| ())
                 });
                 assert_charges_exactly(expected, |m| {
-                    map_of(entries).remove(&probe_key, m).map(|_| ())
+                    map_of(entries).remove(probe_key.clone(), m).map(|_| ())
                 });
             }
         }
@@ -586,9 +648,11 @@ mod tests {
             for path in ["", "a", "app/deep/module"] {
                 let expected = (path.len() + 1) * probes(entries);
                 let probe_key = key(path);
-                assert_charges_exactly(expected, |m| set_of(entries).contains(&probe_key, m));
+                assert_charges_exactly(expected, |m| {
+                    set_of(entries).contains(probe_key.clone(), m)
+                });
                 assert_charges_exactly(expected, |m| set_of(entries).insert(probe_key.clone(), m));
-                assert_charges_exactly(expected, |m| set_of(entries).remove(&probe_key, m));
+                assert_charges_exactly(expected, |m| set_of(entries).remove(probe_key.clone(), m));
             }
         }
     }
@@ -600,7 +664,7 @@ mod tests {
         assert!(map.insert(key("late"), 9, &mut meter).is_err());
         assert_eq!(map.len(), 3);
         let mut meter = Meterstick::with_limit(usize::MAX);
-        assert_eq!(map.get(&key("late"), &mut meter), Ok(None));
+        assert_eq!(map.get(key("late"), &mut meter), Ok(None));
     }
 
     #[test]
@@ -651,8 +715,8 @@ mod tests {
         for (path, value) in pairs {
             map.insert(key(path), value, &mut meter).unwrap();
             set.insert(key(path), &mut meter).unwrap();
-            plain_map.insert(key(path), value);
-            plain_set.insert(key(path));
+            plain_map.insert(Ordered(key(path)), value);
+            plain_set.insert(Ordered(key(path)));
         }
         assert_eq!(format!("{map:?}"), format!("{plain_map:?}"));
         assert_eq!(format!("{map:#?}"), format!("{plain_map:#?}"));
@@ -712,6 +776,33 @@ mod tests {
     }
 
     #[test]
+    fn declarations_order_by_module_then_position_as_the_derive_did() {
+        let context = graph_id();
+        let mut standard = declaration(&context, "a", 0, 0);
+        standard.module.origin = Origin::Standard;
+        let mut record = declaration(&context, "b", 5, 9);
+        record.kind = super::super::DeclarationKind::Record;
+        let ordered = [
+            record.clone(),
+            declaration(&context, "b", 5, 1),
+            declaration(&context, "b", 6, 0),
+            declaration(&context, "c", 0, 0),
+            standard,
+        ];
+        for (at, a) in ordered.iter().enumerate() {
+            for (later, b) in ordered.iter().enumerate() {
+                assert_eq!(compare_declarations(a, b), at.cmp(&later), "{at} {later}");
+            }
+        }
+        let other = graph_id();
+        let foreign = declaration(&other, "a", 0, 0);
+        assert_eq!(
+            compare_declarations(&ordered[0], &foreign),
+            context.cmp(&other)
+        );
+    }
+
+    #[test]
     fn a_declaration_table_prints_and_iterates_like_the_btree_map_it_replaces() {
         let context = graph_id();
         let ids = [
@@ -726,7 +817,7 @@ mod tests {
         let mut plain = BTreeMap::new();
         for index in [3, 0, 4, 2, 1] {
             table.insert(&ids[index], index);
-            plain.insert(&ids[index], index);
+            plain.insert(Ordered(&ids[index]), index);
         }
         let order: Vec<_> = ids.iter().collect();
         table.follow_order(order.iter().copied());
@@ -736,7 +827,7 @@ mod tests {
             table
                 .iter()
                 .map(|(id, v)| (*id, *v))
-                .eq(plain.iter().map(|(id, v)| (*id, *v)))
+                .eq(plain.iter().map(|(id, v)| (id.0, *v)))
         );
         assert_eq!(table.get(&ids[3]), Some(&3));
         assert_eq!(table.get(&ids[0]), Some(&0));

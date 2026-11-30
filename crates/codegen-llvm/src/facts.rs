@@ -5,7 +5,7 @@ use compiler::analysis::scalars::{CallFacts, LiteralEvidence, LiteralValue, Node
 use compiler::analysis::typed::TypedReport;
 use compiler::analysis::{DeclarationFacts, DeclarationShape, Substitution};
 use compiler::lexer::TokenKind;
-use compiler::loader::{DeclarationId, DeclarationKind, Graph, Module};
+use compiler::loader::{DeclarationId, DeclarationKind, DeclarationOrdinal, Graph, Module};
 use compiler::parser::NodeId;
 use std::collections::BTreeMap;
 
@@ -24,7 +24,7 @@ pub(crate) struct Signature {
 pub(crate) struct Facts<'a, 'g> {
     graph: &'a Graph,
     typed: &'a TypedReport<'g>,
-    shapes: BTreeMap<&'a DeclarationId, &'a DeclarationFacts<'g>>,
+    shapes: BTreeMap<DeclarationOrdinal, &'a DeclarationFacts<'g>>,
 }
 
 impl<'a, 'g> Facts<'a, 'g> {
@@ -32,7 +32,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         let inventory = typed.inventory();
         let mut shapes = BTreeMap::new();
         for facts in inventory.type_facts().declarations() {
-            shapes.insert(&facts.declaration.id, facts);
+            shapes.insert(facts.declaration.id.ordinal, facts);
         }
         for declaration in graph
             .modules()
@@ -43,7 +43,7 @@ impl<'a, 'g> Facts<'a, 'g> {
             if let Ok(Some(family)) = inventory.family(&declaration.id) {
                 for implementation in &family.implementations {
                     shapes.insert(
-                        &implementation.header.declaration.id,
+                        implementation.header.declaration.id.ordinal,
                         &implementation.header,
                     );
                 }
@@ -64,7 +64,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         let (module, declaration) = syntax::declaration(self.graph, id)?;
         let unsupported =
             |what: String| BackendError::unsupported_at(&module.key.path, &declaration.span, what);
-        let facts = self.shapes.get(id).ok_or_else(|| {
+        let facts = self.shapes.get(&id.ordinal).ok_or_else(|| {
             BackendError::internal("a reached body without a published signature")
         })?;
         if facts.binders.len() != substitution.len() {

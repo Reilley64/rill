@@ -2,7 +2,7 @@ use crate::error::BackendError;
 use crate::facts::{Facts, Signature, callee_substitution};
 use crate::mono::{self, Instance};
 use crate::syntax;
-use crate::types::{Shape, Type, kind_tag, origin_tag};
+use crate::types::{Declared, Shape, Type, kind_tag, origin_tag};
 use compiler::analysis::compilable::{CheckedBody, CompilableProgram};
 use compiler::analysis::ownership::{Block, Cleanup, Operation, Place, Terminator};
 use compiler::analysis::scalars::{BodyOwner, Site};
@@ -31,7 +31,7 @@ const RELEASE_STRING: &str = "rill.string.release";
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Body {
     Startup,
-    Declaration(DeclarationId),
+    Declaration(Declared),
 }
 
 #[derive(Clone, Copy)]
@@ -67,7 +67,7 @@ fn emit<T>(result: Result<T, BuilderError>) -> Result<T, BackendError> {
 fn body_key(body: &CheckedBody<'_, '_>) -> Body {
     match body.owner() {
         BodyOwner::Startup => Body::Startup,
-        BodyOwner::Declaration(id) => Body::Declaration(id.clone()),
+        BodyOwner::Declaration(id) => Body::Declaration(Declared(id.clone())),
     }
 }
 
@@ -110,7 +110,7 @@ fn callees(
     let mut callees = Vec::new();
     for block in straight_line(body)? {
         if let Operation::Call(id) = &block.operation {
-            let callee = Body::Declaration(DeclarationId::clone(id));
+            let callee = Body::Declaration(Declared(DeclarationId::clone(id)));
             if !bodies.contains_key(&callee) {
                 return Err(BackendError::internal(
                     "a called body the program does not carry",
@@ -478,7 +478,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let site = block.site;
         let call = self.facts.call(module, site.node)?;
         let callee = Instance {
-            body: Body::Declaration(id.clone()),
+            body: Body::Declaration(Declared(id.clone())),
             substitution: callee_substitution(call, id, caller, site)?,
         };
         let (function, signature) = self

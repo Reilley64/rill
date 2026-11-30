@@ -10,6 +10,7 @@ mod collect;
 mod filesystem;
 mod installed;
 pub(crate) mod keyed;
+mod ordered;
 mod resolve;
 use filesystem::Host;
 use installed::InstalledProfile;
@@ -23,7 +24,7 @@ pub enum Origin {
     Standard,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModuleKey {
     pub origin: Origin,
     pub path: String,
@@ -110,7 +111,7 @@ impl DeclarationOrdinal {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DeclarationId {
     pub context: GraphId,
     pub module: ModuleKey,
@@ -151,13 +152,13 @@ pub struct Module {
     pub declarations: Vec<Declaration>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Module(ModuleKey),
     Declaration(DeclarationId),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteEdge {
     pub module: ModuleKey,
     pub name: String,

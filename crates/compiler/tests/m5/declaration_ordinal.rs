@@ -14,7 +14,9 @@ fn placed(graph: &loader::Graph) -> Vec<Placed> {
             (id.module.clone(), id.start, id.kind, id.ordinal.index())
         })
         .collect();
-    placed.sort();
+    placed.sort_by(|a, b| {
+        (a.0.origin, &a.0.path, a.1, a.2, a.3).cmp(&(b.0.origin, &b.0.path, b.1, b.2, b.3))
+    });
     placed
 }
 
@@ -87,7 +89,7 @@ function textBind(): void { let view = &named(); }
                     ..request.clone()
                 })
                 .unwrap();
-                let (work, entries, max_depth) = (437172, 55789, 12);
+                let (work, entries, max_depth) = (437568, 55789, 12);
                 let at = |max_work, max_entries| {
                     analyze_typed(
                         &graph,

@@ -186,7 +186,7 @@ impl<'a, 'g> Check<'a, 'g> {
         self.budget.step(1)?;
         let symbolic_parameter = self
             .release_parameters
-            .get(&(&self.module.key, node), self.budget)?;
+            .get((&self.module.key, node), self.budget)?;
         let native_release = match &value.data {
             Some(DataExpression::NativeOwnership(call)) => releases::release_blocker(call.action),
             _ => None,
