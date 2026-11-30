@@ -1537,9 +1537,9 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                     assert_eq!(
                         observed(typed_stats),
                         if live {
-                            (510650, 65548, 12)
+                            (511195, 65608, 12)
                         } else {
-                            (510651, 65550, 12)
+                            (511196, 65610, 12)
                         }
                     );
                     let (exact, short) = budget_caps(typed_stats);
@@ -1968,15 +1968,15 @@ fn unsupported_reference_children_preserve_prior_typed_caps() {
                 (
                     "input: &i32, work: () => &i32",
                     "() => input, work",
-                    501931,
-                    63322,
+                    502461,
+                    63382,
                     12,
                 ),
                 (
                     "input: &i32",
                     "() => input, () => { let local = 2i32; return &(local + 1i32); }",
-                    503626,
-                    63632,
+                    504161,
+                    63692,
                     14,
                 ),
             ] {
@@ -3200,8 +3200,8 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let typed_cost = Statistics {
-                work: 460_267,
-                entries: 59_573,
+                work: 460_574,
+                entries: 59_611,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(typed_cost);
@@ -3572,8 +3572,8 @@ fn an_unproved_join_does_not_invent_a_discard() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let cost = Statistics {
-                work: 441_201,
-                entries: 56_437,
+                work: 441_610,
+                entries: 56_475,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(cost);
@@ -3699,8 +3699,8 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
             let pinned = compiler::analysis::Statistics {
-                work: 444_330,
-                entries: 57_262,
+                work: 444_760,
+                entries: 57_300,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(pinned);
@@ -3727,9 +3727,9 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
             // different points: before the reorder every one of these stops at
             // 405,462 / 44,957 / 12.
             for (max_entries, stopped) in [
-                (52407, (359527, 52406, 12)),
-                (52405, (359524, 52403, 12)),
-                (52402, (359496, 52400, 12)),
+                (52445, (359957, 52444, 12)),
+                (52443, (359954, 52441, 12)),
+                (52440, (359926, 52438, 12)),
             ] {
                 let limited = analyze_typed(
                     &graph,
