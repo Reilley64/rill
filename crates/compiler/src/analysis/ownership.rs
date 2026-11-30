@@ -1823,7 +1823,7 @@ fn lower<'a, 'g>(
         }
         let slot = build.parameter(parameter)?;
         params.push(slot);
-        owns_guard |= build.slots[slot].contains_guard();
+        owns_guard |= build.program.slots[slot].contains_guard();
         if let Some(ty) = retained_destination_contents(typed, &parameter.ty, build.budget)? {
             let contents = build.slot(parameter.declaration.node, ty)?;
             build.budget.reserve(1)?;
@@ -1866,7 +1866,7 @@ fn lower<'a, 'g>(
         let ([slot], [parameter]) = (params.as_slice(), parameters.as_slice()) else {
             return Err(Stop::Pending(entry_site));
         };
-        if build.slots[*slot].custom_disposer != Some(&header.declaration.id) {
+        if build.program.slots[*slot].custom_disposer != Some(&header.declaration.id) {
             return Err(Stop::Pending(entry_site));
         }
         // The one parameter is the only nested record value so far. Its
@@ -2877,15 +2877,10 @@ struct Build<'a, 'g, 'b> {
     /// The protected string winner proved for the record yield of the
     /// enclosing consuming loop, while its body is lowered.
     record_field_disposal: Option<TextElementDisposal<'g>>,
-    slots: Vec<Local<'g>>,
-    code: Vec<Instruction<'g>>,
-    calls: Vec<Call<'a, 'g>>,
-    list_arrow_pairs: Vec<build::ListArrowPair<'g>>,
+    program: build::Program<'a, 'g>,
     // A transferred descriptor, its external backing, and its exclusivity.
     // This is not a new acquisition.
     incoming_list_arrow: Option<(Slot, Slot, bool)>,
-    cleanups: Vec<Vec<Slot>>,
-    body_scope: Option<usize>,
     /// The sole call in the straight top-level prefix, and its reached length.
     forwarding_statement: Option<(NodeId, usize)>,
     /// The exact Bool formal of a potential retaining leaf, and its lexical path.
@@ -2906,8 +2901,6 @@ struct Build<'a, 'g, 'b> {
     return_contract: Option<(&'g DeclarationId, &'a Type<'g>)>,
     callable_frame: Option<(CallableLayout, Slot)>,
     proved_variant_cleanup: Vec<Type<'g>>,
-    /// Roots, in slot order, whose custom disposer can read a reference member.
-    observing_disposers: Vec<Slot>,
     budget: &'b mut Budget,
 }
 
