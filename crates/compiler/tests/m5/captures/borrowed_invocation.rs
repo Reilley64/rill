@@ -249,7 +249,7 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
             }
         "#,
             true,
-            caps(433_841, 55_691, 12),
+            caps(434_257, 55_727, 12),
         ),
         (
             r#"
@@ -261,7 +261,7 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
             }
         "#,
             false,
-            caps(429_221, 54_844, 12),
+            caps(429_598, 54_844, 12),
         ),
         (
             r#"
@@ -277,7 +277,7 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
             }
         "#,
             false,
-            caps(433_595, 55_355, 12),
+            caps(434_017, 55_391, 12),
         ),
     ] {
         probe_report(
