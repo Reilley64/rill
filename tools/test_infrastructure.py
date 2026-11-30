@@ -131,6 +131,11 @@ class CommentCheckSourceTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertTrue(self.refused(source), source)
 
+    def test_a_doc_comment_is_not_a_contract_where_no_other_crate_can_call_the_item(self):
+        self.assertEqual(self.refused("/// Adds one.\npub fn f() {}\n", api=False), ["/// Adds one."])
+        self.assertEqual(self.refused("//! The crate.\npub fn f() {}\n", inner_public=True, api=False), ["//! The crate."])
+        self.assertEqual(self.refused("// SAFETY: held.\nunsafe impl Send for S {}\n// ri-abcd\n", api=False), [])
+
     def test_comment_markers_in_literals_are_not_comments(self):
         source = (
             'fn f() -> &\'static str {\n'
@@ -250,6 +255,61 @@ class CommentCheckRunTests(unittest.TestCase):
         self.commit()
         self.assertEqual(self.run_check("--base", "HEAD")[0], 0)
         self.assertEqual(self.run_check("--base", "HEAD~1")[0], 1)
+
+    def add_crate(self, name, *, library, files):
+        self.write(f"crates/{name}/Cargo.toml", f'[package]\nname = "{name}"\n')
+        if library:
+            self.write(f"crates/{name}/src/lib.rs", "pub fn f() {}\n")
+        for relative in files:
+            self.write(f"crates/{name}/{relative}", "/// Not a contract.\npub fn g() {}\n")
+        self.commit()
+
+    def assert_doc_refused(self, path):
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn(f"{path}:1: /// Not a contract.", err)
+
+    def test_a_doc_comment_in_a_tests_directory_is_refused(self):
+        self.add_crate("b", library=True, files=["tests/support/mod.rs"])
+        self.assert_doc_refused("crates/b/tests/support/mod.rs")
+
+    def test_a_doc_comment_in_a_benches_directory_is_refused(self):
+        self.add_crate("b", library=True, files=["benches/speed.rs"])
+        self.assert_doc_refused("crates/b/benches/speed.rs")
+
+    def test_a_doc_comment_in_an_examples_directory_is_refused(self):
+        self.add_crate("b", library=True, files=["examples/demo.rs"])
+        self.assert_doc_refused("crates/b/examples/demo.rs")
+
+    def test_a_doc_comment_in_a_binary_only_crate_is_refused(self):
+        self.add_crate("b", library=False, files=["src/main.rs", "src/util.rs"])
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/main.rs:1: /// Not a contract.", err)
+        self.assertIn("crates/b/src/util.rs:1: /// Not a contract.", err)
+
+    def test_an_inner_doc_in_a_binary_only_crate_is_refused(self):
+        self.write("crates/b/Cargo.toml", '[package]\nname = "b"\n')
+        self.write("crates/b/src/main.rs", "//! The binary.\nmod util;\nfn main() {}\n")
+        self.write("crates/b/src/util.rs", "//! Helpers.\npub fn f() {}\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/main.rs:1: //! The binary.", err)
+        self.assertIn("crates/b/src/util.rs:1: //! Helpers.", err)
+
+    def test_a_doc_comment_on_a_pub_item_in_a_library_src_passes(self):
+        self.add_crate("b", library=True, files=["src/api.rs"])
+        self.write("crates/b/src/lib.rs", "pub mod api;\n")
+        self.write("crates/b/src/api.rs", "//! The API.\n/// Adds.\npub fn g() {}\n")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_tree_mode_refuses_a_doc_comment_in_a_binary_only_crate(self):
+        self.add_crate("b", library=False, files=["src/main.rs"])
+        code, _, err = self.run_check("--tree")
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/main.rs:1: /// Not a contract.", err)
 
     def test_tree_mode_reads_every_comment(self):
         code, out, err = self.run_check("--tree")

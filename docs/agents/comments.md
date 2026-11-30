@@ -7,7 +7,7 @@ Policy for `//` and `/* */` comments in Rust sources under `crates/`, `runtime/`
 Write no new comment unless it is one of these four forms. The list is closed: a comment that fits no form goes, however true or useful it reads.
 
 1. A license header.
-2. A doc comment (`///`, `//!`) on a public API contract: what a caller may rely on. A doc comment on a private item, or one that narrates the implementation, is not a contract.
+2. A doc comment (`///`, `//!`) on a public API contract: what a caller may rely on. A doc comment on a private item, or one that narrates the implementation, is not a contract. Nor is one where no other crate can call the item: in a file under `tests/`, `benches/` or `examples/`, or in a crate with no `src/lib.rs`.
 3. `// SAFETY:` on an `unsafe` block or `unsafe impl`, stating why the invariants hold.
 4. A comment that is only a link to a bead, RFC or ADR that explains what the code cannot express. The whole comment is the link: a bead id, a `docs/rfcs/...` path or a `docs/adr/...` path.
 

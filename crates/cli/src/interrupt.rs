@@ -24,10 +24,6 @@ fn state() -> std::sync::MutexGuard<'static, State> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Takes `SIGINT` and `SIGTERM` for the whole process: from now on either one stops the child
-/// registered with [`set_child`], removes the directory registered with [`set_scratch`] and
-/// exits with 128 plus the signal number (130 for `SIGINT`). Children the process starts
-/// afterwards receive the signals normally. Call it before any other thread starts.
 pub fn exit_on_signals() -> io::Result<()> {
     // SAFETY: `sigemptyset` and `sigaddset` initialise `set`, an all-zero `sigset_t` being a
     // valid place to build one, and `pthread_sigmask` reads it.
@@ -63,8 +59,6 @@ pub fn exit_on_signals() -> io::Result<()> {
     Ok(())
 }
 
-/// Makes `command` start with `SIGINT` and `SIGTERM` unblocked, which [`exit_on_signals`] blocks
-/// in this process and which a child would otherwise inherit blocked.
 pub fn unblock_signals(command: &mut Command) -> &mut Command {
     // SAFETY: the closure runs between `fork` and `exec` and calls only `sigemptyset` and
     // `pthread_sigmask`, which are async-signal-safe and touch no memory but their own.
@@ -80,12 +74,10 @@ pub fn unblock_signals(command: &mut Command) -> &mut Command {
     }
 }
 
-/// Names the directory an interrupt removes.
 pub fn set_scratch(path: Option<PathBuf>) {
     state().scratch = path;
 }
 
-/// Names the process an interrupt stops, or none.
 pub fn set_child(pid: Option<u32>) {
     state().child = pid;
 }

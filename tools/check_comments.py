@@ -203,8 +203,11 @@ def source_line_start(code, offset):
     return code.rfind("\n", 0, offset) + 1
 
 
-def check_source(source, inner_public=False, changed=None):
-    """Return (line, text) for each comment outside the keep list that touches a changed line (any line when None)."""
+def check_source(source, inner_public=False, changed=None, api=True):
+    """Return (line, text) for each comment outside the keep list that touches a changed line (any line when None).
+
+    `api` is false for a file no other crate can call, where no doc comment is a public API contract.
+    """
     comments, code = scan(source)
     starts = [0] + [m.end() for m in re.finditer("\n", source)]
 
@@ -216,7 +219,7 @@ def check_source(source, inner_public=False, changed=None):
         if is_safety(group, code) or is_license(group, code):
             continue
         for comment in group:
-            if is_doc_contract(comment, code, inner_public) or LINK_ONLY.fullmatch(comment.body):
+            if (api and is_doc_contract(comment, code, inner_public)) or LINK_ONLY.fullmatch(comment.body):
                 continue
             first, last = line_of(comment.start), line_of(max(comment.end - 1, comment.start))
             if changed is None or any(line in changed for line in range(first, last + 1)):
@@ -232,6 +235,18 @@ def is_public_module(root, relative):
     parents = [directory / "lib.rs", directory / "mod.rs", directory.with_suffix(".rs")]
     pattern = re.compile(rf"\bpub\s+mod\s+{re.escape(name)}\b")
     return any(p.is_file() and pattern.search(p.read_text(errors="replace")) for p in parents)
+
+
+def is_callable_by_other_crates(root, relative):
+    """False for a file under tests/, benches/ or examples/ and for a file of a crate with no src/lib.rs."""
+    path = Path(relative)
+    for directory in path.parents:
+        if directory != Path(".") and (root / directory / "Cargo.toml").is_file():
+            return (
+                path.relative_to(directory).parts[0] not in ("tests", "benches", "examples")
+                and (root / directory / "src" / "lib.rs").is_file()
+            )
+    return True
 
 
 def git(root, *args):
@@ -298,7 +313,8 @@ def main(argv=None, root=ROOT):
             continue
         source = file.read_text(errors="replace")
         inner = ("//!" in source or "/*!" in source) and is_public_module(root, path)
-        problems += [f"{path}:{line}: {text}" for line, text in check_source(source, inner, changed)]
+        api = is_callable_by_other_crates(root, path)
+        problems += [f"{path}:{line}: {text}" for line, text in check_source(source, inner, changed, api)]
     if problems:
         print("\n".join(problems), file=sys.stderr)
         print(f"\ncheck_comments: {len(problems)} comment(s) outside the keep list.\n{MESSAGE}", file=sys.stderr)
