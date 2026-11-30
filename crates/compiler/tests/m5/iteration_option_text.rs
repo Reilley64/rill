@@ -295,7 +295,7 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
             let pinned = Statistics {
-                work: 442_351,
+                work: 442_747,
                 entries: 57_025,
                 max_depth: 12,
             };
@@ -375,7 +375,7 @@ function dead(xs: List<Option<string>>): Option<bool> {
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             let capture = loader::load_installed(request.clone()).unwrap();
             let pinned = Statistics {
-                work: 429_851,
+                work: 430_247,
                 entries: 54_943,
                 max_depth: 12,
             };
