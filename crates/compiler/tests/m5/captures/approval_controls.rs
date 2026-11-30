@@ -110,7 +110,7 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(432_266, 53_229, 12),
+            stats(434_662, 55_242, 12),
         ),
         (
             r#"
@@ -126,7 +126,7 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(432_046, 53_132, 12),
+            stats(434_437, 55_142, 12),
         ),
     ] {
         assert_pinned(
@@ -177,7 +177,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &control,
             completion: TypedCompletion::Checked,
-            used: stats(441_027, 55_101, 12),
+            used: stats(446_446, 57_819, 12),
             obligations: &[],
         },
     );
@@ -186,7 +186,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &guarded,
             completion: TypedCompletion::Incomplete,
-            used: stats(441_044, 54_809, 13),
+            used: stats(443_490, 56_860, 13),
             obligations: &[
                 (
                     FamilySelection,
@@ -205,7 +205,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &format!("{JOIN}\n{direct}\n"),
             completion: TypedCompletion::Incomplete,
-            used: stats(437_893, 54_206, 12),
+            used: stats(440_320, 56_245, 12),
             obligations: &[(
                 FamilySelection,
                 "join([() => true, () => { let _ = lease; return true; }])",
@@ -221,8 +221,8 @@ fn guard_capture_requirements_are_incomplete_at_the_call() {
     const TEST: &str =
         "captures::approval_controls::guard_capture_requirements_are_incomplete_at_the_call";
     for (predicate, used) in [
-        ("sendable", stats(428_961, 52_913, 12)),
-        ("shareable", stats(428_962, 52_913, 12)),
+        ("sendable", stats(431_318, 54_893, 12)),
+        ("shareable", stats(431_319, 54_893, 12)),
     ] {
         let source = format!(
             "function need<T>(value: T): bool where {predicate}(T) {{ let _ = value; return true; }}

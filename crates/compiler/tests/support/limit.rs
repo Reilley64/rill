@@ -86,6 +86,7 @@ use compiler::analysis::typed::{
 use compiler::analysis::{AnalysisLimits, Statistics};
 use compiler::loader::{DeclarationKind, Graph};
 use std::cell::Cell;
+use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::panic::Location;
@@ -93,10 +94,21 @@ use std::sync::{Mutex, OnceLock};
 
 pub(crate) type Triple = (usize, usize, usize);
 
+pub(crate) fn report_path(repin: Option<OsString>, ci: Option<OsString>) -> Option<OsString> {
+    assert!(
+        repin.is_none() || ci.is_none(),
+        "RILL_REPIN_REPORT is set while CI is set: report mode records pins instead of asserting them, so a CI run must not use it"
+    );
+    repin
+}
+
 fn report_file() -> Option<&'static Mutex<File>> {
     static FILE: OnceLock<Option<Mutex<File>>> = OnceLock::new();
     FILE.get_or_init(|| {
-        let path = std::env::var_os("RILL_REPIN_REPORT")?;
+        let path = report_path(
+            std::env::var_os("RILL_REPIN_REPORT"),
+            std::env::var_os("CI"),
+        )?;
         let file = OpenOptions::new().create(true).append(true).open(path);
         Some(Mutex::new(file.expect("RILL_REPIN_REPORT is not writable")))
     })

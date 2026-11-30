@@ -1,4 +1,3 @@
-// Standard output and fatal exit. The primitives call privately bound compiler operations.
 export function log<S>(text: S): void;
 export function panic<S>(message: S): never;
 

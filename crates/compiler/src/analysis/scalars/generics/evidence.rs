@@ -2267,7 +2267,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                     };
                     self.property_dependency(goal, intrinsic, storage.clone(), capture.site)?;
                     if let Some(source) = capture.value_origin
-                        && let Some(arrow) = self.facts.arrows.get(&(source.module, source.node))
+                        && let slot = self.slot_of_key(source.module)?
+                        && let Some(arrow) =
+                            self.facts.arrows.get(slot, &source.node, &mut self.elab)?
                     {
                         let child = self.evidence.goals[goal].dependencies.last().unwrap().index;
                         self.evidence.goals[child].arrow_origin = Some(arrow.clone());

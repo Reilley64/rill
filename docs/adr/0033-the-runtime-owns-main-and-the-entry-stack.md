@@ -49,3 +49,7 @@ The owner did not decide these. Nothing above decides them.
 - The C names and signatures of the startup and cleanup functions. The runtime documents its symbols.
 - Whether the arguments are captured as owned bytes or as borrowed `argv` storage, and how the environment is ordered and validated before `std::env` sees it (ADR 0019 sorts and validates in the library).
 - Which statuses a program other than 0 and the panic status can produce, since slice 1 returns 0 only.
+
+## Note (2026-11-26): slice 1's single startup cleans its own scope
+
+Chief of staff ruling of 2026-11-26 on ri-qlh.22. Step 5 above keeps its place in the order of `main`, but in slice 1 the startup scope's owned values are cleaned inside `rill_startup` before it returns, and `rill_startup_cleanup` is a defined, exported symbol with an empty body. The observable result is the same: the checking allocator reports no live allocations after a normal exit. The symbol stays because statechart decision S7 cleans the startup scopes of several modules in the reverse of their initialization order, which needs cleanup separate from each module's startup function. ri-qlh.27 moves the cleanup into `rill_startup_cleanup` before slice 4. This note does not change the text above.

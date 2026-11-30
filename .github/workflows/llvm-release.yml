@@ -1,6 +1,5 @@
 name: "Release: Trimmed LLVM archives"
 
-# Hand-triggered only. Builds LLVM from source, so nothing runs it on push or pull request.
 on:
   workflow_dispatch:
 

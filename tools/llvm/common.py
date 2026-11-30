@@ -11,17 +11,15 @@ VERSION = "23.1.5"
 RELEASE = "llvm-23.1.5-1"
 ROOT = Path(__file__).resolve().parents[2]
 BASE = f"https://github.com/Reilley64/rill/releases/download/{RELEASE}/"
-# Pins for the trimmed archives that the "Release: Trimmed LLVM" workflow builds and release
-# llvm-23.1.5-1 publishes: (asset, compressed size, SHA-256). A None size or digest is unpinned and setup refuses it.
 ARTIFACTS = {
     "linux-x64": ("llvm-23.1.5-1-linux-x64.tar.xz", 54808368,
-                  "e8cd21e7b8ec65b822c92a8b5be092991ccb7c956b5b639c554ffb87c7b9c7c8"),
+                  "e8cd21e7b8ec65b822c92a8b5be092991ccb7c956b5b639c554ffb87c7b9c7c8", 307650345),
     "linux-arm64": ("llvm-23.1.5-1-linux-arm64.tar.xz", 50311096,
-                    "573a0b92d30d13bedc19fbe8f3641e7bb8c5ab46b667c2321f06a575fc3a9d0e"),
+                    "573a0b92d30d13bedc19fbe8f3641e7bb8c5ab46b667c2321f06a575fc3a9d0e", 300497755),
     "macos-arm64": ("llvm-23.1.5-1-macos-arm64.tar.xz", 37105012,
-                    "94b54cadae2212ad418213ef879853c89c37ba78f3f5bc66044a1fa0793b145f"),
+                    "94b54cadae2212ad418213ef879853c89c37ba78f3f5bc66044a1fa0793b145f", 210427501),
     "macos-x64": ("llvm-23.1.5-1-macos-x64.tar.xz", 41803336,
-                  "eda7f3c02f73b2332ee243a56362ac37fd21af20441023e662092d305bed25be"),
+                  "eda7f3c02f73b2332ee243a56362ac37fd21af20441023e662092d305bed25be", 219678771),
 }
 BACKENDS = {"x64": "X86", "arm64": "AArch64"}
 RECEIPT = ".rill-llvm.json"
@@ -62,13 +60,13 @@ def backend_for(name):
 
 
 def pin(name):
-    asset, _, digest = ARTIFACTS[name]
+    asset, _, digest, _ = ARTIFACTS[name]
     return {"version": VERSION, "host": name, "asset": asset, "sha256": digest, "route": "release-archive"}
 
 
 def require_pinned(name):
-    asset, _, digest = ARTIFACTS[name]
-    require(digest, f"checksum pin for {name} ({asset}) is unset in tools/llvm/common.py ARTIFACTS")
+    asset, *pins = ARTIFACTS[name]
+    require(all(pins), f"size, checksum or unpacked size pin for {name} ({asset}) is unset in tools/llvm/common.py ARTIFACTS")
 
 
 def evidence(status, **facts):

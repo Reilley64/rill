@@ -210,7 +210,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                 inference.slots.get_mut(&node).unwrap().blocked = true;
             }
             self.elab.reserve(1)?;
-            self.conversion_uses.insert((&module.key, node), use_);
+            insert_at(
+                &mut self.conversion_uses,
+                self.elab.slot(module),
+                node,
+                use_,
+                &mut self.elab,
+            )?;
         } else {
             self.elab.reserve(1)?;
             inference.calls.insert(node, call);
@@ -277,8 +283,13 @@ impl<'r, 'g> Checker<'r, 'g> {
             inference.slots.get_mut(&node).unwrap().blocked = true;
         }
         self.elab.reserve(1)?;
-        self.conversion_uses
-            .insert((&inference.module.key, node), use_);
+        insert_at(
+            &mut self.conversion_uses,
+            self.elab.slot(inference.module),
+            node,
+            use_,
+            &mut self.elab,
+        )?;
         Ok(true)
     }
 

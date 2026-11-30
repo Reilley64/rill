@@ -54,7 +54,7 @@ function overlapReversed(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (432293, 53441, 12),
+    typed_stats: (437463, 56085, 12),
     graph: (GraphCompletion::SourceRejected, (188531, 4475, 5)),
     roots: &[
         Root {
@@ -139,7 +139,7 @@ function looped(flag: bool): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (442714, 55017, 12),
+    typed_stats: (447973, 57733, 12),
     graph: (GraphCompletion::SourceRejected, (196887, 5724, 6)),
     roots: &[
         Root {
@@ -327,7 +327,7 @@ function reborrowSharedKept(): i32 {
   return *r;
 }
 "#,
-    typed_stats: (463456, 57917, 12),
+    typed_stats: (468859, 60745, 12),
     graph: (GraphCompletion::SourceRejected, (215082, 8614, 6)),
     roots: &[
         Root {
@@ -452,7 +452,7 @@ function takeAfterReborrow(): i32 {
   return take(holder);
 }
 "#,
-    typed_stats: (431470, 53359, 12),
+    typed_stats: (436631, 55991, 12),
     graph: (GraphCompletion::SourceRejected, (189242, 4708, 5)),
     roots: &[
         Root {
@@ -565,7 +565,7 @@ function storeSharedFromShared(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (452716, 57531, 12),
+    typed_stats: (458073, 60319, 12),
     graph: (GraphCompletion::SourceRejected, (212649, 9075, 5)),
     roots: &[
         Root {
@@ -658,7 +658,7 @@ function storePickedFirst(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (432274, 53480, 12),
+    typed_stats: (437444, 56120, 12),
     graph: (GraphCompletion::SourceRejected, (189258, 4707, 6)),
     roots: &[
         Root {
@@ -781,7 +781,7 @@ function dupParam(p: &mut i32): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (436071, 53719, 12),
+    typed_stats: (441270, 56387, 12),
     graph: (GraphCompletion::SourceRejected, (191776, 4990, 7)),
     roots: &[
         Root {
@@ -961,7 +961,7 @@ function reborrowed(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (473491, 59925, 12),
+    typed_stats: (478973, 62821, 12),
     graph: (GraphCompletion::SourceRejected, (228036, 11538, 7)),
     roots: &[
         Root {
@@ -1130,7 +1130,7 @@ function guarded(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (440535, 53997, 12),
+    typed_stats: (445749, 56685, 12),
     graph: (GraphCompletion::Incomplete, (190693, 4432, 5)),
     roots: &[
         Root {

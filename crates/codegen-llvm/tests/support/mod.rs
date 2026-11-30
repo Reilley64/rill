@@ -24,7 +24,6 @@ const NATIVE_LIBS: &[&str] = &[
     "-lc",
 ];
 
-/// The installed layout of a toolchain staged for one test, removed on drop.
 pub struct Installation {
     root: PathBuf,
 }
@@ -64,14 +63,10 @@ fn child_request() -> Option<InstalledRequest> {
     })
 }
 
-/// What the backend did with a staged program.
 #[allow(dead_code)]
 pub struct Built {
     installation: Installation,
-    /// The backend's error message, when it refused to emit an object.
     pub error: Option<String>,
-    /// The names of the shapes the compilable-program rule found in the
-    /// program, one per line of the child's report.
     pub shapes: Vec<String>,
 }
 
@@ -80,8 +75,6 @@ impl Built {
         self.installation.object()
     }
 
-    /// Link the object with the runtime through `cc` and run it with an empty
-    /// environment.
     pub fn run(&self) -> Output {
         let executable = self.installation.root().join("app/program");
         let link = link(&self.object(), &executable).expect("host cc");
@@ -98,10 +91,6 @@ impl Built {
     }
 }
 
-/// Take the staged program through the front end and the backend. The work
-/// happens in a child copy of this test binary run from the staged `bin/`,
-/// which is the only place the loader finds the installation; in the child
-/// this returns `None` once the object (or the error) is written.
 pub fn emit(test: &str, source: &str) -> Option<Built> {
     let Some(request) = child_request() else {
         let (installation, output) = run_in_installation(test, source);

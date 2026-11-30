@@ -28,8 +28,7 @@ pub fn run(entry: &str) -> ExitCode {
 
 /// Run the front end on `entry` and call `compilable` with the graph, its
 /// typed report and the program when it is compilable. Every other outcome is
-/// reported on standard error and returned as its driver status; `check`,
-/// `build` and `run` all decide this here and nowhere else.
+/// reported on standard error and returned as its driver status.
 pub fn with_program(
     entry: &str,
     compilable: impl FnOnce(&Graph, &TypedReport<'_>, &CompilableProgram<'_, '_>) -> ExitCode,
