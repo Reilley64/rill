@@ -1,5 +1,6 @@
 //! Iterative SCC classification and cause propagation over alias obligations.
 use super::*;
+use std::collections::BTreeSet;
 
 pub(super) const MISSING: u8 = 1;
 pub(super) const PRIVATE: u8 = 2;
@@ -17,14 +18,13 @@ pub(super) fn alias_causes(
     })?;
     host.charge(count)?;
     let resolutions: Vec<_> = analyses.iter().flatten().map(|(_, _, r)| r).collect();
-    let mut producers: BTreeMap<(ModuleKey, String), Vec<usize>> = BTreeMap::new();
+    let mut producers: OrderedMap<(ModuleKey, String), Vec<usize>> = OrderedMap::new();
     let mut at = 0;
     for (import, results) in imports.iter().zip(analyses) {
         for (name, _, _) in results {
             if import.public {
                 producers
-                    .entry((import.module.clone(), name.clone()))
-                    .or_default()
+                    .entry_or_default((import.module.clone(), name.clone()))
                     .push(at);
             }
             at += 1;
@@ -36,7 +36,7 @@ pub(super) fn alias_causes(
         if !r.empty() {
             continue;
         }
-        for dependency in &r.dependencies {
+        for dependency in r.dependencies.iter() {
             for &other in producers.get(dependency).into_iter().flatten() {
                 host.charge(1)?;
                 if resolutions[other].empty() {

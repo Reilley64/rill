@@ -56,7 +56,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 && matches!(storage, PlaceStorage::Exact((Root::Local(id), ref component)) if id == capture.path.root && component.is_empty())
             {
                 self.budget.reserve(1)?;
-                if acquired.insert(capture.path.root) {
+                if acquired.insert(capture.path.root.ordinal) {
                     // Keep the actual occurrences, not a type-only approximation of the environment.
                     let source = Root::Local(capture.path.root);
                     let values = state.take(source, &[], self.budget)?;

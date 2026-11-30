@@ -2,7 +2,7 @@
 use super::*;
 use crate::analysis::ordinary::{Compatibility, FamilyFacts, ImplementationFacts, patterns};
 use crate::loader::DeclarationId;
-use crate::loader::keyed::DeclarationTable;
+use crate::loader::keyed::{DeclarationTable, compare_declarations};
 use crate::parser::NodeKind;
 use std::sync::Arc;
 
@@ -405,7 +405,11 @@ impl<'g> PrimitiveCore<'g> {
                 .iter()
                 .flat_map(|module| module.declarations.iter().map(|d| &d.id)),
         );
-        debug_assert!(self.bridges.keys().is_sorted());
+        debug_assert!(
+            self.bridges
+                .keys()
+                .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
+        );
         Ok(())
     }
 

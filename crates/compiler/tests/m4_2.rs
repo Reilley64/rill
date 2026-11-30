@@ -113,15 +113,15 @@ fn tuple_and_every_enum_payload_forward_only_their_stored_parameters() {
         .layout(&decl(&graph, "Node", DeclarationKind::Record).id)
         .unwrap()
         .unwrap();
-    assert_eq!(node.edges.len(), 2);
-    assert!(!node.edges.contains_key(&node.declaration.id));
+    assert_eq!(node.edge_count(), 2);
+    assert!(node.edge(&node.declaration.id).is_none());
     assert!(
         result
             .layout(&decl(&graph, "Borrowed", DeclarationKind::Record).id)
             .unwrap()
             .unwrap()
-            .edges
-            .is_empty()
+            .edge_count()
+            == 0
     );
 }
 
@@ -352,9 +352,8 @@ fn repeated_relocated_queries_keep_ordered_facts_and_capture_isolation() {
                     l.declaration.id.module.clone(),
                     l.declaration.id.start,
                     l.inline_parameters.keys().copied().collect::<Vec<_>>(),
-                    l.edges
-                        .values()
-                        .map(|e| {
+                    l.edges()
+                        .map(|(_, e)| {
                             (
                                 e.target.module.clone(),
                                 e.target.start,
@@ -376,10 +375,10 @@ fn repeated_relocated_queries_keep_ordered_facts_and_capture_isolation() {
         .layout(&decl(&graph, "R", DeclarationKind::Record).id)
         .unwrap()
         .unwrap()
-        .edges
-        .values()
+        .edges()
         .next()
-        .unwrap();
+        .unwrap()
+        .1;
     assert_eq!(edge.source.member.name.as_deref(), Some("first"));
     assert_eq!(
         first
@@ -574,8 +573,8 @@ fn approved_void_never_positions_do_not_supply_inhabitation_or_hide_cycles() {
             .layout(&decl(&graph, "UnitHolder", DeclarationKind::Record).id)
             .unwrap()
             .unwrap()
-            .edges
-            .is_empty()
+            .edge_count()
+            == 0
     );
     assert!(
         result
@@ -656,10 +655,10 @@ fn stored_variants_use_parent_summaries_without_erasing_variant_identity() {
         .layouts()
         .find(|l| l.declaration.name.as_deref() == Some("Node"))
         .unwrap();
-    assert!(node.edges.contains_key(&node.declaration.id));
+    assert!(node.edge(&node.declaration.id).is_some());
     assert!(
-        node.edges
-            .contains_key(&decl(&graph, "Choice", DeclarationKind::Enum).id)
+        node.edge(&decl(&graph, "Choice", DeclarationKind::Enum).id)
+            .is_some()
     );
     f.write("app/main.rill", "enum Choice<T> { Empty, Value(T) } type Phantom<T> = { marker: i32 }; type Node = { tag: Choice<Phantom<Node>>.Empty };");
     let graph = f.load();
@@ -669,7 +668,7 @@ fn stored_variants_use_parent_summaries_without_erasing_variant_identity() {
         .layout(&decl(&graph, "Node", DeclarationKind::Record).id)
         .unwrap()
         .unwrap();
-    assert!(!node.edges.contains_key(&node.declaration.id));
+    assert!(node.edge(&node.declaration.id).is_none());
     let raw = types.declaration(&node.declaration.id).unwrap().unwrap();
     assert!(
         matches!(&raw.shape, compiler::analysis::DeclarationShape::Record { fields } if matches!(fields[0].ty.as_ref(), compiler::analysis::TypeTerm::Variant { .. }))
@@ -785,20 +784,23 @@ fn layout_summaries_forward_parameters_without_expanding_finite_wrappers() {
         .layout(&decl(&graph, "Nested", DeclarationKind::Record).id)
         .unwrap()
         .unwrap();
-    assert_eq!(nested.edges.keys().copied().collect::<Vec<_>>(), [box_id]);
     assert_eq!(
-        nested.edges[box_id].source.annotation.span.bytes(),
+        nested.edges().map(|(id, _)| id).collect::<Vec<_>>(),
+        [box_id]
+    );
+    assert_eq!(
+        nested.edge(box_id).unwrap().source.annotation.span.bytes(),
         b"Box<Box<i32>>"
     );
     assert_eq!(
-        nested.edges[box_id].source.member.name.as_deref(),
+        nested.edge(box_id).unwrap().source.member.name.as_deref(),
         Some("value")
     );
     let node = receipt
         .layout(&decl(&graph, "Node", DeclarationKind::Record).id)
         .unwrap()
         .unwrap();
-    assert_eq!(node.edges.len(), 1);
+    assert_eq!(node.edge_count(), 1);
     assert!(node.inline_parameters.is_empty());
     assert!(receipt.layout(&graph.prelude().copy).unwrap().is_none());
 

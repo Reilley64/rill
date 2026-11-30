@@ -473,7 +473,7 @@ impl<'a, 'g> Check<'a, 'g> {
             dead_depth: 0,
             dead_start: None,
             contracts,
-            once_calls: BTreeMap::new(),
+            once_calls: keyed::PathMap::new(),
             once_return: None,
             parametric: None,
             input_variant: None,

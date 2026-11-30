@@ -1,6 +1,39 @@
 use compiler::analysis::TypeTerm;
 use compiler::loader::{DeclarationId, DeclarationKind, Origin};
+use std::cmp::Ordering;
 use std::fmt;
+use std::ops::Deref;
+
+#[derive(Clone, Debug)]
+pub(crate) struct Declared(pub DeclarationId);
+
+impl Deref for Declared {
+    type Target = DeclarationId;
+
+    fn deref(&self) -> &DeclarationId {
+        &self.0
+    }
+}
+
+impl PartialEq for Declared {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ordinal == other.0.ordinal
+    }
+}
+
+impl Eq for Declared {}
+
+impl PartialOrd for Declared {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Declared {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.ordinal.cmp(&other.0.ordinal)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Type {
@@ -10,7 +43,7 @@ pub(crate) enum Type {
         referent: Box<Type>,
     },
     Nominal {
-        declaration: DeclarationId,
+        declaration: Declared,
         arguments: Vec<Type>,
     },
     Tuple(Vec<Type>),
@@ -36,7 +69,7 @@ impl Type {
                 declaration,
                 arguments,
             } => Type::Nominal {
-                declaration: DeclarationId::clone(declaration),
+                declaration: Declared(DeclarationId::clone(declaration)),
                 arguments: Type::resolve_all(arguments, substitution)?,
             },
             TypeTerm::Tuple(elements) => Type::Tuple(Type::resolve_all(elements, substitution)?),

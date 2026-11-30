@@ -102,12 +102,12 @@ pub(super) fn rigid_domain<'a, 'g: 'a>(
         types,
         |head, budget| {
             if let Constructor::Parameter(id, position) = head {
-                if let Some(&index) = rigid_indices.get(&(id, position)) {
+                if let Some(&index) = rigid_indices.get(&(id.ordinal, position)) {
                     return Ok(Head::Variable(index));
                 }
                 budget.reserve(2)?;
                 let index = rigids.len();
-                rigid_indices.insert((id, position), index);
+                rigid_indices.insert((id.ordinal, position), index);
                 rigids.push((id, position));
                 return Ok(Head::Variable(index));
             }
