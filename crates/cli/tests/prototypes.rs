@@ -671,6 +671,8 @@ fn a_built_program_links_exactly_these_dynamic_libraries() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let expected: &[&str] = if cfg!(target_os = "macos") {
         &["/usr/lib/libSystem.B.dylib", "/usr/lib/libiconv.2.dylib"]
+    } else if cfg!(target_arch = "x86_64") {
+        &["ld-linux-x86-64.so.2", "libc.so.6", "libgcc_s.so.1"]
     } else {
         &["libc.so.6", "libgcc_s.so.1"]
     };
