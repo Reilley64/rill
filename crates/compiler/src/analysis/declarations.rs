@@ -114,9 +114,22 @@ impl DeclarationSummaries {
 pub struct LayoutFacts<'r, 'g> {
     pub declaration: &'g Declaration,
     pub inline_parameters: BTreeMap<usize, InlineParameter<'r, 'g>>,
-    pub edges: BTreeMap<&'g DeclarationId, ContainmentEdge<'r, 'g>>,
+    edges: PathMap<&'g DeclarationId, ContainmentEdge<'r, 'g>>,
     /// Storage-summary knowledge only, not acyclicity, constructibility or target validity.
     pub complete: bool,
+}
+impl<'r, 'g> LayoutFacts<'r, 'g> {
+    pub fn edge_count(&self) -> usize {
+        self.edges.len()
+    }
+    pub fn edge(&self, target: &DeclarationId) -> Option<&ContainmentEdge<'r, 'g>> {
+        self.edges
+            .iter()
+            .find_map(|(id, edge)| (*id == target).then_some(edge))
+    }
+    pub fn edges(&self) -> impl Iterator<Item = (&'g DeclarationId, &ContainmentEdge<'r, 'g>)> {
+        self.edges.iter().map(|(&id, edge)| (id, edge))
+    }
 }
 #[derive(Debug)]
 pub struct LayoutObligation<'r, 'g> {
@@ -494,7 +507,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 LayoutFacts {
                     declaration: facts.declaration,
                     inline_parameters: BTreeMap::new(),
-                    edges: BTreeMap::new(),
+                    edges: PathMap::new(),
                     complete: true,
                 },
             );
@@ -634,30 +647,32 @@ impl<'r, 'g> Checker<'r, 'g> {
             } => {
                 let target = *declaration;
                 if !summary {
-                    let replace =
-                        if let Some(old) = self.facts.layouts[input.origin].edges.get(target) {
-                            self.budget.step(
+                    let replace = if let Some(old) = self.facts.layouts[input.origin]
+                        .edges
+                        .get(target, &mut self.budget)?
+                    {
+                        self.budget.step(
+                            route
+                                .len()
+                                .checked_add(old.forwarding.len())
+                                .and_then(|n| n.checked_add(1))
+                                .ok_or(())?,
+                        )?;
+                        (
+                            &input.source.member.id,
+                            input.source.annotation.span.start(),
+                        )
+                            .cmp(&(&old.source.member.id, old.source.annotation.span.start()))
+                            .then_with(|| {
                                 route
-                                    .len()
-                                    .checked_add(old.forwarding.len())
-                                    .and_then(|n| n.checked_add(1))
-                                    .ok_or(())?,
-                            )?;
-                            (
-                                &input.source.member.id,
-                                input.source.annotation.span.start(),
-                            )
-                                .cmp(&(&old.source.member.id, old.source.annotation.span.start()))
-                                .then_with(|| {
-                                    route
-                                        .iter()
-                                        .map(|s| s.parameter)
-                                        .cmp(old.forwarding.iter().map(|s| s.parameter))
-                                })
-                                .is_lt()
-                        } else {
-                            true
-                        };
+                                    .iter()
+                                    .map(|s| s.parameter)
+                                    .cmp(old.forwarding.iter().map(|s| s.parameter))
+                            })
+                            .is_lt()
+                    } else {
+                        true
+                    };
                     if replace {
                         self.budget.reserve(route.len().checked_add(1).ok_or(())?)?;
                         self.facts
@@ -673,7 +688,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                                     source: input.source,
                                     forwarding: route.clone(),
                                 },
-                            );
+                                &mut self.budget,
+                            )?;
                     }
                 }
                 if !self.facts.layouts[target].complete {
@@ -824,7 +840,10 @@ impl<'r, 'g> Checker<'r, 'g> {
                         } else {
                             child
                         }];
-                        let edge = &self.facts.layouts[origin].edges[target];
+                        let edge = self.facts.layouts[origin]
+                            .edges
+                            .get(target, &mut self.budget)?
+                            .unwrap();
                         self.budget
                             .reserve(edge.forwarding.len().checked_add(1).ok_or(())?)?;
                         steps.push(edge.clone());
