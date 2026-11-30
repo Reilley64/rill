@@ -279,7 +279,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             slots.push(self.slot(element, yielded)?);
         }
         // Commitment reads equal-width regions from the first stage.
-        let width = self.slots[slots[0]].storage(slots[0]).len();
+        let width = self.program.slots[slots[0]].storage(slots[0]).len();
         if slots
             .iter()
             .enumerate()

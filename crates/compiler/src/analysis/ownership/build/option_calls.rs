@@ -110,8 +110,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         let argument = self.slot(call.argument, call.ty)?;
         self.budget.reserve(2)?;
-        let index = self.calls.len();
-        self.calls.push(Call {
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
             callee: &call.header.declaration.id,
             forwarding_prefix: None,
             args: vec![argument],

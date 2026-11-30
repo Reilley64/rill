@@ -131,8 +131,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             _ => return Err(pending),
         };
         if self.module.key.origin != Origin::Application
-            || self.slots[into].members != 2
-            || self.slots[into].custom_disposer.is_some()
+            || self.program.slots[into].members != 2
+            || self.program.slots[into].custom_disposer.is_some()
         {
             return Err(pending);
         }
@@ -147,7 +147,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let right = self.list_arrow_plan(second, tuple_depth + 1, scoped.is_some())?;
         let mut storage = |child: &PairChild<'g>, plan: &ListArrowPlan<'a, 'g>| -> ResultOf<_> {
             let source = self.resolve_place(plan.operand, plan.path)?;
-            let backing = self.slots[source];
+            let backing = self.program.slots[source];
             if !matches!(backing.cleanup, StorageCleanup::DisposeListI32(_))
                 || backing.projection.is_some()
             {
@@ -183,11 +183,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 }
             }
         } else {
-            let a_body = self.list_child(first, left, left_source, self.slots[left_source])?;
-            let b_body = self.list_child(second, right, right_source, self.slots[right_source])?;
+            let a_body =
+                self.list_child(first, left, left_source, self.program.slots[left_source])?;
+            let b_body = self.list_child(
+                second,
+                right,
+                right_source,
+                self.program.slots[right_source],
+            )?;
             self.budget.reserve(3)?;
-            let index = self.list_arrow_pairs.len();
-            self.list_arrow_pairs.push(ListArrowPair {
+            let index = self.program.list_arrow_pairs.len();
+            self.program.list_arrow_pairs.push(ListArrowPair {
                 implementation,
                 body,
                 children: [a_body, b_body],
@@ -216,7 +222,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .rev()
         {
             let form = self.emit(
-                self.slots[receiver].node,
+                self.program.slots[receiver].node,
                 Action::FormListArrow {
                     capture,
                     into: receiver,
@@ -229,7 +235,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 Edges::Next(next),
             )?;
             next = self.emit(
-                self.slots[capture].node,
+                self.program.slots[capture].node,
                 Action::Borrow {
                     from: source,
                     into: capture,
@@ -392,8 +398,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let view = frame.slot(base, view_ty)?;
         let output = frame.slot(result, output)?;
         frame.budget.reserve(4)?;
-        let incoming = frame.slots.len();
-        frame.slots.push(Local {
+        let incoming = frame.program.slots.len();
+        frame.program.slots.push(Local {
             node: operand,
             owner: incoming,
             cleanup: StorageCleanup::End,
@@ -423,8 +429,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             read_op.action(view, Some(read_into)),
             Edges::Next(after_read),
         )?;
-        let capture = frame.slots[view].place(self.module);
-        let incoming_backing = frame.slots[incoming].place(self.module);
+        let capture = frame.program.slots[view].place(self.module);
+        let incoming_backing = frame.program.slots[incoming].place(self.module);
         let body = flow::run(frame, entry, vec![view, incoming], None, false, None)?.mir;
         Ok(ListArrow {
             invocation: child.invocation,

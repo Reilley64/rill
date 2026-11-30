@@ -203,7 +203,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Err(pending);
                 }
                 let slot = self.place(target)?;
-                if !self.slots[slot].exclusive_field_reborrow {
+                if !self.program.slots[slot].exclusive_field_reborrow {
                     return Err(pending);
                 }
                 local_descriptor = Some(slot);
