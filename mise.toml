@@ -144,7 +144,7 @@ description = "Explicitly install the pinned trimmed LLVM prefix from the Reille
 run = "python tools/llvm/setup.py"
 
 [tasks."build:llvm"]
-description = "Build this host's trimmed LLVM release archive from pinned source; takes 30 to 55 minutes, run by the release workflow"
+description = "Build this host's trimmed LLVM release archive from pinned source; takes 32 to 36 minutes, 71 on macos-15-intel, run by the release workflow"
 tools = { "aqua:Kitware/CMake" = "4.4.5", "aqua:ninja-build/ninja" = "1.13.2" }
 run = "python tools/llvm/release.py"
 

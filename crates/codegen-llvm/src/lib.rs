@@ -26,17 +26,15 @@ use std::path::Path;
 /// MIR, never from source spelling.
 ///
 /// The object defines exactly three external symbols, `rill_startup` (the
-/// entry module's startup body), `rill_startup_cleanup` (cleanup of the
-/// startup scope's owned values, which the startup body has already
-/// performed, so it is empty) and the one-byte constant
+/// entry module's startup body), `rill_startup_cleanup` and the one-byte constant
 /// `rill_check_allocations`, which is 1 when `check_allocations` is set and 0
 /// otherwise (the runtime reads it to decide whether to report live
 /// allocations at exit), and needs the runtime's `rill_rt_allocate`,
 /// `rill_rt_release`, `rill_rt_write_line` and `rill_rt_panic`. Everything
 /// else is internal. The runtime owns `main`.
 ///
-/// No optimisation pass runs, and the LLVM verifier checks the module before
-/// anything is written: nothing is written on an error.
+/// The LLVM verifier checks the module before anything is written: nothing is
+/// written on an error.
 ///
 /// The compilable-program rule decides what the backend lowers: it admits
 /// only the shapes `compiler::analysis::compilable::capability::Shape` lists,

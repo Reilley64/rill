@@ -15,11 +15,6 @@ from common import (ARTIFACTS, BASE, RECEIPT, evidence, inside, native_host, pin
 from check import inspect
 
 GIB = 1024 ** 3
-MIB = 1024 ** 2
-# Installed prefix about 0.3 GiB plus the archive, measured by the release workflow runs.
-MIN_FREE_GIB = 2
-# Cap when a pin has no size; the trimmed archives are about 0.1 GiB.
-UNSIZED_ARCHIVE_LIMIT = 512 * MIB
 
 
 def download(destination, asset, size, digest, base=BASE):
@@ -30,10 +25,10 @@ def download(destination, asset, size, digest, base=BASE):
             if not block:
                 break
             count += len(block)
-            require(count <= (size or UNSIZED_ARCHIVE_LIMIT), "archive exceeds compressed size limit")
+            require(count <= size, "archive exceeds compressed size limit")
             hashed.update(block)
             out.write(block)
-    require(size is None or count == size, "archive compressed size mismatch")
+    require(count == size, "archive compressed size mismatch")
     require(hashed.hexdigest() == digest, "archive SHA-256 mismatch")
 
 
@@ -88,10 +83,12 @@ def provision(args, name, prefix):
     lock = prefix.with_name(prefix.name + ".lock")
     lock.mkdir()
     try:
-        require(shutil.disk_usage(prefix.parent).free >= MIN_FREE_GIB * GIB, f"insufficient free disk ({MIN_FREE_GIB} GiB required)")
+        asset, size, digest, unpacked = ARTIFACTS[name]
+        needed = size + unpacked
+        require(shutil.disk_usage(prefix.parent).free >= needed, f"insufficient free disk ({needed} bytes required: the archive and its unpacked tree)")
         with tempfile.TemporaryDirectory(prefix=".llvm-stage-", dir=prefix.parent) as temp:
             work = Path(temp)
-            download(work / "archive.xz", *ARTIFACTS[name])
+            download(work / "archive.xz", asset, size, digest)
             tree = extract(work / "archive.xz", work / "unpacked")
             require(not prefix.exists(), "output appeared during provisioning; refusing replacement")
             tree.rename(prefix)
