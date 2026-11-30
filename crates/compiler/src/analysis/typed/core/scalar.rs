@@ -311,6 +311,10 @@ impl<'g> PrimitiveCore<'g> {
                 .any(|p| p.family == family && p.primitive == primitive)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the debug order check must match the derived order across modules"
+    )]
     pub(in crate::analysis) fn check(
         &mut self,
         inventory: &OrdinaryAnalysis<'g>,

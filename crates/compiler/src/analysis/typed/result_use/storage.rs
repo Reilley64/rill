@@ -38,6 +38,10 @@ fn compare_slices<T>(a: &[T], b: &[T], compare: fn(&T, &T) -> Ordering) -> Order
         .unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "order across modules must match the derived order"
+)]
 fn compare_component(a: &ResultComponent<'_>, b: &ResultComponent<'_>) -> Ordering {
     use ResultComponent::*;
     let rank = |component: &ResultComponent<'_>| match component {
@@ -69,6 +73,10 @@ fn compare_components(a: &[ResultComponent<'_>], b: &[ResultComponent<'_>]) -> O
 }
 
 impl Root<'_> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "order across modules must match the derived order"
+    )]
     fn compare(&self, other: &Self) -> Ordering {
         match (self, other) {
             (Root::Temporary(x), Root::Temporary(y)) => x.cmp(y),
@@ -90,6 +98,10 @@ fn compare_occurrence(a: &Occurrence<'_>, b: &Occurrence<'_>) -> Ordering {
         .then_with(|| compare_components(&a.component, &b.component))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "order across modules must match the derived order"
+)]
 fn compare_content(a: &Content<'_>, b: &Content<'_>) -> Ordering {
     let rank = |content: &Content<'_>| match content {
         Content::Result(_) => 0,

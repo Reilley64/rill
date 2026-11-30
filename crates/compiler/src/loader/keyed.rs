@@ -776,6 +776,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test pins the order the derive gave"
+    )]
     fn declarations_order_by_module_then_position_as_the_derive_did() {
         let context = graph_id();
         let mut standard = declaration(&context, "a", 0, 0);
