@@ -4,7 +4,10 @@ use std::ffi::OsString;
 #[test]
 #[should_panic(expected = "RILL_REPIN_REPORT is set while CI is set")]
 fn report_mode_is_refused_when_ci_is_set() {
-    report_path(Some(OsString::from("pins.tsv")), Some(OsString::from("true")));
+    report_path(
+        Some(OsString::from("pins.tsv")),
+        Some(OsString::from("true")),
+    );
 }
 
 #[test]
