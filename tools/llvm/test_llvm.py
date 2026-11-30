@@ -54,7 +54,7 @@ class LLVMTests(unittest.TestCase):
         return "LLVM version 23.1.5"
 
     def pinned(self):
-        return patch.dict(setup.ARTIFACTS, {name: (asset, size, DIGEST) for name, (asset, size, _) in setup.ARTIFACTS.items()})
+        return patch.dict(setup.ARTIFACTS, {name: (asset, size, DIGEST, unpacked) for name, (asset, size, _, unpacked) in setup.ARTIFACTS.items()})
 
     def inspect(self, prefix):
         with patch.object(check, "run", side_effect=self.fake_run), patch.dict(os.environ, {}, clear=True):
@@ -216,18 +216,39 @@ class LLVMTests(unittest.TestCase):
 
     def test_unset_pin_fails_naming_the_pin_before_any_work(self):
         args = argparse.Namespace()
-        unset = {name: (asset, size, None) for name, (asset, size, _) in setup.ARTIFACTS.items()}
+        unset = {name: (asset, size, None, unpacked) for name, (asset, size, _, unpacked) in setup.ARTIFACTS.items()}
         with patch.dict(setup.ARTIFACTS, unset), patch.object(setup, "download") as download, \
-                self.assertRaisesRegex(ValueError, "checksum pin for macos-x64.*unset"):
+                self.assertRaisesRegex(ValueError, "pin for macos-x64.*unset"):
             setup.provision(args, "macos-x64", self.root / "output")
         download.assert_not_called()
         self.assertFalse((self.root / "output.lock").exists())
         self.assertFalse(self.root.joinpath("output").exists())
 
+    def test_every_pin_is_required_so_no_limit_is_a_constant(self):
+        for index in [1, 2, 3]:
+            with self.subTest(index=index):
+                entry = list(setup.ARTIFACTS["linux-x64"])
+                entry[index] = None
+                with patch.dict(setup.ARTIFACTS, {"linux-x64": tuple(entry)}), patch.object(setup, "download") as download, \
+                        self.assertRaisesRegex(ValueError, "pin for linux-x64.*unset"):
+                    setup.provision(argparse.Namespace(), "linux-x64", self.root / "output")
+                download.assert_not_called()
+
+    def test_free_space_requirement_is_the_pinned_archive_plus_unpacked_size(self):
+        pins = {"linux-x64": ("fixture.tar.xz", 1000, DIGEST, 9000)}
+        for free, refused in [(9999, True), (10000, False)]:
+            with self.subTest(free=free), patch.dict(setup.ARTIFACTS, pins), \
+                    patch.object(setup.shutil, "disk_usage", return_value=SimpleNamespace(free=free)), \
+                    patch.object(setup, "download", side_effect=ValueError("reached download")):
+                output = self.root / f"output-{free}"
+                pattern = "disk.*10000 bytes" if refused else "reached download"
+                with self.assertRaisesRegex(ValueError, pattern):
+                    setup.provision(argparse.Namespace(), "linux-x64", output)
+
     def test_wrong_checksum_pin_fails_the_download_path_and_leaves_nothing(self):
         archive = self.archive([("prefix/bin/llvm-config", tarfile.REGTYPE, b"fixture")])
         output = self.root / "output"
-        wrong = {"linux-x64": ("fixture.tar.xz", archive.stat().st_size, DIGEST)}
+        wrong = {"linux-x64": ("fixture.tar.xz", archive.stat().st_size, DIGEST, 1)}
         with patch.dict(setup.ARTIFACTS, wrong), \
                 patch.object(setup.shutil, "disk_usage", return_value=SimpleNamespace(free=100 * setup.GIB)), \
                 patch.object(setup.urllib.request, "urlopen", side_effect=lambda *_, **__: archive.open("rb")), \
@@ -310,20 +331,37 @@ class LLVMTests(unittest.TestCase):
         facts = self.inspect(self.fixture())
         def traced(command, **kwargs):
             return "/fixture/libLLVMCore.a\n/usr/local/lib/libzstd.a" if "-Wl,-t" in command else ""
-        with patch.object(check, "run", side_effect=traced), self.assertRaisesRegex(ValueError, "fallback"):
+        with patch.object(check.shutil, "which", side_effect=self.host_compiler), \
+                patch.object(check, "run", side_effect=traced), self.assertRaisesRegex(ValueError, "fallback"):
             check.smoke(Path(facts["prefix"]), "linux-x64", facts)
+
+    @staticmethod
+    def host_compiler(command):
+        return f"/host/toolchain/{command}"
 
     def test_smoke_commands_and_evidence(self):
         facts = self.inspect(self.fixture())
-        with patch.object(check, "run", return_value="/fixture/libLLVMCore.a") as run, patch.object(check, "dependencies", return_value="libc.so"):
+        with patch.object(check.shutil, "which", side_effect=self.host_compiler), \
+                patch.object(check, "run", return_value="/fixture/libLLVMCore.a") as run, patch.object(check, "dependencies", return_value="libc.so"):
             result = check.smoke(Path(facts["prefix"]), "linux-x64", facts)
         commands = [[str(a) for a in call.args[0]] for call in run.call_args_list]
-        link = next(command for command in commands if command[0] == "/usr/bin/c++")
+        self.assertTrue(any(command[0] == "/host/toolchain/cc" for command in commands))
+        link = next(command for command in commands if command[0] == "/host/toolchain/c++")
         self.assertIn(facts["prefix"] + "/lib/libLLVMCore.a", link)
         self.assertFalse(any(arg.startswith("-lLLVM") for arg in link))
         self.assertEqual(result["status"], "c-api-static-smoke-passed")
         self.assertEqual(result["inkwell"], "unverified")
         self.assertIn("LLVMTargetMachineEmitToFile", check.SMOKE_C)
+
+    def test_smoke_refuses_a_missing_host_compiler_before_running_anything(self):
+        facts = self.inspect(self.fixture())
+        for missing in ["cc", "c++"]:
+            with self.subTest(missing=missing):
+                which = lambda command: None if command == missing else self.host_compiler(command)
+                with patch.object(check.shutil, "which", side_effect=which), patch.object(check, "run") as run, \
+                        self.assertRaisesRegex(ValueError, f"host's {missing.replace('+', '[+]')} on PATH"):
+                    check.smoke(Path(facts["prefix"]), "linux-x64", facts)
+                run.assert_not_called()
 
 
 if __name__ == "__main__":

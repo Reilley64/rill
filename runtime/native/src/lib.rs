@@ -2,8 +2,7 @@
 //!
 //! The C symbols below are the contract with generated code. `main` captures the arguments and
 //! environment, then calls `rill_startup` and `rill_startup_cleanup`, which generated code
-//! provides, on a managed 1 MiB entry stack with a guard page, and returns 0. `main` also sets `SIGPIPE` to ignored, so a write to a closed pipe
-//! fails with `EPIPE` instead of ending the process.
+//! provides, on a managed 1 MiB entry stack with a guard page, and returns 0.
 #[cfg(feature = "checking")]
 mod counting;
 mod entry_stack;

@@ -6,18 +6,6 @@
 //! ([`capability::Shape`]). This module is the one place the backend and the
 //! CLI ask; neither decides compilability itself. [`ProgramAnalysis`] is the
 //! entry point for a typed report with or without a receipt.
-//!
-//! The rule reads finished reports, but it allocates in proportion to them,
-//! so it is metered under `docs/agents/compiler-metering.md`: it takes its own
-//! budget from the analysis limits, reserves before it allocates and charges
-//! each probe, and a limit it reaches is [`Blocker::ResourceLimit`] with its
-//! own statistics. A report whose completion is `ResourceLimit` is never read
-//! past that completion (ADR 0029).
-//!
-//! `Checked` certifies ordinary MIR, not that delivery has been resolved
-//! (`RootReport::completion`), and the graph's open obligations are not
-//! consulted. The rule is for ordinary execution: it reads the entry's
-//! startup, which test mode does not run.
 pub mod capability;
 pub mod messages;
 
@@ -348,18 +336,6 @@ fn index<'g>(
 /// whose startup is the program's start. `typed` is the typed report the
 /// ownership report was built from, whose facts say what the backend would be
 /// asked to lower. `limits` is the rule's own budget.
-///
-/// Order of decision: a `ResourceLimit` report is returned as itself and
-/// nothing else is read; a `SourceRejected` report is returned with all its
-/// findings; otherwise the bodies reachable from the entry startup are
-/// walked and the first one that is not `Checked` blocks, at its blocked site.
-/// Reached edges that need a body (ordinary calls, callable transfers, declared
-/// signatures, once and shared invocations, active disposers) block at their
-/// site when no body answers them, and every other edge kind blocks at its
-/// site: the walk does not follow it, and a body nobody checked is never
-/// compilable. Last, every walked body is read against the shapes the backend
-/// lowers ([`capability::Shape`]); the first construct outside them blocks at
-/// its span.
 pub fn compilable_program<'r, 'g>(
     graph: &Graph,
     typed: &TypedReport<'g>,

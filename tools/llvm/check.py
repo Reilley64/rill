@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 
@@ -71,9 +72,6 @@ def inspect(prefix, name, receipt=True):
                     c_api_smoke="not-run", provisioning_pin=pin(name), provenance_signatures="unverified")
 
 
-# The trimmed prefix ships no compiler; the smoke uses the host's.
-HOST_CC, HOST_CXX = Path("/usr/bin/cc"), Path("/usr/bin/c++")
-
 # Exercise real C API codegen, not merely a program that prints llvm-config's version.
 SMOKE_C = r'''#include <llvm-c/Core.h>
 #include <llvm-c/Target.h>
@@ -131,7 +129,14 @@ def dependencies(executable, name):
     return "\n".join(reports)
 
 
+def host_compiler(command):
+    path = shutil.which(command)
+    require(path, f"the smoke needs the host's {command} on PATH")
+    return Path(path)
+
+
 def smoke(prefix, name, facts, sdk=None):
+    host_cc, host_cxx = host_compiler("cc"), host_compiler("c++")
     sdk_flags = []
     if name.startswith("macos"):
         require(sdk is not None and sdk.is_absolute() and (sdk / "usr/lib/libSystem.tbd").is_file(),
@@ -142,12 +147,12 @@ def smoke(prefix, name, facts, sdk=None):
         out = Path(temp)
         (out / "smoke.c").write_text(SMOKE_C)
         (out / "main.c").write_text("extern int answer(void); int main(void) { return answer() == 42 ? 0 : 1; }\n")
-        clang = [HOST_CC, *sdk_flags]
+        clang = [host_cc, *sdk_flags]
         headers = run([*clang, "-H", "-I" + str(prefix / "include"), "-c", out / "smoke.c", "-o", out / "smoke.o"], timeout=120, combined=True)
         no_fallback(headers)
         # Absolute LLVM archives plus linker input tracing also catch static Homebrew
         # system libraries that would be invisible in the executable's loader dependencies.
-        linked = run([HOST_CXX, *sdk_flags, out / "smoke.o",
+        linked = run([host_cxx, *sdk_flags, out / "smoke.o",
                       *[prefix / "lib" / lib for lib in facts["libraries"]],
                       *shlex.split(facts["system_libraries"]), "-Wl,-t", "-o", out / "smoke"], timeout=180, combined=True)
         no_fallback(linked)
