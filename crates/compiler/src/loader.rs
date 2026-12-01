@@ -97,7 +97,7 @@ pub enum DeclarationKind {
 }
 
 /// Position of a declaration among every declaration of one loaded graph, from
-/// zero with no gaps. Assigned in `loader/collect.rs`.
+/// zero with no gaps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DeclarationOrdinal(usize);
 
