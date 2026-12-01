@@ -145,7 +145,7 @@ fn installed_fresh_result_residences() {
                 };
                 let (cap, shorts) = caps(stats);
                 let target = lower(cap);
-                assert_eq!(target.statistics(), stats);
+                crate::limit::assert_stats(target.statistics(), stats, "");
                 let body = root(&exact, id);
                 assert_eq!(
                     (target.completion(), body.completion()),
@@ -462,7 +462,7 @@ fn installed_fresh_result_is_retired_at_an_existing_checkpoint() {
                 let stats = lower(AnalysisLimits::default()).statistics();
                 let (cap, shorts) = caps(stats);
                 let target = lower(cap);
-                assert_eq!(target.statistics(), stats);
+                crate::limit::assert_stats(target.statistics(), stats, "");
                 assert_eq!(target.completion(), Completion::Checked);
                 for short in shorts {
                     let exhausted = lower(short);

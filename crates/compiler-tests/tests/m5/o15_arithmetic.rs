@@ -138,7 +138,7 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
             let (exact, short) = caps(stats);
             let target = query(exact);
             assert_eq!(target.completion(), Completion::Checked);
-            assert_eq!(target.statistics(), stats);
+            crate::limit::assert_stats(target.statistics(), stats, "");
             for cap in short {
                 let limited = query(cap);
                 crate::limit::assert_body_limit(&limited);
@@ -151,7 +151,7 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            assert_eq!(graph.statistics(), graph_stats);
+            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
             let root = graph_root(&graph, module, decl.node);
             assert_eq!(root.ordinary_completion(), Completion::Checked);
             for cap in short {
@@ -203,11 +203,15 @@ fn counter_expectation_checks_past_its_incomplete_cap() {
                 crate::limit::assert_body_limit(&incomplete);
 
                 let stats = statistics(5327, 781, 6);
-                assert_eq!(query(AnalysisLimits::default()).statistics(), stats);
+                crate::limit::assert_stats(
+                    query(AnalysisLimits::default()).statistics(),
+                    stats,
+                    "",
+                );
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Checked);
-                assert_eq!(target.statistics(), stats);
+                crate::limit::assert_stats(target.statistics(), stats, "");
                 assert!(target.findings().is_empty());
                 let counter = &named(module, "counter").id;
                 check_expectation(target.mir().unwrap(), counter, "counter()", "12i32");
@@ -280,7 +284,7 @@ expect seven() == 7i32 && true;
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            assert_eq!(graph.statistics(), graph_stats);
+            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
             for cap in short {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
@@ -321,7 +325,7 @@ expect seven() == 7i32 && true;
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Incomplete, "{root}");
-                assert_eq!(target.statistics(), stats, "{root}");
+                crate::limit::assert_stats(target.statistics(), stats, format!("{root}"));
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
@@ -362,7 +366,7 @@ expect 7i32 == seven();
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            assert_eq!(graph.statistics(), graph_stats);
+            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
             for cap in short {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
@@ -698,7 +702,7 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            assert_eq!(graph.statistics(), graph_stats);
+            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
             for cap in short {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
@@ -727,7 +731,7 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Incomplete, "{name}");
-                assert_eq!(target.statistics(), stats, "{name}");
+                crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
@@ -770,7 +774,7 @@ function arrowUninvoked(first: i32, second: i32): i32 {
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            assert_eq!(graph.statistics(), graph_stats);
+            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
             for cap in short {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
@@ -790,7 +794,7 @@ function arrowUninvoked(first: i32, second: i32): i32 {
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Incomplete, "{name}");
-                assert_eq!(target.statistics(), stats, "{name}");
+                crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),

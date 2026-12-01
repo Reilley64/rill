@@ -449,7 +449,7 @@ fn installed_guard_release_on_budget_delivery() {
                 }
             }
             let (work, entries, depth) = (190679, 4793, 5);
-            assert_eq!(stats(graph.statistics()), (work, entries, depth));
+            crate::limit::assert_triple(stats(graph.statistics()), (work, entries, depth), "");
             let exact = limits(work, entries, depth);
             let exact_graph = analyze_ownership(receipt, exact);
             for name in ["hold", "released"] {

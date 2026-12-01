@@ -1,0 +1,563 @@
+"""Run every compiler test in its own process, report every moved pin and apply the re-pin.
+
+`repin.py report` builds the compiler-tests binaries once, runs each test alone with `RILL_REPIN_REPORT` set
+(`crates/compiler-tests/tests/support/limit.rs` then records pins instead of asserting them) and writes
+`target/repin/report.json`: every moved pin (test, site, family, old and new triple) and every failure that is
+not a pin (an outcome, blocker or digest assertion, a signal or a timeout), separately. `count` runs the same pass
+and prints counts per family only. `apply` rewrites the numeric literals of the moved pins in the sources, from the
+report, and leaves the tree uncommitted for review. It refuses a pin of a test that also failed on something else,
+a literal named as an old cap, a literal it cannot find uniquely and a source that changed since the report.
+"""
+import argparse
+import collections
+import concurrent.futures
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = "compiler-tests"
+CHILD_TIMEOUT = 900
+SIGNAL_RETRIES = 2
+FAMILIES = ("typed", "graph", "body", "root", "limit", "unknown")
+NUMBER = r"\d[\d_]*"
+OLD_CAP = re.compile(r"(?i)(?<![a-z0-9])(?:old|pre_equality_graph)(?![a-z0-9])")
+DECLARATION = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|fn|let|mod|impl|type|struct)\b")
+FUNCTION = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s")
+PANIC = re.compile(r"panicked at ([^\s:]+):(\d+):\d+:\n(.*?)(?=\nnote: |\n\n|\Z)", re.S)
+LEFT_RIGHT = re.compile(r"\n\s*left: (.*)\n\s*right: (.*)")
+PAIR = re.compile(rf"(?<![\w.])({NUMBER})(\s*,\s*)({NUMBER})(?![\w.,])")
+FOLLOWS_PIN = re.compile(r"ResourceLimit|Statistics \{|max_work|max_entries")
+LITERAL_FORMS = (
+    ("tuple", re.compile(rf"(?<![\w.])({NUMBER})(\s*,\s*)({NUMBER})(\s*,\s*)({NUMBER})(?![\w.])"), (0, 2, 4)),
+    ("fields", re.compile(rf"(\bwork:\s*)({NUMBER})(,\s*entries:\s*)({NUMBER})(,\s*max_depth:\s*)({NUMBER})(?![\w.])"), (1, 3, 5)),
+    ("limits", re.compile(rf"(\bmax_work:\s*)({NUMBER})(,\s*max_entries:\s*)({NUMBER})(,\s*max_depth:\s*)({NUMBER})(?![\w.])"), (1, 3, 5)),
+)
+
+
+class Failure(Exception):
+    pass
+
+
+def triple(text):
+    return tuple(int(part) for part in text.split(","))
+
+
+def number(text):
+    return int(text.replace("_", ""))
+
+
+def format_number(value, like):
+    return f"{value:_}" if "_" in like else str(value)
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def sanitize(name):
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", name)
+
+
+def test_executables(messages):
+    """The (target name, executable, package directory) of each test binary in `cargo --message-format=json` output."""
+    found = []
+    for line in messages.splitlines():
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if message.get("reason") != "compiler-artifact" or not message.get("executable"):
+            continue
+        if not message.get("profile", {}).get("test") or "test" not in message["target"]["kind"]:
+            continue
+        found.append((message["target"]["name"], message["executable"], str(Path(message["manifest_path"]).parent)))
+    return sorted(found)
+
+
+def build(root, env, package=PACKAGE):
+    command = ["cargo", "test", "--locked", "--no-default-features", "-p", package, "--no-run", "--message-format=json"]
+    result = subprocess.run(command, cwd=root, env=env, stdout=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        raise Failure(f"building the {package} test binaries failed ({shlex.join(command)} exited {result.returncode})")
+    return test_executables(result.stdout)
+
+
+def listed(executable, cwd, env, *flags):
+    result = subprocess.run([executable, "--list", "--format", "terse", *flags], cwd=cwd, env=env, stdout=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        raise Failure(f"{executable} --list exited {result.returncode}")
+    return {line[: -len(": test")] for line in result.stdout.splitlines() if line.endswith(": test")}
+
+
+def tests_of(executable, cwd, env):
+    """The tests `executable` runs: every listed test but the ignored ones."""
+    return sorted(listed(executable, cwd, env) - listed(executable, cwd, env, "--ignored"))
+
+
+def parse_records(text):
+    records = []
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if len(fields) != 8:
+            continue
+        _thread, ordinal, site, kind, context, pinned, measured, outcome = fields
+        records.append({
+            "ordinal": int(ordinal), "site": site, "kind": kind, "context": context,
+            "pinned": None if pinned == "-" else triple(pinned), "measured": triple(measured), "outcome": outcome,
+        })
+    return records
+
+
+def describe_exit(code):
+    if code is not None and code < 0:
+        try:
+            return signal.Signals(-code).name
+        except ValueError:
+            return f"signal {-code}"
+    return None
+
+
+def parse_panic(text):
+    """The location, message and `left`/`right` of the last panic in a test's output."""
+    panics = list(PANIC.finditer(text))
+    if not panics:
+        return None, "", None, None
+    last = panics[-1]
+    message = last.group(3).strip()
+    sides = LEFT_RIGHT.search("\n" + last.group(3))
+    return f"{last.group(1)}:{last.group(2)}", message, *(sides.groups() if sides else (None, None))
+
+
+def run_once(executable, name, cwd, env, report_file, timeout):
+    report_file.parent.mkdir(parents=True, exist_ok=True)
+    report_file.unlink(missing_ok=True)
+    started = time.monotonic()
+    child_env = {**env, "RILL_REPIN_REPORT": str(report_file)}
+    process = subprocess.Popen(
+        [executable, "--exact", name, "--test-threads=1"], cwd=cwd, env=child_env,
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    timed_out = False
+    try:
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        os.killpg(process.pid, signal.SIGKILL)
+        output, _ = process.communicate()
+    elapsed = time.monotonic() - started
+    records = parse_records(report_file.read_text()) if report_file.exists() else []
+    site, message, left, right = parse_panic(output)
+    if timed_out:
+        status = "timeout"
+    elif describe_exit(process.returncode):
+        status = "signal"
+    elif process.returncode != 0:
+        status = "failed"
+    else:
+        status = "ok"
+    return {
+        "test": name, "status": status, "exit_code": process.returncode, "signal": describe_exit(process.returncode),
+        "elapsed_s": round(elapsed, 2), "site": site, "message": message, "left": left, "right": right,
+        "tail": "" if status == "ok" else output[-1500:], "records": records,
+    }
+
+
+def run_test(executable, name, cwd, env, report_file, timeout):
+    """Run one test alone; a test killed by a signal is run again, up to twice, since the host kills a launch under load."""
+    attempts = []
+    for _ in range(1 + SIGNAL_RETRIES):
+        result = run_once(executable, name, cwd, env, report_file, timeout)
+        attempts.append(result["signal"] or result["status"])
+        if result["status"] != "signal":
+            break
+    return {**result, "attempts": attempts}
+
+
+def run_all(binaries, out_dir, env, jobs, timeout, name_filter=None):
+    """Run each test of each binary alone, `jobs` at a time. `binaries` holds (name, executable, directory)."""
+    work = []
+    for binary, executable, directory in binaries:
+        names = [name for name in tests_of(executable, directory, env) if not name_filter or name_filter in name]
+        work += [(binary, executable, directory, name) for name in names]
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = {}
+        for binary, executable, directory, name in work:
+            report_file = out_dir / "runs" / sanitize(binary) / (sanitize(name) + ".tsv")
+            future = pool.submit(run_test, executable, name, directory, env, report_file, timeout)
+            futures[future] = binary
+        for future in concurrent.futures.as_completed(futures):
+            results.append({"bin": futures[future], **future.result()})
+    return sorted(results, key=lambda result: (result["bin"], result["test"]))
+
+
+def call_text(lines, site_line):
+    """The lines of the call that starts at (1-based) `site_line`, through its closing parenthesis."""
+    depth, seen = 0, False
+    for index in range(site_line - 1, min(len(lines), site_line + 40)):
+        for character in lines[index]:
+            if character in "([{":
+                depth += 1
+                seen = True
+            elif character in ")]}":
+                depth -= 1
+        if seen and depth <= 0:
+            return site_line, index + 1
+    return site_line, min(len(lines), site_line + 12)
+
+
+def family_of(record, source):
+    """typed, graph, body, root or limit; `unknown` when the source at the site does not say."""
+    kind = record["kind"]
+    if kind.endswith("-limit"):
+        return "limit"
+    for family, words in (("typed", ("typed",)), ("graph", ("graph", "ownership")), ("root", ("root",)), ("body", ("body", "lower_body"))):
+        if any(word in kind for word in words):
+            return family
+    lines = source.splitlines()
+    path, _, line = record["site"].rpartition(":")
+    first, last = call_text(lines, int(line))
+    window = "\n".join(lines[first - 1:last])
+    for family, words in (
+        ("typed", ("analyze_typed", "typed", "receipt.statistics")),
+        ("graph", ("analyze_ownership", "graph", "whole", "ownership")),
+        ("root", ("lower_root", "root")),
+        ("body", ("lower_body", "body")),
+    ):
+        if any(word in window for word in words):
+            return family
+    before = "\n".join(lines[max(0, first - 41):first - 1])
+    latest = {}
+    for family, word in (("typed", "analyze_typed("), ("graph", "analyze_ownership("), ("root", "lower_root("), ("body", "lower_body(")):
+        index = before.rfind(word)
+        if index >= 0:
+            latest[family] = index
+    return max(latest, key=latest.get) if latest else "unknown"
+
+
+def classify(results, root):
+    """Split run results into moved pins, failures that are not pins and counts. Reads sources only for the family."""
+    sources = {}
+
+    def source(site):
+        path = site.rpartition(":")[0]
+        if path not in sources:
+            sources[path] = (root / path).read_text() if (root / path).is_file() else ""
+        return sources[path]
+
+    moved, failures, pins = [], [], 0
+    for result in results:
+        pinned = [record for record in result["records"] if record["pinned"] is not None]
+        pins += len(pinned)
+        changes = [record for record in pinned if record["pinned"] != record["measured"]]
+        for record in changes:
+            moved.append({
+                "bin": result["bin"], "test": result["test"], "ordinal": record["ordinal"], "site": record["site"],
+                "family": family_of(record, source(record["site"])), "kind": record["kind"], "context": record["context"],
+                "old": list(record["pinned"]), "new": list(record["measured"]), "outcome": record["outcome"],
+            })
+        if result["status"] != "ok":
+            failures.append({
+                "bin": result["bin"], "test": result["test"], "status": result["status"], "signal": result["signal"],
+                "exit_code": result["exit_code"], "elapsed_s": result["elapsed_s"], "site": result["site"],
+                "message": result["message"], "left": result["left"], "right": result["right"],
+                "moved_pins": len(changes), "tail": result["tail"], "attempts": result["attempts"],
+                "follows_pin": bool(changes) and result["status"] == "failed" and bool(FOLLOWS_PIN.search(result["message"])),
+            })
+    return moved, failures, pins
+
+
+def statistics_of(moved):
+    by_family = collections.OrderedDict((family, []) for family in FAMILIES)
+    for pin in moved:
+        by_family[pin["family"]].append(pin)
+    rows = collections.OrderedDict()
+    for family, pins in by_family.items():
+        if not pins:
+            continue
+        deltas = [pin["new"][0] - pin["old"][0] for pin in pins]
+        rows[family] = {
+            "moved": len(pins), "rising": sum(delta > 0 for delta in deltas), "falling": sum(delta < 0 for delta in deltas),
+            "min_work_change": min(deltas), "max_work_change": max(deltas),
+            "entries_changes": sum(pin["new"][1] != pin["old"][1] for pin in pins),
+            "depth_changes": sum(pin["new"][2] != pin["old"][2] for pin in pins),
+        }
+    return rows
+
+
+def format_counts(moved, failures, tests, pins):
+    lines = [f"{tests} tests run, {pins} pins checked, {len(moved)} moved, {len(failures)} failures that are not pins"]
+    for family, row in statistics_of(moved).items():
+        lines.append(
+            f"  {family}: moved {row['moved']}, rising {row['rising']}, falling {row['falling']}, "
+            f"work change {row['min_work_change']:+} to {row['max_work_change']:+}, "
+            f"entries changes {row['entries_changes']}, depth changes {row['depth_changes']}")
+    return "\n".join(lines)
+
+
+def head(root):
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def test_sources(root, moved):
+    """Every Rust file under the `tests` directories that hold the moved pins, as paths below `root`."""
+    directories = {pin["site"].rpartition(":")[0].split("/tests/")[0] + "/tests" for pin in moved}
+    return sorted(str(path.relative_to(root)) for directory in directories for path in (root / directory).glob("**/*.rs"))
+
+
+def make_report(root, results, started, jobs):
+    moved, failures, pins = classify(results, root)
+    return {
+        "version": 1, "head": head(root), "jobs": jobs, "elapsed_s": round(time.monotonic() - started, 1),
+        "tests": len(results), "pins": pins,
+        "counts": statistics_of(moved), "moved": moved, "failures": failures,
+        "sources": {path: sha256(root / path) for path in test_sources(root, moved)},
+        "runs": [{k: result[k] for k in ("bin", "test", "status", "exit_code", "signal", "elapsed_s", "attempts")} for result in results],
+    }
+
+
+def occurrences(text, old, pairs=False):
+    """Spans of the literal forms of `old` in `text`: (start, end, offsets of the numbers to rewrite).
+
+    With `pairs`, a bare `(work, entries)` pair also counts, for tables that pin no depth."""
+    found = []
+    for _form, pattern, slots in LITERAL_FORMS:
+        for match in pattern.finditer(text):
+            if tuple(number(match.group(slot + 1)) for slot in slots) == tuple(old):
+                found.append((match.start(), match.end(), [(match.start(slot + 1), match.end(slot + 1)) for slot in slots]))
+    if pairs and not found:
+        for match in PAIR.finditer(text):
+            if (number(match.group(1)), number(match.group(3))) == tuple(old[:2]):
+                found.append((match.start(), match.end(), [(match.start(1), match.end(1)), (match.start(3), match.end(3))]))
+    return found
+
+
+def line_of(text, offset):
+    return text.count("\n", 0, offset) + 1
+
+
+def old_cap_name(text, offset):
+    """The old-cap identifier that names the literal at `offset`, found on its line or the lines that enclose it."""
+    lines = text.splitlines()
+    index = line_of(text, offset) - 1
+    line_start = text.rfind("\n", 0, offset) + 1
+    names = [text[line_start:offset]]
+    indent = len(lines[index]) - len(lines[index].lstrip())
+    for above in range(index - 1, -1, -1):
+        line = lines[above]
+        if not line.strip():
+            continue
+        width = len(line) - len(line.lstrip())
+        if width < indent:
+            if FUNCTION.match(line):
+                break
+            names.append(line)
+            indent = width
+            if DECLARATION.match(line) or indent == 0:
+                break
+    for name in names:
+        for word in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            if OLD_CAP.search(word):
+                return word
+    return None
+
+
+def enclosing_function(lines, line):
+    """The (first, last) 1-based lines of the function that holds `line`, or None."""
+    for index in range(line - 1, -1, -1):
+        match = FUNCTION.match(lines[index])
+        if match:
+            for end in range(index + 1, len(lines)):
+                if lines[end] == f"{match.group(1)}}}":
+                    return (index + 1, end + 1) if end + 1 >= line else None
+            return None
+    return None
+
+
+def locate(texts, pin):
+    """Where the literal of `pin` is: (candidates as (path, span), None) or (None, the reason it cannot be found).
+
+    The literal nearest the site wins: in the assertion call, then in its function, then the only one in its
+    file, then the only one in the tests tree (tables are read by a helper far from the site). A literal named as
+    an old cap is never a candidate; one that is the nearest match refuses the pin."""
+    path, _, line = pin["site"].rpartition(":")
+    line = int(line)
+    text = texts[path]
+    lines = text.splitlines()
+    pairs = pin["old"][2] == pin["new"][2] and pin["old"][0] >= 1000
+    spans = [(path, span) for span in occurrences(text, pin["old"])]
+    first, last = call_text(lines, line)
+    function = enclosing_function(lines, line)
+    tiers = [("call", [item for item in spans if first <= line_of(text, item[1][0]) <= last], False)]
+    if function:
+        tiers.append(("function", [item for item in spans if function[0] <= line_of(text, item[1][0]) <= function[1]], False))
+    tiers.append(("file", spans, True))
+    for tier, found, single in tiers:
+        named = [(item, old_cap_name(texts[item[0]], item[1][0])) for item in found]
+        usable = [item for item, name in named if not name]
+        olds = [name for _item, name in named if name]
+        if usable and not (single and len(usable) > 1):
+            return usable, None
+        if usable:
+            return None, f"{len(usable)} literals {pin['old']} in {path}; none is next to the assertion"
+        if olds:
+            return None, f"the literal is named as an old cap ({olds[0]}); old caps stay"
+    for with_pairs in (False, True):
+        if with_pairs and not pairs:
+            break
+        found = []
+        for other, other_text in texts.items():
+            found += [(other, span) for span in occurrences(other_text, pin["old"], with_pairs)
+                      if not old_cap_name(other_text, span[0])]
+        if len(found) == 1:
+            return found, None
+        if found:
+            return None, f"{len(found)} literals {pin['old']} in the tests tree and none next to the assertion"
+    return None, f"no unique literal for {pin['old']} at {pin['site']}, in its function, its file or the tests tree"
+
+
+def apply_report(root, report):
+    """Rewrite the pins of `report` in the sources. Returns (changed, refused); nothing is committed."""
+    changed, refused = [], []
+    unsettled = {(failure["bin"], failure["test"]) for failure in report["failures"] if not failure.get("follows_pin")}
+
+    def refuse(pin, reason):
+        refused.append({"test": pin["test"], "site": pin["site"], "old": pin["old"], "new": pin["new"], "reason": reason})
+
+    texts = {}
+    stale = set()
+    for path, digest in report["sources"].items():
+        if (root / path).is_file():
+            texts[path] = (root / path).read_text()
+            if sha256(root / path) != digest:
+                stale.add(path)
+    edits = collections.defaultdict(set)
+    owners = collections.defaultdict(list)
+    for pin in report["moved"]:
+        path = pin["site"].rpartition(":")[0]
+        if (pin["bin"], pin["test"]) in unsettled:
+            refuse(pin, "the test also failed on something that is not a pin (outcome, blocker, digest, signal or timeout); fix that first")
+        elif path not in texts:
+            refuse(pin, f"{path} is not in the report's sources")
+        elif path in stale:
+            refuse(pin, f"{path} changed since the report; run the report again")
+        else:
+            found, reason = locate(texts, pin)
+            if reason:
+                refuse(pin, reason)
+            elif any(item[0] in stale for item in found):
+                refuse(pin, f"{found[0][0]} changed since the report; run the report again")
+            else:
+                for item in found:
+                    key = (item[0], item[1][0], item[1][1])
+                    edits[key].add(tuple(pin["new"]))
+                    owners[key].append((pin, item[1]))
+    rewrites = collections.defaultdict(list)
+    for key, values in edits.items():
+        if len(values) > 1:
+            for pin, _span in owners[key]:
+                refuse(pin, f"the literal at {key[0]}:{line_of(texts[key[0]], key[1])} measures {sorted(values)} in different tests")
+            continue
+        pin, span = owners[key][0]
+        rewrites[key[0]].append((span, pin))
+    for path, items in sorted(rewrites.items()):
+        text = texts[path]
+        for span, pin in sorted(items, key=lambda item: item[0][0], reverse=True):
+            start, end, slots = span
+            literal = text[start:end]
+            for (low, high), value in reversed(list(zip(slots, pin["new"]))):
+                literal = literal[: low - start] + format_number(value, text[low:high]) + literal[high - start:]
+            changed.append({"test": pin["test"], "site": f"{path}:{line_of(text, start)}", "old": pin["old"], "new": pin["new"]})
+            text = text[:start] + literal + text[end:]
+        (root / path).write_text(text)
+    return sorted(changed, key=lambda item: item["site"]), refused
+
+
+def format_apply(changed, refused):
+    lines = [f"changed {len(changed)} literals, refused {len(refused)} pins"]
+    lines += [f"  changed {item['site']}: {item['old']} -> {item['new']} ({item['test']})" for item in changed]
+    lines += [f"  refused {item['site']}: {item['old']} -> {item['new']} ({item['test']}): {item['reason']}" for item in refused]
+    return "\n".join(lines)
+
+
+def format_failures(failures):
+    lines = []
+    for failure in failures:
+        why = failure["status"] if failure["status"] != "signal" else f"signal {failure['signal']} (attempts: {', '.join(failure['attempts'])})"
+        sides = f" (left {failure['left']}, right {failure['right']})" if failure["left"] is not None else ""
+        lines.append(f"  {failure['bin']}::{failure['test']}: {why} after {failure['elapsed_s']}s at {failure['site']}: "
+                     f"{failure['message'].splitlines()[0] if failure['message'] else ''}{sides}")
+    return "\n".join(lines)
+
+
+def environment():
+    env = dict(os.environ)
+    if env.get("CI"):
+        raise Failure("CI is set: report mode records pins instead of asserting them, so a CI run must not use it")
+    env.pop("RILL_REPIN_REPORT", None)
+    return env
+
+
+def run_pass(args, root):
+    env = environment()
+    out_dir = Path(args.out) if args.out else Path(env.get("CARGO_TARGET_DIR", root / "target")) / "repin"
+    binaries = [binary for binary in build(root, env) if not args.bin or binary[0] in args.bin]
+    if not binaries:
+        raise Failure("no test binary matches --bin")
+    if out_dir.exists():
+        for stale in (out_dir / "runs").glob("**/*.tsv"):
+            stale.unlink()
+    started = time.monotonic()
+    results = run_all(binaries, out_dir, env, args.jobs, args.timeout, args.filter)
+    return out_dir, make_report(root, results, started, args.jobs)
+
+
+def main(argv=None, root=ROOT):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("mode", choices=["report", "apply", "count"])
+    parser.add_argument("--bin", action="append", help="a compiler-tests test binary, for example m5 (default: all)")
+    parser.add_argument("--filter", help="run the tests whose name contains this text")
+    parser.add_argument("--jobs", type=int, default=2, help="tests run at once (default 2)")
+    parser.add_argument("--timeout", type=int, default=CHILD_TIMEOUT, help="seconds a test may run before it is killed")
+    parser.add_argument("--out", help="directory for the report (default target/repin)")
+    parser.add_argument("--report", help="apply: the report to apply (default target/repin/report.json)")
+    args = parser.parse_args(argv)
+    try:
+        if args.mode == "apply":
+            path = Path(args.report or (Path(os.environ.get("CARGO_TARGET_DIR", root / "target")) / "repin/report.json"))
+            if not path.is_file():
+                raise Failure(f"{path} does not exist; run `mise run repin:report` first")
+            changed, refused = apply_report(root, json.loads(path.read_text()))
+            print(format_apply(changed, refused))
+            return 0
+        out_dir, report = run_pass(args, root)
+        header = format_counts(report["moved"], report["failures"], report["tests"], report["pins"])
+        if args.mode == "count":
+            print(header)
+            print(f"wall time {report['elapsed_s']}s at {args.jobs} jobs")
+            if report["failures"]:
+                print(format_failures(report["failures"]))
+            return 0
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "report.json").write_text(json.dumps(report, indent=1) + "\n")
+        print(header)
+        print(f"wall time {report['elapsed_s']}s at {args.jobs} jobs; report in {out_dir / 'report.json'}")
+        if report["failures"]:
+            print("failures that are not pins (apply never touches the pins of these tests):")
+            print(format_failures(report["failures"]))
+        return 0
+    except Failure as failure:
+        print(f"repin: {failure}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

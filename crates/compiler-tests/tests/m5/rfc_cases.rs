@@ -290,6 +290,15 @@ fn check_receipt<'g>(
             }
         };
     }
+    macro_rules! check_stats {
+        ($measured:expr, $pinned:expr, $($message:tt)+) => {
+            if crate::limit::reporting() {
+                crate::limit::assert_stats($measured, $pinned, format!($($message)+));
+            } else {
+                check_eq!($measured, $pinned, $($message)+);
+            }
+        };
+    }
     macro_rules! check_limit {
         ($context:expr, $assertion:expr) => {
             if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(|| $assertion)) {
@@ -308,7 +317,7 @@ fn check_receipt<'g>(
     let receipt = typed.receipt().unwrap();
     let ownership = analyze_ownership(&receipt, AnalysisLimits::default());
     check_eq!(ownership.completion(), whole, "{context}");
-    check_eq!(ownership.statistics(), statistics(whole_stats), "{context}");
+    check_stats!(ownership.statistics(), statistics(whole_stats), "{context}");
     let (exact, short) = limits(ownership.statistics());
     let replay = analyze_ownership(&receipt, exact);
     check_eq!(replay.completion(), whole, "{context}");
@@ -345,7 +354,7 @@ fn check_receipt<'g>(
             .unwrap()
         };
         let target = query(AnalysisLimits::default());
-        check_eq!(target.statistics(), statistics(root.stats), "{context}");
+        check_stats!(target.statistics(), statistics(root.stats), "{context}");
         let findings: Vec<_> = target
             .findings()
             .iter()

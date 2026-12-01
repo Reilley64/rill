@@ -126,7 +126,14 @@ pub(crate) fn measured<R>(
     }
     let full = call(AnalysisLimits::default());
     let pinned = (limits.max_work, limits.max_entries, limits.max_depth);
-    record(kind, context, Some(pinned), triple(spent(&full)), "");
+    let pins = limits.max_work != AnalysisLimits::default().max_work;
+    record(
+        kind,
+        context,
+        pins.then_some(pinned),
+        triple(spent(&full)),
+        "",
+    );
     full
 }
 

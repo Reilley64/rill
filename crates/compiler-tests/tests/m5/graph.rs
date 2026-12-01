@@ -651,7 +651,7 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
             if let Some((normal_context, normal_order, normal_stats)) = normal.take() {
                 assert_ne!(report.context(), normal_context);
                 assert_eq!(ordered, normal_order);
-                assert_eq!(report.statistics(), normal_stats);
+                crate::limit::assert_stats(report.statistics(), normal_stats, "");
             } else {
                 normal = Some((report.context(), ordered, report.statistics()));
             }

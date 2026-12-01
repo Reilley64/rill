@@ -295,7 +295,7 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
             let pinned = stats(200_864, 6_121, 5);
-            assert_eq!(graph.statistics(), pinned);
+            crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);
             let replay = analyze_ownership(receipt, exact);
@@ -381,7 +381,7 @@ fn a_written_field_disposal_is_a_verified_graph_edge() {
             let pinned = stats(5_630, 518, 3);
             let target = query(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
-            assert_eq!(target.statistics(), pinned);
+            crate::limit::assert_stats(target.statistics(), pinned, "");
             let mir = target.mir().unwrap();
             assert_eq!(
                 sequence(mir),
@@ -595,7 +595,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
             let pinned = stats(6_448, 766, 4);
             let target = query("dead")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
-            assert_eq!(target.statistics(), pinned);
+            crate::limit::assert_stats(target.statistics(), pinned, "");
             assert_targeted(query("dead"), pinned, Completion::Checked);
             let root = graph_root(&graph, module, "dead");
             assert_eq!(root.ordinary_completion(), Completion::Checked);
@@ -669,7 +669,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
             let pinned = stats(3_149, 374, 3);
             let target = query("ordinaryField")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
-            assert_eq!(target.statistics(), pinned);
+            crate::limit::assert_stats(target.statistics(), pinned, "");
             assert_eq!(
                 sequence(target.mir().unwrap()),
                 owned_events(&[
@@ -690,7 +690,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
             );
 
             let pinned = stats(219_299, 8_617, 5);
-            assert_eq!(graph.statistics(), pinned);
+            crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);
             let replay = analyze_ownership(receipt, exact);
@@ -751,7 +751,7 @@ fn written_field_disposal_siblings_keep_their_parent_caps() {
                     if edge.contract == DependencyContract::BuiltinDispose));
             }
             let pinned = stats(195_252, 5_415, 5);
-            assert_eq!(graph.statistics(), pinned);
+            crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             let (exact, short) = caps(pinned);
             assert_eq!(analyze_ownership(receipt, exact).statistics(), pinned);

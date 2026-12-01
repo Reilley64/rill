@@ -204,16 +204,7 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         for test_mode in [false, true] {
             let graph = load(test_mode);
             for (limits, report) in [
-                (
-                    parent,
-                    crate::limit::measured(
-                        "analyze_typed",
-                        source,
-                        parent,
-                        |limits| analyze_typed(&graph, limits),
-                        |report| report.statistics(),
-                    ),
-                ),
+                (parent, analyze_typed(&graph, parent)),
                 exact_replay(&graph),
             ] {
                 if report.completion() == TypedCompletion::Incomplete

@@ -497,7 +497,7 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
 
             assert_pre_equality_graph_cap(receipt, (240_330, 13_996, 10));
             let whole = stats(242_560, 14_288, 10);
-            assert_eq!(graph.statistics(), whole);
+            crate::limit::assert_stats(graph.statistics(), whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
             for short in one_short(whole) {
@@ -735,7 +735,7 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
 
             assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));
             let whole = stats(223_703, 10_139, 9);
-            assert_eq!(graph.statistics(), whole);
+            crate::limit::assert_stats(graph.statistics(), whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
             for short in one_short(whole) {
@@ -766,7 +766,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
         |_, module, receipt, typed| {
             let graph_stats = stats(195_405, 5_113, 5);
             let graph = analyze_ownership(receipt, exact(graph_stats));
-            assert_eq!(graph.statistics(), graph_stats);
+            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
             for short in one_short(graph_stats) {

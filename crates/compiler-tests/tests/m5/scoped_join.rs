@@ -2032,16 +2032,13 @@ fn unsupported_reference_children_preserve_prior_typed_caps() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let old = crate::limit::measured(
-                        "analyze_typed",
-                        "old",
+                    let old = analyze_typed(
+                        &graph,
                         AnalysisLimits {
                             max_work,
                             max_entries,
                             max_depth,
                         },
-                        |l| analyze_typed(&graph, l),
-                        |r| r.statistics(),
                     );
                     assert_eq!(old.completion(), TypedCompletion::Incomplete);
                     assert!(old.receipt().is_none());

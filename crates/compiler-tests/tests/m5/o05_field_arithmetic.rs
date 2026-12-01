@@ -147,7 +147,7 @@ fn check_incomplete_rows<'g>(
     let (exact, short) = caps(graph_stats);
     let graph = analyze_ownership(receipt, exact);
     assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-    assert_eq!(graph.statistics(), graph_stats);
+    crate::limit::assert_stats(graph.statistics(), graph_stats, "");
     for cap in short {
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
     }
@@ -158,7 +158,7 @@ fn check_incomplete_rows<'g>(
         let (exact, short) = caps(stats);
         let target = query(exact);
         assert_eq!(target.completion(), Completion::Incomplete, "{name}");
-        assert_eq!(target.statistics(), stats, "{name}");
+        crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
         assert!(target.mir().is_none() && target.findings().is_empty());
         assert_eq!(
             target.blocked_at().unwrap().span.bytes(),
@@ -229,7 +229,7 @@ fn field_addition_checks_with_exact_and_one_short_caps() {
             let (exact, short) = caps(stats);
             let target = query(exact);
             assert_eq!(target.completion(), Completion::Checked);
-            assert_eq!(target.statistics(), stats);
+            crate::limit::assert_stats(target.statistics(), stats, "");
             assert!(target.findings().is_empty() && target.blocked_at().is_none());
             let ops: Vec<_> = linear(target.mir().unwrap(), target.mir().unwrap().entry)
                 .into_iter()

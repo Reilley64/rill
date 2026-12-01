@@ -54,6 +54,21 @@ description = "Replay the published fixed work/entries/depth caps (m5::legacy_ca
 depends = ["doctor"]
 run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"
 
+[tasks."repin:report"]
+description = "Run every compiler test in its own process, two at a time, and write each moved pin and each failure that is not a pin to target/repin/report.json (mise run repin:report -- --bin m5 --filter <text> --jobs <n>)"
+depends = ["doctor"]
+run = "python tools/repin.py report"
+
+[tasks."repin:apply"]
+description = "Rewrite the numeric pins that target/repin/report.json lists in the test sources; refuses outcome changes and old caps, commits nothing"
+depends = ["doctor"]
+run = "python tools/repin.py apply"
+
+[tasks."repin:count"]
+description = "Run the repin:report pass and print only counts per family (moved, rising, falling, work change, depth changes), for use before a ticket is briefed"
+depends = ["doctor"]
+run = "python tools/repin.py count"
+
 [tasks."probe:m5"]
 description = "Print the ownership pipeline's verdicts for the `=== name` sections of a sources file in both load modes (mise run probe:m5 -- <sources file>)"
 depends = ["doctor"]

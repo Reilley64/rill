@@ -1043,20 +1043,15 @@ fn installed_over_parent(
             check(&fixed);
         }
         if let Some((max_work, max_entries, max_depth)) = over_parent {
-            let parent = crate::limit::measured(
-                "analyze_typed",
-                name,
+            let parent = analyze_typed(
+                &graph,
                 AnalysisLimits {
                     max_work,
                     max_entries,
                     max_depth,
                 },
-                |limits| analyze_typed(&graph, limits),
-                |report| report.statistics(),
             );
-            if !crate::limit::reporting() {
-                crate::limit::assert_typed_limit(&parent);
-            }
+            crate::limit::assert_typed_limit(&parent);
         }
         exact_and_one_short(&graph, &report, name, &check);
     }

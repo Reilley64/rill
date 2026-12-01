@@ -283,7 +283,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     }
                     assert_eq!(releases, 1, "{name} {which}");
                 }
-                assert_eq!(stats(local.statistics()), *cap, "{name}");
+                crate::limit::assert_triple(stats(local.statistics()), *cap, format!("{name}"));
                 let exact = limits(cap.0, cap.1, cap.2);
                 let at_cap = lower(name, exact);
                 assert_eq!(at_cap.completion(), Completion::Checked, "{name}");
@@ -311,7 +311,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 let root = find_root(&graph, module, decl(name).node);
                 assert_eq!(root.completion(), Completion::Incomplete, "{name}");
                 assert!(root.mir().is_none());
-                assert_eq!(stats(local.statistics()), cap, "{name}");
+                crate::limit::assert_triple(stats(local.statistics()), cap, format!("{name}"));
                 let exact = limits(cap.0, cap.1, cap.2);
                 let at_cap = lower(name, exact);
                 assert_eq!(at_cap.completion(), Completion::Incomplete, "{name}");
@@ -339,7 +339,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
             let moved_root = find_root(&graph, module, decl("movedLocal").node);
             assert_eq!(moved_root.completion(), Completion::Incomplete);
             assert!(moved_root.mir().is_none());
-            assert_eq!(stats(moved.statistics()), (3944, 703, 4));
+            crate::limit::assert_triple(stats(moved.statistics()), (3944, 703, 4), "");
             let exact = limits(3944, 703, 4);
             assert_eq!(lower("movedLocal", exact).completion(), Completion::Checked);
             for short in shorts(exact) {
@@ -349,7 +349,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
 
             let cap = (207627, 7473, 5);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            assert_eq!(stats(graph.statistics()), cap);
+            crate::limit::assert_triple(stats(graph.statistics()), cap, "");
             let exact = limits(cap.0, cap.1, cap.2);
             let at_cap = analyze_ownership(receipt, exact);
             assert_eq!(at_cap.completion(), GraphCompletion::Incomplete);

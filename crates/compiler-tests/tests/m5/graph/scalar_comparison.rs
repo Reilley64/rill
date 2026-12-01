@@ -158,7 +158,7 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
             };
             let [exact, short_work, short_entries, short_depth] = caps(after);
             let report = analyze_ownership(receipt, exact);
-            assert_eq!(report.statistics(), after);
+            crate::limit::assert_stats(report.statistics(), after, "");
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             for short in [short_work, short_entries, short_depth] {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
@@ -184,7 +184,7 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
                 };
                 let target = run(exact);
                 assert_eq!(target.completion(), Completion::Incomplete);
-                assert_eq!(target.statistics(), target_stats);
+                crate::limit::assert_stats(target.statistics(), target_stats, "");
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
