@@ -581,7 +581,7 @@ function textBind(): void { let view = &named(); }
 }
 
 #[test]
-fn disposer_record_results_keep_their_parent_caps_and_outcomes() {
+fn disposer_record_results_pin_caps_below_the_parent_and_their_outcomes() {
     const DISPOSER: &str = r####"
 type Tracked = { x: i32 };
 implement dispose(value: Tracked): void {}
@@ -622,7 +622,7 @@ function bound(): void { let v = &make(); }
         },
     ];
     installed(
-        "rfc_cases::o12::disposer_record_results_keep_their_parent_caps_and_outcomes",
+        "rfc_cases::o12::disposer_record_results_pin_caps_below_the_parent_and_their_outcomes",
         |request| {
             check_cases(
                 &request,

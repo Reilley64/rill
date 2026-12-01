@@ -10,14 +10,14 @@ pub(super) fn dispose<'a, 'g>(
         module,
         slots,
         live,
-        disposer,
+        types,
         ..
     } = *frame;
     let Step {
         pc, node, action, ..
     } = step;
     let local = |slot: Slot| slots[slot].place(module);
-    let dispose = disposer.dispose;
+    let dispose = types.dispose;
     let Action::Dispose {
         operand: slot,
         target,

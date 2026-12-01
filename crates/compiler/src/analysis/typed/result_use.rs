@@ -118,13 +118,19 @@ impl<'g> ResultUseReport<'g> {
 
     pub(super) fn attach_consumed_receivers(&mut self, bodies: &mut GenericReport<'g>) {
         for index in std::mem::take(&mut self.consumed_receivers) {
-            let invocation = bodies
-                .typed_node_mut(index)
+            let node = bodies.typed_node_mut(index);
+            let site = node.site;
+            let invocation = node
                 .callable
                 .as_mut()
-                .and_then(|callable| Arc::get_mut(callable.invocation.as_mut()?))
-                .expect("checked invocation");
-            invocation.consumed_receiver = true;
+                .and_then(|callable| Arc::get_mut(callable.invocation.as_mut()?));
+            match invocation {
+                Some(invocation) => invocation.consumed_receiver = true,
+                None => self.pending.push(PendingResultUse {
+                    site,
+                    blocker: ResultUseBlocker::TypedInput,
+                }),
+            }
         }
     }
 

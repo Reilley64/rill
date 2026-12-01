@@ -1,5 +1,7 @@
 #[path = "support/limit.rs"]
 mod limit;
+#[path = "support/path_pair.rs"]
+mod path_pair;
 
 use compiler::analysis::generics::{GoalState, callables::CaptureForm};
 use compiler::analysis::scalars::{NodeFactKind, ScalarFindingKind, data::Access};
@@ -40,54 +42,94 @@ const ARCHIVE: &str = concat!(
 
 #[test]
 fn private_once_checks_the_actual_shared_pair() {
-    let Some(root) = std::env::var_os("RILL_M4_ONCE_TEST_PREFIX") else {
-        let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("rill-m4-once-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        let _cleanup = Cleanup(root.clone());
-        let std = root.join("lib/rill/std");
-        let archive = root.join(ARCHIVE);
-        for dir in [
-            &root.join("bin"),
-            &root.join("app"),
-            &std,
-            archive.parent().unwrap(),
-        ] {
-            fs::create_dir_all(dir).unwrap();
-        }
-        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-        for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt").lines() {
-            fs::copy(source.join(module), std.join(module)).unwrap();
-        }
-        fs::copy(env!("RILL_OWNERSHIP_ARCHIVE"), &archive).unwrap();
-        fs::copy(
-            source.join("../runtime/error/src/lib.rs"),
-            archive.with_file_name("error.rs"),
-        )
-        .unwrap();
-        let probe = root.join("bin/probe");
-        rill_test_support::stage_current_exe(&probe).unwrap();
-        let output = rill_test_support::run_staged(
-            Command::new(probe)
-                .current_dir(root.join("app"))
-                .env("RILL_M4_ONCE_TEST_PREFIX", &root)
-                .args([
-                    "--nocapture",
-                    "--exact",
-                    "private_once_checks_the_actual_shared_pair",
-                ]),
-        )
-        .unwrap();
-        print!("{}", String::from_utf8_lossy(&output.stdout));
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
+    if let Some(root) = probe_root("private_once_checks_the_actual_shared_pair") {
+        check_sources(&root.join("app/main.rill"));
+    }
+}
+
+fn probe_root(test: &str) -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os("RILL_M4_ONCE_TEST_PREFIX") {
+        return Some(PathBuf::from(root));
+    }
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("rill-m4-once-{test}-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let _cleanup = Cleanup(root.clone());
+    let std = root.join("lib/rill/std");
+    let archive = root.join(ARCHIVE);
+    for dir in [
+        &root.join("bin"),
+        &root.join("app"),
+        &std,
+        archive.parent().unwrap(),
+    ] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
+    for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt").lines() {
+        fs::copy(source.join(module), std.join(module)).unwrap();
+    }
+    fs::copy(env!("RILL_OWNERSHIP_ARCHIVE"), &archive).unwrap();
+    fs::copy(
+        source.join("../runtime/error/src/lib.rs"),
+        archive.with_file_name("error.rs"),
+    )
+    .unwrap();
+    let probe = root.join("bin/probe");
+    rill_test_support::stage_current_exe(&probe).unwrap();
+    let output = rill_test_support::run_staged(
+        Command::new(probe)
+            .current_dir(root.join("app"))
+            .env("RILL_M4_ONCE_TEST_PREFIX", &root)
+            .args(["--nocapture", "--exact", test]),
+    )
+    .unwrap();
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    None
+}
+
+#[test]
+fn a_once_wrapper_body_pays_for_the_module_path() {
+    let Some(root) = probe_root("a_once_wrapper_body_pays_for_the_module_path") else {
         return;
     };
-    check_sources(&PathBuf::from(root).join("app/main.rill"));
+    let entry = root.join("app/main.rill");
+    let growth = path_pair::work_over_a_longer_module_path(
+        &entry,
+        |test_mode| {
+            load_installed(InstalledRequest {
+                entry: entry.clone(),
+                target: env!("RILL_ANALYSIS_TARGET").into(),
+                options: Default::default(),
+                test_mode,
+                limits: Default::default(),
+            })
+            .unwrap()
+        },
+        &path_pair::Route {
+            header: IMPORTS,
+            source: &format!(
+                "{WRAPPER}{}",
+                CALLER.replace("function caller", "export function caller")
+            ),
+            control: "export function caller(flag: &bool, seed: bool): [&bool, bool] { return [flag, seed]; }\n",
+            export: "caller",
+        },
+        path_pair::typed_work,
+        path_pair::typed_limit,
+    );
+    for path_pair::Growth { route, control } in growth {
+        assert!(
+            route > control,
+            "the route grows by {route}, an unrelated function by {control}"
+        );
+    }
 }
 
 fn check_sources(entry: &Path) {

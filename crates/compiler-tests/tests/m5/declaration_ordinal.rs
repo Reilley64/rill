@@ -1,6 +1,7 @@
 use super::*;
-use compiler::analysis::Statistics;
+use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::typed::TypedCompletion;
+use compiler::analysis::{Statistics, analyze_declaration_types};
 
 type Placed = (loader::ModuleKey, usize, loader::DeclarationKind, usize);
 
@@ -132,4 +133,83 @@ function textBind(): void { let view = &named(); }
             }
         },
     );
+}
+
+#[test]
+fn the_summary_table_reserves_exactly_one_entry_per_declaration() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "rill-m5-declaration_ordinal-summary-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(root.join("app")).unwrap();
+    fs::create_dir_all(root.join("std")).unwrap();
+    fs::write(
+        root.join("app/main.rill"),
+        "type Named = { x: i32; y: i32 }\nfunction pick(named: Named): i32 { return named.x; }",
+    )
+    .unwrap();
+    fs::write(
+        root.join("std/core.rill"),
+        "export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;",
+    )
+    .unwrap();
+    let selector = |name: &str| loader::Selector {
+        module: "core.rill".into(),
+        name: name.into(),
+    };
+    let graph = loader::load(loader::Request {
+        entry: root.join("app/main.rill"),
+        standard_root: root.join("std"),
+        prelude: loader::Prelude {
+            copy: selector("copy"),
+            dispose: selector("dispose"),
+        },
+        target: "declaration-test".into(),
+        options: Default::default(),
+        test_mode: false,
+        limits: loader::Limits::default(),
+    })
+    .unwrap();
+    let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
+    let contracts = || PreludeContracts {
+        copy: Contract {
+            declaration: &graph.prelude().copy,
+            schema: Schema::BorrowedCopy,
+        },
+        dispose: Contract {
+            declaration: &graph.prelude().dispose,
+            schema: Schema::ConsumingDispose,
+        },
+    };
+    let unlimited = AnalysisLimits {
+        max_work: usize::MAX,
+        max_entries: usize::MAX,
+        max_depth: usize::MAX,
+    };
+    let total = check_declarations(&types, contracts(), unlimited)
+        .unwrap()
+        .statistics()
+        .entries;
+    let mut stops = std::collections::BTreeSet::from([total]);
+    for max_entries in 0..total {
+        let failure = check_declarations(
+            &types,
+            contracts(),
+            AnalysisLimits {
+                max_entries,
+                ..unlimited
+            },
+        )
+        .unwrap_err();
+        stops.insert(failure.statistics.entries);
+    }
+    let stops: Vec<_> = stops.into_iter().collect();
+    let reserves: Vec<_> = stops.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    let count = graph.declaration_count();
+    assert_eq!(reserves.iter().filter(|&&size| size == count).count(), 1);
+    assert_eq!(
+        reserves.iter().filter(|&&size| size == 2 * count).count(),
+        1
+    );
+    fs::remove_dir_all(root).unwrap();
 }
