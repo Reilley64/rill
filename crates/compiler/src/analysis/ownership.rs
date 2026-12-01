@@ -2906,6 +2906,7 @@ struct Build<'a, 'g, 'b> {
     /// A statement of a `while` or `for` body is being built. A family-selected
     /// call is admitted only outside loops (ri-2s0.6).
     in_loop: bool,
+    in_failure: bool,
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,

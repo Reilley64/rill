@@ -776,6 +776,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .then_some((facts, call))
     }
 
+    pub(super) fn diverging_call_statement(&self, node: NodeId) -> Option<&'a ExpressionFacts<'g>> {
+        let facts = self.value(node).ok()?;
+        let call = facts.call.as_deref()?;
+        (matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never")
+            && !self.flows_normally(node)
+            && Self::direct_application_call(call))
+        .then_some(facts)
+    }
+
     pub(super) fn call_output(
         &mut self,
         node: NodeId,
