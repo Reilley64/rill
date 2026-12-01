@@ -70,12 +70,12 @@ Work units charge lexical-partition items, consumed token views, node creation a
 Run the LLVM-free compiler suite with the pinned tools:
 
 ```sh
-mise exec -- cargo test --locked -p compiler --no-default-features
+mise exec -- cargo test --locked -p compiler -p compiler-tests --no-default-features
 ```
 
-- `tests/m1.rs` and existing source/lexer unit tests retain M1 acceptance. M2 changes neither M1 implementation nor its tests.
-- `tests/m2_g_cases.rs` has one named test per G1 through G47, including both sides of contrast cases. These are parser assertions, not Rill program executions.
-- `tests/m2.rs` adds tree/span assertions, the complete question-mark start set, generic follow boundaries, trivia, nested delimiters, malformed/EOF cases, source identity, deterministic generated inputs and controlled resource exhaustion.
+- `../compiler-tests/tests/m1.rs` and existing source/lexer unit tests retain M1 acceptance. M2 changes neither M1 implementation nor its tests.
+- `../compiler-tests/tests/m2_g_cases.rs` has one named test per G1 through G47, including both sides of contrast cases. These are parser assertions, not Rill program executions.
+- `../compiler-tests/tests/m2.rs` adds tree/span assertions, the complete question-mark start set, generic follow boundaries, trivia, nested delimiters, malformed/EOF cases, source identity, deterministic generated inputs and controlled resource exhaustion.
 
 Semantic parser checks remain excluded. Examples such as nontrailing generic defaults, empty bracket values, top-level returns, unresolved constructors and `Ok()` parse without proving their legality. M3 supplies the module-resolution subset below. Typing, expression/local-use resolution, ownership, control targets, coverage, runtime behavior and IDE/client acceptance require later milestones.
 
@@ -115,9 +115,9 @@ These limits are not language restrictions or wall-clock guarantees. Host calls 
 
 ### M3 acceptance and host limits
 
-[The acceptance record](tests/m3-acceptance.md) maps RFC cases M1 through M15 and identity/order requirements to real filesystem tests in `tests/m3.rs`. Tests cross the public loader, qualification and retained-input-validation interfaces. They do not execute Rill code.
+[The acceptance record](../compiler-tests/tests/m3-acceptance.md) maps RFC cases M1 through M15 and identity/order requirements to real filesystem tests in `../compiler-tests/tests/m3.rs`. Tests cross the public loader, qualification and retained-input-validation interfaces. They do not execute Rill code.
 
-The recorded host is macOS 27.0.1 AArch64. Its filesystem is case-insensitive and normalization-insensitive for the exercised names. Exact alternate-spelling lookups reject with an explicit InputFailure instead of merging identities. Distinct case/normalization file pairs cannot be validated on this filesystem. The [hosted publication record](tests/m3-acceptance.md#hosted-publication-evidence) reports passing scaffold and M3 tests on all four configured Linux/macOS runner profiles at source revision 862704b. Distinct alternate-case/normalization file-pair validation remains unrun. These are scoped resolver results, not backend/runtime support. Windows-native loading is unsupported. Permission-denial tests disclose privileged-host bypasses rather than counting them as demonstrated denial.
+The recorded host is macOS 27.0.1 AArch64. Its filesystem is case-insensitive and normalization-insensitive for the exercised names. Exact alternate-spelling lookups reject with an explicit InputFailure instead of merging identities. Distinct case/normalization file pairs cannot be validated on this filesystem. The [hosted publication record](../compiler-tests/tests/m3-acceptance.md#hosted-publication-evidence) reports passing scaffold and M3 tests on all four configured Linux/macOS runner profiles at source revision 862704b. Distinct alternate-case/normalization file-pair validation remains unrun. These are scoped resolver results, not backend/runtime support. Windows-native loading is unsupported. Permission-denial tests disclose privileged-host bypasses rather than counting them as demonstrated denial.
 
 ## M4.1 explicit declaration types
 
@@ -144,7 +144,7 @@ Nominal terms never expand their fields. Recording `Growing<Box<T>>` therefore d
 
 Default limits permit 1,000,000 work units, 100,000 retained/index entries and 64 annotation traversal levels. Traversal has an absolute ceiling of 64. Entries include analysis indexes, type terms, written uses, members, substitutions, provenance references and findings. Checked counters charge before growth. Work charges scans, traversal and indexed lookups. Limits do not promise wall-clock bounds, precise heap-byte quotas or host OOM recovery.
 
-The [acceptance record](tests/m4-1-acceptance.md) maps the public-seam tests in `tests/m4_1.rs`. Run them with `mise exec -- cargo test --locked -p compiler --no-default-features --test m4_1`. No Rill code, LLVM, ownership mechanism or editor behavior executes in this suite. M4.1 leaves all product commands and unavailable gates unchanged.
+The [acceptance record](../compiler-tests/tests/m4-1-acceptance.md) maps the public-seam tests in `../compiler-tests/tests/m4_1.rs`. Run them with `mise exec -- cargo test --locked -p compiler -p compiler-tests --no-default-features --test m4_1`. No Rill code, LLVM, ownership mechanism or editor behavior executes in this suite. M4.1 leaves all product commands and unavailable gates unchanged.
 
 ## M4.2 declaration and source-nominal containment checks
 
@@ -171,7 +171,7 @@ Completed checks are MemberUniqueness, PreludeSignatures, ExistingTypePositions 
 
 Limits use the existing AnalysisLimits shape. Work and entry counters charge before growth. Entry accounting includes temporary indexes, route reservations and graph traversal storage without refunds, so limits are conservative. Containment graph algorithms are iterative; term traversal has the existing absolute 64-level ceiling. These budgets are not source restrictions, precise heap quotas or wall-clock/OOM guarantees.
 
-[The M4.2 acceptance record](tests/m4-2-acceptance.md) maps real tests in m4_2.rs. The separate Python model in tests/models was validated before compiler implementation. Its ReferenceExecuted results do not replace direct public-interface Rust tests or establish Rill execution. Neither layer enables a product command or adds M5 work.
+[The M4.2 acceptance record](../compiler-tests/tests/m4-2-acceptance.md) maps real tests in m4_2.rs. The separate Python model in ../compiler-tests/tests/models was validated before compiler implementation. Its ReferenceExecuted results do not replace direct public-interface Rust tests or establish Rill execution. Neither layer enables a product command or adds M5 work.
 
 ## M4.3 scoped scalar and control typing
 
@@ -194,11 +194,11 @@ Static places distinguish writable, read-only and value contexts. Descriptor bor
 
 Data/pattern protocols, ordinary families, omitted generic inference, callable creation/invocation, interpolation, errors and remaining core integration stay incomplete. Nested declarations and mutable temporary acquisition also retain later M4 obligations. `not_performed()` lists full body/signature/position/inference/layout/coverage/evidence/ownership/execution stages. A scoped receipt is not a checked program or completed M4.
 
-The [M4.3 acceptance record](tests/m4-3-acceptance.md) maps direct public-interface tests and separate verification evidence. No product routing, native/LLVM dependency, shipped standard definition or M5 behavior is added.
+The [M4.3 acceptance record](../compiler-tests/tests/m4-3-acceptance.md) maps direct public-interface tests and separate verification evidence. No product routing, native/LLVM dependency, shipped standard definition or M5 behavior is added.
 
 ## M4.4 scoped data and pattern typing
 
-The owner approved K1 through K4 (ri-qtl, comment 6957273163) before implementation and later clarified simple binding value types (ri-qtl, comment 6959565199). The [M4.4 acceptance record](tests/m4-4-acceptance.md) separates the finite reference model, direct compiler assertions and remaining gates.
+The owner approved K1 through K4 (ri-qtl, comment 6957273163) before implementation and later clarified simple binding value types (ri-qtl, comment 6959565199). The [M4.4 acceptance record](../compiler-tests/tests/m4-4-acceptance.md) separates the finite reference model, direct compiler assertions and remaining gates.
 
 `analysis::data::check_data` takes completed M4.2 input and AnalysisLimits. It extends the existing scalar/control engine. Its DataReceipt has the same body/node query boundaries, not a second parser or a dependency on scalar-only success for data-bearing source.
 
@@ -212,7 +212,7 @@ Tuple-context brackets need no fabricated library definition. List construction,
 
 ## M4.5 ordinary input analysis
 
-The owner approved P1 through P4 (ri-8p9, comment 6963439018) before implementation. The [M4.5 acceptance record](tests/m4-5-acceptance.md) separates model results, compiler assertions and unrun gates.
+The owner approved P1 through P4 (ri-8p9, comment 6963439018) before implementation. The [M4.5 acceptance record](../compiler-tests/tests/m4-5-acceptance.md) separates model results, compiler assertions and unrun gates.
 
 `analysis::ordinary::analyze_ordinary` takes an M3 graph and AnalysisLimits. It reuses declaration elaboration and M4.2 prerequisites without requiring the bounded M4.1 entry to accept implementation headers. It preserves the original headers and checks each implementation against one complete family substitution. Written defaults and requirements remain separate from input matching.
 
@@ -236,7 +236,7 @@ M3 supplies no canonical role and protection catalogue. The report keeps those o
 
 The checker keeps independent output determination separate from a request to prove a particular result. It does not try another ordinary body when selected evidence fails. A repeated active goal stays unresolved; exhaustion on a growing type is a resource limit. Neither is proof of absence.
 
-The [M4.6 verification record](tests/m4-6-acceptance.md) identifies the reviewed and tested revisions and the limits of the slice. Core role and protection admission still belong to M4.8. These facts grant no ownership or execution permission.
+The [M4.6 verification record](../compiler-tests/tests/m4-6-acceptance.md) identifies the reviewed and tested revisions and the limits of the slice. Core role and protection admission still belong to M4.8. These facts grant no ownership or execution permission.
 
 ## M4.7 conversion analysis
 
@@ -253,7 +253,7 @@ The destination is exact. Only a written fixed outer source can admit a variant,
 
 A proved false requirement can exclude a conversion candidate. Pending requirements block only if they can affect selection. A selected error or a frozen exact relation can feed a waiting equation, but a different expected error does not restart selection. Ordinary selection and its no-fallback rule remain separate.
 
-The [M4.7 verification record](tests/m4-7-acceptance.md) lists the tests, review findings and exact revisions. Hypothetical outcomes establish no core admission, checked conversion, or permission. M4.8 owns actual admission and integrated typing.
+The [M4.7 verification record](../compiler-tests/tests/m4-7-acceptance.md) lists the tests, review findings and exact revisions. Hypothetical outcomes establish no core admission, checked conversion, or permission. M4.8 owns actual admission and integrated typing.
 
 ## M4.8 integrated typed analysis
 
@@ -261,4 +261,4 @@ The [M4.7 verification record](tests/m4-7-acceptance.md) lists the tests, review
 
 `loader::load_installed` derives the standard root from the running executable under `<prefix>/bin/`. For the target the compiler is built for (one of the four native targets) with no options, it verifies the pinned first-party inputs in the capture. The source-only `loader::load` cannot attach that authority, even with identical bytes.
 
-`TypedReport::receipt` returns a receipt only when `completion` is `Checked`. The receipt identifies the capture and reports the work charged to the analysis budget. A receipt leaves `Ownership` and `Execution` unperformed. An incomplete, rejected or exhausted report retains partial facts and returns no receipt. See the [M4.8 verification record](tests/m4-8-acceptance.md) for the bounded profile and staged checks.
+`TypedReport::receipt` returns a receipt only when `completion` is `Checked`. The receipt identifies the capture and reports the work charged to the analysis budget. A receipt leaves `Ownership` and `Execution` unperformed. An incomplete, rejected or exhausted report retains partial facts and returns no receipt. See the [M4.8 verification record](../compiler-tests/tests/m4-8-acceptance.md) for the bounded profile and staged checks.
