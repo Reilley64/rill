@@ -32,44 +32,44 @@ depends = ["check:rust", "check:m5", "check:docs", "check:comments", "check:stag
 [tasks."check:rust"]
 description = "Check Rust formatting and LLVM-free clippy"
 depends = ["doctor"]
-run = ["cargo fmt --all -- --check", "cargo clippy --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings", "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings"]
+run = ["cargo fmt --all -- --check", "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings", "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings"]
 
 [tasks.test]
 description = "Run implemented LLVM-free Rust component tests, not complete Rill product acceptance"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support"
+run = "cargo test --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support"
 
 [tasks."test:compiler"]
 description = "Run compiler unit, integration and documentation tests without LLVM"
 depends = ["doctor"]
-run = "cargo test --locked -p compiler --no-default-features"
+run = "cargo test --locked -p compiler -p compiler-tests --no-default-features"
 
 [tasks."test:m5"]
 description = "Run the M5 ownership test binary without LLVM, two test threads; pass a test filter after -- (mise run test:m5 -- <filter>)"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler --test m5 -- --test-threads=2"
+run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --test-threads=2"
 
 [tasks."test:m5:caps"]
 description = "Replay the published fixed work/entries/depth caps (m5::legacy_caps) without LLVM"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler --test m5 -- legacy_caps --test-threads=2"
+run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"
 
 [tasks."probe:m5"]
 description = "Print the ownership pipeline's verdicts for the `=== name` sections of a sources file in both load modes (mise run probe:m5 -- <sources file>)"
 depends = ["doctor"]
 env = { RILL_M5_PROBE_VERBOSE = "1" }
-run = "sh -c 'RILL_M5_PROBE_SOURCES=$(cd \"$(dirname \"$1\")\" && pwd)/$(basename \"$1\") cargo test --locked --no-default-features -p compiler --test m5 -- --ignored probe_sources --nocapture --test-threads=1' probe:m5"
+run = "sh -c 'RILL_M5_PROBE_SOURCES=$(cd \"$(dirname \"$1\")\" && pwd)/$(basename \"$1\") cargo test --locked --no-default-features -p compiler-tests --test m5 -- --ignored probe_sources --nocapture --test-threads=1' probe:m5"
 
 [tasks."check:m5"]
 description = "Fail when the M5 ownership test binary lists no tests on this platform"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler --test m5 -- --list | grep -c ': test$'"
+run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --list | grep -c ': test$'"
 
 [tasks."status:prototypes"]
-description = "Regenerate the committed prototype status table (crates/compiler/tests/m5/prototype-status.tsv) through the public pipeline"
+description = "Regenerate the committed prototype status table (crates/compiler-tests/tests/m5/prototype-status.tsv) through the public pipeline"
 depends = ["doctor"]
 env = { RILL_PROTOTYPE_STATUS_WRITE = "1" }
-run = "cargo test --locked --no-default-features -p compiler --test m5 -- prototype_status --test-threads=2"
+run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- prototype_status --test-threads=2"
 
 [tasks."check:docs"]
 depends = ["doctor"]

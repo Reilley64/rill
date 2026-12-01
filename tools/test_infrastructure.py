@@ -220,6 +220,18 @@ class CommentCheckRunTests(unittest.TestCase):
                       "if it states a rule, write a test or a type; "
                       "if it records a decision, link the bead, RFC or ADR.", err)
 
+    def test_a_moved_file_keeps_its_old_comments_and_a_comment_added_in_it_fails(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n")
+        git(self.root, "mv", "crates/a", "crates/b")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+        self.write("crates/b/src/lib.rs", "// old comment\npub fn f() {}\n// added\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/lib.rs:3: // added", err)
+        self.assertNotIn("old comment", err)
+
     def test_added_keep_list_forms_pass(self):
         self.write("crates/a/src/lib.rs", "// old comment\n/// Adds.\npub fn f() {}\n// ri-abcd\nfn g() {}\n")
         self.commit()
@@ -413,6 +425,7 @@ class WorkspaceTests(unittest.TestCase):
         allowed = {"rill-collection": set(), "rill-error-storage": set(),
                    "rill-runtime": {"rill-collection"}, "rill-test-support": set(),
                    "compiler": {"rill-collection", "rill-error-storage", "rill-test-support"},
+                   "compiler-tests": {"compiler", "rill-collection", "rill-error-storage", "rill-test-support"},
                    "ide": {"compiler"}, "lsp": {"ide"},
                    "codegen-llvm": {"compiler", "rill-test-support"},
                    "cli": {"compiler", "lsp", "codegen-llvm", "rill-test-support"}}
@@ -423,7 +436,7 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(package["publish"], [])
                 internal = {dep["name"] for dep in package["dependencies"] if dep["name"] in packages}
                 self.assertLessEqual(internal, allowed[name])
-                if name in {"compiler", "ide", "lsp", "rill-collection", "rill-error-storage", "rill-runtime",
+                if name in {"compiler", "compiler-tests", "ide", "lsp", "rill-collection", "rill-error-storage", "rill-runtime",
                             "rill-test-support"}:
                     self.assertFalse({"inkwell", "llvm-sys"} & {dep["name"] for dep in package["dependencies"]})
 
@@ -434,14 +447,14 @@ class OwnershipArchiveTests(unittest.TestCase):
     def test_archive_is_not_gated_to_one_host(self):
         crate = doctor.ROOT / "crates" / "compiler"
         self.assertNotIn("return;", (crate / "build.rs").read_text())
-        self.assertNotIn("#![cfg(", (crate / "tests" / "m5.rs").read_text())
+        self.assertNotIn("#![cfg(", (doctor.ROOT / "crates" / "compiler-tests" / "tests" / "m5.rs").read_text())
         self.assertNotIn("cfg(", (crate / "src" / "loader" / "installed.rs").read_text())
 
     def test_check_runs_the_zero_test_guard_for_m5(self):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:m5", tasks["check"]["depends"])
         self.assertEqual(tasks["check:m5"]["run"],
-                         "cargo test --locked --no-default-features -p compiler --test m5 -- --list | grep -c ': test$'")
+                         "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --list | grep -c ': test$'")
 
 
 class WorkflowTests(unittest.TestCase):
@@ -568,7 +581,7 @@ class ScaffoldScopeTests(unittest.TestCase):
     def test_a_docs_only_pull_request_skips_the_cargo_steps_and_a_code_pull_request_runs_them(self):
         self.assertEqual(self.scope("pull_request", "docs/a.md", "README.md", "GLOSSARY.md", ".github/AGENTS.md", "assets/icon.svg"), "code=false")
         self.assertEqual(self.scope("pull_request"), "code=false")
-        for path in ["crates/cli/src/main.rs", "crates/compiler/tests/m5-status.md", "stdlib/a.rill", "runtime/a.c", "tests/a.rs",
+        for path in ["crates/cli/src/main.rs", "crates/compiler-tests/tests/m5-status.md", "stdlib/a.rill", "runtime/a.c", "tests/a.rs",
                      "tools/check_docs.py", "tools/llvm/a.py", "prototypes/21-diagnostics/a.json", "experiments/a/test_a.py",
                      ".githooks/pre-push", ".github/workflows/check.yml", ".github/workflows/native.yml", "Cargo.toml", "Cargo.lock",
                      "clippy.toml", "mise.toml", "mise.lock"]:
@@ -930,10 +943,10 @@ class TestTaskTests(unittest.TestCase):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertEqual(tasks["test"]["depends"], ["doctor"])
         self.assertEqual(tasks["test"]["run"],
-                         "cargo test --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support")
+                         "cargo test --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support")
         self.assertEqual(tasks["test:compiler"]["depends"], ["doctor"])
         self.assertEqual(tasks["test:compiler"]["run"],
-                         "cargo test --locked -p compiler --no-default-features")
+                         "cargo test --locked -p compiler -p compiler-tests --no-default-features")
 
     def test_check_reuses_tests_and_keeps_formatting_and_clippy(self):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
@@ -941,7 +954,7 @@ class TestTaskTests(unittest.TestCase):
         self.assertIn("check:rust", tasks["check"]["depends"])
         self.assertEqual(tasks["check:rust"]["run"], [
             "cargo fmt --all -- --check",
-            "cargo clippy --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings",
+            "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings",
             "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings",
         ])
 
