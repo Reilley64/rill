@@ -26,13 +26,14 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(191781, 4867, 6)));
             let graph = analyze_ownership(receipt, limits(193970, 5159, 6));
-            assert_eq!(
+            crate::limit::assert_stats(
                 graph.statistics(),
                 compiler::analysis::Statistics {
                     work: 193970,
                     entries: 5159,
-                    max_depth: 6
-                }
+                    max_depth: 6,
+                },
+                "",
             );
             for (name, work, entries, depth) in [
                 ("entryOnly", 2224, 175, 6),
@@ -437,7 +438,11 @@ fn installed_guard_release_on_budget_delivery() {
                 ("moved", (2342, 223, 4)),
             ] {
                 let measured = lower(name, AnalysisLimits::default()).statistics();
-                assert_eq!(stats(measured), (work, entries, depth), "{name}");
+                crate::limit::assert_triple(
+                    stats(measured),
+                    (work, entries, depth),
+                    format!("{name}"),
+                );
                 let exact = limits(work, entries, depth);
                 assert!(
                     lower(name, exact).mir().unwrap().cancellation().is_some(),

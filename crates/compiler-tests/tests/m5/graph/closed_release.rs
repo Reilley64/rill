@@ -337,26 +337,28 @@ fn implicit_guard_release_closes_the_ordinary_root() {
             assert!(report.findings().is_empty());
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
 
-            assert_eq!(
+            crate::limit::assert_stats(
                 targeted.statistics(),
                 Statistics {
                     work: 1917,
                     entries: 31,
-                    max_depth: 1
-                }
+                    max_depth: 1,
+                },
+                "",
             );
             let exact = AnalysisLimits {
                 max_work: 187424,
                 max_entries: 4285,
                 max_depth: 5,
             };
-            assert_eq!(
+            crate::limit::assert_stats(
                 report.statistics(),
                 Statistics {
                     work: exact.max_work,
                     entries: exact.max_entries,
-                    max_depth: exact.max_depth
-                }
+                    max_depth: exact.max_depth,
+                },
+                "",
             );
             let replay = analyze_ownership(receipt, exact);
             assert_eq!(replay.completion(), GraphCompletion::Incomplete);
@@ -458,13 +460,14 @@ fn assert_two_releases(
             max_depth: graph_depth,
         };
         let report = analyze_ownership(receipt, exact);
-        assert_eq!(
+        crate::limit::assert_stats(
             report.statistics(),
             Statistics {
                 work: graph_work,
                 entries: graph_entries,
-                max_depth: graph_depth
-            }
+                max_depth: graph_depth,
+            },
+            "",
         );
         assert_eq!(report.completion(), GraphCompletion::Incomplete);
         assert!(report.findings().is_empty());
@@ -548,13 +551,14 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                 max_depth: 5,
             };
             let report = analyze_ownership(receipt, exact);
-            assert_eq!(
+            crate::limit::assert_stats(
                 report.statistics(),
                 Statistics {
                     work: 187_866,
                     entries: 4_271,
-                    max_depth: 5
-                }
+                    max_depth: 5,
+                },
+                "",
             );
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             assert!(report.findings().is_empty());
@@ -628,26 +632,28 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
             let targeted =
                 lower_root(receipt, module, local.owner(), AnalysisLimits::default()).unwrap();
             assert_eq!(targeted.completion(), Completion::Checked);
-            assert_eq!(
+            crate::limit::assert_stats(
                 targeted.statistics(),
                 Statistics {
                     work: 2016,
                     entries: 76,
-                    max_depth: 3
-                }
+                    max_depth: 3,
+                },
+                "",
             );
             let exact = AnalysisLimits {
                 max_work: 187620,
                 max_entries: 4330,
                 max_depth: 5,
             };
-            assert_eq!(
+            crate::limit::assert_stats(
                 report.statistics(),
                 Statistics {
                     work: exact.max_work,
                     entries: exact.max_entries,
-                    max_depth: exact.max_depth
-                }
+                    max_depth: exact.max_depth,
+                },
+                "",
             );
             let replay = analyze_ownership(receipt, exact);
             assert_eq!(replay.statistics(), report.statistics());

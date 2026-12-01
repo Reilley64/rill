@@ -59,9 +59,10 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
             assert_eq!(targeted.completion(), Completion::Checked);
             assert!(targeted.mir().is_some());
             let stats = targeted.statistics();
-            assert_eq!(
+            crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (11_830, 2_019, 6)
+                (11_830, 2_019, 6),
+                "",
             );
             let exact = AnalysisLimits {
                 max_work: stats.work,
@@ -109,7 +110,7 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                 max_depth: s.max_depth,
             };
             assert_pre_equality_graph_cap(receipt, (203_035, 7_345, 6));
-            assert_eq!((s.work, s.entries, s.max_depth), (205_225, 7_637, 6));
+            crate::limit::assert_triple((s.work, s.entries, s.max_depth), (205_225, 7_637, 6), "");
             let again = analyze_ownership(receipt, exact);
             assert_eq!(again.completion(), GraphCompletion::Incomplete);
             for short in [

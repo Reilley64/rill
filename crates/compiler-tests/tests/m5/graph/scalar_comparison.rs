@@ -69,13 +69,14 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_equality_body(target.mir().unwrap());
             assert_equality_body(root.ordinary_mir().unwrap());
 
-            assert_eq!(
+            crate::limit::assert_stats(
                 target.statistics(),
                 Statistics {
                     work: 2444,
                     entries: 310,
-                    max_depth: 5
-                }
+                    max_depth: 5,
+                },
+                "",
             );
             let [exact, short_work, short_entries, short_depth] = caps(target.statistics());
             let exact = run_target(exact);
