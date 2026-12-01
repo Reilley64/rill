@@ -126,7 +126,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return Err(Stop::Pending(argument));
             }
             self.budget.step(2)?;
-            let descriptor = *self.locals.get(path.root).ok_or(Stop::Pending(argument))?;
+            let descriptor = *self
+                .bindings
+                .named
+                .get(path.root)
+                .ok_or(Stop::Pending(argument))?;
             let storage = if let Some(&RetainedContents::OneHop(contents)) =
                 self.contract.retained.get(&descriptor)
             {
