@@ -158,10 +158,6 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
     );
 }
 
-/// Metering rule 11, the ticket's mandated flip (ri-w0g): the caps at which
-/// `render` was `Incomplete` at the template, 2,230 / 81 / 3 targeted and
-/// 186,364 / 4,176 / 5 for the whole graph, now give `ResourceLimit`. The O20
-/// row holds the new caps and `m5-acceptance/ri-w0g.md` the reason.
 #[test]
 fn incomplete_interpolation_caps_now_give_resource_limit() {
     installed(

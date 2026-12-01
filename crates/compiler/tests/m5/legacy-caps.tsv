@@ -5,9 +5,9 @@
 # Evidence, under ~/.t3/evidence/rill: m5-option76-isolated.UuU6Ww/{old-fixed-caps.txt,legacy-args.txt} and tmp-2026-11-22/rill-76-release.kmeXvL/old-reference.log
 # give the first 24 fixtures; tmp-2026-11-22/rill66-rc.fAqWaF/{base-fixed,base-fwcap,base-matrix}.tsv give fixed-list to foreign-rc (fwcap-* are base-fwcap).
 # Every graph row was re-pinned under metering rule 11, D2 (b) (ri-785.9): the i32 equality source root adds 316 work and 134 entries and
-# sets depth 5 in every whole graph. m5::legacy_caps::pre_equality_graph_caps_give_resource_limit holds the old caps; the ri-785.9 ledger the table.
+# sets depth 5 in every whole graph. m5::legacy_caps::pre_equality_graph_caps_give_resource_limit holds the old caps.
 # The shared, alias and competing graph rows were re-pinned again under rule 11, D2 (b) (ri-e9t8): `joinedOrder` becomes a checked root, +1,313 work
-# and +678 entries, depth unchanged (set by `joined`); its expectation adds nothing. m5::o16_join_order holds the old caps; the ri-e9t8 ledger the table.
+# and +678 entries, depth unchanged (set by `joined`); its expectation adds nothing. m5::o16_join_order holds the old caps.
 # fixture	subject	query	mode	outcome	work	entries	depth
 baseline	-	standard-modules	normal	17	-	-	-
 baseline	-	typed	normal	Checked	492761	62563	12
@@ -526,7 +526,7 @@ foreign-rc	right.rill#Function:bad	graph-root	test	Checked/Checked	-	-	-
 foreign-rc	right.rill#Function:unavailable	root	test	Incomplete	1967	29	3
 foreign-rc	right.rill#Function:unavailable	graph-root	test	Incomplete/Incomplete	-	-	-
 # live-parent-err: re-pinned under metering rule 11, D3 (b) (ri-785.4). The d95ae9e body cap 3449/320/3 now gives ResourceLimit;
-# see m5::scoped_join::fresh_result::live_parent_error_reaches_the_join_at_its_repinned_cap and the 2026-11-23 A7 ledger section.
+# see m5::scoped_join::fresh_result::live_parent_error_reaches_the_join_at_its_repinned_cap.
 live-parent-err	-	standard-modules	normal	18	-	-	-
 live-parent-err	-	typed	normal	Checked	452436	58432	12
 live-parent-err	main.rill#Function:liveParentError	body	normal	Incomplete	4017	571	7
@@ -564,7 +564,7 @@ d1-mixed-wrapper	main.rill#Function:guardBesideView	graph-root	test	Checked/Chec
 # base-matrix: published at 68f3788, before the forwarding proof. Under the owner decision of 2026-11-23 (review ci-uaa1, O3) today's
 # values are the intended cost of the forwarding proof and are pinned here; m5::legacy_caps::base_matrix_caps_give_resource_limit holds
 # the 68f3788 caps; infeasibleOuter reproduces its 68f3788 cap. nestedCaller and foreign-rc rejected flip Checked -> SourceRejected with R0202 at `*slot = &flag;` (RFC 0007,
-# cancellation exits). See crates/compiler/tests/m5-acceptance/ri-px1.11.md, "Review ci-uaa1 fixes".
+# cancellation exits).
 retaining-rc	-	graph	normal	SourceRejected	246699	14656	11
 retaining-rc	main.rill#Function:nestedGoodWithOwner	root	normal	Checked	12968	3591	6
 retaining-rc	main.rill#Function:nestedCaller	root	normal	SourceRejected	10593	2446	6
