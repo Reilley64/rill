@@ -1833,6 +1833,7 @@ fn lower<'a, 'g>(
         build.check_scalar_copy_body(formal, result)?;
     }
     build.contract.retains_exclusive_bool = retains_exclusive_bool;
+    build.contract.symbolic_parameters = graph::admits_generic_body(typed, header);
     build.budget.reserve(parameters.len())?;
     let mut params = Vec::with_capacity(parameters.len());
     let mut owns_guard = false;
@@ -2877,6 +2878,7 @@ impl<V> std::ops::Index<&DeclarationId> for OrdinalMap<V> {
 struct FrameContract<'a, 'g> {
     retained: BTreeMap<Slot, RetainedContents>,
     retains_exclusive_bool: bool,
+    symbolic_parameters: bool,
     incoming_exclusive_bools: Vec<Slot>,
     incoming_shared_i32: BTreeSet<Slot>,
     incoming_list_arrow: Option<IncomingListArrow>,

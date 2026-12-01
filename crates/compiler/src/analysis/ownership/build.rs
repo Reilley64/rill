@@ -912,7 +912,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             TypeTerm::Primitive(_) => (false, StorageCleanup::End),
             TypeTerm::Reference { mutable, .. } => (*mutable, StorageCleanup::End),
             TypeTerm::Callable { .. } => (true, StorageCleanup::End),
-            TypeTerm::Parameter { .. } => (true, StorageCleanup::Drop),
+            TypeTerm::Parameter { .. } if self.contract.symbolic_parameters => {
+                (true, StorageCleanup::Drop)
+            }
             TypeTerm::Nominal { .. }
                 if let Some(release) = self.types.guard_release(ty, self.budget)? =>
             {

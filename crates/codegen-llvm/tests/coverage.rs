@@ -72,9 +72,8 @@ fn programs() -> Vec<Program> {
         },
         Program {
             test: "a_generic_function_is_lowered_once_per_type_argument",
-            source: format!(
-                "function keep<T>(value: T): void {{}}\nfunction relay<U>(value: U): void {{ keep(value); }}\nlet s = \"b\";\nkeep(\"a\");\nkeep(&s);\nrelay(\"c\");\nkeep(\"d\");\n"
-            ),
+            source: "function keep<T>(value: T): void {}\nfunction relay<U>(value: U): void { keep(value); }\nlet s = \"b\";\nkeep(\"a\");\nkeep(&s);\nrelay(\"c\");\nkeep(\"d\");\n"
+                .to_string(),
             status: 0,
             stderr: "",
             covers: &[Shape::GenericCall],
