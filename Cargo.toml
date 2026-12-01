@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/compiler",
+    "crates/compiler-tests",
     "crates/ide",
     "crates/lsp",
     "crates/codegen-llvm",

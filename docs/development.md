@@ -32,6 +32,7 @@ The root Cargo workspace is private. Its crates are implementation boundaries, n
 | Path | Responsibility |
 | --- | --- |
 | `crates/compiler/` | Shared source, analysis and checking facts, independent of LLVM and LSP. |
+| `crates/compiler-tests/` | The compiler's integration tests, in a package of their own so test code compiles unoptimized while the library keeps `opt-level = 1`. It has no code. |
 | `crates/ide/` | Editor analysis state and features built on the compiler core, without a second checker. |
 | `crates/lsp/` | Rust LSP protocol and transport adapter over IDE services. |
 | `crates/codegen-llvm/` | LLVM backend integration, separate from front-end analysis. |
@@ -166,7 +167,7 @@ mise exec -- python tools/stage_typed_installation.py "$work/prefix"
   ./prefix/bin/m4_8_installed "$repo/tests/installed/typed/main.rill")
 ```
 
-The staging script takes the executable, runner and ownership archive from one locked Cargo build. It copies the listed first-party sources and runtime inputs into a new prefix. The runner loads and analyzes the entry in both modes. It exits 0 only when both modes issue a typed receipt. The [M4.8 verification record](../crates/compiler/tests/m4-8-acceptance.md) records the installed outcomes separately from the scaffold checks. Neither check runs Rill or validates an ABI.
+The staging script takes the executable, runner and ownership archive from one locked Cargo build. It copies the listed first-party sources and runtime inputs into a new prefix. The runner loads and analyzes the entry in both modes. It exits 0 only when both modes issue a typed receipt. The [M4.8 verification record](../crates/compiler-tests/tests/m4-8-acceptance.md) records the installed outcomes separately from the scaffold checks. Neither check runs Rill or validates an ABI.
 
 `rill check <entry>` runs the front end on the layout above and needs no LLVM, so the `--no-default-features` build works. It finds the layout from the canonical path of the running `rill`, so the binary must sit in a `bin/` directory. It reads `<prefix>/lib/rill/std/*.rill`, `<prefix>/lib/rill/runtime/<target>/error.rs` and `<prefix>/lib/rill/runtime/<target>/librill_ownership.rlib`, where `<target>` is the target the `rill` binary was built for. The archive must be the exact bytes the compiler pins (`compiler::loader::pinned_ownership_archive`); the loader rejects any other. The `crates/cli` tests stage this layout in a temporary directory beside a copy of the built `rill`. `check` exits 0 for a compilable program, 1 for a source finding or R0605, 2 for an invalid invocation such as an unreadable entry, and 3 when analysis stops at a limit and is incomplete.
 

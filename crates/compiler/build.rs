@@ -38,4 +38,7 @@ fn main() {
     );
     println!("cargo:rustc-env=RILL_ANALYSIS_TARGET={target}");
     println!("cargo:rustc-env=RILL_OWNERSHIP_RUSTC={rustc}");
+    println!("cargo:archive={}", archive.display());
+    println!("cargo:target={target}");
+    println!("cargo:rustc={rustc}");
 }

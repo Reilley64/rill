@@ -276,7 +276,7 @@ def added_lines(root, base):
     """Map each Rust source to the set of lines the working tree adds or changes against `base`."""
     changed = {}
     path = None
-    diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", base, "--", *SOURCE_DIRECTORIES)
+    diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, "--", *SOURCE_DIRECTORIES)
     for line in diff.splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None

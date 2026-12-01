@@ -31,7 +31,7 @@ Full RFC/annex acceptance remains separate. Return conflicting required behavior
 | M2. Parser | `crates/compiler/` | Apply both syntax-annex artifacts, build source-preserving syntax results and test all commitment/context cases. Recovery policy needs an explicit contract before recovery/client claims. |
 | M3. Resolution and declaration collection | `crates/compiler/` | First complete candidate/cycle, namespace, scope and metadata procedures under RFC 0002. Validate canonical loaded-graph behavior independently of editor indexing. |
 | M4. Typed analysis | `crates/compiler/` | First complete inference, pattern/coverage, overload/evidence and selected-output procedures under the owning RFCs. Produce checked facts rather than inventing successful types for incomplete analysis. |
-| M5. Ownership and cleanup lowering | `crates/compiler/` | First complete dependency transfer, branch/loop, exit, capture and initialized-cleanup judgments. Validate MIR obligations and adversarial accepted/rejected cases. [Work and evidence](../crates/compiler/tests/m5-acceptance.md). |
+| M5. Ownership and cleanup lowering | `crates/compiler/` | First complete dependency transfer, branch/loop, exit, capture and initialized-cleanup judgments. Validate MIR obligations and adversarial accepted/rejected cases. [Work and evidence](../crates/compiler-tests/tests/m5-acceptance.md). |
 | M6. Execution and tools (ri-qlh) | Backend/runtime plus IDE/LSP/CLI owners | Implement only after each semantic/ABI prerequisite is complete. Native, Wasm and provider support retain separate gates. Language server work ri-bv2 proceeds where the analysis can support it. It does not gate execution. |
 
 M2 through M6 identify milestone boundaries. The table does not establish implementation readiness or replace the individual tickets. Full standard-library or LSP delivery is not a lexer prerequisite.
@@ -78,7 +78,7 @@ Every row needs direct implemented Rust tests with positive, rejected and bounda
 
 Use direct expected kinds, spellings, spans, decoded pieces and diagnostic meanings. Avoid depending on incidental Debug formatting. A focused snapshot can aid review, but must not replace assertions about the required facts.
 
-Keep new component fixtures beside compiler tests, for example `crates/compiler/tests/fixtures/lex/`. That is a planned location, not an existing suite. Preserve historical `prototypes/` and `experiments/` bytes; copy/adapt named cases with provenance when needed.
+Keep new component fixtures beside compiler tests, for example `crates/compiler-tests/tests/fixtures/lex/`. That is a planned location, not an existing suite. Preserve historical `prototypes/` and `experiments/` bytes; copy/adapt named cases with provenance when needed.
 
 Broader conformance inputs/runners belong under `tests/` when they cross compiler stages. Neither a fixture-schema check nor an ordinary Rust test count establishes Rill program execution.
 
@@ -87,7 +87,7 @@ Broader conformance inputs/runners belong under `tests/` when they cross compile
 The planned direct test command is:
 
 ```sh
-mise exec -- cargo test --locked -p compiler --no-default-features
+mise exec -- cargo test --locked -p compiler -p compiler-tests --no-default-features
 ```
 
 Run applicable fast checks through the existing tasks:
@@ -138,7 +138,7 @@ Implementation choices do not need new language-policy approval. These include f
 
 ### Proposed public interfaces and TDD seams
 
-The owner approved the following behavioral interfaces. They are now implemented in `crates/compiler`, with actual tests mapped in the [M3 acceptance record](../crates/compiler/tests/m3-acceptance.md). Rust names can change without changing these behaviors. Keep filesystem mechanics behind a small compiler interface. Do not introduce a mock filesystem or editor-provider framework for this milestone.
+The owner approved the following behavioral interfaces. They are now implemented in `crates/compiler`, with actual tests mapped in the [M3 acceptance record](../crates/compiler-tests/tests/m3-acceptance.md). Rust names can change without changing these behaviors. Keep filesystem mechanics behind a small compiler interface. Do not introduce a mock filesystem or editor-provider framework for this milestone.
 
 | Proposed operation | Inputs and observations | What tests catch | What it does not establish |
 | --- | --- | --- | --- |
@@ -204,7 +204,7 @@ At this checkpoint, M3 implementation and every proposed acceptance test are Not
 
 ### Stage 2 acceptance
 
-The [M3 acceptance record](../crates/compiler/tests/m3-acceptance.md) maps actual Rust tests to RFC 0002 M1 through M15, identity/order policies and the approved scope. Its later-stage column remains unpassed. It also records real filesystem limitations, the additive M2 parser-work statistic and unrun support gates. ri-1fk and the M3-only draft PR retain command results and implementation revisions. A resolved graph is not a successfully checked program.
+The [M3 acceptance record](../crates/compiler-tests/tests/m3-acceptance.md) maps actual Rust tests to RFC 0002 M1 through M15, identity/order policies and the approved scope. Its later-stage column remains unpassed. It also records real filesystem limitations, the additive M2 parser-work statistic and unrun support gates. ri-1fk and the M3-only draft PR retain command results and implementation revisions. A resolved graph is not a successfully checked program.
 
 ## M4 scope and design checkpoint
 
@@ -216,7 +216,7 @@ PR #55 merged on 2026-11-17 at 07:58:38 UTC. After fetching origin, `origin/main
 
 The starting commit includes both mise tasks. `test:compiler` runs compiler unit, integration and documentation tests. `test` runs the implemented LLVM-free compiler, IDE, LSP and CLI Rust suites. Neither task executes complete Rill product acceptance.
 
-M1 supplies immutable snapshots, spans, lexical facts and decoded provenance. M2 supplies strict source-preserving syntax without type-directed parsing retries. M3 supplies a captured resolved graph, installed bindings, canonical declarations, family attachments and source routes. Its [public interfaces](../crates/compiler/README.md#m3-loader-and-resolver) and [acceptance record](../crates/compiler/tests/m3-acceptance.md) retain their narrower guarantees.
+M1 supplies immutable snapshots, spans, lexical facts and decoded provenance. M2 supplies strict source-preserving syntax without type-directed parsing retries. M3 supplies a captured resolved graph, installed bindings, canonical declarations, family attachments and source routes. Its [public interfaces](../crates/compiler/README.md#m3-loader-and-resolver) and [acceptance record](../crates/compiler-tests/tests/m3-acceptance.md) retain their narrower guarantees.
 
 M3 explicitly deferred expression/type/local-use resolution, signature compatibility, public-requirement checking, captures, layout, overloads, conversions, coherence and protected operations. Those deferrals are current M4/M5 prerequisites, not failed M3 acceptance. Older absent-implementation statements in RFC evidence tables remain historical records.
 
@@ -382,7 +382,7 @@ Both corrections were made locally without another delegated review. The prose p
 
 ### M4.1 Stage 2 acceptance
 
-Slice ri-11w records the approved M4.1 work. The [M4.1 acceptance record](../crates/compiler/tests/m4-1-acceptance.md) maps real tests to the checkpoint requirements. It preserves unimplemented checks and later-slice boundaries. It does not complete M4 or enable any product command.
+Slice ri-11w records the approved M4.1 work. The [M4.1 acceptance record](../crates/compiler-tests/tests/m4-1-acceptance.md) maps real tests to the checkpoint requirements. It preserves unimplemented checks and later-slice boundaries. It does not complete M4 or enable any product command.
 
 ## M4.2 design checkpoint
 
@@ -494,7 +494,7 @@ These are design-checkpoint reviews, not owner approval or final implementation 
 
 ### M4.2 implementation acceptance
 
-The [M4.2 acceptance record](../crates/compiler/tests/m4-2-acceptance.md) maps actual reference-model and compiler tests to the approved procedure. It preserves the distinction between model execution, compiler analysis assertions and Rill execution. M4.3 through M4.8 retain their separate procedure and approval gates. M4.2 does not complete the umbrella or authorize merge.
+The [M4.2 acceptance record](../crates/compiler-tests/tests/m4-2-acceptance.md) maps actual reference-model and compiler tests to the approved procedure. It preserves the distinction between model execution, compiler analysis assertions and Rill execution. M4.3 through M4.8 retain their separate procedure and approval gates. M4.2 does not complete the umbrella or authorize merge.
 
 ## M4.3 design checkpoint
 
@@ -502,7 +502,7 @@ The [M4.2 acceptance record](../crates/compiler/tests/m4-2-acceptance.md) maps a
 
 M4.3 ticket ri-3gd starts from `dcc4b1390fbbf163b54618a5b4c59151d71fdb9a`, the reviewed M4.2 implementation on the existing branch. All eight slices remain in draft PR #58. No intermediate merge or new PR is required. M4 as a whole remains incomplete, and ri-b83 remains open.
 
-The owner approved C1 through C4 (ri-3gd, comment 6947086957) at checkpoint `e4750b8579ea11aa80f76f86f93014c78854fac0` before M4.3 code. The implementation and [acceptance record](../crates/compiler/tests/m4-3-acceptance.md) now cover this bounded stage. Full RFC statuses, earlier scoped approvals and historical evidence remain unchanged.
+The owner approved C1 through C4 (ri-3gd, comment 6947086957) at checkpoint `e4750b8579ea11aa80f76f86f93014c78854fac0` before M4.3 code. The implementation and [acceptance record](../crates/compiler-tests/tests/m4-3-acceptance.md) now cover this bounded stage. Full RFC statuses, earlier scoped approvals and historical evidence remain unchanged.
 
 [RFC 0003](rfcs/0003-expressions-bindings-and-control-flow.md#proposed-m43-scalar-and-static-control-procedure) owns supported scalar contexts, lexical bindings, static places and finite control analysis. [RFC 0006](rfcs/0006-numbers-strings-and-primitive-operations.md#proposed-m43-literal-and-primitive-checking) owns literal/context propagation and primitive operation admission. [RFC 0004](rfcs/0004-functions-overloads-and-generic-requirements.md#proposed-m43-explicit-standalone-calls) owns explicit standalone calls. [RFC 0005](rfcs/0005-types-records-enums-and-inference.md#proposed-m43-never-admission) owns the proposed never precision rule.
 
@@ -578,7 +578,7 @@ The diagnostic means insufficient coverage under the approved finite checking ru
 | Expectations/startup | Check loaded sources in both modes. Expectations require bool without numeric default or hidden fallible return context. Reject startup capture/return escapes; unsupported inner callables are not mistaken for outer targets. | Accepted RFC 0001; RFC 0002 startup rules. |
 | Determinism, provenance and limits | Repeated/relocated contexts retain ordered canonical facts and original Unicode/CRLF/literal evidence. Foreign queries reject. Test long flat expressions/scopes, exact/one-short budgets, retained errors and unsupported-body refusal. | M1 through M4.2, RFC 0010 and explicit resource limits. |
 
-These rows preserve the approved test plan, not its execution record. The [M4.3 acceptance mapping](../crates/compiler/tests/m4-3-acceptance.md) records actual compiler assertions and verification separately. No row authorizes ownership/runtime assertions as typing evidence. No separate M4.3 reference model or Rill execution is claimed.
+These rows preserve the approved test plan, not its execution record. The [M4.3 acceptance mapping](../crates/compiler-tests/tests/m4-3-acceptance.md) records actual compiler assertions and verification separately. No row authorizes ownership/runtime assertions as typing evidence. No separate M4.3 reference model or Rill execution is claimed.
 
 ### Checkpoint verification
 
@@ -592,7 +592,7 @@ After the correction, `mise run check:docs` again passed 1644 destinations with 
 
 ### M4.3 implementation acceptance
 
-Implementation `abd1f65d716a8ea3eaac5c47f187458dedd2d2fd` is pushed in draft PR #58. [The acceptance record](../crates/compiler/tests/m4-3-acceptance.md) maps 28 public-interface tests, all 203 compiler tests and passing post-review required tasks. Standards had no findings. The one P2 Spec defect in unsigned-never negation was corrected locally with a red-first regression. No second independent review or Rill execution is claimed.
+Implementation `abd1f65d716a8ea3eaac5c47f187458dedd2d2fd` is pushed in draft PR #58. [The acceptance record](../crates/compiler-tests/tests/m4-3-acceptance.md) maps 28 public-interface tests, all 203 compiler tests and passing post-review required tasks. Standards had no findings. The one P2 Spec defect in unsigned-never negation was corrected locally with a red-first regression. No second independent review or Rill execution is claimed.
 
 ## M4.4 design checkpoint
 
@@ -681,7 +681,7 @@ After the local correction, `mise run check:docs` passed 1658 destinations with 
 
 ### M4.4 implementation and acceptance
 
-The [M4.4 acceptance record](../crates/compiler/tests/m4-4-acceptance.md) maps direct data entry/body/node assertions and the separate model-first evidence. Both independent final axes reviewed the staged implementation. Standards found one nonblocking duplication heuristic, corrected with a shared budget-charging substitution builder. Spec found two P2 defects in implicit-dereference views and nested match context. Public regressions failed before both local corrections. The record separates the original review scope, later corrections and actual verification; no second delegated review is claimed.
+The [M4.4 acceptance record](../crates/compiler-tests/tests/m4-4-acceptance.md) maps direct data entry/body/node assertions and the separate model-first evidence. Both independent final axes reviewed the staged implementation. Standards found one nonblocking duplication heuristic, corrected with a shared budget-charging substitution builder. Spec found two P2 defects in implicit-dereference views and nested match context. Public regressions failed before both local corrections. The record separates the original review scope, later corrections and actual verification; no second delegated review is claimed.
 
 The implemented scope retains explicit missing core and aggregate-classification prerequisites. Positive List/index/Option/Result admission remains an M4.8 integration gate. Neither that boundary nor the simple-binding clarification authorizes an illegal ownership transfer. M4.5 through M4.8 still require separate procedures, review and owner approval. PR #58 remains draft and unmerged; ri-b83 remains open.
 
@@ -689,7 +689,7 @@ The implemented scope retains explicit missing core and aggregate-classification
 
 ### Baseline and scope
 
-M4.5 ri-8p9 starts from M4.4 implementation `8abca7a6b933b44c6abc29419b2f324dc51a97a8`. Its predecessor has 36 public-interface tests and 239 passing compiler tests. The [M4.4 acceptance record](../crates/compiler/tests/m4-4-acceptance.md) preserves its model, review, correction and verification scopes.
+M4.5 ri-8p9 starts from M4.4 implementation `8abca7a6b933b44c6abc29419b2f324dc51a97a8`. Its predecessor has 36 public-interface tests and 239 passing compiler tests. The [M4.4 acceptance record](../crates/compiler-tests/tests/m4-4-acceptance.md) preserves its model, review, correction and verification scopes.
 
 The owner approved exact wildcard capture (ri-8p9, comment 6962750287), including the stated parent-pattern incomparability. The owner then approved P1 through P4 (ri-8p9, comment 6963439018) at `3392baaac8f2ee50e86167700349273a76ce61c4`, before model or Rust work. The exact-wildcard decision alone did not approve the checkpoint.
 
@@ -753,7 +753,7 @@ P1 does not reopen the owner's exact-wildcard decision. It proposes the executab
 
 ### Planned model and compiler acceptance
 
-The table records planned contrasts. They were NotChecked at the checkpoint. See the [M4.5 acceptance record](../crates/compiler/tests/m4-5-acceptance.md) for observed results and gates that remain unrun.
+The table records planned contrasts. They were NotChecked at the checkpoint. See the [M4.5 acceptance record](../crates/compiler-tests/tests/m4-5-acceptance.md) for observed results and gates that remain unrun.
 
 | Requirement | Planned contrasts |
 | --- | --- |
@@ -791,7 +791,7 @@ After correction, documentation validation passed 1676 destinations with zero er
 
 ### Baseline and scope
 
-M4.6 ri-w05 follows M4.5 at `830a651d88bf1703bbfa877873ebd2289e52adcc`. The [M4.5 acceptance record](../crates/compiler/tests/m4-5-acceptance.md) records 17 scoped public tests and 256 passing compiler tests. Its ordinary facts remain hypothetical without canonical core admission. They do not authorize an ordinary call or stand in for evidence.
+M4.6 ri-w05 follows M4.5 at `830a651d88bf1703bbfa877873ebd2289e52adcc`. The [M4.5 acceptance record](../crates/compiler-tests/tests/m4-5-acceptance.md) records 17 scoped public tests and 256 passing compiler tests. Its ordinary facts remain hypothetical without canonical core admission. They do not authorize an ordinary call or stand in for evidence.
 
 The owner chose the context agreement rule (ri-w05, comment 6964354024). For loose `pair<A,B>` with `(A,B)` and `(T,T)` implementations, `pair(1i32, 2)` needs an independent width. The viable fallback does not supply the same context as the specialized pattern. A declaration `pair<T>(left: T, right: T)` can supply it from the first argument. This precision does not approve the procedure or the public queries below.
 
@@ -865,7 +865,7 @@ Run `mise run test:compiler`, `mise run test`, `mise run check` and `mise run bu
 
 ## M4.7 design checkpoint
 
-M4.7 ri-lqn follows the [M4.6 completion record](../crates/compiler/tests/m4-6-acceptance.md#completion-increment) at `392d8428a81109b1dc4ed0ad8e60fd4738054522`. All eight slices remain in [draft PR #58](https://github.com/Reilley64/rill/pull/58). The three confirmed conversion policies (ri-48g, comment 6918885645) do not approve these new procedures or accept RFC 0009.
+M4.7 ri-lqn follows the [M4.6 completion record](../crates/compiler-tests/tests/m4-6-acceptance.md#completion-increment) at `392d8428a81109b1dc4ed0ad8e60fd4738054522`. All eight slices remain in [draft PR #58](https://github.com/Reilley64/rill/pull/58). The three confirmed conversion policies (ri-48g, comment 6918885645) do not approve these new procedures or accept RFC 0009.
 
 ### Owning procedure and scope
 
@@ -938,11 +938,11 @@ The corrected checkpoint was checked locally, not independently re-reviewed. At 
 
 The owner approved V1 through V4 (ri-lqn, comment 6967953617) at `f0b261a887dec3bf6252c40da928335e29bfc602` before model or compiler work. The approval includes V2's exact source capture for destination-bound variables. It does not approve core admission or authorize a merge.
 
-[The acceptance record](../crates/compiler/tests/m4-7-acceptance.md) lists the bounded model and public tests, the independent Standards and Spec findings, and the locally verified corrections. M4.7 leaves actual core admission and integrated typed-stage completion to M4.8. PR #58 remains draft.
+[The acceptance record](../crates/compiler-tests/tests/m4-7-acceptance.md) lists the bounded model and public tests, the independent Standards and Spec findings, and the locally verified corrections. M4.7 leaves actual core admission and integrated typed-stage completion to M4.8. PR #58 remains draft.
 
 ## M4.8 design checkpoint
 
-M4.8 ri-dm4 starts from the [M4.7 publication](../crates/compiler/tests/m4-7-acceptance.md) at `965e27dee0bc76ee8bdae922b7fea933e7709391`. The slice stays in [draft PR #58](https://github.com/Reilley64/rill/pull/58). RFC 0001 remains Accepted at its recorded snapshot. RFCs 0002 through 0010 remain Draft. This checkpoint does not approve a new standard-library implementation or enable product commands.
+M4.8 ri-dm4 starts from the [M4.7 publication](../crates/compiler-tests/tests/m4-7-acceptance.md) at `965e27dee0bc76ee8bdae922b7fea933e7709391`. The slice stays in [draft PR #58](https://github.com/Reilley64/rill/pull/58). RFC 0001 remains Accepted at its recorded snapshot. RFCs 0002 through 0010 remain Draft. This checkpoint does not approve a new standard-library implementation or enable product commands.
 
 ### Owning procedures and completion
 
@@ -1023,7 +1023,7 @@ The checkpoint corrections were checked locally, not independently re-reviewed. 
 
 ### M4.8 partial implementation
 
-The owner approved U1 through U4 (ri-dm4, comment 6969612205) at `f3d65f72062237f87372f1896db5f2a66d9f2a54` before model or compiler work. The [M4.8 verification record](../crates/compiler/tests/m4-8-acceptance.md) lists the partial report, finite model, local checks and exact reviewed and verified revisions.
+The owner approved U1 through U4 (ri-dm4, comment 6969612205) at `f3d65f72062237f87372f1896db5f2a66d9f2a54` before model or compiler work. The [M4.8 verification record](../crates/compiler-tests/tests/m4-8-acceptance.md) lists the partial report, finite model, local checks and exact reviewed and verified revisions.
 
 Actual core admission still requires a shipped core implementation and approved authority source. Compiler Result-use checking, the remaining core-dependent checks and a typed-stage receipt are not established. Issues ri-dm4 and ri-b83 remain open, and PR #58 remains draft and unmerged.
 
@@ -1039,9 +1039,9 @@ This proposed checkpoint follows the partial publication at `4f5de4bc15397994928
 
 Standards and Spec independently reviewed `38942a0c5ed522d61e832de66b52e50f92ecd5d2` against `4f5de4bc153979949282953aad66a552fc700993`. The two-file diff has SHA-256 `65a344a7bed1debe302b629bba84139854af0c9c4b8bd08dded9b02e19c93a73`. Standards requested exact dependency links, individual expected outcomes and shorter prose. Spec requested the initial profile and root selection, actual provider ownership and coverage, reproducible installation, declared metadata triggers and separate provider/protection facts. The corrections address those findings; they are not independently re-reviewed.
 
-The owner approved A1 through A3 (ri-dm4, comment 6971033745) at `3c7e9bb0664ecb866630fbc1f349e333aef57ac5` before implementation. The [installed Option checks](../crates/compiler/tests/m4-8-acceptance.md#installed-option-checks) record the first increment. The [integrated installed checks](../crates/compiler/tests/m4-8-acceptance.md#integrated-installed-core-slices) record the later partial publication. Both load modes reported `Incomplete` at that revision.
+The owner approved A1 through A3 (ri-dm4, comment 6971033745) at `3c7e9bb0664ecb866630fbc1f349e333aef57ac5` before implementation. The [installed Option checks](../crates/compiler-tests/tests/m4-8-acceptance.md#installed-option-checks) record the first increment. The [integrated installed checks](../crates/compiler-tests/tests/m4-8-acceptance.md#integrated-installed-core-slices) record the later partial publication. Both load modes reported `Incomplete` at that revision.
 
-The [verified closeout revision](../crates/compiler/tests/m4-8-acceptance.md#verified-closeout-revision) records the A3 checks of the expanded entry. The staged `aarch64-apple-darwin` profile with empty options issues a receipt in both modes. This is static compiler evidence only. Keep ri-dm4 and ri-b83 open and PR #58 draft until the owner decides otherwise.
+The [verified closeout revision](../crates/compiler-tests/tests/m4-8-acceptance.md#verified-closeout-revision) records the A3 checks of the expanded entry. The staged `aarch64-apple-darwin` profile with empty options issues a receipt in both modes. This is static compiler evidence only. Keep ri-dm4 and ri-b83 open and PR #58 draft until the owner decides otherwise.
 
 ## Completion record
 
