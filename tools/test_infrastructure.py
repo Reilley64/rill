@@ -272,7 +272,7 @@ class CommentCheckRunTests(unittest.TestCase):
     def test_the_repository_wires_the_check_into_check_and_ci(self):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:comments", tasks["check"]["depends"])
-        self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py")
+        self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py --tree")
         for name in ["check.yml", "native.yml"]:
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             checkouts = [step for job in workflow["jobs"].values() for step in job["steps"]
