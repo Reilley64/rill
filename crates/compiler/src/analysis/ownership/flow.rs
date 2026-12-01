@@ -4,6 +4,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
+use admission::{Admission, DeliveryShape};
+
+pub(super) mod admission;
 pub(super) mod forwarding;
 pub(super) mod scoped_join;
 
@@ -1501,13 +1504,7 @@ pub(super) struct CancellationTrace<'a, 'g> {
     calls: Vec<Call<'a, 'g>>,
     known: KnownStates,
     live: Vec<BTreeSet<Slot>>,
-    flat: bool,
-    loop_delivery: bool,
-    forwarding_backedge: bool,
-    loop_owner: bool,
-    branching: bool,
-    calls_reached: usize,
-    call_block: Option<usize>,
+    delivery: DeliveryShape,
 }
 
 pub(super) struct EnabledRetainingCall<'a, 'g> {
@@ -1625,7 +1622,7 @@ impl<'g> CancellationTrace<'_, 'g> {
 
     pub(super) fn retaining_parameters(&self) -> Option<[Place<'g>; 3]> {
         // Compose only a flat leaf with a possible body checkpoint.
-        if !self.flat || !self.loop_delivery || self.calls_reached != 0 {
+        if !self.delivery.flat || !self.delivery.loop_delivery || self.delivery.calls_reached != 0 {
             return None;
         }
         let &[slot, input, gate] = self.params.as_slice() else {
@@ -1636,13 +1633,13 @@ impl<'g> CancellationTrace<'_, 'g> {
     }
 
     pub(super) fn retaining_call_block(&self) -> Option<usize> {
-        if self.flat
-            && !self.branching
-            && !self.loop_delivery
-            && self.calls_reached == 1
+        if self.delivery.flat
+            && !self.delivery.branching
+            && !self.delivery.loop_delivery
+            && self.delivery.calls_reached == 1
             && self.retained.is_empty()
         {
-            self.call_block
+            self.delivery.call_block
         } else {
             None
         }
@@ -1827,8 +1824,8 @@ impl<'g> CancellationTrace<'_, 'g> {
         unknown_entry: bool,
         budget: &mut Budget,
     ) -> ResultOf<Option<Cancellation<'g>>> {
-        let mut complete = self.flat && !unknown_entry;
-        let checkpoints = self.loop_delivery || known_entry;
+        let mut complete = self.delivery.flat && !unknown_entry;
+        let checkpoints = self.delivery.loop_delivery || known_entry;
         if !complete && (!checkpoints || self.retained.is_empty()) {
             return Ok(None);
         }
@@ -1938,7 +1935,7 @@ impl<'g> CancellationTrace<'_, 'g> {
                 Terminator::FinishStartup | Terminator::FinishExpectation => return Ok(None),
             }
         }
-        if !complete || (self.loop_owner && !feasible_backedge) {
+        if !complete || (self.delivery.loop_owner && !feasible_backedge) {
             return Ok(None);
         }
 
@@ -2428,27 +2425,7 @@ pub(super) fn run<'a, 'g>(
     collect_trace: bool,
     mut cache: Option<&mut QueryCache<'a, 'g>>,
 ) -> ResultOf<Lowered<'a, 'g>> {
-    let application_function =
-        collect_trace && build.module.key.origin == crate::loader::Origin::Application;
-    let mut candidate = application_function
-        && !build.contract.retains_exclusive_bool
-        && build.contract.retained.len() <= 1
-        && !matches!(
-            build.contract.retained.values().next(),
-            Some(RetainedContents::TwoHop(_))
-        );
-    let mut flat = true;
-    let mut loop_owner = false;
-    let mut fresh_result = false;
-    let mut loop_delivery = false;
-    let mut forwarding_backedge = false;
-    let mut branching = false;
-    let mut calls_reached = 0;
-    let mut call_block = None;
-    let mut displacement = None;
-    let mut active_leaf = None;
-    let mut single_active_call = true;
-    let mut replacement_candidate = application_function && build.contract.retained.is_empty();
+    let mut admission = Admission::new(&build, collect_trace, active.is_some());
     let Build {
         typed,
         copied_origins,
@@ -2459,7 +2436,6 @@ pub(super) fn run<'a, 'g>(
         mut facts,
         locals: bindings,
         program,
-        list_delivery_loop,
         dispose,
         contract:
             FrameContract {
@@ -2469,7 +2445,7 @@ pub(super) fn run<'a, 'g>(
                 incoming_shared_i32,
                 incoming_list_arrow,
                 callable_frame,
-                return_contract,
+                return_contract: _,
             },
         budget,
         ..
@@ -2494,54 +2470,12 @@ pub(super) fn run<'a, 'g>(
     let mut blocks = Vec::new();
     // A worklist index is also the eventual MIR block index.
     budget.reserve(slots.len())?;
-    let mut state: Vec<_> = slots
-        .iter()
-        .map(|slot| {
-            // These transfers have only an ordinary-exit proof.
-            if slot.reference_option.is_some()
-                || matches!(
-                    slot.cleanup,
-                    StorageCleanup::DisposeOwnedListIterI32(_)
-                        | StorageCleanup::DisposeListText(_)
-                        | StorageCleanup::DisposeOwnedListIterText(_)
-                        | StorageCleanup::DisposeListOptionText { .. }
-                        | StorageCleanup::DisposeOwnedListIterOptionText(_)
-                        | StorageCleanup::DisposeOwnedListIterRecordText(_)
-                )
-            {
-                candidate = false;
-                replacement_candidate = false;
-            }
-            // An owned List<i32> backing or LockGuard<i32> is released on
-            // delivery only from the leaf frame of the simple loop below.
-            loop_owner |= matches!(
-                slot.cleanup,
-                StorageCleanup::DisposeListI32(_) | StorageCleanup::ReleaseGuard(_)
-            );
-            fresh_result |= matches!(slot.cleanup, StorageCleanup::FreshBoolResult(_));
-            candidate = candidate
-                && slot.projection.is_none()
-                && slot.members == 0
-                && slot.custom_disposer.is_none()
-                && matches!(
-                    slot.cleanup,
-                    StorageCleanup::End
-                        | StorageCleanup::Drop
-                        | StorageCleanup::DisposeListI32(_)
-                        | StorageCleanup::ReleaseGuard(_)
-                        | StorageCleanup::FreshBoolResult(_)
-                );
-            State::Vacant
-        })
-        .collect();
-    // This admits the installed owner in a leaf frame only; in particular
-    // it adds no contract for outward storage or for transferred call frames.
-    candidate &= !loop_owner || (list_delivery_loop.is_some() && retained.is_empty());
+    admission.screen_slots(&slots, retained.is_empty());
+    let mut state: Vec<_> = slots.iter().map(|_| State::Vacant).collect();
     for &slot in &params {
         let region = slots[slot].storage(slot);
         budget.step(region.len())?;
-        // Parameters do not supply a checked fresh residence at frame entry.
-        candidate &= !matches!(slots[slot].cleanup, StorageCleanup::FreshBoolResult(_));
+        admission.screen_parameter(&slots[slot]);
         state[region].fill(State::Initialized(empty.clone()));
         if let Some(option @ (ReferenceOption::Shared | ReferenceOption::Exclusive)) =
             slots[slot].reference_option
@@ -2676,65 +2610,14 @@ pub(super) fn run<'a, 'g>(
         } = code[pc];
         let site = site_at(module, node);
         let local = |slot: Slot| slots[slot].place(module);
-        // Budget backedges have no ordinary MIR operation. Don't mistake
-        // one with a fresh successor state for a straight-line disposer.
-        if active.is_some() && matches!(action, Action::BudgetBackedge { .. }) {
-            single_active_call = false;
-        }
-        if loop_owner
-            && candidate
-            && let Some((loop_node, test)) = list_delivery_loop
-        {
-            // Any other reached branch, call, or backedge is outside this
-            // leaf proof. In particular, do not pay for a speculative path
-            // walk that will veto a local condition or a live nested scope.
-            candidate = !matches!(action, Action::Call(_))
-                && (!matches!(action, Action::BudgetBackedge { .. }) || node == loop_node)
-                && (!matches!(edges, Edges::Branch { .. }) || node == test);
-        }
-        if matches!(
-            action,
-            Action::CallListArrows { .. } | Action::ScopedJoin { .. }
-        ) {
-            candidate = false;
-            replacement_candidate = false;
-            single_active_call = false;
-        }
-        // Tag reached sites during the ordinary visit without a second walk.
-        if candidate {
-            flat &= flat_action(action, &slots);
-            fresh_result |= matches!(
-                action,
-                Action::ConstructVariant {
-                    fresh_result_ok: true,
-                    ..
-                } | Action::ConstructResultError {
-                    fresh_storage: Some(_),
-                    ..
-                }
-            );
-            if let Action::BudgetBackedge {
-                forwarding_possible,
-            } = action
-            {
-                loop_delivery = true;
-                forwarding_backedge |= forwarding_possible;
-            }
-            branching |= matches!(edges, Edges::Branch { .. });
-            if let Action::Call(index) = action {
-                calls_reached += 1;
-                call_block = Some(blocks.len());
-                if let Some((id, _)) = return_contract {
-                    let callee = calls[index].callee;
-                    if callee.start == id.start && callee.kind == id.kind {
-                        if facts.is_indexed() {
-                            budget.step(id.module.path.len().checked_add(1).ok_or(Stop::Limit)?)?;
-                        }
-                        flat &= callee != id;
-                    }
-                }
-            }
-        }
+        admission.observe(
+            (action, edges, node),
+            blocks.len(),
+            &slots,
+            &calls,
+            facts.is_indexed(),
+            budget,
+        )?;
         let mut join_resume = None;
         let mut fresh_result_storage = None;
         let operation = (|| -> ResultOf<_> {
@@ -3503,7 +3386,7 @@ pub(super) fn run<'a, 'g>(
                         callable_owner: Some(CallableOwner::Returned(layout)),
                         ..Held::default()
                     });
-                    candidate = false;
+                    admission.end_candidate();
                     Operation::CallCallableTransfer {
                         callee: call.callee,
                         argument: local(*argument),
@@ -5048,18 +4931,7 @@ pub(super) fn run<'a, 'g>(
                 (pc, site),
             );
         }
-        if active.is_some()
-            && let Operation::Call(id) = operation
-        {
-            single_active_call &= active_leaf.replace(id).is_none();
-        }
-        if replacement_candidate
-            && matches!(action, Action::Displace { .. })
-            && matches!(&operation, Operation::Cleanup(actions)
-                if matches!(actions.as_slice(), [Cleanup::InvokeDisposer { .. }]))
-        {
-            replacement_candidate = displacement.replace(blocks.len()).is_none();
-        }
+        admission.after(action, &operation, blocks.len());
         if matches!(edges, Edges::Branch { .. }) {
             budget.reserve(state.len())?;
             // Record binder fields are initialized beside their root below.
@@ -5111,10 +4983,7 @@ pub(super) fn run<'a, 'g>(
     // reached loop check. Entry-only owners keep their ordinary-only contract.
     // A fresh Result export needs ordinary construction evidence. Do not add
     // an entry-only delivery proof just because this frame can now retire it.
-    let (trace, replacement) = if candidate
-        && (!loop_owner || (flat && loop_delivery))
-        && (!fresh_result || loop_delivery || calls_reached != 0)
-    {
+    let (trace, replacement) = if let Some(delivery) = admission.delivery() {
         (
             Some(CancellationTrace {
                 module,
@@ -5130,18 +4999,12 @@ pub(super) fn run<'a, 'g>(
                 calls,
                 known,
                 live,
-                flat,
-                loop_delivery,
-                forwarding_backedge,
-                loop_owner,
-                branching,
-                calls_reached,
-                call_block,
+                delivery,
             }),
             None,
         )
-    } else if replacement_candidate
-        && let (Some(displacement), Some(scope)) = (displacement, body_scope)
+    } else if let Some(displacement) = admission.displacement()
+        && let Some(scope) = body_scope
         && let Some(site) = replacement_site(&blocks, &code, &known, displacement)
     {
         (
@@ -5169,7 +5032,7 @@ pub(super) fn run<'a, 'g>(
             disposer_bodies: keyed::PathMap::new(),
             cancellation: None,
             replacement: None,
-            active_leaf: active_leaf.filter(|_| single_active_call),
+            active_leaf: admission.active_leaf(),
         },
         trace,
         replacement,
