@@ -21,6 +21,9 @@ env:
   RUSTUP_HOME: ${{ github.workspace }}/target/ci/rustup
   # Incremental artifacts add about 40% to the cached target directory and a fresh checkout cannot reuse them.
   CARGO_INCREMENTAL: "0"
+  # Line tables keep file and line in backtraces and cut the build time and the cached target directory.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
   check:

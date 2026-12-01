@@ -833,6 +833,13 @@ class CargoCacheTests(unittest.TestCase):
             with self.subTest(workflow=file):
                 self.assertEqual(self.load(file, job)[0]["env"]["CARGO_INCREMENTAL"], "0")
 
+    def test_ci_builds_keep_line_tables_only_so_backtraces_name_file_and_line(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                env = self.load(file, job)[0]["env"]
+                self.assertEqual(env["CARGO_PROFILE_DEV_DEBUG"], "line-tables-only")
+                self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG"], "line-tables-only")
+
     def test_the_two_workflows_cache_the_same_paths(self):
         paths = {self.cache_steps(file, job)[1][0]["with"]["path"] for file, job, _ in self.WORKFLOWS}
         self.assertEqual(len(paths), 1)
