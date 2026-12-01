@@ -24,6 +24,8 @@ use crate::loader::{Intrinsic, Origin};
 use crate::parser::NodeKind;
 use std::sync::Arc;
 
+mod bindings;
+pub(super) use bindings::{Bindings, TupleBinding};
 mod callables;
 mod calls;
 pub(super) use callables::CallableEvidence;
@@ -538,13 +540,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             module,
             body,
             facts,
-            locals: OrdinalMap::new(),
-            exclusive_field_reborrows: 0,
-            nested_record_values: OrdinalMap::new(),
-            nested_tuple_parameters: OrdinalMap::new(),
-            nested_tuple_bindings: OrdinalMap::new(),
-            narrow_variant_parameters: BTreeMap::new(),
-            whole_child_patterns: BTreeSet::new(),
+            bindings: Bindings::new(),
             contract: FrameContract {
                 return_contract,
                 ..FrameContract::default()
@@ -663,20 +659,22 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.allocate_slot(node, true, StorageCleanup::DisposeListI32(disposal), None)?;
             self.budget.reserve(1)?;
             self.budget.step(1)?;
-            self.locals.insert(&parameter.declaration.id, slot);
+            self.bindings.named.insert(&parameter.declaration.id, slot);
             return Ok(slot);
         }
         if let Some(slot) = self.nested_record_region(node, ty)? {
             self.budget.reserve(1)?;
             self.budget.step(1)?;
-            self.nested_record_values
+            self.bindings
+                .nested_record_values
                 .insert(&parameter.declaration.id, slot);
             return Ok(slot);
         }
         if let Some(slot) = self.nested_tuple_region(node, ty)? {
             self.budget.reserve(1)?;
             self.budget.step(1)?;
-            self.nested_tuple_parameters
+            self.bindings
+                .nested_tuple_parameters
                 .insert(&parameter.declaration.id, slot);
             return Ok(slot);
         }
@@ -776,7 +774,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         };
         let slot = self.aggregate(node, None, std::iter::once((projection, payload)))?;
         self.budget.reserve(1)?;
-        self.narrow_variant_parameters.insert(
+        self.bindings.narrow_variant_parameters.insert(
             std::ptr::from_ref(&parameter.declaration.id),
             NarrowVariantParameter {
                 slot,
@@ -903,7 +901,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let slot = self.slot(node, ty)?;
         self.budget.reserve(1)?;
         self.budget.step(1)?;
-        self.locals.insert(id, slot);
+        self.bindings.named.insert(id, slot);
         Ok(slot)
     }
 
@@ -1307,11 +1305,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn nested_record_root(&mut self, path: &PlacePath<'g>) -> ResultOf<Option<Slot>> {
-        if self.nested_record_values.is_empty() {
-            return Ok(None);
-        }
-        self.budget.step(1)?;
-        Ok(self.nested_record_values.get(path.root).copied())
+        self.bindings.nested_record_root(path, self.budget)
     }
 
     /// A scalar field read through a named shared reference to a record
@@ -1335,7 +1329,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         self.budget.step(1)?;
         Ok(Some(
-            *self.locals.get(path.root).ok_or(Stop::Pending(node))?,
+            *self
+                .bindings
+                .named
+                .get(path.root)
+                .ok_or(Stop::Pending(node))?,
         ))
     }
 
@@ -1371,10 +1369,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && facts.place == TypedPlace::Writable
             && matches!(facts.ty.as_ref(), TypeTerm::Tuple(_))
             && path.projections.is_empty()
-            && !self.nested_tuple_bindings.is_empty()
+            && !self.bindings.nested_tuple_bindings.is_empty()
         {
             self.budget.step(1)?;
-            if let Some(&(target, _)) = self.nested_tuple_bindings.get(path.root) {
+            if let Some(&TupleBinding { root: target, .. }) =
+                self.bindings.nested_tuple_bindings.get(path.root)
+            {
                 let from = self
                     .nested_tuple_transfer_source(value, &facts.ty)?
                     .ok_or(Stop::Pending(value))?;
@@ -1456,7 +1456,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         dest: NodeId,
         expected: &Type<'g>,
     ) -> ResultOf<Option<Slot>> {
-        if self.nested_record_values.is_empty() {
+        if self.bindings.nested_record_values.is_empty() {
             return Ok(None);
         }
         let Some((facts, path)) = self.whole_named_owned_place(value)? else {
@@ -1480,7 +1480,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     ) -> ResultOf<Option<Slot>> {
         if facts.access != Access::Owned
             || !matches!(facts.ty.as_ref(), TypeTerm::Primitive(_))
-            || self.nested_tuple_parameters.is_empty() && self.nested_tuple_bindings.is_empty()
+            || self.bindings.nested_tuple_parameters.is_empty()
+                && self.bindings.nested_tuple_bindings.is_empty()
         {
             return Ok(None);
         }
@@ -1517,14 +1518,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn named_nested_tuple_root(&mut self, path: &PlacePath<'g>) -> ResultOf<Option<Slot>> {
-        self.budget.step(1)?;
-        Ok(match path.root.kind {
-            DeclarationKind::Parameter => self.nested_tuple_parameters.get(path.root).copied(),
-            _ => self
-                .nested_tuple_bindings
-                .get(path.root)
-                .map(|&(slot, _)| slot),
-        })
+        self.bindings.named_nested_tuple_root(path, self.budget)
     }
 
     fn nested_tuple_transfer_source(
@@ -1533,7 +1527,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         expected: &Type<'g>,
     ) -> ResultOf<Option<Slot>> {
         if !matches!(expected.as_ref(), TypeTerm::Tuple(_))
-            || self.nested_tuple_parameters.is_empty() && self.nested_tuple_bindings.is_empty()
+            || self.bindings.nested_tuple_parameters.is_empty()
+                && self.bindings.nested_tuple_bindings.is_empty()
         {
             return Ok(None);
         }
@@ -1580,20 +1575,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn binding_destination(&mut self, node: NodeId, id: &DeclarationId) -> ResultOf<(Slot, bool)> {
-        self.budget.step(1)?;
-        if let Some(&slot) = self.locals.get(id) {
-            return Ok((slot, false));
-        }
-        self.budget.step(1)?;
-        self.nested_record_values
-            .get(id)
-            .map(|&slot| (slot, true))
-            .ok_or(Stop::Pending(node))
+        self.bindings.binding_destination(node, id, self.budget)
     }
 
     fn resolve_place(&mut self, node: NodeId, path: &PlacePath<'g>) -> ResultOf<Slot> {
         self.budget.step(1)?;
-        let root = *self.locals.get(path.root).ok_or(Stop::Pending(node))?;
+        let root = *self
+            .bindings
+            .named
+            .get(path.root)
+            .ok_or(Stop::Pending(node))?;
         match path.projections.as_slice() {
             [] => Ok(root),
             [PathProjection::Field(field)] => self.field(node, root, field),
@@ -1679,7 +1670,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if self.types.retained_contents(&ty, self.budget)?.is_none() {
             return Err(Stop::Pending(node));
         }
-        self.locals
+        self.bindings
+            .named
             .get(path.root)
             .copied()
             .ok_or(Stop::Pending(node))
@@ -1716,7 +1708,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         // The parameter cannot be reassigned. Ordinary place resolution
         // doesn't admit a dereference here, and the one-hop cases cannot
         // move, replace, or expose the inner exclusive descriptor.
-        let descriptor = *self.locals.get(root).ok_or(Stop::Pending(node))?;
+        let descriptor = *self.bindings.named.get(root).ok_or(Stop::Pending(node))?;
         let Some(&RetainedContents::TwoHop(contents)) = self.contract.retained.get(&descriptor)
         else {
             return Err(Stop::Pending(node));
@@ -2073,10 +2065,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         declaration, ty, ..
                     } => {
                         if matches!(ty.as_ref(), TypeTerm::Tuple(_))
-                            && !self.nested_tuple_bindings.is_empty()
+                            && !self.bindings.nested_tuple_bindings.is_empty()
                         {
                             self.budget.step(1)?;
-                            if let Some(&(into, from)) = self.nested_tuple_bindings.get(declaration)
+                            if let Some(&TupleBinding {
+                                root: into,
+                                initializer: from,
+                            }) = self.bindings.nested_tuple_bindings.get(declaration)
                             {
                                 return self.expression_with_proof(
                                     value,
@@ -2897,7 +2892,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .find(|member| member.declaration.id == field.field.id && member.ty == facts.ty)
             .ok_or(Stop::Pending(node))?;
         self.budget.step(1)?;
-        let descriptor = *self.locals.get(path.root).ok_or(Stop::Pending(node))?;
+        let descriptor = *self
+            .bindings
+            .named
+            .get(path.root)
+            .ok_or(Stop::Pending(node))?;
         Ok((descriptor, Projection::Field(member.declaration)))
     }
 
@@ -3145,7 +3144,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else if facts.access != Access::Owned && owns_text(&facts.ty) {
                 let path = facts.path.as_ref().ok_or(Stop::Pending(node))?;
                 self.budget.step(1)?;
-                let root = *self.locals.get(path.root).ok_or(Stop::Pending(node))?;
+                let root = *self
+                    .bindings
+                    .named
+                    .get(path.root)
+                    .ok_or(Stop::Pending(node))?;
                 Action::ForbiddenBorrowedMove(root)
             } else if let Some(from) = self.scalar_field_through_reference(node, facts)? {
                 Action::Dereference {
