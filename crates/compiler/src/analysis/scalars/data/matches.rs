@@ -29,8 +29,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         context.scopes.push(BTreeMap::new());
         Ok(context)
     }
-    // Collect declared result/primitive anchors without finalizing contextual literals.
-    // Ordinary calls use their selected declared contract, never a desired output.
     fn nested_match_hint(
         &mut self,
         module: &'g Module,
@@ -66,8 +64,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         context: &Context<'r, 'g>,
     ) -> Work<Option<Type<'g>>> {
         let n = &module.syntax.nodes[node];
-        // Scrutinee and block typing have no arm-result context. Check them once
-        // and retain their results; do not retry finalized literals with new context.
         let input = self.expression(module, n.children[0], None, context)?;
         let mut hint = None;
         if let Some(value) = &input {

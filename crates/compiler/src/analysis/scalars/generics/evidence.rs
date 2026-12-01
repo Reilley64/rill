@@ -110,8 +110,6 @@ pub struct GoalFacts<'g> {
     pub premise: Option<InputPremise>,
     /// Exact originating arrow, when the source ties this subject to one value.
     pub arrow_origin: Option<Arc<ArrowFacts<'g>>>,
-    // Direct source occurrences on a determination, or on a property goal
-    // for its written whole input. Equal substituted output types do not inherit them.
     pub(super) argument_pair: Option<ArgumentPair<'g>>,
     /// A verdict only under the retained role and protection premise.
     pub hypothetical: Option<GoalVerdict>,
@@ -532,9 +530,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             return Ok(None);
         };
         let installed_ordinary = self.has_installed_ordinary_scope(&source.family);
-        // The closed installed role inventory also permits checking a canonical
-        // disposer in the module that defines its monomorphic record. The
-        // typed receipt still requires the separate protection inventory.
         let local_disposer = self.local_disposer_contract(&source.family, body)?;
         if body.placement == ordinary::Placement::OutsideOwners
             && self.conversion_family(&source.family).is_none()
@@ -648,8 +643,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if !matches!(inputs, [input] if self.local_disposer_subject(id, input)?) {
             return Ok(None);
         }
-        // Compare the complete family, including any competing registration.
-        // A selected contract still needs the ordinary output/evidence proof.
         let GoalChoice::Selected(selection) =
             self.select_goal_contract(id, inputs, filters, true)?
         else {
@@ -915,8 +908,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         self.evidence.goals[goal.index].arrow_origin = origin;
     }
 
-    // A delayed group can carry a premise before its parent sees it. Read
-    // every group slot and the leaf, both when issuing a goal and on reuse.
     fn scoped_operand_leaf(
         &mut self,
         inference: &Inference<'g>,
@@ -1434,8 +1425,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(GoalState::Proved)
     }
 
-    /// Source calls can attach their already selected header/substitution instead
-    /// of running selection again. Only `solve_goal` can complete the judgment.
     pub(in crate::analysis::scalars) fn issue_determination(
         &mut self,
         judgment: GoalJudgment<'g>,
@@ -1541,7 +1530,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             }))
             && let Some(state) = self.assumption_output(goal, &family.header, &inputs, &filters)?
         {
-            // The assumed contract does not prove a concrete dispatch target.
             if self.has_installed_ordinary_scope(id) {
                 self.evidence.goals[goal].selection = None;
             }

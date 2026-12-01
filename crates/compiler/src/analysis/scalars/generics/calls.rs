@@ -232,8 +232,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 return Ok(true);
             }
         }
-        // A child standalone frame can wait on an enclosing immediate result
-        // contract. Do not mark an unknown operation or evidence as such a read.
         if !call.family
             && inference.slots[&node].expected.is_none()
             && !producers.iter().any(|p| p.unavailable)
@@ -292,7 +290,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 } else if outer {
                     self.accept_input(pattern, actual, binders, slots, &call.fact.substitution)?
                 } else {
-                    // This is a fresh element, not covariance of a typed tuple.
                     self.accept_input(pattern, actual, binders, slots, &[])?
                 }
             } else {
@@ -545,7 +542,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         }
                         producer.unavailable |= producer.reads.is_empty();
                     } else {
-                        // Unknown source/evidence is not a proof of a mandatory read.
                         producer.unavailable = true;
                     }
                 }
@@ -619,8 +615,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             })
             .collect();
-        // A prerequisite may be filled by any producer, or by a written
-        // default. Only a read common to every producer is mandatory.
         loop {
             let mut changed = false;
             for i in 0..slots.len() {

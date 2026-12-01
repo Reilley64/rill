@@ -279,8 +279,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     stack.push((*children.last().unwrap(), Demand::Value, reachable));
                 }
                 NodeKind::Prefix("*") => {
-                    // A computed reference is not an acquisition path. Its
-                    // source expressions still run inside the arrow.
                     stack.push((children[0], Demand::Read, reachable));
                 }
                 NodeKind::Prefix("&" | "&mut") => {

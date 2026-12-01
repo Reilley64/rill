@@ -19,7 +19,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         let (head, variant) = match ty.as_ref() {
             TypeTerm::Primitive(p) => return Ok(Some(p.name() != "string")),
             TypeTerm::Reference { mutable, .. } => return Ok(Some(!mutable)),
-            // Explicit copy evidence never changes the rigid body rule.
             TypeTerm::Parameter { .. } => return Ok(Some(false)),
             TypeTerm::Variant {
                 parent,

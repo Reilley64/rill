@@ -25,7 +25,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             .map(|hole| (hole, nodes[hole].children[0]))
     }
 
-    /// Show and equality use ordinary selection. This is not prelude protection clearance.
     pub(super) fn ordinary_scalar_role(&self, id: &DeclarationId) -> Option<PrimitiveRole> {
         if self.show.is_some_and(|show| show.id == *id) {
             Some(PrimitiveRole::Show)
