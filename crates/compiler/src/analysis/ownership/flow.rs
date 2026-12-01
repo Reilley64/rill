@@ -2431,8 +2431,11 @@ pub(super) fn run<'a, 'g>(
     let mut admission = Admission::new(&build, collect_trace, active.is_some());
     let Build {
         typed,
-        copied_origins,
-        declared_shared_frame,
+        callable_evidence:
+            build::CallableEvidence {
+                copied_origins,
+                declared_shared_frame,
+            },
         consumed_receiver,
         module,
         body,
