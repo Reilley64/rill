@@ -304,9 +304,6 @@ fn implicit_guard_release_closes_the_ordinary_root() {
                     max_depth: 1
                 }
             );
-            // Rule 11: 185,222 / 3,993 / 3 (Incomplete, pinned by c668ad4)
-            // becomes 185,246 / 3,993 / 3 (Checked root). All 24 work is the
-            // `implicit` root's scope-exit verification; see the ledger.
             // Rule 11 again (ri-785.9): the i32 equality source root adds 316
             // work and 134 entries and sets depth 5, so 185,246 / 3,993 / 3
             // becomes 185,562 / 4,127 / 5 and gives ResourceLimit below.

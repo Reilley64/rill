@@ -65,8 +65,6 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                 lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
             assert_eq!(targeted.completion(), Completion::Checked);
             assert!(targeted.mir().is_some());
-            // Fixture-specific caps; the ledger's 12,574 / 2,472 / 6 is the larger
-            // fixture of `returning_wrap_rhs_forwards_instead_of_wrapping`.
             let stats = targeted.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
