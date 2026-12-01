@@ -20,7 +20,7 @@ pub(super) struct Admission<'a, 'g> {
     active_leaf: Option<&'g DeclarationId>,
     single_active_call: bool,
     active: bool,
-    list_delivery_loop: Option<(NodeId, NodeId)>,
+    list_delivery_loop: Option<build::ListDeliveryLoop>,
     return_contract: Option<(&'g DeclarationId, &'a Type<'g>)>,
 }
 
@@ -51,7 +51,7 @@ impl<'a, 'g> Admission<'a, 'g> {
             active_leaf: None,
             single_active_call: true,
             active,
-            list_delivery_loop: build.list_delivery_loop,
+            list_delivery_loop: build.delivery.list_delivery_loop,
             return_contract: build.contract.return_contract,
         }
     }
@@ -116,7 +116,10 @@ impl<'a, 'g> Admission<'a, 'g> {
         }
         if self.delivery.loop_owner
             && self.candidate
-            && let Some((loop_node, test)) = self.list_delivery_loop
+            && let Some(build::ListDeliveryLoop {
+                node: loop_node,
+                test,
+            }) = self.list_delivery_loop
         {
             self.candidate = !matches!(action, Action::Call(_))
                 && (!matches!(action, Action::BudgetBackedge { .. }) || node == loop_node)

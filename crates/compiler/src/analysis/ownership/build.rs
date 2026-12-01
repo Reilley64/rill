@@ -33,6 +33,7 @@ mod list_i32_literal;
 mod list_source;
 mod option_calls;
 mod program;
+pub(super) use iteration::Disposals;
 pub(super) use program::Program;
 mod scoped_result;
 pub(super) use scoped_result::lower_fresh_scoped_children;
@@ -213,6 +214,67 @@ impl<'g> DisposerLookup<'_, 'g> {
                 Ok(Some(winner))
             }
             _ => Err(Stop::Pending(node)),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ForwardingStatement {
+    pub(super) call: NodeId,
+    pub(super) prefix: usize,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ListDeliveryLoop {
+    pub(super) node: NodeId,
+    pub(super) test: NodeId,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct RetainingGateValues([bool; 2]);
+
+impl Default for RetainingGateValues {
+    fn default() -> Self {
+        Self([true; 2])
+    }
+}
+
+impl RetainingGateValues {
+    pub(super) fn any(self) -> bool {
+        self.0 != [false; 2]
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ForwardingDelivery<'g> {
+    pub(super) statement: Option<ForwardingStatement>,
+    pub(super) retaining_gate: Option<&'g DeclarationId>,
+    pub(super) retaining_gate_values: RetainingGateValues,
+    pub(super) list_delivery_loop: Option<ListDeliveryLoop>,
+}
+
+impl<'g> ForwardingDelivery<'g> {
+    pub(super) fn refine_retaining_gate(
+        &mut self,
+        module: &Module,
+        node: NodeId,
+        facts: &ExpressionFacts<'g>,
+        value: bool,
+    ) {
+        if let Some(gate) = self.retaining_gate
+            && matches!(
+                module.syntax.nodes[node].kind,
+                NodeKind::ValueReference | NodeKind::Group
+            )
+            && facts.access == Access::Owned
+            && facts.place == TypedPlace::ReadOnly
+            && facts.refinement.is_none()
+            && facts
+                .path
+                .as_ref()
+                .is_some_and(|path| std::ptr::eq(path.root, gate) && path.projections.is_empty())
+        {
+            self.retaining_gate_values.0[usize::from(!value)] = false;
         }
     }
 }
@@ -544,13 +606,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 return_contract,
                 ..FrameContract::default()
             },
-            text_list_disposal: None,
-            record_field_disposal: None,
+            disposals: Disposals::default(),
             program: Program::default(),
-            forwarding_statement: None,
-            retaining_gate: None,
-            retaining_gate_values: [true; 2],
-            list_delivery_loop: None,
+            delivery: ForwardingDelivery::default(),
             in_loop: false,
             scalar_copy_read: None,
             copied_origins: BTreeSet::new(),
@@ -643,8 +701,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if !parameter.text_iteration_source {
                 return Err(Stop::Pending(node));
             }
-            if self.text_list_disposal.is_none() {
-                self.text_list_disposal = Some(TextListDisposal {
+            if self.disposals.text_list.is_none() {
+                self.disposals.text_list = Some(TextListDisposal {
                     list: self.list_disposal(node)?,
                     element: self.text_element_disposal(node)?,
                 });
@@ -910,7 +968,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             TypeTerm::Nominal { .. } if self.is_list_text(ty) => (
                 true,
                 StorageCleanup::DisposeListText(
-                    self.text_list_disposal.ok_or(Stop::Pending(node))?,
+                    self.disposals.text_list.ok_or(Stop::Pending(node))?,
                 ),
             ),
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
@@ -2314,7 +2372,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut tail = self.cleanup_scope(exit_site, &locals, next)?;
         if node == self.body {
             if straight {
-                self.forwarding_statement = forwarding.map(|call| (call, prefix));
+                self.delivery.statement =
+                    forwarding.map(|call| ForwardingStatement { call, prefix });
             }
             if !locals.is_empty()
                 && let Action::EndScope(index) = self.program.code[tail].action
@@ -2345,7 +2404,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     && self.program.code[branch].node == test
                     && matches!(self.program.code[branch].edges, Edges::Branch { .. })
                 {
-                    self.list_delivery_loop = Some((child, test));
+                    self.delivery.list_delivery_loop = Some(ListDeliveryLoop { node: child, test });
                 }
             }
         }
@@ -2717,19 +2776,21 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     } else {
                         Self::outcomes(facts)
                     };
-                let parent = self.retaining_gate_values;
+                let parent = self.delivery.retaining_gate_values;
                 let yes = if can_be_true {
-                    self.refine_retaining_gate(cond, facts, true);
+                    self.delivery
+                        .refine_retaining_gate(self.module, cond, facts, true);
                     let yes = self.statement(children[1], next, exits, depth + 1)?;
-                    self.retaining_gate_values = parent;
+                    self.delivery.retaining_gate_values = parent;
                     yes
                 } else {
                     next
                 };
                 let no = if let Some(&alternate) = children.get(2).filter(|_| can_be_false) {
-                    self.refine_retaining_gate(cond, facts, false);
+                    self.delivery
+                        .refine_retaining_gate(self.module, cond, facts, false);
                     let no = self.statement(alternate, next, exits, depth + 1)?;
-                    self.retaining_gate_values = parent;
+                    self.delivery.retaining_gate_values = parent;
                     no
                 } else {
                     next
@@ -2745,12 +2806,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let facts = self.value(cond)?;
                 let (can_be_true, _) = Self::outcomes(facts);
                 let yes = if can_be_true {
-                    let parent = self.retaining_gate_values;
-                    self.refine_retaining_gate(cond, facts, true);
+                    let parent = self.delivery.retaining_gate_values;
+                    self.delivery
+                        .refine_retaining_gate(self.module, cond, facts, true);
                     let backedge = self.emit(
                         node,
                         Action::BudgetBackedge {
-                            forwarding_possible: self.retaining_gate_values != [false; 2],
+                            forwarding_possible: self.delivery.retaining_gate_values.any(),
                         },
                         Edges::End,
                     )?;
@@ -2767,7 +2829,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     );
                     self.in_loop = outer;
                     let yes = yes?;
-                    self.retaining_gate_values = parent;
+                    self.delivery.retaining_gate_values = parent;
                     let head = self.condition(cond, yes, next, depth + 1)?;
                     self.program.code[backedge].edges = Edges::Next(head);
                     return Ok(head);
@@ -5198,27 +5260,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         facts
             .boolean
             .map_or((true, true), |b| (b.can_be_true(), b.can_be_false()))
-    }
-
-    fn refine_retaining_gate(&mut self, node: NodeId, facts: &ExpressionFacts<'g>, value: bool) {
-        // Groups preserve the typed place. Only an unprojected, immutable
-        // read of this exact formal can constrain another read. The ordinary
-        // graph still includes either edge; this only screens forwarding.
-        if let Some(gate) = self.retaining_gate
-            && matches!(
-                self.module.syntax.nodes[node].kind,
-                NodeKind::ValueReference | NodeKind::Group
-            )
-            && facts.access == Access::Owned
-            && facts.place == TypedPlace::ReadOnly
-            && facts.refinement.is_none()
-            && facts
-                .path
-                .as_ref()
-                .is_some_and(|path| std::ptr::eq(path.root, gate) && path.projections.is_empty())
-        {
-            self.retaining_gate_values[usize::from(!value)] = false;
-        }
     }
 
     fn condition(&mut self, node: NodeId, yes: Pc, no: Pc, depth: usize) -> ResultOf<Pc> {
@@ -8083,12 +8124,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         self.scalar_dispose_target(node, facts, call, depth, None)?,
                     );
                 } else if owns_text(&actual.ty)
-                    && let Some(disposal) = self.text_list_disposal
+                    && let Some(disposal) = self.disposals.text_list
                 {
                     self.scalar_dispose_target(node, facts, call, depth, Some(disposal.element))?;
                     target = WrittenDisposal::Text(disposal.element);
                 } else if owns_text(&actual.ty)
-                    && let Some(element) = self.record_field_disposal
+                    && let Some(element) = self.disposals.record_field
                 {
                     self.record_field_dispose_target(node, facts, call, depth, element)?;
                     target = WrittenDisposal::Text(element);
@@ -8258,7 +8299,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             let value = self.value(arg)?;
             let ty = value.ty.clone();
-            if let Some((statement, prefix)) = self.forwarding_statement
+            if let Some(ForwardingStatement {
+                call: statement,
+                prefix,
+            }) = self.delivery.statement
                 && statement == node
                 && call.arguments.len() == 1
                 && !piped
