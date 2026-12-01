@@ -3,6 +3,12 @@ use super::*;
 use crate::analysis::generics::GoalId;
 use crate::analysis::typed::{CollectionProtection, ListTraversal};
 
+#[derive(Default)]
+pub(in crate::analysis::ownership) struct Disposals<'g> {
+    pub(super) text_list: Option<TextListDisposal<'g>>,
+    pub(super) record_field: Option<TextElementDisposal<'g>>,
+}
+
 impl<'a, 'g> Build<'a, 'g, '_> {
     pub(super) fn option_list_parameter(
         &mut self,
@@ -364,9 +370,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let returning = return_retire.map(|pc| end_item(self, pc)).transpose()?;
         let enclosing = match cursor_cleanup {
             StorageCleanup::DisposeOwnedListIterRecordText(disposal) => {
-                self.record_field_disposal.replace(disposal.element.field)
+                self.disposals.record_field.replace(disposal.element.field)
             }
-            _ => self.record_field_disposal,
+            _ => self.disposals.record_field,
         };
         let outer = std::mem::replace(&mut self.in_loop, true);
         let yes = self.statement(
@@ -379,7 +385,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             depth + 1,
         );
         self.in_loop = outer;
-        self.record_field_disposal = enclosing;
+        self.disposals.record_field = enclosing;
         let yes = yes?;
         self.program.code[head].edges = Edges::Branch { yes, no: retire };
         let entry = self.emit(
