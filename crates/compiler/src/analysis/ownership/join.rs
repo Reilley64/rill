@@ -1,4 +1,3 @@
-//! Observable successors of the checked two-child compiler operation.
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -36,7 +35,6 @@ pub enum JoinNext<'g> {
     Publish {
         delivery: JoinDelivery,
         transfers: [(Place<'g>, Place<'g>); 2],
-        /// Caller input keys carried into the corresponding tuple members.
         retained_results: [Option<Place<'g>>; 2],
     },
     /// Retire only these initialized, unpublished stages, then run the
@@ -65,16 +63,12 @@ pub struct JoinWait<'g> {
     /// Backing keys the parent preserves throughout the wait, independently
     /// of the live environments and initialized results.
     pub retained_backings: [Option<Place<'g>>; 2],
-    /// Each live environment carries its input dependency until its storage ends.
     pub environment_backings: [Option<Place<'g>>; 2],
-    /// Backings still restricted by a transferred exclusive loan.
     pub exclusive_backings: [Option<Place<'g>>; 2],
-    /// Initialized reference stages carry their own dependencies independently.
     pub retained_results: [Option<Place<'g>>; 2],
     pub successors: Vec<(JoinEvent, JoinNext<'g>)>,
 }
 
-/// Body and bindings of a child at one selected scoped call.
 #[derive(Debug)]
 pub struct ScopedJoinFrame<'g> {
     pub origin: Site<'g>,
@@ -86,7 +80,6 @@ pub struct ScopedJoinFrame<'g> {
     /// key. A descriptor key does not denote its local storage or exact referent.
     /// An owned scalar capture has no backing dependency.
     pub backing: Option<Place<'g>>,
-    /// The non-owning List proxy. Reference children instead use their capture.
     pub incoming_list_backing: Option<Place<'g>>,
     /// Access carried by the moved environment, not a new loan in the child.
     pub exclusive: bool,
