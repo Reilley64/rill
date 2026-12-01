@@ -168,9 +168,6 @@ pub(super) fn summary<'g>(
     }))
 }
 
-// The entire body must consume jobs[i]() exactly once into return slot i. This
-// proves only the routing, under the two written assumptions. No concrete
-// caller participates in the check, and there is no default or discarded slot.
 fn summarize<'g>(
     module: &'g Module,
     signature: &DeclarationFacts<'g>,
@@ -737,8 +734,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 return Ok(false);
             }
         }
-        // Transfer Result residence only after checking both environments and
-        // both outputs. Sibling residences in the caller are unchanged.
         state.take(root, &[], self.budget)?;
         for (i, result) in outputs.into_iter().enumerate() {
             state.install(
@@ -936,8 +931,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 _ => false,
             })
         .then_some(body);
-        // Prove the actual expression's Result residence, not permission to
-        // use the captured access. M5 checks the loan when the environment forms.
         if capture.is_some_and(|(_, exclusive)| exclusive) && list_result.is_none() {
             return Ok(None);
         }

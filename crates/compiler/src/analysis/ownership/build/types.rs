@@ -366,29 +366,24 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
         Ok(())
     }
 
-    pub(super) fn record_fields(
-        &self,
-        ty: &TypeTerm<'g>,
-    ) -> ResultOf<Option<&'a [MemberType<'g>]>> {
+    pub(super) fn record_fields(&self, ty: &TypeTerm<'g>) -> Option<&'a [MemberType<'g>]> {
         let TypeTerm::Nominal {
             declaration,
             arguments,
         } = ty
         else {
-            return Ok(None);
+            return None;
         };
         if declaration.module.origin != Origin::Application || !arguments.is_empty() {
-            return Ok(None);
+            return None;
         }
         let inventory = self.typed.inventory();
         let declarations = &inventory.type_facts().declarations;
-        let Some(facts) = declarations.get(declaration) else {
-            return Ok(None);
-        };
+        let facts = declarations.get(declaration)?;
         let DeclarationShape::Record { fields } = &facts.shape else {
-            return Ok(None);
+            return None;
         };
-        Ok(facts.binders.is_empty().then_some(fields.as_slice()))
+        facts.binders.is_empty().then_some(fields.as_slice())
     }
 
     pub(in crate::analysis::ownership) fn guard_wrapper(
@@ -396,7 +391,7 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
         ty: &TypeTerm<'g>,
         budget: &mut Budget,
     ) -> ResultOf<bool> {
-        if let Some(fields) = self.record_fields(ty)? {
+        if let Some(fields) = self.record_fields(ty) {
             for field in fields {
                 budget.step(1)?;
                 if self.guard_provider(&field.ty, budget)?.is_some() {

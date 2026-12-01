@@ -329,8 +329,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         let id = prior.goal.as_ref().unwrap();
         let goal = self.evidence.get(id).unwrap();
         let output = goal.output.as_ref().unwrap();
-        // Ordinary fallback may still reuse the prior goal to compare an
-        // expected output. It is not sufficient when the proof context changes.
         if prior.premise.is_some()
             || slot.ordinary_context.is_some()
             || self.arrow_premise.is_some()
@@ -375,9 +373,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         {
             return Ok(ScopedRetention::Refresh);
         }
-        // The same input and written filters preserve the ordinary rank.
-        // Immutable argument syntax fixes the occurrences, but their arrow
-        // evidence must still be compared in order.
         let old_origins = goal.argument_pair.clone();
         let erased = old_origins.is_none();
         let result = output.result.clone();
@@ -412,8 +407,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         {
             return Ok(ScopedRetention::Ordinary);
         }
-        // Expected output is not a ranking input. On disagreement let the
-        // ordinary path compare it against the existing determination.
         let agrees = slot
             .expected
             .as_ref()
@@ -668,7 +661,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     || eligible_local_disposer
                     || scope.and_then(|scope| scope.winner()).is_some()
                 {
-                    // Admission of the callee cannot settle premises of its operands.
                     for operand in call.fact.arguments.iter().copied().chain([node]) {
                         self.elab.step(1)?;
                         if let Some(premise) = inference.slots[&operand].ordinary_context {
@@ -896,8 +888,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if candidate.substitution.len() != header.binders.len() {
             return Ok(None);
         }
-        // The admitted, closed header supplies this result, not the hypothetical
-        // output worklist or an assumption from the caller.
         let result = self.substitute(result, &candidate.substitution, 1)?;
         self.elab.reserve(1 + candidate.substitution.len())?;
         let operation = NativeOwnershipCall {
@@ -1070,8 +1060,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(())
     }
 
-    /// Walk only fresh source tuples. A tuple's category is settled before its
-    /// arity can narrow the alternatives seen by any of its descendants.
     fn commit_brackets(
         &mut self,
         inference: &mut Inference<'g>,
@@ -1689,8 +1677,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 required,
                 None,
             )?;
-            // The compiler operation needs actual argument occurrences at a
-            // direct call; ordinary winners of the same family do not.
             let formed = self.has_installed_ordinary_scope(written.declaration)?
                 && !scoped
                 && self.form_ordinary_value(inference, node, written, &goal, &output)?;

@@ -586,7 +586,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<&'a [MemberType<'g>]> {
         let fields = self
             .types
-            .record_fields(referent.as_ref())?
+            .record_fields(referent.as_ref())
             .ok_or(Stop::Pending(site))?;
         self.budget.step(fields.len())?;
         if !fields

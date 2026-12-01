@@ -37,6 +37,8 @@ prototypes/14-environment-inputs.rill	run	SourceRejected:R0400:import has no pub
 prototypes/14-environment-inputs.rill	test	SourceRejected:R0400:import has no public target:EnvErrorKind	-	-	-	-	-
 prototypes/15-secure-random.rill	run	SourceRejected:R0400:import has no public target:randomBytes	-	-	-	-	-
 prototypes/15-secure-random.rill	test	SourceRejected:R0400:import has no public target:randomBytes	-	-	-	-	-
+prototypes/16-sql-codecs/control.rill	run	SourceRejected:R0400:import has no public target:SqlControl	-	-	-	-	-
+prototypes/16-sql-codecs/control.rill	test	SourceRejected:R0400:import has no public target:SqlControl	-	-	-	-	-
 prototypes/16-sql-codecs/main.rill	run	SourceRejected:R0400:import has no public target:import std::sql::Parameter;	-	-	-	-	-
 prototypes/16-sql-codecs/main.rill	test	SourceRejected:R0400:import has no public target:import std::sql::Parameter;	-	-	-	-	-
 prototypes/17-json.rill	run	SourceRejected:R0400:import has no public target:Value	-	-	-	-	-

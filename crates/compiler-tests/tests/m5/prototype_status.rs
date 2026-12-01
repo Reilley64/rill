@@ -27,23 +27,42 @@ enum Source {
     Directory { root: PathBuf, entry: String },
 }
 
+fn imports(text: &str, module: &str) -> bool {
+    text.lines().any(|line| {
+        let line = line.trim_start();
+        let line = line.strip_prefix("export ").unwrap_or(line);
+        line.strip_prefix("import ")
+            .and_then(|rest| rest.trim_start().strip_prefix(module))
+            .is_some_and(|rest| rest.starts_with([':', ';', ' ']))
+    })
+}
+
 fn programs(prototypes: &Path) -> Vec<Program> {
     let mut found = Vec::new();
     for entry in fs::read_dir(prototypes).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_str().unwrap().to_owned();
         if path.is_dir() {
-            let mains = if path.join("main.rill").exists() {
-                vec!["main.rill".to_owned()]
-            } else {
-                let mut files: Vec<String> = fs::read_dir(&path)
-                    .unwrap()
-                    .map(|file| file.unwrap().file_name().into_string().unwrap())
-                    .filter(|file| file.ends_with(".rill"))
-                    .collect();
-                files.sort();
-                files
-            };
+            let mut files: Vec<(String, String)> = fs::read_dir(&path)
+                .unwrap()
+                .map(|file| file.unwrap().file_name().into_string().unwrap())
+                .filter(|file| file.ends_with(".rill"))
+                .map(|file| {
+                    let text = fs::read_to_string(path.join(&file)).unwrap();
+                    (file, text)
+                })
+                .collect();
+            files.sort();
+            let mains: Vec<String> = files
+                .iter()
+                .filter(|(file, _)| {
+                    let stem = file.trim_end_matches(".rill");
+                    !files
+                        .iter()
+                        .any(|(other, text)| other != file && imports(text, stem))
+                })
+                .map(|(file, _)| file.clone())
+                .collect();
             for main in mains {
                 found.push(Program {
                     name: format!("prototypes/{name}/{main}"),

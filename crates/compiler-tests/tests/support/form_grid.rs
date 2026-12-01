@@ -24,8 +24,9 @@ impl<Outcome> Cell<Outcome> {
     }
 
     fn within_parent(&self) -> bool {
-        self.parent
-            .is_some_and(|parent| self.exact.0 <= parent.0 && self.exact.1 <= parent.1)
+        self.parent.is_some_and(|parent| {
+            self.exact.0 <= parent.0 && self.exact.1 <= parent.1 && self.exact.2 <= parent.2
+        })
     }
 }
 

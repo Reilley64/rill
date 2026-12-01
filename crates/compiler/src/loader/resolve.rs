@@ -1,6 +1,6 @@
 use super::collect::{self, Import};
 use super::filesystem::{self, Kind};
-use super::keyed::Order;
+use super::keyed::{Order, Seal};
 use super::ordered::{OrderedMap, OrderedSet, sort_by_order};
 use super::*;
 use crate::lexer::{LexStatus, lex};
@@ -118,7 +118,7 @@ pub(super) fn load(
                         (module, span.start())
                     })
                 };
-                key(a).order(&key(b)).then(a.code.cmp(&b.code))
+                key(a).order(&key(b), Seal).then(a.code.cmp(&b.code))
             });
             error.partial.modules = engine.modules.into_values().collect();
             error.partial.imports = engine.outcomes;
@@ -213,7 +213,7 @@ impl Engine {
         }
         let metadata = self.capture_installed_metadata()?;
         self.imports
-            .sort_by(|a, b| (&a.module, a.span.start()).order(&(&b.module, b.span.start())));
+            .sort_by(|a, b| (&a.module, a.span.start()).order(&(&b.module, b.span.start()), Seal));
         let (facts, names, public_names) = self.seeds()?;
         let mut facts = facts;
         let no_privacy = Privacy::new();
@@ -373,11 +373,11 @@ impl Engine {
         }
         bindings.sort_by(|a, b| {
             a.module
-                .order(&b.module)
+                .order(&b.module, Seal)
                 .then_with(|| a.span.start().cmp(&b.span.start()))
                 .then_with(|| a.namespace.cmp(&b.namespace))
                 .then_with(|| a.name.cmp(&b.name))
-                .then_with(|| a.target.order(&b.target))
+                .then_with(|| a.target.order(&b.target, Seal))
         });
         let mut installed: OrderedMap<Slot, Binding> = OrderedMap::new();
         for binding in bindings {

@@ -1,7 +1,7 @@
 use super::*;
 use crate::analysis::ordinary::{Compatibility, FamilyFacts, ImplementationFacts, patterns};
 use crate::loader::DeclarationId;
-use crate::loader::keyed::{DeclarationTable, compare_declarations};
+use crate::loader::keyed::DeclarationTable;
 use crate::parser::NodeKind;
 use std::sync::Arc;
 
@@ -312,10 +312,6 @@ impl<'g> PrimitiveCore<'g> {
                 .any(|p| p.family == family && p.primitive == primitive)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the debug order check must match the derived order across modules"
-    )]
     pub(in crate::analysis) fn check(
         &mut self,
         inventory: &OrdinaryAnalysis<'g>,
@@ -407,11 +403,7 @@ impl<'g> PrimitiveCore<'g> {
                 .iter()
                 .flat_map(|module| module.declarations.iter().map(|d| &d.id)),
         );
-        debug_assert!(
-            self.bridges
-                .keys()
-                .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
-        );
+        debug_assert!(in_derived_order(&self.bridges));
         Ok(())
     }
 
@@ -780,8 +772,6 @@ fn provider<'g>(
     Ok(None)
 }
 
-// The pinned compiler-backed wrappers have one unqualified bridge call and
-// forward their sole parameter. No local source can shadow the bridge here.
 fn delegates(
     module: &Module,
     body: &ImplementationFacts<'_>,

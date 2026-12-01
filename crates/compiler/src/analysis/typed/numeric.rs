@@ -1,9 +1,9 @@
 use super::collections::private_bridge;
-use super::core::{export, pinned_module, unconditional_declaration};
+use super::core::{export, in_derived_order, pinned_module, unconditional_declaration};
 use super::*;
 use crate::analysis::conversions::{self, ConversionFamily, RegistrationIssueKind, RoleHypothesis};
 use crate::analysis::{Binding, Declaration, DeclarationShape, Payload, Type};
-use crate::loader::keyed::{DeclarationTable, compare_declarations};
+use crate::loader::keyed::DeclarationTable;
 use crate::loader::{Implementation, Module, Namespace, Target};
 use crate::parser::NodeKind;
 
@@ -90,9 +90,6 @@ impl<'g> ConversionCore<'g> {
         if !self.roles_complete() || !check_numeric_matrix(budget)? {
             return Ok(false);
         }
-        // The identity and numeric gates use the same admission rule as the
-        // selected calls. Check even unused registrations; unknown domains
-        // cannot establish that the protected pairs are untouched.
         for family in self.families.values() {
             budget.step(1 + family.registrations.len() + family.issues.len())?;
             if family
@@ -126,10 +123,6 @@ impl<'g> ConversionCore<'g> {
         Ok(false)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the debug order check must match the derived order across modules"
-    )]
     pub(super) fn check(
         &mut self,
         inventory: &OrdinaryAnalysis<'g>,
@@ -149,15 +142,7 @@ impl<'g> ConversionCore<'g> {
             };
             self.registered.follow_order(order());
             self.bridges.follow_order(order());
-            debug_assert!(
-                self.registered
-                    .keys()
-                    .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
-                    && self
-                        .bridges
-                        .keys()
-                        .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
-            );
+            debug_assert!(in_derived_order(&self.registered) && in_derived_order(&self.bridges));
         }
         Ok(())
     }
@@ -1129,5 +1114,104 @@ mod tests {
             Ok(V::F32(signed as f32))
         );
         assert_ne!(signed as f32, (signed as f64) as f32);
+    }
+
+    #[test]
+    fn an_unused_conversion_registration_with_an_incomplete_signature_withholds_protection() {
+        use crate::analysis::conversions::{ConversionFamily, RegistrationIssue};
+        use crate::analysis::{AnalysisLimits, Statistics};
+        use crate::loader::{Limits, Prelude, Request, Selector, load};
+
+        let root = std::env::temp_dir().join(format!("rill-numeric-gate-{}", std::process::id()));
+        let app = root.join("app");
+        let standard = root.join("std");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(&standard).unwrap();
+        let entry = app.join("main.rill");
+        std::fs::write(
+            &entry,
+            "function first(): void {} function second(): void {}",
+        )
+        .unwrap();
+        std::fs::write(
+            standard.join("core.rill"),
+            "export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;",
+        )
+        .unwrap();
+        let selector = |name: &str| Selector {
+            module: "core.rill".into(),
+            name: name.into(),
+        };
+        let loaded = load(Request {
+            entry,
+            standard_root: standard,
+            prelude: Prelude {
+                copy: selector("copy"),
+                dispose: selector("dispose"),
+            },
+            target: "aarch64-apple-darwin".into(),
+            options: Default::default(),
+            test_mode: false,
+            limits: Limits::default(),
+        });
+        std::fs::remove_dir_all(&root).unwrap();
+        let graph = loaded.unwrap();
+        let module = graph
+            .modules()
+            .iter()
+            .find(|module| module.key.path == "main.rill")
+            .unwrap();
+        let declaration = |name| {
+            module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some(name))
+                .unwrap()
+        };
+        let (first, second) = (declaration("first"), declaration("second"));
+        let mut budget = Budget {
+            limits: AnalysisLimits::default(),
+            statistics: Statistics::default(),
+        };
+        let core = |issues: Vec<RegistrationIssueKind>| {
+            let mut core = ConversionCore {
+                into: Some(first),
+                try_into: Some(second),
+                numeric_error: Some(first),
+                bytes: Some(second),
+                ..Default::default()
+            };
+            core.families
+                .size_for(graph.id(), graph.declaration_count());
+            for (declaration, kinds) in [(first, issues), (second, Vec::new())] {
+                let family = ConversionFamily {
+                    premise: RoleHypothesis::Infallible(&graph.bindings()[0]),
+                    routes: Vec::new(),
+                    registrations: Vec::new(),
+                    issues: kinds
+                        .into_iter()
+                        .map(|kind| RegistrationIssue {
+                            kind,
+                            declaration: &declaration.id,
+                            span: &module.syntax.nodes[declaration.node].span,
+                            related: None,
+                        })
+                        .collect(),
+                };
+                core.families.insert(&declaration.id, family);
+            }
+            core
+        };
+        assert!(core(Vec::new()).protection_complete(&mut budget).unwrap());
+        assert!(
+            !core(vec![RegistrationIssueKind::IncompleteSignature])
+                .protection_complete(&mut budget)
+                .unwrap()
+        );
+        assert!(
+            core(vec![RegistrationIssueKind::DuplicatePair])
+                .protection_complete(&mut budget)
+                .unwrap()
+        );
     }
 }

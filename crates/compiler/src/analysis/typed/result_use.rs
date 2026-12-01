@@ -118,13 +118,19 @@ impl<'g> ResultUseReport<'g> {
 
     pub(super) fn attach_consumed_receivers(&mut self, bodies: &mut GenericReport<'g>) {
         for index in std::mem::take(&mut self.consumed_receivers) {
-            let invocation = bodies
-                .typed_node_mut(index)
+            let node = bodies.typed_node_mut(index);
+            let site = node.site;
+            let invocation = node
                 .callable
                 .as_mut()
-                .and_then(|callable| Arc::get_mut(callable.invocation.as_mut()?))
-                .expect("checked invocation");
-            invocation.consumed_receiver = true;
+                .and_then(|callable| Arc::get_mut(callable.invocation.as_mut()?));
+            match invocation {
+                Some(invocation) => invocation.consumed_receiver = true,
+                None => self.pending.push(PendingResultUse {
+                    site,
+                    blocker: ResultUseBlocker::TypedInput,
+                }),
+            }
         }
     }
 
@@ -512,7 +518,6 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     fn pending(&mut self, node: NodeId, blocker: ResultUseBlocker) -> Work<()> {
-        // A repeated witness also blocks this proof, even when the report already has it.
         self.has_pending = true;
         let site = self.site(node);
         self.budget.step(self.report.pending.len())?;
@@ -1291,8 +1296,6 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     fn unsettled(&mut self, node: NodeId, depth: usize) -> Work<Alternatives<'g>> {
-        // An unsettled edge cannot settle the exit of any incoming residence.
-        // Still check typed islands in the written source as lexical entries.
         self.unsettled_children(node, depth)?;
         self.singleton(Residence::default())
     }

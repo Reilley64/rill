@@ -393,6 +393,70 @@ fn callable_copy_checks_actual_type_and_exclusive_evidence_before_mir() {
 }
 
 #[test]
+fn callable_copy_work_does_not_depend_on_the_module_path() {
+    installed(
+        "captures::callable_copy_work_does_not_depend_on_the_module_path",
+        |request| {
+            let load = |test_mode| {
+                loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap()
+            };
+            let route = crate::path_pair::Route {
+                header: IMPORTS,
+                source: "export function copied(left: string, right: string): void {
+                let job: once () => [string, string] = () => [left, right];
+                let other = copy(&job);
+                let _ = other;
+                let _ = job;
+            }
+",
+                control: "export function copied(left: string, right: string): void {}\n",
+                export: "copied",
+            };
+            let typed = crate::path_pair::work_over_a_longer_module_path(
+                &request.entry,
+                load,
+                &route,
+                crate::path_pair::typed_work,
+                crate::path_pair::typed_limit,
+            );
+            let body = crate::path_pair::work_over_a_longer_module_path(
+                &request.entry,
+                load,
+                &route,
+                |graph| copied_body(graph, AnalysisLimits::default()).statistics(),
+                |graph, limits| crate::limit::assert_body_limit(&copied_body(graph, limits)),
+            );
+            for crate::path_pair::Growth { route, control } in typed.into_iter().chain(body) {
+                assert_eq!(route, control);
+            }
+        },
+    );
+}
+
+fn copied_body(
+    graph: &loader::Graph,
+    limits: AnalysisLimits,
+) -> compiler::analysis::ownership::Report<'_> {
+    let typed = analyze_typed(graph, AnalysisLimits::default());
+    let receipt = typed.receipt().unwrap();
+    let module = graph
+        .modules()
+        .iter()
+        .find(|module| {
+            module
+                .declarations
+                .iter()
+                .any(|d| d.name.as_deref() == Some("copied"))
+        })
+        .unwrap();
+    lower_capture_root_at(module, &receipt, "copied", limits)
+}
+
+#[test]
 fn unused_scalar_closure_origins_coalesce_after_replacement() {
     probe(
         "captures::unused_scalar_closure_origins_coalesce_after_replacement",
@@ -3077,12 +3141,21 @@ fn lower_capture_root<'g>(
     receipt: &TypedReceipt<'_, 'g>,
     name: &str,
 ) -> compiler::analysis::ownership::Report<'g> {
+    lower_capture_root_at(module, receipt, name, AnalysisLimits::default())
+}
+
+fn lower_capture_root_at<'g>(
+    module: &'g loader::Module,
+    receipt: &TypedReceipt<'_, 'g>,
+    name: &str,
+    limits: AnalysisLimits,
+) -> compiler::analysis::ownership::Report<'g> {
     let declaration = module
         .declarations
         .iter()
         .find(|d| d.name.as_deref() == Some(name))
         .unwrap();
-    lower_body(receipt, module, &declaration.id, AnalysisLimits::default()).unwrap()
+    lower_body(receipt, module, &declaration.id, limits).unwrap()
 }
 
 #[test]

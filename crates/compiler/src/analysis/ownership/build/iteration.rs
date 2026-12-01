@@ -526,7 +526,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending());
         }
-        let fields = self.types.record_fields(yielded)?.ok_or_else(pending)?;
+        let fields = self.types.record_fields(yielded).ok_or_else(pending)?;
         self.budget.step(fields.len())?;
         if fields.is_empty() || !fields.iter().all(|field| owns_text(&field.ty)) {
             return Err(pending());

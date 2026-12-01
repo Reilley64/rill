@@ -33,7 +33,7 @@ pub(super) struct Frame<'r, 'a, 'g> {
     pub(super) callable_frame: Option<CallableFrame>,
     pub(super) active: Option<DisposerFrame>,
     pub(super) unsupported_cleanup: &'r [Slot],
-    pub(super) disposer: &'r build::TypeQueries<'a, 'g>,
+    pub(super) types: &'r build::TypeQueries<'a, 'g>,
     pub(super) cleanup_context: CleanupContext<'r, 'a, 'g>,
     pub(super) remainder: Option<Slot>,
     pub(super) indexed: bool,
@@ -46,7 +46,7 @@ impl<'r, 'a, 'g> Frame<'r, 'a, 'g> {
     {
         CancellationFrame {
             module: self.module,
-            disposer: Some(self.disposer),
+            types: Some(self.types),
             slots: self.slots,
             locals: self.body_scope.map_or(&[], |scope| &self.cleanups[scope]),
             params: self.params,

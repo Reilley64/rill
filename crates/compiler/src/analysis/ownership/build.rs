@@ -804,13 +804,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn nested_record_region(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Option<Slot>> {
-        let Some(fields) = self.types.record_fields(ty.as_ref())? else {
+        let Some(fields) = self.types.record_fields(ty.as_ref()) else {
             return Ok(None);
         };
         let mut nested = false;
         for field in fields {
             self.budget.step(1)?;
-            if self.types.record_fields(&field.ty)?.is_some() {
+            if self.types.record_fields(&field.ty).is_some() {
                 nested = true;
                 break;
             }
@@ -827,7 +827,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else {
                 let inner_fields = self
                     .types
-                    .record_fields(&outer.ty)?
+                    .record_fields(&outer.ty)
                     .ok_or(Stop::Pending(node))?;
                 self.budget.step(inner_fields.len())?;
                 if !inner_fields
@@ -975,7 +975,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } => {
-                let fields = self.types.record_fields(ty)?.ok_or(Stop::Pending(node))?;
+                let fields = self.types.record_fields(ty).ok_or(Stop::Pending(node))?;
                 let disposer = self.types.outer_disposer(node, ty, self.budget)?;
                 return self.aggregate(
                     node,
@@ -3389,7 +3389,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Ok(false);
         }
-        let Some(fields) = self.types.record_fields(ty)? else {
+        let Some(fields) = self.types.record_fields(ty) else {
             return Ok(false);
         };
         self.budget.step(fields.len())?;
@@ -3435,7 +3435,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     ) -> ResultOf<Pc> {
         let fields = self
             .types
-            .record_fields(&data.ty)?
+            .record_fields(&data.ty)
             .ok_or(Stop::Pending(node))?;
         let (input, path) = self
             .whole_named_owned_place(base)?
@@ -3562,7 +3562,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     ) -> ResultOf<()> {
         let fields = self
             .types
-            .record_fields(&data.ty)?
+            .record_fields(&data.ty)
             .ok_or(Stop::Pending(node))?;
         if data.fields.len() != fields.len() {
             return Err(Stop::Pending(node));
@@ -3807,7 +3807,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     ) -> ResultOf<CheckedPropagation<'a, 'g>> {
         let fields = self
             .types
-            .record_fields(&data.ty)?
+            .record_fields(&data.ty)
             .ok_or(Stop::Pending(node))?;
         self.budget.step(fields.len())?;
         if data.base.is_some()

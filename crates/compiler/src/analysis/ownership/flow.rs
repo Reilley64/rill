@@ -706,14 +706,14 @@ fn forbid_custom_partial(
 #[derive(Clone, Copy)]
 struct CleanupContext<'r, 'a, 'g> {
     module: &'g Module,
-    disposer: Option<&'r build::TypeQueries<'a, 'g>>,
+    types: Option<&'r build::TypeQueries<'a, 'g>>,
 }
 
 impl<'g> From<&'g Module> for CleanupContext<'_, '_, 'g> {
     fn from(module: &'g Module) -> Self {
         Self {
             module,
-            disposer: None,
+            types: None,
         }
     }
 }
@@ -732,7 +732,7 @@ fn cleanup_of<'g>(
             ValueOrigin::FreshResultOk => Ok(Cleanup::EndStorage(place)),
             ValueOrigin::FreshResultErr(origin) => {
                 context
-                    .disposer
+                    .types
                     .ok_or(Stop::Pending(node))?
                     .prove_fresh_error_drop(storage, node, budget)?;
                 Ok(Cleanup::DropFreshResultError {
@@ -1403,7 +1403,7 @@ impl KnownStates {
 
 pub(super) struct CancellationTrace<'a, 'g> {
     module: &'g Module,
-    disposer: build::TypeQueries<'a, 'g>,
+    types: build::TypeQueries<'a, 'g>,
     body: NodeId,
     slots: Vec<Local<'g>>,
     locals: Vec<Slot>,
@@ -1518,7 +1518,7 @@ impl<'g> CancellationTrace<'_, 'g> {
     fn frame(&self) -> CancellationFrame<'_, 'g> {
         CancellationFrame {
             module: self.module,
-            disposer: Some(&self.disposer),
+            types: Some(&self.types),
             slots: &self.slots,
             locals: &self.locals,
             params: &self.params,
@@ -1853,7 +1853,7 @@ impl<'g> CancellationTrace<'_, 'g> {
 
 struct CancellationFrame<'a, 'g> {
     module: &'g Module,
-    disposer: Option<&'a build::TypeQueries<'a, 'g>>,
+    types: Option<&'a build::TypeQueries<'a, 'g>>,
     slots: &'a [Local<'g>],
     locals: &'a [Slot],
     params: &'a [Slot],
@@ -1961,7 +1961,7 @@ impl<'g> CancellationFrame<'_, 'g> {
         );
         let context = CleanupContext {
             module: self.module,
-            disposer: self.disposer,
+            types: self.types,
         };
         let mut cleanup = cleanup_boundary(
             context,
@@ -2204,7 +2204,7 @@ impl<'g> ReplacementCandidate<'g> {
         let known = &self.known;
         let frame = CancellationFrame {
             module: self.module,
-            disposer: None,
+            types: None,
             slots: &self.slots,
             locals: &self.locals,
             params: &self.params,
@@ -2309,7 +2309,7 @@ pub(super) fn run<'a, 'g>(
     let typed = types.typed;
     let cleanup_context = CleanupContext {
         module,
-        disposer: Some(&types),
+        types: Some(&types),
     };
     let live = liveness(&program, &contract.retained, budget)?;
     let (state, unsupported_cleanup) =
@@ -2357,7 +2357,7 @@ pub(super) fn run<'a, 'g>(
         callable_frame,
         active,
         unsupported_cleanup: &unsupported_cleanup,
-        disposer: &types,
+        types: &types,
         cleanup_context,
         remainder,
         indexed: facts.is_indexed(),
@@ -2478,7 +2478,7 @@ pub(super) fn run<'a, 'g>(
         (
             Some(CancellationTrace {
                 module,
-                disposer: types,
+                types,
                 body,
                 slots,
                 locals: body_scope.map_or_else(Vec::new, |index| cleanups.swap_remove(index)),
