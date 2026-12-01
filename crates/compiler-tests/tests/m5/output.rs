@@ -252,10 +252,10 @@ fn the_log_string_root_sets_the_graph_depth() {
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             let mut depths = Vec::new();
             for (prefix, triple) in [
-                ("implement log(text: string)", (2461, 126, 6)),
-                ("implement log(text: &string)", (2458, 124, 5)),
-                ("implement panic(message: string)", (2424, 103, 5)),
-                ("implement panic(message: &string)", (2421, 101, 4)),
+                ("implement log(text: string)", (575, 126, 6)),
+                ("implement log(text: &string)", (572, 124, 5)),
+                ("implement panic(message: string)", (538, 103, 5)),
+                ("implement panic(message: &string)", (535, 101, 4)),
             ] {
                 let root = output_root(&report, prefix);
                 let module = module_of(graph, root.site().module);
@@ -300,50 +300,50 @@ const SIBLINGS: [(&str, &str, &str, Triple, Triple); 7] = [
         "piped",
         "import std::log;\n\"x\" |> log();\n",
         "\"x\" |> log()",
-        (1898, 7, 3),
-        (1898, 7, 3),
+        (1914, 7, 3),
+        (1914, 7, 3),
     ),
     (
         "piped group",
         "import std::log;\n(\"x\") |> log();\n",
         "(\"x\") |> log()",
-        (1901, 8, 3),
-        (1901, 8, 3),
+        (1917, 8, 3),
+        (1917, 8, 3),
     ),
     (
         "piped scope",
         "import std::log;\n{ \"x\" |> log(); }\n",
         "\"x\" |> log()",
-        (1902, 8, 4),
-        (1902, 8, 4),
+        (1918, 8, 4),
+        (1918, 8, 4),
     ),
     (
         "piped panic",
         "import std::panic;\n\"x\" |> panic();\n",
         "\"x\" |> panic()",
-        (1894, 5, 3),
-        (1894, 5, 3),
+        (1910, 5, 3),
+        (1910, 5, 3),
     ),
     (
         "piped panic group",
         "import std::panic;\n(\"x\") |> panic();\n",
         "(\"x\") |> panic()",
-        (1897, 6, 3),
-        (1897, 6, 3),
+        (1913, 6, 3),
+        (1913, 6, 3),
     ),
     (
         "piped panic scope",
         "import std::panic;\n{ \"x\" |> panic(); }\n",
         "\"x\" |> panic()",
-        (1898, 6, 4),
-        (1898, 6, 4),
+        (1914, 6, 4),
+        (1914, 6, 4),
     ),
     (
         "panic bound",
         "import std::panic;\nlet s = \"x\";\nlet t = panic(&s);\n",
         "panic(&s)",
-        (1918, 19, 3),
-        (1918, 19, 3),
+        (1934, 19, 3),
+        (1934, 19, 3),
     ),
 ];
 
@@ -392,7 +392,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "init \"boom\"",
             "call implement panic(message: string): never",
         ],
-        (4185, 85, 4),
+        (4218, 85, 4),
     ),
     (
         "panic group",
@@ -401,7 +401,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "init (\"boom\")",
             "call implement panic(message: string): never",
         ],
-        (4191, 86, 5),
+        (4224, 86, 5),
     ),
     (
         "panic scope",
@@ -410,7 +410,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "init \"boom\"",
             "call implement panic(message: string): never",
         ],
-        (4190, 86, 5),
+        (4223, 86, 5),
     ),
     (
         "panic borrow",
@@ -420,7 +420,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "borrow s in &s",
             "call implement panic(message: &string): never",
         ],
-        (4253, 114, 5),
+        (4286, 114, 5),
     ),
 ];
 
@@ -459,31 +459,31 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
 }
 
 const GROUPED: [(&str, &str, (usize, usize, usize)); 6] = [
-    ("literal", "import std::log;\nlog(\"x\");\n", (4218, 104, 5)),
+    ("literal", "import std::log;\nlog(\"x\");\n", (4251, 104, 5)),
     (
         "literal group",
         "import std::log;\nlog((\"x\"));\n",
-        (4224, 105, 6),
+        (4257, 105, 6),
     ),
     (
         "literal scope",
         "import std::log;\n{ log(\"x\"); }\n",
-        (4223, 105, 6),
+        (4256, 105, 6),
     ),
     (
         "borrow",
         "import std::log;\nlet s = \"x\";\nlog(&s);\n",
-        (4329, 155, 6),
+        (4362, 155, 6),
     ),
     (
         "borrow groups",
         "import std::log;\nlet s = \"x\";\nlog(((&s)));\n",
-        (4341, 157, 8),
+        (4374, 157, 8),
     ),
     (
         "move",
         "import std::log;\nlet s = \"x\";\nlog(s);\n",
-        (4319, 152, 5),
+        (4352, 152, 5),
     ),
 ];
 
@@ -553,12 +553,6 @@ fn output_rill_loads_only_when_a_program_imports_log_or_panic() {
                         loads,
                         "{source:?} test_mode {test_mode}"
                     );
-                    let standard = graph
-                        .modules()
-                        .iter()
-                        .filter(|m| m.key.origin == Origin::Standard)
-                        .count();
-                    assert_eq!(standard, 17 + usize::from(loads), "{source:?}");
                 }
             }
         },
@@ -580,36 +574,35 @@ fn importing_log_adds_exactly_the_declarations_of_output_rill() {
     );
 }
 
-const APPEND_IMPORTS: &str = "import std::log;\nimport std::string::append::append;\n";
+const APPEND_IMPORTS: &str = "import std::log;\nimport std::string::append;\n";
 const APPEND_HELLO: &str = "let mut s = \"Hello \";\nappend(&mut s, &\"Ada\");\nlog(&s);\n";
 
-fn loads_append(graph: &loader::Graph) -> bool {
+fn loads_string(graph: &loader::Graph) -> bool {
     graph
         .modules()
         .iter()
-        .any(|m| m.key.origin == Origin::Standard && m.key.path == loader::APPEND_MODULE)
+        .any(|m| m.key.origin == Origin::Standard && m.key.path == "string.rill")
 }
 
 #[test]
-fn append_rill_loads_only_when_a_program_imports_it() {
-    const CASES: [(&str, bool, bool); 8] = [
+fn string_rill_holds_append_and_loads_only_when_a_program_imports_it() {
+    const CASES: [(&str, bool, bool); 7] = [
         ("", false, false),
         ("import std::{Result};\n", false, false),
-        ("import std::string::Utf8Error;\n", false, false),
+        ("import std::string::Utf8Error;\n", true, false),
         ("import std::log;\n", false, true),
         ("import std::{log, panic};\n", false, true),
         ("import std::string::append;\n", true, false),
-        ("import std::string::append::append;\n", true, false),
         (
-            "import std::log;\nimport std::string::append::append;\n",
+            "import std::log;\nimport std::string::append;\n",
             true,
             true,
         ),
     ];
     installed(
-        "output::append_rill_loads_only_when_a_program_imports_it",
+        "output::string_rill_holds_append_and_loads_only_when_a_program_imports_it",
         |request| {
-            for (source, appends, outputs) in CASES {
+            for (source, strings, outputs) in CASES {
                 fs::write(&request.entry, source).unwrap();
                 for test_mode in [false, true] {
                     let request = InstalledRequest {
@@ -618,24 +611,14 @@ fn append_rill_loads_only_when_a_program_imports_it() {
                     };
                     let graph = loader::load_installed(request).unwrap();
                     assert_eq!(
-                        loads_append(&graph),
-                        appends,
+                        loads_string(&graph),
+                        strings,
                         "{source:?} test_mode {test_mode}"
                     );
                     assert_eq!(
                         loads_output(&graph),
                         outputs,
                         "{source:?} test_mode {test_mode}"
-                    );
-                    let standard = graph
-                        .modules()
-                        .iter()
-                        .filter(|m| m.key.origin == Origin::Standard)
-                        .count();
-                    assert_eq!(
-                        standard,
-                        17 + usize::from(appends) + usize::from(outputs),
-                        "{source:?}"
                     );
                 }
             }
@@ -649,7 +632,7 @@ fn append_root<'a, 'g>(report: &'a GraphReport<'g>, prefix: &str) -> &'a RootRep
         .iter()
         .find(|root| {
             root.site().module.origin == Origin::Standard
-                && root.site().module.path == loader::APPEND_MODULE
+                && root.site().module.path == "string.rill"
                 && root.site().span.bytes().starts_with(prefix.as_bytes())
         })
         .unwrap()

@@ -43,7 +43,7 @@ impl<'g> CallbackEntry<'g> {
         else {
             return None;
         };
-        let container = [Some(core.result), core.option]
+        let container = [core.result, core.option]
             .into_iter()
             .flatten()
             .find(|role| {

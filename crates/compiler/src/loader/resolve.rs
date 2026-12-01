@@ -22,6 +22,7 @@ struct Engine {
     roots: BTreeMap<Origin, PathBuf>,
     modules: OrderedMap<ModuleKey, Module>,
     imports: Vec<Import>,
+    deferred: Vec<Import>,
     outcomes: Vec<ImportOutcome>,
     findings: Vec<Finding>,
     pending: VecDeque<ModuleKey>,
@@ -42,6 +43,7 @@ pub(super) fn load(
         roots: BTreeMap::new(),
         modules: OrderedMap::new(),
         imports: Vec::new(),
+        deferred: Vec::new(),
         outcomes: Vec::new(),
         findings: Vec::new(),
         pending: VecDeque::new(),
@@ -190,57 +192,26 @@ impl Engine {
             }
             prelude_keys.push(key);
         }
-        let mut complete = false;
-        if let Some(profile) = self.installed {
-            let root = self.roots[&Origin::Standard].clone();
-            let mut baseline = Vec::new();
-            for &(key, _) in profile.sources() {
-                self.host.charge(1 + profile.metadata().len())?;
-                let path = root.join(key);
-                let Some(probe) = self.host.probe(&path, Some(&root))? else {
-                    baseline.clear();
-                    break;
-                };
-                if probe.kind != Kind::File || probe.path != path {
-                    return Err(failure(
-                        FailureKind::InvalidRequest,
-                        "installed source does not have its pinned module key",
-                    ));
-                }
-                if !profile.metadata().iter().any(|edge| edge.path == key) {
-                    baseline.push(probe.path);
-                }
-            }
-            complete = !baseline.is_empty();
-            for path in baseline {
-                self.add_module(Origin::Standard, path)?;
-            }
-        }
-        let mut demanded = false;
         loop {
             while let Some(key) = self.pending.pop_front() {
                 self.host.charge(1)?;
-                let mut imports = collect::collect(
-                    self.modules.get_mut(&key).unwrap(),
-                    &mut self.host,
-                    &mut self.next_ordinal,
-                )?;
+                let module = self.modules.get_mut(&key).unwrap();
+                let mut imports = collect::collect(module, &mut self.host, &mut self.next_ordinal)?;
+                if self.facade(&key) {
+                    let (reexports, kept) = imports.into_iter().partition(|import| import.public);
+                    self.deferred.extend(reexports);
+                    imports = kept;
+                }
                 for import in &mut imports {
-                    demanded |= installed::demands(import);
                     self.discover(import)?;
                 }
                 self.imports.extend(imports);
             }
-            if !demanded {
+            if !self.demand()? {
                 break;
             }
-            demanded = false;
-            for &(facade, module, names) in installed::ON_DEMAND {
-                self.host.charge(1 + names.len())?;
-                self.discover_on_demand(facade, module, names)?;
-            }
         }
-        let metadata = self.capture_installed_metadata(complete)?;
+        let metadata = self.capture_installed_metadata()?;
         self.imports
             .sort_by(|a, b| (&a.module, a.span.start()).order(&(&b.module, b.span.start())));
         let (facts, names, public_names) = self.seeds()?;
@@ -493,13 +464,7 @@ impl Engine {
         self.capture_error_storage()?;
         let mut archive = None;
         if let Some(prefix) = prefix.filter(|_| self.installed.is_some()) {
-            for key in self.modules.keys() {
-                self.host.charge(1)?;
-                if key.origin == Origin::Standard && installed::is_ownership_source(&key.path) {
-                    archive = installed::observe_ownership_archive(&mut self.host, prefix)?;
-                    break;
-                }
-            }
+            archive = installed::observe_ownership_archive(&mut self.host, prefix)?;
         }
         self.host.replay(
             self.request.limits,
@@ -719,7 +684,7 @@ impl Engine {
         Ok(privacy)
     }
 
-    fn capture_installed_metadata(&mut self, complete: bool) -> Result<BTreeSet<&'static str>> {
+    fn capture_installed_metadata(&mut self) -> Result<BTreeSet<&'static str>> {
         let mut captured = BTreeSet::new();
         let Some(profile) = self.installed else {
             return Ok(captured);
@@ -727,9 +692,6 @@ impl Engine {
         let root = self.roots[&Origin::Standard].clone();
         let edges = profile.metadata();
         let mut requested = BTreeSet::new();
-        if complete {
-            requested.extend(edges.iter().map(|edge| edge.path));
-        }
         for module in self.modules.values() {
             for node in &module.syntax.nodes {
                 self.host.charge(edges.len())?;
@@ -960,38 +922,52 @@ impl Engine {
         Ok(key)
     }
 
-    fn discover_on_demand(&mut self, facade: &str, module: &str, names: &[&str]) -> Result<()> {
-        let key = ModuleKey {
-            origin: Origin::Standard,
-            path: facade.to_owned(),
-        };
-        let Some(facade) = self.modules.get(&key) else {
-            return Ok(());
-        };
-        let span = facade.syntax.nodes[facade.syntax.root].span.clone();
-        let mut import = Import {
-            module: key,
-            path: vec![module.to_owned()],
-            items: Some(
-                names
-                    .iter()
-                    .map(|&name| collect::ImportItem {
-                        name: name.to_owned(),
-                        alias: name.to_owned(),
-                        span: span.clone(),
-                    })
-                    .collect(),
-            ),
-            alias: module.to_owned(),
-            public: true,
-            span,
-            starts: Vec::new(),
-        };
-        self.discover(&mut import)?;
-        if !import.starts.is_empty() {
+    fn facade(&self, key: &ModuleKey) -> bool {
+        key.origin == Origin::Standard
+            && self
+                .modules
+                .get(key)
+                .is_some_and(|module| module.declarations.is_empty())
+    }
+
+    fn demand(&mut self) -> Result<bool> {
+        let mut named = Vec::new();
+        for import in &self.imports {
+            self.host.charge(1 + import.starts.len())?;
+            for (key, consumed) in &import.starts {
+                let selected = import.path.get(*consumed).map(String::as_str);
+                let items = import.items.as_ref();
+                for (index, deferred) in self.deferred.iter().enumerate() {
+                    self.host.charge(1)?;
+                    if deferred.module != *key || named.contains(&index) {
+                        continue;
+                    }
+                    let binds = |name: &str| match &deferred.items {
+                        Some(items) => items.iter().any(|item| item.alias == name),
+                        None => deferred.alias == name,
+                    };
+                    let demanded = match (selected, items) {
+                        (Some(name), _) => binds(name),
+                        (None, Some(items)) => items.iter().any(|item| binds(&item.name)),
+                        (None, None) => true,
+                    };
+                    if demanded {
+                        named.push(index);
+                    }
+                }
+            }
+        }
+        named.sort_unstable();
+        let mut discovered = Vec::new();
+        for &index in named.iter().rev() {
+            discovered.push(self.deferred.remove(index));
+        }
+        let any = !discovered.is_empty();
+        for mut import in discovered.into_iter().rev() {
+            self.discover(&mut import)?;
             self.imports.push(import);
         }
-        Ok(())
+        Ok(any)
     }
 
     fn discover(&mut self, import: &mut Import) -> Result<()> {

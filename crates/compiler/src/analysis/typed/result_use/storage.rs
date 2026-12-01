@@ -114,6 +114,7 @@ fn compare_content(a: &Content<'_>, b: &Content<'_>) -> Ordering {
         Content::ConsumedPair => 8,
         Content::Unclassified(_) => 9,
         Content::Open(_) => 10,
+        Content::NoValue => 11,
     };
     match (a, b) {
         (Content::Result(x), Content::Result(y)) => compare_occurrence(x, y),
@@ -211,6 +212,7 @@ pub(super) enum Content<'g> {
     ConsumedPair,
     Unclassified(NodeId),
     Open(NodeId),
+    NoValue,
 }
 
 impl Content<'_> {
@@ -238,6 +240,7 @@ impl Located<'_> {
                 | Content::CallerBoolOrigin(_)
                 | Content::Callable(_)
                 | Content::ConsumedPair
+                | Content::NoValue
                 | Content::Unclassified(_)
                 | Content::Open(_) => 0,
             }

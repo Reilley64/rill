@@ -183,7 +183,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         })
     }
 
-    fn check_option_text_source(
+    pub(super) fn check_option_text_source(
         &mut self,
         node: NodeId,
         source: NodeId,

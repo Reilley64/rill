@@ -1143,11 +1143,11 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
             let used = report.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (5_135, 605, 5),
+                (5_167, 605, 5),
                 "",
             );
             let old = AnalysisLimits {
-                max_work: 2_248,
+                max_work: 2_264,
                 max_entries: 211,
                 max_depth: 3,
             };

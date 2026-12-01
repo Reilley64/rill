@@ -806,6 +806,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .then_some((facts, call))
     }
 
+    pub(super) fn diverging_call_statement(&self, node: NodeId) -> Option<&'a ExpressionFacts<'g>> {
+        let facts = self.value(node).ok()?;
+        let call = facts.call.as_deref()?;
+        (matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never")
+            && !self.flows_normally(node)
+            && Self::direct_application_call(call))
+        .then_some(facts)
+    }
+
     pub(super) fn call_output(
         &mut self,
         node: NodeId,
@@ -1092,7 +1101,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         if checked_carrier.is_none()
             && call.callee.module.origin == Origin::Standard
-            && call.callee.module.path == crate::loader::APPEND_MODULE
+            && call.callee.module.path == "string.rill"
         {
             return self.call_append(node, facts, call, into, next, depth);
         }

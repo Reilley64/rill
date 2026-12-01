@@ -669,13 +669,13 @@ fn assert_same_site(
 fn unsupported_option_binders_keep_their_published_caps() {
     // ri-qlh.46
     for (fixture, pattern, work, entries, depth) in [
-        ("bare_wild", "_", 430400, 54898, 12),
-        ("group_wild", "(( _ ))", 430414, 54900, 12),
+        ("bare_wild", "_", 432142, 55191, 12),
+        ("group_wild", "(( _ ))", 432157, 55193, 12),
         (
             "deep_wild",
             "((((((((((((((_))))))))))))))",
-            430498,
-            54912,
+            432241,
+            55205,
             17,
         ),
     ] {
@@ -696,13 +696,13 @@ fn unsupported_option_binders_keep_their_published_caps() {
 #[test]
 fn local_alias_sources_keep_their_published_caps() {
     for (fixture, place, work, entries) in [
-        ("alias", "ys", 430726, 55045),
-        ("group_alias", "((ys))", 430812, 55070),
+        ("alias", "ys", 432462, 55338),
+        ("group_alias", "((ys))", 432548, 55363),
         (
             "deep_alias",
             "((((((((((((((ys))))))))))))))",
-            432722,
-            55304,
+            434458,
+            55597,
         ),
     ] {
         let iteration =

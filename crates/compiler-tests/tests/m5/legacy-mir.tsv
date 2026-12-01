@@ -23,7 +23,7 @@ alias	normal	main.rill#Function:visit	829672691825104a
 alias	normal	main.rill#Function:wrap	9a9c3d81529a380e
 alias	normal	main.rill#Implementation@418	199c84d742adafa6
 alias	normal	main.rill#Startup	8186f56346875a65
-alias	normal	standard	ca20b1a5eb342a66
+alias	normal	standard	675a29372724c279
 alias	test	checks.rill#Expectation@73	750053f5464202d4
 alias	test	checks.rill#Function:ready	9bb664356304169c
 alias	test	checks.rill#Startup	1b205d826097afa1
@@ -47,7 +47,7 @@ alias	test	main.rill#Function:visit	829672691825104a
 alias	test	main.rill#Function:wrap	9a9c3d81529a380e
 alias	test	main.rill#Implementation@418	199c84d742adafa6
 alias	test	main.rill#Startup	8186f56346875a65
-alias	test	standard	ca20b1a5eb342a66
+alias	test	standard	675a29372724c279
 application-join-arrows	normal	checks.rill#Expectation@73	750053f5464202d4
 application-join-arrows	normal	checks.rill#Function:ready	9bb664356304169c
 application-join-arrows	normal	checks.rill#Startup	1b205d826097afa1
@@ -71,7 +71,7 @@ application-join-arrows	normal	main.rill#Implementation@418	199c84d742adafa6
 application-join-arrows	normal	main.rill#Startup	b5fafd63c1fcfa39
 application-join-arrows	normal	routine.rill#Implementation@41	fa5a5fbe15b5582d
 application-join-arrows	normal	routine.rill#Startup	900e560ffcf07937
-application-join-arrows	normal	standard	e2d2b3fc838a0373
+application-join-arrows	normal	standard	91c2b2e0787c3412
 application-join-arrows	test	checks.rill#Expectation@73	750053f5464202d4
 application-join-arrows	test	checks.rill#Function:ready	9bb664356304169c
 application-join-arrows	test	checks.rill#Startup	1b205d826097afa1
@@ -95,7 +95,7 @@ application-join-arrows	test	main.rill#Implementation@418	199c84d742adafa6
 application-join-arrows	test	main.rill#Startup	b5fafd63c1fcfa39
 application-join-arrows	test	routine.rill#Implementation@41	fa5a5fbe15b5582d
 application-join-arrows	test	routine.rill#Startup	900e560ffcf07937
-application-join-arrows	test	standard	e2d2b3fc838a0373
+application-join-arrows	test	standard	91c2b2e0787c3412
 baseline	normal	checks.rill#Expectation@73	750053f5464202d4
 baseline	normal	checks.rill#Function:ready	9bb664356304169c
 baseline	normal	checks.rill#Startup	1b205d826097afa1
@@ -116,7 +116,7 @@ baseline	normal	main.rill#Function:visit	829672691825104a
 baseline	normal	main.rill#Function:wrap	9a9c3d81529a380e
 baseline	normal	main.rill#Implementation@418	199c84d742adafa6
 baseline	normal	main.rill#Startup	176fb2ac3e06ad56
-baseline	normal	standard	e2d2b3fc838a0373
+baseline	normal	standard	91c2b2e0787c3412
 baseline	test	checks.rill#Expectation@73	750053f5464202d4
 baseline	test	checks.rill#Function:ready	9bb664356304169c
 baseline	test	checks.rill#Startup	1b205d826097afa1
@@ -137,7 +137,7 @@ baseline	test	main.rill#Function:visit	829672691825104a
 baseline	test	main.rill#Function:wrap	9a9c3d81529a380e
 baseline	test	main.rill#Implementation@418	199c84d742adafa6
 baseline	test	main.rill#Startup	176fb2ac3e06ad56
-baseline	test	standard	e2d2b3fc838a0373
+baseline	test	standard	91c2b2e0787c3412
 competing	normal	checks.rill#Expectation@73	750053f5464202d4
 competing	normal	checks.rill#Function:ready	9bb664356304169c
 competing	normal	checks.rill#Startup	1b205d826097afa1
@@ -161,7 +161,7 @@ competing	normal	main.rill#Function:visit	829672691825104a
 competing	normal	main.rill#Function:wrap	9a9c3d81529a380e
 competing	normal	main.rill#Implementation@418	199c84d742adafa6
 competing	normal	main.rill#Startup	499d7f027927d4a2
-competing	normal	standard	ca20b1a5eb342a66
+competing	normal	standard	675a29372724c279
 competing	test	checks.rill#Expectation@73	750053f5464202d4
 competing	test	checks.rill#Function:ready	9bb664356304169c
 competing	test	checks.rill#Startup	1b205d826097afa1
@@ -185,7 +185,7 @@ competing	test	main.rill#Function:visit	829672691825104a
 competing	test	main.rill#Function:wrap	9a9c3d81529a380e
 competing	test	main.rill#Implementation@418	199c84d742adafa6
 competing	test	main.rill#Startup	499d7f027927d4a2
-competing	test	standard	ca20b1a5eb342a66
+competing	test	standard	675a29372724c279
 d1-mixed-wrapper	normal	disposer main.rill#Implementation@1463	a13c14eb6da4bdcf
 d1-mixed-wrapper	normal	graph	0ef716632ef088a3
 d1-mixed-wrapper	normal	main.rill#Function:disposedGuardForward	4faa61f8b7aba530
@@ -199,7 +199,7 @@ d1-mixed-wrapper	normal	main.rill#Function:mixedWrapper	aa1519fc28b733e7
 d1-mixed-wrapper	normal	main.rill#Function:wrapperReferenceOnly	6c992b22f61c3339
 d1-mixed-wrapper	normal	main.rill#Implementation@1463	d4731a1991ae81b5
 d1-mixed-wrapper	normal	main.rill#Startup	8a7027c51eb7be2b
-d1-mixed-wrapper	normal	standard	e2d2b3fc838a0373
+d1-mixed-wrapper	normal	standard	91c2b2e0787c3412
 d1-mixed-wrapper	test	disposer main.rill#Implementation@1463	a13c14eb6da4bdcf
 d1-mixed-wrapper	test	graph	0ef716632ef088a3
 d1-mixed-wrapper	test	main.rill#Function:disposedGuardForward	4faa61f8b7aba530
@@ -213,15 +213,15 @@ d1-mixed-wrapper	test	main.rill#Function:mixedWrapper	aa1519fc28b733e7
 d1-mixed-wrapper	test	main.rill#Function:wrapperReferenceOnly	6c992b22f61c3339
 d1-mixed-wrapper	test	main.rill#Implementation@1463	d4731a1991ae81b5
 d1-mixed-wrapper	test	main.rill#Startup	8a7027c51eb7be2b
-d1-mixed-wrapper	test	standard	e2d2b3fc838a0373
+d1-mixed-wrapper	test	standard	91c2b2e0787c3412
 d3-implicit-guard	normal	graph	0ef716632ef088a3
 d3-implicit-guard	normal	main.rill#Function:implicit	a718e6527e29760c
 d3-implicit-guard	normal	main.rill#Startup	f24fb9eea1d28b8b
-d3-implicit-guard	normal	standard	e2d2b3fc838a0373
+d3-implicit-guard	normal	standard	91c2b2e0787c3412
 d3-implicit-guard	test	graph	0ef716632ef088a3
 d3-implicit-guard	test	main.rill#Function:implicit	a718e6527e29760c
 d3-implicit-guard	test	main.rill#Startup	f24fb9eea1d28b8b
-d3-implicit-guard	test	standard	e2d2b3fc838a0373
+d3-implicit-guard	test	standard	91c2b2e0787c3412
 disjoint-dead	normal	checks.rill#Expectation@73	750053f5464202d4
 disjoint-dead	normal	checks.rill#Function:ready	9bb664356304169c
 disjoint-dead	normal	checks.rill#Startup	1b205d826097afa1
@@ -243,7 +243,7 @@ disjoint-dead	normal	main.rill#Function:visit	829672691825104a
 disjoint-dead	normal	main.rill#Function:wrap	9a9c3d81529a380e
 disjoint-dead	normal	main.rill#Implementation@418	199c84d742adafa6
 disjoint-dead	normal	main.rill#Startup	a6ce2395423b413e
-disjoint-dead	normal	standard	ca20b1a5eb342a66
+disjoint-dead	normal	standard	675a29372724c279
 disjoint-dead	test	checks.rill#Expectation@73	750053f5464202d4
 disjoint-dead	test	checks.rill#Function:ready	9bb664356304169c
 disjoint-dead	test	checks.rill#Startup	1b205d826097afa1
@@ -265,7 +265,7 @@ disjoint-dead	test	main.rill#Function:visit	829672691825104a
 disjoint-dead	test	main.rill#Function:wrap	9a9c3d81529a380e
 disjoint-dead	test	main.rill#Implementation@418	199c84d742adafa6
 disjoint-dead	test	main.rill#Startup	a6ce2395423b413e
-disjoint-dead	test	standard	ca20b1a5eb342a66
+disjoint-dead	test	standard	675a29372724c279
 disjoint-live	normal	checks.rill#Expectation@73	750053f5464202d4
 disjoint-live	normal	checks.rill#Function:ready	9bb664356304169c
 disjoint-live	normal	checks.rill#Startup	1b205d826097afa1
@@ -287,7 +287,7 @@ disjoint-live	normal	main.rill#Function:visit	829672691825104a
 disjoint-live	normal	main.rill#Function:wrap	9a9c3d81529a380e
 disjoint-live	normal	main.rill#Implementation@418	199c84d742adafa6
 disjoint-live	normal	main.rill#Startup	a6ce2395423b413e
-disjoint-live	normal	standard	ca20b1a5eb342a66
+disjoint-live	normal	standard	675a29372724c279
 disjoint-live	test	checks.rill#Expectation@73	750053f5464202d4
 disjoint-live	test	checks.rill#Function:ready	9bb664356304169c
 disjoint-live	test	checks.rill#Startup	1b205d826097afa1
@@ -309,7 +309,7 @@ disjoint-live	test	main.rill#Function:visit	829672691825104a
 disjoint-live	test	main.rill#Function:wrap	9a9c3d81529a380e
 disjoint-live	test	main.rill#Implementation@418	199c84d742adafa6
 disjoint-live	test	main.rill#Startup	a6ce2395423b413e
-disjoint-live	test	standard	ca20b1a5eb342a66
+disjoint-live	test	standard	675a29372724c279
 erased-reference	normal	-	no-receipt
 erased-reference	test	-	no-receipt
 erased-slot	normal	-	no-receipt
@@ -335,7 +335,7 @@ escape	normal	main.rill#Function:visit	829672691825104a
 escape	normal	main.rill#Function:wrap	9a9c3d81529a380e
 escape	normal	main.rill#Implementation@418	199c84d742adafa6
 escape	normal	main.rill#Startup	32abebb794772179
-escape	normal	standard	ca20b1a5eb342a66
+escape	normal	standard	675a29372724c279
 escape	test	checks.rill#Expectation@73	750053f5464202d4
 escape	test	checks.rill#Function:ready	9bb664356304169c
 escape	test	checks.rill#Startup	1b205d826097afa1
@@ -357,7 +357,7 @@ escape	test	main.rill#Function:visit	829672691825104a
 escape	test	main.rill#Function:wrap	9a9c3d81529a380e
 escape	test	main.rill#Implementation@418	199c84d742adafa6
 escape	test	main.rill#Startup	32abebb794772179
-escape	test	standard	ca20b1a5eb342a66
+escape	test	standard	675a29372724c279
 fixed-list	normal	graph	0ef716632ef088a3
 fixed-list	normal	main.rill#Function:across	2146dff6eb0b7895
 fixed-list	normal	main.rill#Function:entryOnly	dd1eb4f0920463fd
@@ -366,7 +366,7 @@ fixed-list	normal	main.rill#Function:nested	26747bd4ed192642
 fixed-list	normal	main.rill#Function:noop	c7f459a17d733c66
 fixed-list	normal	main.rill#Function:veto	3ec866d47f621d49
 fixed-list	normal	main.rill#Startup	832e672d5a06d71b
-fixed-list	normal	standard	e2d2b3fc838a0373
+fixed-list	normal	standard	91c2b2e0787c3412
 fixed-list	test	graph	0ef716632ef088a3
 fixed-list	test	main.rill#Function:across	2146dff6eb0b7895
 fixed-list	test	main.rill#Function:entryOnly	dd1eb4f0920463fd
@@ -375,7 +375,7 @@ fixed-list	test	main.rill#Function:nested	26747bd4ed192642
 fixed-list	test	main.rill#Function:noop	c7f459a17d733c66
 fixed-list	test	main.rill#Function:veto	3ec866d47f621d49
 fixed-list	test	main.rill#Startup	832e672d5a06d71b
-fixed-list	test	standard	e2d2b3fc838a0373
+fixed-list	test	standard	91c2b2e0787c3412
 fixed-replacement	normal	disposer main.rill#Implementation@634	db6a8aed54de7fb4
 fixed-replacement	normal	graph	0ef716632ef088a3
 fixed-replacement	normal	main.rill#Function:budgetLeaf	d76683458c3527ae
@@ -386,7 +386,7 @@ fixed-replacement	normal	main.rill#Function:replaceNoEntry	cf348acea5aebafa
 fixed-replacement	normal	main.rill#Function:replaceVacant	56f6dbe318696421
 fixed-replacement	normal	main.rill#Implementation@634	6e31d60afc25cbc2
 fixed-replacement	normal	main.rill#Startup	a2e243e38adf9daf
-fixed-replacement	normal	standard	e2d2b3fc838a0373
+fixed-replacement	normal	standard	91c2b2e0787c3412
 fixed-replacement	test	disposer main.rill#Implementation@634	db6a8aed54de7fb4
 fixed-replacement	test	graph	0ef716632ef088a3
 fixed-replacement	test	main.rill#Function:budgetLeaf	d76683458c3527ae
@@ -397,7 +397,7 @@ fixed-replacement	test	main.rill#Function:replaceNoEntry	cf348acea5aebafa
 fixed-replacement	test	main.rill#Function:replaceVacant	56f6dbe318696421
 fixed-replacement	test	main.rill#Implementation@634	6e31d60afc25cbc2
 fixed-replacement	test	main.rill#Startup	a2e243e38adf9daf
-fixed-replacement	test	standard	e2d2b3fc838a0373
+fixed-replacement	test	standard	91c2b2e0787c3412
 foreign-rc	normal	graph	bae59425551bfa1e
 foreign-rc	normal	left.rill#Function:bad	f3a42042f9283c02
 foreign-rc	normal	left.rill#Function:unsafeBody	38b46edf7d5f4211
@@ -409,7 +409,7 @@ foreign-rc	normal	main.rill#Startup	5ee8dbe97f287c15
 foreign-rc	normal	right.rill#Function:bad	b0a4e2c8f37a2b71
 foreign-rc	normal	right.rill#Function:unavailable	3e63318b00f431c8
 foreign-rc	normal	right.rill#Startup	392e2670480dc0bb
-foreign-rc	normal	standard	e2d2b3fc838a0373
+foreign-rc	normal	standard	91c2b2e0787c3412
 foreign-rc	test	graph	bae59425551bfa1e
 foreign-rc	test	left.rill#Function:bad	f3a42042f9283c02
 foreign-rc	test	left.rill#Function:unsafeBody	38b46edf7d5f4211
@@ -421,53 +421,53 @@ foreign-rc	test	main.rill#Startup	5ee8dbe97f287c15
 foreign-rc	test	right.rill#Function:bad	b0a4e2c8f37a2b71
 foreign-rc	test	right.rill#Function:unavailable	3e63318b00f431c8
 foreign-rc	test	right.rill#Startup	392e2670480dc0bb
-foreign-rc	test	standard	e2d2b3fc838a0373
+foreign-rc	test	standard	91c2b2e0787c3412
 fwcap-grouped	normal	graph	ce9d5aef9e9be14a
 fwcap-grouped	normal	main.rill#Function:middle	1c94fc9b78ed0eb0
 fwcap-grouped	normal	main.rill#Function:outer	de715974a5926ee2
 fwcap-grouped	normal	main.rill#Function:unsafeBody	b72d9cdd8dff21af
 fwcap-grouped	normal	main.rill#Startup	6750a3fe7f439f4b
-fwcap-grouped	normal	standard	e2d2b3fc838a0373
+fwcap-grouped	normal	standard	91c2b2e0787c3412
 fwcap-grouped	test	graph	ce9d5aef9e9be14a
 fwcap-grouped	test	main.rill#Function:middle	1c94fc9b78ed0eb0
 fwcap-grouped	test	main.rill#Function:outer	de715974a5926ee2
 fwcap-grouped	test	main.rill#Function:unsafeBody	b72d9cdd8dff21af
 fwcap-grouped	test	main.rill#Startup	6750a3fe7f439f4b
-fwcap-grouped	test	standard	e2d2b3fc838a0373
+fwcap-grouped	test	standard	91c2b2e0787c3412
 fwcap-literal	normal	graph	2e63f9de2d41d830
 fwcap-literal	normal	main.rill#Function:middle	6767b14fd4a3a396
 fwcap-literal	normal	main.rill#Function:outer	04bff9e7c9e7b3b9
 fwcap-literal	normal	main.rill#Function:unsafeBody	a296e8bbeb429b35
 fwcap-literal	normal	main.rill#Startup	ba51a183ca5f67e3
-fwcap-literal	normal	standard	e2d2b3fc838a0373
+fwcap-literal	normal	standard	91c2b2e0787c3412
 fwcap-literal	test	graph	2e63f9de2d41d830
 fwcap-literal	test	main.rill#Function:middle	6767b14fd4a3a396
 fwcap-literal	test	main.rill#Function:outer	04bff9e7c9e7b3b9
 fwcap-literal	test	main.rill#Function:unsafeBody	a296e8bbeb429b35
 fwcap-literal	test	main.rill#Startup	ba51a183ca5f67e3
-fwcap-literal	test	standard	e2d2b3fc838a0373
+fwcap-literal	test	standard	91c2b2e0787c3412
 fwcap-outer-guard	normal	graph	9b003792fff2ded2
 fwcap-outer-guard	normal	main.rill#Function:middle	965b8f4c3a181999
 fwcap-outer-guard	normal	main.rill#Function:outer	78cf9f340ae64c3c
 fwcap-outer-guard	normal	main.rill#Function:unsafeBody	035ba5042c796d76
 fwcap-outer-guard	normal	main.rill#Startup	046d675a31c315ef
-fwcap-outer-guard	normal	standard	e2d2b3fc838a0373
+fwcap-outer-guard	normal	standard	91c2b2e0787c3412
 fwcap-outer-guard	test	graph	9b003792fff2ded2
 fwcap-outer-guard	test	main.rill#Function:middle	965b8f4c3a181999
 fwcap-outer-guard	test	main.rill#Function:outer	78cf9f340ae64c3c
 fwcap-outer-guard	test	main.rill#Function:unsafeBody	035ba5042c796d76
 fwcap-outer-guard	test	main.rill#Startup	046d675a31c315ef
-fwcap-outer-guard	test	standard	e2d2b3fc838a0373
+fwcap-outer-guard	test	standard	91c2b2e0787c3412
 fwcap-unrelated	normal	graph	0ef716632ef088a3
 fwcap-unrelated	normal	main.rill#Function:middle	c7fd3f6bc678e495
 fwcap-unrelated	normal	main.rill#Function:outer	885d040f484f15a9
 fwcap-unrelated	normal	main.rill#Startup	49e74497424f185b
-fwcap-unrelated	normal	standard	e2d2b3fc838a0373
+fwcap-unrelated	normal	standard	91c2b2e0787c3412
 fwcap-unrelated	test	graph	0ef716632ef088a3
 fwcap-unrelated	test	main.rill#Function:middle	c7fd3f6bc678e495
 fwcap-unrelated	test	main.rill#Function:outer	885d040f484f15a9
 fwcap-unrelated	test	main.rill#Startup	49e74497424f185b
-fwcap-unrelated	test	standard	e2d2b3fc838a0373
+fwcap-unrelated	test	standard	91c2b2e0787c3412
 grouped	normal	checks.rill#Expectation@73	750053f5464202d4
 grouped	normal	checks.rill#Function:ready	9bb664356304169c
 grouped	normal	checks.rill#Startup	1b205d826097afa1
@@ -489,7 +489,7 @@ grouped	normal	main.rill#Function:visit	829672691825104a
 grouped	normal	main.rill#Function:wrap	9a9c3d81529a380e
 grouped	normal	main.rill#Implementation@418	199c84d742adafa6
 grouped	normal	main.rill#Startup	3b9d1a0d28881755
-grouped	normal	standard	ca20b1a5eb342a66
+grouped	normal	standard	675a29372724c279
 grouped	test	checks.rill#Expectation@73	750053f5464202d4
 grouped	test	checks.rill#Function:ready	9bb664356304169c
 grouped	test	checks.rill#Startup	1b205d826097afa1
@@ -511,7 +511,7 @@ grouped	test	main.rill#Function:visit	829672691825104a
 grouped	test	main.rill#Function:wrap	9a9c3d81529a380e
 grouped	test	main.rill#Implementation@418	199c84d742adafa6
 grouped	test	main.rill#Startup	3b9d1a0d28881755
-grouped	test	standard	ca20b1a5eb342a66
+grouped	test	standard	675a29372724c279
 job-erased	normal	-	no-receipt
 job-erased	test	-	no-receipt
 job-no-borrow-canary	normal	-	no-receipt
@@ -520,12 +520,12 @@ live-parent-err	normal	graph	0ef716632ef088a3
 live-parent-err	normal	main.rill#Function:liveParentError	9b7fd8bee7091756
 live-parent-err	normal	main.rill#Function:retiredParentError	97493fa30cb82e38
 live-parent-err	normal	main.rill#Startup	9609ded1308db0bd
-live-parent-err	normal	standard	ca20b1a5eb342a66
+live-parent-err	normal	standard	675a29372724c279
 live-parent-err	test	graph	0ef716632ef088a3
 live-parent-err	test	main.rill#Function:liveParentError	9b7fd8bee7091756
 live-parent-err	test	main.rill#Function:retiredParentError	97493fa30cb82e38
 live-parent-err	test	main.rill#Startup	9609ded1308db0bd
-live-parent-err	test	standard	ca20b1a5eb342a66
+live-parent-err	test	standard	675a29372724c279
 old-computed-result	normal	-	no-receipt
 old-computed-result	test	-	no-receipt
 old-divergence	normal	-	no-receipt
@@ -560,7 +560,7 @@ release-after	normal	main.rill#Function:visit	829672691825104a
 release-after	normal	main.rill#Function:wrap	9a9c3d81529a380e
 release-after	normal	main.rill#Implementation@418	199c84d742adafa6
 release-after	normal	main.rill#Startup	b121a2ee2bdc9192
-release-after	normal	standard	ca20b1a5eb342a66
+release-after	normal	standard	675a29372724c279
 release-after	test	checks.rill#Expectation@73	750053f5464202d4
 release-after	test	checks.rill#Function:ready	9bb664356304169c
 release-after	test	checks.rill#Startup	1b205d826097afa1
@@ -583,7 +583,7 @@ release-after	test	main.rill#Function:visit	829672691825104a
 release-after	test	main.rill#Function:wrap	9a9c3d81529a380e
 release-after	test	main.rill#Implementation@418	199c84d742adafa6
 release-after	test	main.rill#Startup	b121a2ee2bdc9192
-release-after	test	standard	ca20b1a5eb342a66
+release-after	test	standard	675a29372724c279
 release-live	normal	checks.rill#Expectation@73	750053f5464202d4
 release-live	normal	checks.rill#Function:ready	9bb664356304169c
 release-live	normal	checks.rill#Startup	1b205d826097afa1
@@ -606,7 +606,7 @@ release-live	normal	main.rill#Function:visit	829672691825104a
 release-live	normal	main.rill#Function:wrap	9a9c3d81529a380e
 release-live	normal	main.rill#Implementation@418	199c84d742adafa6
 release-live	normal	main.rill#Startup	6d6897b5d2c0c91b
-release-live	normal	standard	ca20b1a5eb342a66
+release-live	normal	standard	675a29372724c279
 release-live	test	checks.rill#Expectation@73	750053f5464202d4
 release-live	test	checks.rill#Function:ready	9bb664356304169c
 release-live	test	checks.rill#Startup	1b205d826097afa1
@@ -629,7 +629,7 @@ release-live	test	main.rill#Function:visit	829672691825104a
 release-live	test	main.rill#Function:wrap	9a9c3d81529a380e
 release-live	test	main.rill#Implementation@418	199c84d742adafa6
 release-live	test	main.rill#Startup	6d6897b5d2c0c91b
-release-live	test	standard	ca20b1a5eb342a66
+release-live	test	standard	675a29372724c279
 result-order	normal	checks.rill#Expectation@73	750053f5464202d4
 result-order	normal	checks.rill#Function:ready	9bb664356304169c
 result-order	normal	checks.rill#Startup	1b205d826097afa1
@@ -651,7 +651,7 @@ result-order	normal	main.rill#Function:visit	829672691825104a
 result-order	normal	main.rill#Function:wrap	9a9c3d81529a380e
 result-order	normal	main.rill#Implementation@418	199c84d742adafa6
 result-order	normal	main.rill#Startup	5cd7fb81489758fd
-result-order	normal	standard	ca20b1a5eb342a66
+result-order	normal	standard	675a29372724c279
 result-order	test	checks.rill#Expectation@73	750053f5464202d4
 result-order	test	checks.rill#Function:ready	9bb664356304169c
 result-order	test	checks.rill#Startup	1b205d826097afa1
@@ -673,7 +673,7 @@ result-order	test	main.rill#Function:visit	829672691825104a
 result-order	test	main.rill#Function:wrap	9a9c3d81529a380e
 result-order	test	main.rill#Implementation@418	199c84d742adafa6
 result-order	test	main.rill#Startup	5cd7fb81489758fd
-result-order	test	standard	ca20b1a5eb342a66
+result-order	test	standard	675a29372724c279
 retaining-rc	normal	disposer main.rill#Implementation@2007	e9514ec90cb36bb6
 retaining-rc	normal	graph	7dd7409a42662380
 retaining-rc	normal	main.rill#Function:alwaysOuter	60c7110ce531c5e0
@@ -710,7 +710,7 @@ retaining-rc	normal	main.rill#Function:unsafeBody	3d232e318367109b
 retaining-rc	normal	main.rill#Function:unsafeWithNested	7eeafb301c23c47b
 retaining-rc	normal	main.rill#Implementation@2007	96d8b1b424b3d94c
 retaining-rc	normal	main.rill#Startup	46204efe847d7571
-retaining-rc	normal	standard	e2d2b3fc838a0373
+retaining-rc	normal	standard	91c2b2e0787c3412
 retaining-rc	test	disposer main.rill#Implementation@2007	e9514ec90cb36bb6
 retaining-rc	test	graph	7dd7409a42662380
 retaining-rc	test	main.rill#Function:alwaysOuter	60c7110ce531c5e0
@@ -747,7 +747,7 @@ retaining-rc	test	main.rill#Function:unsafeBody	3d232e318367109b
 retaining-rc	test	main.rill#Function:unsafeWithNested	7eeafb301c23c47b
 retaining-rc	test	main.rill#Implementation@2007	96d8b1b424b3d94c
 retaining-rc	test	main.rill#Startup	46204efe847d7571
-retaining-rc	test	standard	e2d2b3fc838a0373
+retaining-rc	test	standard	91c2b2e0787c3412
 safe-rc	normal	graph	0ef716632ef088a3
 safe-rc	normal	main.rill#Function:good	45076c49d2d2283f
 safe-rc	normal	main.rill#Function:goodWithOwner	1ef030f926343a4c
@@ -755,7 +755,7 @@ safe-rc	normal	main.rill#Function:nestedGoodWithOwner	ce8bf5fa28875c89
 safe-rc	normal	main.rill#Function:safeBody	a72a91d95ef71120
 safe-rc	normal	main.rill#Function:safeWithOwner	03046b853917c9b3
 safe-rc	normal	main.rill#Startup	2f800a6b044fe51b
-safe-rc	normal	standard	e2d2b3fc838a0373
+safe-rc	normal	standard	91c2b2e0787c3412
 safe-rc	test	graph	0ef716632ef088a3
 safe-rc	test	main.rill#Function:good	45076c49d2d2283f
 safe-rc	test	main.rill#Function:goodWithOwner	1ef030f926343a4c
@@ -763,7 +763,7 @@ safe-rc	test	main.rill#Function:nestedGoodWithOwner	ce8bf5fa28875c89
 safe-rc	test	main.rill#Function:safeBody	a72a91d95ef71120
 safe-rc	test	main.rill#Function:safeWithOwner	03046b853917c9b3
 safe-rc	test	main.rill#Startup	2f800a6b044fe51b
-safe-rc	test	standard	e2d2b3fc838a0373
+safe-rc	test	standard	91c2b2e0787c3412
 shared	normal	checks.rill#Expectation@73	750053f5464202d4
 shared	normal	checks.rill#Function:ready	9bb664356304169c
 shared	normal	checks.rill#Startup	1b205d826097afa1
@@ -787,7 +787,7 @@ shared	normal	main.rill#Function:visit	829672691825104a
 shared	normal	main.rill#Function:wrap	9a9c3d81529a380e
 shared	normal	main.rill#Implementation@418	199c84d742adafa6
 shared	normal	main.rill#Startup	7a028b2a4ae6ce9a
-shared	normal	standard	ca20b1a5eb342a66
+shared	normal	standard	675a29372724c279
 shared	test	checks.rill#Expectation@73	750053f5464202d4
 shared	test	checks.rill#Function:ready	9bb664356304169c
 shared	test	checks.rill#Startup	1b205d826097afa1
@@ -811,7 +811,7 @@ shared	test	main.rill#Function:visit	829672691825104a
 shared	test	main.rill#Function:wrap	9a9c3d81529a380e
 shared	test	main.rill#Implementation@418	199c84d742adafa6
 shared	test	main.rill#Startup	7a028b2a4ae6ce9a
-shared	test	standard	ca20b1a5eb342a66
+shared	test	standard	675a29372724c279
 slot-escape-good	normal	checks.rill#Expectation@73	750053f5464202d4
 slot-escape-good	normal	checks.rill#Function:ready	9bb664356304169c
 slot-escape-good	normal	checks.rill#Startup	1b205d826097afa1
@@ -833,7 +833,7 @@ slot-escape-good	normal	main.rill#Function:visit	829672691825104a
 slot-escape-good	normal	main.rill#Function:wrap	9a9c3d81529a380e
 slot-escape-good	normal	main.rill#Implementation@418	199c84d742adafa6
 slot-escape-good	normal	main.rill#Startup	28223fc611a9cca6
-slot-escape-good	normal	standard	ca20b1a5eb342a66
+slot-escape-good	normal	standard	675a29372724c279
 slot-escape-good	test	checks.rill#Expectation@73	750053f5464202d4
 slot-escape-good	test	checks.rill#Function:ready	9bb664356304169c
 slot-escape-good	test	checks.rill#Startup	1b205d826097afa1
@@ -855,6 +855,6 @@ slot-escape-good	test	main.rill#Function:visit	829672691825104a
 slot-escape-good	test	main.rill#Function:wrap	9a9c3d81529a380e
 slot-escape-good	test	main.rill#Implementation@418	199c84d742adafa6
 slot-escape-good	test	main.rill#Startup	28223fc611a9cca6
-slot-escape-good	test	standard	ca20b1a5eb342a66
+slot-escape-good	test	standard	675a29372724c279
 unadmitted-arity	normal	-	no-receipt
 unadmitted-arity	test	-	no-receipt

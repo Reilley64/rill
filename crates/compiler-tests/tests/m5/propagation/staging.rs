@@ -275,27 +275,28 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
             };
 
             for (name, completion, pinned) in [
-                ("tuple", Completion::Checked, stats(8733, 2053, 7)),
-                ("grouped", Completion::Checked, stats(8741, 2053, 9)),
-                ("scoped", Completion::Checked, stats(8165, 1778, 8)),
-                ("looped", Completion::Checked, stats(8341, 1883, 9)),
-                ("certainNone", Completion::Checked, stats(7207, 1278, 10)),
-                ("skippedSuffix", Completion::Checked, stats(7329, 1337, 10)),
+                ("tuple", Completion::Checked, stats(8765, 2053, 7)),
+                ("grouped", Completion::Checked, stats(8773, 2053, 9)),
+                ("scoped", Completion::Checked, stats(8197, 1778, 8)),
+                ("looped", Completion::Checked, stats(8373, 1883, 9)),
+                ("certainNone", Completion::Checked, stats(7239, 1278, 10)),
+                ("skippedSuffix", Completion::Checked, stats(7361, 1337, 10)),
                 (
                     "reachedSuffix",
                     Completion::SourceRejected,
-                    stats(4957, 1120, 7),
+                    stats(4973, 1120, 7),
                 ),
                 (
                     "movedPrefix",
                     Completion::SourceRejected,
-                    stats(4483, 836, 7),
+                    stats(4499, 836, 7),
                 ),
             ] {
                 let report = lower(name, default);
+                crate::limit::assert_stats(report.statistics(), pinned, name);
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (completion, pinned),
+                    report.completion(),
+                    completion,
                     "{name} at {:?}",
                     report
                         .blocked_at()
@@ -477,11 +478,11 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 (
                     "embedded",
                     b"[stage(first), relay(gate?)]".as_slice(),
-                    stats(3991, 611, 4),
+                    stats(4007, 611, 4),
                 ),
-                ("twice", b"[gate?, other?]", stats(3992, 611, 4)),
-                ("text", b"[stage(first), label?]", stats(5074, 800, 4)),
-                ("nested", b"value", stats(3968, 603, 3)),
+                ("twice", b"[gate?, other?]", stats(4008, 611, 4)),
+                ("text", b"[stage(first), label?]", stats(5090, 800, 4)),
+                ("nested", b"value", stats(3984, 603, 3)),
             ] {
                 let report = lower(name, exact(parent));
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
@@ -495,7 +496,7 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
             }
 
             assert_pre_equality_graph_cap(receipt, (240_330, 13_996, 10));
-            let whole = stats(240_704, 14_130, 10);
+            let whole = stats(242_560, 14_288, 10);
             assert_eq!(graph.statistics(), whole);
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
@@ -533,23 +534,24 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             };
 
             for (name, completion, pinned) in [
-                ("condition", Completion::Checked, stats(4084, 821, 6)),
-                ("grouped", Completion::Checked, stats(4089, 821, 9)),
-                ("scoped", Completion::Checked, stats(4086, 821, 7)),
-                ("looped", Completion::Checked, stats(3991, 762, 6)),
-                ("branches", Completion::Checked, stats(4563, 1037, 5)),
-                ("certainNone", Completion::Checked, stats(3532, 509, 4)),
-                ("skippedRead", Completion::Checked, stats(3642, 569, 4)),
+                ("condition", Completion::Checked, stats(4100, 821, 6)),
+                ("grouped", Completion::Checked, stats(4105, 821, 9)),
+                ("scoped", Completion::Checked, stats(4102, 821, 7)),
+                ("looped", Completion::Checked, stats(4007, 762, 6)),
+                ("branches", Completion::Checked, stats(4579, 1037, 5)),
+                ("certainNone", Completion::Checked, stats(3548, 509, 4)),
+                ("skippedRead", Completion::Checked, stats(3658, 569, 4)),
                 (
                     "conditionRead",
                     Completion::SourceRejected,
-                    stats(4025, 790, 5),
+                    stats(4041, 790, 5),
                 ),
             ] {
                 let report = lower(name, default);
+                crate::limit::assert_stats(report.statistics(), pinned, name);
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (completion, pinned),
+                    report.completion(),
+                    completion,
                     "{name} at {:?}",
                     report
                         .blocked_at()
@@ -715,10 +717,10 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 && g.related.span == finding.related.span));
 
             for (name, blocked, parent) in [
-                ("whileCondition", b"gate?".as_slice(), stats(3399, 431, 4)),
-                ("negated", b"!(gate?)", stats(3410, 435, 6)),
-                ("called", b"relay(gate?)", stats(3410, 435, 6)),
-                ("resultCondition", b"gate?", stats(3422, 441, 6)),
+                ("whileCondition", b"gate?".as_slice(), stats(3415, 431, 4)),
+                ("negated", b"!(gate?)", stats(3426, 435, 6)),
+                ("called", b"relay(gate?)", stats(3426, 435, 6)),
+                ("resultCondition", b"gate?", stats(3438, 441, 6)),
             ] {
                 let report = lower(name, exact(parent));
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
@@ -732,7 +734,7 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             }
 
             assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));
-            let whole = stats(221_837, 9_981, 9);
+            let whole = stats(223_703, 10_139, 9);
             assert_eq!(graph.statistics(), whole);
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
@@ -762,7 +764,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
 }
 "#,
         |_, module, receipt, typed| {
-            let graph_stats = stats(193_529, 4_955, 5);
+            let graph_stats = stats(195_405, 5_113, 5);
             let graph = analyze_ownership(receipt, exact(graph_stats));
             assert_eq!(graph.statistics(), graph_stats);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -774,7 +776,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
             for (name, pinned, expected) in [
                 (
                     "deadTuple",
-                    stats(3_371, 431, 4),
+                    stats(3_387, 431, 4),
                     &[
                         "dispose first: string",
                         "init dispose(first)",
@@ -786,7 +788,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
                 ),
                 (
                     "deadCondition",
-                    stats(3_325, 407, 4),
+                    stats(3_341, 407, 4),
                     &[
                         "dispose retired: string",
                         "init dispose(retired)",

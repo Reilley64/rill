@@ -397,8 +397,8 @@ fn the_rule_meters_a_compilable_program_exactly() {
     assert_rule_cost(
         "compilable::the_rule_meters_a_compilable_program_exactly",
         &format!("{READY}ready(&\"x\");\n"),
-        15232,
-        350,
+        15370,
+        352,
     );
 }
 

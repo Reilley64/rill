@@ -22,8 +22,8 @@ function writeWhileMemberLive(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; h.v = 2i32; let n = *h.r; return n;
 }
 "#,
-    typed_stats: (452256, 58475, 12),
-    graph: (GraphCompletion::SourceRejected, (205172, 7678, 6)),
+    typed_stats: (454025, 58781, 12),
+    graph: (GraphCompletion::SourceRejected, (207028, 7836, 6)),
     roots: &[
         Root {
             name: "p1WriteAfterCopy",
@@ -33,7 +33,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3594, 647, 5),
+            stats: (3610, 647, 5),
         },
         Root {
             name: "p2ReplaceAfterCopy",
@@ -43,7 +43,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (4211, 837, 5),
+            stats: (4227, 837, 5),
         },
         Root {
             name: "p6WriteAfterCallCopy",
@@ -53,7 +53,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3678, 698, 5),
+            stats: (3694, 698, 5),
         },
         Root {
             name: "p18InnerScopeDies",
@@ -63,7 +63,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h2.v"####,
             },
             graph: None,
-            stats: (5339, 1324, 6),
+            stats: (5355, 1324, 6),
         },
         Root {
             name: "writeWhileMemberLive",
@@ -73,7 +73,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3108, 521, 5),
+            stats: (3124, 521, 5),
         },
     ],
     sequences: &[],
@@ -101,8 +101,8 @@ function returnTheRecord(): Own2 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return h;
 }
 "#,
-    typed_stats: (442220, 56732, 12),
-    graph: (GraphCompletion::SourceRejected, (195359, 5863, 5)),
+    typed_stats: (444009, 57038, 12),
+    graph: (GraphCompletion::SourceRejected, (197215, 6021, 5)),
     roots: &[
         Root {
             name: "p3ReturnTheCopy",
@@ -112,7 +112,7 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3757, 615, 5),
+            stats: (3773, 615, 5),
         },
         Root {
             name: "p15ReturnTheCopysReference",
@@ -122,7 +122,7 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3864, 674, 5),
+            stats: (3880, 674, 5),
         },
         Root {
             name: "returnTheRecord",
@@ -132,7 +132,7 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3224, 461, 5),
+            stats: (3240, 461, 5),
         },
     ],
     sequences: &[],
@@ -160,8 +160,8 @@ function p13MoveWhileBorrowed(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; let g = h; return *k;
 }
 "#,
-    typed_stats: (442977, 56876, 12),
-    graph: (GraphCompletion::SourceRejected, (194674, 5698, 5)),
+    typed_stats: (444762, 57182, 12),
+    graph: (GraphCompletion::SourceRejected, (196530, 5856, 5)),
     roots: &[
         Root {
             name: "p11MoveIntoCall",
@@ -171,7 +171,7 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3384, 547, 5),
+            stats: (3400, 547, 5),
         },
         Root {
             name: "p12MoveIntoLet",
@@ -181,7 +181,7 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3399, 549, 5),
+            stats: (3415, 549, 5),
         },
         Root {
             name: "p13MoveWhileBorrowed",
@@ -191,7 +191,7 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3259, 485, 5),
+            stats: (3275, 485, 5),
         },
     ],
     sequences: &[],
@@ -229,44 +229,44 @@ function deadLoanBeforeCopy(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; let k = &h.v; return take2(h);
 }
 "#,
-    typed_stats: (453748, 58243, 12),
-    graph: (GraphCompletion::Incomplete, (205565, 7723, 5)),
+    typed_stats: (455537, 58549, 12),
+    graph: (GraphCompletion::Incomplete, (207421, 7881, 5)),
     roots: &[
         Root {
             name: "p7CopyIntoLet",
             want: Want::Checked,
             graph: None,
-            stats: (3617, 638, 5),
+            stats: (3633, 638, 5),
         },
         Root {
             name: "p8CopyIntoCall",
             want: Want::Checked,
             graph: None,
-            stats: (6229, 910, 5),
+            stats: (6261, 910, 5),
         },
         Root {
             name: "p9CopyDeadBeforeWrite",
             want: Want::Checked,
             graph: None,
-            stats: (3846, 780, 5),
+            stats: (3862, 780, 5),
         },
         Root {
             name: "p10CopyWhileSharedBorrowed",
             want: Want::Checked,
             graph: None,
-            stats: (3748, 703, 5),
+            stats: (3764, 703, 5),
         },
         Root {
             name: "p17CopyIntoReferenceReturningCall",
             want: Want::Checked,
             graph: None,
-            stats: (6382, 977, 5),
+            stats: (6414, 977, 5),
         },
         Root {
             name: "deadLoanBeforeCopy",
             want: Want::Checked,
             graph: None,
-            stats: (6134, 861, 5),
+            stats: (6166, 861, 5),
         },
     ],
     sequences: &[
@@ -383,13 +383,13 @@ function p14MoveAfterLoanDied(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; return takeS(h);
 }
 "#,
-    typed_stats: (436972, 55950, 12),
-    graph: (GraphCompletion::Incomplete, (189163, 4795, 5)),
+    typed_stats: (438757, 56256, 12),
+    graph: (GraphCompletion::Incomplete, (191019, 4953, 5)),
     roots: &[Root {
         name: "p14MoveAfterLoanDied",
         want: Want::Checked,
         graph: None,
-        stats: (5842, 722, 5),
+        stats: (5874, 722, 5),
     }],
     sequences: &[(
         "p14MoveAfterLoanDied",
@@ -432,8 +432,8 @@ function p16StoreIntoBox(): Box1 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return store(h);
 }
 "#,
-    typed_stats: (446086, 57079, 12),
-    graph: (GraphCompletion::Incomplete, (195005, 5054, 5)),
+    typed_stats: (447885, 57385, 12),
+    graph: (GraphCompletion::Incomplete, (196861, 5212, 5)),
     roots: &[
         Root {
             name: "p4ReturnThroughPass",
@@ -441,7 +441,7 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"pass(h)"####,
             },
             graph: None,
-            stats: (2736, 218, 3),
+            stats: (2752, 218, 3),
         },
         Root {
             name: "p5WriteAfterPass",
@@ -449,7 +449,7 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"pass(h)"####,
             },
             graph: None,
-            stats: (2774, 228, 3),
+            stats: (2790, 228, 3),
         },
         Root {
             name: "p16StoreIntoBox",
@@ -457,7 +457,7 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"store(h)"####,
             },
             graph: None,
-            stats: (2733, 217, 3),
+            stats: (2749, 217, 3),
         },
     ],
     sequences: &[],
@@ -518,20 +518,20 @@ function ownMutMember(): i32 {
   h.m = &mut h.v; return takeOwn(h);
 }
 "#,
-    typed_stats: (467752, 60109, 12),
-    graph: (GraphCompletion::SourceRejected, (213618, 8865, 5)),
+    typed_stats: (469555, 60415, 12),
+    graph: (GraphCompletion::SourceRejected, (215474, 9023, 5)),
     roots: &[
         Root {
             name: "replaceOwn",
             want: Want::Checked,
             graph: None,
-            stats: (3422, 658, 5),
+            stats: (3438, 658, 5),
         },
         Root {
             name: "replaceOwn2",
             want: Want::Checked,
             graph: None,
-            stats: (3157, 541, 5),
+            stats: (3173, 541, 5),
         },
         Root {
             name: "replaceOwnM",
@@ -539,7 +539,7 @@ function ownMutMember(): i32 {
                 blocker: r####"{\n  let mut a = 1i32; let mut h = OwnM { v: 1i32, m: &mut a }; h.m = &mut h.v;\n  return 0i32;\n}"####,
             },
             graph: None,
-            stats: (3117, 527, 5),
+            stats: (3133, 527, 5),
         },
         Root {
             name: "ownWrite",
@@ -549,7 +549,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3506, 708, 5),
+            stats: (3522, 708, 5),
         },
         Root {
             name: "ownReturn",
@@ -559,7 +559,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3766, 729, 5),
+            stats: (3782, 729, 5),
         },
         Root {
             name: "ownTake",
@@ -569,7 +569,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3822, 760, 5),
+            stats: (3838, 760, 5),
         },
         Root {
             name: "ownLet",
@@ -579,7 +579,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3836, 762, 5),
+            stats: (3852, 762, 5),
         },
         Root {
             name: "ownMTake",
@@ -589,7 +589,7 @@ function ownMutMember(): i32 {
                 related: r####"&mut h.v"####,
             },
             graph: None,
-            stats: (3550, 624, 5),
+            stats: (3566, 624, 5),
         },
         Root {
             name: "ownMutMember",
@@ -599,7 +599,7 @@ function ownMutMember(): i32 {
                 related: r####"&mut h.v"####,
             },
             graph: None,
-            stats: (3825, 760, 5),
+            stats: (3841, 760, 5),
         },
     ],
     sequences: &[
@@ -711,8 +711,8 @@ function moveMatchWrapper(): i32 {
   let n = match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }; return n;
 }
 "#,
-    typed_stats: (480596, 62846, 12),
-    graph: (GraphCompletion::Incomplete, (216715, 6116, 5)),
+    typed_stats: (482400, 63152, 12),
+    graph: (GraphCompletion::Incomplete, (218571, 6274, 5)),
     roots: &[
         Root {
             name: "moveStructField",
@@ -720,7 +720,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"w"####,
             },
             graph: None,
-            stats: (3233, 462, 1),
+            stats: (3249, 462, 1),
         },
         Root {
             name: "moveStructReturn",
@@ -728,7 +728,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Wrap { o: h }"####,
             },
             graph: None,
-            stats: (3238, 471, 2),
+            stats: (3254, 471, 2),
         },
         Root {
             name: "moveMemberStore",
@@ -736,7 +736,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"w"####,
             },
             graph: None,
-            stats: (3233, 462, 1),
+            stats: (3249, 462, 1),
         },
         Root {
             name: "moveRecordUpdate",
@@ -744,7 +744,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Own2 { ...h, v: 2i32 }"####,
             },
             graph: None,
-            stats: (3271, 479, 3),
+            stats: (3287, 479, 3),
         },
         Root {
             name: "moveTuple",
@@ -752,7 +752,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"t"####,
             },
             graph: None,
-            stats: (3240, 469, 2),
+            stats: (3256, 469, 2),
         },
         Root {
             name: "moveTupleReturn",
@@ -760,7 +760,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"[h, 1i32]"####,
             },
             graph: None,
-            stats: (3249, 477, 2),
+            stats: (3265, 477, 2),
         },
         Root {
             name: "moveList",
@@ -768,7 +768,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"l"####,
             },
             graph: None,
-            stats: (2876, 404, 1),
+            stats: (2892, 404, 1),
         },
         Root {
             name: "moveListReturn",
@@ -776,7 +776,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"[h]"####,
             },
             graph: None,
-            stats: (2885, 412, 2),
+            stats: (2901, 412, 2),
         },
         Root {
             name: "moveWrapperReturn",
@@ -784,7 +784,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Option.Some(h)"####,
             },
             graph: None,
-            stats: (2885, 412, 2),
+            stats: (2901, 412, 2),
         },
         Root {
             name: "moveResultReturn",
@@ -792,7 +792,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Result.Ok(h)"####,
             },
             graph: None,
-            stats: (2885, 412, 2),
+            stats: (2901, 412, 2),
         },
         Root {
             name: "moveMatch",
@@ -800,7 +800,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (h) { x => 0i32 }"####,
             },
             graph: None,
-            stats: (2908, 420, 3),
+            stats: (2924, 420, 3),
         },
         Root {
             name: "moveMatchCall",
@@ -808,7 +808,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (take2(h)) { 0i32 => 0i32, _ => 1i32 }"####,
             },
             graph: None,
-            stats: (2908, 420, 3),
+            stats: (2924, 420, 3),
         },
         Root {
             name: "moveArrowCall",
@@ -816,7 +816,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"f()"####,
             },
             graph: None,
-            stats: (2898, 419, 3),
+            stats: (2914, 419, 3),
         },
         Root {
             name: "moveWrapperLet",
@@ -824,7 +824,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"o"####,
             },
             graph: None,
-            stats: (2876, 404, 1),
+            stats: (2892, 404, 1),
         },
         Root {
             name: "moveMatchWrapper",
@@ -832,7 +832,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }"####,
             },
             graph: None,
-            stats: (2908, 420, 3),
+            stats: (2924, 420, 3),
         },
     ],
     sequences: &[],
@@ -896,7 +896,7 @@ function q1StoreIntoCallerBox(): i32 {
         "pending Storage @ slot.r = o.r;",
         "pending Storage @ &mut b",
     ],
-    stats: (436171, 55516, 12),
+    stats: (437940, 55815, 12),
 };
 
 const STORE_INTO_CALLER_REFERENCE: TypedForm = TypedForm {
@@ -908,7 +908,7 @@ function q2StoreIntoCallerReference(): i32 {
 }
 "#,
     signals: &["pending Storage @ *slot = o.r;", "pending Storage @ &mut b"],
-    stats: (434574, 55361, 12),
+    stats: (436340, 55660, 12),
 };
 
 // ri-qlh.13
@@ -931,7 +931,7 @@ function p19DisposeTheOriginal(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (433062, 55218, 12),
+    stats: (434828, 55517, 12),
 };
 
 const DISPOSE_PLAIN: TypedForm = TypedForm {
@@ -945,7 +945,7 @@ function disposePlain(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (431477, 54895, 12),
+    stats: (433251, 55194, 12),
 };
 
 // ri-qlh.14
@@ -969,7 +969,7 @@ function captured(): i32 {
 }
 "#,
     signals: &["pending Containment @ () => h"],
-    stats: (431953, 55148, 12),
+    stats: (433720, 55447, 12),
 };
 
 // ri-qlh.15

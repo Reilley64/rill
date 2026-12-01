@@ -94,6 +94,7 @@ pub(super) enum FieldClass {
 struct Summary {
     fields: FieldClass,
     custom_dispose: bool,
+    never_fields: bool,
 }
 #[derive(Debug, Default)]
 pub(super) struct DeclarationSummaries(Vec<Summary>);
@@ -107,6 +108,11 @@ impl DeclarationSummaries {
         self.0
             .get(id.ordinal.index())
             .is_some_and(|summary| summary.custom_dispose)
+    }
+    pub(super) fn never_fields(&self, id: &DeclarationId) -> bool {
+        self.0
+            .get(id.ordinal.index())
+            .is_some_and(|summary| summary.never_fields)
     }
 }
 #[derive(Debug)]
@@ -511,12 +517,15 @@ impl<'r, 'g> Checker<'r, 'g> {
                 DeclarationShape::Record { fields } => {
                     let mut scalars = true;
                     let mut text = !fields.is_empty();
+                    let mut never = !fields.is_empty();
                     for field in fields {
                         self.member_storage(origin, field)?;
                         let string = matches!(field.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string");
                         scalars &= matches!(field.ty.as_ref(), TypeTerm::Primitive(_)) && !string;
                         text &= string;
+                        never &= matches!(field.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never");
                     }
+                    self.facts.summaries.0[origin.ordinal.index()].never_fields = never;
                     if origin.module.origin == crate::loader::Origin::Application
                         && facts.binders.is_empty()
                     {

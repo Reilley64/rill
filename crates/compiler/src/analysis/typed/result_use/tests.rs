@@ -99,13 +99,12 @@ fn typed_sources_preserve_origins_across_rename_projection_replacement_and_paths
         &inventory,
         &bodies,
         Inputs {
-            result: Container {
+            result: Some(Container {
                 declaration: &watched.id,
                 success: variant("Good"),
                 failure: variant("Bad"),
-            },
+            }),
             option: None,
-            opaque_cause: None,
             owned_bytes: None,
             collections: Default::default(),
             native: &Default::default(),
@@ -207,13 +206,12 @@ fn result_use_depth_reaches_the_root_of_both_explicit_dereferences() {
             &inventory,
             &bodies,
             Inputs {
-                result: Container {
+                result: Some(Container {
                     declaration: id("Watched"),
                     success: id("Good"),
                     failure: id("Bad"),
-                },
+                }),
                 option: None,
-                opaque_cause: None,
                 owned_bytes: None,
                 collections: Default::default(),
                 native: &Default::default(),

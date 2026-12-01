@@ -112,8 +112,8 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
                     .collect();
                 assert_eq!(found, [(Some("R0100"), b"7i32".as_slice())]);
                 let old = AnalysisLimits {
-                    max_work: 493655,
-                    max_entries: 62021,
+                    max_work: 495417,
+                    max_entries: 62320,
                     max_depth: 12,
                 };
                 crate::limit::assert_typed_limit(&analyze_typed(&graph, old));

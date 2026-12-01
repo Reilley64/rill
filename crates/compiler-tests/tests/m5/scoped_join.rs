@@ -195,7 +195,7 @@ fn grouped_ordinary_call_keeps_its_cap_with_the_join_group_loaded() {
             let receipt = typed.receipt().unwrap();
             let d = &module.declarations[named(module, "untouched")];
             let cap = AnalysisLimits {
-                max_work: 4314,
+                max_work: 4346,
                 max_entries: 179,
                 max_depth: 7,
             };
@@ -1532,9 +1532,9 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                     crate::limit::assert_triple(
                         observed(typed_stats),
                         if live {
-                            (511631, 65608, 12)
+                            (513385, 65914, 12)
                         } else {
-                            (511632, 65610, 12)
+                            (513386, 65916, 12)
                         },
                         "",
                     );
@@ -1551,7 +1551,7 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                     let stats = local.statistics();
                     if live {
                         let old = AnalysisLimits {
-                            max_work: 4176,
+                            max_work: 4192,
                             max_entries: 838,
                             max_depth: 10,
                         };
@@ -2013,15 +2013,15 @@ fn unsupported_reference_children_preserve_prior_typed_caps() {
                 (
                     "input: &i32, work: () => &i32",
                     "() => input, work",
-                    502897,
-                    63382,
+                    504645,
+                    63681,
                     12,
                 ),
                 (
                     "input: &i32",
                     "() => input, () => { let local = 2i32; return &(local + 1i32); }",
-                    504161,
-                    63692,
+                    505361,
+                    63983,
                     14,
                 ),
             ] {
@@ -2426,10 +2426,10 @@ fn unsupported_comparison_operands_keep_their_old_typed_budgets() {
         |request| {
             fs::write(request.entry.with_file_name("checks.rill"), CHECKS).unwrap();
             for (expr, max_work, max_entries, max_depth) in [
-                ("29i32 == (&numbers)[1u64]", 505630, 64166, 12),
-                ("((29i32)) == (((&numbers)[1u64]))", 506343, 64258, 14),
-                ("(&numbers)[1u64] == (2i32+27i32)", 506035, 64232, 12),
-                ("((&numbers)[1u64]+0i32) == 29i32", 506040, 64232, 14),
+                ("29i32 == (&numbers)[1u64]", 507210, 64454, 12),
+                ("((29i32)) == (((&numbers)[1u64]))", 507921, 64546, 14),
+                ("(&numbers)[1u64] == (2i32+27i32)", 507614, 64520, 12),
+                ("((&numbers)[1u64]+0i32) == 29i32", 507618, 64520, 14),
             ] {
                 fs::write(
                     &request.entry,
@@ -3100,8 +3100,8 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
         |request, module, receipt, typed| {
             assert_pre_equality_graph_cap(receipt, (282_035, 49_331, 8));
             let graph_cost = Statistics {
-                work: 282_350,
-                entries: 49_465,
+                work: 284_219,
+                entries: 49_623,
                 max_depth: 8,
             };
             let (exact, graph_short) = budget_caps(graph_cost);
@@ -3119,28 +3119,28 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
                     "join([():",
                     0,
                     "Result.Ok(true)",
-                    (22_236, 10_127),
+                    (22_252, 10_127),
                 ),
                 (
                     "failure",
                     "join([() => flag",
                     1,
                     "Err<bool, i32>(7i32)",
-                    (24_600, 12_120),
+                    (24_616, 12_120),
                 ),
                 (
                     "successSecond",
                     "join([() => false",
                     1,
                     "Result.Ok(true)",
-                    (22_236, 10_127),
+                    (22_252, 10_127),
                 ),
                 (
                     "failureFirst",
                     "join([() => Err",
                     0,
                     "Err<bool, i32>(7i32)",
-                    (25_685, 13_123),
+                    (25_701, 13_123),
                 ),
             ] {
                 let call = call_node(module, prefix);
@@ -3246,8 +3246,8 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let typed_cost = Statistics {
-                work: 461_008,
-                entries: 59_611,
+                work: 462_765,
+                entries: 59_917,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(typed_cost);
@@ -3622,8 +3622,8 @@ fn an_unproved_join_does_not_invent_a_discard() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let cost = Statistics {
-                work: 442_044,
-                entries: 56_475,
+                work: 443_799,
+                entries: 56_774,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(cost);
@@ -3751,8 +3751,8 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
             let pinned = compiler::analysis::Statistics {
-                work: 445_194,
-                entries: 57_300,
+                work: 446_964,
+                entries: 57_606,
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(pinned);
@@ -3780,9 +3780,9 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
                 crate::limit::assert_typed_limit(&limited);
             }
             for (max_entries, stopped) in [
-                (52407, (360239, 52407, 12)),
-                (52405, (360237, 52405, 12)),
-                (52402, (360234, 52402, 12)),
+                (52407, (360209, 52407, 12)),
+                (52405, (360205, 52404, 12)),
+                (52402, (360200, 52402, 12)),
             ] {
                 let limited = analyze_typed(
                     &graph,
@@ -3807,9 +3807,9 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
 }
 
 #[test]
-fn a_result_pair_from_a_non_join_source_has_no_typed_receipt() {
+fn an_unacknowledged_result_pair_from_a_non_join_source_is_rejected_at_its_discard_site() {
     typed_each(
-        "scoped_join::a_result_pair_from_a_non_join_source_has_no_typed_receipt",
+        "scoped_join::an_unacknowledged_result_pair_from_a_non_join_source_is_rejected_at_its_discard_site",
         &[
             (
                 "pair: [Result<bool, i32>, bool]",
@@ -3821,18 +3821,83 @@ fn a_result_pair_from_a_non_join_source_has_no_typed_receipt() {
             ),
         ],
         |site, typed| {
-            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none() && typed.bodies().findings().is_empty());
-            let pending: Vec<_> = typed
-                .result_use()
-                .unwrap()
-                .pending()
-                .iter()
-                .map(|p| (p.blocker, p.site.span.bytes().escape_ascii().to_string()))
-                .collect();
-            assert_eq!(pending, [(ResultUseBlocker::Containment, site.to_string())]);
+            let uses = typed.result_use().unwrap();
+            let [discard] = uses.discards() else {
+                panic!("{site}: expected one unacknowledged Result")
+            };
+            assert_eq!(discard.code(), "R0103");
+            let outcome = result_use_outcome(typed);
+            assert_eq!(
+                outcome.discards,
+                [(
+                    site.to_string(),
+                    compiler::analysis::typed::ResultDiscardKind::ScopeExit
+                )]
+            );
+            assert!(outcome.pending.is_empty(), "{site}: {:?}", outcome.pending);
         },
     );
+}
+
+#[test]
+fn an_unchecked_result_pair_gets_no_pair_layout_in_ownership() {
+    let make = "function make(): [Result<bool, i32>, bool] { return [Result.Ok(true), false]; }\n";
+    let cases = [
+        (
+            "pair: [Result<bool, i32>, bool]",
+            "function f(pair: [Result<bool, i32>, bool]): void { let [r, b] = pair; let _ = r; }".to_string(),
+        ),
+        (
+            "pair: [Result<bool, i32>, bool]",
+            "function f(pair: [Result<bool, i32>, bool]): void { let kept = pair; let [r, b] = kept; let _ = r; }".to_string(),
+        ),
+        (
+            "pair",
+            format!("{make}function f(): void {{ let pair = make(); let [r, b] = pair; let _ = r; }}"),
+        ),
+        (
+            "pair: [Result<bool, i32>, bool]",
+            "function f(pair: [Result<bool, i32>, bool]): void { let kept = pair; let _ = kept[0]; }".to_string(),
+        ),
+    ];
+    for (blocked, source) in &cases {
+        // ri-qlh.61
+        probe_report(
+            "scoped_join::an_unchecked_result_pair_gets_no_pair_layout_in_ownership",
+            source,
+            |_, module, typed| {
+                assert_eq!(typed.completion(), TypedCompletion::Checked, "{source}");
+                let outcome = result_use_outcome(typed);
+                assert!(
+                    outcome.discards.is_empty(),
+                    "{source}: {:?}",
+                    outcome.discards
+                );
+                assert!(
+                    outcome.pending.is_empty(),
+                    "{source}: {:?}",
+                    outcome.pending
+                );
+                let receipt = typed.receipt().expect("an acknowledged pair checks");
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some("f"))
+                    .unwrap()
+                    .id;
+                let target = lower_body(&receipt, module, id, AnalysisLimits::default()).unwrap();
+                assert_eq!(target.completion(), Completion::Incomplete, "{source}");
+                assert!(target.mir().is_none(), "{source}");
+                assert_eq!(
+                    target.blocked_at().unwrap().span.bytes(),
+                    blocked.as_bytes(),
+                    "{source}"
+                );
+            },
+        );
+    }
 }
 
 #[test]

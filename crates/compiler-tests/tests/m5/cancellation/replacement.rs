@@ -235,15 +235,15 @@ fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
             let graph = analyze_ownership(
                 receipt,
                 AnalysisLimits {
-                    max_work: 203992,
-                    max_entries: 8260,
+                    max_work: 205848,
+                    max_entries: 8418,
                     max_depth: 5,
                 },
             );
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             for (name, work, entries) in [
-                ("replaceInitialized", 13146, 1835),
-                ("replaceNoEntry", 13175, 1871),
+                ("replaceInitialized", 13210, 1835),
+                ("replaceNoEntry", 13239, 1871),
             ] {
                 let report = lower_body(
                     receipt,

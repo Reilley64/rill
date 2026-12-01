@@ -2821,6 +2821,7 @@ struct Build<'a, 'g, 'b> {
     delivery: build::ForwardingDelivery<'g>,
     // ri-qlh.38
     in_loop: bool,
+    in_failure: bool,
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,

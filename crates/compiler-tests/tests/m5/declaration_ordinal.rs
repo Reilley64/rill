@@ -89,7 +89,7 @@ function textBind(): void { let view = &named(); }
                     ..request.clone()
                 })
                 .unwrap();
-                let (work, entries, max_depth) = (437568, 55789, 12);
+                let (work, entries, max_depth) = (439364, 56095, 12);
                 let at = |max_work, max_entries| {
                     analyze_typed(
                         &graph,

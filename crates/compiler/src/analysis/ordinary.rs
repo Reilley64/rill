@@ -198,6 +198,10 @@ impl<'g> OrdinaryAnalysis<'g> {
         self.summaries.custom_dispose(id)
     }
 
+    pub(super) fn never_fields(&self, id: &DeclarationId) -> bool {
+        self.summaries.never_fields(id)
+    }
+
     pub(super) fn captured_family(&self, id: &DeclarationId) -> Option<&FamilyFacts<'g>> {
         self.families.get(id)
     }

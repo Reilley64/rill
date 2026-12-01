@@ -138,7 +138,7 @@ const STANDARD_BASELINE: &[(&str, usize, usize)] = &[
     ("result.rill", 1, 13),
     ("shared.rill", 1, 2),
     ("std.rill", 1, 0),
-    ("string.rill", 1, 1),
+    ("string.rill", 2, 1),
 ];
 
 const STANDARD_SHARED: &[(&str, usize, usize)] = &[
@@ -159,7 +159,7 @@ const STANDARD_SHARED: &[(&str, usize, usize)] = &[
     ("routine.rill", 1, 1),
     ("shared.rill", 1, 2),
     ("std.rill", 1, 0),
-    ("string.rill", 1, 1),
+    ("string.rill", 2, 1),
 ];
 
 fn capture_cases() -> [Capture; 2] {
@@ -168,8 +168,8 @@ fn capture_cases() -> [Capture; 2] {
             name: "baseline",
             main: BASELINE_MAIN.into(),
             standard_modules: 17,
-            typed: [492_799, 62_563, 12],
-            graph: [203_031, 5_005, 5],
+            typed: [494_563, 62_869, 12],
+            graph: [204_897, 5_163, 5],
             pre_equality_graph: [202_698, 4_871, 3],
             before_o16_graph: None,
             app_roots: APP_BASELINE,
@@ -179,8 +179,8 @@ fn capture_cases() -> [Capture; 2] {
             name: "shared",
             main: format!("{BASELINE_MAIN}{JOIN}"),
             standard_modules: 18,
-            typed: [513_733, 65_634, 12],
-            graph: [244_858, 26_772, 10],
+            typed: [515_494, 65_940, 12],
+            graph: [246_737, 26_930, 10],
             pre_equality_graph: [243_206, 25_960, 10],
             before_o16_graph: Some([243_522, 26_094, 10]),
             app_roots: APP_SHARED,

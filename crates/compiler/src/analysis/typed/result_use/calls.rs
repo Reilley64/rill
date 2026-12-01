@@ -185,8 +185,11 @@ impl<'a, 'g> Check<'a, 'g> {
             let root = Root::Temporary(argument);
             let referents = state.aliases_under(root, &[], self.budget)?;
             let exact = state.alias(root, &[], self.budget)?;
-            if observer && let Some((owner, path)) = &exact {
-                let ok = Constructor::Variant(self.core.result.success);
+            if observer
+                && let Some(result) = self.core.result
+                && let Some((owner, path)) = &exact
+            {
+                let ok = Constructor::Variant(result.success);
                 if let Some(outcome) = state.test(*owner, path, &ok, self.budget)? {
                     self.record_boolean(state, Root::Temporary(node), &[], outcome)?;
                 }

@@ -34,13 +34,13 @@ fn unsupported_list_arrow_shapes_keep_the_old_caps() {
             let typed = compiler::analysis::typed::analyze_typed(
                 &graph,
                 AnalysisLimits {
-                    max_work: 449140,
-                    max_entries: 58093,
+                    max_work: 450503,
+                    max_entries: 58399,
                     max_depth: 12,
                 },
             );
             assert!(typed.receipt().is_some());
-            for (name, max_work, max_entries) in [("partial", 2378, 148), ("mixed", 2383, 152)] {
+            for (name, max_work, max_entries) in [("partial", 2394, 148), ("mixed", 2399, 152)] {
                 let d = module
                     .declarations
                     .iter()
@@ -311,7 +311,7 @@ fn installed_two_list_arrow_frames() {
                 module,
                 &decl("unknown").id,
                 AnalysisLimits {
-                    max_work: 2622,
+                    max_work: 2638,
                     max_entries: 253,
                     max_depth: 3,
                 },
@@ -965,9 +965,9 @@ fn grouped_list_index_and_unadmitted_selectors() {
             );
             crate::limit::assert_body_limit(&limited);
             for (name, max_work, max_entries) in [
-                ("dynamic", 2020, 88),
-                ("unknown", 1994, 84),
-                ("exclusive", 1994, 84),
+                ("dynamic", 2036, 88),
+                ("unknown", 2010, 84),
+                ("exclusive", 2010, 84),
             ] {
                 let pending = run(
                     name,

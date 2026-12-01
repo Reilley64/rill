@@ -613,8 +613,7 @@ fn generic_try_into_requirement_calls(root: &Path, mode: bool) {
         import std::shared::Shared;";
     let result = "import std::convert::tryInto; import std::result::Result;";
     let declared_only = &[(Containment, "value: From")][..];
-    let checked_call =
-        |call: &'static str| [(CallBoundary, "tryInto<To>(value)"), (Containment, call)];
+    let checked_call = [(CallBoundary, "tryInto<To>(value)")];
     type Case<'a> = (&'a str, String, Vec<(ResultUseBlocker, &'a str)>);
     let cases: Vec<Case> = vec![
         (
@@ -625,47 +624,47 @@ fn generic_try_into_requirement_calls(root: &Path, mode: bool) {
         (
             "m02 numeric pair under a guard (line 277)",
             format!("{result} {CHECKED} function fits(): bool {{ guard let value = checked<u8>(7u16) else {{ return false; }} return true; }}"),
-            checked_call("checked<u8>(7u16)").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m03 numeric pair bound by let (line 277)",
             format!("{result} {CHECKED} function fits(): void {{ let r = checked<u8>(7u16); }}"),
-            checked_call("checked<u8>(7u16)").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m04 numeric pair with the written error (lines 191, 277)",
             format!("{result} import std::number::ConversionError; {CHECKED} function fits(): void {{ let r: Result<u8, ConversionError> = checked<u8>(7u16); }}"),
-            checked_call("checked<u8>(7u16)").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m05 user pair (line 277)",
             format!("{result} {PAIR} {CHECKED} function fits(): void {{ let r = checked<B>(A {{}}); }}"),
-            checked_call("checked<B>(A {})").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m06 user pair with the written error (lines 191, 277)",
             format!("{result} {PAIR} {CHECKED} function fits(): void {{ let r: Result<B, Bad> = checked<B>(A {{}}); }}"),
-            checked_call("checked<B>(A {})").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m07 string parse pair (line 277)",
             format!("{result} {CHECKED} function fits(text: &string): void {{ let r = checked<i32>(text); }}"),
-            checked_call("checked<i32>(text)").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m08 direct numeric call (control)",
             format!("{result} function fits(): void {{ let r = tryInto<u8>(7u16); }}"),
-            vec![(Containment, "tryInto<u8>(7u16)")],
+            vec![],
         ),
         (
             "m09 every argument written (lines 191, 277)",
             format!("{result} import std::number::ParseError; {CHECKED} function fits(text: &string): void {{ let r = checked<i32, &string, ParseError>(text); }}"),
-            checked_call("checked<i32, &string, ParseError>(text)").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m10 call at startup (line 277)",
             format!("{result} {CHECKED} let r = checked<u8>(7u16);"),
-            checked_call("checked<u8>(7u16)").to_vec(),
+            checked_call.to_vec(),
         ),
         (
             "m11 clause only, called from a function (line 277)",
@@ -861,13 +860,13 @@ fn limited_uses(root: &Path, mode: bool) {
 }
 
 fn authority(root: &Path, mode: bool) {
-    let baseline = capture(root, mode, "import std::number::ConversionError;");
+    let number = capture(root, mode, "import std::number::ConversionError;");
     for key in ["bytes.rill", "convert.rill"] {
         assert!(
-            baseline
+            number
                 .modules()
                 .iter()
-                .any(|m| m.key.origin == Origin::Standard && m.key.path == key),
+                .all(|m| m.key.origin != Origin::Standard || m.key.path != key),
             "{key}"
         );
     }

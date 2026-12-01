@@ -630,7 +630,7 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             assert!(report.inventory_complete());
             assert!(report.findings().is_empty());
-            assert_eq!(report.roots().len(), 173);
+            assert_eq!(report.roots().len(), 174);
             let ordered: Vec<_> = report
                 .roots()
                 .iter()
@@ -722,7 +722,7 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
                     .iter()
                     .filter(|root| root.ordinary_completion() == Completion::Checked)
                     .count(),
-                54
+                55
             );
             assert_eq!(
                 standard
@@ -733,7 +733,7 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
                     .count(),
                 119
             );
-            for (kind, count) in [(Function, 18), (Implementation, 130)] {
+            for (kind, count) in [(Function, 19), (Implementation, 130)] {
                 assert_eq!(standard.iter().filter(|root| matches!(root.owner(), BodyOwner::Declaration(id) if id.kind == kind)).count(), count);
             }
             assert_eq!(standard.iter().filter(|root| root.completion() == Completion::Incomplete
@@ -773,7 +773,7 @@ fn installed_reuse_is_reported_once_without_poisoning_independent_roots() {
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
             assert!(report.inventory_complete());
-            assert_eq!(report.roots().len(), 173);
+            assert_eq!(report.roots().len(), 174);
             let [finding] = report.findings() else {
                 panic!("{:?}", report.findings());
             };
@@ -855,7 +855,7 @@ fn one_budget_leaves_unfinished_work_unproved() {
                     .iter()
                     .filter(|root| root.mir().is_some())
                     .count(),
-                53
+                54
             );
             for short in [
                 AnalysisLimits {
@@ -874,7 +874,7 @@ fn one_budget_leaves_unfinished_work_unproved() {
                 let exhausted = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&exhausted);
                 assert!(exhausted.inventory_complete());
-                assert_eq!(exhausted.roots().len(), 173);
+                assert_eq!(exhausted.roots().len(), 174);
                 assert!(
                     exhausted
                         .roots()
@@ -951,7 +951,7 @@ fn installed_work_accounts_for_shared_module_path_prefixes() {
                     let full = analyze_ownership(&receipt, AnalysisLimits::default());
                     assert_eq!(full.completion(), GraphCompletion::Incomplete);
                     assert!(full.inventory_complete());
-                    assert_eq!(full.roots().len(), 175);
+                    assert_eq!(full.roots().len(), 176);
                     let expectation = root(&full, b"expect ready()");
                     assert_eq!(expectation.completion(), Completion::Checked);
                     let [edge] = expectation.dependencies() else {
@@ -1028,7 +1028,7 @@ expect left(true);
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             assert!(report.findings().is_empty());
-            assert_eq!(report.roots().len(), 177);
+            assert_eq!(report.roots().len(), 178);
             let first = root(&report, b"expect ready()");
             let second = root(&report, b"expect second()");
             assert_eq!(first.completion(), Completion::Checked);
@@ -1101,7 +1101,7 @@ function neverCalled(owner: string): bool {{ let taken = owner; let again = owne
         |_, _, _, receipt, _| {
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
-            assert_eq!(report.roots().len(), 176);
+            assert_eq!(report.roots().len(), 177);
             let outer = root(&report, b"function outer(");
             assert_eq!(outer.completion(), Completion::Checked);
             assert!(outer.mir().is_some());

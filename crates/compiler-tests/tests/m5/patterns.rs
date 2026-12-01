@@ -1275,7 +1275,7 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
             };
             let report = lower("unpack");
             let flat = AnalysisLimits {
-                max_work: 7333,
+                max_work: 7365,
                 max_entries: 1200,
                 ..AnalysisLimits::default()
             };

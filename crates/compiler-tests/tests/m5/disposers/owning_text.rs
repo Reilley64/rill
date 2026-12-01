@@ -221,12 +221,12 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
             for (name, pinned, caller) in [
                 (
                     "normal",
-                    stats(5_664, 542, 3),
+                    stats(5_696, 542, 3),
                     &[("disposer", "value: Note")][..],
                 ),
                 (
                     "explicit",
-                    stats(5_814, 622, 3),
+                    stats(5_846, 622, 3),
                     &[
                         ("disposer", "value: Note"),
                         ("init", "release(value)"),
@@ -235,14 +235,14 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
                 ),
                 (
                     "canonical",
-                    stats(5_776, 604, 3),
+                    stats(5_808, 604, 3),
                     &[("disposer", "value: Note"), ("init", "dispose(value)")][..],
                 ),
             ] {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let mir = target.mir().unwrap();
                 let caller = owned_events(caller);
                 assert_eq!(sequence(mir), caller, "{name}");
@@ -294,7 +294,7 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
                 max_depth: 5,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
-            let pinned = stats(198_998, 5_963, 5);
+            let pinned = stats(200_864, 6_121, 5);
             assert_eq!(graph.statistics(), pinned);
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);
@@ -323,17 +323,17 @@ fn text_fields_reject_reread_and_moves_outside_the_active_disposer() {
             let rejected = [
                 (
                     "outside",
-                    stats(2_455, 179, 3),
+                    stats(2_471, 179, 3),
                     ("R0501", "value.moved", "value: Note"),
                 ),
                 (
                     "outsideLocal",
-                    stats(2_466, 188, 3),
+                    stats(2_482, 188, 3),
                     ("R0501", "value.head", "value: Note"),
                 ),
                 (
                     "reread",
-                    stats(5_472, 470, 3),
+                    stats(5_504, 470, 3),
                     ("R0200", "value.text", "value.text"),
                 ),
             ];
@@ -341,7 +341,7 @@ fn text_fields_reject_reread_and_moves_outside_the_active_disposer() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::SourceRejected, "{name}");
                 assert!(target.mir().is_none());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let [finding] = target.findings() else {
                     panic!("{name}: expected one finding");
                 };
@@ -378,7 +378,7 @@ fn a_written_field_disposal_is_a_verified_graph_edge() {
         |_, module, receipt| {
             let id = &named(module, "manual").id;
             let query = |limits| lower_body(receipt, module, id, limits).unwrap();
-            let pinned = stats(5_598, 518, 3);
+            let pinned = stats(5_630, 518, 3);
             let target = query(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             assert_eq!(target.statistics(), pinned);
@@ -473,7 +473,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 (
                     "nested",
                     "Nested",
-                    stats(6_903, 985, 3),
+                    stats(6_935, 985, 3),
                     [
                         &[
                             ("move", "value: Nested.moved -> saved"),
@@ -493,7 +493,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 (
                     "leaf",
                     "Leaf",
-                    stats(6_514, 807, 3),
+                    stats(6_546, 807, 3),
                     [
                         &[
                             ("dispose", "value: Leaf.child.text"),
@@ -510,7 +510,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 (
                     "bare",
                     "Bare",
-                    stats(6_515, 807, 3),
+                    stats(6_547, 807, 3),
                     [
                         &[
                             ("dispose", "value: Bare.manual"),
@@ -527,7 +527,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 (
                     "grouped",
                     "Grouped",
-                    stats(6_516, 807, 3),
+                    stats(6_548, 807, 3),
                     [
                         &[
                             ("dispose", "value: Grouped.manual"),
@@ -556,7 +556,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let mir = target.mir().unwrap();
                 assert_eq!(sequence(mir), caller, "{name}");
                 let [Obligation::InvokeDisposer { implementation, .. }] =
@@ -592,7 +592,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 );
             }
 
-            let pinned = stats(6_416, 766, 4);
+            let pinned = stats(6_448, 766, 4);
             let target = query("dead")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             assert_eq!(target.statistics(), pinned);
@@ -618,19 +618,19 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
             for (name, pinned, expected) in [
                 (
                     "twice",
-                    stats(6_416, 781, 3),
+                    stats(6_448, 781, 3),
                     ("R0200", "dispose(value.manual)", "dispose(value.manual)"),
                 ),
                 (
                     "outside",
-                    stats(3_069, 336, 3),
+                    stats(3_085, 336, 3),
                     ("R0501", "dispose(value.manual)", "value: Nested"),
                 ),
             ] {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::SourceRejected, "{name}");
                 assert!(target.mir().is_none());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let [finding] = target.findings() else {
                     panic!("{name}: expected one finding");
                 };
@@ -650,14 +650,14 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
 
             // ri-qlh.36
             for (name, pinned, graph_blocker) in [
-                ("explicit", stats(2_987, 287, 3), "value"),
-                ("canonical", stats(2_987, 287, 3), "value"),
+                ("explicit", stats(3_003, 287, 3), "value"),
+                ("canonical", stats(3_003, 287, 3), "value"),
             ] {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Incomplete, "{name}");
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(target.blocked_at().unwrap().span.bytes(), b"value");
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 assert_targeted(query(name), pinned, Completion::Incomplete);
                 let root = graph_root(&graph, module, name);
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
@@ -666,7 +666,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                     graph_blocker.as_bytes()
                 );
             }
-            let pinned = stats(3_133, 374, 3);
+            let pinned = stats(3_149, 374, 3);
             let target = query("ordinaryField")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             assert_eq!(target.statistics(), pinned);
@@ -689,7 +689,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 b"dispose(value.child.text)"
             );
 
-            let pinned = stats(217_403, 8_459, 5);
+            let pinned = stats(219_299, 8_617, 5);
             assert_eq!(graph.statistics(), pinned);
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);
@@ -724,10 +724,10 @@ fn written_field_disposal_siblings_keep_their_parent_caps() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, pinned, blocker) in [
-                ("flatFlag", stats(5_495, 476, 3), "dispose(value.flag)"),
-                ("groupedFlag", stats(5_496, 476, 3), "dispose((value.flag))"),
-                ("projected", stats(2_448, 186, 3), "dispose(parcel.text)"),
-                ("local", stats(2_521, 222, 4), "dispose(parcel.text)"),
+                ("flatFlag", stats(5_527, 476, 3), "dispose(value.flag)"),
+                ("groupedFlag", stats(5_528, 476, 3), "dispose((value.flag))"),
+                ("projected", stats(2_464, 186, 3), "dispose(parcel.text)"),
+                ("local", stats(2_537, 222, 4), "dispose(parcel.text)"),
             ] {
                 let id = &named(module, name).id;
                 let query = |limits| lower_body(receipt, module, id, limits).unwrap();
@@ -750,7 +750,7 @@ fn written_field_disposal_siblings_keep_their_parent_caps() {
                 assert!(matches!(active.dependencies(), [edge]
                     if edge.contract == DependencyContract::BuiltinDispose));
             }
-            let pinned = stats(193_396, 5_257, 5);
+            let pinned = stats(195_252, 5_415, 5);
             assert_eq!(graph.statistics(), pinned);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             let (exact, short) = caps(pinned);

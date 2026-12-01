@@ -298,16 +298,16 @@ fn a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_p
 }
 
 const GROUPED: [(&str, &str, Triple); 6] = [
-    ("literal", "keep(\"a\");\n", (3853, 94, 5)),
-    ("literal group", "keep((\"a\"));\n", (3861, 96, 6)),
-    ("literal scope", "{ keep(\"a\"); }\n", (3859, 96, 6)),
-    ("borrow", "let s = \"a\";\nkeep(&s);\n", (3967, 148, 6)),
+    ("literal", "keep(\"a\");\n", (3885, 94, 5)),
+    ("literal group", "keep((\"a\"));\n", (3893, 96, 6)),
+    ("literal scope", "{ keep(\"a\"); }\n", (3891, 96, 6)),
+    ("borrow", "let s = \"a\";\nkeep(&s);\n", (3999, 148, 6)),
     (
         "borrow groups",
         "let s = \"a\";\nkeep(((&s)));\n",
-        (3983, 152, 8),
+        (4015, 152, 8),
     ),
-    ("move", "let s = \"a\";\nkeep(s);\n", (3956, 144, 5)),
+    ("move", "let s = \"a\";\nkeep(s);\n", (3988, 144, 5)),
 ];
 
 #[test]
@@ -349,43 +349,43 @@ const SIBLINGS: [(&str, &str, &str, Triple); 7] = [
         "piped",
         "\"a\" |> keep();\n",
         "\"a\" |> keep()",
-        (1865, 11, 3),
+        (1881, 11, 3),
     ),
     (
         "piped group",
         "(\"a\") |> keep();\n",
         "(\"a\") |> keep()",
-        (1868, 12, 3),
+        (1884, 12, 3),
     ),
     (
         "piped scope",
         "{ \"a\" |> keep(); }\n",
         "\"a\" |> keep()",
-        (1869, 12, 4),
+        (1885, 12, 4),
     ),
     (
         "callable",
         "keep(() => true);\n",
         "keep(() => true)",
-        (1865, 12, 3),
+        (1881, 12, 3),
     ),
     (
         "exclusive",
         "type Boxed = { text: string; }\nfunction bump<T>(value: &mut T): void { }\nlet mut b = Boxed { text: \"a\" };\nbump(&mut b);\n",
         "bump(&mut b)",
-        (2249, 85, 3),
+        (2265, 85, 3),
     ),
     (
         "requirement",
         "function pick<T>(value: &T): void where copy(T) { }\nlet s = \"a\";\npick(&s);\n",
         "pick(&s)",
-        (1891, 26, 3),
+        (1907, 26, 3),
     ),
     (
         "requirement scope",
         "function pick<T>(value: &T): void where copy(T) { }\nlet s = \"a\";\n{ pick(&s); }\n",
         "pick(&s)",
-        (1895, 27, 4),
+        (1911, 27, 4),
     ),
 ];
 
