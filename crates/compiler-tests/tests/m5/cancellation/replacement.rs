@@ -235,8 +235,8 @@ fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
             let graph = analyze_ownership(
                 receipt,
                 AnalysisLimits {
-                    max_work: 205848,
-                    max_entries: 8418,
+                    max_work: 208629,
+                    max_entries: 9092,
                     max_depth: 5,
                 },
             );

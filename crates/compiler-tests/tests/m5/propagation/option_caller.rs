@@ -560,31 +560,31 @@ fn unsupported_option_relay_siblings_keep_parent_caps() {
             "callerNonmonomorphic",
             "generic(input)",
             (3117, 284, 4),
-            [(197877, 6084, 5), (195691, 5792, 4)],
+            [(200598, 6746, 5), (195691, 5792, 4)],
         ),
         (
             "callerComputed",
             "relay(((relay(input))))",
             (3125, 288, 4),
-            [(198125, 6088, 5), (195939, 5796, 4)],
+            [(200846, 6750, 5), (195939, 5796, 4)],
         ),
         (
             "callerPipe",
             "input |> relay(_)",
             (3114, 283, 4),
-            [(197814, 6083, 5), (195629, 5791, 4)],
+            [(200535, 6745, 5), (195629, 5791, 4)],
         ),
         (
             "callerGroupPipe",
             "(input |> relay(_))",
             (3120, 285, 4),
-            [(197940, 6085, 5), (195754, 5793, 4)],
+            [(200661, 6747, 5), (195754, 5793, 4)],
         ),
         (
             "callerMultiple",
             "choose(input, input)",
             (3119, 285, 4),
-            [(197939, 6085, 5), (195753, 5793, 4)],
+            [(200660, 6747, 5), (195753, 5793, 4)],
         ),
     ] {
         relay_caller_keeps_caps(test, name, call, Completion::Incomplete, target, graph);
@@ -599,19 +599,19 @@ fn admitted_option_relay_callers_keep_their_caps() {
             "callerDirect",
             "relay(input)",
             (9124, 1677, 4),
-            [(200262, 6916, 5), (198554, 6624, 4)],
+            [(202983, 7578, 5), (198554, 6624, 4)],
         ),
         (
             "callerGroup",
             "((relay(((input)))))",
             (9144, 1685, 8),
-            [(200514, 6920, 8), (198806, 6628, 8)],
+            [(203235, 7582, 8), (198806, 6628, 8)],
         ),
         (
             "callerExclusive",
             "relayExclusive(input)",
             (9074, 1677, 4),
-            [(200229, 6916, 5), (198521, 6624, 4)],
+            [(202950, 7578, 5), (198521, 6624, 4)],
         ),
     ] {
         relay_caller_keeps_caps(test, name, call, Completion::Checked, target, graph);
@@ -674,9 +674,9 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
                 "relayExport(input)?",
                 (3143, 297, 4),
                 if shared {
-                    (200_505, 6_599, 5)
+                    (203_226, 7_261, 5)
                 } else {
-                    (200_488, 6_599, 5)
+                    (203_209, 7_261, 5)
                 },
             ),
             (
@@ -685,9 +685,9 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
                 "relayLocal(input)?",
                 (3146, 298, 4),
                 if shared {
-                    (200_567, 6_600, 5)
+                    (203_288, 7_262, 5)
                 } else {
-                    (200_550, 6_600, 5)
+                    (203_271, 7_262, 5)
                 },
             ),
         ] {

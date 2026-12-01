@@ -453,10 +453,10 @@ function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
     let flag = true; *slot = &flag; while (enter) { continue; } *slot = input;
 }"#;
     for (source, target_cap, graph_cap, expected_graph, pre_equality_graph) in [
-        (retaining.replace("ARG", "false"), (7585,935,6), (192258,5134,6), GraphCompletion::SourceRejected, (190151,4842,6)),
-        (retaining.replace("ARG", "((false))"), (7605,941,7), (192390,5136,7), GraphCompletion::SourceRejected, (190283,4844,7)),
-        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7665,975,7), (192506,5168,7), GraphCompletion::SourceRejected, (190399,4876,7)),
-        ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), (4038,162,5), (188272,4418,5), GraphCompletion::Incomplete, (186093,4126,5)),
+        (retaining.replace("ARG", "false"), (7585,935,6), (194979,5796,6), GraphCompletion::SourceRejected, (190151,4842,6)),
+        (retaining.replace("ARG", "((false))"), (7605,941,7), (195111,5798,7), GraphCompletion::SourceRejected, (190283,4844,7)),
+        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7665,975,7), (195227,5830,7), GraphCompletion::SourceRejected, (190399,4876,7)),
+        ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), (4038,162,5), (190993,5080,5), GraphCompletion::Incomplete, (186093,4126,5)),
     ] {
         probe("graph::delivery::unsupported_forwarders_keep_the_original_frame_budgets", &source, |_, module, receipt| {
             let cap = |(max_work,max_entries,max_depth)| AnalysisLimits {max_work,max_entries,max_depth};
@@ -522,7 +522,7 @@ fn infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets() {
         (
             source.clone(),
             (7763, 1009, 6),
-            (192950, 5300, 6),
+            (195671, 5962, 6),
             (190882, 5008, 6),
         ),
         (
@@ -531,13 +531,13 @@ fn infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets() {
                 "if ((enter)) {} else { while (((enter)))",
             ),
             (7787, 1018, 8),
-            (193145, 5303, 8),
+            (195866, 5965, 8),
             (191077, 5011, 8),
         ),
         (
             format!("{source}function unrelated(): void {{ let x = true; }}\n"),
             (7787, 1021, 6),
-            (193431, 5356, 6),
+            (196152, 6018, 6),
             (191362, 5064, 6),
         ),
         (
@@ -546,7 +546,7 @@ fn infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets() {
                 "infeasibleMiddle(enter); return; let _ = false; }",
             ),
             (7777, 1015, 6),
-            (193076, 5302, 6),
+            (195797, 5964, 6),
             (191008, 5010, 6),
         ),
     ] {
@@ -646,8 +646,8 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, pre_equality));
             let graph_cap = AnalysisLimits {
-                max_work: 248555,
-                max_entries: 14814,
+                max_work: 251336,
+                max_entries: 15488,
                 max_depth: 11,
             };
             let graph = analyze_ownership(receipt, graph_cap);
@@ -655,7 +655,7 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
             let stats = graph.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (248555, 14814, 11)
+                (251336, 15488, 11)
             );
             assert_graph_one_short(receipt, graph_cap);
             let outer = root(&graph, b"function infeasibleOuter");
@@ -684,8 +684,8 @@ fn feasible_nested_checkpoint_still_rejects_the_forwarding_call() {
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, pre_equality));
             let graph_cap = AnalysisLimits {
-                max_work: 192890,
-                max_entries: 5229,
+                max_work: 195611,
+                max_entries: 5891,
                 max_depth: 8,
             };
             let graph = analyze_ownership(receipt, graph_cap);
@@ -693,7 +693,7 @@ fn feasible_nested_checkpoint_still_rejects_the_forwarding_call() {
             let stats = graph.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (192890, 5229, 8)
+                (195611, 5891, 8)
             );
             assert_graph_one_short(receipt, graph_cap);
             let outer = root(&graph, b"function reachedOuter");
@@ -823,8 +823,8 @@ function ordinaryOuter(enter: bool): void { onlyScalar(enter); return; let _ = f
             let graph = analyze_ownership(
                 receipt,
                 AnalysisLimits {
-                    max_work: 199565,
-                    max_entries: 5393,
+                    max_work: 202292,
+                    max_entries: 6055,
                     max_depth: 6,
                 },
             );
@@ -832,13 +832,13 @@ function ordinaryOuter(enter: bool): void { onlyScalar(enter); return; let _ = f
             let stats = graph.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (199565, 5393, 6)
+                (202292, 6055, 6)
             );
             assert_graph_one_short(
                 receipt,
                 AnalysisLimits {
-                    max_work: 199565,
-                    max_entries: 5393,
+                    max_work: 202292,
+                    max_entries: 6055,
                     max_depth: 6,
                 },
             );

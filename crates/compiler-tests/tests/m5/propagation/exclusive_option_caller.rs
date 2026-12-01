@@ -304,13 +304,13 @@ fn exclusive_option_relay_callers_check_at_pinned_caps() {
             "callerPostfix",
             "forward(input)",
             (9022, 1651, 4),
-            [(197588, 6401, 5), (195872, 6109, 4)],
+            [(200309, 7063, 5), (195872, 6109, 4)],
         ),
         (
             "callerGroup",
             "((forward(((input)))))",
             (9042, 1659, 8),
-            [(197840, 6405, 8), (196124, 6113, 8)],
+            [(200561, 7067, 8), (196124, 6113, 8)],
         ),
     ] {
         let caller = format!(
@@ -338,35 +338,35 @@ fn unsupported_exclusive_relay_siblings_keep_parent_caps() {
             "forward(((forward(input))))",
             "forward(((forward(input))))?",
             (3099, 275, 4),
-            [(195484, 5573, 5), (193300, 5281, 4)],
+            [(198205, 6235, 5), (193300, 5281, 4)],
         ),
         (
             "callerPipe",
             "input |> forward(_)",
             "input |> forward(_)?",
             (3088, 270, 4),
-            [(195173, 5568, 5), (192990, 5276, 4)],
+            [(197894, 6230, 5), (192990, 5276, 4)],
         ),
         (
             "callerGroupPipe",
             "(input |> forward(_))",
             "(input |> forward(_))?",
             (3094, 272, 4),
-            [(195299, 5570, 5), (193115, 5278, 4)],
+            [(198020, 6232, 5), (193115, 5278, 4)],
         ),
         (
             "callerGeneric",
             "generic(input)",
             "generic(input)?",
             (3091, 271, 4),
-            [(195236, 5569, 5), (193052, 5277, 4)],
+            [(197957, 6231, 5), (193052, 5277, 4)],
         ),
         (
             "callerMultiple",
             "choose(input, input)",
             "choose(input, input)?",
             (3093, 272, 4),
-            [(195298, 5570, 5), (193114, 5278, 4)],
+            [(198019, 6232, 5), (193114, 5278, 4)],
         ),
     ] {
         let caller = format!(
@@ -399,7 +399,7 @@ function reuse(input: Option<&mut bool>): Option<&mut bool> {
 "#,
             Expect::Rejected("R0200", "input", "input"),
             (5097, 960, 4),
-            [(197184, 6259, 5), (195468, 5967, 4)],
+            [(199905, 6921, 5), (195468, 5967, 4)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -415,7 +415,7 @@ function conflict(): Option<bool> {
 "#,
             Expect::Rejected("R0201", "&flag", "&mut flag"),
             (6531, 1336, 5),
-            [(199159, 6635, 5), (197442, 6343, 5)],
+            [(201880, 7297, 5), (197442, 6343, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -430,7 +430,7 @@ function escape(): Option<&mut bool> {
 "#,
             Expect::Rejected("R0202", "return Option.Some(view);", "flag"),
             (5492, 1182, 5),
-            [(198000, 6481, 5), (196283, 6189, 5)],
+            [(200721, 7143, 5), (196283, 6189, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -446,7 +446,7 @@ function release(): Option<bool> {
 "#,
             Expect::Rejected("R0203", "dispose(flag)", "&mut flag"),
             (6647, 1345, 5),
-            [(199395, 6644, 5), (197678, 6352, 5)],
+            [(202116, 7306, 5), (197678, 6352, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -463,7 +463,7 @@ function dead(): Option<bool> {
 "#,
             Expect::Checked,
             (13447, 2461, 5),
-            [(200229, 6947, 5), (198511, 6655, 5)],
+            [(202950, 7609, 5), (198511, 6655, 5)],
             GraphCompletion::Incomplete,
         ),
     ] {
@@ -537,7 +537,7 @@ function caller(input: Option<&mut bool>): Option<&mut bool> {
 "#,
             "forward(input)",
             (3052, 253, 4),
-            [(194956, 5551, 5), (192773, 5259, 4)],
+            [(197677, 6213, 5), (192773, 5259, 4)],
         ),
         (
             "otherPayload",
@@ -549,7 +549,7 @@ function otherPayload(input: Option<&mut i32>): Option<&mut i32> {
 "#,
             "input: Option<&mut i32>",
             (1945, 51, 0),
-            [(193970, 5349, 5), (191788, 5057, 4)],
+            [(196691, 6011, 5), (191788, 5057, 4)],
         ),
     ] {
         exclusive_relay_caller(

@@ -185,7 +185,7 @@ fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_arithmetic_keeps_its_parent_caps_and_sites",
         SIBLINGS,
-        statistics(196970, 4928, 5),
+        statistics(199691, 5590, 5),
         &[
             ("nested", 2770, 223, 3, "outer.inner.left + outer.extra"),
             (
@@ -262,7 +262,7 @@ fn unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites",
         WRITE_SIBLINGS,
-        statistics(203001, 5232, 5),
+        statistics(205722, 5894, 5),
         &[
             ("localScalar", 2231, 196, 3, "*view += 1i32;"),
             ("nestedField", 2956, 314, 3, "*view += 1i32;"),
@@ -363,7 +363,7 @@ function viaOther(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(188604, 4356, 5),
+        statistics(191325, 5018, 5),
         ("viaOther", 2273, 103, 2, "*d += 1i32;"),
     );
 }
@@ -381,7 +381,7 @@ function viaReborrow(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(188728, 4358, 5),
+        statistics(191449, 5020, 5),
         ("viaReborrow", 2277, 105, 2, "*d += 1i32;"),
     );
 }

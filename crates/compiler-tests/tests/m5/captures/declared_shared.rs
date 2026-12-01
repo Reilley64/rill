@@ -152,7 +152,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (189_045, 4_460, 6),
+                (191_766, 5_122, 6),
                 "",
             );
             let bounded = analyze_ownership(receipt, exact(used));
@@ -234,7 +234,7 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (194_237, 5_262, 6),
+                (196_958, 5_924, 6),
                 "",
             );
             let bounded = analyze_ownership(receipt, exact(used));
@@ -326,7 +326,7 @@ fn declared_shared_siblings_keep_their_parent_caps() {
             assert_parent_graph_cap(receipt, (187_611, 4_040, 3));
             assert_pre_equality_graph_cap(receipt, (187_616, 4_040, 3));
             assert_parent_graph_cap(receipt, (189_791, 4_332, 5));
-            assert_graph_incomplete_at_caps(receipt, &graph, (190_140, 4_476, 6));
+            assert_graph_incomplete_at_caps(receipt, &graph, (192_861, 5_138, 6));
         },
     );
     probe(
@@ -343,7 +343,7 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 (1_927, 46, 3),
             );
             assert_parent_graph_cap(receipt, (186_959, 4_049, 3));
-            assert_graph_incomplete_at_caps(receipt, &graph, (189_138, 4_341, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (191_859, 5_003, 5));
         },
     );
     probe(
@@ -359,7 +359,7 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 assert_incomplete_at_caps(module, receipt, name, at, caps);
             }
             assert_pre_equality_graph_cap(receipt, (186_671, 4_033, 5));
-            assert_graph_incomplete_at_caps(receipt, &graph, (188_853, 4_325, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (191_574, 4_987, 5));
         },
     );
 }

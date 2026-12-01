@@ -281,7 +281,7 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
                 &[Case {
                     text: VIEW,
                     typed_stats: (437921, 56074, 12),
-                    graph: (GraphCompletion::SourceRejected, (190435, 4824, 7)),
+                    graph: (GraphCompletion::SourceRejected, (193156, 5486, 7)),
                     roots: &[
                         Root {
                             name: "shifted",
@@ -359,7 +359,7 @@ function boundLiteral(): &string { let view = &"static"; return view; }
 function literal(): &string { return &"static"; }
 "####,
             typed_stats: (462551, 58393, 14),
-            graph: (GraphCompletion::SourceRejected, (207901, 7610, 11)),
+            graph: (GraphCompletion::SourceRejected, (210622, 8272, 11)),
             roots: &[
                 Root {
                     name: "shifted",
@@ -470,7 +470,7 @@ function owner(): &string { let text = "x"; return &text; }
 function flag(b: bool): &string { return &`a${b}`; }
 "####,
             typed_stats: (448041, 57143, 12),
-            graph: (GraphCompletion::SourceRejected, (193200, 4723, 5)),
+            graph: (GraphCompletion::SourceRejected, (195921, 5385, 5)),
             roots: &[
                 Root {
                     name: "shifted",
@@ -549,7 +549,7 @@ function textBind(): void { let view = &named(); }
                 &[Case {
                     text: TEXT,
                     typed_stats: (439364, 56095, 12),
-                    graph: (GraphCompletion::Incomplete, (189282, 4435, 5)),
+                    graph: (GraphCompletion::Incomplete, (192003, 5097, 5)),
                     roots: &[
                         Root {
                             name: "named",
@@ -630,13 +630,13 @@ function bound(): void { let v = &make(); }
                     Case {
                         text: DISPOSER,
                         typed_stats: (440935, 56194, 12),
-                        graph: (GraphCompletion::Incomplete, (189521, 4418, 5)),
+                        graph: (GraphCompletion::Incomplete, (192302, 5092, 5)),
                         roots: ROOTS,
                     },
                     Case {
                         text: ALIASED,
                         typed_stats: (441813, 56202, 12),
-                        graph: (GraphCompletion::Incomplete, (189522, 4418, 5)),
+                        graph: (GraphCompletion::Incomplete, (192303, 5092, 5)),
                         roots: ROOTS,
                     },
                 ],

@@ -3100,8 +3100,8 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
         |request, module, receipt, typed| {
             assert_pre_equality_graph_cap(receipt, (282_035, 49_331, 8));
             let graph_cost = Statistics {
-                work: 284_219,
-                entries: 49_623,
+                work: 286_946,
+                entries: 50_285,
                 max_depth: 8,
             };
             let (exact, graph_short) = budget_caps(graph_cost);

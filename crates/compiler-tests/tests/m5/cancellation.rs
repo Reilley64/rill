@@ -25,12 +25,12 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
                 max_depth,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(191781, 4867, 6)));
-            let graph = analyze_ownership(receipt, limits(193970, 5159, 6));
+            let graph = analyze_ownership(receipt, limits(196691, 5821, 6));
             assert_eq!(
                 graph.statistics(),
                 compiler::analysis::Statistics {
-                    work: 193970,
-                    entries: 5159,
+                    work: 196691,
+                    entries: 5821,
                     max_depth: 6
                 }
             );
@@ -448,7 +448,7 @@ fn installed_guard_release_on_budget_delivery() {
                     crate::limit::assert_body_limit(&short);
                 }
             }
-            let (work, entries, depth) = (190679, 4793, 5);
+            let (work, entries, depth) = (193400, 5455, 5);
             assert_eq!(stats(graph.statistics()), (work, entries, depth));
             let exact = limits(work, entries, depth);
             let exact_graph = analyze_ownership(receipt, exact);
@@ -503,7 +503,7 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
                     },
                 ]
             };
-            let graph_exact = limits(192368, 4771, 6);
+            let graph_exact = limits(195089, 5433, 6);
             let graph = analyze_ownership(receipt, graph_exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             for cap in shorts(graph_exact) {
@@ -578,8 +578,8 @@ fn guard_returned_after_a_loop_keeps_its_parent_caps() {
                 ]
             };
             let graph_exact = AnalysisLimits {
-                max_work: 187_881,
-                max_entries: 4_278,
+                max_work: 190_602,
+                max_entries: 4_940,
                 max_depth: 5,
             };
             let graph = analyze_ownership(receipt, graph_exact);

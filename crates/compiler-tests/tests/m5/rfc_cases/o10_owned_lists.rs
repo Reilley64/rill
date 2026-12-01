@@ -8,7 +8,7 @@ function text(items: List<string>): Option<&string> { return get(&items, 1u64); 
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437711, 56205, 12),
-            graph: (GraphCompletion::Incomplete, (187774, 4266, 5)),
+            graph: (GraphCompletion::Incomplete, (190495, 4928, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "text",
@@ -27,7 +27,7 @@ function number(items: List<i32>): Option<&i32> { return get(&items, 1u64); }
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437687, 56205, 12),
-            graph: (GraphCompletion::Incomplete, (187803, 4272, 5)),
+            graph: (GraphCompletion::Incomplete, (190524, 4934, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "number",
@@ -46,7 +46,7 @@ function view(items: List<&string>): Option<&&string> { return get(&items, 1u64)
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437819, 56243, 12),
-            graph: (GraphCompletion::Incomplete, (187898, 4268, 5)),
+            graph: (GraphCompletion::Incomplete, (190619, 4930, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "view",
@@ -76,7 +76,7 @@ function head(items: List<string>): Option<&string> { return first(&items); }
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437150, 56038, 12),
-            graph: (GraphCompletion::Incomplete, (187712, 4265, 5)),
+            graph: (GraphCompletion::Incomplete, (190433, 4927, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "head",
@@ -95,7 +95,7 @@ function text(items: List<string>): Option<&string> { return get(&(items), 1u64)
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437526, 56166, 12),
-            graph: (GraphCompletion::Incomplete, (187836, 4267, 5)),
+            graph: (GraphCompletion::Incomplete, (190557, 4929, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "text",
@@ -114,7 +114,7 @@ function text(items: List<string>): Option<&string> { return get(&((items)), 1u6
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437585, 56181, 12),
-            graph: (GraphCompletion::Incomplete, (187898, 4268, 5)),
+            graph: (GraphCompletion::Incomplete, (190619, 4930, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "text",
