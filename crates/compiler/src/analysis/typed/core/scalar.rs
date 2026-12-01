@@ -585,8 +585,6 @@ fn provider<'g>(
     Ok(None)
 }
 
-// The pinned compiler-backed wrappers have one unqualified bridge call and
-// forward their sole parameter. No local source can shadow the bridge here.
 fn delegates(
     module: &Module,
     body: &ImplementationFacts<'_>,

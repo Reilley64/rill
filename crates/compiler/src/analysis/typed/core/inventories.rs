@@ -152,8 +152,6 @@ fn written_providers(
             }
         }
     }
-    // Counts refer only to the exact pinned source bodies for each canonical
-    // family. Client registrations cannot substitute for a missing body.
     for (family, sources) in [
         (
             core.show,
