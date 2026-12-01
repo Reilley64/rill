@@ -25,7 +25,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Ok(None);
         };
         let result = |t: &Type<'g>| {
-            bool_result_error(t).is_some()
+            self.types.bool_result_error(t).is_some()
                 && matches!(self.types.scalar_result_role(t), Some((_, None)))
         };
         let position = match (scalar::scalar(left), scalar::scalar(right)) {
@@ -191,7 +191,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if occurrence.node != expression
                 || !std::ptr::eq(occurrence.module, &self.module.key)
                 || !arrow.captures.is_empty()
-                || bool_result_error(&arrow.result).is_none()
+                || self.types.bool_result_error(&arrow.result).is_none()
                 || !matches!(
                     self.types.scalar_result_role(&arrow.result),
                     Some((_, None))
