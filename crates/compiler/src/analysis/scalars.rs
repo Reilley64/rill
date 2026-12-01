@@ -1,4 +1,3 @@
-//! Scoped M4.3 scalar/control facts. No complete typed-program or ownership receipt.
 use super::typed::CollectionCore;
 use super::*;
 use crate::lexer::{LiteralMode, NumberForm, Token, TokenKind};
@@ -144,14 +143,8 @@ pub struct ExpressionFacts<'g> {
     pub(in crate::analysis) copy_of: CopySource<'g>,
     pub(in crate::analysis) written_before: bool,
     pub(in crate::analysis) initializer: Option<NodeId>,
-    /// The written shape is `local * literal`, or a local or that product
-    /// plus a local. M5 still resolves the actual scalar slots.
     pub(in crate::analysis) bounded_i32_arithmetic: bool,
-    /// The written shape is `left == right` on two `i32` operands. M5 still
-    /// checks that each operand is normal and lowers it.
     pub(in crate::analysis) i32_equality: bool,
-    /// The written shape is `left && right` where each operand, through
-    /// groups, has the `i32_equality` shape (ri-e9t8).
     pub(in crate::analysis) i32_equality_conjunction: bool,
 }
 pub use core::{
@@ -163,7 +156,6 @@ pub(in crate::analysis) use iteration::IterationBodyKind;
 
 #[derive(Debug)]
 pub struct CallFacts<'g> {
-    /// Closed per-slot evidence from Result-use on this exact call, not a join contract.
     pub(in crate::analysis) list_arrows: Option<Box<super::typed::PairCall<'g>>>,
     pub(in crate::analysis) scoped_join: Option<Box<super::typed::ScopedJoinCall<'g>>>,
     pub callee: &'g DeclarationId,
@@ -325,7 +317,6 @@ pub struct ScalarObligation<'g> {
 }
 #[derive(Debug, Default)]
 pub struct ScalarFacts<'g> {
-    /// Pending per-formal handoffs for the integrated report, by function and position.
     text_iteration_sources: Vec<(&'g DeclarationId, usize)>,
     pub bodies: Vec<BodyFacts<'g>>,
     pub nodes: Vec<NodeFacts<'g>>,
@@ -461,19 +452,15 @@ struct Slot<'g> {
     written: Option<Rc<Cell<bool>>>,
     initializer: Option<NodeId>,
 }
-/// Operand shape of a normal `i32` expression, classified from its children
-/// during the flow pass so that M5 admits arithmetic without a lookup.
 #[derive(Clone, Copy, Default)]
 enum I32Operand {
     #[default]
     Other,
     Local,
-    /// A read of one `i32` field of a local record.
     Field,
     Literal,
     Product,
     Sum,
-    /// A read of one component of a local or parameter tuple, `pair[0]`.
     TupleElement,
 }
 struct ExpressionResult<'g> {
@@ -565,7 +552,6 @@ struct Checker<'r, 'g> {
     reached_bodies: bool,
     reached_startup: bool,
     reached_expectations: bool,
-    // Accumulate the written body shape while an iteration is being checked.
     iteration_body: iteration::IterationBody<'g>,
     data: bool,
     integrated: bool,
@@ -725,7 +711,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             .iter()
             .any(|f| f.site.module == &module.key && f.site.node == node && f.kind == kind)
         {
-            // Prepay the recovery scan if an integrated expression runs out of budget.
             if self.integrated {
                 self.elab.step(1)?;
             }
@@ -978,8 +963,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if target.is_none() {
             *target = Some(ty);
             if pipe && expected {
-                // The receiving context belongs to the unwrapped result, never
-                // to the underlying invocation or its candidate selection.
                 return Ok(());
             }
             self.enqueue(inference, node)?;
@@ -2319,7 +2302,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             }
         }
-        // An unsupported or previously blocked operand cannot prove missing context in its siblings.
         if self.input.ordinary.is_none() && inference.slots.values().any(|s| s.blocked) {
             return Ok(None);
         }
@@ -2528,8 +2510,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if self.input.ordinary.is_some() {
             for &node in inference.slots.keys().rev() {
                 let ancestor_blocked = inference.parents.get(&node).is_some_and(|&parent| {
-                    // Only ancestors blocked before finalization can prevent a
-                    // context; missing context itself is not such a premise.
                     inference.slots[&parent].blocked || unavailable.contains(&parent)
                 });
                 self.elab.step(1)?;
@@ -2558,7 +2538,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             }
         }
-        // M2 allocates children before parents. No host-stack recursion along expression chains.
         let mut negations = BTreeMap::new();
         for (&node, slot) in &inference.slots {
             if module.syntax.nodes[node].kind == NodeKind::Literal
@@ -2633,7 +2612,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             let children = self.runtime_children(&inference, node)?;
             let blocked = children.iter().any(|child| inference.slots[child].blocked);
             if !blocked && inference.slots[&node].pending_core {
-                // An invalid or pending operand has its own finding or prerequisite.
                 let site = if Self::propagating_pipe(module, node) {
                     module.syntax.nodes[node].children[1]
                 } else {
@@ -2792,8 +2770,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         Literal
                     }
-                    // `slot.path` is rooted at the tuple and projects one component, so the
-                    // read cannot be a List index, which can trap on its bound.
                     (NodeKind::Index, _)
                         if slot.access == data::Access::Owned
                             && matches!(
@@ -2932,10 +2908,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     list_literal = Some(node);
                 }
                 self.iteration_expression(module, node, slot, data.as_ref(), call.as_deref())?;
-                // Classified from the operand classes and types already inferred, so M5
-                // admits equality without a lookup of its own. Each operand, through
-                // groups, is a call or an operand that M5's checked arithmetic or tuple
-                // component read reads.
                 let i32_comparison = |node: NodeId| {
                     module.syntax.nodes[node].kind == NodeKind::Binary("==")
                         && inference
@@ -2986,13 +2958,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                             slot.i32_operand,
                             I32Operand::Product | I32Operand::Sum
                         ),
-                        // Classified from the operand classes and types already
-                        // inferred, so M5 admits equality without a lookup of its
-                        // own. Each operand, through groups, is a call or an
-                        // operand that M5's checked arithmetic reads.
                         i32_equality: i32_comparison(node),
-                        // Classified from the same inferred facts: both operands, through
-                        // groups, are i32 equalities, so the check adds no lookup.
                         i32_equality_conjunction: module.syntax.nodes[node].kind
                             == NodeKind::Binary("&&")
                             && primitive_name(ty) == Some("bool")
@@ -3244,7 +3210,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 context.scopes.pop();
             }
             NodeKind::Function if self.integrated => {
-                // A nested declaration's body is static work, not an executed branch.
                 combined_flow = true;
                 let declaration = self.elab.declaration_at(module, node)?;
                 if let Some(typed) = self.input.facts.declarations.get(&declaration.id) {
@@ -3701,7 +3666,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 self.elab.step(1)?;
                 count = count.checked_add(scope.len()).ok_or(())?;
             }
-            // reserve charges the work and entries of each cloned binding.
             self.elab.reserve(count)?;
             let mut scopes = enclosing.scopes.clone();
             context.inherited_scopes = scopes.len();
@@ -3778,8 +3742,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         let pending = !admitted
                             && !delivered
                             && !self.collections.is_wrapper(&declaration.id);
-                        // Collection rejects a protected replacement (R0500), so
-                        // its family role is decided rather than pending.
                         let mut rejected = false;
                         if pending && !self.ownership_overlaps.is_empty() {
                             self.elab.step(self.ownership_overlaps.len())?;
@@ -3966,7 +3928,6 @@ fn check<'r, 'g>(
     }
 }
 
-/// A field written directly on a call result, through groups: `call().field`.
 fn field_of_call(nodes: &[crate::parser::Node], node: NodeId) -> bool {
     let syntax = &nodes[node];
     if syntax.kind != NodeKind::Field {
