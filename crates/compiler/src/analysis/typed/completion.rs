@@ -1,4 +1,3 @@
-//! Finish the integrated checkpoint without promoting local or hypothetical facts.
 use super::*;
 use crate::analysis::conversions::RegistrationIssueKind;
 use crate::analysis::ordinary::DeclarationIssue;
@@ -148,7 +147,6 @@ fn accounted_for(
     Ok(true)
 }
 
-/// Collection rejected this implementation as a protected replacement (R0500).
 fn overlap_rejected(
     overlaps: &[OwnershipOverlap<'_>],
     declaration: &crate::loader::DeclarationId,

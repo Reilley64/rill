@@ -1,4 +1,3 @@
-//! Exact residences on one control-flow alternative.
 use crate::analysis::{DeclarationId, Work, declarations::Budget, scalars::data::Constructor};
 use crate::loader::keyed::compare_declarations;
 use crate::parser::NodeId;
@@ -138,11 +137,9 @@ fn compare_located(a: &Located<'_>, b: &Located<'_>) -> Ordering {
         .then_with(|| compare_components(&a.component, &b.component))
 }
 
-/// Identity of an unknown scalar value, not the address of mutable storage.
 #[derive(Clone, Debug, Eq)]
 pub(super) struct BooleanCopy(Arc<()>);
 
-// Arc orders and compares its contents, so use a pointer comparison instead.
 impl PartialEq for BooleanCopy {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
@@ -202,7 +199,6 @@ pub(super) enum BooleanValue {
 pub(super) enum Content<'g> {
     Result(Occurrence<'g>),
     Test(Arc<Constructor<'g>>, bool),
-    /// A yielded canonical Option<string>, materialized on its first test.
     OptionItem {
         some: &'g DeclarationId,
         none: &'g DeclarationId,
@@ -210,13 +206,9 @@ pub(super) enum Content<'g> {
     BooleanCopy(BooleanCopy),
     Alias(Address<'g>),
     PossibleAlias(Address<'g>),
-    /// A borrowed Bool descriptor from a named function's incoming parameter.
     CallerBoolOrigin(&'g DeclarationId),
-    /// Typed source origin of the callable stored at this exact residence.
     Callable(NodeId),
-    /// An exact, Result-free local pair was consumed by a checked once call.
     ConsumedPair,
-    /// Containment is unresolved at this origin, not known empty.
     Unclassified(NodeId),
     Open(NodeId),
 }
@@ -268,8 +260,6 @@ pub(super) enum OptionListSource {
 #[derive(Clone, Default, Debug, Eq, PartialEq)]
 pub(super) struct Residence<'g> {
     locations: Vec<(Root<'g>, Located<'g>)>,
-    // Entry evidence belongs to the formal in this frame, not to the value
-    // being moved or borrowed. Never install it in a temporary or capture.
     option_lists: Vec<(&'g DeclarationId, OptionListSource)>,
     boolean_copies: usize,
 }
@@ -331,7 +321,6 @@ impl<'g> Residence<'g> {
             {
                 self.option_lists[index].1 = inspection;
             } else {
-                // Keep entry order stable for worklist comparisons.
                 budget.step(self.option_lists.len() - index - 1)?;
                 self.option_lists.remove(index);
             }
@@ -381,8 +370,6 @@ impl<'g> Residence<'g> {
             a_root
                 .compare(b_root)
                 .then_with(|| match (&a.content, &b.content) {
-                    // The labels name values, not positions. Order symbolic
-                    // fields by their stable locations, never by allocation.
                     (Content::BooleanCopy(_), Content::BooleanCopy(_)) => {
                         compare_components(&a.component, &b.component)
                     }
@@ -392,7 +379,6 @@ impl<'g> Residence<'g> {
         Ok(())
     }
 
-    // Any alternative join must preserve this evidence as well as values.
     fn same_option_lists(&self, other: &Self, budget: &mut Budget) -> Work<bool> {
         if self.option_lists.len() != other.option_lists.len() {
             return Ok(false);
@@ -432,8 +418,6 @@ impl<'g> Residence<'g> {
         if let (Content::BooleanCopy(left), Content::BooleanCopy(right)) =
             (&a.1.content, &b.1.content)
         {
-            // Compare the entire partition, including pairs with the same
-            // label; otherwise another pair could split or identify a class.
             return Ok(a.0 == b.0
                 && a.1.component == b.1.component
                 && copies.agree(left, right, budget)?);
@@ -441,9 +425,6 @@ impl<'g> Residence<'g> {
         Ok(a == b)
     }
 
-    /// Join two fallthrough alternatives only when the ordered residences
-    /// have identical facts (up to copy labels), except for complementary
-    /// truth at the matched source. Different ordering can miss a join.
     pub(super) fn join_boolean(
         &mut self,
         other: &Self,
@@ -633,9 +614,6 @@ impl<'g> Residence<'g> {
         Ok(None)
     }
 
-    /// Re-root a scalar copy in the existing residence vector. An exact
-    /// replacement can also drop a displaced Boolean hint, but never debt
-    /// or other storage evidence. Leave mixed residences to the caller.
     pub(super) fn transfer_boolean_copy(
         &mut self,
         from: Root<'g>,
@@ -718,7 +696,6 @@ impl<'g> Residence<'g> {
         Ok(copy)
     }
 
-    /// A source or snapshot with no surviving copies has no equality to retain.
     pub(super) fn remove_single_boolean_copy(
         &mut self,
         copy: &BooleanCopy,
@@ -899,12 +876,10 @@ impl<'g> Residence<'g> {
     ) -> Work<()> {
         for mut value in values {
             if matches!(value.content, Content::ConsumedPair) {
-                // Consumption describes the storage version, not a value in it.
                 budget.step(1)?;
                 continue;
             }
             budget.reserve(1 + component.len())?;
-            // Rebase only the current location, not the diagnostic's origin path.
             if !component.is_empty() {
                 budget.step(value.component.len())?;
                 value.component.splice(..0, component.iter().copied());

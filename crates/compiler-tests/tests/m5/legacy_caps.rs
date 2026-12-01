@@ -1,12 +1,3 @@
-//! Replays the published fixed work/entries/depth caps (gap-analysis row H1).
-//!
-//! `legacy-caps.tsv` is the only record of those caps: one row per published
-//! cap triple. Each row's query runs at its exact cap, which must reproduce the
-//! row's outcome and statistics, and again one short on each axis, which must
-//! stop with `ResourceLimit` and publish nothing. Moving a cap is a one-line
-//! change to that file. The fixtures are in `legacy-caps/<fixture>/`.
-//!
-//! This is LLVM-free host static analysis of ownership; no Rill program runs.
 use super::*;
 use compiler::analysis::ownership::{analyze_ownership, lower_body, lower_root};
 use compiler::analysis::scalars::BodyOwner;
@@ -69,9 +60,6 @@ fn replays_every_published_cap_triple() {
     );
 }
 
-/// Metering rule 11, D2 (b) (ri-785.9): each graph cap the manifest published
-/// before the i32 equality source root. Every one now gives `ResourceLimit`;
-/// the manifest rows hold the re-pinned caps.
 const PRE_EQUALITY_GRAPH: [(&str, (usize, usize, usize)); 17] = [
     ("shared", (243206, 25960, 10)),
     ("alias", (243206, 25960, 10)),
@@ -135,12 +123,7 @@ fn pre_equality_graph_caps_give_resource_limit() {
     );
 }
 
-/// Owner decision of 2026-11-23 on review ci-uaa1 (O3): the base-matrix caps
-/// published at 68f3788, before the forwarding proof, are re-pinned in the
-/// manifest at today's values. Each old cap now gives `ResourceLimit` with no
-/// MIR and no finding. `None` is the whole graph; `infeasibleOuter` still
-/// reproduces its 68f3788 cap and is not listed.
-/// Fixture, root function (`None` for the whole graph) and its 68f3788 cap.
+// ci-uaa1
 type BaseMatrixCap = (&'static str, Option<&'static str>, (usize, usize, usize));
 
 const BASE_MATRIX: [BaseMatrixCap; 7] = [
@@ -157,11 +140,7 @@ const BASE_MATRIX: [BaseMatrixCap; 7] = [
     ("foreign-rc", Some("rejected"), (7463, 895, 6)),
 ];
 
-/// The two roots that flipped from `Checked` to `SourceRejected` reach a
-/// callee that stores `&flag` through `slot` before a loop that can deliver
-/// cancellation: RFC 0007 applies exit checks to cancellation exits, "A planned
-/// later overwrite cannot excuse invalid outward state at a possible delivery
-/// point". The finding is the callee's `R0202`.
+// docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
 #[test]
 fn base_matrix_caps_give_resource_limit() {
     installed(
@@ -249,7 +228,6 @@ struct Row<'a> {
     query: &'a str,
     mode: &'a str,
     outcome: &'a str,
-    /// Absent for the rows that publish no cap.
     caps: Option<Statistics>,
     line: usize,
 }
@@ -292,15 +270,12 @@ impl Row<'_> {
     }
 }
 
-/// What one run of a query reports.
 struct Observed {
     outcome: String,
     statistics: Statistics,
-    /// Whether the run published its receipt or MIR.
     published: bool,
 }
 
-/// Run `query` at the row's exact cap and one short on each axis.
 fn replay(
     label: &str,
     row: &Row<'_>,
@@ -326,7 +301,6 @@ fn replay(
         ));
         return;
     }
-    // An axis the query never used (published as 0) has no one-short cap.
     for (axis, short) in [
         (
             "work",
@@ -404,14 +378,11 @@ fn replay_fixture(
             published: typed.receipt().is_some(),
         }
     });
-    // Later rows replay on the default-limit results, so one stale row does
-    // not hide the rest.
     let typed = analyze_typed(&graph, AnalysisLimits::default());
     if rows
         .iter()
         .all(|row| matches!(row.query, "standard-modules" | "typed"))
     {
-        // The capture was published without a whole-graph query.
         return;
     }
     let receipt = typed

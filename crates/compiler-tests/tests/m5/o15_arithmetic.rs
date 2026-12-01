@@ -85,8 +85,6 @@ fn counter_probe(test: &str, source: &str, name: &str) {
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
         }
 
-        // The expectation root calls the function and compares its i32 result
-        // (ri-785.9). This is MIR for the root, not the observed value 12.
         let expect = module
             .declarations
             .iter()
@@ -145,10 +143,6 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
                 let limited = query(cap);
                 crate::limit::assert_body_limit(&limited);
             }
-            // Metering rule 11 (ri-785.9): the A2 graph cap 187,543/4,297/6
-            // gives ResourceLimit now that the i32 equality source root
-            // (+316/+134, depth 5) and the counter expectation root
-            // (+184/+65) are checked.
             crate::limit::assert_graph_limit(&analyze_ownership(
                 receipt,
                 caps(statistics(187543, 4297, 6)).0,
@@ -169,10 +163,6 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
 
 #[test]
 fn counter_expectation_checks_past_its_incomplete_cap() {
-    // The parked fixture of task 5dd0ff7d: the 17-source typed baseline plus
-    // the counter. Before the i32 equality expression (ri-785.9) the
-    // expectation root was Incomplete at the comparison at 2,279/210/1; that
-    // cap now gives ResourceLimit.
     let baseline = include_str!("../../../../tests/installed/typed/main.rill");
     let checks = include_str!("../../../../tests/installed/typed/checks.rill");
     let counter = ORIGINAL_COUNTER.replace("originalCounter", "counter");
@@ -234,8 +224,6 @@ fn counter_expectation_checks_past_its_incomplete_cap() {
     );
 }
 
-/// The expectation evaluates the call, then the literal, compares the two
-/// scratch values and exports the comparison.
 fn check_expectation(mir: &Mir<'_>, callee: &loader::DeclarationId, call: &str, literal: &str) {
     let path = straight_blocks(mir, mir.entry);
     assert_eq!(
@@ -267,9 +255,6 @@ fn check_expectation(mir: &Mir<'_>, callee: &loader::DeclarationId, call: &str, 
     assert_eq!(exported.root.node, into.root.node);
 }
 
-/// Exact caps measured at 1c27e7c9, before the i32 equality expression
-/// (ri-785.9). Nothing here is admitted, so each root keeps its cap and
-/// blocker, and the whole graph grows by the i32 equality source root alone.
 #[test]
 fn unsupported_equality_keeps_pre_equality_caps_and_sites() {
     probe(
@@ -289,8 +274,6 @@ expect ((seven() + 1i32)) == 8i32;
 expect seven() == 7i32 && true;
 "#,
         |_, module, receipt| {
-            // Whole-graph cap before: the i32 equality source root alone adds
-            // 316 work and 134 entries and sets depth 5 (metering rule 11).
             let before = statistics(190397, 4219, 3);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(before).0));
             let graph_stats = statistics(190722, 4353, 5);
@@ -373,7 +356,6 @@ expect (((seven()))) == ((7i32));
 expect 7i32 == seven();
 "#,
         |_, module, receipt| {
-            // Before: Incomplete at each comparison, 188,285/4,095/3 for the graph.
             let before = statistics(188285, 4095, 3);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(before).0));
             let graph_stats = statistics(189783, 4724, 8);
@@ -385,8 +367,6 @@ expect 7i32 == seven();
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
             let seven = &named(module, "seven").id;
-            // Groups add depth, not operations: the grouped expectation is
-            // two deeper than the bare one and fails one short of it.
             for (root, work, entries, depth) in [
                 ("function same(", 2184, 179, 4),
                 ("function scaled(", 2313, 237, 8),
@@ -447,7 +427,6 @@ expect 7i32 == seven();
                             check_expectation(mir, seven, "(((seven())))", "((7i32))")
                         }
                         _ => {
-                            // The literal is evaluated first when it is written first.
                             let [
                                 Operation::Initialize(literal),
                                 Operation::Call(called),
@@ -474,8 +453,6 @@ expect 7i32 == seven();
     );
 }
 
-/// Calls, literals, checked arithmetic, comparisons and exports on the
-/// straight path, ending at `end`.
 fn equality_effects<'a, 'g>(mir: &'a Mir<'g>, end: Terminator) -> Vec<&'a Operation<'g>> {
     let path = straight_blocks(mir, mir.entry);
     assert_eq!(path.last().unwrap().terminator, end);
@@ -713,9 +690,6 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
 }
 "#,
         |_, module, receipt| {
-            // Exact results measured at a2d8e05, before arithmetic lowering.
-            // Metering rule 11 (ri-785.9): the graph was 191,033/4,151/5; the
-            // i32 equality source root adds 316 work and 134 entries.
             crate::limit::assert_graph_limit(&analyze_ownership(
                 receipt,
                 caps(statistics(191033, 4151, 5)).0,
@@ -772,11 +746,7 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
     );
 }
 
-/// Rule 2 (review ci-uaa1, ri-785.1 #3): arithmetic over a captured local in
-/// an arrow body. Both forms stop before the charged local read, at the caps
-/// measured at a2d8e05 with their blockers. The graph was 186,809/4,039/4
-/// there; the i32 equality source root (ri-785.9) adds 316 work and 134
-/// entries and sets depth 5.
+// ri-qlh.43
 #[test]
 fn arrow_body_arithmetic_keeps_its_parent_caps() {
     probe(

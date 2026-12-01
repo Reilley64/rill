@@ -1,5 +1,20 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(in crate::analysis::ownership) struct FreshStorage<'g>(&'g std::path::Path);
+
+impl std::fmt::Debug for FreshStorage<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl<'g> FreshStorage<'g> {
+    pub(in crate::analysis::ownership) fn path(self) -> &'g std::path::Path {
+        self.0
+    }
+}
+
 pub(super) fn test_variant<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
@@ -150,7 +165,7 @@ pub(super) fn construct_result_error<'a, 'g>(
         && let State::Initialized(held) = &mut state[into]
     {
         held.origin = ValueOrigin::FreshResultErr(node);
-        effects.fresh_result_storage = Some(storage);
+        effects.fresh_result_storage = Some(FreshStorage(storage));
     }
     Ok(Operation::ConstructResultError {
         constructor,

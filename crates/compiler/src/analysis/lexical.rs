@@ -1,4 +1,3 @@
-//! Index the lexical ancestors of M2 nodes and the declarations M3 assigned to them.
 use super::*;
 
 #[derive(Debug, Default)]
@@ -24,7 +23,6 @@ impl<'g> Analyzer<'g> {
                 enclosing_scope: BTreeMap::new(),
                 declarations: BTreeMap::new(),
             };
-            // M2 assigns parent indices after their children.
             for (id, node) in nodes.iter().enumerate().rev() {
                 self.step(1 + node.children.len())?;
                 let mut scope = scopes.enclosing_block[id];

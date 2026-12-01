@@ -1,11 +1,9 @@
-//! A source combinator can defer a callback boundary, not assume it checked.
 use super::*;
 use crate::analysis::InvocationMode;
 use crate::analysis::scalars::CallFacts;
 use crate::analysis::scalars::generics::callables::InvocationFacts;
 use crate::loader::Origin;
 
-// Each proved entry states which input variants require a checked actual callback.
 pub(super) type CallbackContract<'g> =
     keyed::PathMap<&'g DeclarationId, (CallbackEntry<'g>, Option<[bool; 2]>)>;
 
@@ -45,8 +43,6 @@ impl<'g> CallbackEntry<'g> {
         else {
             return None;
         };
-        // Limit this proof procedure to the admitted container modules and this
-        // signature shape. Neither identity nor signature proves the summary.
         let container = [Some(core.result), core.option]
             .into_iter()
             .flatten()
@@ -102,8 +98,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && let Some(&statement) = self.module.syntax.nodes[body].children.last()
             && self.module.syntax.nodes[statement].kind == NodeKind::Return
         {
-            // Exclude detached lexical arrow bodies and all other nested call
-            // contexts. This route starts at a checked caller's direct return.
             self.once_return = self.module.syntax.nodes[statement]
                 .children
                 .first()
@@ -119,7 +113,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && !self.proving_callable;
         let previous_iterator = std::mem::replace(
             &mut self.option_iterator,
-            // Body block, direct statement, then the `for_loop` visitor.
             track_iterator.then_some((depth + 3, None)),
         );
         let (pending, discards) = (self.report.pending.len(), self.report.discards.len());
@@ -139,8 +132,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     && !matches!(arguments.as_slice(), [element] if matches!(element.as_ref(), TypeTerm::Primitive(p)
                         if p.name() == "i32" || (p.name() == "string" && parameter.text_iteration_source)))
                 {
-                    // The function cannot open this unproved sibling backing.
-                    // Do not grant earlier Option-list formals partial admission.
                     self.option_iterator = None;
                 }
             }
@@ -176,8 +167,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && self.report.pending.len() == pending
             && self.report.discards.len() == discards
         {
-            // This is a consumer of checked Result-use facts, not an extra
-            // route for Result-use eligibility.
             self.budget.reserve(1)?;
             self.report
                 .fresh_option_iterators
@@ -206,7 +195,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(false);
         }
-        // A lexical check of a skipped arm is not an invocation of the entry value.
         if self.dead_depth != 0 {
             return Ok(true);
         }
@@ -361,8 +349,6 @@ impl<'a, 'g> Check<'a, 'g> {
         self.prove_actual(values, InvocationMode::Once, depth)
     }
 
-    /// Read the referent residence of `&local` in place. Its owner and every
-    /// capture occurrence stay with the caller.
     fn prove_lent_arrow(
         &mut self,
         state: &Residence<'g>,

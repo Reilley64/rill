@@ -1,5 +1,3 @@
-//! Exercise source-to-residence transitions with an abstract watched declaration.
-//! This does not attach any first-party role or test authority admission.
 use super::*;
 use crate::analysis::{
     AnalysisLimits,
@@ -170,8 +168,6 @@ fn typed_sources_preserve_origins_across_rename_projection_replacement_and_paths
 
 #[test]
 fn result_use_depth_reaches_the_root_of_both_explicit_dereferences() {
-    // Precompute typing with ordinary limits. Only the Result-use walk is
-    // constrained here, independently of the installed standard library.
     let run = |statement: &str, max_depth| {
         let graph = load_test_graph(
             "nested-depth",
@@ -317,4 +313,262 @@ fn the_node_table_memo_follows_the_module_address_between_uses() {
         search(&modules[0]),
         "an equal key at one address is one run"
     );
+}
+
+#[test]
+fn a_different_settled_winner_gets_no_scoped_behavior_and_no_winner_still_needs_evidence() {
+    use crate::analysis::typed::RoutineRole;
+    let graph = load_test_graph(
+        "scoped-evidence",
+        "function family(): void {} function implementation(): void {} function other(): void {}",
+    );
+    let declaration = |name| {
+        graph
+            .modules()
+            .iter()
+            .flat_map(|module| &module.declarations)
+            .find(|d| d.name.as_deref() == Some(name))
+            .unwrap()
+    };
+    let (family, implementation, other) = (
+        declaration("family"),
+        declaration("implementation"),
+        declaration("other"),
+    );
+    let role = RoutineRole {
+        family,
+        implementation,
+        bridge: other,
+    };
+    assert!(role.needs_scoped_evidence(&family.id, None));
+    assert!(role.needs_scoped_evidence(&family.id, Some(&implementation.id)));
+    assert!(!role.needs_scoped_evidence(&family.id, Some(&other.id)));
+    assert!(!role.needs_scoped_evidence(&other.id, None));
+}
+
+fn unmetered() -> Budget {
+    Budget {
+        limits: AnalysisLimits::default(),
+        statistics: Default::default(),
+    }
+}
+
+fn tuple_element<'g>(
+    state: &mut Residence<'g>,
+    index: usize,
+    budget: &mut Budget,
+) -> storage::BooleanCopy {
+    state
+        .new_boolean_copy(
+            Root::Temporary(1),
+            &[ResultComponent::TupleElement(index)],
+            budget,
+        )
+        .unwrap()
+}
+
+#[test]
+fn boolean_copies_normalize_by_location_not_by_allocation_order() {
+    let mut budget = unmetered();
+    let mut forward = Residence::default();
+    tuple_element(&mut forward, 0, &mut budget);
+    tuple_element(&mut forward, 1, &mut budget);
+    let mut reverse = Residence::default();
+    tuple_element(&mut reverse, 1, &mut budget);
+    tuple_element(&mut reverse, 0, &mut budget);
+    forward.normalize(&mut budget).unwrap();
+    reverse.normalize(&mut budget).unwrap();
+    assert!(forward.same_as(&reverse, &mut budget).unwrap());
+    assert!(reverse.same_as(&forward, &mut budget).unwrap());
+}
+
+#[test]
+fn residences_compare_the_whole_boolean_partition() {
+    let mut budget = unmetered();
+    let shared = |budget: &mut Budget| {
+        let mut state = Residence::default();
+        let copy = tuple_element(&mut state, 0, budget);
+        state
+            .store(
+                Root::Temporary(1),
+                &[ResultComponent::TupleElement(1)],
+                Content::BooleanCopy(copy),
+                budget,
+            )
+            .unwrap();
+        state.normalize(budget).unwrap();
+        state
+    };
+    let distinct = |budget: &mut Budget| {
+        let mut state = Residence::default();
+        tuple_element(&mut state, 0, budget);
+        tuple_element(&mut state, 1, budget);
+        state.normalize(budget).unwrap();
+        state
+    };
+    let (left, right) = (shared(&mut budget), shared(&mut budget));
+    assert!(left.same_as(&right, &mut budget).unwrap());
+    let (one, two) = (distinct(&mut budget), distinct(&mut budget));
+    assert!(one.same_as(&two, &mut budget).unwrap());
+    assert!(!left.same_as(&one, &mut budget).unwrap());
+    assert!(!one.same_as(&left, &mut budget).unwrap());
+}
+
+#[test]
+fn join_boolean_joins_only_complementary_truth_at_the_matched_source() {
+    let source: Address<'_> = (Root::Temporary(1), vec![]);
+    let truth = |positive: bool| Content::Test(Arc::new(Constructor::Boolean(true)), positive);
+    let result = |origin| {
+        Content::Result(Occurrence {
+            origin,
+            component: Arc::from([]),
+        })
+    };
+    let residence = |facts: Vec<(usize, Content<'static>)>| {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        for (root, content) in facts {
+            state
+                .store(Root::Temporary(root), &[], content, &mut budget)
+                .unwrap();
+        }
+        state
+    };
+    let join = |left: Vec<(usize, Content<'static>)>, right: Vec<(usize, Content<'static>)>| {
+        let mut left = residence(left);
+        let right = residence(right);
+        let mut budget = unmetered();
+        let joined = left.join_boolean(&right, &source, &mut budget).unwrap();
+        (joined, left)
+    };
+    let (joined, state) = join(
+        vec![(1, truth(true)), (2, result(5))],
+        vec![(1, truth(false)), (2, result(5))],
+    );
+    assert!(joined);
+    assert!(
+        state
+            .same_as(&residence(vec![(2, result(5))]), &mut unmetered())
+            .unwrap(),
+        "the complementary tests are dropped and the rest stays"
+    );
+    assert!(join(vec![(2, result(5))], vec![(2, result(5))]).0);
+    assert!(
+        !join(
+            vec![(1, truth(true)), (2, result(5))],
+            vec![(1, truth(false)), (2, result(6))]
+        )
+        .0,
+        "another differing fact"
+    );
+    assert!(
+        !join(
+            vec![(1, truth(true)), (2, result(5))],
+            vec![(2, result(5)), (1, truth(false))]
+        )
+        .0,
+        "a different order"
+    );
+    assert!(
+        !join(
+            vec![(2, truth(true)), (3, result(5))],
+            vec![(2, truth(false)), (3, result(5))]
+        )
+        .0,
+        "complementary truth away from the source"
+    );
+    assert!(
+        !join(
+            vec![(1, truth(true)), (2, truth(true))],
+            vec![(1, truth(false)), (2, truth(false))]
+        )
+        .0,
+        "a second differing location"
+    );
+}
+
+#[test]
+fn a_boolean_copy_transfer_replaces_only_a_displaced_boolean_hint() {
+    let (from, to) = (Root::Temporary(1), Root::Temporary(2));
+    let hint = || Content::Test(Arc::new(Constructor::Boolean(true)), true);
+    let debt = || {
+        Content::Result(Occurrence {
+            origin: 9,
+            component: Arc::from([]),
+        })
+    };
+    let residence = |destination: Option<Content<'static>>,
+                     source_extra: Option<Content<'static>>| {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        state.new_boolean_copy(from, &[], &mut budget).unwrap();
+        if let Some(content) = destination {
+            state.store(to, &[], content, &mut budget).unwrap();
+        }
+        if let Some(content) = source_extra {
+            state
+                .store(
+                    from,
+                    &[ResultComponent::TupleElement(0)],
+                    content,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+    };
+    let mut budget = unmetered();
+    let mut replaced = residence(Some(hint()), None);
+    assert!(
+        replaced
+            .transfer_boolean_copy(from, to, true, &mut budget)
+            .unwrap()
+    );
+    assert!(
+        replaced
+            .boolean_copy_at(to, &[], &mut budget)
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        replaced
+            .boolean_copy_at(from, &[], &mut budget)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        replaced
+            .test(to, &[], &Constructor::Boolean(true), &mut budget)
+            .unwrap()
+            .is_none(),
+        "the displaced hint is dropped"
+    );
+    let mut kept = residence(Some(hint()), None);
+    assert!(
+        kept.transfer_boolean_copy(from, to, false, &mut budget)
+            .unwrap()
+    );
+    assert!(
+        kept.test(to, &[], &Constructor::Boolean(true), &mut budget)
+            .unwrap()
+            .is_some(),
+        "without a replacement the destination keeps its hint"
+    );
+    for (name, destination, source_extra) in [
+        ("debt at the destination", Some(debt()), None),
+        (
+            "alias at the destination",
+            Some(Content::Alias((from, vec![]))),
+            None,
+        ),
+        ("other evidence at the source", None, Some(debt())),
+    ] {
+        let mut mixed = residence(destination, source_extra);
+        let before = mixed.clone();
+        let moved = mixed
+            .transfer_boolean_copy(from, to, true, &mut budget)
+            .unwrap();
+        assert!(!moved, "{name}");
+        assert_eq!(mixed, before, "{name}: the state is untouched");
+    }
 }

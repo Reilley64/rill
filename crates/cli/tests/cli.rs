@@ -82,8 +82,6 @@ fn entry_paths_are_not_resolved_or_required_to_be_readable_sources() {
     let missing = crate_dir.join("tests/source-that-does-not-exist.rill");
     assert!(!missing.exists());
 
-    // A missing path, a directory, and Rust test source all reach the same
-    // unavailability error: none is loaded or validated as a Rill source file.
     let test_source = crate_dir.join("tests/cli.rs");
     for command in UNAVAILABLE {
         for entry in [missing.as_path(), crate_dir, test_source.as_path()] {
@@ -117,8 +115,6 @@ fn source_and_lsp_input_are_not_read() {
             .spawn()
             .expect("run with an open, empty input pipe");
         let deadline = Instant::now() + Duration::from_secs(5);
-        // Keep stdin open with no bytes: reading source or awaiting protocol
-        // input would block instead of immediately reporting unavailability.
         while child.try_wait().expect("check child status").is_none() {
             if Instant::now() >= deadline {
                 child.kill().expect("stop blocked child");

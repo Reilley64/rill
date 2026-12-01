@@ -1,5 +1,3 @@
-//! Canonical loaded graphs. Resolution is not type checking or program execution.
-
 use crate::parser::{NodeKind, ParseLimits, Syntax};
 use crate::source::{Snapshot, Span};
 use std::collections::BTreeMap;
@@ -136,7 +134,6 @@ pub struct Declaration {
     pub id: DeclarationId,
     pub name: Option<String>,
     pub public: bool,
-    /// The containing syntax scope's original start, absent at module scope.
     pub scope: Option<usize>,
     pub node: usize,
     pub span: Span,
@@ -269,7 +266,6 @@ pub struct PrivacyWitness {
     pub module: ModuleKey,
     pub name: String,
     pub namespace: Namespace,
-    /// Zero-based segment after the origin prefix; a group member follows it.
     pub segment: usize,
     pub binding: Span,
     pub target: Target,
@@ -375,12 +371,10 @@ impl Graph {
         self.ownership_archive.as_deref()
     }
 
-    /// Modules carry the loader's private capture identity, even for empty startup.
     pub(crate) fn owns_module(&self, module: &Module) -> bool {
         module.context == self.id
     }
 
-    /// This does not admit roles, implementations or representations.
     pub(crate) fn is_pinned_standard_source(&self, module: &Module) -> bool {
         module.context == self.id
             && module.key.origin == Origin::Standard
@@ -390,7 +384,6 @@ impl Graph {
                 .is_some()
     }
 
-    /// This group is required only when captured by ordinary import discovery.
     pub(crate) fn installed_routine_source(&self) -> Option<&Module> {
         self.routine_index.map(|index| &self.modules[index])
     }
@@ -399,7 +392,6 @@ impl Graph {
         self.env_index.map(|index| &self.modules[index])
     }
 
-    /// The baseline source keys, not a discovery request.
     pub(crate) fn installed_source_keys(&self) -> Option<impl Iterator<Item = &'static str>> {
         Some(self.installed?.sources().iter().map(|&(key, _)| key))
     }
@@ -433,7 +425,6 @@ impl Graph {
     pub fn implementations(&self) -> &[Implementation] {
         &self.implementations
     }
-    /// The implementation a declaration is, by its ordinal.
     pub fn implementation(&self, id: &DeclarationId) -> Option<&Implementation> {
         let index = (*self.implementation_at.get(id.ordinal.index())?)?;
         self.implementations.get(index)

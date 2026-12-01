@@ -1,4 +1,3 @@
-//! M4.6 evidence over real M3 captures, not Rill execution.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -113,8 +112,6 @@ fn a_selected_clause_determines_open_output_before_checking_equality() {
     assert!(report.node(module, node).unwrap().is_none());
 }
 
-/// Ruling 23 (item 1) and C15 item 1: an ordinary call's `OutputAgreement::Disagrees`
-/// is a type mismatch (R-code) at the use. The exact run publishes it; no limited run does.
 #[test]
 fn a_limited_generics_report_publishes_no_output_disagreement() {
     let fixture = Fixture::new(
@@ -1193,9 +1190,6 @@ fn retained_goal_work_and_entries_have_independent_exact_boundaries() {
     }
 }
 
-/// Metering rule 8: a `ResourceLimit` generics report publishes no finding in
-/// any list (body, conditional, declaration issue, annotation). The exact cap
-/// publishes them; every cap below it, on each axis, publishes none.
 #[test]
 fn resource_limit_publishes_no_finding_list() {
     let sources = [
@@ -1256,10 +1250,6 @@ fn resource_limit_publishes_no_finding_list() {
     }
 }
 
-/// Withholding the issues of a `ResourceLimit` ordinary report moves no cap:
-/// `analyze_generics` still meters them, so its statistics on that input are
-/// the ones measured before rule 8 reached `analyze_ordinary` (402 work gave
-/// 404 work and 92 entries then, 2 more than the ordinary report's own).
 #[test]
 fn withheld_ordinary_issues_are_still_metered_by_generics() {
     let fixture = Fixture::new(
@@ -1285,5 +1275,98 @@ fn withheld_ordinary_issues_are_still_metered_by_generics() {
     assert_eq!(
         (statistics.work, statistics.entries, statistics.max_depth),
         (594, 186, 2)
+    );
+}
+
+#[test]
+fn a_user_family_named_like_a_predicate_is_never_the_predicate() {
+    let calls_of = |source: &str| {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let report = analyze_generics(&ordinary, limits);
+        let module = graph
+            .modules()
+            .iter()
+            .find(|m| m.key.path == "main.rill")
+            .unwrap();
+        let (call, _) = module
+            .syntax
+            .nodes
+            .iter()
+            .enumerate()
+            .rfind(|(_, n)| n.kind == NodeKind::Call)
+            .unwrap();
+        (
+            report.node(module, call).unwrap().is_some(),
+            report
+                .obligations()
+                .iter()
+                .any(|o| o.syntax == NodeKind::Call),
+        )
+    };
+    assert_eq!(
+        calls_of(
+            "function need<T>(x: T): bool where noBorrow(T) { return true; }
+             let a = need(true);"
+        ),
+        (true, false)
+    );
+    assert_eq!(
+        calls_of(
+            "function noBorrow<T>(x: T): bool;
+             function need<T>(x: T): bool where noBorrow(T) { return true; }
+             let a = need(true);"
+        ),
+        (false, true)
+    );
+}
+
+#[test]
+fn a_non_canonical_where_clause_installs_no_assumption_and_defers_requirements() {
+    use compiler::analysis::generics::BodyCompletion;
+    use compiler::analysis::scalars::ScalarUnsupported;
+    let outcome = |source: &str| {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let report = analyze_generics(&ordinary, limits);
+        let module = graph
+            .modules()
+            .iter()
+            .find(|m| m.key.path == "main.rill")
+            .unwrap();
+        let function = module
+            .declarations
+            .iter()
+            .find(|d| d.name.as_deref() == Some("a"))
+            .unwrap();
+        (
+            report
+                .body_status(module, BodyOwner::Declaration(&function.id))
+                .unwrap()
+                .completion,
+            report
+                .obligations()
+                .iter()
+                .filter(|o| o.reason == ScalarUnsupported::Requirements)
+                .count(),
+        )
+    };
+    assert_eq!(
+        outcome("function a<T>(x: T): bool where noBorrow(T), sendable(T) { return true; }"),
+        (BodyCompletion::Checked, 0)
+    );
+    assert_eq!(
+        outcome("function a<T>(x: T): bool where noBorrow(T, T) { return true; }"),
+        (BodyCompletion::Incomplete, 1)
+    );
+    assert_eq!(
+        outcome(
+            "function a<T>(x: T): bool where noBorrow(T), sendable(T), noBorrow(T, T) { return true; }"
+        ),
+        (BodyCompletion::Incomplete, 1)
     );
 }

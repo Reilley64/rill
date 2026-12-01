@@ -1,4 +1,3 @@
-//! Construct ownership operations from the M4 type and control facts.
 use super::*;
 use crate::analysis::declarations::FieldClass;
 use crate::analysis::ordinary::{self, HypotheticalOutcome};
@@ -52,7 +51,6 @@ pub(super) use reference_results::{check_scoped_reference_results, lower_referen
 
 enum PropagatingCallOutput<'a, 'g> {
     Value(&'a Type<'g>),
-    // A named destination or statement discard uses the same exact call proof.
     TextPair(&'a Type<'g>),
     CheckedPipeCarrier { primitive_arguments_checked: bool },
 }
@@ -139,28 +137,7 @@ struct CheckedPropagation<'a, 'g> {
     operand: &'a Type<'g>,
     wrapper: Option<&'g DeclarationId>,
     option_take: Option<(&'a Type<'g>, OptionTakeSource<'a, 'g>)>,
-    /// The owning `string` success payload of a `Result<string, i32>` carrier.
     result_text: Option<&'a Type<'g>>,
-}
-
-// The caller has already proved the canonical parent and i32 error type.
-fn bool_result_error<'g>(ty: &TypeTerm<'g>) -> Option<&'g Intrinsic> {
-    let parent = match ty {
-        TypeTerm::Variant { parent, .. } => parent.as_ref(),
-        parent => parent,
-    };
-    let TypeTerm::Nominal { arguments, .. } = parent else {
-        return None;
-    };
-    let [success, error] = arguments.as_slice() else {
-        return None;
-    };
-    match error.as_ref() {
-        TypeTerm::Primitive(error) if scalar::scalar(success) == Some(Primitive::Bool) => {
-            Some(*error)
-        }
-        _ => None,
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -245,7 +222,6 @@ fn shared_record_reference(ty: &TypeTerm<'_>) -> bool {
         if matches!(referent.as_ref(), TypeTerm::Nominal { .. }))
 }
 
-/// The one exclusive member a record may hold (RFC 0007 O7): `&mut i32`.
 fn exclusive_i32_reference(ty: &TypeTerm<'_>) -> bool {
     matches!(ty, TypeTerm::Reference { mutable: true, referent }
         if matches!(referent.as_ref(), TypeTerm::Primitive(p) if p.name() == "i32"))
@@ -653,7 +629,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return self.narrow_variant_parameter(parameter);
         }
         if self.types.is_list_shared_record_reference(ty) {
-            // The elements are shared references; the whole List frees only its backing.
             let disposal = self.types.list_disposal(node, self.budget)?;
             let slot =
                 self.allocate_slot(node, true, StorageCleanup::DisposeListI32(disposal), None)?;
@@ -738,8 +713,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Err(pending());
         }
-        // The required pinned primitive winner must still cover this exact payload.
-        // Native nominal protection cannot apply to an application enum or this leaf.
         let protection = self.types.typed.primitive_protection();
         self.budget.step(protection.len())?;
         let winner = protection
@@ -843,9 +816,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Ok(None);
         }
         let disposer = self.types.outer_disposer(node, ty, self.budget)?;
-        // Keep each child record in one contiguous region with the same
-        // slot order as its standalone type. A field transfer moves that
-        // region; outer cleanup still walks the remaining slots in reverse.
         let root = self.aggregate_root(node, disposer, 0)?;
         for outer in fields {
             self.budget.step(1)?;
@@ -957,7 +927,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                             ReferenceOption::Shared
                         };
                         reference_option = Some(storage);
-                        // Neither variant owns its referent; only a shared descriptor can copy.
                         (storage == ReferenceOption::Exclusive, StorageCleanup::End)
                     }
                 }
@@ -970,9 +939,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 if variant == Some(&role.ok.id) {
                     (false, StorageCleanup::End)
                 } else if let Some(representation) = role.representation
-                    && let Some(payload) = bool_result_error(ty)
+                    && let Some(payload) = self.types.bool_result_error(ty)
                 {
-                    // Only checked construction in flow permits local retirement.
                     let _: fn(rill_error_storage::OwnedErr<i32>) = std::mem::drop;
                     (
                         true,
@@ -992,8 +960,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.types
                     .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
-                // Postfix consumes the carrier. Cleanup of a live carrier
-                // would need variant-aware disposal.
+                // ri-qlh.39
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
@@ -1001,8 +968,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.types
                     .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
-                // Only a postfix export or a retired wrap operand consumes the
-                // carrier; lexical cleanup of a live one is not lowered.
+                // ri-qlh.39
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } => {
@@ -1080,8 +1046,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         call: &crate::analysis::scalars::CallFacts<'g>,
         result: &Type<'g>,
     ) -> ResultOf<bool> {
-        // Check the whole signature once. None of these arguments can
-        // receive a retained reference, including in a reordered pipe.
         if !(matches!(result.as_ref(), TypeTerm::Primitive(_)) || primitive_reference(result)) {
             return Ok(false);
         }
@@ -1112,8 +1076,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     return Ok(false);
                 };
                 let Some((width, _)) = self.primitive_tuple_width(elements, |this| {
-                    // Each nested exclusive argument must name an incoming
-                    // parameter. Staging still checks overlapping reborrows.
                     Ok(!mutable
                         || this
                             .whole_named_owned_place(node)?
@@ -1122,7 +1084,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 else {
                     return Ok(false);
                 };
-                // Charge the proved tuple shape before comparing types.
                 self.budget.step(width.checked_add(2).ok_or(Stop::Limit)?)?;
             }
             if *actual != formal.ty {
@@ -1237,8 +1198,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut observed = false;
         for (projection, ty) in members {
             self.budget.step(1)?;
-            // Only a record field, and only without a custom disposer, which
-            // could read the member when it runs. Free facts: no charge.
             let exclusive_member = custom_disposer.is_none()
                 && matches!(projection, Projection::Field(_))
                 && exclusive_i32_reference(ty);
@@ -1275,8 +1234,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 cleanup,
             });
         }
-        // A custom disposer may read these references when it runs, so
-        // liveness keeps their sources until the record's cleanup.
         if observed && custom_disposer.is_some() {
             self.budget.reserve(1)?;
             self.program.observing_disposers.push(root);
@@ -1303,7 +1260,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(facts)
     }
 
-    /// `normal_value`'s flow test over facts already in hand: no charge.
     pub(super) fn flows_normally(&self, node: NodeId) -> bool {
         self.fact(&node)
             .is_some_and(|fact| flows_normally(&fact.flow))
@@ -1318,9 +1274,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.bindings.nested_record_root(path, self.budget)
     }
 
-    /// A scalar field read through a named shared reference to a record
-    /// (`view.x`, `view: &Point`). The screen reads facts already paid for;
-    /// the descriptor's slot is the first charge.
     fn scalar_field_through_reference(
         &mut self,
         node: NodeId,
@@ -1419,7 +1372,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             let child = self.field(left, root, field)?;
             self.budget.step(1)?;
-            // Only replace a nonempty child region from a standalone value.
             if self.program.slots[child].members == 0 {
                 return Err(Stop::Pending(left));
             }
@@ -1475,7 +1427,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let Some(from) = self.nested_record_root(path)? else {
             return Ok(None);
         };
-        // The source layout is already proved for this exact nominal type.
         self.budget.step(1)?;
         if facts.ty != *expected {
             return Err(Stop::Pending(value));
@@ -1510,7 +1461,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Ok(None);
         };
         if !matches!(&facts.data, Some(DataExpression::TupleIndex { .. })) {
-            // Typed groups preserve the exact place; indexing data stays on the inner node.
             let inner = self.ungroup(node)?;
             if inner == node {
                 return Ok(None);
@@ -1715,9 +1665,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(node));
         }
         self.budget.step(2)?;
-        // The parameter cannot be reassigned. Ordinary place resolution
-        // doesn't admit a dereference here, and the one-hop cases cannot
-        // move, replace, or expose the inner exclusive descriptor.
         let descriptor = *self.bindings.named.get(root).ok_or(Stop::Pending(node))?;
         let Some(&RetainedContents::TwoHop(contents)) = self.contract.retained.get(&descriptor)
         else {
@@ -1738,8 +1685,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         depth: usize,
     ) -> ResultOf<Pc> {
         self.budget.step(1)?;
-        // Match the typed handoff's flat terminal shape. No earlier action
-        // may touch the outer or inner descriptor.
         let binding = match self.module.syntax.nodes[self.body].children.as_slice() {
             [store] if *store == node => None,
             [binding, store] if *store == node => Some(*binding),
@@ -1876,7 +1821,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut children = Vec::new();
         for &child in &self.module.syntax.nodes[root].children {
             self.budget.step(1)?;
-            // Same child selection as the integrated typed startup pass.
             if !matches!(
                 self.module.syntax.nodes[child].kind,
                 NodeKind::Export
@@ -1941,8 +1885,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else {
                 child
             };
-            // Typed statement flow already composes nested exits.
-            // An infeasible suffix introduces no slots or obligations.
             if let Some(facts) = self.fact(&control)
                 && !facts.flow.normal
                 && !facts.flow.pending
@@ -1971,8 +1913,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 None => None,
             },
         };
-        // Module startup has no closing brace. Attribute its normal lexical
-        // exit to the last reached startup statement, not the entire file.
         let exit_site = if node == self.module.syntax.root && prefix != 0 {
             children[prefix - 1]
         } else {
@@ -1997,8 +1937,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         for &child in children[..prefix].iter().rev() {
             tail = self.statement(child, tail, exits, depth + 1)?;
-            // Record the bounded List checkpoint while lowering its statement,
-            // not by walking every ordinary frame to discover whether it fits.
             if node == self.body && self.module.syntax.nodes[child].kind == NodeKind::While {
                 let syntax = &self.module.syntax.nodes;
                 let [test, inner] = syntax[child].children[..] else {
@@ -2036,7 +1974,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let children = &syntax.children;
         match syntax.kind {
             NodeKind::Block => self.sequence(node, children, next, exits, depth),
-            // A nested function is a separate source root, not an executed statement.
             NodeKind::Function => Ok(next),
             NodeKind::Binding { .. } => {
                 let value = *children.last().unwrap();
@@ -2324,13 +2261,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     }
                     let facts = self.value(value)?;
                     if self.types.is_list_i32(result) || self.types.is_list_text(result) {
-                        // Local List disposal does not prove a returned backing transfer.
+                        // ri-qlh.40
                         return Err(Stop::Pending(value));
                     }
                     let lookup = self.list_element_lookup(facts).is_some();
                     if !lookup && facts.call.is_some() && self.types.reference_option(&facts.ty) {
-                        // The producer has no checked caller-backing contract.
-                        // Do not allocate or prove return storage for its value.
+                        // ri-qlh.40
                         return Err(Stop::Pending(value));
                     }
                     let ty = facts.ty.clone();
@@ -2344,8 +2280,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     } else if self.types.text_error_result_role(&ty).is_some()
                         && self.fact(&value).is_none_or(|fact| fact.flow.returns)
                     {
-                        // Screened from paid facts: a `string`-error Result whose
-                        // producer can itself return gets no return storage proof.
+                        // ri-qlh.40
                         return Err(Stop::Pending(value));
                     } else if lookup {
                         self.list_element_option_slot(value, &ty)?
@@ -2385,9 +2320,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             NodeKind::IfStatement => {
                 let cond = children[0];
                 let facts = self.value(cond)?;
-                // Screened from facts already paid for, before any charge.
                 let postfix = self.admits_bool_postfix(self.written_root(cond));
-                // A condition that always leaves through its postfix reaches neither branch.
                 let (can_be_true, can_be_false) =
                     if postfix && !self.fact(&cond).is_some_and(|f| f.flow.normal) {
                         (false, false)
@@ -2463,11 +2396,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
     }
 
-    /// `(&call(..)).field` over a flat record of scalars (RFC 0007 O12): the
-    /// call result lives in its statement's temporary backing, the borrow
-    /// reads one scalar field through the descriptor, and the statement ends
-    /// the descriptor and then the backing. A written screen of syntax and
-    /// paid facts comes first; anything else stays where it was.
     fn borrowed_temporary_field(
         &mut self,
         statement: NodeId,
@@ -2487,8 +2415,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Ok(None);
         }
-        // Peek through groups on the written syntax, uncharged: depth is
-        // charged below, only for a shape that passes the screen.
         let nodes = &self.module.syntax.nodes;
         let peel = |mut node: NodeId| {
             while nodes[node].kind == NodeKind::Group {
@@ -2628,8 +2554,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 return Ok(None);
             }
             self.check_exact_primitive_call(call_node, call, &produced.ty)?;
-            // The pinned Bool disposer has no effect. Do not silently replace a
-            // selected user disposer, or assume default cleanup when coverage is pending.
             let cleanup = self.types.typed.primitive_protection();
             self.budget.step(cleanup.len())?;
             if !cleanup.iter().any(|scope| {
@@ -2667,8 +2591,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             )?;
             (holder, observe)
         } else {
-            // The binding is lexical, but the backing is not. Liveness at
-            // this cleanup decides whether an outstanding use needs the loan.
             (into, self.cleanup(statement, &[backing], next)?)
         };
         let take = self.emit(
@@ -2748,7 +2670,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if temporary.is_some() {
             self.stage_value(value, into, next, temporary, depth)
         } else {
-            // Do not admit these layouts into generic expressions or places.
             self.expression_with_proof(
                 value,
                 Some(into),

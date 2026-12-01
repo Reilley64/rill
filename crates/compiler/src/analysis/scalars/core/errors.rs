@@ -1,4 +1,3 @@
-//! Closed error operations over original source and capture-bound evidence.
 use super::*;
 use crate::analysis::typed::ErrorOperation;
 use generics::{GoalBlocker, GoalId, GoalState};
@@ -152,7 +151,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         let value_never = primitive_name(&actual) == Some("never");
         let payload = if let Some(payload) = contextual_payload {
             if !self.error_payload_fits(&actual, &payload)? {
-                // Finalization reports the independent mismatch at the operand.
                 inference.slots.get_mut(&node).unwrap().blocked = true;
                 return Ok(());
             }
@@ -206,7 +204,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             .collect();
         self.record_callee(module, call.callee_node, call.fact.callee)?;
         if diverges || value_never {
-            // A bottom argument never reaches construction. Preserve its typed return context, not a new origin.
             let never = self.primitive("never")?;
             return self.establish(inference, node, never, false);
         }

@@ -1,4 +1,3 @@
-//! Project exact destination, admitted source and an optional receiver equation together.
 use super::*;
 use relations::{match_vector, unify};
 use source::{materialize, restricted_domain, rigid_domain};
@@ -60,8 +59,6 @@ impl<'g> PairDomain<'g> {
                 budget.reserve(term.len())?;
                 nodes.extend_from_slice(term);
             } else {
-                // Indices are allocated by occurrence, so a key cannot already
-                // use its node count as a variable index.
                 budget.reserve(1)?;
                 nodes.push(variable(key.nodes.len()));
             }
@@ -113,8 +110,6 @@ impl<'g> PairDomain<'g> {
                 return Ok(Some(observed));
             }
             if let Some(prior) = &mut partial {
-                // Only use substitutions on which every intersecting
-                // alternative agrees when disproving a partial match.
                 let mut common = Vec::new();
                 for binding in prior.substitution.drain(..) {
                     budget.step(observed.substitution.len())?;
@@ -213,5 +208,50 @@ fn variable(index: usize) -> Node<'static> {
         children: 0,
         size: 1,
         height: 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn budget() -> Budget {
+        Budget {
+            limits: AnalysisLimits::default(),
+            statistics: Statistics::default(),
+        }
+    }
+
+    fn variables(key: &InputKey<'_>) -> Vec<usize> {
+        key.nodes
+            .iter()
+            .filter_map(|node| match node.head {
+                Head::Variable(index) => Some(index),
+                Head::Fixed(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_unfiltered_column_variable_is_fresh_for_every_variable_of_a_key() {
+        let key = InputKey {
+            nodes: vec![variable(0), variable(1), variable(2)],
+        };
+        let domain = PairDomain {
+            domain: InputKey { nodes: Vec::new() },
+            rigids: Vec::new(),
+            filtered: true,
+        };
+        let pattern = InputKey {
+            nodes: vec![variable(0), variable(1)],
+        };
+        let columns = domain
+            .append_filter(&pattern, &key, false, &mut budget())
+            .unwrap();
+        let appended = variables(&columns);
+        assert_eq!(appended.len(), 3);
+        let fresh = appended[2];
+        assert!(!variables(&key).contains(&fresh));
+        assert!(!variables(&pattern).contains(&fresh));
     }
 }

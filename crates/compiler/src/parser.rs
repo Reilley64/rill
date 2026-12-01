@@ -1,6 +1,3 @@
-//! Strict, source-preserving parser for the two version-1 syntax annex artifacts.
-//! No recovery, name/type-directed retries, semantic checking or editor contract.
-
 use crate::lexer::{LexStatus, Lexed, LiteralMode, TokenKind};
 use crate::source::{Snapshot, Span};
 
@@ -130,7 +127,6 @@ pub enum NodeKind {
     PipePlaceholder,
 }
 
-/// A flat arena avoids recursive tree destruction, even for long left chains.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
     pub kind: NodeKind,
@@ -153,8 +149,6 @@ pub struct Syntax {
     pub nodes: Vec<Node>,
     pub root: NodeId,
     pub views: Vec<TokenView>,
-    /// Charged parser work, including discarded lookahead. Allows the loader
-    /// to account for M2 work without reconstructing parser operations.
     pub work: usize,
 }
 
@@ -322,7 +316,6 @@ impl Parser<'_> {
         }
     }
 
-    // The only token views are established angle closers and type ampersands.
     fn leading(&mut self, character: char) -> Parsed<()> {
         let TokenKind::Punctuation(s) = self.lexed.tokens[self.at].kind else {
             return self.error("type punctuation");
@@ -456,7 +449,6 @@ impl Parser<'_> {
         self.end = checkpoint.end;
         self.nodes.truncate(checkpoint.nodes);
         self.views.truncate(checkpoint.views);
-        // Work is deliberately NOT restored: failed lookahead is not free.
     }
 
     fn value_reference(&mut self) -> Parsed<NodeId> {
@@ -474,8 +466,6 @@ impl Parser<'_> {
     }
 
     fn generic_follow(&self) -> bool {
-        // An equals residue from >= or >>= must not manufacture instantiation
-        // followed by assignment, even though a standalone '=' is in FOLLOW.
         if self.offset > 0 && self.is("=") {
             return false;
         }
@@ -516,7 +506,6 @@ impl Parser<'_> {
         if self.eat(":")? {
             children.push(self.ty()?);
         }
-        // The head span does not include its following arrow delimiter.
         let head = self.node(start, NodeKind::ArrowHead, children)?;
         self.require("=>")?;
         Ok(head)
@@ -535,7 +524,6 @@ impl Parser<'_> {
                 return Ok(None);
             }
         };
-        // The marker commits. A malformed body NEVER retries grouping.
         let body = if self.is("{") {
             self.block()?
         } else {
@@ -842,7 +830,7 @@ impl Parser<'_> {
 
     fn template(&mut self, static_only: bool) -> Parsed<NodeId> {
         let start = self.start();
-        self.bump()?; // M1 TemplateOpen
+        self.bump()?;
         let mut pieces = Vec::new();
         loop {
             let piece_start = self.start();
@@ -1330,8 +1318,6 @@ impl Parser<'_> {
     }
 
     fn validate_input(&mut self) -> Parsed<()> {
-        // Merge the two ordered M1 streams; every original byte belongs to one
-        // token or trivia span, and there is exactly one final EOF token.
         let mut token = 0;
         let mut trivia = 0;
         let mut end = 0;

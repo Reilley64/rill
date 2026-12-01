@@ -1,5 +1,3 @@
-//! Parser-only acceptance for M2 (ri-lpw); G cases come from both v1 syntax annexes.
-//! Syntax success is not source checking or Rill execution.
 use compiler::lexer::{LexStatus, lex};
 use compiler::parser::*;
 use compiler::source::Snapshot;
@@ -232,7 +230,7 @@ fn g1_g2_g17_g20_declaration_shapes_and_placement() {
     assert_eq!(syntax.nodes[group.children[0]].span.bytes(), b"Point as P");
     for text in [
         "enum Empty {} type Marker = {};",
-        "function f<T = i32, U>(value: U): U;", // G20: well-formedness is NOT parsing.
+        "function f<T = i32, U>(value: U): U;",
         "export function f(_: i32,): bool where eq(i32),;",
         "export import path as alias;",
         "export type R<T,> = { private hidden: &mut T; shown: [T]; };",
@@ -269,18 +267,18 @@ fn g3_g7_g8_g16_g24_g27_g30_g39_g41_g42_statements() {
     for text in [
         "function outer(): void { function inner(x: i32): i32 { return x; } }",
         "let converter = into<i64, i32>;",
-        "let value = [];", // G16: missing element type is a later semantic error.
+        "let value = [];",
         "let { child: { value } } = record;",
         "if (ready) { work(); } else { stop(); }",
         "(if (ready) left else right);",
-        "return; break; continue;", // Shapes parse independently of control targets.
+        "return; break; continue;",
         "guard let item: Item = operation() else (error) { return; }",
         "Ok(); Err<Success, ErrorType>(error);",
         "while (ready) { continue; } for (let [x, y] of source) { break; }",
         "if (a) {} else if (b) {} else {}",
         "let mut x: i32 = 1i32; x += 2i32; *ptr = value;",
         "guard ready else {} guard operation() else (error) {}",
-        "expect 1i32;", // Parser does NOT enforce bool or return-context rules.
+        "expect 1i32;",
     ] {
         accepted(text, EntryPoint::Module);
     }
@@ -369,7 +367,7 @@ fn g11_g12_g40_g43_g44_arrows_and_reserved_match_delimiters() {
         "match (x) { V if test((y) => y) => Record {}, _ => 0i32 }",
         "if (a) if (b) x else y else z",
         "if (a) (x) => x else (y) => y",
-        "(x) => x(y)", // call belongs to the expression body, not the arrow.
+        "(x) => x(y)",
     ] {
         accepted(text, EntryPoint::Expression);
     }
@@ -583,7 +581,7 @@ fn generic_follow_set_and_nondestructive_views_with_trivia() {
         assert_preserved(&syntax);
     }
     let error = rejected("f<T>:x", EntryPoint::Expression);
-    assert_eq!(error.span.bytes(), b":"); // ':' follows a committed generic root.
+    assert_eq!(error.span.bytes(), b":");
     for text in [
         "a < b >> c",
         "a < b >= c",
@@ -600,7 +598,7 @@ fn generic_follow_set_and_nondestructive_views_with_trivia() {
         assert_preserved(&syntax);
     }
     for text in ["(f<T>) + x", "(f<T>) > x", "f<Unknown>.Unknown(x)"] {
-        accepted(text, EntryPoint::Expression); // No resolution or expected types select a retry.
+        accepted(text, EntryPoint::Expression);
     }
     for text in [
         "let x: Box<T>=v;",
@@ -777,7 +775,7 @@ fn resource_limits_progress_and_determinism() {
         .join(" + ");
     let syntax = accepted(&long, EntryPoint::Expression);
     assert_eq!(syntax.nodes[syntax.root].span.end(), long.len());
-    drop(syntax); // Flat arena destruction must not recurse along the left chain.
+    drop(syntax);
 }
 
 fn assert_preserved(syntax: &Syntax) {
@@ -1094,5 +1092,60 @@ fn strict_source_and_completion_contract() {
         assert!(matches!(error.kind, FailureKind::Syntax { .. }));
         assert_eq!(error.span.start(), 0);
         assert_eq!(error.span.end(), 0);
+    }
+}
+
+#[test]
+fn a_failed_lookahead_keeps_the_work_it_spent() {
+    let lookahead = accepted("a < b", EntryPoint::Expression);
+    let direct = accepted("a + b", EntryPoint::Expression);
+    assert_eq!(lookahead.nodes.len(), direct.nodes.len());
+    assert_eq!(lookahead.views.len(), direct.views.len());
+    assert!(lookahead.work > direct.work);
+    let source = snapshot("a < b");
+    let lexed = lex(&source);
+    let exact = ParseLimits {
+        max_work: lookahead.work,
+        ..ParseLimits::default()
+    };
+    assert!(parse(&source, &lexed, EntryPoint::Expression, exact).is_ok());
+    let short = ParseLimits {
+        max_work: lookahead.work - 1,
+        ..exact
+    };
+    assert_eq!(
+        parse(&source, &lexed, EntryPoint::Expression, short)
+            .unwrap_err()
+            .kind,
+        FailureKind::ResourceLimit
+    );
+}
+
+#[test]
+fn an_equals_residue_never_commits_an_instantiation_before_an_assignment() {
+    let has_type_arguments = |syntax: &Syntax| {
+        syntax
+            .nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::TypeArguments)
+    };
+    let has_kind = |syntax: &Syntax, kind| syntax.nodes.iter().any(|n| n.kind == kind);
+    let spaced = accepted("f<T> = x;", EntryPoint::Module);
+    assert!(has_type_arguments(&spaced));
+    assert!(has_kind(&spaced, NodeKind::Assignment("=")));
+    let greater_equal = accepted("f<T>=x;", EntryPoint::Module);
+    assert!(!has_type_arguments(&greater_equal));
+    assert!(has_kind(&greater_equal, NodeKind::Binary(">=")));
+    let shift_assign = accepted("f<Box<T>>=x;", EntryPoint::Module);
+    assert!(!has_type_arguments(&shift_assign));
+    assert!(has_kind(&shift_assign, NodeKind::Assignment(">>=")));
+}
+
+#[test]
+fn a_malformed_arrow_body_is_reported_at_the_body_not_retried_as_grouping() {
+    for (text, body) in [("(x) => )", 7), ("(x) => (", 8), ("(x) => 1 +", 10)] {
+        let error = rejected(text, EntryPoint::Expression);
+        assert!(matches!(error.kind, FailureKind::Syntax { .. }), "{text}");
+        assert!(error.span.start() >= body, "{text}: {}", error.span.start());
     }
 }

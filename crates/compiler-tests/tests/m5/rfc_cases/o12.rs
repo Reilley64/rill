@@ -1,9 +1,3 @@
-//! RFC 0007 O12 (ri-2s0.8): a reference to a call result lives through its
-//! statement and no longer, and a direct borrow of an uninterpolated string
-//! literal has program-lifetime static backing (RFC 0006). The O12 row above
-//! pins the outcome and caps of the RFC's own module; these tests pin the
-//! operation sequences, the old caps (metering rule 11), the admitted forms
-//! and the unsupported siblings at their parent caps (rule 2).
 use super::*;
 use compiler::analysis::ownership::{BorrowedMemberBinding, Projection};
 
@@ -58,7 +52,6 @@ fn place(place: &compiler::analysis::ownership::Place<'_>) -> String {
     }
 }
 
-/// Every operation on the straight path to the return, one entry per action.
 fn sequence(mir: &Mir<'_>) -> Vec<String> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -124,9 +117,6 @@ function literal(): &string { return &"static"; }
 function bound(): &string { let view = &"static"; return view; }
 "#;
 
-/// The temporary's backing and its descriptor end where their statement
-/// ends, descriptor first. A static literal view has no owner: nothing ends
-/// with it but the named holder, and no owned string is created or disposed.
 #[test]
 fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
     let producer = r#"shifted(Point { x: 1, y: 2 })"#;
@@ -221,7 +211,6 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
                     assert_eq!(targeted.completion(), Completion::Checked, "{name}");
                     assert!(targeted.findings().is_empty(), "{name}");
                     assert_eq!(&sequence(targeted.mir().unwrap()), expected, "{name}");
-                    // The ordinary graph root holds the same sequence (rule 9).
                     let root = whole
                         .roots()
                         .iter()
@@ -277,12 +266,6 @@ fn incomplete_borrowed_temporary_caps_now_give_resource_limit() {
     );
 }
 
-/// ri-1up, metering rule 11 (ticket's mandated B1 flip, chief of staff
-/// ruling 2026-11-24 07:23 AEDT): a scalar field read through a reference to
-/// a record is now lowered, so `viewField` is no longer `Incomplete` at
-/// `view.x` (1,986 / 86 / 3, parent `4f7a8032`): the borrowed temporary is
-/// released while `view` is still read, R0203 as for `stored`. The old cap
-/// gives `ResourceLimit`, with no MIR and no finding.
 #[test]
 fn read_through_a_stored_view_of_a_temporary_rejects_its_release() {
     const VIEW: &str = r####"
@@ -319,8 +302,6 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
                     ],
                 }],
             );
-            // Metering rule 11 (ri-px1.11.4, ST-3): `view.x` probes `locals`
-            // through `charge_key`; the parent caps (`eabe14ad`) give `ResourceLimit`.
             super::list_contents::old_root_caps(
                 &request,
                 &[(
@@ -355,9 +336,6 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
     );
 }
 
-/// Grouped, scoped and loop-wrapped forms, a second field, a parameter
-/// argument, a never-read descriptor, the other literal spellings, and a
-/// dead and a feasible store: each measured on the candidate.
 #[test]
 fn admitted_forms_check_and_a_feasible_store_rejects() {
     check(
@@ -476,14 +454,6 @@ function literal(): &string { return &"static"; }
     );
 }
 
-/// Metering rule 2: the nearest unsupported siblings stay `Incomplete` at
-/// the caps measured at `bc9bfdd5`, with the blocker span of each. Removing
-/// `viewField` (a read through a stored view; it left this list for ri-1up,
-/// see
-/// `read_through_a_stored_view_of_a_temporary_rejects_its_release`) lowers
-/// every root's cost by a few units (fewer declarations to search), so the
-/// module's caps were re-measured at `bc9bfdd5` without it. `owner` stays
-/// R0202 (RFC 0006, a named owner gains no static duration).
 #[test]
 fn unsupported_siblings_keep_their_parent_caps() {
     check(

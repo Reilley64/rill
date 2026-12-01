@@ -1,4 +1,3 @@
-//! Closure of the pinned role and protection catalogues.
 use super::*;
 use crate::analysis::ordinary::{Compatibility, Placement, source};
 use crate::loader::{DeclarationId, GraphId, Origin};
@@ -11,8 +10,6 @@ pub(in crate::analysis::typed) struct InventoryCompleteness {
     pub protected_violation: bool,
 }
 
-/// Families eligible for ordinary source comparison in the installed capture.
-/// This does not select a provider or clear a protected standard operation.
 #[derive(Clone)]
 pub(in crate::analysis) struct InstalledOrdinaryScope<'g> {
     context: GraphId,
@@ -90,8 +87,6 @@ pub(in crate::analysis::typed) fn check_inventories(
             .is_some_and(|r| r.constructor.is_some() && !r.constructor_protected);
     if pinned_scope(inventory.graph(), budget)? {
         status.providers = providers_complete(inventory, core, collections, ownership, budget)?;
-        // Enumeration can finish with a violation. Keep it distinct from
-        // a missing provider or an unresolved overlapping input region.
         status.protection = protection_complete(inventory, core, collections, ownership, budget)?;
     }
     Ok(())
@@ -137,8 +132,6 @@ fn written_providers(
     result: ResultRole<'_>,
     budget: &mut Budget,
 ) -> Work<bool> {
-    // Closed operations and private bridge declarations are validated by their
-    // owners above. These named operations are supplied by pinned Rill bodies.
     for (key, names) in [
         (
             "option.rill",
@@ -277,10 +270,6 @@ fn protection_complete(
     {
         return Ok(false);
     }
-    // The owning catalogues assign no protected action to show, eq, display
-    // or the ordinary error observers. Resolve their captured families before
-    // closing that scoped absence. This does not clear any other family or
-    // replace ordinary selection and evidence checking at a call.
     for family in [
         core.show,
         core.primitives.equality,

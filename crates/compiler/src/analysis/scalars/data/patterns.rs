@@ -502,7 +502,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     if !self.integrated {
                         return Ok(false);
                     }
-                    // The binder still has an irrefutable shape. Its type is pending.
+                    // ri-qlh.46
                     None
                 }
             }

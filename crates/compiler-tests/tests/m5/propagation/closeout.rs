@@ -1,10 +1,4 @@
-//! Closeout of ri-vgz (`ri-vgz.8`, row C6). `wrapsAfterRhs` has targeted MIR
-//! (`returning_wrap_rhs_forwards_instead_of_wrapping`) but no ordinary
-//! graph-root MIR. The only reason is the new outer wrapper on the RHS
-//! success path: its canonical cause display is the `RetainedErrorDisplay`
-//! provider edge, which the graph keeps pending (bead `ri-ink`, deferred by
-//! owner decision D7). The graph does not need the RHS call: the control
-//! `terminalRhs` forwards instead of wrapping and has graph-root MIR.
+// ri-ink
 use super::*;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
 
@@ -59,7 +53,6 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                     .map(|site| site.span.bytes().escape_ascii().to_string())
             };
 
-            // Targeted MIR exists; the graph root has none and stops at the wrap.
             let (decl, root) = root_of("wrapsAfterRhs");
             let targeted =
                 lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
@@ -101,27 +94,20 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                 Some("input ? (marker()?)")
             );
 
-            // The wrap itself is the cause: a scalar wrap with no RHS call stops at
-            // the same pending edge, and a forwarding RHS (no new wrapper) checks.
             assert_eq!(blocked("scalarWrap").as_deref(), Some("input ? 3i32"));
             let (_, root) = root_of("terminalRhs");
             assert_eq!(root.ordinary_completion(), Completion::Checked);
             assert!(root.ordinary_mir().is_some());
 
-            // The graph is Incomplete, not rejected and not limited, with no finding.
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
 
-            // Exact and one-short whole-graph caps, each axis independently.
             let s = graph.statistics();
             let exact = AnalysisLimits {
                 max_work: s.work,
                 max_entries: s.entries,
                 max_depth: s.max_depth,
             };
-            // Measured on this fixture, both modes: 203,035 / 7,345 / 6. With
-            // the i32 equality source root (ri-785.9, metering rule 11, D2 (b))
-            // it is 203,351 / 7,479 / 6, and the old cap gives ResourceLimit.
             assert_pre_equality_graph_cap(receipt, (203_035, 7_345, 6));
             assert_eq!((s.work, s.entries, s.max_depth), (203_369, 7_479, 6));
             let again = analyze_ownership(receipt, exact);

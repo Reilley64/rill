@@ -1,4 +1,3 @@
-//! Source-level Result-use witnesses from the installed production capture.
 use compiler::analysis::{
     AnalysisLimits,
     typed::{TypedCompletion, analyze_typed},
@@ -758,7 +757,6 @@ fn resource_limit_publishes_no_result_discard() {
             ] {
                 limit::assert_typed_limit(&analyze_typed(graph, short));
             }
-            // The review found discards published at every work cap down to 122,957 of 124,907.
             for step in 0..64 {
                 let limited = analyze_typed(
                     graph,
@@ -838,7 +836,6 @@ fn installed_with(
     });
 }
 
-/// Runs `each` on the installed graph of `source` in both load modes, in the probe copy of this test.
 fn installed_graphs(test: &str, source: &str, each: impl Fn(&Graph)) {
     let mut root = std::env::current_exe().unwrap();
     if root.file_name().unwrap() == "result-use-probe" {
@@ -915,4 +912,38 @@ impl Drop for Cleanup {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn a_list_loop_whose_body_always_returns_can_still_end_without_a_yield() {
+    installed_graphs(
+        "a_list_loop_whose_body_always_returns_can_still_end_without_a_yield",
+        "
+        import std::collection::List;
+        function first(source: List<i32>): void {
+            for (let item of source) { return; }
+        }
+        ",
+        |graph| {
+            use compiler::analysis::scalars::BodyOwner;
+            let report = analyze_typed(graph, AnalysisLimits::default());
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application)
+                .unwrap();
+            let function = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("first"))
+                .unwrap();
+            let flow = &report
+                .bodies()
+                .body(module, BodyOwner::Declaration(&function.id))
+                .unwrap()
+                .expect("checked body")
+                .flow;
+            assert!(flow.normal && flow.returns);
+        },
+    );
 }

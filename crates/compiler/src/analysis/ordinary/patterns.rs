@@ -28,7 +28,6 @@ enum Head<'g> {
 struct Node<'g> {
     head: Head<'g>,
     children: usize,
-    /// Number of consecutive prefix nodes in this subtree, including this node.
     size: usize,
     height: usize,
 }

@@ -1,11 +1,6 @@
-//! A `List<i32>` literal of integer literals, committed through the linked
-//! `List::from_elements` (ri-e9t8).
 use super::*;
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    /// Stage each element literal in written order into its own scratch
-    /// `i32`, then commit them all to `into` in one step. No partial List is
-    /// published, and no stage is live after the commitment.
     pub(super) fn list_i32_literal(
         &mut self,
         node: NodeId,
@@ -15,8 +10,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
-        // Screen first (metering rule 1): only facts already paid for, no step,
-        // reservation or allocation before the last early return on shape.
         let Some(DataExpression::List {
             declaration,
             elements,
@@ -26,9 +19,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         };
         let nodes = &self.module.syntax.nodes;
         let into = into.ok_or_else(pending)?;
-        // Only a literal whose context declares `List<i32>` (an annotated binding or
-        // a typed argument): the unannotated `let values = [13i32, 29i32];` keeps its
-        // published fixed caps (`legacy-caps/foreign-rc`).
+        // ri-qlh.41
         if facts.access != Access::Owned
             || facts.expected.as_ref() != Some(&facts.ty)
             || elements.is_empty()
@@ -72,7 +63,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             stages.push(self.slot(element, ty)?);
         }
-        // Commitment reads the stages as one run from the first.
         if stages
             .iter()
             .enumerate()

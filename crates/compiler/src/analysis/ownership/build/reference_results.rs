@@ -1,4 +1,3 @@
-//! Stage checked reference jobs and lower their reached child frames.
 use super::list_arrows::{ArrowBody, ListArrow};
 use super::*;
 use crate::analysis::typed::{ScopedJoinCall, ScopedJoinReference};
@@ -45,8 +44,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         return Err(Stop::Pending(node));
                     }
                     let from = self.resolve_place(body, path)?;
-                    // The sole capture is a copied shared descriptor. Stage
-                    // its value with its backing, not a borrow of its slot.
                     let entry = self.slot(
                         if all_incoming { body } else { origin },
                         &slot.arrow().result,
@@ -161,8 +158,6 @@ pub(in crate::analysis::ownership) fn lower_reference_child<'g>(
     ty: &Type<'g>,
     budget: &mut Budget,
 ) -> ResultOf<Arc<Mir<'g>>> {
-    // This child receives a descriptor, not a loan of the parent's slot.
-    // Its incoming key is bound to the actual carried loan by the join.
     let body = child.body_site.node;
     let value = child.capture.root.node;
     let mut frame = Build::with_facts(
@@ -216,8 +211,6 @@ pub(in crate::analysis::ownership) fn check_scoped_reference_results<'a, 'g>(
         else {
             continue;
         };
-        // Run the actual binding initializer, borrow and return export in an
-        // isolated frame. Export tests the loan before the local is cleaned.
         let body = slot.child.body.node;
         let expression = slot.child.expression;
         let mut frame = Build::with_facts(
@@ -248,6 +241,5 @@ pub(in crate::analysis::ownership) fn check_scoped_reference_results<'a, 'g>(
         )?;
         flow::run(frame, entry, Vec::new(), None, false, None)?;
     }
-    // A child-local route never publishes a transition.
     Ok(())
 }
