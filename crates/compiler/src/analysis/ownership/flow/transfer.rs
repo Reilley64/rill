@@ -1,6 +1,10 @@
 use super::*;
 use crate::analysis::ownership::Frame as LoweringFrame;
 
+mod borrows;
+mod through;
+mod values;
+
 pub(super) struct Frame<'r, 'a, 'g> {
     pub(super) typed: &'a TypedReport<'g>,
     pub(super) module: &'g Module,
@@ -74,8 +78,6 @@ pub(super) fn transfer<'a, 'g>(
         slots,
         calls,
         live,
-        retained,
-        retains_exclusive_bool,
         cleanups,
         list_arrow_pairs,
         incoming_list_arrow,
@@ -123,20 +125,8 @@ pub(super) fn transfer<'a, 'g>(
     }
     Ok(match action {
         Action::None | Action::BudgetBackedge { .. } => Operation::None,
-        Action::Init(slot) => {
-            for field in slots[slot].storage(slot).skip(1) {
-                budget.step(1)?;
-                initialized(&state[field], node)?;
-            }
-            state[slot] = State::Initialized(empty.clone());
-            Operation::Initialize(local(slot))
-        }
-        Action::BorrowStatic(slot) => {
-            state[slot] = State::Initialized(empty.clone());
-            Operation::BorrowStatic {
-                holder: local(slot),
-            }
-        }
+        Action::Init(_) => values::init(frame, step, state, budget)?,
+        Action::BorrowStatic(_) => values::borrow_static(frame, step, state)?,
         Action::CommitList {
             first,
             count,
@@ -307,100 +297,14 @@ pub(super) fn transfer<'a, 'g>(
                 }
             }
         }
-        Action::Read { from, into } | Action::Move { from, into } => {
-            require_initialized(slots, state, from, node, budget)?;
-            let moves = matches!(action, Action::Move { .. }) || slots[from].moves;
-            if moves {
-                forbid_custom_partial(slots, state, from, node)?;
-            }
-            let kind = if moves {
-                Conflict::Release
-            } else {
-                Conflict::Access
-            };
-            let access = if moves {
-                Access::Exclusive
-            } else {
-                Access::Observe
-            };
-            conflict(slots, state, &live[pc], from, (node, kind), access, budget)?;
-            if let Some(into) = into
-                && slots[from].members != slots[into].members
-            {
-                return Err(Stop::Pending(node));
-            }
-            let carried = if into.is_some() {
-                aggregate_carried_loans(state, slots, from, budget)?
-            } else {
-                None
-            };
-            let region = slots[from].storage(from);
-            budget.step(region.len())?;
-            for member in region {
-                let mut held = if moves {
-                    std::mem::replace(&mut state[member], State::Moved(node))
-                } else {
-                    state[member].clone()
-                };
-                if let Some(into) = into {
-                    if let (Some(loans), State::Initialized(value)) = (&carried, &mut held) {
-                        value.loans = loans.clone();
-                    }
-                    state[into + (member - from)] = held;
-                }
-            }
-            if moves {
-                retire_loans(slots, state, &[from], budget)?;
-            }
-            if moves {
-                Operation::Move {
-                    from: local(from),
-                    into: into.map(local),
-                }
-            } else {
-                Operation::Copy {
-                    from: local(from),
-                    into: into.map(local),
-                }
-            }
+        Action::Read { .. } | Action::Move { .. } => {
+            values::read_or_move(frame, step, state, budget)?
         }
-        Action::CheckRebuild { base, staged } => {
-            budget.step(1)?;
-            initialized(&state[base], node)?;
-            if let Some((first, count)) = staged {
-                let region = slots[base].storage(base);
-                budget.step(region.len() + count)?;
-                for member in region.chain(first..first + count) {
-                    if !matches!(&state[member], State::Initialized(held)
-                                if held.loans.is_empty() && held.exact_target.is_none())
-                    {
-                        return Err(Stop::Pending(node));
-                    }
-                }
-                forbid_active_escape(&state[base], node)?;
-                conflict(
-                    slots,
-                    state,
-                    &live[pc],
-                    base,
-                    (node, Conflict::Release),
-                    Access::Exclusive,
-                    budget,
-                )?;
-            }
-            Operation::None
+        Action::CheckRebuild { .. } => values::check_rebuild(frame, step, state, budget)?,
+        Action::CheckNestedFieldBase(_) => {
+            values::check_nested_field_base(frame, step, state, budget)?
         }
-        Action::CheckNestedFieldBase(child) => {
-            budget.step(2)?;
-            initialized(&state[slots[child].owner], node)?;
-            initialized(&state[child], node)?;
-            Operation::None
-        }
-        Action::UnloweredRebuildRead(source) => {
-            budget.step(1)?;
-            initialized(&state[source], node)?;
-            return Err(Stop::Pending(node));
-        }
+        Action::UnloweredRebuildRead(_) => values::unlowered_rebuild_read(step, state, budget)?,
         Action::TestVariant { operand, success } => {
             initialized(&state[operand], node)?;
             Operation::TestVariant {
@@ -568,183 +472,11 @@ pub(super) fn transfer<'a, 'g>(
                 kind: Conflict::ForbiddenMove,
             });
         }
-        Action::Borrow {
-            from,
-            into,
-            exclusive,
-            retained_target,
-        } => {
-            require_initialized(slots, state, from, node, budget)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                from,
-                (node, Conflict::Access),
-                if exclusive {
-                    Access::Exclusive
-                } else {
-                    Access::Observe
-                },
-                budget,
-            )?;
-            let mut loans = BTreeSet::new();
-            insert_loan(
-                &mut loans,
-                Loan {
-                    source: from,
-                    site: node,
-                    exclusive,
-                    kind: LoanKind::Backing,
-                },
-                budget,
-            )?;
-            if !retained_target {
-                let mut include = |loan: Loan, budget: &mut Budget| {
-                    insert_loan(
-                        &mut loans,
-                        Loan {
-                            kind: if loan.kind.borrows_local_storage() {
-                                LoanKind::Contents
-                            } else {
-                                loan.kind
-                            },
-                            ..loan
-                        },
-                        budget,
-                    )
-                };
-                visit_loans(state, slots[from].storage(from), budget, &mut include)?;
-                budget.step(1)?;
-                if let Some(target) = initialized(&state[from], node)?.exact_target {
-                    let contents = target.contents_slot();
-                    let root = slots[contents].carried_loan_root(contents);
-                    visit_loans(state, slots[root].storage(root), budget, &mut include)?;
-                }
-            }
-            state[into] = State::Initialized(Held {
-                loans: loan_set(loans, budget)?,
-                exact_target: retained_target.then_some(ExactTarget::Local(from)),
-                ..Held::default()
-            });
-            Operation::Borrow {
-                source: local(from),
-                holder: local(into),
-                exclusive,
-            }
-        }
-        Action::Reborrow {
-            parent,
-            into,
-            exclusive,
-            suspends,
-        } => {
-            let held = initialized(&state[parent], node)?;
-            let access = if exclusive || suspends {
-                Access::Exclusive
-            } else {
-                Access::Observe
-            };
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                parent,
-                (node, Conflict::Access),
-                access,
-                budget,
-            )?;
-            let owner = slots[parent].carried_loan_root(parent);
-            let loans = if suspends || owner != parent {
-                let mut loans = BTreeSet::new();
-                include_loans(&mut loans, state, slots[owner].storage(owner), budget)?;
-                if suspends {
-                    insert_loan(
-                        &mut loans,
-                        Loan {
-                            source: parent,
-                            site: node,
-                            exclusive: true,
-                            kind: LoanKind::Suspension,
-                        },
-                        budget,
-                    )?;
-                }
-                loan_set(loans, budget)?
-            } else {
-                held.loans.clone()
-            };
-            state[into] = State::Initialized(Held {
-                loans,
-                exact_target: if exclusive { held.exact_target } else { None },
-                ..Held::default()
-            });
-            Operation::Reborrow {
-                parent: local(parent),
-                holder: local(into),
-                exclusive,
-            }
-        }
-        Action::Dereference {
-            from,
-            into,
-            explicit_copy,
-        } => {
-            initialized(&state[from], node)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                from,
-                (node, Conflict::Access),
-                Access::Observe,
-                budget,
-            )?;
-            if let Some(into) = into {
-                state[into] = State::Initialized(empty.clone());
-            }
-            if let Some(into) = into.filter(|_| explicit_copy) {
-                Operation::CopyReferent {
-                    from: local(from),
-                    into: local(into),
-                }
-            } else {
-                Operation::Dereference(local(from))
-            }
-        }
-        Action::BindBorrowedMember {
-            descriptor,
-            projection,
-            into,
-            binding,
-        } => {
-            let held = initialized(&state[descriptor], node)?;
-            let transfers = binding == BorrowedMemberBinding::ExclusiveView;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                descriptor,
-                (node, Conflict::Access),
-                if transfers {
-                    Access::Exclusive
-                } else {
-                    Access::Observe
-                },
-                budget,
-            )?;
-            state[into] = State::Initialized(borrowed_member_value(
-                binding, held, descriptor, node, budget,
-            )?);
-            if transfers {
-                state[descriptor] = State::Vacant;
-            }
-            Operation::BindBorrowedMember {
-                descriptor: local(descriptor),
-                projection,
-                into: local(into),
-                binding,
-            }
+        Action::Borrow { .. } => borrows::borrow(frame, step, state, budget)?,
+        Action::Reborrow { .. } => borrows::reborrow(frame, step, state, budget)?,
+        Action::Dereference { .. } => borrows::dereference(frame, step, state, budget)?,
+        Action::BindBorrowedMember { .. } => {
+            borrows::bind_borrowed_member(frame, step, state, budget)?
         }
         Action::Call(index)
             if let CallResult::RetainsOptionCarrier(header) = calls[index].result =>
@@ -2016,124 +1748,15 @@ pub(super) fn transfer<'a, 'g>(
                 into: local(into),
             }
         }
-        Action::CopyThrough { descriptor, into } => {
-            let target = exact_target(state, descriptor, node, budget)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                descriptor,
-                (node, Conflict::Access),
-                Access::Observe,
-                budget,
-            )?;
-            if let Some(into) = into {
-                let contents = target.contents_slot();
-                let loans =
-                    if let Some(loans) = aggregate_carried_loans(state, slots, contents, budget)? {
-                        loans
-                    } else {
-                        match &state[contents] {
-                            State::Initialized(value) => value.loans.clone(),
-                            State::Vacant => empty.loans.clone(),
-                            State::Moved(_) => return Err(Stop::Pending(node)),
-                        }
-                    };
-                state[into] = State::Initialized(Held {
-                    loans,
-                    ..Held::default()
-                });
-            }
-            Operation::CopyThrough {
-                descriptor: local(descriptor),
-                into: into.map(local),
-            }
+        Action::CopyThrough { .. } => through::copy_through(frame, step, state, budget)?,
+        Action::InstallThrough { .. } => through::install_through(frame, step, state, budget)?,
+        Action::InstallScalarThrough { .. } => {
+            through::install_scalar_through(frame, step, state, budget)?
         }
-        Action::InstallThrough {
-            descriptor,
-            incoming,
-        } => {
-            let target = exact_target(state, descriptor, node, budget)?;
-            let mut value = initialized(&state[incoming], node)?.clone();
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                descriptor,
-                (node, Conflict::Access),
-                Access::Exclusive,
-                budget,
-            )?;
-            value.origin = if matches!(target, ExactTarget::Caller { .. }) {
-                ValueOrigin::RetainedStore(node)
-            } else {
-                ValueOrigin::Untracked
-            };
-            value.local_store = if matches!(target, ExactTarget::Caller { .. }) {
-                assigned_local_store(&value, node)
-            } else {
-                None
-            };
-            state[target.contents_slot()] = State::Initialized(value);
-            state[incoming] = State::Vacant;
-            Operation::InstallThrough {
-                descriptor: local(descriptor),
-                incoming: local(incoming),
-            }
+        Action::InstallThroughTwoHop { .. } => {
+            through::install_through_two_hop(frame, step, state, budget)?
         }
-        Action::InstallScalarThrough {
-            descriptor,
-            incoming,
-        } => {
-            initialized(&state[descriptor], node)?;
-            initialized(&state[incoming], node)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                descriptor,
-                (node, Conflict::Access),
-                Access::Exclusive,
-                budget,
-            )?;
-            state[incoming] = State::Vacant;
-            Operation::InstallThrough {
-                descriptor: local(descriptor),
-                incoming: local(incoming),
-            }
-        }
-        Action::InstallThroughTwoHop { route, incoming } => {
-            initialized(&state[route.descriptor], node)?;
-            initialized(&state[route.contents], node)?;
-            let mut value = initialized(&state[incoming], node)?.clone();
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                route.descriptor,
-                (node, Conflict::Access),
-                Access::Exclusive,
-                budget,
-            )?;
-            value.origin = ValueOrigin::RetainedStore(node);
-            value.local_store = assigned_local_store(&value, node);
-            state[route.contents] = State::Initialized(value);
-            state[incoming] = State::Vacant;
-            Operation::InstallThroughTwoHop {
-                parameter: local(route.descriptor),
-                incoming: local(incoming),
-            }
-        }
-        Action::CheckRetained => {
-            check_retained(
-                retained,
-                state,
-                (node, Conflict::Escape),
-                retains_exclusive_bool,
-                budget,
-            )?;
-            Operation::None
-        }
+        Action::CheckRetained => through::check_retained_action(frame, step, state, budget)?,
         Action::CheckCallableReturn(slot)
         | Action::Export(slot)
         | Action::StageScopedValue(slot) => {
