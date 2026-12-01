@@ -1257,3 +1257,33 @@ fn check_limits(test_mode: bool, receipt: &TypedReceipt<'_, '_>, report: &GraphR
         );
     }
 }
+
+#[test]
+fn an_infeasible_suffix_adds_no_slot_or_obligation() {
+    probe(
+        "graph::delivery::an_infeasible_suffix_adds_no_slot_or_obligation",
+        r#"
+function withSuffix(a: string): string { return a; let extra = "unused"; dispose(extra); }
+function without(a: string): string { return a; }
+"#,
+        |_, module, receipt| {
+            let kinds = |name: &str| {
+                let decl = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                let report =
+                    lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                outline(report.mir().unwrap())
+                    .into_iter()
+                    .map(|line| line.split(" @ ").next().unwrap().to_string())
+                    .collect::<Vec<_>>()
+            };
+            let with = kinds("withSuffix");
+            assert_eq!(with, kinds("without"));
+            assert!(with.iter().all(|line| !line.contains("extra")));
+        },
+    );
+}

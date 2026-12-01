@@ -3807,3 +3807,32 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
         },
     );
 }
+
+#[test]
+fn a_result_pair_from_a_non_join_source_has_no_typed_receipt() {
+    typed_each(
+        "scoped_join::a_result_pair_from_a_non_join_source_has_no_typed_receipt",
+        &[
+            (
+                "pair: [Result<bool, i32>, bool]",
+                "function f(pair: [Result<bool, i32>, bool]): void { let kept = pair; }",
+            ),
+            (
+                "make()",
+                "function make(): [Result<bool, i32>, bool] { return [Result.Ok(true), false]; }\nfunction f(): void { let pair = make(); }",
+            ),
+        ],
+        |site, typed| {
+            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert!(typed.receipt().is_none() && typed.bodies().findings().is_empty());
+            let pending: Vec<_> = typed
+                .result_use()
+                .unwrap()
+                .pending()
+                .iter()
+                .map(|p| (p.blocker, p.site.span.bytes().escape_ascii().to_string()))
+                .collect();
+            assert_eq!(pending, [(ResultUseBlocker::Containment, site.to_string())]);
+        },
+    );
+}

@@ -4209,3 +4209,45 @@ fn writes_on_path<'g>(mir: &Mir<'g>) -> Vec<(Place<'g>, Place<'g>)> {
         })
         .collect()
 }
+
+#[test]
+fn a_two_hop_store_after_another_action_or_a_reassigned_parameter_has_no_typed_receipt() {
+    use compiler::analysis::typed::{ResultUseBlocker, TypedCompletion};
+
+    typed_each(
+        "retained::a_two_hop_store_after_another_action_or_a_reassigned_parameter_has_no_typed_receipt",
+        &[
+            (
+                &[(ResultUseBlocker::Storage, "**slot = input;")][..],
+                "function extra(slot: &mut &mut &bool, input: &bool): void { let extra = true; **slot = input; }",
+            ),
+            (
+                &[(ResultUseBlocker::Storage, "**slot = input;")][..],
+                "function extras(slot: &mut &mut &bool, input: &bool): void { let first = true; let second = true; **slot = input; }",
+            ),
+            (
+                &[
+                    (ResultUseBlocker::Storage, "slot = other;"),
+                    (ResultUseBlocker::Storage, "**slot = input;"),
+                ][..],
+                "function reassigned(slot: &mut &mut &bool, other: &mut &mut &bool, input: &bool): void { slot = other; **slot = input; }",
+            ),
+        ],
+        |expected, typed| {
+            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert!(typed.receipt().is_none());
+            let pending: Vec<_> = typed
+                .result_use()
+                .unwrap()
+                .pending()
+                .iter()
+                .map(|p| (p.blocker, p.site.span.bytes().escape_ascii().to_string()))
+                .collect();
+            let expected: Vec<_> = expected
+                .iter()
+                .map(|(blocker, site)| (*blocker, site.to_string()))
+                .collect();
+            assert_eq!(pending, expected);
+        },
+    );
+}

@@ -4111,3 +4111,42 @@ fn check_receipt_collects_every_mismatch_before_it_fails() {
         },
     );
 }
+
+#[test]
+fn call_field_equality_ends_the_projected_results_after_the_comparison() {
+    probe(
+        "rfc_cases::call_field_equality_ends_the_projected_results_after_the_comparison",
+        r#"
+type Two = { x: i32; y: i32 };
+function make(): Two { return Two { x: 1, y: 2 }; }
+function eq(): bool { return make().x == make().y; }
+"#,
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("eq"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let path = outline(target.mir().unwrap());
+            assert_eq!(
+                path[..5],
+                [
+                    "Call @ make()",
+                    "Copy @ make().x",
+                    "Call @ make()",
+                    "Copy @ make().y",
+                    "EqualI32 @ make().x == make().y",
+                ]
+            );
+            assert_eq!(
+                path[5],
+                format!(
+                    "cleanup [{}] @ make().x == make().y",
+                    ["end make()"; 6].join("; ")
+                )
+            );
+        },
+    );
+}

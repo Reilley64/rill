@@ -404,3 +404,103 @@ function viaReborrow(p: &mut i32): void {
         ("viaReborrow", 2261, 105, 2, "*d += 1i32;"),
     );
 }
+
+fn outline_of(test: &str, source: &str, name: &'static str, expected: &'static [&'static str]) {
+    probe(test, source, |_, module, receipt| {
+        let decl = named(module, name);
+        let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+        assert_eq!(target.completion(), Completion::Checked, "{name}");
+        let path = outline(target.mir().unwrap());
+        assert_eq!(path[..expected.len()], *expected, "{name}");
+    });
+}
+
+#[test]
+fn field_addition_ends_the_left_scratch_before_the_right() {
+    outline_of(
+        "o05_field_arithmetic::field_addition_ends_the_left_scratch_before_the_right",
+        r#"
+type Pair = { left: i32; right: i32 };
+function sum(pair: Pair): i32 { return pair.left + pair.right; }
+"#,
+        "sum",
+        &[
+            "Copy @ pair.left",
+            "Copy @ pair.right",
+            "CheckedI32Add @ pair.left + pair.right",
+            "None @ pair.left",
+            "None @ pair.right",
+            "Export @ return pair.left + pair.right;",
+        ],
+    );
+}
+
+#[test]
+fn a_product_multiplies_before_the_right_field_is_read() {
+    outline_of(
+        "o05_field_arithmetic::a_product_multiplies_before_the_right_field_is_read",
+        r#"
+type Pair = { left: i32; right: i32 };
+function mixed(left: i32, pair: Pair): i32 { return left * 2i32 + pair.right; }
+"#,
+        "mixed",
+        &[
+            "CheckedI32Multiply @ left * 2i32",
+            "Copy @ pair.right",
+            "CheckedI32Add @ left * 2i32 + pair.right",
+            "None @ left * 2i32",
+            "None @ pair.right",
+            "Export @ return left * 2i32 + pair.right;",
+        ],
+    );
+}
+
+#[test]
+fn add_through_an_exclusive_i32_reads_adds_installs_then_ends_the_scratch() {
+    outline_of(
+        "o05_field_arithmetic::add_through_an_exclusive_i32_reads_adds_installs_then_ends_the_scratch",
+        "function bump(p: &mut i32): void { *p += 1i32; }",
+        "bump",
+        &[
+            "Dereference @ *p",
+            "Initialize @ 1i32",
+            "CheckedI32Add @ *p += 1i32;",
+            "None @ *p",
+            "None @ 1i32",
+            "InstallThrough @ *p += 1i32;",
+        ],
+    );
+}
+
+#[test]
+fn add_through_an_exclusive_record_member_reads_adds_installs_then_ends_the_scratch() {
+    outline_of(
+        "o05_field_arithmetic::add_through_an_exclusive_record_member_reads_adds_installs_then_ends_the_scratch",
+        r#"
+type Holder = { first: &mut i32; second: &i32 };
+function viaField(): i32 {
+  let mut a = 1i32;
+  let b = 2i32;
+  let mut holder = Holder { first: &mut a, second: &b };
+  *holder.first += 1i32;
+  return 0i32;
+}
+"#,
+        "viaField",
+        &[
+            "Initialize @ 1i32",
+            "Initialize @ 2i32",
+            "Borrow @ &mut a",
+            "Borrow @ &b",
+            "Initialize @ Holder { first: &mut a, second: &b }",
+            "Dereference @ *holder.first",
+            "Initialize @ 1i32",
+            "CheckedI32Add @ *holder.first += 1i32;",
+            "None @ *holder.first",
+            "None @ 1i32",
+            "InstallThrough @ *holder.first += 1i32;",
+            "Initialize @ 0i32",
+            "Export @ return 0i32;",
+        ],
+    );
+}
