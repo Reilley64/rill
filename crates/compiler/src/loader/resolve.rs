@@ -935,8 +935,6 @@ impl Engine {
         Ok(key)
     }
 
-    /// A standard module that declares nothing is a facade: its re-exports
-    /// load only when an import names them.
     fn facade(&self, key: &ModuleKey) -> bool {
         key.origin == Origin::Standard
             && self
@@ -945,8 +943,6 @@ impl Engine {
                 .is_some_and(|module| module.declarations.is_empty())
     }
 
-    /// Discover the deferred re-exports that a discovered import names through
-    /// a facade it starts at. Returns whether any was discovered.
     fn demand(&mut self) -> Result<bool> {
         let mut named = Vec::new();
         for import in &self.imports {

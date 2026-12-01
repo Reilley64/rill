@@ -138,7 +138,6 @@ fn written_providers(
 ) -> Work<bool> {
     // Closed operations and private bridge declarations are validated by their
     // owners above. These named operations are supplied by pinned Rill bodies.
-    // A module that is not in the graph supplies none.
     for (key, names) in [
         (
             "option.rill",

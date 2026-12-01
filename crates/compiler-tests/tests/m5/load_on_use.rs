@@ -46,8 +46,6 @@ fn shorts((work, entries, depth): (usize, usize, usize)) -> [(usize, usize, usiz
     ]
 }
 
-/// Pins the typed and the whole-graph statistics of a loaded program exactly,
-/// and one short on each axis gives `ResourceLimit`.
 #[track_caller]
 fn assert_pinned(
     graph: &loader::Graph,

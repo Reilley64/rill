@@ -124,7 +124,6 @@ const OPERATIONS: [(CollectionOperation, &str, &str); 13] = {
 };
 
 impl<'g> CollectionCore<'g> {
-    /// The operations whose pinned module is in the graph.
     fn required<'a>(
         &'a self,
         present: &'a core::Present,
@@ -144,7 +143,6 @@ impl<'g> CollectionCore<'g> {
         self.required(present).any(Option::is_none)
     }
 
-    /// The owned storage shapes of the loaded collection modules.
     pub(super) fn representations_complete(&self, present: &core::Present) -> bool {
         self.representations().count()
             == usize::from(present.collection) + 3 * usize::from(present.iter)

@@ -58,11 +58,6 @@ impl InstalledCore<'_> {
     }
 }
 
-/// Check the installed role inventory of the loaded modules. A role is
-/// required when its pinned module is in the graph; an absent module has no
-/// role to validate. A present module validates exactly as before.
-/// Provider availability is not validated here. A partial capture still
-/// retains all individually validated roles.
 pub(super) fn roles_complete(
     inventory: &OrdinaryAnalysis<'_>,
     core: &InstalledCore<'_>,
@@ -131,7 +126,6 @@ pub(super) fn roles_complete(
     Ok(true)
 }
 
-/// The pinned standard modules a program loads, read once from the graph.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Present {
     pub option: bool,
