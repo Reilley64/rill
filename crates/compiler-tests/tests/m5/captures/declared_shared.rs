@@ -313,16 +313,20 @@ fn declared_shared_siblings_keep_their_parent_caps() {
         "function same<T>(x: &T): bool { return true; }\nfunction plain(flag: bool): bool { return same(&flag); }\nfunction skip<F>(job: &F): bool where callable(F, [], bool) { return true; }\nfunction ignored(flag: bool): bool { let f: () => bool = () => flag; return skip(&f); }\n",
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
-            for (name, at, caps) in [
-                ("plain", "same(&flag)", (1_934, 46, 3)),
-                ("ignored", "skip(&f)", (1_945, 55, 3)),
-            ] {
-                check_capture_blocker(module, receipt, &graph, name, at);
-                assert_incomplete_at_caps(module, receipt, name, at, caps);
-            }
+            assert_checked_at_caps(
+                module,
+                receipt,
+                &graph,
+                "plain",
+                (4_142, 217, 6),
+                (1_934, 46, 3),
+            );
+            check_capture_blocker(module, receipt, &graph, "ignored", "skip(&f)");
+            assert_incomplete_at_caps(module, receipt, "ignored", "skip(&f)", (1_945, 55, 3));
             assert_parent_graph_cap(receipt, (187_611, 4_040, 3));
             assert_pre_equality_graph_cap(receipt, (187_616, 4_040, 3));
-            assert_graph_incomplete_at_caps(receipt, &graph, (189_791, 4_332, 5));
+            assert_parent_graph_cap(receipt, (189_791, 4_332, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (190_140, 4_476, 6));
         },
     );
     probe(
@@ -379,6 +383,42 @@ fn assert_parent_graph_cap(
             .all(|root| root.mir().is_none() && root.ordinary_mir().is_none()),
         "{parent:?}"
     );
+}
+
+fn assert_checked_at_caps(
+    module: &loader::Module,
+    receipt: &TypedReceipt<'_, '_>,
+    graph: &GraphReport<'_>,
+    name: &str,
+    caps: (usize, usize, usize),
+    parent: (usize, usize, usize),
+) {
+    let decl = capture_declaration(module, name);
+    let lower = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
+    let report = lower(AnalysisLimits::default());
+    assert_eq!(report.completion(), Completion::Checked, "{name}");
+    assert!(
+        report.mir().is_some() && report.findings().is_empty(),
+        "{name}"
+    );
+    let root = capture_graph_root(module, graph, decl);
+    assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
+    let used = report.statistics();
+    crate::limit::assert_triple((used.work, used.entries, used.max_depth), caps, name);
+    assert_eq!(
+        lower(exact(used)).completion(),
+        Completion::Checked,
+        "{name}"
+    );
+    for short in short_capture_limits(exact(used)) {
+        crate::limit::assert_body_limit(&lower(short));
+    }
+    let (work, entries, max_depth) = parent;
+    crate::limit::assert_body_limit(&lower(AnalysisLimits {
+        max_work: work,
+        max_entries: entries,
+        max_depth,
+    }));
 }
 
 fn assert_incomplete_at_caps(

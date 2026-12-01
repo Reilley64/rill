@@ -1184,7 +1184,7 @@ fn installed_receipts(request: &InstalledRequest) {
         }));
         fs::write(
             &request.entry,
-            format!("{MAIN}\n{rejected_impl}\nfunction opaque<T>(input: T): void {{}}\n"),
+            format!("{MAIN}\n{rejected_impl}\nfunction opaque<T>(input: T): void where noBorrow(T) {{}}\n"),
         )
         .unwrap();
         let mixed = loader::load_installed(request.clone()).unwrap();

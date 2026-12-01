@@ -113,7 +113,8 @@ fn compare_content(a: &Content<'_>, b: &Content<'_>) -> Ordering {
         Content::Callable(_) => 7,
         Content::ConsumedPair => 8,
         Content::Unclassified(_) => 9,
-        Content::NoValue => 10,
+        Content::Open(_) => 10,
+        Content::NoValue => 11,
     };
     match (a, b) {
         (Content::Result(x), Content::Result(y)) => compare_occurrence(x, y),
@@ -126,7 +127,8 @@ fn compare_content(a: &Content<'_>, b: &Content<'_>) -> Ordering {
         | (Content::PossibleAlias(x), Content::PossibleAlias(y)) => compare_address(x, y),
         (Content::CallerBoolOrigin(x), Content::CallerBoolOrigin(y)) => compare_declarations(x, y),
         (Content::Callable(x), Content::Callable(y))
-        | (Content::Unclassified(x), Content::Unclassified(y)) => x.cmp(y),
+        | (Content::Unclassified(x), Content::Unclassified(y))
+        | (Content::Open(x), Content::Open(y)) => x.cmp(y),
         _ => rank(a).cmp(&rank(b)),
     }
 }
@@ -209,6 +211,7 @@ pub(super) enum Content<'g> {
     Callable(NodeId),
     ConsumedPair,
     Unclassified(NodeId),
+    Open(NodeId),
     NoValue,
 }
 
@@ -238,7 +241,8 @@ impl Located<'_> {
                 | Content::Callable(_)
                 | Content::ConsumedPair
                 | Content::NoValue
-                | Content::Unclassified(_) => 0,
+                | Content::Unclassified(_)
+                | Content::Open(_) => 0,
             }
     }
 }
@@ -344,7 +348,10 @@ impl<'g> Residence<'g> {
     pub(super) fn may_owe_result(&self, budget: &mut Budget) -> Work<bool> {
         for (_, value) in &self.locations {
             budget.step(1)?;
-            if matches!(value.content, Content::Result(_) | Content::Unclassified(_)) {
+            if matches!(
+                value.content,
+                Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+            ) {
                 return Ok(true);
             }
         }
@@ -805,7 +812,10 @@ impl<'g> Residence<'g> {
         for (candidate, value) in &self.locations {
             budget.step(1)?;
             if *candidate == root
-                && matches!(value.content, Content::Result(_) | Content::Unclassified(_))
+                && matches!(
+                    value.content,
+                    Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                )
             {
                 return Ok(true);
             }

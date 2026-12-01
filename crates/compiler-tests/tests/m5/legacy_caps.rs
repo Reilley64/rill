@@ -1,6 +1,7 @@
 use super::*;
 use compiler::analysis::ownership::{analyze_ownership, lower_body, lower_root};
 use compiler::analysis::scalars::BodyOwner;
+use compiler::analysis::typed::TypedCompletion;
 use compiler::analysis::{AnalysisLimits, Statistics};
 use std::collections::BTreeMap;
 
@@ -79,6 +80,47 @@ const PRE_EQUALITY_GRAPH: [(&str, (usize, usize, usize)); 17] = [
     ("fwcap-unrelated", (186093, 4126, 5)),
     ("fwcap-outer-guard", (190399, 4876, 7)),
 ];
+
+#[test]
+fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() {
+    installed(
+        "legacy_caps::old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends",
+        |request| {
+            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
+            let app = request.entry.parent().unwrap();
+            for stale in fs::read_dir(app).unwrap() {
+                fs::remove_file(stale.unwrap().path()).unwrap();
+            }
+            for file in fs::read_dir(fixtures.join("old-mixed")).unwrap() {
+                let file = file.unwrap();
+                fs::copy(file.path(), app.join(file.file_name())).unwrap();
+            }
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
+                let found: Vec<_> = typed
+                    .bodies()
+                    .findings()
+                    .iter()
+                    .filter(|finding| finding.site.module.origin == Origin::Application)
+                    .map(|finding| (finding.kind.code(), finding.site.span.bytes()))
+                    .collect();
+                assert_eq!(found, [(Some("R0100"), b"7i32".as_slice())]);
+                let old = AnalysisLimits {
+                    max_work: 495417,
+                    max_entries: 62320,
+                    max_depth: 12,
+                };
+                crate::limit::assert_typed_limit(&analyze_typed(&graph, old));
+            }
+        },
+    );
+}
 
 #[test]
 fn pre_equality_graph_caps_give_resource_limit() {

@@ -152,7 +152,23 @@ impl<'a, 'g> Check<'a, 'g> {
                     }
                     frame = arguments.outer;
                 }
+                if let Some(binders) = self.open
+                    && binders
+                        .get(*position)
+                        .is_some_and(|binder| &binder.declaration.id == *declaration)
+                {
+                    for state in &mut states {
+                        state.store(
+                            seed.root,
+                            &seed.path,
+                            Content::Open(seed.origin),
+                            self.budget,
+                        )?;
+                    }
+                    return Ok(states);
+                }
             }
+
             TypeTerm::Tuple(types) => {
                 for (index, ty) in types.iter().enumerate() {
                     self.budget.reserve(1)?;

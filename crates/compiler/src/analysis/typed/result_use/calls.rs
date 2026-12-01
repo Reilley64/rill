@@ -120,7 +120,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 closed_once &= proved;
                 proved
             } else {
-                settled && !scoped && self.ordinary_boundary(call, state, depth + 1)?
+                settled && !scoped && self.ordinary_boundary(node, call, state, depth + 1)?
             };
             if settled && !checked && self.contracts.contains_key(call.callee, self.budget)? {
                 self.pending(node, ResultUseBlocker::CallBoundary)?;
@@ -277,18 +277,23 @@ impl<'a, 'g> Check<'a, 'g> {
                 passed.retain(|value| value.content != Content::Unclassified(*parameter));
             }
             if let Some(blocker) = native_release {
-                if passed
-                    .iter()
-                    .any(|v| matches!(v.content, Content::Result(_) | Content::Unclassified(_)))
-                {
+                if passed.iter().any(|v| {
+                    matches!(
+                        v.content,
+                        Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                    )
+                }) {
                     self.pending(node, blocker)?;
                 }
             } else if dispose {
                 self.discard(passed, root, node, ResultDiscardKind::Expression)?;
             } else if !checked
-                && passed
-                    .iter()
-                    .any(|v| matches!(v.content, Content::Result(_) | Content::Unclassified(_)))
+                && passed.iter().any(|v| {
+                    matches!(
+                        v.content,
+                        Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                    )
+                })
             {
                 self.pending(node, ResultUseBlocker::CallBoundary)?;
             }

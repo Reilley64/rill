@@ -7,11 +7,15 @@ use compiler::analysis::scalars::BodyOwner;
 
 const HELLO_WORLD: &str = "import std::log;\n\nlog(\"hello world\");\n";
 
-fn program(test: &str, source: &str, verify: impl Fn(&loader::Graph, &TypedReceipt<'_, '_>)) {
+pub(super) fn program(
+    test: &str,
+    source: &str,
+    verify: impl Fn(&loader::Graph, &TypedReceipt<'_, '_>),
+) {
     programs(test, &[source], |_, graph, receipt| verify(graph, receipt));
 }
 
-fn programs(
+pub(super) fn programs(
     test: &str,
     sources: &[&str],
     verify: impl Fn(usize, &loader::Graph, &TypedReceipt<'_, '_>),
@@ -47,7 +51,7 @@ fn declaration(report: &GraphReport<'_>, id: &loader::DeclarationId) -> String {
     source[..source.find(" {").unwrap()].to_owned()
 }
 
-fn sequence(report: &GraphReport<'_>, mir: &Mir<'_>) -> Vec<String> {
+pub(super) fn sequence(report: &GraphReport<'_>, mir: &Mir<'_>) -> Vec<String> {
     let blocks = straight_blocks(mir, mir.entry);
     let mut events = Vec::new();
     for block in blocks {
@@ -97,7 +101,7 @@ fn sequence(report: &GraphReport<'_>, mir: &Mir<'_>) -> Vec<String> {
     events
 }
 
-fn startup<'a, 'g>(report: &'a GraphReport<'g>) -> &'a RootReport<'g> {
+pub(super) fn startup<'a, 'g>(report: &'a GraphReport<'g>) -> &'a RootReport<'g> {
     report
         .roots()
         .iter()

@@ -1105,7 +1105,6 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
             for (name, site) in [
                 ("noBorrowResult", "x"),
                 ("extraInput", "x"),
-                ("genericCall", "generic<bool>(x)"),
                 ("pipe", "x |> project(_)"),
                 ("writableInput", "x"),
                 ("deepInput", "deep(x)"),
@@ -1133,6 +1132,26 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
                     "{name}"
                 );
             }
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("genericCall"))
+                .unwrap();
+            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(report.completion(), Completion::Checked);
+            assert!(report.mir().is_some() && report.findings().is_empty());
+            let used = report.statistics();
+            crate::limit::assert_triple(
+                (used.work, used.entries, used.max_depth),
+                (5_167, 605, 5),
+                "",
+            );
+            let old = AnalysisLimits {
+                max_work: 2_264,
+                max_entries: 211,
+                max_depth: 3,
+            };
+            crate::limit::assert_body_limit(&lower_body(receipt, module, &decl.id, old).unwrap());
         },
     );
 }

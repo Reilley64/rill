@@ -1526,10 +1526,14 @@ fn checked_graph<'g>(
                 let declarations = &typed.inventory().type_facts().declarations;
                 (declarations.get(id), Frame::OrdinaryFunction)
             };
+            let selected = selected.ok_or(missing)?;
+            if !graph::admits_generic_body(typed, selected) {
+                return Err((target, Stop::Pending(selected.declaration.node)));
+            }
             lower(
                 typed,
                 target,
-                selected.ok_or(missing)?,
+                selected,
                 frame,
                 enabled,
                 None,
@@ -1778,6 +1782,7 @@ fn lower<'a, 'g>(
         build.check_scalar_copy_body(formal, result)?;
     }
     build.contract.retains_exclusive_bool = retains_exclusive_bool;
+    build.contract.symbolic_parameters = graph::admits_generic_body(typed, header);
     build.budget.reserve(parameters.len())?;
     let mut params = Vec::with_capacity(parameters.len());
     let mut owns_guard = false;
@@ -2783,6 +2788,7 @@ impl<V> std::ops::Index<&DeclarationId> for OrdinalMap<V> {
 struct FrameContract<'a, 'g> {
     retained: BTreeMap<Slot, RetainedContents>,
     retains_exclusive_bool: bool,
+    symbolic_parameters: bool,
     incoming_exclusive_bools: Vec<Slot>,
     incoming_shared_i32: BTreeSet<Slot>,
     incoming_list_arrow: Option<IncomingListArrow>,

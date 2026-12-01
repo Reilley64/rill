@@ -18,12 +18,12 @@
 //! This is analysis work and is metered under
 //! `docs/agents/compiler-metering.md`: every probe is charged and every
 //! allocation reserves first.
-use super::CheckedBody;
+use super::{CheckedBody, Node};
 use crate::analysis::declarations::Budget;
 use crate::analysis::ownership::{Block, Cleanup, Operation, Place, Terminator};
 use crate::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, NodeFacts, Site};
 use crate::analysis::typed::TypedReport;
-use crate::analysis::{DeclarationFacts, DeclarationShape, TypeTerm};
+use crate::analysis::{DeclarationFacts, DeclarationShape, Type, TypeTerm};
 use crate::loader::{DeclarationId, DeclarationKind, Graph, ModuleKey, keyed};
 use crate::parser::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -57,6 +57,9 @@ pub enum Shape {
     MoveInto,
     /// A direct call of a function or implementation.
     Call,
+    /// A call whose callee has type parameters: the backend lowers one
+    /// instance of the callee per list of type arguments.
+    GenericCall,
     /// Write one string and a newline to standard output.
     WriteLine,
     /// Append a string view to the owned string an exclusive descriptor refers to.
@@ -97,6 +100,7 @@ impl Shape {
         Shape::CopyInto,
         Shape::MoveInto,
         Shape::Call,
+        Shape::GenericCall,
         Shape::WriteLine,
         Shape::AppendText,
         Shape::Panic,
@@ -249,7 +253,14 @@ impl<'a, 'g> Facts<'a, 'g> {
             return Ok(false);
         };
         if !facts.binders.is_empty() {
-            return Ok(false);
+            shapes.generic = true;
+            return Ok(id.kind == DeclarationKind::Function
+                && self
+                    .typed
+                    .inventory()
+                    .headers()
+                    .get(id)
+                    .is_some_and(|header| header.requirements.is_empty()));
         }
         for parameter in parameters {
             budget.step(1)?;
@@ -282,21 +293,63 @@ impl<'a, 'g> Facts<'a, 'g> {
     }
 }
 
+impl<'a, 'g> Facts<'a, 'g> {
+    fn instance(
+        &self,
+        id: &DeclarationId,
+        arguments: &[Type<'g>],
+        shapes: &mut Shapes,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(facts) = self.header(id, budget)? else {
+            return Ok(false);
+        };
+        let DeclarationShape::Function { parameters, result } = &facts.shape else {
+            return Ok(false);
+        };
+        for parameter in parameters {
+            budget.step(1)?;
+            let shape = match resolve(&parameter.ty, arguments).as_deref() {
+                Some(TypeTerm::Primitive(ty)) if ty.name() == "string" => Shape::TextParameter,
+                Some(TypeTerm::Reference {
+                    mutable: false,
+                    referent,
+                }) if matches!(referent.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "string") => {
+                    Shape::TextViewParameter
+                }
+                _ => return Ok(false),
+            };
+            shapes.note(shape, budget)?;
+        }
+        budget.step(1)?;
+        let shape = match resolve(result, arguments).as_deref() {
+            Some(TypeTerm::Primitive(ty)) if ty.name() == "void" => Shape::VoidResult,
+            Some(TypeTerm::Primitive(ty)) if ty.name() == "never" => Shape::NeverResult,
+            _ => return Ok(false),
+        };
+        shapes.note(shape, budget)?;
+        Ok(true)
+    }
+}
+
 #[derive(Debug, Default)]
-pub(super) struct Shapes(BTreeSet<Shape>);
+pub(super) struct Shapes {
+    found: BTreeSet<Shape>,
+    pub(super) generic: bool,
+}
 
 impl Shapes {
     fn note(&mut self, shape: Shape, budget: &mut Budget) -> Work<()> {
         budget.step(1)?;
-        if !self.0.contains(&shape) {
+        if !self.found.contains(&shape) {
             budget.reserve(1)?;
-            self.0.insert(shape);
+            self.found.insert(shape);
         }
         Ok(())
     }
 
     pub(super) fn into_set(self) -> BTreeSet<Shape> {
-        self.0
+        self.found
     }
 }
 
@@ -343,6 +396,122 @@ pub(super) fn first_unadmitted<'g>(
             None => return Ok(None),
         }
     }
+}
+
+fn lowered_argument(ty: &Type<'_>) -> bool {
+    let string = |ty: &TypeTerm<'_>| matches!(ty, TypeTerm::Primitive(p) if p.name() == "string");
+    string(ty)
+        || matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent } if string(referent))
+}
+
+fn resolve<'g>(ty: &Type<'g>, arguments: &[Type<'g>]) -> Option<Type<'g>> {
+    Some(match ty.as_ref() {
+        TypeTerm::Primitive(_) => ty.clone(),
+        TypeTerm::Parameter { position, .. } => arguments.get(*position)?.clone(),
+        TypeTerm::Reference { mutable, referent } => std::sync::Arc::new(TypeTerm::Reference {
+            mutable: *mutable,
+            referent: resolve(referent, arguments)?,
+        }),
+        TypeTerm::Nominal {
+            declaration,
+            arguments: inner,
+        } => std::sync::Arc::new(TypeTerm::Nominal {
+            declaration,
+            arguments: inner
+                .iter()
+                .map(|argument| resolve(argument, arguments))
+                .collect::<Option<_>>()?,
+        }),
+        TypeTerm::Tuple(elements) => std::sync::Arc::new(TypeTerm::Tuple(
+            elements
+                .iter()
+                .map(|element| resolve(element, arguments))
+                .collect::<Option<_>>()?,
+        )),
+        TypeTerm::Variant { .. } | TypeTerm::Callable { .. } => return None,
+    })
+}
+
+pub(super) fn first_unadmitted_instance<'r, 'g>(
+    bodies: &[(Node, CheckedBody<'r, 'g>)],
+    start: usize,
+    facts: &Facts<'_, 'g>,
+    shapes: &mut Shapes,
+    budget: &mut Budget,
+) -> Work<Option<Site<'g>>> {
+    budget.reserve(bodies.len())?;
+    let mut index = keyed::PathMap::new();
+    for (at, (_, body)) in bodies.iter().enumerate() {
+        budget.step(1)?;
+        if let BodyOwner::Declaration(id) = body.owner() {
+            budget.reserve(1)?;
+            index.insert(id, at, budget)?;
+        }
+    }
+    budget.reserve(1)?;
+    let mut seen: Vec<(usize, Vec<Type<'g>>)> = vec![(start, Vec::new())];
+    let mut next = 0;
+    while next < seen.len() {
+        budget.step(1)?;
+        let (at, instance) = seen[next].clone();
+        next += 1;
+        let (_, body) = &bodies[at];
+        for block in &body.mir().blocks {
+            budget.step(1)?;
+            let Operation::Call(callee) = &block.operation else {
+                continue;
+            };
+            let Some(call) = facts
+                .expression(block.site, budget)?
+                .and_then(|expression| expression.call.as_deref())
+            else {
+                return Ok(Some(block.site));
+            };
+            let published = if call.callee == *callee {
+                &call.substitution
+            } else {
+                match &call.selection {
+                    Some(selection) if selection.implementation == *callee => {
+                        &selection.substitution
+                    }
+                    _ => return Ok(Some(block.site)),
+                }
+            };
+            budget.step(published.len())?;
+            let mut arguments: Vec<Option<Type<'g>>> = vec![None; published.len()];
+            for entry in published {
+                let Some(argument) = resolve(&entry.argument, &instance)
+                    .filter(lowered_argument)
+                    .filter(|_| entry.position < arguments.len())
+                else {
+                    return Ok(Some(block.site));
+                };
+                arguments[entry.position] = Some(argument);
+            }
+            let Some(arguments) = arguments.into_iter().collect::<Option<Vec<_>>>() else {
+                return Ok(Some(block.site));
+            };
+            let Some(&target) = index.get(callee, budget)? else {
+                return Ok(Some(block.site));
+            };
+            if !arguments.is_empty() {
+                shapes.note(Shape::GenericCall, budget)?;
+            }
+            budget.step(seen.len().saturating_mul(arguments.len().max(1)))?;
+            if seen
+                .iter()
+                .any(|(at, known)| *at == target && *known == arguments)
+            {
+                continue;
+            }
+            if !arguments.is_empty() && !facts.instance(callee, &arguments, shapes, budget)? {
+                return Ok(Some(block.site));
+            }
+            budget.reserve(1)?;
+            seen.push((target, arguments));
+        }
+    }
+    Ok(None)
 }
 
 fn plain(place: &Place<'_>) -> bool {

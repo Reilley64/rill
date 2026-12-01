@@ -1009,6 +1009,42 @@ fn check_selected_calls<'g>(
     forwarding::check(work, report, forwarding_candidates, budget)
 }
 
+pub(super) fn admits_generic_body<'g>(
+    typed: &TypedReport<'g>,
+    header: &DeclarationFacts<'g>,
+) -> bool {
+    fn mentions_parameter(ty: &TypeTerm<'_>) -> bool {
+        match ty {
+            TypeTerm::Parameter { .. } => true,
+            TypeTerm::Primitive(_) => false,
+            TypeTerm::Reference { referent, .. } => mentions_parameter(referent),
+            TypeTerm::Nominal { arguments, .. } => {
+                arguments.iter().any(|ty| mentions_parameter(ty))
+            }
+            TypeTerm::Variant { parent, .. } => mentions_parameter(parent),
+            TypeTerm::Tuple(elements) => elements.iter().any(|ty| mentions_parameter(ty)),
+            TypeTerm::Callable {
+                parameters, result, ..
+            } => parameters.iter().any(|ty| mentions_parameter(ty)) || mentions_parameter(result),
+        }
+    }
+    fn symbolic(ty: &TypeTerm<'_>) -> bool {
+        match ty {
+            TypeTerm::Parameter { .. } => true,
+            TypeTerm::Reference { referent, .. } => symbolic(referent),
+            other => !mentions_parameter(other),
+        }
+    }
+    header.binders.is_empty()
+        || matches!(&header.shape, DeclarationShape::Function { parameters, result }
+                if symbolic(result) && parameters.iter().all(|parameter| symbolic(&parameter.ty)))
+            && typed
+                .inventory()
+                .headers()
+                .get(&header.declaration.id)
+                .is_some_and(|metadata| metadata.requirements.is_empty())
+}
+
 fn lower_indexed<'a, 'g>(
     typed: &'a TypedReport<'g>,
     item: &WorkItem<'a, 'g>,
@@ -1050,7 +1086,7 @@ fn lower_indexed<'a, 'g>(
         DeclarationKind::Function => {
             let header = facts.header.ok_or_else(pending)?;
             if !std::ptr::eq(header.declaration, declaration)
-                || !header.binders.is_empty()
+                || !admits_generic_body(typed, header)
                 || module.syntax.nodes[site].children.get(1) != Some(&body.site.node)
             {
                 return Err(pending());

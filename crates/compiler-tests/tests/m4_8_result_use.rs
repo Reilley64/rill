@@ -492,7 +492,183 @@ fn unclassified_generic_storage_can_be_forwarded_or_acknowledged_parametrically(
                 })
                 .map(|p| p.site.span.bytes())
                 .collect();
-            assert_eq!(unknown, [b"unknown: T"]);
+            assert!(unknown.is_empty(), "{unknown:?}");
+        },
+    );
+}
+
+fn pending_in_application(report: &compiler::analysis::typed::TypedReport<'_>) -> Vec<String> {
+    report
+        .result_use()
+        .unwrap()
+        .pending()
+        .iter()
+        .filter(|p| p.site.module.origin == Origin::Application)
+        .map(|p| format!("{:?} {}", p.blocker, p.site.span.bytes().escape_ascii()))
+        .collect()
+}
+
+#[test]
+fn a_generic_drop_is_discharged_by_each_call_from_its_substitution() {
+    installed_with(
+        "a_generic_drop_is_discharged_by_each_call_from_its_substitution",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function viaI32(): void { drop(1i32); }
+        function viaString(): void { drop(\"a\"); }
+        function viaView(text: &string): void { drop(text); }
+        ",
+        &[],
+        |report| assert_eq!(pending_in_application(report), Vec::<String>::new()),
+    );
+}
+
+fn instances(report: &compiler::analysis::typed::TypedReport<'_>) -> Vec<String> {
+    use compiler::analysis::TypeTerm;
+    fn render(ty: &TypeTerm<'_>) -> String {
+        match ty {
+            TypeTerm::Primitive(primitive) => primitive.name().to_owned(),
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } => {
+                let arguments: Vec<_> = arguments.iter().map(|ty| render(ty)).collect();
+                format!("{}<{}>", declaration.module.path, arguments.join(", "))
+            }
+            _ => "other".to_owned(),
+        }
+    }
+    report
+        .result_use()
+        .unwrap()
+        .discards()
+        .iter()
+        .map(|discard| {
+            let instance = discard.instance.as_ref().expect("an instance");
+            let substitution: Vec<_> = instance
+                .substitution
+                .iter()
+                .map(|entry| render(&entry.argument))
+                .collect();
+            format!(
+                "{} exit {} via {} with {}",
+                discard.origin.span.bytes().escape_ascii(),
+                discard.discard.span.bytes().escape_ascii(),
+                instance.call.span.bytes().escape_ascii(),
+                substitution.join(", ")
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_generic_drop_of_a_result_reports_the_discard_at_the_generic_body_exit() {
+    installed_with(
+        "a_generic_drop_of_a_result_reports_the_discard_at_the_generic_body_exit",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function viaResult(owed: Result<bool, bool>): void { drop(owed); }
+        ",
+        &[("value: T", Some("value"))],
+        |report| {
+            assert_eq!(
+                instances(report),
+                ["value: T exit {} via drop(owed) with result.rill<bool, bool>"]
+            );
+            assert_eq!(
+                report.completion(),
+                compiler::analysis::typed::TypedCompletion::SourceRejected
+            );
+            assert!(report.result_use().unwrap().pending().is_empty());
+            assert!(
+                report
+                    .bodies()
+                    .findings()
+                    .iter()
+                    .all(|finding| finding.site.module.origin != Origin::Application)
+            );
+        },
+    );
+}
+
+#[test]
+fn every_call_that_makes_a_generic_body_discard_a_result_has_its_own_finding() {
+    installed_with(
+        "every_call_that_makes_a_generic_body_discard_a_result_has_its_own_finding",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function first(owed: Result<i32, i32>): void { drop(owed); }
+        function second(owed: Result<bool, bool>): void { drop(owed); }
+        function clean(text: string): void { drop(text); }
+        ",
+        &[("value: T", Some("value")), ("value: T", Some("value"))],
+        |report| {
+            assert_eq!(
+                instances(report),
+                [
+                    "value: T exit {} via drop(owed) with result.rill<i32, i32>",
+                    "value: T exit {} via drop(owed) with result.rill<bool, bool>",
+                ]
+            );
+        },
+    );
+}
+
+#[test]
+fn a_recursive_generic_body_forwards_its_parameter_and_discards_nothing() {
+    installed_with(
+        "a_recursive_generic_body_forwards_its_parameter_and_discards_nothing",
+        "
+        import std::result::Result;
+        function forever<T>(value: T): void { forever(value); }
+        function viaText(): void { forever(\"a\"); }
+        function viaResult(owed: Result<bool, bool>): void { forever(owed); }
+        ",
+        &[],
+        |report| {
+            assert_eq!(pending_in_application(report), Vec::<String>::new());
+            assert!(report.result_use().unwrap().discards().is_empty());
+        },
+    );
+}
+
+#[test]
+fn a_predicate_passes_through_a_second_generic_function() {
+    installed_with(
+        "a_predicate_passes_through_a_second_generic_function",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function relay<T>(value: T): void { drop(value); }
+        function viaString(): void { relay(\"a\"); }
+        ",
+        &[],
+        |report| assert_eq!(pending_in_application(report), Vec::<String>::new()),
+    );
+}
+
+#[test]
+fn a_predicate_that_no_call_can_discharge_leaves_the_call_incomplete() {
+    installed_with(
+        "a_predicate_that_no_call_can_discharge_leaves_the_call_incomplete",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function viaArrow(value: () => void): void { drop(value); }
+        ",
+        &[],
+        |report| {
+            assert_eq!(
+                report.completion(),
+                compiler::analysis::typed::TypedCompletion::Incomplete
+            );
+            assert_eq!(
+                pending_in_application(report),
+                ["Containment value: T", "CallBoundary drop(value)"]
+            );
         },
     );
 }

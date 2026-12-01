@@ -789,7 +789,10 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             pointer, capacity, ..
         } = value
         else {
-            return Err(BackendError::unsupported(site, "a drop of a view"));
+            return match value {
+                Value::View { .. } => Ok(()),
+                _ => Err(BackendError::unsupported(site, "a drop of this value")),
+            };
         };
         let release = self.release_helper()?;
         emit(

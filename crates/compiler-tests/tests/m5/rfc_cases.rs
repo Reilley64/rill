@@ -570,34 +570,26 @@ expect carried() == 42i32;
 "#,
     outcome: Outcome::Receipt {
         typed_stats: (437043, 56063, 12),
-        graph: (GraphCompletion::Incomplete, (188845, 4370, 5)),
-        pre_equality_graph: Some((186482, 4013, 3)),
+        graph: (GraphCompletion::Incomplete, (189307, 4567, 6)),
+        pre_equality_graph: Some((188845, 4370, 5)),
         roots: &[
             Root {
                 name: "identity",
-                want: Want::Incomplete {
-                    blocker: r####"value: T"####,
-                },
-                graph: Some(Want::Incomplete {
-                    blocker: r####"function identity<T>(value: T): T { return value; }"####,
-                }),
-                stats: (1889, 23, 0),
+                want: Want::Checked,
+                graph: None,
+                stats: (2019, 87, 3),
             },
             Root {
                 name: "carried",
-                want: Want::Incomplete {
-                    blocker: r####"identity(&owner)"####,
-                },
+                want: Want::Checked,
                 graph: None,
-                stats: (1929, 40, 3),
+                stats: (4220, 249, 6),
             },
             Root {
                 name: "expect",
-                want: Want::Incomplete {
-                    blocker: r####"identity(&owner)"####,
-                },
+                want: Want::Checked,
                 graph: None,
-                stats: (3953, 127, 3),
+                stats: (6244, 336, 6),
             },
         ],
     },
@@ -2617,9 +2609,9 @@ fn o02_pre_record_contents_typed_cap_now_gives_resource_limit() {
 }
 
 #[test]
-fn o03_identity_forwards_a_reference_but_its_roots_stay_incomplete() {
+fn o03_identity_forwards_a_reference_and_its_roots_check_through_a_generic_call() {
     run(
-        "rfc_cases::o03_identity_forwards_a_reference_but_its_roots_stay_incomplete",
+        "rfc_cases::o03_identity_forwards_a_reference_and_its_roots_check_through_a_generic_call",
         O3,
     );
 }

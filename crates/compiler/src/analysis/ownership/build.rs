@@ -884,6 +884,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             TypeTerm::Primitive(_) => (false, StorageCleanup::End),
             TypeTerm::Reference { mutable, .. } => (*mutable, StorageCleanup::End),
             TypeTerm::Callable { .. } => (true, StorageCleanup::End),
+            TypeTerm::Parameter { .. } if self.contract.symbolic_parameters => {
+                (true, StorageCleanup::Drop)
+            }
             TypeTerm::Nominal { .. }
                 if let Some(release) = self.types.guard_release(ty, self.budget)? =>
             {
@@ -1090,6 +1093,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
         }
         Ok(true)
+    }
+
+    fn generic_callee(call: &crate::analysis::scalars::CallFacts<'g>) -> Option<&'g DeclarationId> {
+        (call.selection.is_none()
+            && call.callee.kind == DeclarationKind::Function
+            && !call.substitution.is_empty())
+        .then_some(call.callee)
     }
 
     fn direct_application_call(call: &crate::analysis::scalars::CallFacts<'g>) -> bool {

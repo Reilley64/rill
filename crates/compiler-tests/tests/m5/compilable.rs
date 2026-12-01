@@ -643,3 +643,73 @@ fn an_edge_the_walk_does_not_follow_blocks_at_its_site() {
         },
     );
 }
+
+const GENERIC_KEEP: &str = "function keep<T>(value: T): void {}\n";
+
+#[test]
+fn a_generic_function_reached_only_with_strings_is_compilable_and_names_its_shape() {
+    let program = format!(
+        "{GENERIC_KEEP}function relay<U>(value: U): void {{ keep(value); }}\nlet s = \"b\";\nkeep(\"a\");\nkeep(&s);\nrelay(\"c\");\n"
+    );
+    check(
+        "compilable::a_generic_function_reached_only_with_strings_is_compilable_and_names_its_shape",
+        &program,
+        "",
+        |graph, typed, report| {
+            let program = compilable(rule(graph, typed, report));
+            let functions: Vec<_> = program.functions().iter().map(starts).collect();
+            assert_eq!(functions, ["function keep<T>", "function relay<U>"]);
+            let shapes = program.shapes();
+            assert!(
+                shapes.contains(&compiler::analysis::compilable::capability::Shape::GenericCall)
+            );
+            assert!(
+                shapes.contains(&compiler::analysis::compilable::capability::Shape::TextParameter)
+            );
+            assert!(
+                shapes.contains(
+                    &compiler::analysis::compilable::capability::Shape::TextViewParameter
+                )
+            );
+        },
+    );
+}
+
+#[test]
+fn a_generic_function_reached_with_a_type_the_backend_does_not_lower_blocks_at_that_call() {
+    let program = format!("{GENERIC_KEEP}let mut s = \"a\";\nkeep(\"a\");\nkeep(&mut s);\n");
+    check(
+        "compilable::a_generic_function_reached_with_a_type_the_backend_does_not_lower_blocks_at_that_call",
+        &program,
+        "",
+        |graph, typed, report| {
+            assert_eq!(
+                root_of(report, b"function keep").completion(),
+                Completion::Checked
+            );
+            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
+                panic!("expected Incomplete")
+            };
+            assert_eq!(site.span.bytes(), b"keep(&mut s)");
+        },
+    );
+}
+
+#[test]
+fn a_generic_function_instantiated_with_a_parameter_type_the_backend_does_not_lower_blocks_at_that_call()
+ {
+    let program = format!(
+        "{GENERIC_KEEP}function wrap<U>(value: &U): void {{ keep(value); }}\nlet s = \"a\";\nlet view = &s;\nwrap(&s);\nwrap(&view);\n"
+    );
+    check(
+        "compilable::a_generic_function_instantiated_with_a_parameter_type_the_backend_does_not_lower_blocks_at_that_call",
+        &program,
+        "",
+        |graph, typed, report| {
+            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
+                panic!("expected Incomplete")
+            };
+            assert_eq!(site.span.bytes(), b"wrap(&view)");
+        },
+    );
+}
