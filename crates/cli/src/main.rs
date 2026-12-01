@@ -1,6 +1,4 @@
-//! Owns command-line parsing and composition of the compiler, LSP, and optional
-//! LLVM backend. Only help, version, and invocation validation are implemented;
-//! compiler operations and LSP startup are absent.
+// ri-qlh.22
 
 use std::env;
 use std::process::ExitCode;

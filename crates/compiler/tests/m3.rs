@@ -1427,3 +1427,66 @@ fn entry_and_explicit_prelude_reuse_m1_m2_snapshots() {
     assert_eq!(graph.prelude().copy.module.origin, Origin::Standard);
     assert_eq!(graph.prelude().dispose.module.path, "core.rill");
 }
+
+#[test]
+fn the_directory_entry_charge_does_not_depend_on_where_the_match_sits() {
+    let minimal_limit = |siblings: &[&str]| {
+        let fixture = Fixture(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "rill-m3-entries-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )));
+        fixture.write(
+            "std/core.rill",
+            "export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;",
+        );
+        fixture.write("app/main.rill", "expect true;");
+        for name in siblings {
+            fixture.write(&format!("app/{name}"), "");
+        }
+        let loads = |entries: usize| {
+            let mut request = fixture.request();
+            request.limits.max_directory_entries = entries;
+            load(request).is_ok()
+        };
+        let mut high = 1;
+        while !loads(high) {
+            high *= 2;
+        }
+        let mut low = high / 2;
+        while high - low > 1 {
+            let middle = low + (high - low) / 2;
+            if loads(middle) {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        high
+    };
+    let before = minimal_limit(&["a0", "a1", "a2", "a3", "a4"]);
+    let after = minimal_limit(&["z0", "z1", "z2", "z3", "z4"]);
+    let around = minimal_limit(&["a0", "a1", "z0", "z1", "z2"]);
+    assert_eq!(before, after);
+    assert_eq!(before, around);
+}
+
+#[test]
+fn a_binding_repeated_by_private_and_public_routes_is_one_public_binding() {
+    for main in [
+        "import api::{A}; export import api::{A};",
+        "export import api::{A}; import api::{A};",
+    ] {
+        let f = Fixture::new();
+        f.write("app/api.rill", "export type A = {};");
+        f.write("app/main.rill", main);
+        let graph = load(f.request()).unwrap();
+        let repeated: Vec<_> = graph
+            .bindings()
+            .iter()
+            .filter(|b| b.module.path == "main.rill" && b.name == "A")
+            .collect();
+        assert_eq!(repeated.len(), 1, "{main}");
+        assert!(repeated[0].public, "{main}");
+    }
+}

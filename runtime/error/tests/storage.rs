@@ -1,4 +1,3 @@
-//! Host tests of the delivered representation source, not Rill execution.
 use rill_error_storage::{Error, OwnedErr, SourceLocation};
 use std::sync::{Arc, Mutex};
 
@@ -101,8 +100,6 @@ fn deep_chain_releases_each_owned_payload_without_recursive_drop() {
             .unwrap()
     };
     worker.join().unwrap();
-    // The primary payload is not erased. Only retained payloads use the
-    // captured disposer, in order and once each, before their Rust storage drops.
     assert!(
         disposed
             .lock()

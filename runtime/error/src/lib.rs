@@ -1,5 +1,3 @@
-//! Owned error storage for the first-party runtime. This Rust interface is not a Rill ABI.
-
 pub struct Error(String);
 
 impl Error {
