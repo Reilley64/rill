@@ -199,7 +199,7 @@ fn check_sources(entry: &Path) {
             "discarded-output",
             output.into(),
             Incomplete,
-            Some((432966, 55112, 12)),
+            Some((432964, 55111, 12)),
         ),
         (
             "declared-shared-actual",
@@ -217,7 +217,7 @@ fn check_sources(entry: &Path) {
             "declared-shared-output-discard",
             shared_discard.into(),
             Incomplete,
-            Some((433842, 55281, 12)),
+            Some((433840, 55280, 12)),
         ),
         (
             "shared-two-actuals",
@@ -475,10 +475,7 @@ fn check_sources(entry: &Path) {
                 "declared-shared-output-discard" => {
                     assert_eq!(
                         pending.as_slice(),
-                        [
-                            (450, b"job()".as_slice(), CallBoundary),
-                            (551, b"run(&f)".as_slice(), Containment)
-                        ]
+                        [(450, b"job()".as_slice(), CallBoundary)]
                     );
                     one_debt(b"run(&f);", b"run(&f)", ResultDiscardKind::Expression);
                 }

@@ -3054,7 +3054,7 @@ fn result_expression_statements_still_require_acknowledgement() {
 
 #[test]
 fn a_propagating_input_does_not_acknowledge_a_pipe_result() {
-    use compiler::analysis::typed::TypedCompletion;
+    use compiler::analysis::typed::{ResultDiscardKind, TypedCompletion};
 
     probe_report(
         "propagation::a_propagating_input_does_not_acknowledge_a_pipe_result",
@@ -3066,8 +3066,17 @@ fn a_propagating_input_does_not_acknowledge_a_pipe_result() {
             }
         "#,
         |_, _, typed| {
-            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none());
+            let uses = typed.result_use().unwrap();
+            assert!(uses.pending().is_empty());
+            let [discard] = uses.discards() else {
+                panic!("expected one unacknowledged Result")
+            };
+            assert_eq!(discard.code(), "R0103");
+            assert_eq!(discard.kind, ResultDiscardKind::Expression);
+            assert_eq!(discard.discard.span.bytes(), b"(input?) |> step;");
+            assert_eq!(discard.origin.span.bytes(), b"(input?) |> step");
         },
     );
 }
