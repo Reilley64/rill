@@ -3786,3 +3786,24 @@ fn dropped_elements(mir: &Mir<'_>, start: usize) -> Vec<usize> {
         })
         .collect()
 }
+
+#[test]
+fn a_boolean_fact_at_a_named_field_does_not_block_a_mutable_borrow_of_the_record() {
+    use compiler::analysis::typed::TypedCompletion;
+
+    probe_report(
+        "tuples::a_boolean_fact_at_a_named_field_does_not_block_a_mutable_borrow_of_the_record",
+        r#"
+            type Flags = { on: bool; name: string; };
+            function inspect(owner: &mut Flags): void {}
+            function branch(value: Flags): void {
+                let mut owner = value;
+                if (owner.on) { inspect(&mut owner); }
+            }
+        "#,
+        |_, _, typed| {
+            assert_eq!(typed.completion(), TypedCompletion::Checked);
+            assert!(typed.result_use().unwrap().pending().is_empty());
+        },
+    );
+}

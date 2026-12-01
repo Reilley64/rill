@@ -234,9 +234,6 @@ impl<'a, 'g> Check<'a, 'g> {
                         false
                     };
                     if boolean_storage || exact_descriptor {
-                        // Mutation can invalidate Boolean refinements in
-                        // primitive storage or an exact descriptor alias.
-                        // Neither exception acknowledges a Result residence.
                         let affected = state.take(address.0, &address.1, self.budget)?;
                         self.budget.step(affected.len())?;
                         let stale = |entry: &Located<'g>| match &entry.content {

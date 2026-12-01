@@ -1,4 +1,3 @@
-//! Written callable context is not a proof of callable capability.
 use super::*;
 use ordinary::RequirementTarget;
 use ordinary::source::SourceCandidate;

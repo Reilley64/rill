@@ -360,7 +360,7 @@ class CommentCheckRunTests(unittest.TestCase):
     def test_the_repository_wires_the_check_into_check_and_ci(self):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:comments", tasks["check"]["depends"])
-        self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py")
+        self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py --tree")
         self.assertIn("check:staged-executables", tasks["check"]["depends"])
         self.assertEqual(tasks["check:staged-executables"]["run"], "python tools/check_staged_executables.py")
         for name in ["check.yml", "native.yml"]:

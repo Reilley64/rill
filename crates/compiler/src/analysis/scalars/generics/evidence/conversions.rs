@@ -783,7 +783,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             && matches!(ranked, Some(PairOutcome::NoMatch | PairOutcome::Winner(_)))
             && !matches!(ranked, Some(PairOutcome::Winner(id)) if core.registered.contains_key(id))
         {
-            // A missing required provider does not license another winner or a gap.
             return Ok(Some(blocked(PairBlocker::RequiredCoreProvider)));
         }
         let winner = match ranked {
