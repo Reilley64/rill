@@ -211,7 +211,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     };
                     captures.push(capture);
                 }
-                // The typed stable path already accounts for its entire base.
                 continue;
             }
             let normal = |id| node_fact(id).is_none_or(|f| f.flow.normal);
@@ -280,8 +279,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     stack.push((*children.last().unwrap(), Demand::Value, reachable));
                 }
                 NodeKind::Prefix("*") => {
-                    // A computed reference is not an acquisition path. Its
-                    // source expressions still run inside the arrow.
                     stack.push((children[0], Demand::Read, reachable));
                 }
                 NodeKind::Prefix("&" | "&mut") => {

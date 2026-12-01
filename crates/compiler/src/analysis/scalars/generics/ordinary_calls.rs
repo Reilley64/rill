@@ -1,4 +1,3 @@
-//! Shared context, selection and evidence for ordinary family uses.
 use super::*;
 use declarations::Budget;
 use ordinary::source::{self, SourceCandidate};
@@ -64,24 +63,15 @@ impl OutputAgreement<'_> {
 }
 
 impl<'g> OrdinaryCall<'g> {
-    /// A `ResourceLimit` report publishes no `Disagrees` verdict: it says the
-    /// output type mismatches, which is a finding (or a conditional one under
-    /// a premise) that the report withholds (metering rule 8). It reads
-    /// `NotDetermined`.
     pub(in crate::analysis) fn withhold_findings(&mut self) {
         if self.output_agreement.discloses_finding() {
             self.output_agreement = OutputAgreement::NotDetermined;
         }
     }
 
-    /// No `Disagrees` verdict. Every field is named, so a new one fails to
-    /// compile until it is decided here (metering rule 8).
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             output_agreement,
-            // Identity, facts, the selection's blocker and outcome (an
-            // outcome is a verdict about candidates, not about the source) and
-            // the evidence the goal ids point at.
             site: _site,
             family: _family,
             checked: _checked,
@@ -106,7 +96,6 @@ impl<'g> OrdinaryCall<'g> {
 }
 
 impl<'g> OrdinaryValue<'g> {
-    /// As `OrdinaryCall::withhold_findings`.
     pub(in crate::analysis) fn withhold_findings(&mut self) {
         if self.output_agreement.discloses_finding() {
             self.output_agreement = OutputAgreement::NotDetermined;
@@ -208,8 +197,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         }
     }
 
-    // Cheap prefilter only. Callers charge for and compare the full IDs
-    // before interpreting operand premises or stamping a determination.
     fn possible_scoped_winner(
         &self,
         call: &PreparedCall<'g>,
@@ -310,8 +297,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         node: NodeId,
         slot: &Slot<'g>,
     ) -> Work<ScopedRetention> {
-        // The stamp lives in the expression slot already read by the caller.
-        // No other ordinary call needs to look up an earlier determination.
         self.elab.step(2)?;
         let module_at = self.elab.slot(inference.module);
         let prior = self
@@ -502,8 +487,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     None
                 };
             if inputs[i].is_none() && inference.slots[&call.fact.arguments[i]].ty.is_some() {
-                // Bare never does not solve a slot or narrow a pattern. An
-                // independent declared receiving type can fill this contract.
                 inputs[i] = context.clone();
             }
             receiving.push(context);
@@ -588,10 +571,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 )?;
             }
             if let Some(ty) = receiving[i].clone() {
-                // The receiver of a List get is a borrow of a named List of
-                // shared application-record references whose own type has not
-                // arrived. Its width context waits for it: a hypothetical
-                // premise given now would stay on the index and stop the call.
                 if i == 1
                     && inputs[0].is_none()
                     && self.pending_list_reference_receiver(inference, call.fact.arguments[0])
@@ -600,16 +579,11 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
                 let argument = call.fact.arguments[i];
                 let leaf = self.source_leaf(module, argument)?;
-                // A named operand has its own type even through grouping.
-                // Do not give it the call's hypothetical receiving premise
-                // before its independent type reaches the containing group.
                 if module.syntax.nodes[leaf].kind == NodeKind::ValueReference
                     && self.local_disposer_subject(call.fact.callee, &ty)?
                 {
                     continue;
                 }
-                // A named borrow of a known callable does not get its type from
-                // the explicit copy argument. Let its independent type arrive.
                 if module.syntax.nodes[leaf].kind == NodeKind::Prefix("&")
                     && matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent } if matches!(referent.as_ref(), TypeTerm::Callable { .. }))
                     && self
@@ -632,8 +606,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     }
                 }
                 if !inference.ordinary_tuples.contains(&leaf) {
-                    // List get has a width context only after the receiver is
-                    // known and ordinary context agreement establishes u64.
+                    // ri-qlh.19
                     let proven_context = matches!(inputs.as_slice(), [Some(source), None]
                         if i == 1 && self.collections.scope(call.fact.callee, &[Some(source), Some(&ty)])
                             .and_then(|scope| scope.winner()).is_some());
@@ -822,9 +795,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(false)
     }
 
-    /// `&name` over a named `List<&Record>` (shared reference to an
-    /// application record) whose borrow has no type yet. Decided from syntax and
-    /// the operand's established type alone, so it charges nothing.
     fn pending_list_reference_receiver(&self, inference: &Inference<'g>, argument: NodeId) -> bool {
         let nodes = &inference.module.syntax.nodes;
         let borrow = &nodes[argument];
@@ -1317,7 +1287,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         ty: &Type<'g>,
         candidate: &SourceCandidate<'_, 'g>,
     ) -> Work<bool> {
-        // Charge the search through the retained substitution before each type walk.
         let mut indices = BTreeSet::new();
         for sub in &candidate.substitution {
             self.elab.reserve(1)?;
@@ -1435,8 +1404,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             output.ty = Some(result);
             return Ok(output);
         }
-        // Context can fill genuinely free positions, but it cannot change the
-        // independent determination or the winner chosen from the input vector.
         if let Some((body, alternative, mut slots)) = selected {
             let GoalJudgment::Determine { family: callee, .. } =
                 self.evidence.get(&goal).unwrap().judgment
