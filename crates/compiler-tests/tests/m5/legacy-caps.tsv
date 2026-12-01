@@ -34,9 +34,9 @@ old-expectation	-	typed	normal	SourceRejected	493396	62604	12
 old-expectation	-	standard-modules	test	17	-	-	-
 old-expectation	-	typed	test	SourceRejected	493396	62604	12
 old-mixed	-	standard-modules	normal	17	-	-	-
-old-mixed	-	typed	normal	Incomplete	493655	62021	12
+old-mixed	-	typed	normal	SourceRejected	497554	62910	12
 old-mixed	-	standard-modules	test	17	-	-	-
-old-mixed	-	typed	test	Incomplete	493655	62021	12
+old-mixed	-	typed	test	SourceRejected	497554	62910	12
 application-join-arrows	-	standard-modules	normal	17	-	-	-
 application-join-arrows	-	typed	normal	Checked	501558	63461	12
 application-join-arrows	-	standard-modules	test	17	-	-	-
