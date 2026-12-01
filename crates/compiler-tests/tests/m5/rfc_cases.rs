@@ -14,6 +14,8 @@ mod o07;
 mod o07_forms;
 #[path = "rfc_cases/o07_self_borrow.rs"]
 mod o07_self_borrow;
+#[path = "rfc_cases/o10_owned_lists.rs"]
+mod o10_owned_lists;
 #[path = "rfc_cases/o12.rs"]
 mod o12;
 #[path = "rfc_cases/o20.rs"]
@@ -1175,14 +1177,18 @@ import std::collection::get;
 type User = { id: i32 };
 function mutable(users: List<&mut User>): Option<&&mut User> { return get(&users, 0u64); }
 "#,
-        outcome: Outcome::Typed {
-            completion: TypedCompletion::Incomplete,
-            signals: &[
-                r####"obligation FamilySelection @ get(&users, 0u64)"####,
-                r####"pending TypedInput @ get(&users, 0u64)"####,
-                r####"pending TypedInput @ return get(&users, 0u64);"####,
-            ],
-            stats: (434826, 55465, 12),
+        outcome: Outcome::Receipt {
+            typed_stats: (438651, 56313, 12),
+            graph: (GraphCompletion::Incomplete, (187964, 4269, 5)),
+            pre_equality_graph: None,
+            roots: &[Root {
+                name: "mutable",
+                want: Want::Incomplete {
+                    blocker: "users: List<&mut User>",
+                },
+                graph: None,
+                stats: (1875, 16, 0),
+            }],
         },
     },
     Source {
@@ -1190,14 +1196,18 @@ function mutable(users: List<&mut User>): Option<&&mut User> { return get(&users
 import std::collection::get;
 function scalar(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
 "#,
-        outcome: Outcome::Typed {
-            completion: TypedCompletion::Incomplete,
-            signals: &[
-                r####"obligation FamilySelection @ get(&users, 0u64)"####,
-                r####"pending TypedInput @ get(&users, 0u64)"####,
-                r####"pending TypedInput @ return get(&users, 0u64);"####,
-            ],
-            stats: (433978, 55397, 12),
+        outcome: Outcome::Receipt {
+            typed_stats: (437795, 56243, 12),
+            graph: (GraphCompletion::Incomplete, (187898, 4268, 5)),
+            pre_equality_graph: None,
+            roots: &[Root {
+                name: "scalar",
+                want: Want::Incomplete {
+                    blocker: "users: List<&i32>",
+                },
+                graph: None,
+                stats: (1873, 15, 0),
+            }],
         },
     },
     Source {
@@ -1206,14 +1216,18 @@ import std::collection::get;
 type User = { id: i32 };
 function owned(users: List<User>): Option<&User> { return get(&users, 0u64); }
 "#,
-        outcome: Outcome::Typed {
-            completion: TypedCompletion::Incomplete,
-            signals: &[
-                r####"obligation FamilySelection @ get(&users, 0u64)"####,
-                r####"pending TypedInput @ get(&users, 0u64)"####,
-                r####"pending TypedInput @ return get(&users, 0u64);"####,
-            ],
-            stats: (434749, 55428, 12),
+        outcome: Outcome::Receipt {
+            typed_stats: (438562, 56276, 12),
+            graph: (GraphCompletion::Incomplete, (187840, 4267, 5)),
+            pre_equality_graph: None,
+            roots: &[Root {
+                name: "owned",
+                want: Want::Incomplete {
+                    blocker: "users: List<User>",
+                },
+                graph: None,
+                stats: (1871, 14, 0),
+            }],
         },
     },
     Source {
@@ -1222,14 +1236,18 @@ import std::collection::get;
 type User = { id: i32 };
 function grouped(users: List<&User>): Option<&&User> { return get(&(users), 0u64); }
 "#,
-        outcome: Outcome::Typed {
-            completion: TypedCompletion::Incomplete,
-            signals: &[
-                r####"obligation FamilySelection @ get(&(users), 0u64)"####,
-                r####"pending TypedInput @ get(&(users), 0u64)"####,
-                r####"pending TypedInput @ return get(&(users), 0u64);"####,
-            ],
-            stats: (434531, 55382, 12),
+        outcome: Outcome::Receipt {
+            typed_stats: (438436, 56262, 12),
+            graph: (GraphCompletion::Incomplete, (188047, 4276, 5)),
+            pre_equality_graph: None,
+            roots: &[Root {
+                name: "grouped",
+                want: Want::Incomplete {
+                    blocker: "get(&(users), 0u64)",
+                },
+                graph: None,
+                stats: (1898, 23, 2),
+            }],
         },
     },
 ];
@@ -2807,10 +2825,37 @@ fn o10_lookup_siblings_stay_incomplete_at_their_pinned_caps() {
 }
 
 #[test]
-fn o10_get_siblings_keep_their_parent_caps() {
+fn o10_get_siblings_check_through_an_owned_list_borrow() {
     run(
-        "rfc_cases::o10_get_siblings_keep_their_parent_caps",
+        "rfc_cases::o10_get_siblings_check_through_an_owned_list_borrow",
         O10_GET_SIBLINGS,
+    );
+}
+
+#[test]
+fn o10_get_sibling_typed_caps_before_the_owned_list_borrow_now_give_resource_limit() {
+    installed(
+        "rfc_cases::o10_get_sibling_typed_caps_before_the_owned_list_borrow_now_give_resource_limit",
+        |request| {
+            let pinned = [
+                (434826, 55465, 12),
+                (433978, 55397, 12),
+                (434749, 55428, 12),
+                (434531, 55382, 12),
+            ];
+            for (source, pinned) in O10_GET_SIBLINGS.iter().zip(pinned) {
+                fs::write(&request.entry, format!("{IMPORTS}\n{}", source.text)).unwrap();
+                for test_mode in [false, true] {
+                    let request = InstalledRequest {
+                        test_mode,
+                        ..request.clone()
+                    };
+                    let graph = loader::load_installed(request).unwrap();
+                    let (old, _) = limits(statistics(pinned));
+                    crate::limit::assert_typed_limit(&analyze_typed(&graph, old));
+                }
+            }
+        },
     );
 }
 
