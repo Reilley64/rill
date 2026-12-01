@@ -1,6 +1,3 @@
-//! The graph root inventory of the 17- and 18-source installed captures.
-//!
-//! Each root's outcome is asserted by name, so a ticket that flips one root changes one row.
 use super::*;
 use std::collections::BTreeMap;
 
@@ -22,7 +19,6 @@ function joinedOrder(): bool {
 expect joinedOrder();
 "#;
 
-/// Blocker families of the incomplete standard roots (gap-analysis §1.5), by owning module.
 const FAMILIES: [(&str, &[&str]); 6] = [
     (
         "core text and comparison",
@@ -48,18 +44,11 @@ struct Capture {
     name: &'static str,
     main: String,
     standard_modules: usize,
-    /// M4 typed work, entries and depth: the fixed caps.
     typed: [usize; 3],
     graph: [usize; 3],
-    /// The graph meter before the i32 equality source root (ri-785.9); it
-    /// now gives `ResourceLimit` (metering rule 11).
     pre_equality_graph: [usize; 3],
-    /// The graph meter before `joinedOrder` and its expectation became checked
-    /// roots (ri-e9t8, metering rule 11); it now gives `ResourceLimit`. Only the
-    /// capture with the O16 source has one.
     before_o16_graph: Option<[usize; 3]>,
     app_roots: &'static [(&'static str, &'static str, &'static str, Completion)],
-    /// Standard module, checked roots, incomplete roots.
     standard: &'static [(&'static str, usize, usize)],
 }
 
@@ -152,7 +141,6 @@ const STANDARD_BASELINE: &[(&str, usize, usize)] = &[
     ("string.rill", 1, 1),
 ];
 
-/// The baseline plus `routine.rill`: its startup checks; the generic `join` wrapper does not.
 const STANDARD_SHARED: &[(&str, usize, usize)] = &[
     ("bytes.rill", 1, 7),
     ("channel.rill", 1, 3),
@@ -263,7 +251,6 @@ fn installed_captures_state_the_graph_root_inventory() {
                             GraphObligation::EmbeddedAndUnreachedSource,
                         ]
                     );
-                    // An incomplete root has a blocker and no MIR; a checked root has MIR.
                     for root in report.roots() {
                         let checked = root.completion() == Checked;
                         assert_eq!(root.ordinary_completion(), root.completion());

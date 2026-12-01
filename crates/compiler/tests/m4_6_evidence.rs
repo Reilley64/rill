@@ -1,4 +1,3 @@
-//! M4.6 evidence over real M3 captures, not Rill execution.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -113,8 +112,6 @@ fn a_selected_clause_determines_open_output_before_checking_equality() {
     assert!(report.node(module, node).unwrap().is_none());
 }
 
-/// Ruling 23 (item 1) and C15 item 1: an ordinary call's `OutputAgreement::Disagrees`
-/// is a type mismatch (R-code) at the use. The exact run publishes it; no limited run does.
 #[test]
 fn a_limited_generics_report_publishes_no_output_disagreement() {
     let fixture = Fixture::new(
@@ -1193,9 +1190,6 @@ fn retained_goal_work_and_entries_have_independent_exact_boundaries() {
     }
 }
 
-/// Metering rule 8: a `ResourceLimit` generics report publishes no finding in
-/// any list (body, conditional, declaration issue, annotation). The exact cap
-/// publishes them; every cap below it, on each axis, publishes none.
 #[test]
 fn resource_limit_publishes_no_finding_list() {
     let sources = [
@@ -1256,10 +1250,6 @@ fn resource_limit_publishes_no_finding_list() {
     }
 }
 
-/// Withholding the issues of a `ResourceLimit` ordinary report moves no cap:
-/// `analyze_generics` still meters them, so its statistics on that input are
-/// the ones measured before rule 8 reached `analyze_ordinary` (402 work gave
-/// 404 work and 92 entries then, 2 more than the ordinary report's own).
 #[test]
 fn withheld_ordinary_issues_are_still_metered_by_generics() {
     let fixture = Fixture::new(

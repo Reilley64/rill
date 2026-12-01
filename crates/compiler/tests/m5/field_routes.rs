@@ -1485,8 +1485,6 @@ fn carried_field_and_slot_borrow_differ() {
                     _ => None,
                 })
                 .collect();
-            // The later-declared backing must outlive the earlier holder, even
-            // though the holder's own internal edge can use reverse field order.
             assert_eq!(
                 ends,
                 [

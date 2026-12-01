@@ -755,8 +755,6 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
             let mir = require_mir(&repaired, "repaired");
             let remember = &declaration("remember").id;
 
-            // Exit after zero, one or two bodies: enter is false, or enter is true
-            // and twice selects whether phase permits a second iteration.
             let prefix = straight_blocks(mir, mir.entry);
             assert!(
                 !prefix
@@ -4039,8 +4037,6 @@ fn retaining_option_call_preserves_old_and_possible_new_backing_in_caller() {
                 lower_body(receipt, module, &declaration.id, AnalysisLimits::default()).unwrap()
             };
             require_mir(&lower("ignore"), "ignore");
-            // The callee does not actually store the new source and always
-            // returns Some, but neither fact narrows its declared contract.
             for (name, call) in [
                 ("newBacking", b"ignore(slot, &flag, gate)".as_slice()),
                 ("oldBacking", b"*slot = &flag;".as_slice()),

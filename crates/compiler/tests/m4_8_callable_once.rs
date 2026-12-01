@@ -1,4 +1,3 @@
-//! A private callable requirement does not check an actual environment by itself.
 #![cfg(all(target_arch = "aarch64", target_os = "macos"))]
 #[path = "support/limit.rs"]
 mod limit;
@@ -279,7 +278,6 @@ fn check_sources(entry: &Path) {
             Incomplete,
             Some((431815, 54861, 12)),
         ),
-        // The 17-source M4 baseline: no wrapper route to discover.
         (
             "baseline",
             include_str!("../../../tests/installed/typed/main.rill").into(),
@@ -467,7 +465,6 @@ fn check_sources(entry: &Path) {
                     );
                     assert!(uses.discards().is_empty());
                 }
-                // A checked lent call would not acknowledge its returned Result.
                 "declared-shared-output-discard" => {
                     assert_eq!(
                         pending.as_slice(),
@@ -478,8 +475,6 @@ fn check_sources(entry: &Path) {
                     );
                     one_debt(b"run(&f);", b"run(&f)", ResultDiscardKind::Expression);
                 }
-                // Lending the descriptor neither moves nor acknowledges its
-                // caller's Result: the owner still discards it at scope exit.
                 "shared-result-capture" => {
                     assert_eq!(
                         pending.as_slice(),
@@ -621,7 +616,6 @@ fn check_lent_origins(
         .invocation
         .as_ref()
         .unwrap();
-    // The wrapper reads through its borrow; it never owns or consumes `F`.
     assert_eq!(
         (invocation.mode, invocation.access),
         (InvocationMode::ReadOnly, Access::ReadOnly)
@@ -659,8 +653,6 @@ fn check_lent_origins(
     assert_eq!(goal.state, GoalState::Proved);
 }
 
-/// The receipt reaches M5, whose declared shared frame checks the caller
-/// (ri-785.7; frame, caps and contrasts in `m5/captures/declared_shared.rs`).
 fn lent_ownership_is_checked(
     graph: &compiler::loader::Graph,
     report: &compiler::analysis::typed::TypedReport<'_>,

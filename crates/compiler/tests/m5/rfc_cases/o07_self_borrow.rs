@@ -1,14 +1,3 @@
-//! RFC 0007 O7, ri-px1.11.16 (C19b, chief ruling 25): a record whose reference
-//! member borrows the record's own storage (`h.r = &h.v;`), copied or moved.
-//!
-//! A record of copyable members (`Own2 = { v: i32; r: &i32 }`) copies, and the
-//! copy keeps the original's dependency (RFC 0007 lines 107, 113 and 190). A
-//! record with a `string` member (`OwnS`) moves. Every outcome here is what the
-//! base gives; the copy is not rejected for being a copy (C19's copy rejection
-//! was dropped after probe ci-0xlg). A `Checked` root pins its whole MIR
-//! sequence, so `copy` against `move` is asserted. A root that stops
-//! `Incomplete` is an unanalysed route, not evidence of soundness. These are
-//! compiler judgments over MIR, not Rill execution.
 use super::o07_forms::{Form, check};
 use super::*;
 use compiler::analysis::typed::TypedCompletion;
@@ -90,11 +79,6 @@ function writeWhileMemberLive(): i32 {
     sequences: &[],
 };
 
-/// Probe ci-0xlg P1, P2, P6 and P18, and ruling 21 (2) twin (i). `Own2` copies and the copy
-/// keeps its dependency on `h.v`: a write to `h.v` (P1), a replacement of `h` (P2), a write
-/// after `keep(h)` returned the copied reference (P6) and an inner record that ends while the
-/// copy outside holds its reference (P18) each reject R0203. `writeWhileMemberLive` is twin (i)
-/// with no copy: writing `h.v` while `h.r` is live rejects.
 #[test]
 fn a_copy_keeps_its_dependency_on_the_original_so_a_write_or_scope_end_rejects_r0203() {
     check(
@@ -154,9 +138,6 @@ function returnTheRecord(): Own2 {
     sequences: &[],
 };
 
-/// Probe ci-0xlg P3 and P15, and ruling 21 (2) twin (ii) as corrected by ruling 25: returning
-/// the copy (P3), returning the reference the copy gives (P15) or returning `h` itself
-/// (`returnTheRecord`) each reject R0202, related `&h.v`.
 #[test]
 fn a_copy_keeps_its_dependency_on_the_original_so_an_escape_rejects_r0202() {
     check(
@@ -216,10 +197,6 @@ function p13MoveWhileBorrowed(): i32 {
     sequences: &[],
 };
 
-/// Probe ci-0xlg P11, P12 and P13. `OwnS` has a `string` member, so a whole-record use moves
-/// it, and a move of a record whose member borrows its own storage rejects R0203 at `h`,
-/// related `&h.v`. P13 has a separate live `k = &h.v`. (`p11` and `p12` are the moves; the
-/// same shapes with no self-borrow are Checked, probe7 N1 and N2.)
 #[test]
 fn a_move_of_a_self_borrowing_record_rejects_r0203() {
     check(
@@ -390,11 +367,6 @@ function deadLoanBeforeCopy(): i32 {
     ],
 };
 
-/// Probe ci-0xlg P7, P8, P9, P10 and P17, and the C19 valid twin `deadLoanBeforeCopy`. `Own2`
-/// copies, and a copy that is only read, or whose original is not written while the copy is
-/// live, is valid: `Checked`. The sequences assert `copy h`, never `move h`. C19 rejected all
-/// of these (R0203) and was wrong to (RFC 0007 lines 107, 113 and 190). Checked is not a
-/// soundness claim for the unanalysed routes in `calls_returning_a_reference_bearing_record`.
 #[test]
 fn a_copy_of_a_self_borrowing_record_is_valid_when_nothing_writes_or_escapes() {
     check(
@@ -436,8 +408,6 @@ function p14MoveAfterLoanDied(): i32 {
     )],
 };
 
-/// Probe ci-0xlg P14: `OwnS` moves into `takeS(h)` after the only separate loan `k = &h.v`
-/// is dead. `Checked`, and the sequence asserts `move h`.
 #[test]
 fn a_move_of_a_self_borrowing_record_is_valid_when_the_other_loan_is_dead() {
     check(
@@ -493,11 +463,7 @@ function p16StoreIntoBox(): Box1 {
     sequences: &[],
 };
 
-/// Probe ci-0xlg P4, P5 and P16. A call that returns a reference-bearing record (`pass(h)`,
-/// `store(h)`) stops `Incomplete` at the call, in the targeted query and in the ordinary graph
-/// root. These routes are **unanalysed**. They are not accepted and not rejected, and are not
-/// evidence of soundness. Found bead: "Calls that return a reference-bearing record stop
-/// Incomplete (pass(h), store(h))".
+// ri-qlh.13
 #[test]
 fn calls_returning_a_reference_bearing_record_stop_incomplete_and_are_unanalysed() {
     check(
@@ -670,14 +636,6 @@ function ownMutMember(): i32 {
     ],
 };
 
-/// Ruling 21 (2), 2C-F2. The member-replacement check counts a loan only when it goes through
-/// a sibling **reference** member. `Own` (`h.r = &h.v;` next to an `&mut` member) and `Own2`
-/// are `Checked`; `OwnM` (`h.m = &mut h.v;`) is `Incomplete` at its body, its `d87e5dd2`
-/// outcome. The twins reject while `h.r` is live: writing `h.v` (R0203 at the write), and
-/// moving `h` by `return h;`, a call or a `let` (R0203 at `h`, related `&h.v`; `Own` moves
-/// because of its `&mut` member). The `&mut` self-borrow followed by a move, `ownMTake` and
-/// `ownMutMember`, rejects R0203 at the move. With the `reference_member` condition removed,
-/// `replaceOwn` and `replaceOwnM` (and every root after them) give R0201 at the replacement.
 #[test]
 fn the_member_replacement_check_covers_only_sibling_reference_members() {
     check(
@@ -880,9 +838,7 @@ function moveMatchWrapper(): i32 {
     sequences: &[],
 };
 
-/// C19's fifteen move-path pins, re-measured at the base: each path stops `Incomplete` before
-/// the whole-record use can be judged, at the same blocker and with the same caps as at
-/// C19's fix. They are unanalysed routes, not acceptances and not evidence of soundness.
+// ri-qlh.15
 #[test]
 fn other_whole_value_paths_of_a_self_borrowing_record_stay_incomplete() {
     check(
@@ -891,8 +847,6 @@ fn other_whole_value_paths_of_a_self_borrowing_record_stay_incomplete() {
     );
 }
 
-/// A source the typed analysis stops on, before any ownership judgment: no receipt,
-/// so no ownership query can run.
 struct TypedForm {
     text: &'static str,
     signals: &'static [&'static str],
@@ -957,15 +911,7 @@ function q2StoreIntoCallerReference(): i32 {
     stats: (434538, 55361, 12),
 };
 
-/// Ruling 25 condition 3, the probe ci-0xlg lacks: the copy `g` outliving `h`
-/// through a callee that stores `g.r` into the caller's storage. Neither form
-/// reaches ownership. The typed analysis stops on the store through the
-/// `&mut` parameter and on `&mut b` (`pending Storage`), so there is no receipt
-/// and no judgment: the route is **unanalysed**, not accepted and not rejected,
-/// and no evidence of soundness. Both forms are listed under the found bead
-/// "Calls that return a reference-bearing record stop Incomplete (pass(h),
-/// store(h))" with P4, P5 and P16. (Storing through a `List<&i32>` is not
-/// expressible: `push` is a `MissingField`.)
+// ri-qlh.13
 #[test]
 fn a_callee_storing_a_copys_reference_into_caller_storage_stops_typed_incomplete() {
     check_typed_incomplete(
@@ -1002,11 +948,7 @@ function disposePlain(): i32 {
     stats: (431441, 54895, 12),
 };
 
-/// Probe ci-0xlg P19. `dispose(h)` of any record, with or without a self-borrow
-/// (`Plain = { v: i32 }` is the control), stops the typed analysis at the call
-/// (`FamilySelection`, `TypedInput`): no receipt, so the ownership analysis
-/// never sees the explicit dispose of a record. Unanalysed, and no evidence of
-/// soundness. Found bead: "dispose of a record has no typed receipt".
+// ri-qlh.14
 #[test]
 fn dispose_of_a_record_has_no_typed_receipt() {
     check_typed_incomplete(
@@ -1030,8 +972,7 @@ function captured(): i32 {
     stats: (431917, 55148, 12),
 };
 
-/// An arrow that captures the record stops in the typed analysis, before any
-/// ownership judgment (C19's move path "arrow"). Unanalysed, not an acceptance.
+// ri-qlh.15
 #[test]
 fn an_arrow_capturing_a_self_borrowing_record_stays_typed_incomplete() {
     check_typed_incomplete(
@@ -1040,10 +981,6 @@ fn an_arrow_capturing_a_self_borrowing_record_stays_typed_incomplete() {
     );
 }
 
-/// Metering rule 11: the member-replacement roots of `MEMBERS` that rejected
-/// R0201 at the replacement at the parent (`b082e6ac`) now run on (`Checked`,
-/// `Incomplete`, or to the move or write that rejects), which costs more, so
-/// the parent's caps give `ResourceLimit`. `ruling 21 (2)` approved the move.
 #[test]
 fn member_replacement_parent_caps_now_give_resource_limit() {
     super::o07::at_parent_caps(

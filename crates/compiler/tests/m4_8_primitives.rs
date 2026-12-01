@@ -1,4 +1,3 @@
-//! Installed primitive and formatting facts, not Rill execution.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -197,7 +196,6 @@ fn source_only_catalogue_is_not_authority(prefix: &Path, test_mode: bool) {
         name: name.into(),
     };
     let graph = load(Request {
-        // Same entry, files and options as the installed capture above.
         entry: prefix.join("app/main.rill"),
         standard_root: prefix.join("lib/rill/std"),
         prelude: Prelude {
@@ -441,9 +439,6 @@ fn protected_primitive_replacement(prefix: &Path, test_mode: bool) {
     assert_eq!(overlap.code(), "R0500");
     assert_eq!(overlap.implementation.id.module.path, "main.rill");
     limit::assert_typed_limits_below(&graph, &report);
-    // Ruling 19 (1): the `Overlap` verdict discloses an R0500 finding, so it is
-    // `Overlap` at the exact cap and `Pending` one work short (as for ownership,
-    // `m4_8_ownership.rs`).
     let exact = report.statistics();
     let short = analyze_typed(
         &graph,

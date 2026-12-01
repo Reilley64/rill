@@ -1,4 +1,3 @@
-//! M4.2 declaration/layout assertions; no Rill execution or ownership checking.
 use compiler::analysis::declarations::{
     Check, Contract, PreludeContracts, Schema, check_declarations,
 };
@@ -137,7 +136,6 @@ fn unsupported_annotation_inputs_never_supply_a_declaration_check_receipt() {
         let graph = f.load();
         let failure = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
         assert_eq!(failure.kind, compiler::analysis::FailureKind::Incomplete);
-        // check_declarations requires the successful Receipt type, never these partial facts.
         assert!(failure.partial.obligations().next().is_some());
     }
 }
@@ -618,7 +616,7 @@ fn callable_storage_is_incomplete_but_references_and_unused_arguments_stop_it() 
             .layouts()
             .find(|l| l.declaration.name.as_deref() == Some(name))
             .unwrap();
-        assert!(!layout.complete); // Storage-summary completeness, not an acyclicity flag.
+        assert!(!layout.complete);
         assert!(
             failure
                 .partial
@@ -631,7 +629,7 @@ fn callable_storage_is_incomplete_but_references_and_unused_arguments_stop_it() 
         .layouts()
         .find(|l| l.declaration.name.as_deref() == Some("Capture"))
         .unwrap();
-    assert!(capture.inline_parameters.is_empty()); // Signature T is not a captured T.
+    assert!(capture.inline_parameters.is_empty());
     assert!(
         failure
             .partial
@@ -754,7 +752,6 @@ fn cycles_have_r0406_and_original_unicode_crlf_storage_witnesses() {
     );
 }
 
-// RFC 0005 T13/T15/T16 and the approved summary/containment procedure.
 #[test]
 fn layout_summaries_forward_parameters_without_expanding_finite_wrappers() {
     let f = Fixture::new(

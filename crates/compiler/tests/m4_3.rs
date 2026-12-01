@@ -1,4 +1,3 @@
-//! M4.3 public scalar/control assertions, not Rill execution or ownership acceptance.
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, check_scalars};
 use compiler::analysis::{AnalysisLimits, Stage, analyze_declaration_types};

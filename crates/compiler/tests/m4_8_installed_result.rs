@@ -1,4 +1,3 @@
-//! Installed Result checks use production sources and the actual installed entry point.
 #[path = "support/limit.rs"]
 mod limit;
 

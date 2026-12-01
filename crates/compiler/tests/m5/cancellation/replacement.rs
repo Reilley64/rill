@@ -209,8 +209,6 @@ function replaceScalar(old: Scalar, incoming: Scalar): Scalar {
 
 #[test]
 fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
-    // The initialized caller reaches a real empty entry, but not the
-    // one reached by this disposer. The other caller has no admitted entry.
     let mut source = SOURCE.replacen("budgetLeaf();", "otherLeaf();", 1);
     source.push_str(
         r#"
@@ -228,10 +226,6 @@ fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
         "cancellation::replacement::installed_replacement_without_the_proved_leaf_stays_unresolved",
         &source,
         |_, module, receipt, _| {
-            // The full graph also checks the 14 scalar disposal source roots
-            // and, since ri-785.9, the i32 equality source root (+316 work,
-            // +134 entries, depth 5; metering rule 11). It was 203,358/8,126/3.
-            // The targeted ordinary bounds below are unchanged.
             let old = AnalysisLimits {
                 max_work: 203358,
                 max_entries: 8126,
@@ -389,9 +383,6 @@ fn assert_initialized(
         check
     };
     let clear = masked.after_masked_yield(Clear).request;
-    // At unmask a pending request requires no second yield. Fresh delivery
-    // instead uses the later actual yield. Both exits dispose the new owner
-    // under deferral, with no normal successor to export it or redeliver.
     for (step, cause) in [
         (
             proof.after_install(resumed.request, true),

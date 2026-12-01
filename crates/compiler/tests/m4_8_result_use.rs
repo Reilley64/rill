@@ -1,4 +1,3 @@
-//! Source-level Result-use witnesses from the installed production capture.
 use compiler::analysis::{
     AnalysisLimits,
     typed::{TypedCompletion, analyze_typed},
@@ -590,7 +589,6 @@ fn resource_limit_publishes_no_result_discard() {
             ] {
                 limit::assert_typed_limit(&analyze_typed(graph, short));
             }
-            // The review found discards published at every work cap down to 122,957 of 124,907.
             for step in 0..64 {
                 let limited = analyze_typed(
                     graph,
@@ -670,7 +668,6 @@ fn installed_with(
     });
 }
 
-/// Runs `each` on the installed graph of `source` in both load modes, in the probe copy of this test.
 fn installed_graphs(test: &str, source: &str, each: impl Fn(&Graph)) {
     let mut root = std::env::current_exe().unwrap();
     if root.file_name().unwrap() == "result-use-probe" {

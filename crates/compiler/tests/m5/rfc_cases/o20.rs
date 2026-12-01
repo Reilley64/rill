@@ -1,9 +1,3 @@
-//! RFC 0007 O20 (ri-w0g): a template over an owned record that holds a
-//! `LockGuard<i32>` reads each i32 hole into its own scratch, formats the
-//! holes through the primitive Show and releases the guard once, at scope
-//! exit. The O20 row above pins its outcome and caps; these tests pin the
-//! cleanup sequence, the old caps (metering rule 11), the admitted forms
-//! and the unsupported siblings at their parent caps (rule 2).
 use super::*;
 use compiler::analysis::ownership::DependencyContract;
 
@@ -60,7 +54,6 @@ fn place(place: &compiler::analysis::ownership::Place<'_>) -> String {
     }
 }
 
-/// Every operation on the straight path to the return, one entry per action.
 fn sequence(mir: &Mir<'_>) -> Vec<String> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -104,9 +97,6 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
         "rfc_cases::o20::interpolation_reads_end_before_the_guard_is_released_once",
         |request| {
             fs::write(&request.entry, format!("{IMPORTS}\n{}", O20[0].text)).unwrap();
-            // Each read ends in the formatting, which initializes the result.
-            // The result leaves by the return; the guard is released once,
-            // at scope exit, after the result is exported.
             let expected = [
                 "copy outer: Outer.value -> outer.value",
                 "copy outer: Outer.value -> outer.value",
@@ -192,11 +182,6 @@ fn incomplete_interpolation_caps_now_give_resource_limit() {
     );
 }
 
-/// Grouped holes and a grouped template are transparent: same receipt,
-/// deeper than the bare O20 form (depth 4), and one short of their own depth
-/// gives `ResourceLimit`. A bound result, an expression statement (whose
-/// string is dropped where the statement ends), a loop-wrapped return and a
-/// plain local with a literal hole also check.
 #[test]
 fn admitted_interpolation_forms_check() {
     check(
@@ -289,11 +274,7 @@ function render(value: i32): string { return `${value}-${1i32}`; }
     );
 }
 
-/// Rule 2: the nearest unsupported holes (a bool, a string, i32 arithmetic,
-/// a call and a field through a shared record view) are screened before the
-/// first charge, so each stays `Incomplete` at the template with the
-/// targeted and whole-graph caps measured at the parent, 7002855e. They are
-/// not re-measured on the candidate.
+// ri-qlh.43
 #[test]
 fn unsupported_holes_keep_their_parent_caps() {
     check(

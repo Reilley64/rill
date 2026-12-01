@@ -264,7 +264,6 @@ fn imported_text_disposal_closes_only_the_ordinary_caller_edges() {
     );
 }
 
-/// The whole ordered cleanup of a straight path: one `(kind, place)` per action.
 fn cleanup_sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -335,8 +334,6 @@ fn implicit_guard_release_closes_the_ordinary_root() {
             assert!(report.findings().is_empty());
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
 
-            // The targeted query is unchanged from the parent (36f1cf15 with
-            // D1's branch); only the whole graph pays for the new root.
             assert_eq!(
                 targeted.statistics(),
                 Statistics {
@@ -345,9 +342,6 @@ fn implicit_guard_release_closes_the_ordinary_root() {
                     max_depth: 1
                 }
             );
-            // Rule 11 again (ri-785.9): the i32 equality source root adds 316
-            // work and 134 entries and sets depth 5, so 185,246 / 3,993 / 3
-            // becomes 185,562 / 4,127 / 5 and gives ResourceLimit below.
             let exact = AnalysisLimits {
                 max_work: 185568,
                 max_entries: 4127,
@@ -398,13 +392,6 @@ fn implicit_guard_release_closes_the_ordinary_root() {
     );
 }
 
-/// Review ci-uaa1 (ri-px1.8 #4): two scope-exit releases of the same provider
-/// in one block. Each `ReleaseGuard` edge re-verifies every release of the
-/// block, so the cost grows with the square of the releases. Against the
-/// parent 36f1cf15 (roots `Incomplete`, graphs 185,387 / 4,008 / 3 and
-/// 185,814 / 4,068 / 3), the i32 equality root adds 316 work and 134 entries
-/// and sets depth 5 (ri-785.9), and the verification adds 100 work for `two`
-/// and 386 for `pair`, against 24 for the single `implicit` release.
 #[test]
 fn two_guard_parameters_release_in_reverse_and_close_the_root() {
     assert_two_releases(
@@ -420,7 +407,6 @@ fn two_guard_parameters_release_in_reverse_and_close_the_root() {
     );
 }
 
-/// See `two_guard_parameters_release_in_reverse_and_close_the_root`.
 #[test]
 fn two_guard_fields_release_in_reverse_and_close_the_root() {
     assert_two_releases(
@@ -524,11 +510,7 @@ fn assert_two_releases(
     });
 }
 
-/// Rule 2 (review ci-uaa1, ri-px1.8 #3b): a non-`i32` guard and a guard field
-/// of a generic record stop at their parameter, so no scope-exit release is
-/// verified and nothing is charged for one. Caps measured at the parent
-/// 36f1cf15; the graph was 185,689 / 3,979 / 3 there and the i32 equality
-/// source root (ri-785.9) adds 316 work and 134 entries and sets depth 5.
+// ri-qlh.35
 #[test]
 fn implicit_guard_siblings_keep_their_parent_caps() {
     probe(
@@ -592,7 +574,6 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                 let BodyOwner::Declaration(id) = root.owner() else {
                     panic!("a function root")
                 };
-                // Depth 0: no one-short depth cap.
                 let exact = AnalysisLimits {
                     max_work: work,
                     max_entries: entries,
@@ -632,9 +613,7 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
     );
 }
 
-/// Rule 2: the nearest unsupported sibling, a guard moved into a local
-/// binding and released at scope exit, keeps the caps measured at the parent
-/// (36f1cf15 with D1's branch), not re-measured on the candidate.
+// ri-qlh.35
 #[test]
 fn implicit_guard_binding_release_keeps_its_parent_caps() {
     probe(
@@ -654,9 +633,6 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
                     max_depth: 3
                 }
             );
-            // Rule 11 (ri-785.9): the parent graph cap 185,441 / 4,038 / 3 gives
-            // ResourceLimit; the i32 equality source root adds 316 work and
-            // 134 entries and sets depth 5.
             let exact = AnalysisLimits {
                 max_work: 185764,
                 max_entries: 4172,
@@ -768,8 +744,6 @@ function projected(parcel: Parcel): void {{ dispose(parcel.text); }}
                     .iter()
                     .any(|edge| edge.contract == DependencyContract::BuiltinDispose)
             );
-            // ri-px1.8 (D3): the scope-exit release now closes its root; see
-            // `implicit_guard_release_closes_the_ordinary_root`.
             let implicit = root(&report, b"function implicit");
             assert_eq!(implicit.ordinary_completion(), Completion::Checked);
             assert!(implicit.ordinary_mir().is_some());

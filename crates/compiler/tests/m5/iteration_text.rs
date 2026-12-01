@@ -85,8 +85,6 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
                     .unwrap();
                 lower_body(receipt, module, &d.id, cap).unwrap()
             };
-            // Unused/discarded/incomplete formal coverage must still block
-            // at the first text List under its pre-cursor cap.
             for (name, work, entries) in [
                 ("unused", 1973, 73),
                 ("wildcard", 1973, 73),

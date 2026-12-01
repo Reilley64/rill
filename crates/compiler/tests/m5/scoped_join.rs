@@ -194,7 +194,6 @@ fn grouped_ordinary_call_keeps_its_cap_with_the_join_group_loaded() {
             assert!(typed.routine_role().is_some());
             let receipt = typed.receipt().unwrap();
             let d = &module.declarations[named(module, "untouched")];
-            // Measured with the extension in the capture before the exit-scope correction.
             let cap = AnalysisLimits {
                 max_work: 4314,
                 max_entries: 179,
@@ -240,9 +239,6 @@ fn installed_routine_selects_but_does_not_admit_an_ineligible_operation() {
                             .replace("join([", "gatherScoped(["),
                     ),
                 ] {
-                    // The pinned compiler operation cannot use a missing List
-                    // frame, even though this pair has six
-                    // proved requirements and the designated ordinary winner.
                     let source = source.replace("() => (&numbers)[1u64]", "() => 29i32");
                     fs::write(&request.entry, format!("{BASE}\n{source}")).unwrap();
                     let graph = loader::load_installed(request.clone()).unwrap();
@@ -951,8 +947,6 @@ fn installed_scoped_join_checks_actual_child_frames_and_caller_successors() {
                             ("shareable", referent),
                             ("shareable", &arguments[0]),
                         ] {
-                            // Slot-local evidence may reference the cached
-                            // proof of an equal structural property downstream.
                             if let Some((predicate, subject)) = previous {
                                 let [child] = job.dependencies.as_slice() else {
                                     panic!("missing property")
@@ -1553,8 +1547,6 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                         crate::limit::assert_typed_limit(&report);
                     }
                     let stats = local.statistics();
-                    // This acquisition already rejected before child-frame lowering
-                    // was admitted. It must still fit the 81f5264 target budget.
                     if live {
                         let old = AnalysisLimits {
                             max_work: 4176,
@@ -1578,10 +1570,6 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                     }
                     let graph_stats = owned.statistics();
                     if live {
-                        // Metering rule 11 (ri-785.9): this exact SourceRejected
-                        // graph cap became 213,499/5,736/10 with the i32 equality
-                        // source root. The old cap runs out after the finding is
-                        // recorded, so the limit report withholds it.
                         let old = AnalysisLimits {
                             max_work: 213183,
                             max_entries: 5602,
@@ -2432,8 +2420,6 @@ fn unsupported_comparison_operands_keep_their_old_typed_budgets() {
         "scoped_join::unsupported_comparison_operands_keep_their_old_typed_budgets",
         |request| {
             fs::write(request.entry.with_file_name("checks.rill"), CHECKS).unwrap();
-            // Exact a1f4db7 caps on the original result-order capture, changing
-            // only the Boolean child's displayed expression.
             for (expr, max_work, max_entries, max_depth) in [
                 ("29i32 == (&numbers)[1u64]", 505630, 64166, 12),
                 ("((29i32)) == (((&numbers)[1u64]))", 506343, 64258, 14),
@@ -3547,8 +3533,6 @@ fn fresh_join_reads_copyable_match_sources() {
                 let check = |report: &TypedReport<'_>| {
                     let uses = report.result_use().unwrap();
                     if guard_write {
-                        // The caller must invalidate the source fact, even though M4
-                        // cannot identify the callee's store through its reference formal.
                         let [store] = uses.pending() else {
                             panic!("{name}: expected only the unknown callee storage");
                         };
@@ -3739,10 +3723,6 @@ fn installed_join_keeps_unproved_capture_and_result_shapes_incomplete() {
     );
 }
 
-/// Metering rule 4 (review ci-uaa1 S2-F4): a reference pair reserves each
-/// slot's goal handles before it builds the slot. The typed caps are those
-/// measured before the reorder; one short on entries publishes no receipt, so
-/// no scoped-join fact.
 #[test]
 fn reference_pair_reserves_before_it_builds_each_slot() {
     probe_report(
@@ -3776,11 +3756,6 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
                 let limited = analyze_typed(&graph, cap);
                 crate::limit::assert_typed_limit(&limited);
             }
-            // The reorder moved six units of reserve earlier and left the total
-            // alone, so the caps above hold in either order (review ci-0mdr
-            // ST-17). Inside this window of entries caps the two orders stop at
-            // different points: before the reorder every one of these stops at
-            // 405,462 / 44,957 / 12.
             for (max_entries, stopped) in [
                 (52445, (360353, 52444, 12)),
                 (52443, (360350, 52441, 12)),

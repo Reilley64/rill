@@ -1,8 +1,3 @@
-//! RFC 0007 O9 (ri-ema, rule R1): a `&mut List<&R>` destination holds the
-//! element contents `&R`, like a `&mut &R` destination holds `&R`. The O9 row
-//! in `rfc_cases.rs` pins the RFC's own module; these tests pin the forms
-//! around it, the old caps (metering rule 11), the siblings that keep their
-//! outcomes (rule 1) and the known conservative rejection.
 use super::o12::{Case, check_cases};
 use super::record_contents::{checked, incomplete, rejected};
 use super::*;
@@ -621,9 +616,6 @@ implement touchOne(dst: &mut List<&T>): void { while (true) {} }
 function f(dst: &mut List<&T>, s: &T): void { dst |> touchTwo(s); }
 "####;
 
-/// The nested-record and enum forms of the seven `NAMED_*` modules above, so a
-/// `&mut List<&R>` parameter of each unsupported record shape is measured at
-/// the same positions (`ri-px1.11.11`, C-6).
 macro_rules! list_parameter_text {
     ($header:literal, $f:literal) => {
         concat!(
@@ -699,13 +691,7 @@ const ENUM_PIPED_PAIR: &str = list_parameter_text!(
 
 const R0202_LOCAL: (&str, &str, &str) = ("R0202", "retain(dst, &user)", "&user");
 
-/// R1's known conservative rejection (the chief's condition, ri-ema). The
-/// implementation stores nothing, so the program is valid: `user` ends with
-/// the call's caller and `dst` never holds it. Rule R1 reads only the
-/// declared signature, assumes the `&User` input can flow into `dst`'s
-/// elements and rejects the caller's body-local owner as an escape (R0202).
-/// A later refinement (R2, an explicit storage contract) can turn this into
-/// `Checked`; this test is its witness.
+// ri-qlh.45
 #[test]
 fn r1_known_conservative_rejection_of_a_callee_that_stores_nothing() {
     installed(
@@ -740,10 +726,6 @@ fn r1_known_conservative_rejection_of_a_callee_that_stores_nothing() {
     );
 }
 
-/// The direct-function form of O9: the contract is the declared signature,
-/// the destination is the caller's `&mut List<&User>` parameter. Forwarding a
-/// parameter, twice, and a view that is never stored check; a body-local
-/// owner is R0202.
 #[test]
 fn direct_list_destination_checks_parameters_and_rejects_locals() {
     installed(
@@ -790,9 +772,7 @@ fn direct_list_destination_checks_parameters_and_rejects_locals() {
     );
 }
 
-/// Family calls with a list destination: two calls, a call in a loop, a pair
-/// of sources, a lone destination and a source read after the call check. A
-/// grouped destination keeps its parent blocker. Old caps give `ResourceLimit`.
+// ri-qlh.33
 #[test]
 fn family_list_destination_forms() {
     installed(
@@ -864,11 +844,6 @@ fn family_list_destination_forms() {
     );
 }
 
-/// Rule R1 never accepts an invalid program: a body-local owner stored
-/// through an alias, a local view, a branch, a later call or a callee that
-/// forwards it is R0202 at the call (a loop body that ends first is R0203);
-/// the same store in dead code checks and rejects nothing (rule 6), and
-/// forwarding a parameter checks.
 #[test]
 fn local_sources_escape_through_every_route_to_the_list() {
     installed(
@@ -1351,11 +1326,6 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
     );
 }
 
-/// Condition 1 (chief of staff, 2026-11-24 12:35): the direct-function form,
-/// no family. `forwarded` passes its own `dst` and `source` to `retain`: a
-/// mutable reborrow of `dst`, a copy of the source, the retention into the
-/// destination's contents, then the parameters end. An empty implementation
-/// body checks (the call reads the declared signature).
 #[test]
 fn r1_direct_function_retain_checks_with_its_sequence() {
     pin_form(
@@ -1396,8 +1366,6 @@ fn r1_direct_function_retain_checks_with_its_sequence() {
     );
 }
 
-/// Condition 1: two calls into one destination. Each call reborrows `dst`
-/// and retains its own source; both sources reach the contents in call order.
 #[test]
 fn r1_two_calls_check_with_their_sequence() {
     pin_form(
@@ -1429,8 +1397,6 @@ fn r1_two_calls_check_with_their_sequence() {
     );
 }
 
-/// Condition 1: a call in a loop. The block graph holds the loop's backedge
-/// (the last retain jumps to block 5) and no return: the loop never exits.
 #[test]
 fn r1_call_in_a_loop_checks_with_its_sequence() {
     pin_form(
@@ -1463,8 +1429,6 @@ fn r1_call_in_a_loop_checks_with_its_sequence() {
     );
 }
 
-/// Condition 1: a pair of `&User` sources, both staged before the one
-/// retention, in parameter order.
 #[test]
 fn r1_pair_of_user_sources_checks_with_its_sequence() {
     pin_form(
@@ -1493,8 +1457,6 @@ fn r1_pair_of_user_sources_checks_with_its_sequence() {
     );
 }
 
-/// Condition 1: a lone destination. `retain(dst)` adds no source and ends
-/// none ("the contents keep every source they already held").
 #[test]
 fn r1_lone_destination_checks_with_its_sequence() {
     pin_form(
@@ -1521,8 +1483,6 @@ fn r1_lone_destination_checks_with_its_sequence() {
     );
 }
 
-/// Condition 1: the source is read after the call. The retention does not
-/// end the caller's `source`: the read (`deref`, then `export`) follows it.
 #[test]
 fn r1_source_read_after_the_call_checks_with_its_sequence() {
     pin_form(
@@ -1552,10 +1512,6 @@ fn r1_source_read_after_the_call_checks_with_its_sequence() {
     );
 }
 
-/// Condition 1: `keep` (a `&mut List<&User>` parameter and no call) is pinned
-/// by name at 2,760 / 305 / 4 in the module of the direct-function test
-/// (`DIRECT`, whose `local` rejects, so the graph is `SourceRejected`). The parent's 2,584 / 260 / 4 was never pinned; the move is a
-/// contents slot and one record lookup (`ri-ema.md`).
 #[test]
 fn r1_keep_list_parameter_without_a_call_is_pinned() {
     pin_form(
@@ -1592,14 +1548,6 @@ fn r1_keep_list_parameter_without_a_call_is_pinned() {
     );
 }
 
-/// Condition 2: the loop form's rejecting twin. A `User` created inside the
-/// loop body and retained into `dst` cannot outlive the iteration. When the
-/// body ends first the finding is R0203 at the body block (as for
-/// `stored_source_loans_reach_the_caller_view`'s `early`: the scope's end
-/// releases a loan the destination still needs); when the body leaves the
-/// function by `return` while the destination holds it, the finding is R0202
-/// at the call, related the local's borrow. `looped` (a parameter source)
-/// checks beside them.
 #[test]
 fn r1_loop_body_local_source_retained_into_dst_rejects() {
     installed(
@@ -1636,20 +1584,7 @@ fn r1_loop_body_local_source_retained_into_dst_rejects() {
     );
 }
 
-/// Condition 3 (RFC 0007 line 483, "Ending the call loan does not erase the
-/// stored source"): after `retain(dst, &user)` returns, the call's own loan
-/// is over but the source is still held by `dst`, which lives to the end of
-/// the function. A write to the source in the next statement needs it
-/// exclusively and rejects, R0203 at the write, related the borrow; an
-/// ordinary view's loan ends at its last use, so the same write after the
-/// view's last read checks (`viewReadThenWrite`). The write before the call
-/// and a read after it reject at the call (R0202, a body-local owner stored
-/// into a parameter's list): only the write after the call reaches the
-/// loan-outlives-the-call judgment. Stated limit: a use that needs a
-/// caller-provided source released or exclusively borrowed is not
-/// expressible today (an `&mut User` source is typed `Incomplete`, a
-/// caller-owned list is `Incomplete` at its call), so this judgment is
-/// reached through a body-local owner only; see `ri-ema.md`.
+// ri-qlh.45
 #[test]
 fn r1_stored_source_outlives_the_call_loan() {
     installed(
@@ -1693,12 +1628,6 @@ fn r1_stored_source_outlives_the_call_loan() {
     );
 }
 
-/// RFC 0007 R1: "After the call, the contents of `dst` carry the sources of
-/// that input and their old contents" (review ci-0mdr SP-1). A body-local
-/// source stored first is still in the contents after a later retain of a
-/// parameter, directly or through a forwarding function, so each is R0202; a
-/// strong update (the second call replacing the first source) would check
-/// both. `forward` (a parameter alone) checks beside them.
 #[test]
 fn r1_old_contents_survive_a_later_retain() {
     installed(
@@ -1735,13 +1664,6 @@ fn r1_old_contents_survive_a_later_retain() {
     );
 }
 
-/// Review ci-0mdr SP-6, re-review ci-b4b2 C-3, ticket ri-i0kj. The R0202 for a
-/// body-local source stored into `dst` is reported at the call that stored the
-/// local, with the body-local borrow as the related site, not at a later call
-/// that retains into `dst` (RFC 0007 line 218). `paramThenLocal` stores the
-/// local last (site `retain(dst, &user)`); `localThenParam` stores it first and
-/// a valid parameter call follows, and the site is still `retain(dst, &user)`.
-/// Both reject.
 #[test]
 fn r1_local_then_parameter_reports_the_storing_call() {
     installed(
@@ -1777,12 +1699,6 @@ fn r1_local_then_parameter_reports_the_storing_call() {
     );
 }
 
-/// Ticket ri-i0kj. Two body-local sources stored into `dst`: R0202 is at the
-/// first storing call, with that call's own borrow as the related site, in
-/// either declaration order. RFC 0007 line 218 has the exit check reject a
-/// body-local source that flows to `dst`; the earliest store is where the
-/// contents first hold one, and the exit reports one finding per root. A valid
-/// parameter call after the stores, in or out of a loop, is never the site.
 #[test]
 fn r1_two_local_stores_report_the_first_storing_call() {
     installed(
@@ -1832,12 +1748,6 @@ fn r1_two_local_stores_report_the_first_storing_call() {
     );
 }
 
-/// Ticket ri-i0kj, review ci-o92c F1. A view of a body-local stored on both
-/// branches of an `if` reaches the join as two states that differ only in the
-/// storing call; they stay apart so that each path names its own call. R0202
-/// is at the first branch's call (`retain(dst, view)`), not at the later valid
-/// `retain(dst, a)`. `v37_viewsOfTwo` stores a different local on each branch
-/// and reports the first branch's. Both are exact and one short.
 #[test]
 fn r1_view_stored_on_two_branches_reports_the_first_branch_call() {
     installed(
@@ -1918,13 +1828,6 @@ fn r1_split_stores_that_repair_cost_more_and_their_parent_caps_give_resource_lim
     );
 }
 
-/// Ticket ri-i0kj, review ci-o92c F2. A body-local source stored by assignment
-/// through the destination is reported at the assignment, as a store by call
-/// is reported at the call: a later valid call (`set(slot, input)`,
-/// `remember(slot, a)`) is never the site. `o5` overwrites a call's store with
-/// an assignment, so the site is the assignment that holds the local now;
-/// `o7` stores by assignment first and a second local by call, and the first
-/// store is the site. `oa` stores by assignment alone, as at the parent.
 #[test]
 fn r1_assignment_stores_report_the_assigning_statement() {
     installed(
@@ -1988,13 +1891,6 @@ fn r1_assignment_stores_report_the_assigning_statement() {
     );
 }
 
-/// Metering rule 7, ticket ri-i0kj. The storing site is a premise of the
-/// state, and each root changes it between two uses of the same loans (one
-/// local view, `&flag`). `repaired` stores at `set`, overwrites the contents
-/// with a valid source and stores the same view again at `keep`: the site is
-/// `keep`, not the stale `set`. `joinedSetFirst` and `joinedKeepFirst` differ
-/// only in which call each branch makes: the first branch's call is the site
-/// in both, and the valid `set(slot, input)` after the join is not.
 #[test]
 fn r1_the_storing_call_is_a_premise_of_the_state() {
     installed(
@@ -2037,14 +1933,7 @@ fn r1_the_storing_call_is_a_premise_of_the_state() {
     );
 }
 
-/// RFC 0007 R1: exits "must not retain body-local owners, temporary storage or
-/// destroyed owned-parameter storage" (review ci-0mdr SP-2). A by-value
-/// parameter's storage ends with the call, so retaining a view of it into
-/// `dst` is R0202 directly, through a local view, on one branch, in a loop
-/// whose condition can fail and in a loop that breaks. A temporary source (a
-/// call result or a literal) is not expressible today: the targeted query is
-/// `Incomplete` at the temporary, so no unchecked shape reaches `dst` (a stated
-/// limit, the O12 call-result rule has no list destination).
+// ri-qlh.45
 #[test]
 fn r1_owned_parameter_and_temporary_sources_do_not_escape() {
     installed(
@@ -2116,9 +2005,6 @@ fn r1_owned_parameter_and_temporary_sources_do_not_escape() {
     );
 }
 
-/// Rejecting twin of `r1_pair_of_user_sources_checks_with_its_sequence` (review
-/// ci-0mdr SP-5, RFC 0007: a rule "never accepts an invalid program"): one
-/// body-local source in a pair is R0202 at the call, whichever position holds it.
 #[test]
 fn r1_pair_with_one_body_local_source_rejects() {
     installed(
@@ -2154,11 +2040,6 @@ fn r1_pair_with_one_body_local_source_rejects() {
     );
 }
 
-/// Rejecting twin of `r1_lone_destination_checks_with_its_sequence` (review
-/// ci-0mdr SP-5): a lone-destination call adds no source but keeps "every
-/// source they already held", so a body-local source stored before or after
-/// it still reaches the exit. R0202 is at the storing call, whether `touch(dst)`
-/// comes before or after it.
 #[test]
 fn r1_lone_destination_keeps_a_stored_local_rejected() {
     installed(
@@ -2194,18 +2075,7 @@ fn r1_lone_destination_keeps_a_stored_local_rejected() {
     );
 }
 
-/// The stated limit of condition 3, pinned: a caller-provided `&mut User`
-/// source cannot reach `retain` today. The typed pass stops (`Incomplete`, no
-/// receipt, so the ownership pass never sees the call), for the reborrow
-/// `&*source` and for passing `source` itself; a use that needs a
-/// caller-provided source exclusively while `dst` is live is not expressible.
-/// Rule 8: the outcome is `Incomplete` at exact typed caps, no ownership
-/// receipt is published, and one short on work gives `ResourceLimit`. The
-/// typed report names the stop in its Result-use pending list (review
-/// ci-0mdr ST-10): the write `source.id = 2;` (`Storage`) for the reborrow,
-/// and for passing `source` itself the call (`TypedInput`, with body finding
-/// R0300 at the call: the `&mut User` argument does not meet the `&User`
-/// parameter) and the write. It has no body obligation and no core blocker.
+// ri-qlh.45
 #[test]
 fn r1_caller_provided_exclusive_source_stops_typed() {
     installed(
@@ -2272,10 +2142,6 @@ fn r1_caller_provided_exclusive_source_stops_typed() {
     );
 }
 
-/// One module, its caps (exact and one short, both modes, the targeted query
-/// and the ordinary graph root: `check_cases`) and, for each named `Checked`
-/// root, the whole MIR sequence of the targeted query and of the graph
-/// root's ordinary MIR (rule 9).
 fn pin_form(test: &'static str, case: Case, sequences: &[(&str, &[&str])]) {
     installed(test, |request| {
         check_cases(&request, std::slice::from_ref(&case));
@@ -2315,14 +2181,10 @@ fn pin_form(test: &'static str, case: Case, sequences: &[(&str, &[&str])]) {
     });
 }
 
-/// A source, the parent's cap of each named root and of the whole graph.
 pub(super) type OldCaps<'a> = (&'a str, &'a [(&'a str, Triple)], Triple);
 
 pub(super) const NO_GRAPH_CAP: Triple = (0, 0, 0);
 
-/// Metering rule 11: each `(source, roots, graph)` is the parent's exact cap
-/// (`b6c93f30`). With the same source, every old cap now gives
-/// `ResourceLimit` (no MIR), in both modes.
 pub(super) fn old_root_caps(request: &InstalledRequest, olds: &[OldCaps<'_>]) {
     for (text, roots, whole) in olds {
         fs::write(&request.entry, format!("{IMPORTS}\n{text}")).unwrap();
@@ -2394,9 +2256,6 @@ fn terminator(terminator: &Terminator) -> String {
     }
 }
 
-/// The whole checked MIR, one entry per block that does something (its index,
-/// its action and its terminator; a block that only jumps is its terminator),
-/// in block order: straight lines and loops alike (rule 9).
 pub(super) fn sequence(mir: &Mir<'_>) -> Vec<String> {
     let mut events = Vec::new();
     for (index, block) in mir.blocks.iter().enumerate() {
@@ -2469,10 +2328,6 @@ pub(super) fn sequence(mir: &Mir<'_>) -> Vec<String> {
     events
 }
 
-/// ST-3 (review ci-0mdr, ri-px1.11.4): a `List<&Record>` parameter registers
-/// its slot in `locals`, a map keyed by a `DeclarationId` that ends in a
-/// module path, so the insert costs `path.len() + 1` per probe (metering
-/// rule 3, `charge_key`). The third parameter probes a map of two locals.
 const LIST_REFERENCE_PARAMETERS: &str = r####"
 type User = { id: i32 };
 function keep(users: List<&User>): void { }

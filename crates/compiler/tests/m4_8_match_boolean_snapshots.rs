@@ -1,5 +1,3 @@
-//! Boolean match snapshots and Result residences at the installed receipt boundary.
-// The installed M4 profile that can issue a receipt is macOS AArch64.
 #![cfg(all(target_arch = "aarch64", target_os = "macos"))]
 #[path = "support/form_grid.rs"]
 mod form_grid;
@@ -73,7 +71,6 @@ fn installed_boolean_matches() {
         return;
     }
 
-    // Fixed work/entry caps measured with the same installed inventory at 78df2be.
     let cases = [
         ("wildcard", "_ => {}", Some((436467, 56421))),
         ("unused binder", "v => {}", Some((436877, 56651))),
@@ -196,7 +193,6 @@ fn installed_boolean_matches() {
         installed(&probe, name, &source, Some(fixed), checked);
     }
 
-    // The two arms create the same equality classes with different labels.
     let parameters = (0..12).map(|i| format!(", b{i}: bool")).collect::<String>();
     let matches = (0..12)
         .map(|i| {
@@ -556,14 +552,6 @@ fn installed_boolean_matches() {
         });
     }
 
-    // Reviews 35776287 and f67c0458 at db944e6: a single wildcard arm that copies its
-    // source, and nested wildcard matches whose bodies copy and observe it. Verbatim,
-    // including the reviewers' `std::routine::join` import.
-    // Review e519e598 at 2ec4f36: two false R0103s that predate bd10617. `pre` copies
-    // the Boolean before the match begins tracking it; `computed` matches through an
-    // alias selected by an `if` expression, which has no typed source place.
-    // Both check since ri-2s0.4 (C12).
-    // Exact (work, entries, depth), the same in both load modes.
     for (name, source, exact, check) in [
         (
             "review 35776287: wildcard arm copies the source",
@@ -636,8 +624,6 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         });
     }
 
-    // ri-2s0.4 (C12). Both rows cost less than the false R0103 they replace, so their
-    // parent caps still hold: the old exact numbers, measured at 7002855e, now give Checked.
     for (name, source, old) in [
         ("pre", PRE, (536763, 56194, 12)),
         ("computed", COMPUTED, (538103, 56482, 12)),
@@ -645,8 +631,6 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         installed(&probe, name, source, Some(old), checked);
     }
 
-    // Grouped forms check like the bare control. The stdlib sets depth 12 for every row, so
-    // grouping shows in work and entries; one short on depth still gives `ResourceLimit`.
     for (name, source, exact) in [
         (
             "pre: bare control",
@@ -717,11 +701,6 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         );
     });
 
-    // Review ci-0mdr Q4 (SP-7), chief of staff 2026-11-24 14:50 AEDT, condition 3. The
-    // immutable local `current` copies the parameter `flag`; neither can be written. Both
-    // writes between the copy and the match are source errors (`ReadOnly`), so the screen
-    // never sees a written source. `pre: mutable source reassigned after the copy` above
-    // covers a source that can be written.
     for (name, edit, write, exact) in [
         (
             "pre: immutable local source reassigned after the copy",
@@ -1018,8 +997,6 @@ fn installed(
     installed_over_parent(probe, name, source, fixed, None, check);
 }
 
-/// As `installed`, and when `over_parent` names a cap the candidate no longer
-/// fits, that parent cap gives `ResourceLimit` with no receipt.
 fn installed_over_parent(
     probe: &std::path::Path,
     name: &str,
@@ -1126,9 +1103,6 @@ fn replay_exact(
     exact
 }
 
-/// A write the source language forbids is rejected before Result use: one `ReadOnly`
-/// finding at the statement `write`, `Incomplete`, no receipt, the same numbers on replay at
-/// the exact cap and `ResourceLimit` one short on each meter, in both load modes.
 fn installed_read_only(
     probe: &std::path::Path,
     name: &str,
