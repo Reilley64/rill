@@ -107,7 +107,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (436_314, 55_814, 12),
+                (438_090, 56_120, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
@@ -139,7 +139,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let used = open.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (1_894, 33, 3),
+                (1_910, 33, 3),
                 "",
             );
             let open_root = capture_graph_root(module, &graph, run);
@@ -149,7 +149,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let used = target.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (2_261, 201, 6),
+                (2_277, 201, 6),
                 "",
             );
             let lower = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
@@ -162,7 +162,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (187_189, 4_302, 6),
+                (189_045, 4_460, 6),
                 "",
             );
             let bounded = analyze_ownership(receipt, exact(used));
@@ -197,22 +197,22 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (445_489, 56_920, 12),
+                (447_268, 57_226, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, rejection, caps) in [
-                ("caller", None, (2_373, 252, 6)),
+                ("caller", None, (2_389, 252, 6)),
                 // A second actual caller closes its own frame.
-                ("second", None, (2_373, 252, 6)),
+                ("second", None, (2_389, 252, 6)),
                 // Replacing `f` while a shared borrow of it is still live.
                 (
                     "write",
                     Some(("R0203", "f = () => flag;", "&f")),
-                    (2_533, 339, 6),
+                    (2_549, 339, 6),
                 ),
                 // A finished shared borrow of `f` does not block the frame's loan.
-                ("sibling", None, (2_616, 367, 6)),
+                ("sibling", None, (2_632, 367, 6)),
             ] {
                 let target = check_local_capture_root(module, receipt, &graph, name, rejection);
                 let decl = capture_declaration(module, name);
@@ -247,7 +247,7 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (192_381, 5_104, 6),
+                (194_237, 5_262, 6),
                 "",
             );
             let bounded = analyze_ownership(receipt, exact(used));
@@ -274,7 +274,7 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 (ResultUseBlocker::Storage, "&mut f"),
             ]
             .as_slice(),
-            (432_191, 54_955, 12),
+            (433_956, 55_254, 12),
         ),
         (
             "bound",
@@ -282,7 +282,7 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 "{SHARED}function caller(flag: bool): bool {{ let f: () => bool = () => flag; let out = run(&f); return out; }}\n"
             ),
             [(ResultUseBlocker::CallBoundary, "job()")].as_slice(),
-            (432_308, 55_015, 12),
+            (434_073, 55_314, 12),
         ),
         // Review ci-uaa1 (ri-785.7 #1): an owned once wrapper whose body
         // invokes another function, not its formal.
@@ -290,7 +290,7 @@ fn declared_shared_siblings_keep_their_parent_caps() {
             "otherOwned",
             "function other(): bool { return true; }\nfunction invokeOther<F>(job: F): bool where callableOnce(F, [], bool) { return other(); }\nfunction callerOther(flag: bool): bool { return invokeOther(() => flag); }\n".to_string(),
             [(ResultUseBlocker::Containment, "job: F")].as_slice(),
-            (433_456, 54_931, 12),
+            (435_228, 55_230, 12),
         ),
     ] {
         probe_report(
@@ -331,15 +331,15 @@ fn declared_shared_siblings_keep_their_parent_caps() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, at, caps) in [
-                ("plain", "same(&flag)", (1_918, 46, 3)),
-                ("ignored", "skip(&f)", (1_929, 55, 3)),
+                ("plain", "same(&flag)", (1_934, 46, 3)),
+                ("ignored", "skip(&f)", (1_945, 55, 3)),
             ] {
                 check_capture_blocker(module, receipt, &graph, name, at);
                 assert_incomplete_at_caps(module, receipt, name, at, caps);
             }
             assert_parent_graph_cap(receipt, (187_611, 4_040, 3));
             assert_pre_equality_graph_cap(receipt, (187_616, 4_040, 3));
-            assert_graph_incomplete_at_caps(receipt, &graph, (187_935, 4_174, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (189_791, 4_332, 5));
         },
     );
     probe(
@@ -353,10 +353,10 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 receipt,
                 "ignoredOther",
                 "skipOther(&f)",
-                (1_911, 46, 3),
+                (1_927, 46, 3),
             );
             assert_parent_graph_cap(receipt, (186_959, 4_049, 3));
-            assert_graph_incomplete_at_caps(receipt, &graph, (187_282, 4_183, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (189_138, 4_341, 5));
         },
     );
     // Local invocations of a one-capture arrow are not frames: `f()` and
@@ -367,14 +367,14 @@ fn declared_shared_siblings_keep_their_parent_caps() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, at, caps) in [
-                ("local", "d()", (1_919, 49, 5)),
-                ("direct", "f()", (1_910, 44, 5)),
+                ("local", "d()", (1_935, 49, 5)),
+                ("direct", "f()", (1_926, 44, 5)),
             ] {
                 check_capture_blocker(module, receipt, &graph, name, at);
                 assert_incomplete_at_caps(module, receipt, name, at, caps);
             }
             assert_pre_equality_graph_cap(receipt, (186_671, 4_033, 5));
-            assert_graph_incomplete_at_caps(receipt, &graph, (186_997, 4_167, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (188_853, 4_325, 5));
         },
     );
 }

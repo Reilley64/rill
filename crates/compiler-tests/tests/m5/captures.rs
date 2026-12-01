@@ -1522,7 +1522,7 @@ fn exclusive_non_bool_pair_keeps_its_local_formation_budget() {
         |_, module, receipt| {
             let id = &capture_declaration(module, "joined").id;
             let fixed = AnalysisLimits {
-                max_work: 2729,
+                max_work: 2745,
                 max_entries: 449,
                 max_depth: 6,
             };
@@ -4325,7 +4325,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (437_388, 55_923, 12),
+                (439_158, 56_229, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
@@ -4363,7 +4363,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let used = target.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (2_693, 299, 6),
+                (2_709, 299, 6),
                 "",
             );
             let exact = AnalysisLimits {
@@ -4381,7 +4381,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (188_041, 4_400, 6),
+                (189_897, 4_558, 6),
                 "",
             );
             let exact = AnalysisLimits {
@@ -4422,7 +4422,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (448_734, 57_323, 12),
+                (450_501, 57_629, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
@@ -4430,20 +4430,20 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
                 (
                     "escape",
                     Some(("R0202", "return invoke(() => [flag, seed]);", "local")),
-                    (2_914, 408, 6),
+                    (2_930, 408, 6),
                 ),
                 (
                     "write",
                     Some(("R0203", "local = seed;", "&local")),
-                    (2_890, 396, 6),
+                    (2_906, 396, 6),
                 ),
                 (
                     "reuse",
                     Some(("R0200", "seed", "dispose(seed)")),
-                    (2_906, 356, 6),
+                    (2_922, 356, 6),
                 ),
                 // A finished sibling use of the captured descriptor is not live.
-                ("sibling", None, (3_145, 525, 6)),
+                ("sibling", None, (3_161, 525, 6)),
             ] {
                 let target = check_local_capture_root(module, receipt, &graph, name, rejection);
                 let decl = capture_declaration(module, name);
@@ -4497,7 +4497,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (195_317, 5_525, 6),
+                (197_173, 5_683, 6),
                 "",
             );
             let exact = AnalysisLimits {
@@ -4530,7 +4530,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (432_704, 54_980, 12),
+                (434_465, 55_279, 12),
                 "",
             );
             let pending = typed.result_use().unwrap().pending();
@@ -4550,7 +4550,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
             let used = report.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (2_852, 384, 5),
+                (2_868, 384, 5),
                 "",
             );
         },
@@ -4571,26 +4571,26 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
             "grouped-actual",
             wrapper.clone() + &caller("return invoke((() => [flag, seed]));"),
             "job()",
-            (433_515, 55_110, 12),
+            (435_274, 55_409, 12),
         ),
         (
             "grouped-call",
             wrapper.clone() + &caller("return (invoke(() => [flag, seed]));"),
             "job()",
-            (433_419, 55_103, 12),
+            (435_178, 55_402, 12),
         ),
         (
             "grouped-receiver",
             wrapper.replace("return job();", "return (job)();")
                 + &caller("return invoke(() => [flag, seed]);"),
             "(job)()",
-            (433_433, 55_100, 12),
+            (435_192, 55_399, 12),
         ),
         (
             "scoped",
             wrapper.clone() + &caller("{ return invoke(() => [flag, seed]); }"),
             "job()",
-            (433_318, 55_095, 12),
+            (435_077, 55_394, 12),
         ),
         (
             "loop",
@@ -4599,13 +4599,13 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
                     "while (seed) { return invoke(() => [flag, seed]); } return [flag, seed];",
                 ),
             "job()",
-            (433_696, 55_206, 12),
+            (435_455, 55_505, 12),
         ),
         (
             "bound",
             wrapper.clone() + &caller("let out = invoke(() => [flag, seed]); return out;"),
             "job()",
-            (433_271, 55_107, 12),
+            (435_030, 55_406, 12),
         ),
     ] {
         probe_report(

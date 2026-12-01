@@ -133,8 +133,8 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
         |_, module, receipt| {
             let decl = named(module, "counter");
             let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
-            let stats = statistics(2518, 329, 6);
-            let parent = 2514;
+            let stats = statistics(2534, 329, 6);
+            let parent = 2530;
             assert_eq!(stats.work - parent, 4);
             crate::limit::assert_body_limit(&query(caps(statistics(parent, 329, 6)).0));
             let (exact, short) = caps(stats);
@@ -153,7 +153,7 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
                 receipt,
                 caps(statistics(187543, 4297, 6)).0,
             ));
-            let graph_stats = statistics(187994, 4496, 6);
+            let graph_stats = statistics(189850, 4654, 6);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -212,7 +212,7 @@ fn counter_expectation_checks_past_its_incomplete_cap() {
                 let incomplete = query(caps(statistics(2279, 210, 1)).0);
                 crate::limit::assert_body_limit(&incomplete);
 
-                let stats = statistics(5295, 781, 6);
+                let stats = statistics(5327, 781, 6);
                 assert_eq!(query(AnalysisLimits::default()).statistics(), stats);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -293,7 +293,7 @@ expect seven() == 7i32 && true;
             // 316 work and 134 entries and sets depth 5 (metering rule 11).
             let before = statistics(190397, 4219, 3);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(before).0));
-            let graph_stats = statistics(190722, 4353, 5);
+            let graph_stats = statistics(192578, 4511, 5);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -302,29 +302,29 @@ expect seven() == 7i32 && true;
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
             for (root, work, entries, depth, blocker) in [
-                ("function different(", 1987, 80, 3, "left != right"),
-                ("function computed(", 1987, 80, 3, "left * right == right"),
-                ("expect seven() != 7i32;", 1971, 68, 1, "seven() != 7i32"),
-                ("expect ready() == true;", 1972, 68, 1, "ready() == true"),
-                ("expect wide() == 7i64;", 1973, 68, 1, "wide() == 7i64"),
-                ("expect seven() < 8i32;", 1974, 68, 1, "seven() < 8i32"),
+                ("function different(", 2003, 80, 3, "left != right"),
+                ("function computed(", 2003, 80, 3, "left * right == right"),
+                ("expect seven() != 7i32;", 1987, 68, 1, "seven() != 7i32"),
+                ("expect ready() == true;", 1988, 68, 1, "ready() == true"),
+                ("expect wide() == 7i64;", 1989, 68, 1, "wide() == 7i64"),
+                ("expect seven() < 8i32;", 1990, 68, 1, "seven() < 8i32"),
                 (
                     "expect seven() + 1i32 == 8i32;",
-                    1975,
+                    1991,
                     68,
                     1,
                     "seven() + 1i32 == 8i32",
                 ),
                 (
                     "expect ((seven() + 1i32)) == 8i32;",
-                    1976,
+                    1992,
                     68,
                     1,
                     "((seven() + 1i32)) == 8i32",
                 ),
                 (
                     "expect seven() == 7i32 && true;",
-                    1977,
+                    1993,
                     68,
                     1,
                     "seven() == 7i32 && true",
@@ -376,7 +376,7 @@ expect 7i32 == seven();
             // Before: Incomplete at each comparison, 188,285/4,095/3 for the graph.
             let before = statistics(188285, 4095, 3);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(before).0));
-            let graph_stats = statistics(189783, 4724, 8);
+            let graph_stats = statistics(191639, 4882, 8);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -388,11 +388,11 @@ expect 7i32 == seven();
             // Groups add depth, not operations: the grouped expectation is
             // two deeper than the bare one and fails one short of it.
             for (root, work, entries, depth) in [
-                ("function same(", 2184, 179, 4),
-                ("function scaled(", 2313, 237, 8),
-                ("expect seven() == 7i32;", 4032, 185, 3),
-                ("expect (((seven()))) == ((7i32));", 4043, 185, 5),
-                ("expect 7i32 == seven();", 4034, 185, 3),
+                ("function same(", 2200, 179, 4),
+                ("function scaled(", 2329, 237, 8),
+                ("expect seven() == 7i32;", 4064, 185, 3),
+                ("expect (((seven()))) == ((7i32));", 4075, 185, 5),
+                ("expect 7i32 == seven();", 4066, 185, 3),
             ] {
                 let decl = written(module, root);
                 let query = |cap| {
@@ -720,7 +720,7 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 receipt,
                 caps(statistics(191033, 4151, 5)).0,
             ));
-            let graph_stats = statistics(191366, 4285, 5);
+            let graph_stats = statistics(193222, 4443, 5);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -729,19 +729,19 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
             for (name, work, entries, depth, expected) in [
-                ("direct", 2027, 101, 3, "left * right"),
-                ("computed", 2027, 101, 3, "left * (4i32 + 6i32) + right"),
+                ("direct", 2043, 101, 3, "left * right"),
+                ("computed", 2043, 101, 3, "left * (4i32 + 6i32) + right"),
                 (
                     "grouped",
-                    2027,
+                    2043,
                     101,
                     3,
                     "(((left * (((((((((4i32 + 6i32)))))))))))) + right",
                 ),
-                ("scoped", 2050, 113, 5, "left * (4i32 + 6i32) + right"),
+                ("scoped", 2066, 113, 5, "left * (4i32 + 6i32) + right"),
                 (
                     "screened",
-                    2055,
+                    2071,
                     106,
                     3,
                     "for (let item of xs) { return left * (4i32 + 6i32) + right; }",
@@ -796,7 +796,7 @@ function arrowUninvoked(first: i32, second: i32): i32 {
                 receipt,
                 caps(statistics(186809, 4039, 4)).0,
             ));
-            let graph_stats = statistics(187136, 4173, 5);
+            let graph_stats = statistics(188992, 4331, 5);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -805,10 +805,10 @@ function arrowUninvoked(first: i32, second: i32): i32 {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
             for (name, work, entries, depth, expected) in [
-                ("arrowInvoked", 1919, 50, 3, "f()"),
+                ("arrowInvoked", 1935, 50, 3, "f()"),
                 (
                     "arrowUninvoked",
-                    1932,
+                    1948,
                     51,
                     4,
                     "() => first * 10i32 + second",

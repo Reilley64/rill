@@ -358,8 +358,8 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
         |_, module, receipt, typed| {
             assert_pre_equality_graph_cap(receipt, (228_462, 18_860, 8));
             let graph_cost = Statistics {
-                work: 228_747,
-                entries: 18_994,
+                work: 230_616,
+                entries: 19_152,
                 max_depth: 8,
             };
             let (limit, short) = budget_caps(graph_cost);
@@ -378,13 +378,13 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
             }
 
             for (name, expected, (work, entries, max_depth)) in [
-                ("unproved", Completion::Incomplete, (4_273, 561, 7)),
-                ("conflict", Completion::SourceRejected, (4_493, 693, 7)),
-                ("liveParentError", Completion::Incomplete, (4_175, 638, 7)),
+                ("unproved", Completion::Incomplete, (4_289, 561, 7)),
+                ("conflict", Completion::SourceRejected, (4_509, 693, 7)),
+                ("liveParentError", Completion::Incomplete, (4_191, 638, 7)),
                 (
                     "retiredParentError",
                     Completion::Checked,
-                    (25_949, 13_247, 8),
+                    (25_965, 13_247, 8),
                 ),
             ] {
                 let d = &module.declarations[named(module, name)];
@@ -515,8 +515,8 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
         "#,
         |_, module, receipt, _| {
             let graph_cost = Statistics {
-                work: 194_535,
-                entries: 4_692,
+                work: 196_404,
+                entries: 4_850,
                 max_depth: 7,
             };
             let (limit, short) = budget_caps(graph_cost);
@@ -536,7 +536,7 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
 
             let d = &module.declarations[named(module, "conflictPlain")];
             let stats = Statistics {
-                work: 3_882,
+                work: 3_898,
                 entries: 530,
                 max_depth: 7,
             };
@@ -593,8 +593,8 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
 
                 assert_pre_equality_graph_cap(&receipt, (219_596, 17_727, 8));
                 let graph_cost = Statistics {
-                    work: 219_901,
-                    entries: 17_861,
+                    work: 221_770,
+                    entries: 18_019,
                     max_depth: 8,
                 };
                 let (limit, short) = budget_caps(graph_cost);
@@ -608,11 +608,11 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
                 }
 
                 for (name, expected, (work, entries, max_depth)) in [
-                    ("liveParentError", Completion::Incomplete, (4_017, 571, 7)),
+                    ("liveParentError", Completion::Incomplete, (4_033, 571, 7)),
                     (
                         "retiredParentError",
                         Completion::Checked,
-                        (25_751, 13_172, 8),
+                        (25_767, 13_172, 8),
                     ),
                 ] {
                     let d = &module.declarations[named(module, name)];
@@ -709,7 +709,7 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                 // lookup removed; the pre-preflight route paid 6,299/1,398/10
                 // targeted and 217,320/6,276/10 for the graph.
                 let target_cost = Statistics {
-                    work: 5_840,
+                    work: 5_856,
                     entries: 1_301,
                     max_depth: 10,
                 };
@@ -733,8 +733,8 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                 };
                 crate::limit::assert_graph_limit(&analyze_ownership(&receipt, before_o16));
                 let graph_cost = Statistics {
-                    work: 218_499,
-                    entries: 6_991,
+                    work: 220_378,
+                    entries: 7_149,
                     max_depth: 10,
                 };
                 let (limit, short) = budget_caps(graph_cost);

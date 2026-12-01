@@ -153,14 +153,14 @@ function withTextOverlap(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (438521, 56190, 12),
-    graph: (GraphCompletion::SourceRejected, (189435, 4774, 5)),
+    typed_stats: (440309, 56496, 12),
+    graph: (GraphCompletion::SourceRejected, (191291, 4932, 5)),
     roots: &[
         Root {
             name: "withText",
             want: Want::Checked,
             graph: None,
-            stats: (3039, 486, 5),
+            stats: (3055, 486, 5),
         },
         Root {
             name: "withTextOverlap",
@@ -170,7 +170,7 @@ function withTextOverlap(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2520, 225, 5),
+            stats: (2536, 225, 5),
         },
     ],
     sequences: &[(
@@ -240,32 +240,32 @@ function writeOwnerWhileLive(): i32 {
   return readFirst(h);
 }
 "#,
-    typed_stats: (448232, 57379, 12),
-    graph: (GraphCompletion::SourceRejected, (199349, 6361, 5)),
+    typed_stats: (450042, 57685, 12),
+    graph: (GraphCompletion::SourceRejected, (201205, 6519, 5)),
     roots: &[
         Root {
             name: "readFirst",
             want: Want::Checked,
             graph: None,
-            stats: (2541, 236, 3),
+            stats: (2557, 236, 3),
         },
         Root {
             name: "readSecond",
             want: Want::Checked,
             graph: None,
-            stats: (2542, 236, 3),
+            stats: (2558, 236, 3),
         },
         Root {
             name: "forward",
             want: Want::Checked,
             graph: None,
-            stats: (5571, 585, 5),
+            stats: (5603, 585, 5),
         },
         Root {
             name: "callRead",
             want: Want::Checked,
             graph: None,
-            stats: (5955, 771, 5),
+            stats: (5987, 771, 5),
         },
         Root {
             name: "readOwnerWhileLive",
@@ -275,7 +275,7 @@ function writeOwnerWhileLive(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3250, 476, 5),
+            stats: (3266, 476, 5),
         },
         Root {
             name: "borrowOwnerWhileLive",
@@ -285,7 +285,7 @@ function writeOwnerWhileLive(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3252, 476, 5),
+            stats: (3268, 476, 5),
         },
         Root {
             name: "writeOwnerWhileLive",
@@ -295,7 +295,7 @@ function writeOwnerWhileLive(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3309, 511, 5),
+            stats: (3325, 511, 5),
         },
     ],
     sequences: &[
@@ -375,14 +375,14 @@ function makeLocalBound(q: &i32): Holder {
   return h;
 }
 "#,
-    typed_stats: (440674, 56452, 12),
-    graph: (GraphCompletion::SourceRejected, (191741, 4961, 5)),
+    typed_stats: (442471, 56758, 12),
+    graph: (GraphCompletion::SourceRejected, (193597, 5119, 5)),
     roots: &[
         Root {
             name: "make",
             want: Want::Checked,
             graph: None,
-            stats: (2567, 247, 4),
+            stats: (2583, 247, 4),
         },
         Root {
             name: "useMake",
@@ -390,7 +390,7 @@ function makeLocalBound(q: &i32): Holder {
                 blocker: r####"make(&mut a, &b)"####,
             },
             graph: None,
-            stats: (2342, 136, 3),
+            stats: (2358, 136, 3),
         },
         Root {
             name: "makeLocalMut",
@@ -400,7 +400,7 @@ function makeLocalBound(q: &i32): Holder {
                 related: r####"a"####,
             },
             graph: None,
-            stats: (2561, 252, 5),
+            stats: (2577, 252, 5),
         },
         Root {
             name: "makeLocalBound",
@@ -410,7 +410,7 @@ function makeLocalBound(q: &i32): Holder {
                 related: r####"a"####,
             },
             graph: None,
-            stats: (3057, 376, 5),
+            stats: (3073, 376, 5),
         },
     ],
     sequences: &[(
@@ -471,8 +471,8 @@ function nestedLiteral(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (444977, 57161, 12),
-    graph: (GraphCompletion::Incomplete, (192249, 4517, 5)),
+    typed_stats: (446791, 57467, 12),
+    graph: (GraphCompletion::Incomplete, (194105, 4675, 5)),
     roots: &[
         Root {
             name: "refToShared",
@@ -480,7 +480,7 @@ function nestedLiteral(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2356, 146, 1),
+            stats: (2372, 146, 1),
         },
         Root {
             name: "refToRef",
@@ -488,7 +488,7 @@ function nestedLiteral(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2356, 146, 1),
+            stats: (2372, 146, 1),
         },
         Root {
             name: "nestedHolder",
@@ -496,7 +496,7 @@ function nestedLiteral(): i32 {
                 blocker: r####"outer"####,
             },
             graph: None,
-            stats: (2715, 204, 1),
+            stats: (2731, 204, 1),
         },
         Root {
             name: "nestedLiteral",
@@ -504,7 +504,7 @@ function nestedLiteral(): i32 {
                 blocker: r####"outer"####,
             },
             graph: None,
-            stats: (2352, 142, 1),
+            stats: (2368, 142, 1),
         },
     ],
     sequences: &[],
@@ -565,7 +565,7 @@ function tupleForm(): i32 {
                         r####"pending TypedInput @ [&mut a, &b]"####,
                         r####"pending Storage @ let t = [&mut a, &b];"####,
                     ],
-                    (429498, 54751, 12),
+                    (431269, 55050, 12),
                 );
             }
         },
@@ -638,32 +638,32 @@ function localReferent(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (451569, 58540, 12),
-    graph: (GraphCompletion::SourceRejected, (204391, 7771, 6)),
+    typed_stats: (453357, 58846, 12),
+    graph: (GraphCompletion::SourceRejected, (206247, 7929, 6)),
     roots: &[
         Root {
             name: "replaceMember",
             want: Want::Checked,
             graph: None,
-            stats: (3847, 884, 5),
+            stats: (3863, 884, 5),
         },
         Root {
             name: "replaceNoUse",
             want: Want::Checked,
             graph: None,
-            stats: (3296, 602, 5),
+            stats: (3312, 602, 5),
         },
         Root {
             name: "sameOwnerAgain",
             want: Want::Checked,
             graph: None,
-            stats: (3703, 805, 5),
+            stats: (3719, 805, 5),
         },
         Root {
             name: "sharedReplace",
             want: Want::Checked,
             graph: None,
-            stats: (3919, 898, 5),
+            stats: (3935, 898, 5),
         },
         Root {
             name: "overlapThenUse",
@@ -673,7 +673,7 @@ function localReferent(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3133, 530, 5),
+            stats: (3149, 530, 5),
         },
         Root {
             name: "localReferent",
@@ -683,7 +683,7 @@ function localReferent(): i32 {
                 related: r####"&mut c"####,
             },
             graph: None,
-            stats: (3504, 735, 6),
+            stats: (3520, 735, 6),
         },
     ],
     sequences: &[
@@ -801,20 +801,20 @@ function recordUpdateOverlap(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (441483, 56850, 12),
-    graph: (GraphCompletion::Incomplete, (192954, 5221, 6)),
+    typed_stats: (443276, 57156, 12),
+    graph: (GraphCompletion::Incomplete, (194810, 5379, 6)),
     roots: &[
         Root {
             name: "exclusiveOverlap",
             want: Want::Checked,
             graph: None,
-            stats: (3002, 452, 5),
+            stats: (3018, 452, 5),
         },
         Root {
             name: "blockLocalNoUse",
             want: Want::Checked,
             graph: None,
-            stats: (3245, 589, 6),
+            stats: (3261, 589, 6),
         },
         Root {
             name: "recordUpdateOverlap",
@@ -822,7 +822,7 @@ function recordUpdateOverlap(): i32 {
                 blocker: r####"Pair { ...holder, y: &mut a }"####,
             },
             graph: None,
-            stats: (2743, 217, 3),
+            stats: (2759, 217, 3),
         },
     ],
     sequences: &[

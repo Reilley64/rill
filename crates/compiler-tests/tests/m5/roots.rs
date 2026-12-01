@@ -199,7 +199,7 @@ fn imported_startup_is_a_lexical_root_in_both_modes() {
             helper,
             owner,
             &report,
-            [(2027, 91, 3), (2044, 101, 3)][index],
+            [(2043, 91, 3), (2060, 101, 3)][index],
         );
         if index == 1 {
             assert_reuse(&report, helper, &reuse, "text");
@@ -268,7 +268,7 @@ fn unused_canonical_plain_implementation_is_a_root() {
                 helper,
                 owner,
                 &report,
-                [(2093, 134, 3), (2058, 116, 3)][index],
+                [(2109, 134, 3), (2074, 116, 3)][index],
             );
             if index == 1 {
                 assert_reuse(&report, helper, &reuse, "value");
@@ -314,7 +314,7 @@ fn expectation_checks_its_reached_helper_before_publishing_mir() {
                 helper,
                 owner,
                 &report,
-                [(4084, 205, 3), (4053, 189, 3)][index],
+                [(4116, 205, 3), (4085, 189, 3)][index],
             );
             if index == 1 {
                 assert_reuse(&report, helper, &reuse, "value");

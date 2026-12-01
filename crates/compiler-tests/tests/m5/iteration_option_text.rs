@@ -156,27 +156,27 @@ fn unsupported_carrier_borrow_and_unopened_sibling_keep_the_source_pending() {
     for (source, work, entries) in [
         (
             "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; break; } return Option.Some(true); }",
-            1865,
+            1881,
             19,
         ),
         (
             "function probe(xs: List<Option<string>>, spare: List<string>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
-            1876,
+            1892,
             24,
         ),
         (
             "function probe(xs: List<Option<string>>, spare: List<bool>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
-            1876,
+            1892,
             24,
         ),
         (
             "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; let text = item?; let _ = &text; } return Option.Some(true); }",
-            1873,
+            1889,
             23,
         ),
         (
             "function probe(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
-            1857,
+            1873,
             15,
         ),
     ] {
@@ -295,8 +295,8 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
             let pinned = Statistics {
-                work: 442_783,
-                entries: 57_025,
+                work: 444_567,
+                entries: 57_331,
                 max_depth: 12,
             };
             crate::limit::assert_stats(typed.statistics(), pinned, "");
@@ -307,8 +307,8 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
             }
             assert_pre_equality_graph_cap(receipt, (189_508, 4_050, 3));
             let stats = Statistics {
-                work: 189_829,
-                entries: 4_184,
+                work: 191_685,
+                entries: 4_342,
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);
@@ -321,10 +321,10 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 crate::limit::assert_graph_limit(&limited);
             }
             for (name, work, entries) in [
-                ("unused", 1_965, 69),
-                ("arbitrary", 1_968, 70),
-                ("sibling", 1_968, 70),
-                ("unadmitted", 1_965, 69),
+                ("unused", 1_981, 69),
+                ("arbitrary", 1_984, 70),
+                ("sibling", 1_984, 70),
+                ("unadmitted", 1_981, 69),
             ] {
                 let function = module
                     .declarations
@@ -375,8 +375,8 @@ function dead(xs: List<Option<string>>): Option<bool> {
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             let capture = loader::load_installed(request.clone()).unwrap();
             let pinned = Statistics {
-                work: 430_283,
-                entries: 54_943,
+                work: 432_049,
+                entries: 55_242,
                 max_depth: 12,
             };
             crate::limit::assert_stats(typed.statistics(), pinned, "");
@@ -417,13 +417,13 @@ const REVIEW_COUNTEREXAMPLES: [(
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; break; } return Option.Some(true); }",
         None,
         Statistics {
-            work: 1_865,
+            work: 1_881,
             entries: 19,
             max_depth: 0,
         },
         Statistics {
-            work: 186_290,
-            entries: 4_114,
+            work: 188_146,
+            entries: 4_272,
             max_depth: 5,
         },
         (185_969, 3_980, 3),
@@ -434,13 +434,13 @@ const REVIEW_COUNTEREXAMPLES: [(
         "function probe(xs: List<Option<string>>, spare: List<string>): Option<bool> { for (let item of xs) { let text = item?; break; } return Option.Some(true); }",
         None,
         Statistics {
-            work: 1_874,
+            work: 1_890,
             entries: 23,
             max_depth: 0,
         },
         Statistics {
-            work: 186_481,
-            entries: 4_118,
+            work: 188_337,
+            entries: 4_276,
             max_depth: 5,
         },
         (186_160, 3_984, 3),
@@ -450,13 +450,13 @@ const REVIEW_COUNTEREXAMPLES: [(
         "function probe(xs: List<Option<string>>, spare: List<bool>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
         None,
         Statistics {
-            work: 1_876,
+            work: 1_892,
             entries: 24,
             max_depth: 0,
         },
         Statistics {
-            work: 186_543,
-            entries: 4_119,
+            work: 188_399,
+            entries: 4_277,
             max_depth: 5,
         },
         (186_222, 3_985, 3),
@@ -466,13 +466,13 @@ const REVIEW_COUNTEREXAMPLES: [(
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let s = \"owned\"; let moved = s; let again = s; break; } return Option.Some(true); }",
         Some("again = s"),
         Statistics {
-            work: 4_732,
+            work: 4_748,
             entries: 721,
             max_depth: 5,
         },
         Statistics {
-            work: 189_402,
-            entries: 4_817,
+            work: 191_258,
+            entries: 4_975,
             max_depth: 5,
         },
         (189_076, 4_683, 5),
@@ -481,13 +481,13 @@ const REVIEW_COUNTEREXAMPLES: [(
         "function probe(xs: List<Option<string>>): void { for (let item of xs) { let s = \"owned\"; let moved = s; let again = s; break; } }",
         Some("again = s"),
         Statistics {
-            work: 3_550,
+            work: 3_566,
             entries: 474,
             max_depth: 5,
         },
         Statistics {
-            work: 187_980,
-            entries: 4_570,
+            work: 189_836,
+            entries: 4_728,
             max_depth: 5,
         },
         (187_654, 4_436, 5),

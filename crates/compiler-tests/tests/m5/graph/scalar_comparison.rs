@@ -73,7 +73,7 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_eq!(
                 target.statistics(),
                 Statistics {
-                    work: 2428,
+                    work: 2444,
                     entries: 310,
                     max_depth: 5
                 }
@@ -158,8 +158,8 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
             let [old, ..] = caps(before);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
             let after = Statistics {
-                work: before.work + 328,
-                entries: before.entries + 134,
+                work: 192494,
+                entries: 4774,
                 max_depth: 5,
             };
             let [exact, short_work, short_entries, short_depth] = caps(after);

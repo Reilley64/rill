@@ -197,30 +197,30 @@ fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_arithmetic_keeps_its_parent_caps_and_sites",
         SIBLINGS,
-        statistics(195114, 4770, 5),
+        statistics(196970, 4928, 5),
         &[
-            ("nested", 2754, 223, 3, "outer.inner.left + outer.extra"),
+            ("nested", 2770, 223, 3, "outer.inner.left + outer.extra"),
             (
                 "nestedGrouped",
-                2754,
+                2770,
                 223,
                 3,
                 "((outer.inner.left)) + ((outer.extra))",
             ),
-            ("wide", 2392, 164, 3, "pair.left + pair.right"),
+            ("wide", 2408, 164, 3, "pair.left + pair.right"),
             (
                 "wideGrouped",
-                2392,
+                2408,
                 164,
                 3,
                 "((pair.left)) + ((pair.right))",
             ),
-            ("product", 2392, 164, 3, "pair.left * 10i32 + pair.right"),
-            ("literal", 2392, 164, 3, "pair.left + 1i32"),
-            ("lent", 2036, 105, 3, "pair.left + pair.right"),
+            ("product", 2408, 164, 3, "pair.left * 10i32 + pair.right"),
+            ("literal", 2408, 164, 3, "pair.left + 1i32"),
+            ("lent", 2052, 105, 3, "pair.left + pair.right"),
             (
                 "lentGrouped",
-                2036,
+                2052,
                 105,
                 3,
                 "((pair.left)) + ((pair.right))",
@@ -239,7 +239,7 @@ fn field_addition_checks_with_exact_and_one_short_caps() {
         |_, module, receipt| {
             let decl = named(module, "bare");
             let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
-            let stats = statistics(2720, 328, 4);
+            let stats = statistics(2736, 328, 4);
             let (exact, short) = caps(stats);
             let target = query(exact);
             assert_eq!(target.completion(), Completion::Checked);
@@ -278,17 +278,17 @@ fn unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites",
         WRITE_SIBLINGS,
-        statistics(201145, 5074, 5),
+        statistics(203001, 5232, 5),
         &[
-            ("localScalar", 2215, 196, 3, "*view += 1i32;"),
-            ("nestedField", 2940, 314, 3, "*view += 1i32;"),
-            ("groupedTarget", 2575, 255, 3, "(*left) += 1i32;"),
-            ("groupedDescriptor", 2575, 255, 3, "*(left) += 1i32;"),
-            ("groupedOperand", 2575, 255, 3, "*left += (1i32);"),
-            ("computedOperand", 2582, 261, 3, "*left += step;"),
-            ("throughWholeLoan", 2579, 260, 3, "*left += 1i32;"),
-            ("wholeLoanCalled", 2596, 264, 3, "whole"),
-            ("wholeLoanRead", 2596, 265, 3, "whole.right"),
+            ("localScalar", 2231, 196, 3, "*view += 1i32;"),
+            ("nestedField", 2956, 314, 3, "*view += 1i32;"),
+            ("groupedTarget", 2591, 255, 3, "(*left) += 1i32;"),
+            ("groupedDescriptor", 2591, 255, 3, "*(left) += 1i32;"),
+            ("groupedOperand", 2591, 255, 3, "*left += (1i32);"),
+            ("computedOperand", 2598, 261, 3, "*left += step;"),
+            ("throughWholeLoan", 2595, 260, 3, "*left += 1i32;"),
+            ("wholeLoanCalled", 2612, 264, 3, "whole"),
+            ("wholeLoanRead", 2612, 265, 3, "whole.right"),
         ],
     );
 }
@@ -382,8 +382,8 @@ function viaOther(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(186748, 4198, 5),
-        ("viaOther", 2257, 103, 2, "*d += 1i32;"),
+        statistics(188604, 4356, 5),
+        ("viaOther", 2273, 103, 2, "*d += 1i32;"),
     );
 }
 
@@ -400,7 +400,7 @@ function viaReborrow(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(186872, 4200, 5),
-        ("viaReborrow", 2261, 105, 2, "*d += 1i32;"),
+        statistics(188728, 4358, 5),
+        ("viaReborrow", 2277, 105, 2, "*d += 1i32;"),
     );
 }

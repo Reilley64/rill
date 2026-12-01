@@ -54,8 +54,8 @@ function overlapReversed(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (437859, 56085, 12),
-    graph: (GraphCompletion::SourceRejected, (188531, 4475, 5)),
+    typed_stats: (439651, 56391, 12),
+    graph: (GraphCompletion::SourceRejected, (190387, 4633, 5)),
     roots: &[
         Root {
             name: "overlapConstruct",
@@ -65,7 +65,7 @@ function overlapReversed(): i32 {
                 related: r####"&mut value"####,
             },
             graph: None,
-            stats: (2472, 203, 5),
+            stats: (2488, 203, 5),
         },
         Root {
             name: "overlapReversed",
@@ -75,7 +75,7 @@ function overlapReversed(): i32 {
                 related: r####"&value"####,
             },
             graph: None,
-            stats: (2472, 203, 5),
+            stats: (2488, 203, 5),
         },
     ],
 };
@@ -139,8 +139,8 @@ function looped(flag: bool): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (448369, 57733, 12),
-    graph: (GraphCompletion::SourceRejected, (196887, 5724, 6)),
+    typed_stats: (450167, 58039, 12),
+    graph: (GraphCompletion::SourceRejected, (198743, 5882, 6)),
     roots: &[
         Root {
             name: "overlapNoUse",
@@ -150,7 +150,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2839, 385, 5),
+            stats: (2855, 385, 5),
         },
         Root {
             name: "replacesFirst",
@@ -160,7 +160,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut b"####,
             },
             graph: None,
-            stats: (2834, 384, 5),
+            stats: (2850, 384, 5),
         },
         Root {
             name: "sharedMember",
@@ -170,7 +170,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2839, 385, 5),
+            stats: (2855, 385, 5),
         },
         Root {
             name: "sharedFirst",
@@ -180,7 +180,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2834, 384, 5),
+            stats: (2850, 384, 5),
         },
         Root {
             name: "looped",
@@ -190,7 +190,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3085, 514, 6),
+            stats: (3101, 514, 6),
         },
     ],
 };
@@ -327,8 +327,8 @@ function reborrowSharedKept(): i32 {
   return *r;
 }
 "#,
-    typed_stats: (469255, 60745, 12),
-    graph: (GraphCompletion::SourceRejected, (215082, 8614, 6)),
+    typed_stats: (471054, 61051, 12),
+    graph: (GraphCompletion::SourceRejected, (216938, 8772, 6)),
     roots: &[
         Root {
             name: "reborrowDirect",
@@ -338,7 +338,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3241, 577, 5),
+            stats: (3257, 577, 5),
         },
         Root {
             name: "reborrowThenWrite",
@@ -348,7 +348,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3457, 684, 5),
+            stats: (3473, 684, 5),
         },
         Root {
             name: "reborrowLocal",
@@ -358,7 +358,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3354, 625, 5),
+            stats: (3370, 625, 5),
         },
         Root {
             name: "reborrowCall",
@@ -368,7 +368,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3336, 629, 6),
+            stats: (3352, 629, 6),
         },
         Root {
             name: "reborrowParam",
@@ -378,7 +378,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *k.x"####,
             },
             graph: None,
-            stats: (3401, 545, 4),
+            stats: (3417, 545, 4),
         },
         Root {
             name: "reborrowShared",
@@ -388,7 +388,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&*holder.first"####,
             },
             graph: None,
-            stats: (3241, 577, 5),
+            stats: (3257, 577, 5),
         },
         Root {
             name: "siblingReplacedAfter",
@@ -398,31 +398,31 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3910, 908, 5),
+            stats: (3926, 908, 5),
         },
         Root {
             name: "reborrowKept",
             want: Want::Checked,
             graph: None,
-            stats: (3328, 611, 5),
+            stats: (3344, 611, 5),
         },
         Root {
             name: "reborrowRead",
             want: Want::Checked,
             graph: None,
-            stats: (3343, 613, 5),
+            stats: (3359, 613, 5),
         },
         Root {
             name: "reborrowPassed",
             want: Want::Checked,
             graph: None,
-            stats: (5814, 933, 6),
+            stats: (5846, 933, 6),
         },
         Root {
             name: "reborrowSharedKept",
             want: Want::Checked,
             graph: None,
-            stats: (3344, 613, 5),
+            stats: (3360, 613, 5),
         },
     ],
 };
@@ -452,14 +452,14 @@ function takeAfterReborrow(): i32 {
   return take(holder);
 }
 "#,
-    typed_stats: (437027, 55991, 12),
-    graph: (GraphCompletion::SourceRejected, (189242, 4708, 5)),
+    typed_stats: (438812, 56297, 12),
+    graph: (GraphCompletion::SourceRejected, (191098, 4866, 5)),
     roots: &[
         Root {
             name: "take",
             want: Want::Checked,
             graph: None,
-            stats: (2397, 168, 3),
+            stats: (2413, 168, 3),
         },
         Root {
             name: "takeAfterReborrow",
@@ -469,7 +469,7 @@ function takeAfterReborrow(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3265, 472, 5),
+            stats: (3281, 472, 5),
         },
     ],
 };
@@ -565,8 +565,8 @@ function storeSharedFromShared(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (458469, 60319, 12),
-    graph: (GraphCompletion::SourceRejected, (212649, 9075, 5)),
+    typed_stats: (460235, 60625, 12),
+    graph: (GraphCompletion::SourceRejected, (214505, 9233, 5)),
     roots: &[
         Root {
             name: "storeFromBuilt",
@@ -576,7 +576,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4001, 820, 5),
+            stats: (4017, 820, 5),
         },
         Root {
             name: "storeFromBuiltThenWrite",
@@ -586,7 +586,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4263, 953, 5),
+            stats: (4279, 953, 5),
         },
         Root {
             name: "storeFromSetMember",
@@ -596,7 +596,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4455, 1037, 5),
+            stats: (4471, 1037, 5),
         },
         Root {
             name: "storeReborrowOfRead",
@@ -606,7 +606,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4442, 1039, 5),
+            stats: (4458, 1039, 5),
         },
         Root {
             name: "storeReborrowViaLocal",
@@ -616,7 +616,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4618, 1115, 5),
+            stats: (4634, 1115, 5),
         },
         Root {
             name: "storeSharedFromShared",
@@ -626,7 +626,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&*h.first"####,
             },
             graph: None,
-            stats: (4609, 1115, 5),
+            stats: (4625, 1115, 5),
         },
     ],
 };
@@ -658,14 +658,14 @@ function storePickedFirst(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (437840, 56120, 12),
-    graph: (GraphCompletion::SourceRejected, (189258, 4707, 6)),
+    typed_stats: (439621, 56426, 12),
+    graph: (GraphCompletion::SourceRejected, (191114, 4865, 6)),
     roots: &[
         Root {
             name: "pickFirst",
             want: Want::Checked,
             graph: None,
-            stats: (2092, 128, 3),
+            stats: (2108, 128, 3),
         },
         Root {
             name: "storePickedFirst",
@@ -675,7 +675,7 @@ function storePickedFirst(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3117, 519, 6),
+            stats: (3133, 519, 6),
         },
     ],
 };
@@ -781,14 +781,14 @@ function dupParam(p: &mut i32): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (441666, 56387, 12),
-    graph: (GraphCompletion::SourceRejected, (191776, 4990, 7)),
+    typed_stats: (443466, 56693, 12),
+    graph: (GraphCompletion::SourceRejected, (193632, 5148, 7)),
     roots: &[
         Root {
             name: "refFirst",
             want: Want::Checked,
             graph: None,
-            stats: (2440, 190, 3),
+            stats: (2456, 190, 3),
         },
         Root {
             name: "movedTwice",
@@ -798,7 +798,7 @@ function dupParam(p: &mut i32): i32 {
                 related: r####"h"####,
             },
             graph: None,
-            stats: (3354, 409, 5),
+            stats: (3370, 409, 5),
         },
         Root {
             name: "memberAndReferent",
@@ -808,7 +808,7 @@ function dupParam(p: &mut i32): i32 {
                 related: r####"&a"####,
             },
             graph: None,
-            stats: (2508, 223, 7),
+            stats: (2524, 223, 7),
         },
         Root {
             name: "dupParam",
@@ -818,7 +818,7 @@ function dupParam(p: &mut i32): i32 {
                 related: r####"p"####,
             },
             graph: None,
-            stats: (2471, 205, 4),
+            stats: (2487, 205, 4),
         },
     ],
 };
@@ -961,56 +961,56 @@ function reborrowed(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (479369, 62821, 12),
-    graph: (GraphCompletion::SourceRejected, (228036, 11538, 7)),
+    typed_stats: (481192, 63127, 12),
+    graph: (GraphCompletion::SourceRejected, (229892, 11696, 7)),
     roots: &[
         Root {
             name: "disjoint",
             want: Want::Checked,
             graph: None,
-            stats: (3897, 886, 5),
+            stats: (3913, 886, 5),
         },
         Root {
             name: "twice",
             want: Want::Checked,
             graph: None,
-            stats: (4521, 1198, 5),
+            stats: (4537, 1198, 5),
         },
         Root {
             name: "endsBeforeSource",
             want: Want::Checked,
             graph: None,
-            stats: (3869, 882, 5),
+            stats: (3885, 882, 5),
         },
         Root {
             name: "twoOwners",
             want: Want::Checked,
             graph: None,
-            stats: (4584, 1214, 5),
+            stats: (4600, 1214, 5),
         },
         Root {
             name: "groupedBorrows",
             want: Want::Checked,
             graph: None,
-            stats: (3831, 872, 6),
+            stats: (3847, 872, 6),
         },
         Root {
             name: "looped",
             want: Want::Checked,
             graph: None,
-            stats: (4262, 1074, 5),
+            stats: (4278, 1074, 5),
         },
         Root {
             name: "replaced",
             want: Want::Checked,
             graph: None,
-            stats: (4741, 1209, 5),
+            stats: (4757, 1209, 5),
         },
         Root {
             name: "withText",
             want: Want::Checked,
             graph: None,
-            stats: (3675, 804, 5),
+            stats: (3691, 804, 5),
         },
         Root {
             name: "sameOwnerTwice",
@@ -1020,7 +1020,7 @@ function reborrowed(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3275, 600, 5),
+            stats: (3291, 600, 5),
         },
         Root {
             name: "readOwnerWhileHeld",
@@ -1030,7 +1030,7 @@ function reborrowed(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3516, 720, 5),
+            stats: (3532, 720, 5),
         },
         Root {
             name: "secondHeldOverFirst",
@@ -1040,7 +1040,7 @@ function reborrowed(): i32 {
                 related: r####"&b"####,
             },
             graph: None,
-            stats: (3959, 821, 5),
+            stats: (3975, 821, 5),
         },
         Root {
             name: "scopedOverlap",
@@ -1050,7 +1050,7 @@ function reborrowed(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3374, 662, 7),
+            stats: (3390, 662, 7),
         },
         Root {
             name: "assignThrough",
@@ -1058,7 +1058,7 @@ function reborrowed(): i32 {
                 blocker: r####"*holder.first"####,
             },
             graph: None,
-            stats: (2937, 438, 3),
+            stats: (2953, 438, 3),
         },
         Root {
             name: "groupedTarget",
@@ -1066,7 +1066,7 @@ function reborrowed(): i32 {
                 blocker: r####"*(holder.first) += 1i32;"####,
             },
             graph: None,
-            stats: (2935, 438, 3),
+            stats: (2951, 438, 3),
         },
         Root {
             name: "movedOut",
@@ -1074,7 +1074,7 @@ function reborrowed(): i32 {
                 blocker: r####"*moved += 1i32;"####,
             },
             graph: None,
-            stats: (2942, 443, 3),
+            stats: (2958, 443, 3),
         },
         Root {
             name: "reborrowed",
@@ -1082,7 +1082,7 @@ function reborrowed(): i32 {
                 blocker: r####"*view += 1i32;"####,
             },
             graph: None,
-            stats: (2942, 443, 3),
+            stats: (2958, 443, 3),
         },
     ],
 };
@@ -1130,8 +1130,8 @@ function guarded(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (446145, 56685, 12),
-    graph: (GraphCompletion::Incomplete, (190693, 4432, 5)),
+    typed_stats: (447964, 56991, 12),
+    graph: (GraphCompletion::Incomplete, (192549, 4590, 5)),
     roots: &[
         Root {
             name: "boolMember",
@@ -1139,7 +1139,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2312, 120, 1),
+            stats: (2328, 120, 1),
         },
         Root {
             name: "textMember",
@@ -1147,7 +1147,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2310, 119, 1),
+            stats: (2326, 119, 1),
         },
         Root {
             name: "wideMember",
@@ -1155,7 +1155,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2310, 119, 1),
+            stats: (2326, 119, 1),
         },
         Root {
             name: "guarded",
@@ -1163,7 +1163,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2337, 121, 1),
+            stats: (2353, 121, 1),
         },
     ],
 };

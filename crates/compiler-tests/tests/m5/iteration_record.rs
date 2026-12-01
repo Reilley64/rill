@@ -120,7 +120,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
         SOURCE,
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
-            let receipt_stats = stats(503_063, 64_359, 12);
+            let receipt_stats = stats(504_767, 64_665, 12);
             crate::limit::assert_stats(receipt.statistics(), receipt_stats, "");
             let (exact, short) = limits(receipt_stats);
             let at = crate::limit::measured(
@@ -137,7 +137,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
             }
 
             assert_pre_equality_graph_cap(receipt, (234_907, 13_094, 9));
-            let graph_stats = stats(234_883, 13_167, 9);
+            let graph_stats = stats(236_739, 13_325, 9);
             let (exact, short) = limits(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             crate::limit::assert_stats(graph.statistics(), graph_stats, "");
@@ -154,24 +154,24 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
             let loop_head: &[u8] =
                 b"for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}])";
             for (name, expected, cap) in [
-                ("onBreak", Completion::Checked, stats(5_616, 1_356, 7)),
-                ("grouped", Completion::Checked, stats(5_622, 1_356, 8)),
-                ("scoped", Completion::Checked, stats(5_618, 1_356, 8)),
-                ("wrapped", Completion::Checked, stats(6_077, 1_604, 9)),
-                ("whole", Completion::Checked, stats(5_329, 1_209, 5)),
-                ("exhausted", Completion::Checked, stats(5_635, 1_362, 7)),
-                ("reused", Completion::SourceRejected, stats(5_666, 1_409, 7)),
+                ("onBreak", Completion::Checked, stats(5_632, 1_356, 7)),
+                ("grouped", Completion::Checked, stats(5_638, 1_356, 8)),
+                ("scoped", Completion::Checked, stats(5_634, 1_356, 8)),
+                ("wrapped", Completion::Checked, stats(6_093, 1_604, 9)),
+                ("whole", Completion::Checked, stats(5_345, 1_209, 5)),
+                ("exhausted", Completion::Checked, stats(5_651, 1_362, 7)),
+                ("reused", Completion::SourceRejected, stats(5_682, 1_409, 7)),
                 (
                     "movedSource",
                     Completion::SourceRejected,
-                    stats(5_362, 1_224, 5),
+                    stats(5_378, 1_224, 5),
                 ),
-                ("dead", Completion::Checked, stats(2_704, 426, 2)),
-                ("pruned", Completion::Checked, stats(2_752, 456, 4)),
-                ("onPostfix", Completion::Incomplete, stats(3_664, 562, 4)),
-                ("textLiteral", Completion::Incomplete, stats(2_524, 350, 2)),
-                ("mixed", Completion::Incomplete, stats(2_524, 350, 2)),
-                ("custom", Completion::Incomplete, stats(2_536, 358, 2)),
+                ("dead", Completion::Checked, stats(2_720, 426, 2)),
+                ("pruned", Completion::Checked, stats(2_768, 456, 4)),
+                ("onPostfix", Completion::Incomplete, stats(3_680, 562, 4)),
+                ("textLiteral", Completion::Incomplete, stats(2_540, 350, 2)),
+                ("mixed", Completion::Incomplete, stats(2_540, 350, 2)),
+                ("custom", Completion::Incomplete, stats(2_552, 358, 2)),
             ] {
                 let function = module
                     .declarations
@@ -652,7 +652,7 @@ fn string_on_break_keeps_its_cap() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("onBreak"))
                 .unwrap();
-            let cap = stats(2_851, 457, 6);
+            let cap = stats(2_867, 457, 6);
             let (exact, short) = limits(cap);
             let body = lower_body(receipt, module, &function.id, exact).unwrap();
             crate::limit::assert_stats(body.statistics(), cap, "");
