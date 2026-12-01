@@ -520,6 +520,11 @@ impl<'g, V> DeclarationTable<'g, V> {
             sorted.push(old[index].take());
         }
         self.entries = sorted;
+        debug_assert_eq!(
+            self.entries.len(),
+            self.present,
+            "the order names every declaration with a fact"
+        );
     }
 }
 
@@ -838,6 +843,23 @@ mod tests {
         let empty: DeclarationTable<'_, usize> = DeclarationTable::new();
         assert_eq!(format!("{empty:?}"), "{}");
     }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "the order names every declaration with a fact")]
+    fn following_an_order_that_omits_an_entry_is_refused() {
+        let context = graph_id();
+        let ids = [
+            declaration(&context, "a", 1, 5),
+            declaration(&context, "b", 3, 3),
+        ];
+        let mut table = DeclarationTable::new();
+        table.size_for(context.clone(), 6);
+        table.insert(&ids[0], 0);
+        table.insert(&ids[1], 1);
+        table.follow_order(ids[..1].iter());
+    }
+
     #[test]
     fn module_tables_charge_one_step_and_iterate_in_module_then_key_order() {
         let mut tables: ModuleTables<(usize, usize), u8> = ModuleTables::default();
