@@ -40,6 +40,8 @@ mod o05_field_arithmetic;
 mod o15_arithmetic;
 #[path = "m5/o16_join_order.rs"]
 mod o16_join_order;
+#[path = "support/path_pair.rs"]
+mod path_pair;
 #[path = "m5/patterns.rs"]
 mod patterns;
 #[path = "support/pipeline.rs"]
