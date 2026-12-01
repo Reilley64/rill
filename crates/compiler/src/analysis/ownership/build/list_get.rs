@@ -47,25 +47,25 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let [payload] = arguments.as_slice() else {
             return None;
         };
-        if !self.typed.option_role().is_some_and(|role| {
+        if !self.types.typed.option_role().is_some_and(|role| {
             matches!(facts.ty.as_ref(), TypeTerm::Nominal { declaration, .. }
                 if *declaration == &role.declaration.id)
         }) || !matches!(payload.as_ref(), TypeTerm::Reference { mutable: false, referent }
-            if self.is_shared_record_reference(referent))
+            if self.types.is_shared_record_reference(referent))
         {
             return None;
         }
         let list = self.value(*operand).ok()?;
         if nodes[*operand].kind != NodeKind::ValueReference
             || list.access != Access::Owned
-            || !self.is_list_shared_record_reference(&list.ty)
+            || !self.types.is_list_shared_record_reference(&list.ty)
             || !list.path.as_ref().is_some_and(|path| {
                 matches!(
                     path.root.kind,
                     DeclarationKind::Binding | DeclarationKind::Parameter
                 ) && path.projections.is_empty()
             })
-            || !self.typed.collection_protection().any(|scope| {
+            || !self.types.typed.collection_protection().any(|scope| {
                 scope.operation == CollectionOperation::Get && scope.family.id == *call.callee
             })
         {
@@ -85,8 +85,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         node: NodeId,
         ty: &Type<'g>,
     ) -> ResultOf<Slot> {
-        let role = *self.typed.option_role().ok_or(Stop::Pending(node))?;
-        self.prove_no_variant_disposer(node, ty, [role.some, role.none])?;
+        let role = *self.types.typed.option_role().ok_or(Stop::Pending(node))?;
+        self.types
+            .prove_no_variant_disposer(node, ty, [role.some, role.none], self.budget)?;
         self.allocate_slot(
             node,
             false,
@@ -104,7 +105,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
         let into = into.ok_or_else(pending)?;
-        let bridge = self.typed.list_lookup_bridge().ok_or_else(pending)?;
+        let bridge = self.types.typed.list_lookup_bridge().ok_or_else(pending)?;
         let key = self.normal_value(lookup.key)?;
         if scalar::scalar(&key.ty) != Some(Primitive::U64) {
             return Err(pending());

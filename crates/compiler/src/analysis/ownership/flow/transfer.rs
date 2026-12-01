@@ -31,8 +31,8 @@ pub(super) struct Frame<'r, 'a, 'g> {
     pub(super) callable_frame: Option<CallableFrame>,
     pub(super) active: Option<DisposerFrame>,
     pub(super) unsupported_cleanup: &'r [Slot],
-    pub(super) disposer: build::DisposerLookup<'a, 'g>,
-    pub(super) cleanup_context: CleanupContext<'a, 'g>,
+    pub(super) disposer: &'r build::TypeQueries<'a, 'g>,
+    pub(super) cleanup_context: CleanupContext<'r, 'a, 'g>,
     pub(super) remainder: Option<Slot>,
     pub(super) indexed: bool,
 }

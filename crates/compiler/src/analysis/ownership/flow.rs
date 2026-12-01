@@ -758,12 +758,12 @@ fn forbid_custom_partial(
 }
 
 #[derive(Clone, Copy)]
-struct CleanupContext<'a, 'g> {
+struct CleanupContext<'r, 'a, 'g> {
     module: &'g Module,
-    disposer: Option<build::DisposerLookup<'a, 'g>>,
+    disposer: Option<&'r build::TypeQueries<'a, 'g>>,
 }
 
-impl<'g> From<&'g Module> for CleanupContext<'_, 'g> {
+impl<'g> From<&'g Module> for CleanupContext<'_, '_, 'g> {
     // A cleanup path without the typed lookup cannot certify a fresh error drop.
     fn from(module: &'g Module) -> Self {
         Self {
@@ -774,7 +774,7 @@ impl<'g> From<&'g Module> for CleanupContext<'_, 'g> {
 }
 
 fn cleanup_of<'g>(
-    context: CleanupContext<'_, 'g>,
+    context: CleanupContext<'_, '_, 'g>,
     local: Local<'g>,
     held: &Held,
     node: NodeId,
@@ -861,7 +861,7 @@ fn cleanup_of<'g>(
 }
 
 fn cleanup_operation<'g>(
-    context: CleanupContext<'_, 'g>,
+    context: CleanupContext<'_, '_, 'g>,
     local: Local<'g>,
     state: State,
     node: NodeId,
@@ -1096,8 +1096,8 @@ enum Boundary {
     Replacement,
 }
 
-fn cleanup_boundary<'a, 'g: 'a>(
-    context: impl Into<CleanupContext<'a, 'g>>,
+fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
+    context: impl Into<CleanupContext<'r, 'a, 'g>>,
     slots: &[Local<'g>],
     state: &mut [State],
     scope: &[Slot],
@@ -1495,7 +1495,7 @@ impl KnownStates {
 // not run a speculative walk or charge ordinary-only callers for admission.
 pub(super) struct CancellationTrace<'a, 'g> {
     module: &'g Module,
-    disposer: build::DisposerLookup<'a, 'g>,
+    disposer: build::TypeQueries<'a, 'g>,
     body: NodeId,
     slots: Vec<Local<'g>>,
     locals: Vec<Slot>,
@@ -1614,7 +1614,7 @@ impl<'g> CancellationTrace<'_, 'g> {
     fn frame(&self) -> CancellationFrame<'_, 'g> {
         CancellationFrame {
             module: self.module,
-            disposer: Some(self.disposer),
+            disposer: Some(&self.disposer),
             slots: &self.slots,
             locals: &self.locals,
             params: &self.params,
@@ -1969,7 +1969,7 @@ impl<'g> CancellationTrace<'_, 'g> {
 
 struct CancellationFrame<'a, 'g> {
     module: &'g Module,
-    disposer: Option<build::DisposerLookup<'a, 'g>>,
+    disposer: Option<&'a build::TypeQueries<'a, 'g>>,
     slots: &'a [Local<'g>],
     locals: &'a [Slot],
     params: &'a [Slot],
@@ -2430,7 +2430,7 @@ pub(super) fn run<'a, 'g>(
 ) -> ResultOf<Lowered<'a, 'g>> {
     let mut admission = Admission::new(&build, collect_trace, active.is_some());
     let Build {
-        typed,
+        types,
         callable_evidence:
             build::CallableEvidence {
                 copied_origins,
@@ -2442,15 +2442,14 @@ pub(super) fn run<'a, 'g>(
         mut facts,
         locals: bindings,
         program,
-        dispose,
         contract,
         budget,
         ..
     } = build;
-    let disposer = build::DisposerLookup { typed, dispose };
+    let typed = types.typed;
     let cleanup_context = CleanupContext {
         module,
-        disposer: Some(disposer),
+        disposer: Some(&types),
     };
     let live = liveness(&program, &contract.retained, budget)?;
     let (state, unsupported_cleanup) =
@@ -2498,7 +2497,7 @@ pub(super) fn run<'a, 'g>(
         callable_frame,
         active,
         unsupported_cleanup: &unsupported_cleanup,
-        disposer,
+        disposer: &types,
         cleanup_context,
         remainder,
         indexed: facts.is_indexed(),
@@ -2624,7 +2623,7 @@ pub(super) fn run<'a, 'g>(
         (
             Some(CancellationTrace {
                 module,
-                disposer,
+                disposer: types,
                 body,
                 slots,
                 locals: body_scope.map_or_else(Vec::new, |index| cleanups.swap_remove(index)),

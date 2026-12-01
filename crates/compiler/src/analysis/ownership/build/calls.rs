@@ -20,7 +20,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let contract = if value_use
             && call.pipe_input.is_none()
             && matches!(declared_result.as_ref(), TypeTerm::Nominal { .. })
-            && self.bool_option_role(declared_result).is_some()
+            && self.types.bool_option_role(declared_result).is_some()
         {
             let ([destination, seed, gate], 0) = (formals, position) else {
                 return Err(Stop::Pending(node));
@@ -37,8 +37,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 exclusive_source: false,
             }
         } else {
-            retained_contract(self.typed, formals, declared_result, position, self.budget)?
-                .ok_or(Stop::Pending(node))?
+            retained_contract(
+                self.types.typed,
+                formals,
+                declared_result,
+                position,
+                self.budget,
+            )?
+            .ok_or(Stop::Pending(node))?
         };
         for (formal, &actual) in formals.iter().zip(&call.arguments) {
             self.budget.step(1)?;
@@ -68,7 +74,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(Stop::Pending(node));
         }
-        let declarations = &self.typed.inventory().type_facts().declarations;
+        let declarations = &self.types.typed.inventory().type_facts().declarations;
         let header = declarations.get(call.callee).ok_or(Stop::Pending(node))?;
         let (formal, contents) =
             retained_two_hop_bool_contract(header).ok_or(Stop::Pending(node))?;
@@ -224,7 +230,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
         arguments: PropagatingArguments,
     ) -> ResultOf<Pc> {
-        if Some(call.callee) == self.dispose
+        if Some(call.callee) == self.types.dispose
             || into.is_some_and(|slot| self.program.slots[slot].contains_guard())
         {
             return Err(Stop::Pending(node));
@@ -436,7 +442,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         let input = &self.normal_value(argument)?.ty;
         let implementation = scalar::call_target(
-            self.typed,
+            self.types.typed,
             self.module,
             node,
             call,
@@ -499,7 +505,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(pending());
         }
         scalar::call_target(
-            self.typed,
+            self.types.typed,
             self.module,
             node,
             call,
@@ -530,7 +536,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(pending());
         }
         scalar::call_target(
-            self.typed,
+            self.types.typed,
             self.module,
             node,
             call,
@@ -559,10 +565,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         };
         self.budget
             .step(1 + disposal.implementation.module.path.len())?;
-        let goal = self.typed.bodies().goal(goal).map_err(|_| pending())?;
+        let goal = self
+            .types
+            .typed
+            .bodies()
+            .goal(goal)
+            .map_err(|_| pending())?;
         if facts.ordinary_context.is_some()
             || !call.defaults.is_empty()
-            || !(self.is_list_i32(&named.ty) || self.is_list_text(&named.ty))
+            || !(self.types.is_list_i32(&named.ty) || self.types.is_list_text(&named.ty))
             || actual.ty != named.ty
             || actual.access != Access::Owned
             || !matches!(&actual.path, Some(actual) if std::ptr::eq(actual.root, path.root) && actual.projections.is_empty())
@@ -595,7 +606,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         };
         let list = self.value(*argument).is_ok_and(|value| {
             matches!(value.ty.as_ref(), TypeTerm::Reference { mutable: true, referent }
-                if self.is_list_i32(referent))
+                if self.types.is_list_i32(referent))
         });
         into.is_some()
             && !self.in_loop
@@ -631,7 +642,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending());
         }
-        let typed = self.typed;
+        let typed = self.types.typed;
         let ordinary = typed.inventory();
         let family = ordinary.captured_family(call.callee).ok_or_else(pending)?;
         self.budget.step(family.implementations.len())?;
@@ -690,7 +701,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         let contents = slots[0].and_then(|ty| {
             if plain {
-                retained_list_candidate(self.typed, ty)
+                retained_list_candidate(self.types.typed, ty)
             } else {
                 retained_contents_type(ty)
             }
@@ -729,7 +740,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if *result != facts.ty
             || formal.ty != actual.ty
             || !matches!(formal.ty.as_ref(), TypeTerm::Reference { mutable: true, referent }
-                if self.is_list_i32(referent))
+                if self.types.is_list_i32(referent))
         {
             return Err(pending());
         }
@@ -771,7 +782,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             return self.invoke_closure_pair(node, into, next, depth);
         };
-        if Some(call.callee) == self.dispose {
+        if Some(call.callee) == self.types.dispose {
             if call.pipe_input.is_some() {
                 return Err(Stop::Pending(node));
             }
@@ -846,6 +857,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return self.emit(node, Action::Dispose { operand, target }, Edges::Next(next));
         }
         if self
+            .types
             .typed
             .copy_role()
             .is_some_and(|copy| call.callee == &copy.id)
@@ -911,7 +923,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(Stop::Pending(node));
         }
         let result = checked_carrier.unwrap_or(&facts.ty);
-        if self.is_list_i32(result) || self.is_list_text(result) || self.reference_option(result) {
+        if self.types.is_list_i32(result)
+            || self.types.is_list_text(result)
+            || self.types.reference_option(result)
+        {
             return Err(Stop::Pending(node));
         }
         if checked_carrier.is_none() && matches!(result.as_ref(), TypeTerm::Callable { .. }) {
@@ -921,8 +936,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             && into.is_some()
             && self.borrows_record_result(node, call, result, depth)?;
         if !(borrows_record
-            || self.direct_call_type(result)
-            || checked_carrier.is_some() && self.admitted_option(result).is_some())
+            || self.types.direct_call_type(result)
+            || checked_carrier.is_some() && self.types.admitted_option(result).is_some())
         {
             return Err(Stop::Pending(node));
         }
@@ -940,7 +955,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             for (position, &arg) in call.arguments.iter().enumerate() {
                 self.budget.step(1)?;
                 let arg_ty = self.value(arg)?.ty.clone();
-                if self.retained_contents(&arg_ty)?.is_some() {
+                if self
+                    .types
+                    .retained_contents(&arg_ty, self.budget)?
+                    .is_some()
+                {
                     pipe_retention = Some((
                         position,
                         self.retained_call_contract(node, call, position, result, false)?,
@@ -971,7 +990,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let record_destination = call.arguments.iter().any(|&arg| {
             self.value(arg).is_ok_and(|value| {
                 retained_record_candidate(&value.ty).is_some()
-                    || retained_list_candidate(self.typed, &value.ty).is_some()
+                    || retained_list_candidate(self.types.typed, &value.ty).is_some()
             })
         });
         self.budget.reserve(call.arguments.len() + 1)?;
@@ -1004,7 +1023,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             {
                 forwarding_prefix = Some(prefix);
             }
-            if self.reference_option(&ty) {
+            if self.types.reference_option(&ty) {
                 return Err(Stop::Pending(arg));
             }
             if retained_two_hop_bool_type(&ty).is_some() {
@@ -1012,14 +1031,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Err(Stop::Pending(arg));
                 }
                 two_hop = Some(self.two_hop_call_route(node, call, result, depth + 1)?);
-            } else if self.retained_contents(&ty)?.is_some() {
+            } else if self.types.retained_contents(&ty, self.budget)?.is_some() {
                 if !piped && destination.replace(position).is_some() {
                     return Err(Stop::Pending(arg));
                 }
-            } else if family_store && retained_list_candidate(self.typed, &ty).is_some() {
+            } else if family_store && retained_list_candidate(self.types.typed, &ty).is_some() {
                 return Err(Stop::Pending(node));
             } else if !borrows_record
-                && !self.direct_call_type(&ty)
+                && !self.types.direct_call_type(&ty)
                 && !tuple_or_leaf_admitted
                 && !(record_destination && shared_record_reference(&ty))
             {

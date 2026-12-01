@@ -66,18 +66,18 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let mut result_text = None;
         let mut text_error = false;
         let (wrapper, option_take) = if let Some(error) = &exit.error {
-            let role = if let Some((role, _)) = self.scalar_result_role(operand) {
+            let role = if let Some((role, _)) = self.types.scalar_result_role(operand) {
                 role
             } else if !piped
                 && fresh.is_none()
-                && let Some((role, success)) = self.text_error_result_role(operand)
+                && let Some((role, success)) = self.types.text_error_result_role(operand)
                 && (!owns_text(success) || !exit.can_continue)
             {
                 text_error = true;
                 role
             } else if statement
                 && syntax.kind == NodeKind::Propagate
-                && let Some((role, payload)) = self.text_result_role(operand)
+                && let Some((role, payload)) = self.types.text_result_role(operand)
                 && source_facts
                     .and_then(|facts| facts.path.as_ref())
                     .is_some_and(|path| {
@@ -96,11 +96,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             let returns = if text_error {
                 !matches!(result.as_ref(), TypeTerm::Variant { .. })
                     && self
+                        .types
                         .text_error_result_role(result)
                         .is_some_and(|(_, success)| !owns_text(success))
                     && owns_text(&error.payload)
             } else {
-                matches!(self.scalar_result_role(result), Some((_, None)))
+                matches!(self.types.scalar_result_role(result), Some((_, None)))
                     && matches!(error.payload.as_ref(), TypeTerm::Primitive(p) if p.name() == "i32")
             };
             if !returns
@@ -112,7 +113,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             (Some(error.wrapper), None)
         } else {
-            let (role, payload) = self.admitted_option(operand).ok_or(Stop::Pending(node))?;
+            let (role, payload) = self
+                .types
+                .admitted_option(operand)
+                .ok_or(Stop::Pending(node))?;
             let forwards_reference = match &payload {
                 OptionPayload::Reference { ty: reference, .. } => {
                     matches!(result.as_ref(), TypeTerm::Nominal { declaration, arguments }
@@ -124,7 +128,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if wrap.is_some()
                 || exit.success != &role.some.id
                 || exit.failure != &role.none.id
-                || !(self.bool_option_role(result).is_some() || forwards_reference)
+                || !(self.types.bool_option_role(result).is_some() || forwards_reference)
             {
                 return Err(Stop::Pending(node));
             }
@@ -763,6 +767,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     || flow.returns != postfix.can_return
                     || !matches!(value.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool")
                     || self
+                        .types
                         .bool_option_role(&self.value(syntax.children[0])?.ty)
                         .is_none()
                     || self.contains_unadmitted_propagation(node, Some(postfix.root), depth)?
@@ -770,7 +775,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Err(Stop::Pending(node));
                 }
                 self.check_exact_primitive_call(node, call, expected)?;
-                if terminal_root_index.is_some() && self.outer_disposer(node, expected)?.is_some() {
+                if terminal_root_index.is_some()
+                    && self
+                        .types
+                        .outer_disposer(node, expected, self.budget)?
+                        .is_some()
+                {
                     return Err(Stop::Pending(node));
                 }
             }
@@ -831,9 +841,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(Stop::Pending(node));
         }
         let (parameters, result) = self.direct_application_signature(node, call)?;
-        let option = self.admitted_option(result);
+        let option = self.types.admitted_option(result);
         if matches!(option, Some((_, OptionPayload::Reference { .. })))
-            || !(option.is_some() || self.scalar_result_role(result).is_some())
+            || !(option.is_some() || self.types.scalar_result_role(result).is_some())
         {
             return Err(Stop::Pending(node));
         }
@@ -857,7 +867,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         node: NodeId,
         data: &ErrorConstruction<'g>,
     ) -> ResultOf<&'a Flow> {
-        let role = self.typed.result_role().ok_or(Stop::Pending(node))?;
+        let role = self.types.typed.result_role().ok_or(Stop::Pending(node))?;
         let [left, right] = self.module.syntax.nodes[node].children[..] else {
             return Err(Stop::Pending(node));
         };
@@ -894,7 +904,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<(&'g Span, &'g DeclarationId)> {
         let retained = data.retained.as_ref().ok_or(Stop::Pending(node))?;
         self.budget.step(4)?;
-        let bodies = self.typed.bodies();
+        let bodies = self.types.typed.bodies();
         for goal in [&retained.no_borrow, &retained.sendable, &retained.shareable] {
             if !bodies
                 .goal(goal)
@@ -1025,12 +1035,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         next: Pc,
     ) -> ResultOf<Pc> {
         let representation = self
+            .types
             .typed
             .result_role()
             .and_then(|role| role.representation)
             .ok_or(Stop::Pending(node))?;
         let retained = data.retained.as_ref().ok_or(Stop::Pending(node))?;
-        if self.outer_disposer(node, &retained.wrapper)?.is_some() {
+        if self
+            .types
+            .outer_disposer(node, &retained.wrapper, self.budget)?
+            .is_some()
+        {
             return Err(Stop::Pending(node));
         }
         let _: fn(rill_error_storage::OwnedErr<i32>) = std::mem::drop;
@@ -1071,9 +1086,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 variant: declaration,
                 payload: payload.map(|(_, slot)| slot),
                 into,
-                fresh_result_ok: self.scalar_result_role(&data.ty).is_some_and(|(role, _)| {
-                    *declaration == &role.ok.id && bool_result_error(&data.ty).is_some()
-                }),
+                fresh_result_ok: self.types.scalar_result_role(&data.ty).is_some_and(
+                    |(role, _)| {
+                        *declaration == &role.ok.id && bool_result_error(&data.ty).is_some()
+                    },
+                ),
             },
             Edges::Next(next),
         )?;
@@ -1092,19 +1109,18 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
             return Err(Stop::Pending(node));
         };
-        let option = self.admitted_option(&data.ty).map(|(role, _)| role);
+        let option = self.types.admitted_option(&data.ty).map(|(role, _)| role);
         match data.arguments.as_slice() {
             [] if option.is_some_and(|role| *declaration == &role.none.id) => Ok(None),
             [value]
                 if option.is_some_and(|role| *declaration == &role.some.id)
                     || self
+                        .types
                         .scalar_result_role(&data.ty)
                         .is_some_and(|(role, _)| *declaration == &role.ok.id)
-                    || self
-                        .text_error_result_role(&data.ty)
-                        .is_some_and(|(role, success)| {
-                            *declaration == &role.ok.id && !owns_text(success)
-                        }) =>
+                    || self.types.text_error_result_role(&data.ty).is_some_and(
+                        |(role, success)| *declaration == &role.ok.id && !owns_text(success),
+                    ) =>
             {
                 Ok(Some(*value))
             }
@@ -1119,6 +1135,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         data: &ErrorConstruction<'g>,
     ) -> ResultOf<(NodeId, &'g DeclarationId)> {
         let (role, None) = self
+            .types
             .scalar_result_role(&data.result)
             .ok_or(Stop::Pending(node))?
         else {
