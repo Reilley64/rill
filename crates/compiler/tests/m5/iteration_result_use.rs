@@ -762,3 +762,98 @@ fn child_of_kind(app: &loader::Module, parent: usize, kind: NodeKind) -> usize {
         .find(|child| app.syntax.nodes[*child].kind == kind)
         .unwrap()
 }
+
+#[test]
+fn entry_evidence_belongs_to_the_formal_not_to_a_value_moved_out_of_it() {
+    let source = |iterated: &str, before: &str| {
+        format!(
+            "import std::collection::first;
+            function f(xs: List<Option<string>>): Option<bool> {{
+                guard let head = first(&xs) else {{
+                    let debt = Err<bool,i32>(49i32);
+                    {before}
+                    for (let item of {iterated}) {{ let t = item?; let _ = &t; }}
+                    let _ = debt;
+                    return Option.Some(false);
+                }}
+                let _ = head;
+                return Option.Some(true);
+            }}"
+        )
+    };
+    let cases = [
+        ("formal", source("xs", "")),
+        ("moved", source("ys", "let ys = xs;")),
+        ("temporary", source("[xs][0]", "")),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "iteration_result_use::entry_evidence_belongs_to_the_formal_not_to_a_value_moved_out_of_it",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            assert!(
+                outcome.discards.is_empty(),
+                "{name}: {:?}",
+                outcome.discards
+            );
+            if name == "formal" {
+                assert_eq!(outcome.completion, TypedCompletion::Checked);
+                assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+            } else {
+                assert_eq!(outcome.completion, TypedCompletion::Incomplete, "{name}");
+                assert!(
+                    outcome
+                        .pending
+                        .iter()
+                        .any(|(blocker, site)| *blocker == ResultUseBlocker::Storage
+                            && site.starts_with("for (let item of")),
+                    "{name}: {:?}",
+                    outcome.pending
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn a_jump_ends_the_loop_body_storage_and_only_a_break_ends_the_iterator() {
+    let source = |jump: &str| {
+        format!(
+            "function f(): void {{
+                for (let item of [Err<bool,i32>(1i32), Err<bool,i32>(2i32)]) {{
+                    let held = [Err<bool,i32>(3i32)];
+                    let _ = item;
+                    {jump}
+                }}
+            }}"
+        )
+    };
+    let cases = [
+        ("break", source("break;")),
+        ("continue", source("continue;")),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "iteration_result_use::a_jump_ends_the_loop_body_storage_and_only_a_break_ends_the_iterator",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            let mut origins: Vec<_> = outcome.discards.iter().map(|(o, _)| o.as_str()).collect();
+            origins.sort_unstable();
+            assert!(outcome.pending.is_empty(), "{name}: {:?}", outcome.pending);
+            match name {
+                "break" => assert_eq!(
+                    origins,
+                    ["Err<bool,i32>(2i32)", "Err<bool,i32>(3i32)"],
+                    "the unyielded item and the body storage"
+                ),
+                _ => assert_eq!(
+                    origins,
+                    ["Err<bool,i32>(3i32)"],
+                    "the iterator survives and keeps its unyielded item"
+                ),
+            }
+        },
+    );
+}

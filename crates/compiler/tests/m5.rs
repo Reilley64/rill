@@ -718,6 +718,33 @@ fn typed_each<T: Copy>(
     });
 }
 
+struct ResultUseOutcome {
+    completion: compiler::analysis::typed::TypedCompletion,
+    discards: Vec<(String, compiler::analysis::typed::ResultDiscardKind)>,
+    pending: Vec<(compiler::analysis::typed::ResultUseBlocker, String)>,
+}
+
+fn result_use_outcome(typed: &TypedReport<'_>) -> ResultUseOutcome {
+    let text =
+        |site: &compiler::analysis::scalars::Site<'_>| site.span.bytes().escape_ascii().to_string();
+    let uses = typed.result_use().unwrap();
+    ResultUseOutcome {
+        completion: typed.completion(),
+        discards: uses
+            .discards()
+            .iter()
+            .filter(|d| d.origin.module.origin == Origin::Application)
+            .map(|d| (text(&d.origin), d.kind))
+            .collect(),
+        pending: uses
+            .pending()
+            .iter()
+            .filter(|p| p.site.module.origin == Origin::Application)
+            .map(|p| (p.blocker, text(&p.site)))
+            .collect(),
+    }
+}
+
 const IMPORTS: &str = r#"
             import std::{List, Result, Err};
             import std::channel::{Receiver, Sender};

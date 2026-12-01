@@ -4627,3 +4627,264 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
         );
     }
 }
+
+#[test]
+fn an_arrow_capture_that_may_move_or_borrow_its_owner_is_not_an_empty_environment() {
+    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::*};
+    let cases = [
+        (
+            "dead",
+            "function caller(flag: &bool, seed: bool): [&bool, bool] {
+                let res: Result<bool, i32>.Ok = Result.Ok(seed);
+                if (false) { let job: once () => [&bool, bool] = () => { let dropped = res; return [flag, seed]; }; }
+                return [flag, seed];
+            }",
+        ),
+        (
+            "borrowed",
+            "function f(): void { let res: Result<bool, i32> = Result.Ok(true); let g = () => isOk(&res); }",
+        ),
+        (
+            "acknowledged",
+            "function f(): void { let res: Result<bool, i32> = Result.Ok(true); let g = () => isOk(&res); let _ = g; }",
+        ),
+        (
+            "projected",
+            "function f(): void { let res: [Result<bool, i32>, bool] = [Result.Ok(true), true]; let g = () => { let d = res[0]; }; g(); }",
+        ),
+    ];
+    typed_each(
+        "captures::an_arrow_capture_that_may_move_or_borrow_its_owner_is_not_an_empty_environment",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            let pending = |blocker, site: &str| {
+                outcome
+                    .pending
+                    .iter()
+                    .any(|(b, s)| *b == blocker && s == site)
+            };
+            match name {
+                "dead" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert_eq!(outcome.discards, [("Result.Ok(seed)".into(), ScopeExit)]);
+                    assert!(pending(
+                        ResultUseBlocker::Containment,
+                        "() => { let dropped = res; return [flag, seed]; }"
+                    ));
+                }
+                "borrowed" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert_eq!(outcome.discards, [("Result.Ok(true)".into(), ScopeExit)]);
+                    assert_eq!(
+                        outcome.pending,
+                        [(ResultUseBlocker::Containment, "() => isOk(&res)".into())]
+                    );
+                }
+                "acknowledged" => {
+                    assert_eq!(outcome.completion, SourceRejected);
+                    assert_eq!(outcome.discards, [("Result.Ok(true)".into(), ScopeExit)]);
+                    assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+                }
+                "projected" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert!(outcome.discards.is_empty(), "{:?}", outcome.discards);
+                    assert!(pending(
+                        ResultUseBlocker::Storage,
+                        "() => { let d = res[0]; }"
+                    ));
+                }
+                _ => unreachable!(),
+            }
+        },
+    );
+}
+
+#[test]
+fn a_once_wrapper_with_an_owned_result_capture_or_another_reference_is_not_closed() {
+    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::*};
+    let wrapper = "function invoke<F>(job: F): [&bool, bool] where callableOnce(F, [], [&bool, bool]) { return job(); }\n";
+    let caller = "function caller(flag: &bool, seed: bool): [&bool, bool] { return invoke(() => [flag, seed]); }\n";
+    let cases = [
+        ("closed", format!("{wrapper}{caller}")),
+        (
+            "owned capture",
+            format!(
+                "{wrapper}function caller(flag: &bool, seed: bool): [&bool, bool] {{ let res: Result<bool, i32>.Ok = Result.Ok(seed); return invoke(() => {{ let dropped = res; return [flag, seed]; }}); }}\n"
+            ),
+        ),
+        (
+            "dead call",
+            format!(
+                "{wrapper}{caller}function dead(flag: &bool, seed: bool): void {{ if (false) {{ let again = invoke(() => [flag, seed]); }} }}\n"
+            ),
+        ),
+        (
+            "deferred value",
+            format!(
+                "{wrapper}{caller}function deferred(): void {{ let f = invoke<() => [&bool, bool]>; }}\n"
+            ),
+        ),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "captures::a_once_wrapper_with_an_owned_result_capture_or_another_reference_is_not_closed",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            let call_boundary = (ResultUseBlocker::CallBoundary, "job()".to_string());
+            match name {
+                "closed" => {
+                    assert_eq!(outcome.completion, Checked);
+                    assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+                }
+                "owned capture" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert_eq!(outcome.pending, [call_boundary]);
+                    assert_eq!(outcome.discards, [("Result.Ok(seed)".into(), ScopeExit)]);
+                }
+                "dead call" | "deferred value" => {
+                    assert_eq!(outcome.completion, Incomplete, "{name}");
+                    assert!(outcome.pending.contains(&call_boundary), "{name}");
+                }
+                _ => unreachable!(),
+            }
+        },
+    );
+}
+
+#[test]
+fn an_arrow_that_writes_or_lends_a_mutable_flag_ends_its_boolean_copy() {
+    use compiler::analysis::typed::TypedCompletion::*;
+    let probe = |arrow: &str, before: &str| {
+        format!(
+            "function flip(v: &mut bool): void {{}}
+            function probe(flag: bool, gate: bool, other: &mut bool): void {{
+                let debt = Err<bool,i32>(61i32);
+                let mut current = flag;
+                {arrow}
+                let before = current;
+                {before}
+                let copy = match (current) {{ _ => before }};
+                if (current) {{ if (copy) {{ let _ = debt; }} }} else {{ if (!copy) {{ let _ = debt; }} }}
+            }}"
+        )
+    };
+    let cases = [
+        ("none", probe("", "")),
+        ("reading arrow", probe("let reader = () => current;", "")),
+        (
+            "assigning arrow",
+            probe("let writer = () => { current = !current; };", ""),
+        ),
+        (
+            "lending arrow",
+            probe("let writer = () => { flip(&mut current); };", ""),
+        ),
+        (
+            "unknown place",
+            probe("", "*(if (gate) &mut current else other) = true;"),
+        ),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "captures::an_arrow_that_writes_or_lends_a_mutable_flag_ends_its_boolean_copy",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            let unpaid = [(
+                "Err<bool,i32>(61i32)".to_string(),
+                compiler::analysis::typed::ResultDiscardKind::ScopeExit,
+            )];
+            match name {
+                "none" | "reading arrow" => {
+                    assert_eq!(outcome.completion, Checked, "{name}");
+                    assert!(outcome.discards.is_empty(), "{name}");
+                }
+                "assigning arrow" => {
+                    assert_eq!(outcome.completion, SourceRejected);
+                    assert_eq!(outcome.discards, unpaid);
+                }
+                "lending arrow" | "unknown place" => {
+                    assert_eq!(outcome.completion, Incomplete, "{name}");
+                    assert_eq!(outcome.discards, unpaid, "{name}");
+                }
+                _ => unreachable!(),
+            }
+        },
+    );
+}
+
+#[test]
+fn an_application_function_shaped_like_a_combinator_gets_no_callback_contract() {
+    use compiler::analysis::typed::TypedCompletion::*;
+    let application = "function appMap<T, U, E, F>(value: Result<T, E>, apply: F): Result<U, E>
+        where callableOnce(F, [T], U) {
+            match (value) {
+                Result.Ok(element) => { return Result.Ok(apply(element)); },
+                Result.Err(failure) => { let _ = apply; return Result.Err(failure); },
+            };
+        }
+        function erased(callback: once (i32) => i32): void {
+            let _ = appMap(Err<i32, i32>(7i32), callback);
+        }";
+    let standard = "function erased(callback: once (i32) => i32): void {
+            let _ = mapResult(Err<i32, i32>(7i32), callback);
+        }";
+    typed_each(
+        "captures::an_application_function_shaped_like_a_combinator_gets_no_callback_contract",
+        &[("application", application), ("standard", standard)],
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            if name == "standard" {
+                assert_eq!(outcome.completion, Checked);
+                assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+            } else {
+                assert_eq!(outcome.completion, Incomplete);
+                assert_eq!(
+                    outcome.pending,
+                    [(ResultUseBlocker::CallBoundary, "apply(element)".to_string())]
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn a_direct_return_inside_an_arrow_body_is_not_a_closed_once_call() {
+    use compiler::analysis::typed::TypedCompletion::*;
+    let wrapper = "function invoke<F>(job: F): [&bool, bool] where callableOnce(F, [], [&bool, bool]) { return job(); }\n";
+    let cases = [
+        (
+            "top level",
+            format!(
+                "{wrapper}function caller(flag: &bool, seed: bool): [&bool, bool] {{ return invoke(() => [flag, seed]); }}\n"
+            ),
+        ),
+        (
+            "arrow body",
+            format!(
+                "{wrapper}function outer(flag: &bool, seed: bool): void {{ let inner = () => {{ return invoke(() => [flag, seed]); }}; }}\n"
+            ),
+        ),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "captures::a_direct_return_inside_an_arrow_body_is_not_a_closed_once_call",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            if name == "top level" {
+                assert_eq!(outcome.completion, Checked);
+                assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+            } else {
+                assert_eq!(outcome.completion, Incomplete);
+                assert!(
+                    outcome
+                        .pending
+                        .contains(&(ResultUseBlocker::CallBoundary, "job()".to_string()))
+                );
+            }
+        },
+    );
+}

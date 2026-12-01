@@ -3781,3 +3781,41 @@ fn a_result_pair_from_a_non_join_source_has_no_typed_receipt() {
         },
     );
 }
+
+#[test]
+fn a_write_after_the_join_ends_the_relation_between_the_captured_flag_and_its_slot() {
+    let source = |write: &str| {
+        format!(
+            "import std::routine::join;
+            function probe(param: bool): void {{
+                let mut flag = param;
+                let [b, r] = join([() => flag, () => Err<bool, i32>(7i32)]);
+                {write}
+                if (flag) {{ if (b) {{ let _ = r; }} }} else {{ if (!b) {{ let _ = r; }} }}
+            }}"
+        )
+    };
+    let cases = [("kept", source("")), ("written", source("flag = !flag;"))];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "scoped_join::a_write_after_the_join_ends_the_relation_between_the_captured_flag_and_its_slot",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            assert!(outcome.pending.is_empty(), "{name}: {:?}", outcome.pending);
+            if name == "kept" {
+                assert_eq!(outcome.completion, TypedCompletion::Checked);
+                assert!(outcome.discards.is_empty(), "{:?}", outcome.discards);
+            } else {
+                assert_eq!(outcome.completion, TypedCompletion::SourceRejected);
+                assert_eq!(
+                    outcome.discards,
+                    [(
+                        "Err<bool, i32>(7i32)".into(),
+                        compiler::analysis::typed::ResultDiscardKind::ScopeExit
+                    )]
+                );
+            }
+        },
+    );
+}

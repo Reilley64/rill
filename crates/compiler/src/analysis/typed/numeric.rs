@@ -1123,4 +1123,28 @@ mod tests {
             Ok(V::F32(f32::INFINITY))
         );
     }
+
+    #[test]
+    fn integer_to_f32_rounds_once_not_through_f64() {
+        let value = (1u64 << 62) + (1 << 38) + 1;
+        let direct = value as f32;
+        assert_ne!(
+            direct,
+            (value as f64) as f32,
+            "the fixture must expose double rounding"
+        );
+        let convert = |to, from: V<'_>| {
+            NumericConversion::for_pair(to, from.primitive())
+                .unwrap()
+                .convert(from)
+                .unwrap()
+        };
+        assert_eq!(convert(Primitive::F32, V::U64(value)), Ok(V::F32(direct)));
+        let signed = -(value as i64);
+        assert_eq!(
+            convert(Primitive::F32, V::I64(signed)),
+            Ok(V::F32(signed as f32))
+        );
+        assert_ne!(signed as f32, (signed as f64) as f32);
+    }
 }
