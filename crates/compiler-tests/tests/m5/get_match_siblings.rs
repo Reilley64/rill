@@ -20,13 +20,20 @@ struct Sibling {
     targeted: Triple,
 }
 
-const SIBLINGS: [Sibling; 11] = [
+const SIBLINGS: [Sibling; 12] = [
     Sibling {
         name: "list of bools",
         body: "let flags = [true, false];\nlog(\"x\");\n",
         root: "startup",
         blocker: "flags",
         targeted: (1914, 10, 1),
+    },
+    Sibling {
+        name: "list of strings in a function",
+        body: "function names(): void { let items = [\"a\"]; }\n",
+        root: "names",
+        blocker: "items",
+        targeted: (1903, 7, 1),
     },
     Sibling {
         name: "list of named strings",

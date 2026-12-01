@@ -413,7 +413,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 ty,
                 site,
             } => {
-                if self.text_list_literal(initializer, ty) {
+                if self.body == self.module.syntax.root && self.text_list_literal(initializer, ty) {
                     self.admit_text_list_owner(site)?;
                 }
                 let nested = match self.nested_transfer_slot(initializer, site, ty)? {
