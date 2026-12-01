@@ -25,7 +25,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Ok(None);
         };
         let result = |t: &Type<'g>| {
-            bool_result_error(t).is_some() && matches!(self.scalar_result_role(t), Some((_, None)))
+            bool_result_error(t).is_some()
+                && matches!(self.types.scalar_result_role(t), Some((_, None)))
         };
         let position = match (scalar::scalar(left), scalar::scalar(right)) {
             (_, Some(Primitive::Bool)) if result(left) => 0,
@@ -68,7 +69,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             return Ok(None);
         }
-        if self.outer_disposer(site, ty)?.is_some() {
+        if self.types.outer_disposer(site, ty, self.budget)?.is_some() {
             return Err(Stop::Pending(site));
         }
         let root = self.allocate_slot(site, true, StorageCleanup::End, None)?;
@@ -191,7 +192,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 || !std::ptr::eq(occurrence.module, &self.module.key)
                 || !arrow.captures.is_empty()
                 || bool_result_error(&arrow.result).is_none()
-                || !matches!(self.scalar_result_role(&arrow.result), Some((_, None)))
+                || !matches!(
+                    self.types.scalar_result_role(&arrow.result),
+                    Some((_, None))
+                )
             {
                 return Err(pending);
             }
@@ -252,7 +256,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let arrow = slot.arrow();
         let environment_type = &self.normal_value(job.origin)?.ty;
         let mut frame = Build::with_facts(
-            self.typed,
+            self.types.typed,
             self.module,
             slot.child.body.node,
             None,

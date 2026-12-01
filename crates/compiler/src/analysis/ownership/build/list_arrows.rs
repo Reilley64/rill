@@ -388,7 +388,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         // must not join its cleanup list. No second borrow is acquired here.
         let result = comparison.map_or(read, |(node, _)| node);
         let mut frame = Build::with_facts(
-            self.typed,
+            self.types.typed,
             self.module,
             result,
             None,

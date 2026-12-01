@@ -54,7 +54,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             match element.as_ref() {
                                 TypeTerm::Primitive(_) => {}
                                 TypeTerm::Tuple(inner)
-                                    if self.primitive_tuple_elements(inner)? =>
+                                    if self
+                                        .types
+                                        .primitive_tuple_elements(inner, self.budget)? =>
                                 {
                                     nested = true
                                 }
@@ -281,7 +283,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let TypeTerm::Tuple(elements) = referent.as_ref() else {
             return Ok(None);
         };
-        if !self.primitive_tuple_elements(elements)? {
+        if !self.types.primitive_tuple_elements(elements, self.budget)? {
             return Ok(None);
         }
         self.named_exclusive_tuple_parent(operand, result, elements.len())
@@ -365,7 +367,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 || input.access != Access::Owned
                 || !matches!(&input.path, Some(path) if path.root.kind == DeclarationKind::Binding
                     && path.projections.is_empty())
-                || !self.primitive_tuple_elements(elements)?
+                || !self.types.primitive_tuple_elements(elements, self.budget)?
             {
                 return Err(Stop::Pending(pattern));
             }
@@ -572,13 +574,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         referent: &Type<'g>,
     ) -> ResultOf<&'a [MemberType<'g>]> {
         let fields = self
+            .types
             .record_fields(referent.as_ref())?
             .ok_or(Stop::Pending(site))?;
         self.budget.step(fields.len())?;
         if !fields
             .iter()
             .all(|field| shared_pattern_member_type(field.ty.as_ref()))
-            || self.outer_disposer(site, referent)?.is_some()
+            || self
+                .types
+                .outer_disposer(site, referent, self.budget)?
+                .is_some()
         {
             return Err(Stop::Pending(site));
         }

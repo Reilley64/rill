@@ -554,7 +554,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending());
         }
-        let headers = &self.typed.inventory().type_facts().declarations;
+        let headers = &self.types.typed.inventory().type_facts().declarations;
         let header = headers
             .get(call.callee)
             .filter(|header| std::ptr::eq(call.callee, &header.declaration.id))
@@ -697,7 +697,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if call.callee.module != self.module.key {
             return Err(pending());
         }
-        let headers = &self.typed.inventory().type_facts().declarations;
+        let headers = &self.types.typed.inventory().type_facts().declarations;
         let header = headers
             .get(call.callee)
             .filter(|header| std::ptr::eq(call.callee, &header.declaration.id))
@@ -808,9 +808,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let goal = invoked
             .assumption
             .as_ref()
-            .and_then(|id| self.typed.bodies().goal(id).ok())
+            .and_then(|id| self.types.typed.bodies().goal(id).ok())
             .ok_or_else(pending)?;
-        let metadata = self.typed.inventory().headers();
+        let metadata = self.types.typed.inventory().headers();
         let metadata = metadata.get(call.callee).ok_or_else(pending)?;
         let [requirement] = metadata.requirements.as_slice() else {
             return Err(pending());

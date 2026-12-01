@@ -57,7 +57,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if call.callee.module != self.module.key {
             return Err(pending);
         }
-        let headers = &self.typed.inventory().type_facts().declarations;
+        let headers = &self.types.typed.inventory().type_facts().declarations;
         let header = headers
             .get(call.callee)
             .filter(|header| std::ptr::eq(call.callee, &header.declaration.id))
@@ -85,7 +85,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .named_owned_place(argument)?
             .ok_or_else(|| pending.clone())?;
         let parent = match actual.ty.as_ref() {
-            TypeTerm::Variant { parent, .. } if self.admitted_option(&actual.ty).is_some() => {
+            TypeTerm::Variant { parent, .. }
+                if self.types.admitted_option(&actual.ty).is_some() =>
+            {
                 parent
             }
             _ => &actual.ty,
