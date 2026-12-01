@@ -549,7 +549,7 @@ class ScaffoldScopeTests(unittest.TestCase):
     def test_a_docs_only_pull_request_skips_the_cargo_steps_and_a_code_pull_request_runs_them(self):
         self.assertEqual(self.scope("pull_request", "docs/a.md", "README.md", "GLOSSARY.md", ".github/AGENTS.md", "assets/icon.svg"), "code=false")
         self.assertEqual(self.scope("pull_request"), "code=false")
-        for path in ["crates/cli/src/main.rs", "crates/compiler/tests/m5-status.md", "stdlib/a.rill", "runtime/a.c", "tests/a.rs",
+        for path in ["crates/cli/src/main.rs", "crates/compiler-tests/tests/m5-status.md", "stdlib/a.rill", "runtime/a.c", "tests/a.rs",
                      "tools/check_docs.py", "tools/llvm/a.py", "prototypes/21-diagnostics/a.json", "experiments/a/test_a.py",
                      ".githooks/pre-push", ".github/workflows/check.yml", ".github/workflows/native.yml", "Cargo.toml", "Cargo.lock",
                      "clippy.toml", "mise.toml", "mise.lock"]:
