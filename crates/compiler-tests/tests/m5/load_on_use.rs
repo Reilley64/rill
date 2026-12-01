@@ -125,11 +125,11 @@ fn importing_option_loads_option_rill_and_nothing_it_does_not_need() {
 }
 
 #[test]
-fn the_facade_loads_the_targets_of_the_names_a_program_uses() {
+fn a_named_import_loads_only_the_targets_it_names() {
     const CORE: &str = "core.rill";
     const STD: &str = "std.rill";
     sets(
-        "load_on_use::the_facade_loads_the_targets_of_the_names_a_program_uses",
+        "load_on_use::a_named_import_loads_only_the_targets_it_names",
         &[
             ("", &[CORE]),
             ("import std::{copy, dispose};\n", &[CORE, STD]),
@@ -163,20 +163,29 @@ fn the_facade_loads_the_targets_of_the_names_a_program_uses() {
             ("import std::panic;\n", &[CORE, "output.rill", STD]),
             ("import std::{log, panic};\n", &[CORE, "output.rill", STD]),
             ("import std::output::log;\n", &[CORE, "output.rill", STD]),
-            (
-                "import std;\n",
-                &[
-                    CORE,
-                    "collection.rill",
-                    "error.rill",
-                    "format.rill",
-                    "option.rill",
-                    "output.rill",
-                    "result.rill",
-                    STD,
-                ],
-            ),
         ],
+    );
+}
+
+// ri-qlh.59
+#[test]
+fn a_whole_facade_import_loads_every_re_export_target() {
+    const CORE: &str = "core.rill";
+    sets(
+        "load_on_use::a_whole_facade_import_loads_every_re_export_target",
+        &[(
+            "import std;\n",
+            &[
+                CORE,
+                "collection.rill",
+                "error.rill",
+                "format.rill",
+                "option.rill",
+                "output.rill",
+                "result.rill",
+                "std.rill",
+            ],
+        )],
     );
 }
 
