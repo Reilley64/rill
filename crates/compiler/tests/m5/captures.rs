@@ -4627,3 +4627,98 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
         );
     }
 }
+
+#[test]
+fn an_overlapping_user_contender_withholds_the_known_environment_copy() {
+    use compiler::analysis::scalars::{NodeFactKind, data::DataExpression};
+    const TEST: &str =
+        "captures::an_overlapping_user_contender_withholds_the_known_environment_copy";
+    for (source, admitted) in [
+        (
+            "function duplicate(seed: bool): () => bool {
+                let job: () => bool = () => seed;
+                return copy(&job);
+            }",
+            true,
+        ),
+        (
+            "function duplicate(seed: bool): () => bool {
+                let job: () => bool = () => seed;
+                return copy(&job);
+            }
+            implement copy(value: &(() => bool)): () => bool { while (true) {} }",
+            false,
+        ),
+    ] {
+        probe_report(TEST, source, |_, module, typed| {
+            let node = module
+                .syntax
+                .nodes
+                .iter()
+                .position(|node| node.span.bytes() == b"copy(&job)")
+                .unwrap();
+            let report = format!(
+                "{:?} {:?}",
+                typed.completion(),
+                typed
+                    .bodies()
+                    .obligations()
+                    .iter()
+                    .map(|o| (o.syntax, o.reason))
+                    .collect::<Vec<_>>()
+            );
+            let fact = typed.bodies().node(module, node).unwrap();
+            let copied = matches!(fact.map(|f| &f.kind), Some(NodeFactKind::Expression(v)) if matches!(v.data, Some(DataExpression::CallableCopy(_))));
+            assert_eq!(copied, admitted, "{report}");
+        });
+    }
+}
+
+#[test]
+fn the_known_environment_copy_is_no_evidence_for_a_copy_requirement_over_a_callable() {
+    use compiler::analysis::{
+        generics::{GoalBlocker, GoalState},
+        scalars::{NodeFactKind, ScalarUnsupported, data::DataExpression},
+    };
+    probe_report(
+        "captures::the_known_environment_copy_is_no_evidence_for_a_copy_requirement_over_a_callable",
+        "function need<F>(value: &F): bool where copy(F) { return true; }
+         function run(seed: bool): bool {
+             let job: () => bool = () => seed;
+             let direct = copy(&job);
+             return need(&job);
+         }",
+        |_, module, typed| {
+            let node = |text: &[u8]| {
+                module
+                    .syntax
+                    .nodes
+                    .iter()
+                    .position(|n| n.span.bytes() == text)
+                    .unwrap()
+            };
+            let NodeFactKind::Expression(direct) = &typed
+                .bodies()
+                .node(module, node(b"copy(&job)"))
+                .unwrap()
+                .unwrap()
+                .kind
+            else {
+                panic!("direct copy")
+            };
+            assert!(matches!(direct.data, Some(DataExpression::CallableCopy(_))));
+            let required = node(b"need(&job)");
+            assert!(typed.bodies().node(module, required).unwrap().is_none());
+            assert!(typed.bodies().obligations().iter().any(|o| {
+                o.site.module == &module.key
+                    && o.site.node == required
+                    && o.reason == ScalarUnsupported::Requirements
+            }));
+            assert!(typed.bodies().goals().iter().any(|g| {
+                g.site.module == &module.key
+                    && g.site.node == required
+                    && g.state == GoalState::Unresolved(GoalBlocker::OrdinaryAdmission)
+            }));
+        },
+    );
+}

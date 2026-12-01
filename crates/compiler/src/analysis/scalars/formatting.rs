@@ -1,4 +1,3 @@
-//! Canonical calls and interpolation use the shared ordinary evidence solver.
 use super::*;
 use crate::analysis::typed::{Primitive, PrimitiveOperation, PrimitiveRole};
 use generics::{GoalId, GoalJudgment, GoalState};
@@ -76,7 +75,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         }
     }
 
-    /// A shared descriptor of `string`: `dispose` of it has no family winner.
     fn string_descriptor(ty: &Type<'g>) -> bool {
         matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
             if primitive_name(referent) == Some("string"))
@@ -236,8 +234,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         let family = call.fact.callee;
         let module = inference.module;
         if by_value && count == 1 && Self::string_descriptor(&parameter) {
-            // Ending a descriptor releases no resource, so no disposal winner
-            // is selected (RFC 0007 O22).
+            // docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
             let result = self.primitive("void")?;
             let call = inference.calls.get_mut(&node).unwrap();
             self.elab.reserve(1)?;

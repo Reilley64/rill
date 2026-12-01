@@ -1,4 +1,3 @@
-//! Output-producing clauses of the one selected ordinary header.
 use super::*;
 
 #[derive(Debug)]
@@ -51,7 +50,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 let Some(target) = requirement.target else {
                     return Ok(None);
                 };
-                // Callable clauses can supply exact inputs as well as results.
                 let positions = match target {
                     RequirementTarget::Family(target) => {
                         let Some(family) = self.evidence_family(target)? else {
@@ -108,8 +106,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             let Some(output) = header.iter().find(|s| s.binder == default.binder) else {
                 continue;
             };
-            // A written default supplies a complete term, not a projection
-            // onto its currently free leaves.
             if !self.closed(&output.argument, binders, &|i| !pending.contains(&i), 1)?
                 || self.closed(&output.argument, binders, &|i| slots[i].is_some(), 1)?
             {

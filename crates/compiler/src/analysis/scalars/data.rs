@@ -1,4 +1,3 @@
-//! M4.4 data extensions over the existing scalar/control engine.
 use super::*;
 mod lists;
 mod matches;

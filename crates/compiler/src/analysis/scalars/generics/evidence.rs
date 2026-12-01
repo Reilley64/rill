@@ -28,7 +28,6 @@ pub enum GoalJudgment<'g> {
     Determine {
         family: &'g DeclarationId,
         inputs: Vec<Type<'g>>,
-        /// Only explicit input-position bindings, in declaration order.
         filters: Vec<Substitution<'g>>,
     },
     /// Discharge the selected contract at this use after source context or a
@@ -135,17 +134,10 @@ pub(in crate::analysis) struct Evidence<'g> {
     report: Arc<()>,
     goals: Vec<GoalFacts<'g>>,
     output_equations: BTreeMap<usize, output::OutputEquation<'g>>,
-    // Check one written body at a time. Nested expressions inherit this set.
     assumptions: Vec<GoalId>,
 }
 
 impl<'g> GoalFacts<'g> {
-    /// Whether the goal says a finding exists (metering rule 8). With no
-    /// premise: the `Registration` blocker (a rejected registration, R0310 to
-    /// R0312) on any goal; and, on the goal of a conversion use, `Disproved`
-    /// and a `NoMatch`, `NumericGap` or `Ambiguous` outcome, which
-    /// `conversion_failure` publishes as a finding. A `Disproved` goal that is
-    /// not a use's own is a candidate's eliminated requirement, not a finding.
     fn discloses_finding(&self, conversion_use: bool) -> bool {
         use crate::analysis::conversions::{PairBlocker, PairOutcome};
         self.premise.is_none()
@@ -163,14 +155,11 @@ impl<'g> GoalFacts<'g> {
                         )))
     }
 
-    /// No state `discloses_finding` names. Every field is named, so a new one
-    /// fails to compile until it is decided here (metering rule 8).
     fn publishes_nothing_at_limit(&self, conversion_use: bool) -> bool {
         let Self {
             state: _state,
             premise: _premise,
             conversion_outcome: _conversion_outcome,
-            // Identity, facts, proof structure and the dependencies they name.
             id: _id,
             judgment: _judgment,
             site: _site,
@@ -208,9 +197,6 @@ impl<'g> Evidence<'g> {
         &self.goals
     }
 
-    /// A `ResourceLimit` report publishes no goal state that discloses a
-    /// finding (metering rule 8). `conversion_uses` are the goals of the
-    /// conversion uses, whose verdict is a finding.
     pub(in crate::analysis) fn withhold_findings(&mut self, conversion_uses: &[&GoalId]) {
         for (index, goal) in self.goals.iter_mut().enumerate() {
             goal.withhold_findings(conversion_uses.iter().any(|id| id.index == index));
@@ -223,7 +209,6 @@ impl<'g> Evidence<'g> {
     ) -> bool {
         let Self {
             goals,
-            // Identity, the proof's equations and assumptions: not findings.
             report: _report,
             output_equations: _output_equations,
             assumptions: _assumptions,
@@ -291,8 +276,6 @@ enum Predicate {
 }
 
 impl Predicate {
-    // These identities come exclusively from the captured prelude's lookup in
-    // RequirementMetadata, never by looking at a user declaration's name.
     fn of(intrinsic: &Intrinsic) -> Self {
         match intrinsic.name() {
             "noBorrow" => Self::NoBorrow,
@@ -492,7 +475,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         &mut self,
         id: &DeclarationId,
     ) -> Work<Option<&'r ordinary::FamilyFacts<'g>>> {
-        // All IDs at this seam already came from the captured inventory.
         self.elab.step(1)?;
         Ok(self.input.ordinary.unwrap().captured_family(id))
     }
@@ -704,7 +686,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         self.evidence.assumptions.clear();
     }
 
-    /// Install only written, canonical assumptions before checking a body.
     pub(in crate::analysis::scalars) fn add_body_assumptions(
         &mut self,
         module: &'g Module,
@@ -1033,8 +1014,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             .zip(&mut pair)
         {
             self.elab.step(1)?;
-            // The typed expression slot supplies the origin. Equality only
-            // validates that this expression is the corresponding tuple member.
             let slot = &inference.slots[node];
             if !slot.blocked
                 && matches!(ty.as_ref(), TypeTerm::Callable { .. })
@@ -1081,9 +1060,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         else {
             return Ok(());
         };
-        // Match the written input binder before substitution. A property of
-        // the whole tuple expands into its two members; a property of one
-        // uniquely occurring binder gets just that member's origin.
         if matches!(formal, TypeTerm::Parameter { declaration, .. } if std::ptr::eq(*declaration,*subject))
         {
             self.attach_argument_pair(goal, pair.clone())?;
@@ -1290,7 +1266,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         for index in 0..self.evidence.goals[goal].assumptions.len() {
             if conversion_relation {
                 break;
-            } // Check the pair and conflict before using a relation.
+            }
             self.elab.step(1)?;
             let assumption = self.evidence.goals[goal].assumptions[index].clone();
             if self.same_goal(assumption.index, goal, true)? {
@@ -1520,7 +1496,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 .primitives
                 .and_then(|core| core.winner_for_inputs(id, &inputs))
             else {
-                // Only explicit evidence can discharge a rigid element copy.
                 if self.rigid_copy_input(id, &inputs) {
                     if let Some(state) =
                         self.assumption_output(goal, &family.header, &inputs, &filters)?
@@ -1540,8 +1515,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     return Ok(GoalState::Disproved);
                 }
             }
-            // This ground region has already passed the required-winner comparison
-            // against every captured registration, even those not eligible to call.
             return self.expand_selected_contract(
                 goal,
                 family,
@@ -1712,8 +1685,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(true)
     }
 
-    /// Only the actual absence of a matching disposer permits structural copying.
-    /// This does not authorize an explicit dispose call.
     pub(in crate::analysis::scalars) fn aggregate_has_disposer(
         &mut self,
         site: Site<'g>,
@@ -2342,9 +2313,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 && primitive_name(ok) == Some("bool")
                 && primitive_name(error) == Some("i32")
             {
-                // The installed role checks both payload layouts, and its
-                // pinned error storage seals the origin and retained cause.
-                // Only the exact Ok variant lacks storage for an Err wrapper.
                 let module = self.evidence_module(&declaration.module)?;
                 if variant != Some(&role.err.id) {
                     self.property_dependency(

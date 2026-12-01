@@ -1,5 +1,3 @@
-//! Admission of the compiler's known-environment copy operation. This is not
-//! an ordinary implementation or evidence for an arbitrary `copy(T)` goal.
 use super::*;
 use crate::analysis::typed::{Primitive, PrimitiveOperation, PrimitiveProvider, PrimitiveRole};
 use crate::analysis::{declarations::Budget, ordinary::source};
@@ -88,9 +86,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         {
             return Ok(false);
         }
-        // Use the captured, closed family, and do not filter by explicit
-        // arguments here: no ordinary contender may overlap this input.
-        // Neither origins nor requirement truth participate in ordinary ranking.
         let mut budget = Budget {
             limits: self.elab.limits,
             statistics: self.elab.statistics,
@@ -108,8 +103,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             return Ok(false);
         }
 
-        // One definite exclusive capture disproves duplication, regardless of
-        // whether we can lower the rest of the environment as a positive layout.
         if !std::ptr::eq(arrow.site.module, &module.key)
             || arrow.premise.is_some()
             || arrow.mode.is_none()
