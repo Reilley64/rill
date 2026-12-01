@@ -2544,8 +2544,6 @@ pub(super) fn run<'a, 'g>(
         let operation = match operation {
             Ok(operation) => operation,
             Err(Stop::Pending(node)) => {
-                // This path cannot continue without the missing judgment. Keep
-                // checking independent reached paths for definite rejection.
                 blocked.get_or_insert(node);
                 blocks.push(Block {
                     site,
@@ -2573,7 +2571,6 @@ pub(super) fn run<'a, 'g>(
         admission.after(action, &operation, blocks.len());
         if matches!(edges, Edges::Branch { .. }) {
             budget.reserve(state.len())?;
-            // Record binder fields are initialized beside their root below.
             if let Action::AdvanceOwnedList {
                 into: Some(item), ..
             } = action
@@ -2583,15 +2580,11 @@ pub(super) fn run<'a, 'g>(
         }
         let mut successor = |pc, state| known.add(pc, state, budget);
         let terminator = match edges {
-            // Publication returns a lowering PC and a checked caller state.
-            // Intern the pair; the PC alone is not a MIR block index.
             Edges::Next(next) => {
                 Terminator::Goto(successor(effects.join_resume.unwrap_or(next), state)?)
             }
             Edges::Branch { yes, no } => {
                 let mut on_yes = state.clone();
-                // Both outcomes retain the unique cursor until lexical cleanup.
-                // Only a successful advance initializes the iteration binder.
                 if let Action::AdvanceOwnedList {
                     into: Some(item), ..
                 } = action
