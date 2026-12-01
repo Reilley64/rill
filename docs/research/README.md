@@ -23,6 +23,7 @@ These reports predate later Rill decisions. Their original report-only commits a
 - [Compiler, standard-library and LSP repository layouts](compiler-stdlib-lsp-repository-layouts.md) examines source ownership, semantic reuse, tests and releases across six language ecosystems.
 - [mise toolchain management](mise-toolchain-management.md) examines tool/version/task ownership, platform prerequisites and unresolved LLVM 23 installation choices.
 - [LLVM 23 provisioning options](0046-llvm23-provisioning-options.md) checks actual upstream and Conda artifacts, native prerequisites and static-link verification requirements.
+- [CI timing practices](ci-timing-practices.md) surveys how Rust, Go, Swift, Zig, Roc, Gleam, Inko and Solang keep CI time down, GitHub's runner, cache and merge-queue limits, and ranks what Rill could adopt against its measured step times.
 
 These reports support the setup interview. ri-x5n records accepted answers and open decisions; research suggestions alone do not authorize implementation.
 
