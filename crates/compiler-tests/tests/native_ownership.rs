@@ -1,5 +1,3 @@
-//! Exercise the same native archive used by installed capture, without Rill lowering.
-
 use std::path::Path;
 use std::{fs, process::Command};
 

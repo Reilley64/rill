@@ -1,4 +1,3 @@
-//! Registration-time routes are exact type dependencies, not applicability proofs.
 use super::*;
 use ordinary::{ImplementationFacts, RequirementTarget, shape};
 use std::collections::BTreeSet;

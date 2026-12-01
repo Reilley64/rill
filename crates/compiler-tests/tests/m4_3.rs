@@ -1,4 +1,3 @@
-//! M4.3 public scalar/control assertions, not Rill execution or ownership acceptance.
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, check_scalars};
 use compiler::analysis::{AnalysisLimits, Stage, analyze_declaration_types};
@@ -1379,4 +1378,31 @@ fn empty_void_body_has_scoped_completion_not_ownership_or_full_body_acceptance()
     assert!(result.not_performed().contains(&Stage::Ownership));
     assert!(result.not_performed().contains(&Stage::Bodies));
     assert_eq!(result.context(), graph.id());
+}
+
+#[test]
+fn an_unsupported_operand_beside_an_unconstrained_literal_does_not_prove_missing_context() {
+    for source in [
+        "let x = 1 + [2];",
+        "let x = [2] + 1;",
+        "let x = 1 + (2 + [3]);",
+        "function f(): void { let x = 1 + [2]; }",
+        "function f(): void { let x = (1 + 2) * [3]; }",
+    ] {
+        inspect(source, |_, r| {
+            let failure = r.unwrap_err();
+            assert_eq!(
+                failure.kind,
+                compiler::analysis::scalars::ScalarFailureKind::Incomplete,
+                "{source}"
+            );
+            assert!(
+                !failure.partial.findings.iter().any(|f| matches!(
+                    f.kind,
+                    compiler::analysis::scalars::ScalarFindingKind::NumericContext
+                )),
+                "{source}"
+            );
+        });
+    }
 }

@@ -19,15 +19,11 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
         function nested(xs: List<i32>, again: bool): void { { let view = &xs; while (again) { continue; } let last = view; } }
     "#,
         |_, module, receipt| {
-            // These are afd1afd's exact caps on this entire capture, not caps
-            // derived by first running the new optional proof.
             let limits = |max_work, max_entries, max_depth| AnalysisLimits {
                 max_work,
                 max_entries,
                 max_depth,
             };
-            // Metering rule 11 (ri-785.9): the whole-graph cap was
-            // 191,781/4,867/6 until the i32 equality source root (+316/+134).
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(191781, 4867, 6)));
             let graph = analyze_ownership(receipt, limits(192114, 5001, 6));
             assert_eq!(
@@ -273,10 +269,6 @@ fn installed_list_backing_on_budget_delivery() {
     );
 }
 
-// ri-px1.9 (D4): a frame that owns a LockGuard<i32> across the proved
-// feasible backedge. Delivery releases the guard once, through its protected
-// provider, before the frame's remaining parameter storage ends; it exports
-// nothing. Without delivery the ordinary suffix exports, then releases.
 #[test]
 fn installed_guard_release_on_budget_delivery() {
     use compiler::analysis::Statistics;
@@ -333,7 +325,6 @@ fn installed_guard_release_on_budget_delivery() {
                 .provider
                 .as_ref()
                 .unwrap();
-            // One protected release of `name`, then the bool parameter ends.
             let assert_delivery = |cleanup: &[Obligation<'_>], name: &[u8]| {
                 let [
                     Obligation::ReleaseGuard {
@@ -352,7 +343,6 @@ fn installed_guard_release_on_budget_delivery() {
                 assert!(std::ptr::eq(*entry, &provider.entry.id));
                 assert_eq!(flag.root.span.bytes(), b"again: bool");
             };
-            // Targeted query and ordinary graph root of the witness.
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             let local = lower("hold", AnalysisLimits::default());
             assert_eq!(local.completion(), Completion::Checked, "{local:?}");
@@ -372,8 +362,6 @@ fn installed_guard_release_on_budget_delivery() {
                 assert!(proof.on_entry_delivery.retained.is_none());
                 assert_delivery(&proof.on_entry_delivery.cleanup, b"lock: LockGuard<i32>");
                 assert_delivery(&loop_delivery_cleanup(mir, proof), b"lock: LockGuard<i32>");
-                // Without delivery the loop exits to the ordinary suffix:
-                // export the result, then release the guard once.
                 let (_, ordinary_exit) = branch_targets(mir);
                 let suffix = render_path(mir, ordinary_exit);
                 assert_eq!(
@@ -392,7 +380,6 @@ fn installed_guard_release_on_budget_delivery() {
                 assert_eq!(operand.root.span.bytes(), b"lock: LockGuard<i32>");
             }
 
-            // A guard released before the loop is not released again on delivery.
             let released = lower("released", AnalysisLimits::default());
             let released_mir = released.mir().unwrap();
             let released_root = &graph.roots()[root_at(&graph, "released")];
@@ -413,9 +400,7 @@ fn installed_guard_release_on_budget_delivery() {
                 );
             }
 
-            // A guard moved into a local is released before the flag ends in
-            // the targeted proof. Its graph root stays open at the body, as
-            // D3 left it, and publishes no delivery proof.
+            // ri-qlh.35
             let moved = lower("moved", AnalysisLimits::default());
             let moved_mir = moved.mir().unwrap();
             let moved_proof = moved_mir.cancellation().unwrap();
@@ -429,7 +414,6 @@ fn installed_guard_release_on_budget_delivery() {
             assert!(moved_root.mir().is_none());
             assert!(matches!(moved_root.enabled_frame(), Delivery::Unresolved));
 
-            // Exact caps, each independently one short.
             let shorts = |exact: AnalysisLimits| {
                 [
                     AnalysisLimits {
@@ -498,10 +482,6 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
         function nested(again: bool, lock: LockGuard<i32>): void { { let view = &lock; while (again) { continue; } let last = view; } }
     "#,
         |_, module, receipt| {
-            // Measured at the parent before guard frames could carry a
-            // delivery proof: the graph at 3da1d5a3 (with B6's i32 equality
-            // root), the targeted caps at both 0f595438 and 3da1d5a3. None of
-            // these shapes gains a proof.
             let limits = |max_work, max_entries, max_depth| AnalysisLimits {
                 max_work,
                 max_entries,
@@ -574,10 +554,6 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
     );
 }
 
-/// Review ci-uaa1 (ri-px1.9 #3): a guard-owning loop frame whose ordinary path
-/// returns the guard has no release of it to verify. It stops at the guard
-/// parameter with no delivery proof, at the caps measured at the parent
-/// 3da1d5a3 (targeted 1,888/25/2, graph 186,018/4,120/5).
 #[test]
 fn guard_returned_after_a_loop_keeps_its_parent_caps() {
     use compiler::analysis::ownership::{Delivery, GraphCompletion, analyze_ownership};
@@ -743,7 +719,6 @@ function constant(slot: &mut &bool, input: &bool): bool {
                                 .bytes(),
                             b"*slot = input;"
                         );
-                        // The other identical store is after the loop, not its witness.
                         let nodes = &module.syntax.nodes;
                         let decl = declaration(module, name);
                         let body = nodes[decl.node].children[1];
@@ -770,6 +745,65 @@ function constant(slot: &mut &bool, input: &bool): bool {
                     }
                     _ => unreachable!(),
                 }
+            }
+        },
+    );
+}
+
+#[test]
+fn installed_only_an_immutable_bool_parameter_is_an_independent_condition() {
+    probe_with_typed(
+        "cancellation::installed_only_an_immutable_bool_parameter_is_an_independent_condition",
+        r#"
+type Gate = { open: bool; }
+function check(): bool { return true; }
+function bare(slot: &mut &bool, input: &bool, enter: bool): bool {
+    let flag = true;
+    *slot = &flag;
+    if (enter) { *slot = input; }
+    while (enter) { continue; }
+    *slot = input;
+    return flag;
+}
+function grouped(slot: &mut &bool, input: &bool, enter: bool): bool {
+    let flag = true;
+    *slot = &flag;
+    if (((enter))) { *slot = input; }
+    while (((enter))) { continue; }
+    *slot = input;
+    return flag;
+}
+function called(slot: &mut &bool, input: &bool): bool {
+    let flag = true;
+    *slot = &flag;
+    if (check()) { *slot = input; }
+    while (check()) { continue; }
+    *slot = input;
+    return flag;
+}
+function projected(slot: &mut &bool, input: &bool, gate: Gate): bool {
+    let flag = true;
+    *slot = &flag;
+    if (gate.open) { *slot = input; }
+    while (gate.open) { continue; }
+    *slot = input;
+    return flag;
+}
+        "#,
+        |_, module, receipt, _| {
+            for (name, independent) in [
+                ("bare", true),
+                ("grouped", true),
+                ("called", false),
+                ("projected", false),
+            ] {
+                let report = query(receipt, module, name);
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                assert_eq!(
+                    report.mir().unwrap().cancellation().is_some(),
+                    independent,
+                    "{name}"
+                );
             }
         },
     );
@@ -1118,8 +1152,6 @@ function callerOfNestedBody(enter: bool): void {
                     assert!(
                         matches!(locals, [MirCleanup::Drop(place)] if place.root.span.bytes() == b"calleeText")
                     );
-                    // Both possible backing owners were declared after slot; without
-                    // the retained dependencies they would retire before the slot.
                     assert_eq!(
                         cleanup,
                         [
@@ -1366,7 +1398,6 @@ function outsideSubset(value: bool): void {
                     request.test_mode
                 );
                 if !covered {
-                    // Exact ordinary stats from 0fbf765 for this unchanged capture.
                     let exact = AnalysisLimits {
                         max_work: 4074,
                         max_entries: 197,
@@ -1505,7 +1536,6 @@ fn aggregate_outside_cancellation_keeps_ordinary_budget() {
         "cancellation::aggregate_outside_cancellation_keeps_ordinary_budget",
         "function tupleOnly(pair: [bool, bool]): void {}\n",
         |_, module, receipt, _| {
-            // Both are the measured ordinary limits for this capture at 0fbf765.
             let limits = AnalysisLimits {
                 max_work: 2284,
                 max_entries: 108,
@@ -1532,7 +1562,6 @@ fn empty_entry_proof_costs_an_entry() {
         |_, module, receipt, _| {
             let report = query(receipt, module, "leaf");
             assert!(report.mir().unwrap().cancellation().is_some());
-            // Without the entry proof the ordinary result occupied nine entries.
             let limits = AnalysisLimits {
                 max_entries: 9,
                 ..Default::default()
@@ -1586,10 +1615,63 @@ function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b
     );
 }
 
+#[test]
+fn path_conditions_are_charged_against_the_callers_limits() {
+    probe_with_typed(
+        "cancellation::path_conditions_are_charged_against_the_callers_limits",
+        r#"function leaf(): void {}
+function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): void {
+    if (b0) {}
+    if (b1) {}
+    if (b2) {}
+    if (b3) {}
+    if (b4) {}
+    if (b5) {}
+    if (b6) {}
+    if (b7) {}
+    leaf();
+}
+function loops(enter: bool, again: bool): void {
+    while (enter) { if (again) {} continue; }
+    leaf();
+}
+"#,
+        |_, module, receipt, _| {
+            for name in ["diamonds8", "loops"] {
+                let id = &declaration(module, name).id;
+                let report = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                assert!(report.mir().unwrap().cancellation().is_some(), "{name}");
+                let spent = report.statistics();
+                let exact = AnalysisLimits {
+                    max_work: spent.work,
+                    max_entries: spent.entries,
+                    max_depth: spent.max_depth,
+                };
+                let again = lower_body(receipt, module, id, exact).unwrap();
+                assert_eq!(again.completion(), Completion::Checked, "{name}");
+                assert_eq!(again.statistics(), spent, "{name}");
+                for short in [
+                    AnalysisLimits {
+                        max_work: spent.work - 1,
+                        ..exact
+                    },
+                    AnalysisLimits {
+                        max_entries: spent.entries - 1,
+                        ..exact
+                    },
+                ] {
+                    let report = lower_body(receipt, module, id, short).unwrap();
+                    crate::limit::assert_body_limit(&report);
+                }
+            }
+        },
+    );
+}
+
 #[path = "cancellation/replacement.rs"]
 mod replacement;
 
-/// The cleanup of the one loop-backedge delivery successor in `proof`.
 fn loop_delivery_cleanup<'g>(
     mir: &Mir<'g>,
     proof: &compiler::analysis::ownership::Cancellation<'g>,
@@ -1678,9 +1760,6 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                     let [condition, loop_body] = nodes[site].children[..] else {
                         panic!("expected loop condition and body");
                     };
-                    // A concrete bad input is enter=true: the direct immutable
-                    // parameter read enters the loop, and the continue is unconditional.
-                    // The normal zero-iteration path instead uses enter=false.
                     let condition_facts = expr(condition);
                     assert_eq!(
                         condition_facts.place,
@@ -1892,8 +1971,6 @@ fn assert_repaired_exit(
 }
 
 fn assert_parameter_ends(cleanup: &[MirCleanup<'_>], params: &[NodeId], module: &loader::Module) {
-    // Each frame parameter ends once. The outward contents are not a
-    // parameter-owned cleanup operand, even when they were overwritten.
     assert_eq!(cleanup.len(), params.len());
     for (action, &param) in cleanup.iter().zip(params.iter().rev()) {
         let MirCleanup::EndStorage(place) = action else {

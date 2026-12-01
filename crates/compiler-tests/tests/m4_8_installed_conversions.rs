@@ -1,4 +1,3 @@
-//! Installed conversion dispatch, not Rill execution or error wrapping.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -173,7 +172,6 @@ fn numeric(root: &Path, mode: bool) {
     ",
     );
     let report = analyze_typed(&graph, AnalysisLimits::default());
-    // `gap` is a `NumericGap` use and `mismatch` an `ErrorAgreement::Disagrees`.
     limit::assert_typed_limits_below(&graph, &report);
     let app = graph
         .modules()
@@ -538,7 +536,6 @@ fn user_dispatch(root: &Path, mode: bool) {
         function generic<T, E>(value: T): Result<Target, E> where tryInto(Target, T, E) { return cast<Target>(value); }
     ");
     let report = analyze_typed(&graph, AnalysisLimits::default());
-    // `mismatch` is an `ErrorAgreement::Disagrees` (R0313).
     limit::assert_typed_limits_below(&graph, &report);
     let app = graph
         .modules()
@@ -790,8 +787,6 @@ fn rejected_registrations(root: &Path, mode: bool) {
         Some(ConversionProvider::NumericTryInto(_))
     ));
     assert!(use_.selected_result.is_none());
-    // Ruling 19 (1): a `Registration` blocker and a goal state that cites it
-    // disclose a rejected registration, so no limited report publishes them.
     limit::assert_typed_limits_below(&graph, &report);
     let stats = report.statistics();
     let short = analyze_typed(
@@ -810,9 +805,6 @@ fn rejected_registrations(root: &Path, mode: bool) {
     );
 }
 
-/// Ruling 23 (item 1 widened): a conversion use with no premise discloses a
-/// finding through its outcome and agreements as well as `Registration`. Each
-/// source is a use whose exact run publishes the state; no limited run does.
 fn limited_uses(root: &Path, mode: bool) {
     let target = "import std::convert::from; type Target = {};";
     let pair = "type Pair<A, B> = { a: A; b: B };";
@@ -942,7 +934,6 @@ fn authority(root: &Path, mode: bool) {
         Err(QueryError::InvalidRequest)
     ));
 
-    // Removing a metadata-only module must not block an independent provider or create a receipt.
     let bytes = standard_root.join("bytes.rill");
     let hidden = standard_root.join("bytes.uninstalled");
     fs::rename(&bytes, &hidden).unwrap();

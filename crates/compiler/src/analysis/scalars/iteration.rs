@@ -1,13 +1,9 @@
-//! Iteration through the same selection and evidence engine as written calls.
 use super::*;
 use crate::analysis::typed::{CollectionOperation, ListTraversal};
 
-/// Checked handoff at the original `for ... of` node. Goal queries retain the
-/// selected bodies and exact substitutions; this is not an ownership judgment.
 #[derive(Debug)]
 pub struct Iteration<'g> {
     pub source: NodeId,
-    /// The typed List literal under transparent groups, not a computed List.
     pub(in crate::analysis) list_literal: Option<NodeId>,
     pub pattern: NodeId,
     pub iterate: generics::GoalId,
@@ -16,9 +12,7 @@ pub struct Iteration<'g> {
     pub yielded: Type<'g>,
     pub some: &'g DeclarationId,
     pub none: &'g DeclarationId,
-    /// No storage handoff is implied by a user iterator's checked signatures.
     pub traversal: Option<ListTraversal>,
-    /// Checked shape of the written body, not ownership of its operands.
     pub(in crate::analysis) body: Option<IterationBodyKind>,
     pub(super) text_input: Option<&'g DeclarationId>,
 }
@@ -48,9 +42,7 @@ pub(super) enum IterationBody<'g> {
     Unsupported,
     Ordinary {
         option_text_item: bool,
-        /// An owned yield of an application record; field reads are ordinary.
         record_item: bool,
-        /// A shared reference yield; wrapping it in a variant is ordinary.
         reference_item: bool,
     },
     TextOption {
@@ -83,8 +75,6 @@ impl IterationBody<'_> {
         }
     }
 
-    // Follow only the direct statement result and its postfix operand during
-    // the existing top-down expression visit. Groups add depth, not new uses.
     pub(super) fn visit(&mut self, node: NodeId, syntax: &crate::parser::Node) {
         let Self::TextOption {
             direct: Some(d), ..
@@ -280,8 +270,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             && path.root.kind == DeclarationKind::Parameter
             && path.projections.is_empty()
         {
-            // This hint uses the same body classification as M5. Only the
-            // enclosing block can establish that its prefix reaches the loop.
             iteration.text_input = Some(path.root);
         }
         context.loops.pop();
@@ -291,8 +279,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if handoff.is_some() && flow.normal {
             body.breaks.remove(&node);
             body.continues.remove(&node);
-            // The checked List traversal can end immediately (None), irrespective
-            // of the body. The remaining body exits are possible Some edges.
             flow = self.union(flow, &body)?;
         }
         Ok((flow, handoff))
@@ -322,8 +308,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 && matches!(arguments.as_slice(), [payload] if primitive_name(payload) == Some(primitive)))
     }
 
-    // Use the existing charged statement/expression visits. No second body walk
-    // or recursive admission of expressions containing propagation is needed.
     pub(super) fn iteration_expression(
         &mut self,
         module: &Module,
@@ -336,8 +320,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             return Ok(());
         }
         let syntax = &module.syntax.nodes;
-        // The admitted view is of the extracted string, not the whole
-        // Option carrier. Reject the written borrow before granting storage.
         if matches!(
             self.iteration_body,
             IterationBody::TextOption { item: Some(_), .. }

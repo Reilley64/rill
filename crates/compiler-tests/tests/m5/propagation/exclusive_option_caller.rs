@@ -1,6 +1,3 @@
-//! Ticket ri-vgz.3 (gap-analysis C1): `forward(input)?` over an exclusive
-//! `Option<&mut bool>` moves the carrier and its descriptor across a checked
-//! ordinary relay, with no shared copy.
 use super::*;
 use compiler::analysis::typed::TypedCompletion;
 use compiler::analysis::{
@@ -37,7 +34,6 @@ fn same(left: Place<'_>, right: Place<'_>) -> bool {
 enum Expect {
     Checked,
     Incomplete(&'static str),
-    /// Code, site and related site of the one finding.
     Rejected(&'static str, &'static str, &'static str),
 }
 
@@ -51,8 +47,6 @@ impl Expect {
     }
 }
 
-/// `(work, entries, depth)` as the exact limits, its statistics, and the
-/// limits one short on a single axis. An axis measured at 0 has no one-short cap.
 fn pinned(
     (work, entries, max_depth): (usize, usize, usize),
 ) -> (Statistics, AnalysisLimits, Vec<AnalysisLimits>) {
@@ -83,19 +77,12 @@ fn pinned(
     (stats, exact, short)
 }
 
-/// One caller per fixture beside `SIBLINGS`, so the whole-graph caps
-/// attribute to that caller. Pins the exact targeted and graph caps,
-/// `ResourceLimit` one short on each axis independently, the outcome of the
-/// targeted query and of the caller's ordinary graph root, and the graph's
-/// overall completion.
 fn exclusive_relay_caller(
     test: &str,
     name: &str,
     caller: &str,
     expect: Expect,
     target: (usize, usize, usize),
-    // The whole graph now, then before the i32 equality source root
-    // (ri-785.9, metering rule 11), which must give ResourceLimit.
     graph: [(usize, usize, usize); 2],
     graph_completion: GraphCompletion,
 ) {
@@ -168,7 +155,6 @@ fn exclusive_relay_caller(
         assert_eq!(root.ordinary_mir().is_some(), checked, "{name}");
         match expect {
             Expect::Checked => {
-                // `dead` also depends on its `dispose(flag)`.
                 let forward = &declaration(module, "forward").id;
                 let relayed: Vec<_> = root
                     .dependencies()
@@ -234,7 +220,6 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
                 )
             });
             assert!(report.findings().is_empty());
-            // No shared copy of the carrier, its descriptor or its payload.
             assert!(!mir.blocks.iter().any(|b| matches!(
                 b.operation,
                 Operation::Copy { .. } | Operation::CopyOptionPayload { .. }
@@ -298,7 +283,6 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
                 [Operation::EndEmptyOption(operand), Operation::ConstructVariant { payload: None, .. },
                  Operation::Export(_), ..] if same(*operand, *into)));
             assert_return(&failure, &option.none.id, false, &[b"tail: string"]);
-            // The moved carrier, the stage and the descriptor are not ended again.
             for op in success.iter().chain(&failure) {
                 if let Operation::Cleanup(cleanup) = op {
                     assert!(cleanup.iter().all(|entry| !matches!(entry,
@@ -311,10 +295,6 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
     );
 }
 
-/// Positive: the call relay and its grouped form (rule 5: the same receipt,
-/// deeper by the written groups). At the parent revision b5e361de both were
-/// `Incomplete` at their postfix: `callerPostfix` at targeted 3,063/271/4 and
-/// graph 193,052/5,277/4, `callerGroup` at 3,073/275/5 and 193,302/5,281/5.
 #[test]
 fn exclusive_option_relay_callers_check_at_pinned_caps() {
     let test =
@@ -349,9 +329,6 @@ fn exclusive_option_relay_callers_check_at_pinned_caps() {
     }
 }
 
-/// Metering rule 2: the nearest unsupported siblings of the exclusive relay
-/// keep the caps measured at the parent revision b5e361de, before the relay
-/// was admitted, and stay `Incomplete` at the same postfix.
 #[test]
 fn unsupported_exclusive_relay_siblings_keep_parent_caps() {
     let test = "propagation::exclusive_option_caller::unsupported_exclusive_relay_siblings_keep_parent_caps";
@@ -408,10 +385,6 @@ fn unsupported_exclusive_relay_siblings_keep_parent_caps() {
     }
 }
 
-/// The relayed descriptor keeps the carrier's exclusive loan: the moved
-/// carrier cannot be read again, and while the descriptor is live its local
-/// backing is neither accessed, escaped nor released. Once the descriptor is
-/// dead, release checks.
 #[test]
 fn exclusive_option_relay_checks_reached_moves_and_loans() {
     let test = "propagation::exclusive_option_caller::exclusive_option_relay_checks_reached_moves_and_loans";
@@ -498,10 +471,7 @@ function dead(): Option<bool> {
     }
 }
 
-/// Review ci-uaa1 (ri-vgz.3 #3): the relayed descriptor carries no exact
-/// target, so a write through it is the open question. M4 issues no receipt
-/// for the write, so ownership never runs: the typed query stops `Incomplete`
-/// at the write with a pending `Storage` Result use (as RFC 0007 O1/O2, `ri-1up`).
+// ri-qlh.42
 #[test]
 fn write_through_a_relayed_view_has_no_typed_receipt() {
     let source = format!(
@@ -553,9 +523,6 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
     );
 }
 
-/// The relay is admitted only at a postfix over an exclusive Boolean carrier:
-/// returning the call unpropagated and an `Option<&mut i32>` carrier stay
-/// `Incomplete` at their sites, at the caps of the parent revision b5e361de.
 #[test]
 fn unpropagated_call_and_other_payload_stay_incomplete() {
     let test =

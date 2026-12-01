@@ -1,4 +1,3 @@
-//! Loop worklist and transfer targets. A jump leaves only its target's iteration scopes.
 use super::*;
 use crate::analysis::{
     scalars::{Iteration, IterationBodyKind, data::Pattern, generics::GoalState},
@@ -94,8 +93,6 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             running = next;
         }
-        // Each Some edge moved one known element. Only the fully consumed
-        // paths reach this None edge; breaks were already recorded separately.
         exits.extend(running);
         Ok(exits)
     }
@@ -123,7 +120,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if !self.first_visit(&mut state, &mut seen)? {
                 continue;
             }
-            // The condition can itself transfer to this loop.
             let jumped = self.with_loop(node, |check| {
                 for (truth, state) in check.branch_condition(condition, state, depth + 1)? {
                     if truth {
@@ -175,8 +171,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && iteration.traversal == Some(crate::analysis::typed::ListTraversal::Owned)
             && match iteration.yielded.as_ref() {
                 TypeTerm::Primitive(p) => p.name() != "never",
-                // A shared reference to an application record owes no Result
-                // and holds no cleanup.
                 TypeTerm::Reference {
                     mutable: false,
                     referent,
@@ -231,8 +225,6 @@ impl<'a, 'g> Check<'a, 'g> {
         let source = iteration.map_or(source, |handoff| handoff.source);
         let source_paths = self.expression(source, state, depth + 1)?;
         self.dead_statement(body, Residence::default(), depth + 1)?;
-        // A conditional iterate/next pair does not prove either Some or
-        // None. Check the following lexical source, not an iterator exit.
         if source_paths.is_empty() {
             Ok(Vec::new())
         } else {
@@ -262,7 +254,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if !self.first_visit(&mut state, &mut seen)? {
                 continue;
             }
-            // None has no retained Result, but any outer residence remains.
             self.budget.reserve(1)?;
             exits.push(state.fork(self.budget)?);
             let jumped = self.with_loop(node, |check| {
@@ -293,8 +284,6 @@ impl<'a, 'g> Check<'a, 'g> {
         else {
             return Ok(None);
         };
-        // Keep the bounded handoff out of enclosing iteration worklists.
-        // There is no cursor evidence for lexical (rather than live) visits.
         if self.dead_depth != 0
             || !self.loops.is_empty()
             || source.access != Access::Owned
@@ -428,8 +417,6 @@ impl<'a, 'g> Check<'a, 'g> {
         else {
             return Ok(false);
         };
-        // The ordinary comparison can retain a role premise. The proved
-        // goal and the protected, Clear First winner discharge it here.
         if !ordinary.checked
             || ordinary
                 .premise
@@ -445,7 +432,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(false);
         }
-        // An irrefutable payload cannot take the failure arm of a Some.
         Ok(self
             .facts(syntax[binding].children[0])?
             .is_some_and(|facts| {
@@ -487,9 +473,6 @@ impl<'a, 'g> Check<'a, 'g> {
         }
         let option = self.core.option.unwrap();
         let item = Root::Local(binder);
-        // The selected next result is Option<Option<string>>. The outer None
-        // ends iteration; on outer Some the item has either inner tag. Split
-        // those tags only if the body tests them: neither carries a Result.
         let mut queue = VecDeque::from(initial);
         let mut seen = Vec::new();
         let mut exits = Vec::new();
@@ -591,8 +574,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     .and_then(|scope| *scope)
                     .is_some_and(|scope| range.contains(&scope)),
                 Root::Temporary(temporary) => {
-                    // The iterator itself survives continue, but staged expression
-                    // operands and inner-loop storage do not survive either jump.
                     temporary == target && is_break
                         || temporary != target
                             && range.contains(&self.module.syntax.nodes[temporary].span.start())

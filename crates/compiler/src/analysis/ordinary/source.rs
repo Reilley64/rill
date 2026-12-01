@@ -1,4 +1,3 @@
-//! Conditional source comparison. Inputs are elaborated by the shared body engine.
 use super::*;
 
 pub(in crate::analysis) struct SourceCandidate<'r, 'g> {
@@ -43,7 +42,6 @@ pub(in crate::analysis) fn project<'r, 'g>(
     patterns::project(family, inputs, filters, false, budget)
 }
 
-/// Compare filtered *actual* domains, not just the set of intersecting bodies.
 pub(in crate::analysis) fn filters_agree<'g>(
     family: &FamilyFacts<'g>,
     inputs: &[Type<'g>],
@@ -79,9 +77,6 @@ pub(in crate::analysis) fn filters_agree<'g>(
     Ok(true)
 }
 
-/// Demand a uniform winner when caller parameters are rigid. The augmented
-/// alternatives establish viability and coverage; only original comparisons
-/// can establish dominance. Do not count the same body's alternatives twice.
 pub(in crate::analysis) fn rank<'g>(
     family: &FamilyFacts<'g>,
     viable: &[SourceCandidate<'_, 'g>],

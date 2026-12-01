@@ -1,10 +1,6 @@
-//! `get(&users, 0u64)` on a named owned `List<&Record>`: the result's payload
-//! refers to the List's element slot, which is destroyed with the List
-//! (RFC 0007, ri-2s0.7.2). The stored `&Record` itself, extracted by value,
-//! is the separate iteration route (ri-2s0.7).
+// docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
 use super::*;
 
-/// The written shape of an admitted lookup, read from facts already paid for.
 #[derive(Clone, Copy)]
 pub(super) struct ListElementLookup<'a, 'g> {
     operand: NodeId,
@@ -13,9 +9,6 @@ pub(super) struct ListElementLookup<'a, 'g> {
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    /// Screen on syntax and typed facts only (metering rule 1): no `step`,
-    /// reservation or allocation. The callee is matched against the fixed
-    /// array of List operations, which is constant-sized.
     pub(super) fn list_element_lookup(
         &self,
         facts: &ExpressionFacts<'g>,
@@ -43,7 +36,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let TypeTerm::Nominal { arguments, .. } = facts.ty.as_ref() else {
             return None;
         };
-        // `Option<&&Record>`: a reference to a stored shared record reference.
         let [payload] = arguments.as_slice() else {
             return None;
         };
@@ -78,8 +70,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         })
     }
 
-    /// The return storage of a lookup's result: a shared reference option,
-    /// which holds the loan of the element slot and has no cleanup of its own.
     pub(super) fn list_element_option_slot(
         &mut self,
         node: NodeId,
@@ -120,7 +110,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             };
             ElementIndex::Literal(u64::try_from(magnitude).map_err(|_| pending())?)
         } else {
-            // A plain `u64` local or parameter, read once at the lookup.
             let path = key.path.as_ref().ok_or_else(pending)?;
             if key.access != Access::Owned
                 || !matches!(

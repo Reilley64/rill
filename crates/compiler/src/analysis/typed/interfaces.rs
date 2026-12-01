@@ -108,7 +108,6 @@ impl<'g> Interfaces<'_, 'g> {
                 Position::new(owner, module, node, PublicInterfaceKind::Payload)
                     .check_type(self, &ty.ty)?;
             } else {
-                // A failed enclosing type expression can still contain resolved type uses.
                 self.budget.reserve(syntax.children.len())?;
                 pending.extend(syntax.children.iter().rev());
             }

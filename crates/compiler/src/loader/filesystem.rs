@@ -1,4 +1,3 @@
-//! Exact, bounded local filesystem observations. This is not a sandbox.
 use super::{Failure, FailureKind, Finding, Limits, Result, failure};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
@@ -114,8 +113,6 @@ impl Host {
                 }
                 Err(error) => return Err(io_error(&at, error)),
             };
-            // Do not stop at the match: budget consumption cannot depend on
-            // host directory enumeration order.
             for entry in directory {
                 add(&mut self.entries, 1, self.limits.max_directory_entries)?;
                 self.charge(1)?;

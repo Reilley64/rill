@@ -35,8 +35,6 @@ impl CollectionLinks {
     }
 }
 
-// The typed statics live in the linked image. The path is its captured location,
-// not a claim about whichever file might later occupy that path.
 #[derive(Clone, Copy)]
 enum Link {
     Provider(&'static ProviderLink<'static, u8>),

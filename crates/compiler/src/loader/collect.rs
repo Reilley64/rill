@@ -1,4 +1,3 @@
-//! Declaration inventory over M2 nodes, not a second parser or typed checker.
 use super::*;
 use crate::parser::NodeId;
 
@@ -21,7 +20,6 @@ pub(super) struct Import {
 }
 
 pub(super) fn spelling(syntax: &Syntax, id: NodeId) -> String {
-    // M2 admits names only after strict UTF-8 validation.
     std::str::from_utf8(syntax.nodes[id].span.bytes())
         .unwrap()
         .to_owned()
@@ -211,7 +209,6 @@ pub(super) fn collect(
         };
         host.charge(n.children.len())?;
         for &child in n.children.iter().rev() {
-            // Enum members inherit the enum's visibility, not an import binding.
             let child_public = n.kind == NodeKind::Enum && public;
             stack.push((child, child_scope, child_public, n.kind == NodeKind::Module));
         }

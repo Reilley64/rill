@@ -1,9 +1,3 @@
-//! Metering rule 8, round 3: a withheld value must not read as complete. At
-//! every cap below a typed run's own, no public reader of the typed report's
-//! values (the inventory, the bodies, the conversion report built from the
-//! inventory) is more permissive than the same reader at the exact cap, and
-//! the limited report never reaches `Checked`, a receipt or (needing a
-//! receipt) MIR.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -102,7 +96,6 @@ fn standard_export<'g>(graph: &'g Graph, name: &str) -> &'g Binding {
         .unwrap()
 }
 
-/// How many function and implementation bodies the report reads `Checked`.
 fn checked_bodies(graph: &Graph, report: &GenericReport<'_>) -> usize {
     graph
         .modules()
@@ -122,22 +115,14 @@ fn checked_bodies(graph: &Graph, report: &GenericReport<'_>) -> usize {
         .count()
 }
 
-/// What every public reader of a typed report's values permits. A larger
-/// number is more permissive; a limited report must never exceed the exact one.
 #[derive(Debug)]
 struct Permits {
-    /// Typed `Checked`, which grants a receipt.
     typed_checked: usize,
     receipt: usize,
-    /// `Checked` bodies in `bodies()`.
     typed_bodies: usize,
-    /// `select_inputs(inventory(), ..)` returns a winner or any outcome.
     selection: usize,
-    /// `Checked` bodies of `analyze_generics(inventory(), ..)`.
     generics: usize,
-    /// `Checked` bodies of `analyze_conversions(inventory(), ..).bodies(..)`.
     conversions: usize,
-    /// A `ConversionReport` built over the inventory is not `ResourceLimit`.
     conversion_report_open: usize,
 }
 
@@ -182,10 +167,6 @@ fn dominated(limited: &Permits, exact: &Permits) -> bool {
 const TAIL: &str = "enum E { Left, Right } function g(): bool { return true; } \
     function f<A>(a: A): bool; implement f(a: E): bool { return true; }";
 
-/// Every work cap from zero to one short, one short on entries and one short
-/// on depth: a limited typed report never reaches `Checked`, a receipt or MIR
-/// (`lower_body`, `lower_root` and `analyze_ownership` take a `TypedReceipt`),
-/// and no reader of its values is more permissive than at the exact cap.
 #[track_caller]
 fn sweep(source: &str) {
     let source = format!("import std::convert::into; {source} {TAIL}");
@@ -218,7 +199,6 @@ fn sweep(source: &str) {
         }
         limited += 1;
         assert!(report.receipt().is_none(), "a receipt at {cap:?}");
-        // Each withheld value reads as withheld, not as complete.
         assert_eq!(
             report.inventory().completion(),
             OrdinaryCompletion::ResourceLimit,
@@ -282,8 +262,6 @@ fn a_limited_typed_inventory_reads_resource_limit() {
     limit::assert_typed_limit(&report);
 }
 
-/// `select_inputs` at every work cap: a limited report names no outcome, as
-/// `query_pair` does (ruling 19 (2)). The sources give a winner and no match.
 #[test]
 fn a_limited_selection_names_no_outcome() {
     use compiler::analysis::ordinary::{Completion, analyze_ordinary};
@@ -328,8 +306,6 @@ fn a_limited_selection_names_no_outcome() {
     }
 }
 
-/// Every ordinary call and value of a body report, by module and node, with
-/// its output agreement: 0 undecided, 1 agrees, 2 disagrees.
 fn agreements(graph: &Graph, report: &GenericReport<'_>) -> BTreeMap<(bool, usize, usize), u8> {
     let rank = |agreement: &OutputAgreement<'_>| match agreement {
         OutputAgreement::NotDetermined => 0,
@@ -350,13 +326,6 @@ fn agreements(graph: &Graph, report: &GenericReport<'_>) -> BTreeMap<(bool, usiz
     found
 }
 
-/// Ruling 24 (1): `OutputAgreement::Disagrees` of an ordinary call or value is
-/// withheld at a limit, and the withheld state reads as undecided, never as
-/// `Agrees`. At every work cap below the exact one and one short on entries and
-/// on depth, each public reader of the agreement (the typed report's bodies,
-/// `analyze_generics` and `analyze_conversions(..).bodies(..)` over the
-/// inventory) publishes no `Disagrees`, and reads `Agrees` only where the exact
-/// run does.
 #[test]
 fn a_limited_report_reads_an_output_disagreement_as_undecided_never_as_agreeing() {
     let fixture = Fixture::new(

@@ -244,6 +244,26 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
             .then_some((role, variant))
     }
 
+    pub(super) fn bool_result_error(&self, ty: &TypeTerm<'g>) -> Option<&'g Intrinsic> {
+        self.scalar_result_role(ty)?;
+        let parent = match ty {
+            TypeTerm::Variant { parent, .. } => parent.as_ref(),
+            parent => parent,
+        };
+        let TypeTerm::Nominal { arguments, .. } = parent else {
+            return None;
+        };
+        let [success, error] = arguments.as_slice() else {
+            return None;
+        };
+        match error.as_ref() {
+            TypeTerm::Primitive(error) if scalar::scalar(success) == Some(Primitive::Bool) => {
+                Some(*error)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn text_result_role<'t>(
         &self,
         ty: &'t TypeTerm<'g>,

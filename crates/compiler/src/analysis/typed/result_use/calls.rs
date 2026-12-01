@@ -1,4 +1,3 @@
-//! Distinguish evaluation of an argument from commitment at invocation.
 use super::*;
 
 impl<'a, 'g> Check<'a, 'g> {
@@ -28,8 +27,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && let Some(DataExpression::CallableCopy(copy)) = &value.data
             && let [argument] = call.arguments.as_slice()
         {
-            // The borrow is evaluated, but neither it nor a Result residence
-            // enters the new owner: the checked fields are independent primitives.
             let borrowed = Root::Temporary(*argument);
             for state in &mut states {
                 let contents = state.take(borrowed, &[], self.budget)?;
@@ -51,7 +48,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 .collections
                 .forwards_list_to_owned_iterator(call.callee)
         {
-            // This backing operation changes the owner, not the element residences.
             for state in &mut states {
                 self.move_value(
                     state,
@@ -63,8 +59,6 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             return Ok(states);
         }
-        // Only the designated winner can transfer work to children. A legal
-        // application winner in this family keeps its ordinary call contract.
         let scoped = self.core.routine.is_some_and(|role| {
             role.needs_scoped_evidence(
                 call.callee,
@@ -105,8 +99,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
             }
             if scoped && self.fresh_result_slot(&value.ty).is_some() {
-                // A failed child proof has no known Result occurrence. Keep the
-                // caller residences; seeding from the type would blame the join.
                 forwarded.extend(pending);
             } else {
                 forwarded.extend(self.call_output(node, value, pending)?);
@@ -146,8 +138,6 @@ impl<'a, 'g> Check<'a, 'g> {
         }
         if !settled {
             self.pending(node, ResultUseBlocker::CallBoundary)?;
-            // Argument evaluation is separate from the conditional winner.
-            // Its hypothetical body cannot prove an outgoing residence.
             return if states.is_empty() {
                 Ok(states)
             } else {
@@ -252,7 +242,6 @@ impl<'a, 'g> Check<'a, 'g> {
                                 matches!(tag.as_ref(), Constructor::Boolean(_))
                             }
                             Content::Alias(_) | Content::PossibleAlias(_) => exact_descriptor,
-                            // Preserve ordinary hint invalidation on tuple storage.
                             Content::CallerBoolOrigin(_) | Content::ConsumedPair => primitive_tuple,
                             _ => false,
                         };
@@ -282,8 +271,6 @@ impl<'a, 'g> Check<'a, 'g> {
             let mut passed = state.take(root, &[], self.budget)?;
             self.budget.step(passed.len())?;
             if let Some(parameter) = symbolic_parameter {
-                // Export the effect on the formal at its proved delegate.
-                // Other origins, including any concrete occurrence, stay live.
                 passed.retain(|value| value.content != Content::Unclassified(*parameter));
             }
             if let Some(blocker) = native_release {
@@ -313,8 +300,6 @@ impl<'a, 'g> Check<'a, 'g> {
         states: Alternatives<'g>,
     ) -> Work<Alternatives<'g>> {
         if let Some(DataExpression::Propagation(branch)) = &value.data {
-            // The typed pipe call has already committed its arguments. Its Err
-            // edge forwards the wrapper, not the caller's unrelated residences.
             if branch.can_return {
                 for state in &states {
                     let state = state.fork(self.budget)?;
@@ -344,8 +329,6 @@ impl<'a, 'g> Check<'a, 'g> {
             return self.unsettled(node, depth);
         };
         let receiver = invocation.receiver;
-        // The typed invocation identifies the receiver. Its contract alone does
-        // not prove Result use for an erased callable or for owned captures.
         let syntax = &self.module.syntax.nodes[node];
         let pair_receiver = if syntax.kind == NodeKind::Call
             && syntax.children.as_slice() == [receiver]

@@ -1,4 +1,3 @@
-//! Typed callable source facts. No acquisition, transfer or loan checking.
 use super::*;
 use std::{cell::RefCell, rc::Rc};
 
@@ -397,8 +396,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(returns)
     }
 
-    // Syntactic wait only: the normal worklist still establishes the type and
-    // diagnostics, without a speculative check of the body at another width.
     pub(in crate::analysis::scalars) fn needs_numeric_width(
         &mut self,
         module: &'g Module,

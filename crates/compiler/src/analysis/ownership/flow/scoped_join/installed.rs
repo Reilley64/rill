@@ -1,4 +1,3 @@
-//! Project the checked operation into its observable MIR successors.
 use super::*;
 use crate::analysis::typed::RoutineRole;
 
@@ -52,8 +51,6 @@ impl<'g> Waiting<'g> {
 }
 
 impl<'g> Staged<'g> {
-    // The projected paths share only checked, immutable frame identities. A
-    // work item owns its own caller state and cancellation exit.
     fn fork(&self, budget: &mut Budget) -> ResultOf<Self> {
         budget.reserve(self.parent_state.len())?;
         budget.reserve(self.precommit_cleanup.len())?;
@@ -85,9 +82,6 @@ struct Successors<'g> {
 
 impl<'g> Successors<'g> {
     fn intern(&mut self, waiting: Box<Waiting<'g>>, budget: &mut Budget) -> ResultOf<JoinNext<'g>> {
-        // In one operation all sites, slots, source loans, and the underlying
-        // post-commit caller state are fixed. The key retains everything that
-        // varies, including delivery and whether a cleaning child staged a result.
         budget.step(1 + self.ids.len().max(1).ilog2() as usize)?;
         let next = self.ids.len();
         let id = match self.ids.entry(waiting.key()) {
@@ -131,9 +125,6 @@ impl<'g> Successors<'g> {
                     retained_results,
                 })
             }
-            // The exit is the same checked projection for all post-commit
-            // deliveries of this caller state. Entry delivery also uses it,
-            // but has its own staged-environment cleanup first.
             Successor::Cancel {
                 retired,
                 parent_exit,
@@ -168,9 +159,6 @@ pub(in crate::analysis::ownership::flow) fn check<'g>(
     let mut successors = Successors::default();
     let mut entries = Vec::new();
     let mut delivered = None;
-    // The selected operation checks its entry budget only after both direct
-    // captures have formed. It inherits the caller mask and request; neither
-    // starting a child nor returning enables parent delivery by itself.
     for enabled in [false, true] {
         for pending in [false, true] {
             let context = ParentDelivery { enabled, pending };

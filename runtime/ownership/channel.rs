@@ -20,8 +20,6 @@ pub fn release_receiver<T>(receiver: Receiver<T>) {
     drop(receiver);
 }
 
-// A blocking native call borrows its endpoint until return. It owns the
-// message until delivery or returns it on failure; it cannot detach a wait.
 pub fn send<T>(sender: &Sender<T>, value: T) -> Result<(), T> {
     sender.0.send(value).map_err(|error| error.0)
 }

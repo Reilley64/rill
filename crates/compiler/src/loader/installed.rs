@@ -1,4 +1,3 @@
-//! Capture the first-party installation without taking authority from a request.
 use super::collect::Import;
 use super::*;
 use std::path::Path;
@@ -146,8 +145,6 @@ impl InstalledProfile {
     }
 
     pub(super) fn source(self, path: &str) -> Option<&'static [u8]> {
-        // Explicit import discovery can capture this extension. It is not a
-        // member of the baseline required by every admitted role.
         if path == "routine.rill" {
             return Some(include_bytes!("../../../../stdlib/routine.rill"));
         }

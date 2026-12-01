@@ -1,6 +1,3 @@
-//! Original-byte lexer for the confirmed M1 policies in RFCs 0002/0003/0006/0010.
-//! Template nesting uses an explicit stack, never Rust call-stack recursion.
-
 use crate::source::{Snapshot, Span};
 use crate::unicode;
 
@@ -264,7 +261,6 @@ impl Scanner<'_> {
             } else {
                 self.code();
             }
-            // Every path consumes at least one original byte or reports host failure.
             assert!(self.at > before || self.result.status == LexStatus::Incomplete);
         }
         if self.result.status != LexStatus::Incomplete {
@@ -571,7 +567,6 @@ impl Scanner<'_> {
     }
 
     fn escape(&mut self, start: usize, decoded: &mut Vec<DecodedScalar>, template: bool) {
-        // A backslash cannot consume a physical ending in an ordinary quote.
         if self.rest().is_empty() || self.rest().starts_with(['\r', '\n']) {
             self.error(start, self.at, DiagnosticKind::InvalidEscape);
             return;
@@ -655,7 +650,6 @@ impl Scanner<'_> {
     }
 }
 
-/// Consume one complete digit/underscore sequence and validate separators.
 fn digits(bytes: &[u8], at: &mut usize, base: u32) -> bool {
     let start = *at;
     let mut previous_digit = false;
@@ -738,7 +732,6 @@ mod tests {
 
     #[test]
     fn controlled_counter_failure_is_incomplete_not_empty_success() {
-        // Inject a counter at the host boundary without allocating impossible input.
         let snapshot = Snapshot::capture("synthetic://counter", b"{").unwrap();
         let result = Scanner {
             snapshot: &snapshot,
@@ -757,7 +750,7 @@ mod tests {
         }
         .run();
         assert_eq!(result.status, LexStatus::Incomplete);
-        assert!(result.diagnostics.is_empty()); // Not a fabricated source failure.
-        assert!(result.tokens.is_empty()); // No invented EOF/completed token stream.
+        assert!(result.diagnostics.is_empty());
+        assert!(result.tokens.is_empty());
     }
 }
