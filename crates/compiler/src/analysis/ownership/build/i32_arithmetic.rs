@@ -195,7 +195,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             // like a parameter's.
             DeclarationKind::Binding if member_target => {}
             DeclarationKind::Parameter => {}
-            DeclarationKind::Binding if self.exclusive_field_reborrows != 0 => {
+            DeclarationKind::Binding if self.bindings.exclusive_field_reborrows != 0 => {
                 if target_facts
                     .initializer
                     .is_some_and(|init| !self.exclusive_field_reborrow(init, &target_facts.ty))
@@ -412,7 +412,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .arithmetic_local_path(operand, facts)
             .ok_or(Stop::Pending(node))?;
         self.budget.step(1)?;
-        self.locals
+        self.bindings
+            .named
             .get(path.root)
             .copied()
             .ok_or(Stop::Pending(node))

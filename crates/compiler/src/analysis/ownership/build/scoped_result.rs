@@ -56,7 +56,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && path.projections.is_empty()
             {
                 self.budget.step(1)?;
-                if let Some(&from) = self.locals.get(path.root)
+                if let Some(&from) = self.bindings.named.get(path.root)
                     && self.program.slots[from].members == 2
                     && matches!(
                         self.program.slots[from + 1 + position].cleanup,
