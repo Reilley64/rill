@@ -199,7 +199,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             (name, self.resolve_place(name, path)?, None)
         };
-        let source_cleanup = self.slots[source_slot].cleanup;
+        let source_cleanup = self.program.slots[source_slot].cleanup;
         let list_disposal = match source_cleanup {
             StorageCleanup::Unlowered if record_source.is_some() => None,
             StorageCleanup::DisposeListI32(_) if !text && !option_text && !record => None,
@@ -332,10 +332,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if let StorageCleanup::DisposeOwnedListIterOptionText(disposal) = cursor_cleanup {
             let element = disposal.element;
             let item = into.ok_or_else(pending)?;
-            if self.slots[item].cleanup != StorageCleanup::DropOptionPayload(element.some) {
+            if self.program.slots[item].cleanup != StorageCleanup::DropOptionPayload(element.some) {
                 return Err(pending());
             }
-            self.slots[item].cleanup = StorageCleanup::DropYieldedOptionText(element);
+            self.program.slots[item].cleanup = StorageCleanup::DropYieldedOptionText(element);
         }
         let cursor = self.allocate_slot(node, true, cursor_cleanup, None)?;
         let retire = self.cleanup_scope(node, &[cursor], next)?;
@@ -381,7 +381,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.in_loop = outer;
         self.record_field_disposal = enclosing;
         let yes = yes?;
-        self.code[head].edges = Edges::Branch { yes, no: retire };
+        self.program.code[head].edges = Edges::Branch { yes, no: retire };
         let entry = self.emit(
             name,
             Action::OpenOwnedList {

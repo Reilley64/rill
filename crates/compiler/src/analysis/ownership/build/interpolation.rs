@@ -58,7 +58,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
 
         self.budget.step(calls.len())?;
-        let first = self.slots.len();
+        let first = self.program.slots.len();
         for (index, call) in calls.iter().enumerate() {
             let ty = &self.value(call.expression)?.ty;
             if self.slot(call.expression, ty)? != first + index {

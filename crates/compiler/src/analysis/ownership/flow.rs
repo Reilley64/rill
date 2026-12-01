@@ -181,14 +181,18 @@ impl Edges {
 // scope cleanup reads it on entry: the record stays live up to that boundary,
 // which itself retires dependents before their sources.
 fn liveness(
-    slots: &[Local<'_>],
-    code: &[Instruction<'_>],
-    calls: &[Call<'_, '_>],
-    cleanups: &[Vec<Slot>],
+    program: &build::Program<'_, '_>,
     retained: &BTreeMap<Slot, RetainedContents>,
-    observing: &[Slot],
     budget: &mut Budget,
 ) -> ResultOf<Vec<BTreeSet<Slot>>> {
+    let build::Program {
+        slots,
+        code,
+        calls,
+        cleanups,
+        observing_disposers: observing,
+        ..
+    } = program;
     budget.reserve(3 * code.len())?;
     let mut live = vec![BTreeSet::new(); code.len()];
     let mut users = vec![Vec::new(); code.len()];
@@ -2456,20 +2460,14 @@ pub(super) fn run<'a, 'g>(
         callable_frame,
         locals: bindings,
         return_contract,
-        slots,
-        code,
-        calls,
-        list_arrow_pairs,
+        program,
         incoming_list_arrow,
-        mut cleanups,
-        body_scope,
         list_delivery_loop,
         dispose,
         retained,
         retains_exclusive_bool,
         incoming_exclusive_bools,
         incoming_shared_i32,
-        observing_disposers,
         budget,
         ..
     } = build;
@@ -2478,15 +2476,16 @@ pub(super) fn run<'a, 'g>(
         module,
         disposer: Some(disposer),
     };
-    let live = liveness(
-        &slots,
-        &code,
-        &calls,
-        &cleanups,
-        &retained,
-        &observing_disposers,
-        budget,
-    )?;
+    let live = liveness(&program, &retained, budget)?;
+    let build::Program {
+        slots,
+        code,
+        calls,
+        list_arrow_pairs,
+        mut cleanups,
+        body_scope,
+        observing_disposers: _,
+    } = program;
     let empty = Held::default();
     let mut known = KnownStates::default();
     let mut blocks = Vec::new();

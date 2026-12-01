@@ -72,8 +72,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let (action, receivers) = if all_incoming {
             let into = into.ok_or(Stop::Pending(node))?;
             if self.module.key.origin != Origin::Application
-                || self.slots[into].members != 2
-                || self.slots[into].custom_disposer.is_some()
+                || self.program.slots[into].members != 2
+                || self.program.slots[into].custom_disposer.is_some()
             {
                 return Err(Stop::Pending(node));
             }
@@ -100,7 +100,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         invocation: child.invocation,
                         body_site: child.body,
                         source: from,
-                        capture: self.slots[staged].place(self.module),
+                        capture: self.program.slots[staged].place(self.module),
                         body: ArrowBody::Reference(slot.arrow().result.clone()),
                     },
                 ))
@@ -108,8 +108,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             let (a, left) = receiver(0)?;
             let (b, right) = receiver(1)?;
             self.budget.reserve(3)?;
-            let pair = self.list_arrow_pairs.len();
-            self.list_arrow_pairs.push(ListArrowPair {
+            let pair = self.program.list_arrow_pairs.len();
+            self.program.list_arrow_pairs.push(ListArrowPair {
                 implementation: &join.role.implementation.id,
                 body: left.invocation,
                 children: [left, right],
@@ -138,7 +138,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if let Some(receivers) = receivers {
                 let into = receivers[i];
                 entry = self.emit(
-                    self.slots[into].node,
+                    self.program.slots[into].node,
                     Action::FormListArrow {
                         capture,
                         into,
