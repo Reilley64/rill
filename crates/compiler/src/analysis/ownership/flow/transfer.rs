@@ -9,6 +9,7 @@ mod disposal;
 mod exits;
 mod lists;
 mod scalars;
+mod scoped;
 mod through;
 mod values;
 
@@ -80,25 +81,11 @@ pub(super) fn transfer<'a, 'g>(
     budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame {
-        typed,
-        module,
-        slots,
-        live,
-        list_arrow_pairs,
         callable_frame,
-        active,
         unsupported_cleanup,
         ..
     } = *frame;
-    let Step {
-        pc,
-        node,
-        site,
-        edges,
-        action,
-    } = step;
-    let local = |slot: Slot| slots[slot].place(module);
-    let empty = Held::default();
+    let Step { node, action, .. } = step;
     if callable_frame.is_some() {
         budget.step(1 + unsupported_cleanup.len())?;
         if matches!(
@@ -158,277 +145,18 @@ pub(super) fn transfer<'a, 'g>(
             borrows::bind_borrowed_member(frame, step, state, budget)?
         }
         Action::Call(_) => calls::call(frame, step, state, facts, cache, effects, budget)?,
-        Action::FormListArrow {
-            capture,
-            into,
-            mode,
-        } => {
-            let staged = initialized(&state[capture], node)?;
-            state[into] = State::Initialized(Held {
-                loans: staged.loans.clone(),
-                callable_owner: Some(CallableOwner::ListArrow(node)),
-                ..Held::default()
-            });
-            state[capture] = State::Vacant;
-            Operation::FormClosure {
-                closure: local(into).root,
-                capture: local(capture).root,
-                mode,
-            }
+        Action::FormListArrow { .. } => scoped::form_list_arrow(frame, step, state)?,
+        Action::FormScopedValueArrow { .. } => {
+            scoped::form_scoped_value_arrow(frame, step, state, budget)?
         }
-        Action::FormScopedValueArrow { capture, into } => {
-            if !matches!(state[into], State::Vacant) {
-                return Err(Stop::Pending(node));
-            }
-            if let Some(from) = capture {
-                require_initialized(slots, state, from, node, budget)?;
-                conflict(
-                    slots,
-                    state,
-                    &live[pc],
-                    from,
-                    (node, Conflict::Access),
-                    Access::Observe,
-                    budget,
-                )?;
-                if initialized(&state[from], node)? != &Held::default() {
-                    return Err(Stop::Pending(node));
-                }
-            }
-            state[into] = State::Initialized(Held {
-                callable_owner: Some(CallableOwner::ScopedValue(slots[into].node)),
-                ..Held::default()
-            });
-            Operation::FormScopedValueArrow {
-                environment: local(into),
-                capture: capture.map(local),
-            }
-        }
-        Action::CheckScopedReferenceResults {
-            entries,
-            body_depths,
-        } => {
-            for stage in entries {
-                budget.step(1)?;
-                initialized(&state[stage], node)?;
-            }
-            build::check_scoped_reference_results(
-                typed,
-                module,
-                facts.nodes(),
-                node,
-                body_depths,
-                budget,
-            )?;
-            return Err(Stop::Pending(node));
+        Action::CheckScopedReferenceResults { .. } => {
+            scoped::check_scoped_reference_results(frame, step, state, facts, budget)?
         }
         Action::OverlappingScopedJoin { .. } => return Err(Stop::Pending(node)),
-        Action::ScopedJoin {
-            pair,
-            receivers,
-            into,
-            role,
-        } => {
-            let Edges::Next(resume) = edges else {
-                return Err(Stop::Pending(node));
-            };
-            if active.is_some() {
-                return Err(Stop::Pending(node));
-            }
-            let mut ordinary_frames = || -> ResultOf<_> {
-                let deferred;
-                let frames = match pair {
-                    ScopedFrames::FreshResult { .. } => return Err(Stop::Pending(node)),
-                    ScopedFrames::Prepared(index) => &list_arrow_pairs[index],
-                    ScopedFrames::DisjointExclusive {
-                        sources,
-                        tuple_depth,
-                    } => {
-                        deferred = build::reached_exclusive_pair(
-                            typed,
-                            module,
-                            facts.nodes(),
-                            node,
-                            (sources, tuple_depth),
-                            slots,
-                            budget,
-                        )?;
-                        &deferred
-                    }
-                };
-                budget.reserve(2)?;
-                for (receiver, child) in receivers.into_iter().zip(&frames.children) {
-                    if matches!(child.body, build::ArrowBody::Reference(_)) {
-                        budget.step(1)?;
-                        initialized(&state[receiver], node)?;
-                    }
-                    conflict(
-                        slots,
-                        state,
-                        &live[pc],
-                        receiver,
-                        (node, Conflict::Access),
-                        Access::Exclusive,
-                        budget,
-                    )?;
-                    let exclusive = matches!(
-                        child.body,
-                        build::ArrowBody::List {
-                            exclusive: true,
-                            ..
-                        }
-                    );
-                    conflict(
-                        slots,
-                        state,
-                        &live[pc],
-                        child.source,
-                        (node, Conflict::Access),
-                        if exclusive {
-                            Access::ThroughExclusive(receiver)
-                        } else {
-                            Access::Observe
-                        },
-                        budget,
-                    )?;
-                }
-                let mut frame = |i: usize| -> ResultOf<_> {
-                    let child = &frames.children[i];
-                    let environment = local(receivers[i]);
-                    let (incoming_list_backing, exclusive, body) = match &child.body {
-                        build::ArrowBody::List {
-                            incoming_backing,
-                            exclusive,
-                            mir,
-                        } => (Some(*incoming_backing), *exclusive, Arc::clone(mir)),
-                        build::ArrowBody::Reference(ty) => (
-                            None,
-                            false,
-                            build::lower_reference_child(
-                                typed,
-                                module,
-                                child,
-                                environment.root.node,
-                                ty,
-                                budget,
-                            )?,
-                        ),
-                    };
-                    Ok(ScopedJoinFrame {
-                        origin: environment.root,
-                        invocation: child.invocation,
-                        body_site: child.body_site,
-                        environment,
-                        capture: Some(child.capture),
-                        backing: Some(local(child.source)),
-                        incoming_list_backing,
-                        exclusive,
-                        result: local(into + 1 + i),
-                        body,
-                        value: false,
-                        result_origin: None,
-                    })
-                };
-                Ok([frame(0)?, frame(1)?])
-            };
-            let parent = frame.cancellation();
-            let frames_and_exit = if let ScopedFrames::FreshResult { tuple_depth } = pair {
-                let before_commit = scoped_join::before_fresh_commit(
-                    &parent, state, receivers, &live[pc], site, budget,
-                )?;
-                let frames = build::lower_fresh_scoped_children(
-                    typed,
-                    module,
-                    facts.nodes(),
-                    node,
-                    tuple_depth,
-                    std::array::from_fn(|i| (local(receivers[i]), local(into + 1 + i))),
-                    budget,
-                )?;
-                (frames, Some(before_commit))
-            } else {
-                (ordinary_frames()?, None)
-            };
-            let (proof, resume, parent_state) = scoped_join::installed::check(
-                &parent,
-                state,
-                (receivers, into),
-                frames_and_exit,
-                (site, resume),
-                role,
-                budget,
-            )?;
-            *state = parent_state;
-            effects.join_resume = Some(resume);
-            Operation::ScopedJoin(proof)
+        Action::ScopedJoin { .. } => {
+            scoped_join::scoped_join(frame, step, state, facts, effects, budget)?
         }
-        Action::CallListArrows {
-            pair,
-            receivers,
-            into,
-        } => {
-            let pair = &list_arrow_pairs[pair];
-            budget.reserve(2)?;
-            let mut invoke = |position: usize| -> ResultOf<ListArrowFrame<'g>> {
-                let receiver = receivers[position];
-                let body = &pair.children[position];
-                let build::ArrowBody::List {
-                    incoming_backing,
-                    exclusive: false,
-                    mir,
-                } = &body.body
-                else {
-                    return Err(Stop::Pending(node));
-                };
-                let environment = local(receiver);
-                let origin = environment.root;
-                let held = initialized(&state[receiver], node)?;
-                budget.step(1)?;
-                if held.callable_owner != Some(CallableOwner::ListArrow(origin.node))
-                    || !matches!(held.loans.as_ref(), [Loan {
-                                source, site, exclusive: false, kind: LoanKind::Backing,
-                            }] if *source == body.source && *site == body.capture.root.node)
-                {
-                    return Err(Stop::Pending(node));
-                }
-                require_initialized(slots, state, body.source, node, budget)?;
-                for (slot, access) in [
-                    (receiver, Access::Exclusive),
-                    (body.source, Access::Observe),
-                ] {
-                    conflict(
-                        slots,
-                        state,
-                        &live[pc],
-                        slot,
-                        (node, Conflict::Access),
-                        access,
-                        budget,
-                    )?;
-                }
-                state[receiver] = State::Moved(node);
-                retire_loans(slots, state, &[receiver], budget)?;
-                state[into + 1 + position] = State::Initialized(empty.clone());
-                Ok(ListArrowFrame {
-                    origin,
-                    invocation: body.invocation,
-                    body_site: body.body_site,
-                    environment,
-                    capture: body.capture,
-                    backing: local(body.source),
-                    incoming_backing: *incoming_backing,
-                    result: local(into + 1 + position),
-                    body: Arc::clone(mir),
-                })
-            };
-            let slots = Box::new([invoke(0)?, invoke(1)?]);
-            state[into] = State::Initialized(empty.clone());
-            Operation::CallListArrows {
-                implementation: pair.implementation,
-                body: pair.body,
-                slots,
-            }
-        }
+        Action::CallListArrows { .. } => scoped::call_list_arrows(frame, step, state, budget)?,
         Action::FormClosure { .. } => callables::form_closure(frame, step, state, budget)?,
         Action::CopyClosure { .. } => callables::copy_closure(frame, step, state, facts, budget)?,
         Action::InvokeMutableI32Cell { .. } => {
