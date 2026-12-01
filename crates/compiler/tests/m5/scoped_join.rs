@@ -1705,6 +1705,61 @@ function joined(input: List<i32>, extra: List<i32>): [i32, i32] {{
     );
 }
 
+#[test]
+fn installed_join_polls_only_at_its_entry_checkpoint() {
+    use compiler::analysis::ownership::JoinNext;
+
+    probe_with_typed(
+        "scoped_join::installed_join_polls_only_at_its_entry_checkpoint",
+        r#"
+            import std::routine::join;
+            function joined(input: List<i32>): [i32, i32] {
+                let numbers = input;
+                let [first, second] = join([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+                dispose(numbers);
+                return [first, second];
+            }
+        "#,
+        |_, module, receipt, _| {
+            let decl = &module.declarations[named(module, "joined")];
+            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(report.completion(), Completion::Checked);
+            let mir = report.mir().unwrap();
+            let forms: Vec<_> = (0..mir.blocks.len())
+                .filter(|&i| matches!(mir.blocks[i].operation, Operation::FormClosure { .. }))
+                .collect();
+            let joins: Vec<_> = (0..mir.blocks.len())
+                .filter(|&i| matches!(mir.blocks[i].operation, Operation::ScopedJoin(_)))
+                .collect();
+            let [first, second] = forms[..] else {
+                panic!("two capture formations")
+            };
+            let [at] = joins[..] else { panic!("one join") };
+            assert!(first < second && second < at);
+            if let Some(proof) = mir.cancellation() {
+                for block in first..at {
+                    assert!(proof.successor(block).is_none(), "block {block}");
+                }
+            }
+            let Operation::ScopedJoin(join) = &mir.blocks[at].operation else {
+                unreachable!()
+            };
+            assert!(!join.entries.is_empty());
+            for entry in &join.entries {
+                assert_eq!(
+                    matches!(entry.next, JoinNext::CancelBeforeCommit),
+                    entry.delivery.enabled && entry.delivery.pending && entry.yielded,
+                    "{entry:?}"
+                );
+            }
+            assert!(matches!(
+                join.before_commit.as_slice(),
+                [Obligation::EndStorage(_), Obligation::EndStorage(_)]
+            ));
+        },
+    );
+}
+
 fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2]) {
     use compiler::analysis::ownership::{JoinChildState::*, JoinEvent, JoinNext, Place};
 

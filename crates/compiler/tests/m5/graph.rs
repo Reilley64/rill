@@ -1208,6 +1208,54 @@ function closed(other: string): void {{ dispose(other); }}
 }
 
 #[test]
+fn closure_stays_unpublished_until_the_final_pass_is_funded() {
+    let source = format!(
+        r#"{HELPER}
+import std::core::dispose as release;
+type Bag = {{ head: string; }}
+implement release(value: Bag): void {{ dispose(value.head); }}
+function closed(other: string): void {{ dispose(other); }}
+function owner(bag: Bag): void {{ let taken = bag; }}
+"#
+    );
+    fixture(
+        "graph::closure_stays_unpublished_until_the_final_pass_is_funded",
+        &[&source],
+        |_, _, _, receipt, _| {
+            let full = analyze_ownership(receipt, AnalysisLimits::default());
+            assert!(root(&full, b"function closed(").ordinary_mir().is_some());
+            assert!(root(&full, b"function owner(").ordinary_mir().is_some());
+            assert!(!full.active_disposers().is_empty());
+            let stats = full.statistics();
+            let exact = AnalysisLimits {
+                max_work: stats.work,
+                max_entries: stats.entries,
+                max_depth: stats.max_depth,
+            };
+            for short in (1..=8).flat_map(|back| {
+                [
+                    AnalysisLimits {
+                        max_work: stats.work - back,
+                        ..exact
+                    },
+                    AnalysisLimits {
+                        max_entries: stats.entries - back,
+                        ..exact
+                    },
+                ]
+            }) {
+                let report = analyze_ownership(receipt, short);
+                crate::limit::assert_graph_limit(&report);
+                for root in report.roots().iter().chain(report.active_disposers()) {
+                    assert_ne!(root.ordinary_completion(), Completion::Checked);
+                    assert!(root.ordinary_mir().is_none());
+                }
+            }
+        },
+    );
+}
+
+#[test]
 fn active_disposer_is_not_a_source_root_or_a_protected_provider_proof() {
     use compiler::analysis::typed::{NativeOwnershipAction, OwnershipRule};
     let source = format!(

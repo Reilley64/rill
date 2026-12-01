@@ -3880,6 +3880,50 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
     );
 }
 
+#[test]
+fn o19_displacing_a_holder_with_a_disposer_reads_its_old_view() {
+    probe(
+        "rfc_cases::o19_displacing_a_holder_with_a_disposer_reads_its_old_view",
+        r#"
+            import std::core::dispose as release;
+            type Holder = { view: &string; }
+            implement release(value: Holder): void { let seen = value.view; }
+            type Plain = { view: &string; }
+            function displaced(seed: string, other: &string): void {
+                let source = seed;
+                let mut holder = Holder { view: &source };
+                dispose(source);
+                holder = Holder { view: other };
+            }
+            function displacedPlain(seed: string, other: &string): void {
+                let source = seed;
+                let mut holder = Plain { view: &source };
+                dispose(source);
+                holder = Plain { view: other };
+            }
+        "#,
+        |_, module, receipt| {
+            let lower = |name| {
+                let decl = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+            };
+            assert_eq!(lower("displacedPlain").completion(), Completion::Checked);
+            let report = lower("displaced");
+            assert_eq!(report.completion(), Completion::SourceRejected);
+            let [finding] = report.findings() else {
+                panic!("expected the displacement to read the old view")
+            };
+            assert_eq!(finding.code(), "R0203");
+            assert_eq!(finding.site.span.bytes(), b"dispose(source)");
+            assert_eq!(finding.related.span.bytes(), b"&source");
+        },
+    );
+}
+
 /// ST-3 (review ci-0mdr, ri-px1.11.4): a scalar field read through a named
 /// `&Record` probes `locals`, a map keyed by a `DeclarationId` that ends in a
 /// module path, so each probe costs `path.len() + 1` (metering rule 3,

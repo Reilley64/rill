@@ -387,3 +387,43 @@ fn installed_captures_state_the_graph_root_inventory() {
         },
     );
 }
+
+#[test]
+fn loaded_modules_and_declarations_keep_key_and_id_order() {
+    probe_report_with_modules(
+        "graph::inventory::loaded_modules_and_declarations_keep_key_and_id_order",
+        "import zeta; import alpha; function entry(): void {}",
+        &[
+            (
+                "zeta.rill",
+                "type Last = {}; function second(): void {} type First = {}; expect true;",
+            ),
+            (
+                "alpha.rill",
+                "export type Early = {}; function again(): void {} type Late = {}; expect false;",
+            ),
+        ],
+        |request, _, _| {
+            let graph = loader::load_installed(request.clone()).unwrap();
+            let keys: Vec<_> = graph
+                .modules()
+                .iter()
+                .map(|m| (m.key.origin, m.key.path.as_str()))
+                .collect();
+            assert!(keys.len() > 3);
+            assert!(keys.windows(2).all(|pair| pair[0] < pair[1]), "{keys:?}");
+            for module in graph.modules() {
+                let ids: Vec<_> = module
+                    .declarations
+                    .iter()
+                    .map(|d| (d.id.start, d.id.kind, d.id.ordinal))
+                    .collect();
+                assert!(
+                    ids.windows(2).all(|pair| pair[0] <= pair[1]),
+                    "{}: {ids:?}",
+                    module.key.path
+                );
+            }
+        },
+    );
+}
