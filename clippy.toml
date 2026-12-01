@@ -1,0 +1,3 @@
+disallowed-methods = [
+    { path = "compiler::loader::keyed::compare_declarations", reason = "an Ord built on it reopens unpaid path-keyed maps; sort by it only where order must reproduce the derived order across modules" },
+]

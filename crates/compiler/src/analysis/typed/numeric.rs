@@ -133,6 +133,10 @@ impl<'g> ConversionCore<'g> {
         Ok(false)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the debug order check must match the derived order across modules"
+    )]
     pub(super) fn check(
         &mut self,
         inventory: &OrdinaryAnalysis<'g>,

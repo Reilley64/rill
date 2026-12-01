@@ -643,6 +643,10 @@ impl<'r, 'g> Checker<'r, 'g> {
             } => {
                 let target = *declaration;
                 if !summary {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the replacement order must match the derived order across modules"
+                    )]
                     let replace = if let Some(old) = self.facts.layouts[input.origin]
                         .edges
                         .get(target, &mut self.budget)?
