@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 # (matrix, tests directory) pairs that `check` runs in CI. A milestone adds its matrix here.
-MATRICES = (("crates/compiler-tests/tests/m5-status.md", "crates/compiler-tests/tests"),)
+MATRICES = ()
 
 ROW = re.compile(r"^\|\s*`?([A-Z]{1,2})(\d{1,3})`?\s*\|")
 TEST = re.compile(r"((?:[ \t]*#\[[^\]\n]*\][ \t]*\n)+)[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")

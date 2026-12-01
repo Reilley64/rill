@@ -18,7 +18,7 @@ Use full filenames in references. Historical ADR numbers repeat; a number alone 
 1. Check the working tree and other worktree/branch ownership. Leave another session's uncommitted files untouched.
 2. Record an old-to-new path map. Move complete source/fixture groups without changing their bytes.
 3. Repair Markdown links, current reproduction commands, script paths and generated-report templates.
-4. Preserve recorded evidence JSON, original command transcripts, source/tool hashes and byte-sensitive fixtures. Historical commands may retain old paths; explain that distinction in the runbook.
+4. Preserve recorded evidence JSON, original command transcripts, source/tool hashes and byte-sensitive fixtures. Historical commands may retain old paths; explain that distinction in the runbook. (2026-11-25: acceptance records were deleted by owner decision; git history at main `6514dcc6` holds them.)
 5. Run affected structural/model tests and check links and whitespace. Report which checks ran and which native/Rill checks did not.
 
 A move is complete when every old path is accounted for, current references resolve and preserved artifacts match their recorded bytes. Moving a report does not rerun or upgrade its evidence.
