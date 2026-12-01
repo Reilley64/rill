@@ -28,7 +28,8 @@ CHILD_TIMEOUT = 900
 SIGNAL_RETRIES = 2
 FAMILIES = ("typed", "graph", "body", "root", "limit", "unknown")
 NUMBER = r"\d[\d_]*"
-OLD_CAP = re.compile(r"(?i)(?<![a-z0-9])(?:old|pre_equality_graph)(?![a-z0-9])")
+OLD_CAP = re.compile(r"(?i)(?<![a-z0-9])(?:old|parent|pre_equality_graph)(?![a-z0-9])")
+STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 DECLARATION = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|fn|let|mod|impl|type|struct)\b")
 FUNCTION = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s")
 PANIC = re.compile(r"panicked at ([^\s:]+):(\d+):\d+:\n(.*?)(?=\nnote: |\n\n|\Z)", re.S)
@@ -225,6 +226,10 @@ def family_of(record, source):
     path, _, line = record["site"].rpartition(":")
     first, last = call_text(lines, int(line))
     window = "\n".join(lines[first - 1:last])
+    before = "\n".join(lines[max(0, first - 13):first - 1])
+    for name in set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", window)):
+        for binding in re.finditer(rf"\blet\s+(?:mut\s+)?{name}\s*=\s*([^;]*?)\.statistics\(\)", before):
+            window += "\n" + binding.group(1)
     for family, words in (
         ("typed", ("analyze_typed", "typed", "receipt.statistics")),
         ("graph", ("analyze_ownership", "graph", "whole", "ownership")),
@@ -252,11 +257,12 @@ def classify(results, root):
             sources[path] = (root / path).read_text() if (root / path).is_file() else ""
         return sources[path]
 
-    moved, failures, pins = [], [], 0
+    moved, failures, pins, unchanged = [], [], 0, set()
     for result in results:
         pinned = [record for record in result["records"] if record["pinned"] is not None]
         pins += len(pinned)
         changes = [record for record in pinned if record["pinned"] != record["measured"]]
+        unchanged |= {record["pinned"] for record in pinned if record["pinned"] == record["measured"]}
         for record in changes:
             moved.append({
                 "bin": result["bin"], "test": result["test"], "ordinal": record["ordinal"], "site": record["site"],
@@ -271,7 +277,8 @@ def classify(results, root):
                 "moved_pins": len(changes), "tail": result["tail"], "attempts": result["attempts"],
                 "follows_pin": bool(changes) and result["status"] == "failed" and bool(FOLLOWS_PIN.search(result["message"])),
             })
-    return moved, failures, pins
+    steady = sorted(unchanged & {tuple(pin["old"]) for pin in moved})
+    return moved, failures, pins, steady
 
 
 def statistics_of(moved):
@@ -314,11 +321,11 @@ def test_sources(root, moved):
 
 
 def make_report(root, results, started, jobs):
-    moved, failures, pins = classify(results, root)
+    moved, failures, pins, steady = classify(results, root)
     return {
         "version": 1, "head": head(root), "jobs": jobs, "elapsed_s": round(time.monotonic() - started, 1),
         "tests": len(results), "pins": pins,
-        "counts": statistics_of(moved), "moved": moved, "failures": failures,
+        "counts": statistics_of(moved), "moved": moved, "failures": failures, "steady": steady,
         "sources": {path: sha256(root / path) for path in test_sources(root, moved)},
         "runs": [{k: result[k] for k in ("bin", "test", "status", "exit_code", "signal", "elapsed_s", "attempts")} for result in results],
     }
@@ -364,7 +371,7 @@ def old_cap_name(text, offset):
             if DECLARATION.match(line) or indent == 0:
                 break
     for name in names:
-        for word in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        for word in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", STRING.sub('""', name)):
             if OLD_CAP.search(word):
                 return word
     return None
@@ -382,7 +389,7 @@ def enclosing_function(lines, line):
     return None
 
 
-def locate(texts, pin):
+def locate(texts, pin, steady=()):
     """Where the literal of `pin` is: (candidates as (path, span), None) or (None, the reason it cannot be found).
 
     The literal nearest the site wins: in the assertion call, then in its function, then the only one in its
@@ -404,10 +411,10 @@ def locate(texts, pin):
         named = [(item, old_cap_name(texts[item[0]], item[1][0])) for item in found]
         usable = [item for item, name in named if not name]
         olds = [name for _item, name in named if name]
-        if usable and not (single and len(usable) > 1):
+        if usable and not (single and len(usable) > 1 and tuple(pin["old"]) in steady):
             return usable, None
         if usable:
-            return None, f"{len(usable)} literals {pin['old']} in {path}; none is next to the assertion"
+            return None, f"{len(usable)} literals {pin['old']} in {path}; none is next to the assertion, and a pin that holds the same triple stays"
         if olds:
             return None, f"the literal is named as an old cap ({olds[0]}); old caps stay"
     for with_pairs in (False, True):
@@ -417,10 +424,10 @@ def locate(texts, pin):
         for other, other_text in texts.items():
             found += [(other, span) for span in occurrences(other_text, pin["old"], with_pairs)
                       if not old_cap_name(other_text, span[0])]
-        if len(found) == 1:
+        if found and (len(found) == 1 or tuple(pin["old"]) not in steady):
             return found, None
         if found:
-            return None, f"{len(found)} literals {pin['old']} in the tests tree and none next to the assertion"
+            return None, f"{len(found)} literals {pin['old']} in the tests tree and a pin that holds the same triple stays"
     return None, f"no unique literal for {pin['old']} at {pin['site']}, in its function, its file or the tests tree"
 
 
@@ -443,14 +450,16 @@ def apply_report(root, report):
     owners = collections.defaultdict(list)
     for pin in report["moved"]:
         path = pin["site"].rpartition(":")[0]
-        if (pin["bin"], pin["test"]) in unsettled:
+        if pin["old"][0] == 0:
+            refuse(pin, "a pin of zero work is a fixture that feeds the check a wrong pin on purpose, not a measurement")
+        elif (pin["bin"], pin["test"]) in unsettled:
             refuse(pin, "the test also failed on something that is not a pin (outcome, blocker, digest, signal or timeout); fix that first")
         elif path not in texts:
             refuse(pin, f"{path} is not in the report's sources")
         elif path in stale:
             refuse(pin, f"{path} changed since the report; run the report again")
         else:
-            found, reason = locate(texts, pin)
+            found, reason = locate(texts, pin, {tuple(item) for item in report.get("steady", [])})
             if reason:
                 refuse(pin, reason)
             elif any(item[0] in stale for item in found):

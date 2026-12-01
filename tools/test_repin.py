@@ -132,6 +132,14 @@ class ReportTests(Fixture):
         self.assertEqual((report["tests"], report["pins"], report["failures"]), (2, 2, []))
         self.assertEqual(report["counts"]["typed"]["depth_changes"], 1)
 
+    def test_the_family_is_read_from_the_binding_of_the_measured_value(self):
+        source = "let used = target.statistics();\nlet graph = analyze_ownership(&receipt, limits);\ncrate::limit::assert_triple((used.work, used.entries, used.max_depth), caps, name);\n"
+        record_ = {"kind": "triple", "site": "x.rs:3"}
+        self.assertEqual(repin.family_of(record_, source), "graph")
+        self.assertEqual(repin.family_of(record_, "let used = typed.statistics();\nlet a = 1;\ncrate::limit::assert_triple((used.work, used.entries, used.max_depth), caps, name);\n"), "typed")
+        self.assertEqual(repin.family_of({"kind": "pair-limit", "site": "x.rs:1"}, ""), "limit")
+        self.assertEqual(repin.family_of({"kind": "stats", "site": "x.rs:1"}, "assert_stats(a, b, c);\n"), "unknown")
+
     def test_an_outcome_change_is_a_failure_and_never_a_pin(self):
         site = f"{SAMPLE}:{line_of('GraphCompletion::Checked')}"
         report = self.report({"rejected": {
@@ -231,6 +239,25 @@ class ApplyTests(Fixture):
         self.assertEqual((changed, text), ([], SOURCE))
         self.assertIn("old cap", refused[0]["reason"])
 
+    def test_a_parent_cap_beside_its_exact_cap_stays_and_a_name_in_a_string_does_not_count(self):
+        other = self.root / "crates/compiler-tests/tests/m5/rows.rs"
+        other.write_text("fn rows() {\n    let row = Row {\n        parent: Some((71_000, 900, 6)),\n        exact: (71_000, 900, 6),\n        name: \"old parent\",\n    };\n}\n")
+        changed, refused, _ = self.apply({"moved": {"lines": [record(0, line_of("assert_stats("), (71000, 900, 6), (71_001, 900, 6))]}})
+        self.assertEqual((len(changed), refused), (1, []))
+        self.assertEqual(other.read_text().splitlines()[2:4], ["        parent: Some((71_000, 900, 6)),", "        exact: (71_001, 900, 6),"])
+        self.assertIsNone(repin.old_cap_name('let case = ("old parent", (1, 2, 3));', 28))
+
+    def test_the_same_triple_in_two_cases_moves_together_unless_another_pin_holds_it(self):
+        other = self.root / "crates/compiler-tests/tests/m5/cases.rs"
+        other.write_text("const A: (usize, usize, usize) = (81_000, 90, 4);\nconst B: (usize, usize, usize) = (81_000, 90, 4);\n")
+        moved = {"lines": [record(0, line_of("assert_stats("), (81000, 90, 4), (81_001, 90, 4))]}
+        changed, refused, _ = self.apply({"moved": moved})
+        self.assertEqual((len(changed), refused), (2, []))
+        other.write_text(other.read_text().replace("81_001", "81_000"))
+        changed, refused, _ = self.apply({"moved": moved, "held": {"lines": [record(0, line_of("assert_triple(used(graph)"), (81000, 90, 4), (81_000, 90, 4), kind="triple")]}})
+        self.assertEqual(changed, [])
+        self.assertIn("same triple stays", refused[0]["reason"])
+
     def test_a_literal_that_one_run_measures_two_ways_is_refused(self):
         changed, refused, text = self.apply({"table": {"lines": [
             record(0, line_of("used(name)"), (8000, 80, 8), (8001, 80, 8), kind="triple"),
@@ -286,6 +313,11 @@ class ApplyTests(Fixture):
         self.assertEqual(other.read_text().splitlines(), [
             "const PRE_EQUALITY_GRAPH: (usize, usize, usize) = (61_000, 900, 6);",
             "const NEW: (usize, usize, usize) = (61_500, 900, 6);"])
+
+    def test_a_zero_pin_is_a_fixture_and_stays(self):
+        changed, refused, text = self.apply({"moved": {"lines": [record(0, line_of("assert_stats("), (0, 0, 0), (1, 1, 1))]}})
+        self.assertEqual((changed, text), ([], SOURCE))
+        self.assertIn("zero work", refused[0]["reason"])
 
     def test_a_pin_with_no_literal_is_refused_and_listed(self):
         changed, refused, _ = self.apply({"moved": {"lines": [record(0, line_of("assert_stats("), (7, 7, 7), (8, 8, 8))]}})
