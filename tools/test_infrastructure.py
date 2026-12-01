@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -218,6 +219,25 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertIn("pull_request", workflow["on"])
                 self.assertFalse(workflow["on"]["pull_request"], "a pull request filter leaves required checks pending")
                 self.assertIn("workflow_dispatch", workflow["on"])
+
+
+class WorkflowMatrixTests(unittest.TestCase):
+    BASE = ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]
+    EXPRESSION = re.compile(r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$")
+
+    def platforms(self, name, event):
+        workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+        (job,) = workflow["jobs"].values()
+        match = self.EXPRESSION.match(job["strategy"]["matrix"]["os"])
+        self.assertTrue(match, "the matrix must choose its platform list by event")
+        return json.loads(match[1] if event == "pull_request" else match[2])
+
+    def test_a_pull_request_runs_three_platforms_and_a_push_or_dispatch_runs_four(self):
+        for name in ["check.yml", "native.yml"]:
+            with self.subTest(workflow=name):
+                self.assertEqual(self.platforms(name, "pull_request"), self.BASE)
+                for event in ["push", "workflow_dispatch"]:
+                    self.assertEqual(self.platforms(name, event), [*self.BASE, "macos-15-intel"])
 
 
 class NativeAcceptanceTests(unittest.TestCase):
