@@ -963,8 +963,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if target.is_none() {
             *target = Some(ty);
             if pipe && expected {
-                // The receiving context belongs to the unwrapped result, never
-                // to the underlying invocation or its candidate selection.
                 return Ok(());
             }
             self.enqueue(inference, node)?;
@@ -2002,8 +2000,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         );
         self.arrow_premise = premise;
         if result.is_err() && self.input.ordinary.is_some() {
-            // An interrupted expression has not classified context-dependent findings.
-            // Keep diagnostics that do not depend on which type equations settle.
             let mut end = finding_start;
             if self.integrated {
                 for read in finding_start..self.facts.findings.len() {
@@ -2984,8 +2980,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         facts,
                         &mut self.elab,
                     )?;
-                    // A source argument may be checked inside an already conditional
-                    // arrow. Only its local equations can use these provisional facts.
                     if !inherited_conversion || earlier_uses != self.conversion_uses.len() {
                         continue;
                     }

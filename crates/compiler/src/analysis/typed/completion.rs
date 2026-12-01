@@ -80,8 +80,6 @@ fn rejected_input(
         return Ok(false);
     };
     let node = &module.syntax.nodes[site.node];
-    // A rejected return operand also prevents the enclosing return fact.
-    // Do not credit an unrelated finding in the same body or expression.
     let operand = if node.kind == NodeKind::Return {
         node.children.first().copied()
     } else {

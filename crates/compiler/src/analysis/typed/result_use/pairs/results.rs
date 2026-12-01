@@ -201,8 +201,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 self.record_boolean(&mut environment, Root::Local(capture), &[], truth)?;
             }
         }
-        // Reuse the expression's own construction and outcome tag. Seeding
-        // from the return type would invent a new occurrence at the join.
         let mut proof = self.callable_check(self.module, self.table)?;
         let mut alternatives = proof.expression(plan.expression, environment, plan.depth)?;
         let [state] = alternatives.as_mut_slice() else {

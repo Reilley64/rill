@@ -293,8 +293,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if let Some(address) = state.alias(descriptor, &[], self.budget)? {
                 self.read_place(node, value, state, address, usage)?;
             } else if !scalar && !aliases.is_empty() {
-                // A borrowed parameter with no tracked local referent does
-                // not own a local occurrence. Possible local aliases do matter.
                 self.pending(node, ResultUseBlocker::Storage)?;
                 for address in &aliases {
                     self.budget.reserve(1 + address.1.len())?;
@@ -465,19 +463,13 @@ impl<'a, 'g> Check<'a, 'g> {
         site: NodeId,
     ) -> Work<()> {
         let affected = state.take(*root, path, self.budget)?;
-        // Invalidating a location can discard a hint without losing a
-        // tracked residence or handing a later store an incoming origin.
         self.budget.step(affected.len())?;
         if affected.iter().any(|entry| match &entry.content {
             Content::BooleanCopy(_) | Content::CallerBoolOrigin(_) | Content::ConsumedPair => false,
-            Content::Test(tag, _) if matches!(tag.as_ref(), Constructor::Boolean(_)) => {
-                // A Boolean fact at a named field describes that scalar only.
-                // Keep the existing storage boundary for nested tuple elements.
-                !matches!(
-                    entry.component.last().or_else(|| path.last()),
-                    Some(ResultComponent::Field(_))
-                )
-            }
+            Content::Test(tag, _) if matches!(tag.as_ref(), Constructor::Boolean(_)) => !matches!(
+                entry.component.last().or_else(|| path.last()),
+                Some(ResultComponent::Field(_))
+            ),
             _ => true,
         }) {
             self.pending(site, ResultUseBlocker::Storage)?;
