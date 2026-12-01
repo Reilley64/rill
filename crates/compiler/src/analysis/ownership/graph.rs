@@ -1089,8 +1089,7 @@ pub(super) fn admits_generic_body<'g>(
         }
     }
     header.binders.is_empty()
-        || header.declaration.id.module.origin == Origin::Application
-            && matches!(&header.shape, DeclarationShape::Function { parameters, result }
+        || matches!(&header.shape, DeclarationShape::Function { parameters, result }
                 if symbolic(result) && parameters.iter().all(|parameter| symbolic(&parameter.ty)))
             && typed
                 .inventory()

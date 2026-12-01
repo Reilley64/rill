@@ -611,6 +611,24 @@ fn every_call_that_makes_a_generic_body_discard_a_result_has_its_own_finding() {
 }
 
 #[test]
+fn a_recursive_generic_body_forwards_its_parameter_and_discards_nothing() {
+    installed_with(
+        "a_recursive_generic_body_forwards_its_parameter_and_discards_nothing",
+        "
+        import std::result::Result;
+        function forever<T>(value: T): void { forever(value); }
+        function viaText(): void { forever(\"a\"); }
+        function viaResult(owed: Result<bool, bool>): void { forever(owed); }
+        ",
+        &[],
+        |report| {
+            assert_eq!(pending_in_application(report), Vec::<String>::new());
+            assert!(report.result_use().unwrap().discards().is_empty());
+        },
+    );
+}
+
+#[test]
 fn a_predicate_passes_through_a_second_generic_function() {
     installed_with(
         "a_predicate_passes_through_a_second_generic_function",

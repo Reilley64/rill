@@ -177,6 +177,7 @@ fn one_generic_body_serves_every_instance_and_each_call_keeps_its_own_type_argum
                 instances(graph, &report, start),
                 ["<string>", "<&string>", "<i32>"]
             );
+            assert_eq!(checked(&report, "function keep"), ["drop value: T"]);
         },
     );
 }
