@@ -444,9 +444,6 @@ pub struct CollectionProvider<'g> {
     pub artifact: CollectionArtifact<'g>,
 }
 
-/// Clearance is scoped to the operation and canonical input owner. For copy
-/// and disposal, a contender that could displace the standard route remains
-/// pending; provider admission does not add a protected action.
 #[derive(Clone, Copy, Debug)]
 pub struct CollectionProtection<'g> {
     pub family: &'g Declaration,

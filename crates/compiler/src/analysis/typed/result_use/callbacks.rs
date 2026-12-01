@@ -287,8 +287,6 @@ impl<'a, 'g> Check<'a, 'g> {
             once::Actual::Lent(argument) => return self.prove_lent_arrow(state, argument, depth),
         };
         let values = state.contents(Root::Temporary(argument), &[], self.budget)?;
-        // This route admits only the direct pair: don't substitute an empty
-        // entry for an unknown, borrowed, or Result-bearing residence.
         if !matches!(values.as_slice(), [value] if value.component.is_empty()
             && value.content == Content::Callable(argument))
         {
@@ -309,8 +307,6 @@ impl<'a, 'g> Check<'a, 'g> {
         }
     }
 
-    /// The bare read-only arrow behind `&local`, or `None`. A capture occurrence,
-    /// unknown content or possible alias is not an empty environment.
     pub(super) fn lent_descriptor(
         &mut self,
         state: &Residence<'g>,

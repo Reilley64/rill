@@ -55,8 +55,6 @@ impl InstalledCore<'_> {
     }
 }
 
-/// Check the full installed role inventory without validating provider availability.
-/// A partial capture still retains all individually validated roles.
 pub(super) fn roles_complete(
     inventory: &OrdinaryAnalysis<'_>,
     core: &InstalledCore<'_>,
