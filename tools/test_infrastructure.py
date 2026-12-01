@@ -21,6 +21,21 @@ def git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
+MATRIX_EXPRESSION = re.compile(r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$")
+
+
+def matrix_entries(name, event):
+    """The matrix entries, as dicts with an `os`, that the workflow's one matrix job runs on `event`."""
+    workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+    (job,) = [job for job in workflow["jobs"].values() if "matrix" in job.get("strategy", {})]
+    matrix = job["strategy"]["matrix"]
+    match = MATRIX_EXPRESSION.match(matrix["os"] if "os" in matrix else matrix["include"])
+    if not match:
+        raise AssertionError(f"{name}: the matrix must choose its platform list by event")
+    entries = json.loads(match[1] if event == "pull_request" else match[2])
+    return [entry if isinstance(entry, dict) else {"os": entry} for entry in entries]
+
+
 class DocumentationTests(unittest.TestCase):
     def test_real_destinations_and_code_examples(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -491,6 +506,23 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertIn("workflow_dispatch", workflow["on"])
 
 
+class WorkflowMatrixTests(unittest.TestCase):
+    BASE = ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]
+
+    def test_a_pull_request_runs_three_platforms_and_a_push_or_dispatch_runs_four(self):
+        for name in ["check.yml", "native.yml"]:
+            with self.subTest(workflow=name):
+                self.assertEqual([entry["os"] for entry in matrix_entries(name, "pull_request")], self.BASE)
+                for event in ["push", "workflow_dispatch"]:
+                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], [*self.BASE, "macos-15-intel"])
+
+    def test_every_native_entry_names_its_llvm_archive(self):
+        for event in ["pull_request", "push", "workflow_dispatch"]:
+            with self.subTest(event=event):
+                for entry in matrix_entries("native.yml", event):
+                    self.assertTrue(entry.get("llvm"), f"{entry['os']} has no llvm value for matrix.llvm")
+
+
 class ConcurrencyTests(unittest.TestCase):
     def test_a_newer_push_to_a_pull_request_cancels_its_run_and_nothing_else_is_cancelled(self):
         for name in ["check.yml", "native.yml"]:
@@ -578,7 +610,7 @@ class ScaffoldScopeTests(unittest.TestCase):
     def test_the_jobs_are_not_skipped_so_all_four_contexts_report(self):
         job = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)["jobs"]["check"]
         self.assertNotIn("if", job)
-        self.assertEqual(len(job["strategy"]["matrix"]["os"]), 4)
+        self.assertEqual(len(matrix_entries("check.yml", "push")), 4)
 
     def test_every_directory_the_comment_check_reads_is_a_code_path(self):
         for directory in check_comments.SOURCE_DIRECTORIES:
@@ -738,10 +770,10 @@ class SharedSuiteTests(unittest.TestCase):
         self.assertEqual(triggers["check.yml"], triggers["native.yml"])
 
     def test_scaffold_checks_runs_on_the_platforms_native_acceptance_runs_on(self):
-        check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
-        native = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(check["jobs"]["check"]["strategy"]["matrix"]["os"],
-                         [entry["os"] for entry in native["jobs"]["native"]["strategy"]["matrix"]["include"]])
+        for event in ["pull_request", "push", "workflow_dispatch"]:
+            with self.subTest(event=event):
+                self.assertEqual([entry["os"] for entry in matrix_entries("check.yml", event)],
+                                 [entry["os"] for entry in matrix_entries("native.yml", event)])
 
 
 class CargoCacheTests(unittest.TestCase):
@@ -760,8 +792,7 @@ class CargoCacheTests(unittest.TestCase):
         return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
 
     def systems(self, file, job):
-        matrix = self.load(file, job)[1]["strategy"]["matrix"]
-        return matrix["os"] if "os" in matrix else [entry["os"] for entry in matrix["include"]]
+        return [entry["os"] for entry in matrix_entries(file, "push")]
 
     def test_the_cargo_cache_is_restored_by_every_run_and_keyed_by_workflow_platform_and_lockfiles(self):
         for file, job, prefix in self.WORKFLOWS:
