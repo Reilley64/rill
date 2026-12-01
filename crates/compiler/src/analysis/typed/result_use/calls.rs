@@ -128,7 +128,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 closed_once &= proved;
                 proved
             } else {
-                settled && !scoped && self.ordinary_boundary(call, state, depth + 1)?
+                settled && !scoped && self.ordinary_boundary(node, call, state, depth + 1)?
             };
             if settled && !checked && self.contracts.contains_key(call.callee, self.budget)? {
                 self.pending(node, ResultUseBlocker::CallBoundary)?;

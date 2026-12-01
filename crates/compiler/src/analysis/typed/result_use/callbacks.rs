@@ -224,6 +224,7 @@ impl<'a, 'g> Check<'a, 'g> {
 
     pub(super) fn ordinary_boundary(
         &mut self,
+        node: NodeId,
         call: &CallFacts<'g>,
         state: &Residence<'g>,
         depth: usize,
@@ -267,11 +268,13 @@ impl<'a, 'g> Check<'a, 'g> {
         if !self.checked.contains(target, self.budget)? {
             return Ok(false);
         }
-        if self.proving_callable || call.selection.is_some() || self.generic_drop(call)? {
+        let generic =
+            !self.proving_callable && call.selection.is_none() && self.generic_drop(call)?;
+        if self.proving_callable || call.selection.is_some() || generic {
             for argument in &call.arguments {
                 self.budget.step(1)?;
                 if state.owes_under(Root::Temporary(*argument), self.budget)? {
-                    return self.prove_named(target, substitution, depth);
+                    return self.prove_named(target, substitution, generic.then_some(node), depth);
                 }
             }
         }
@@ -440,7 +443,9 @@ impl<'a, 'g> Check<'a, 'g> {
                 (named.declaration, named.substitution.as_slice()),
                 |selected| (selected.implementation, selected.substitution.as_slice()),
             );
-            return Ok(!unknown_environment && self.prove_named(target, substitution, depth + 1)?);
+            return Ok(
+                !unknown_environment && self.prove_named(target, substitution, None, depth + 1)?
+            );
         }
         let Some(arrow) = callable
             .arrow
@@ -458,6 +463,7 @@ impl<'a, 'g> Check<'a, 'g> {
         &mut self,
         declaration: &'g DeclarationId,
         arguments: &[Substitution<'g>],
+        call: Option<NodeId>,
         depth: usize,
     ) -> Work<bool> {
         self.depth(depth)?;
@@ -504,8 +510,18 @@ impl<'a, 'g> Check<'a, 'g> {
             arguments,
             outer: self.substitution,
         };
+        let call_site = call.map(|call| self.site(call));
         let mut proof = self.callable_check(module, table)?;
         proof.substitution = Some(&substitution);
+        if proof.instance.is_none()
+            && let Some(call) = call_site
+        {
+            proof.budget.reserve(1 + arguments.len())?;
+            proof.instance = Some(Arc::new(ResultInstance {
+                call,
+                substitution: arguments.to_vec(),
+            }));
+        }
         proof.function_body(signature, depth + 1)?;
         Ok(!proof.has_pending)
     }
@@ -537,6 +553,7 @@ impl<'a, 'g> Check<'a, 'g> {
         )?;
         check.substitution = self.substitution;
         check.open = self.open;
+        check.instance = self.instance.clone();
         check.proving_callable = true;
         Ok(check)
     }

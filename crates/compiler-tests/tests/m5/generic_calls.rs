@@ -1,7 +1,13 @@
-use super::output::{program, sequence, startup};
+use super::output::{program, programs, sequence, startup};
+use super::roots::assert_limits;
 use super::*;
-use compiler::analysis::ownership::{GraphReport, RootReport, analyze_ownership};
+use compiler::analysis::ownership::{GraphReport, RootReport, analyze_ownership, lower_root};
 use compiler::analysis::scalars::BodyOwner;
+
+type Triple = (usize, usize, usize);
+
+const KEEP: &str = "function keep<T>(value: T): void { }\n";
+const PEEK: &str = "function peek<T>(value: &T): void { }\n";
 
 fn function<'a, 'g>(report: &'a GraphReport<'g>, prefix: &str) -> &'a RootReport<'g> {
     report
@@ -15,7 +21,33 @@ fn function<'a, 'g>(report: &'a GraphReport<'g>, prefix: &str) -> &'a RootReport
         .unwrap()
 }
 
-const KEEP: &str = "function keep<T>(value: T): void { }\n";
+fn checked(report: &GraphReport<'_>, prefix: &str) -> Vec<String> {
+    let root = function(report, prefix);
+    assert_eq!(root.completion(), Completion::Checked, "{prefix}");
+    sequence(report, root.mir().unwrap())
+}
+
+fn startup_of<'g>(
+    graph: &'g loader::Graph,
+    receipt: &TypedReceipt<'_, 'g>,
+) -> (
+    &'g loader::Module,
+    compiler::analysis::ownership::Report<'g>,
+) {
+    let module = graph
+        .modules()
+        .iter()
+        .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+        .unwrap();
+    let report = lower_root(
+        receipt,
+        module,
+        BodyOwner::Startup,
+        AnalysisLimits::default(),
+    )
+    .unwrap();
+    (module, report)
+}
 
 #[test]
 fn a_user_generic_function_called_with_a_string_reaches_checked_as_one_ordered_sequence() {
@@ -30,9 +62,352 @@ fn a_user_generic_function_called_with_a_string_reaches_checked_as_one_ordered_s
                 sequence(&report, start.mir().unwrap()),
                 ["init \"a\"", "call function keep<T>(value: T): void"]
             );
-            let body = function(&report, "function keep");
-            assert_eq!(body.completion(), Completion::Checked);
-            assert_eq!(sequence(&report, body.mir().unwrap()), ["drop value: T"]);
+            assert_eq!(checked(&report, "function keep"), ["drop value: T"]);
+        },
+    );
+}
+
+fn name_of(graph: &loader::Graph, id: &loader::DeclarationId) -> String {
+    graph
+        .modules()
+        .iter()
+        .flat_map(|module| &module.declarations)
+        .find(|declaration| declaration.id == *id)
+        .and_then(|declaration| declaration.name.clone())
+        .unwrap()
+}
+
+fn render(graph: &loader::Graph, ty: &compiler::analysis::TypeTerm<'_>) -> String {
+    use compiler::analysis::TypeTerm;
+    match ty {
+        TypeTerm::Primitive(primitive) => primitive.name().to_owned(),
+        TypeTerm::Parameter { declaration, .. } => name_of(graph, declaration),
+        TypeTerm::Reference { mutable, referent } => format!(
+            "&{}{}",
+            if *mutable { "mut " } else { "" },
+            render(graph, referent)
+        ),
+        TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } => {
+            let name = name_of(graph, declaration);
+            if arguments.is_empty() {
+                return name;
+            }
+            let arguments: Vec<_> = arguments.iter().map(|ty| render(graph, ty)).collect();
+            format!("{name}<{}>", arguments.join(", "))
+        }
+        _ => "other".to_owned(),
+    }
+}
+
+fn instances(
+    graph: &loader::Graph,
+    report: &GraphReport<'_>,
+    root: &RootReport<'_>,
+) -> Vec<String> {
+    let _ = report;
+    let typed = analyze_typed(graph, AnalysisLimits::default());
+    let module = graph
+        .modules()
+        .iter()
+        .find(|m| m.key == *root.site().module)
+        .unwrap();
+    root.mir()
+        .unwrap()
+        .blocks
+        .iter()
+        .filter(|block| matches!(block.operation, Operation::Call(_)))
+        .map(|block| {
+            let fact = typed
+                .bodies()
+                .node(module, block.site.node)
+                .unwrap()
+                .unwrap();
+            let compiler::analysis::scalars::NodeFactKind::Expression(expression) = &fact.kind
+            else {
+                panic!("a call expression");
+            };
+            let call = expression.call.as_ref().unwrap();
+            let arguments: Vec<_> = call
+                .substitution
+                .iter()
+                .map(|entry| render(graph, &entry.argument))
+                .collect();
+            format!("<{}>", arguments.join(", "))
+        })
+        .collect()
+}
+
+#[test]
+fn one_generic_body_serves_every_instance_and_each_call_keeps_its_own_type_arguments() {
+    program(
+        "generic_calls::one_generic_body_serves_every_instance_and_each_call_keeps_its_own_type_arguments",
+        &format!("{KEEP}let s = \"b\";\nkeep(\"a\");\nkeep(&s);\nkeep(1i32);\n"),
+        |graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let start = startup(&report);
+            assert_eq!(start.completion(), Completion::Checked);
+            let call = "call function keep<T>(value: T): void";
+            assert_eq!(
+                sequence(&report, start.mir().unwrap()),
+                [
+                    "init s",
+                    "init \"a\"",
+                    call,
+                    "borrow s in &s",
+                    call,
+                    "init 1i32",
+                    call,
+                    "drop s",
+                ]
+            );
+            let roots: Vec<_> = report
+                .roots()
+                .iter()
+                .filter(|root| {
+                    matches!(root.owner(), BodyOwner::Declaration(_))
+                        && root.site().span.bytes().starts_with(b"function keep")
+                })
+                .map(|root| root.completion())
+                .collect();
+            assert_eq!(roots, [Completion::Checked]);
+            assert_eq!(
+                instances(graph, &report, start),
+                ["<string>", "<&string>", "<i32>"]
+            );
+        },
+    );
+}
+
+#[test]
+fn a_generic_body_passes_its_parameter_on_and_a_second_use_is_rejected_once() {
+    programs(
+        "generic_calls::a_generic_body_passes_its_parameter_on_and_a_second_use_is_rejected_once",
+        &[
+            &format!(
+                "{}\n{KEEP}function relay<U>(value: U): void {{ keep(value); }}\nrelay(\"a\");\n",
+                super::IMPORTS
+            ),
+            &format!(
+                "{}\n{KEEP}function relay<U>(value: U): void {{ keep(value); keep(value); }}\nrelay(\"a\");\nrelay(1i32);\n",
+                super::IMPORTS
+            ),
+        ],
+        |index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            if index == 0 {
+                assert_eq!(startup(&report).completion(), Completion::Checked);
+                assert_eq!(
+                    checked(&report, "function relay"),
+                    [
+                        "move value: U into value",
+                        "call function keep<T>(value: T): void"
+                    ]
+                );
+                let root = function(&report, "function relay");
+                assert_eq!(instances(graph, &report, root), ["<U>"]);
+            } else {
+                let relay = function(&report, "function relay");
+                assert_eq!(relay.completion(), Completion::SourceRejected);
+                let findings: Vec<_> = report
+                    .findings()
+                    .iter()
+                    .map(|finding| {
+                        (
+                            finding.code(),
+                            finding.site.span.bytes().escape_ascii().to_string(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(findings, [("R0200", "value".to_owned())]);
+            }
+        },
+    );
+}
+
+const INSTANCES: [(&str, &str, &str, [&str; 3]); 4] = [
+    (
+        "function names",
+        "function names(list: &List<string>): void { peek(list); }",
+        "<List<string>>",
+        [
+            "copy list: &List<string> into list",
+            "call function peek<T>(value: &T): void",
+            "end list: &List<string>",
+        ],
+    ),
+    (
+        "function option",
+        "function option(value: Option<string>): void { keep(value); }",
+        "<Option<string>>",
+        [
+            "move value: Option<string> into value",
+            "call function keep<T>(value: T): void",
+            "",
+        ],
+    ),
+    (
+        "function result",
+        "function result(value: &Result<string, string>): void { peek(value); }",
+        "<Result<string, string>>",
+        [
+            "copy value: &Result<string, string> into value",
+            "call function peek<T>(value: &T): void",
+            "end value: &Result<string, string>",
+        ],
+    ),
+    (
+        "function inputs",
+        "function inputs(value: &Result<List<string>, string>): void { peek(value); }",
+        "<Result<List<string>, string>>",
+        [
+            "copy value: &Result<List<string>, string> into value",
+            "call function peek<T>(value: &T): void",
+            "end value: &Result<List<string>, string>",
+        ],
+    ),
+];
+
+#[test]
+fn a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_path() {
+    let sources: Vec<String> = INSTANCES
+        .iter()
+        .map(|(_, body, ..)| format!("{}\n{KEEP}{PEEK}{body}\n", super::IMPORTS))
+        .collect();
+    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
+    programs(
+        "generic_calls::a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_path",
+        &sources,
+        |index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let (prefix, _, instance, expected) = INSTANCES[index];
+            let root = function(&report, prefix);
+            assert_eq!(root.completion(), Completion::Checked, "{prefix}");
+            assert_eq!(instances(graph, &report, root), [instance], "{prefix}");
+            let expected: Vec<_> = expected
+                .iter()
+                .filter(|event| !event.is_empty())
+                .map(|event| (*event).to_owned())
+                .collect();
+            assert_eq!(checked(&report, prefix), expected, "{prefix}");
+        },
+    );
+}
+
+const GROUPED: [(&str, &str, Triple); 6] = [
+    ("literal", "keep(\"a\");\n", (3853, 94, 5)),
+    ("literal group", "keep((\"a\"));\n", (3861, 96, 6)),
+    ("literal scope", "{ keep(\"a\"); }\n", (3859, 96, 6)),
+    ("borrow", "let s = \"a\";\nkeep(&s);\n", (3967, 148, 6)),
+    (
+        "borrow groups",
+        "let s = \"a\";\nkeep(((&s)));\n",
+        (3983, 152, 8),
+    ),
+    ("move", "let s = \"a\";\nkeep(s);\n", (3956, 144, 5)),
+];
+
+#[test]
+fn grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_keep_their_receipt() {
+    let sources: Vec<String> = GROUPED
+        .iter()
+        .map(|(_, body, _)| format!("{}\n{KEEP}{body}", super::IMPORTS))
+        .collect();
+    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
+    programs(
+        "generic_calls::grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_keep_their_receipt",
+        &sources,
+        |index, graph, receipt| {
+            let (name, _, triple) = GROUPED[index];
+            let (module, targeted) = startup_of(graph, receipt);
+            assert_eq!(targeted.completion(), Completion::Checked, "{name}");
+            assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let events = sequence(&report, startup(&report).mir().unwrap());
+            let bare = ["literal", "literal group", "literal scope"].contains(&name);
+            let call = "call function keep<T>(value: T): void".to_owned();
+            assert!(events.contains(&call), "{name}: {events:?}");
+            if bare {
+                assert_eq!(events.len(), 2, "{name}: {events:?}");
+            }
+            if crate::limit::reporting() {
+                return;
+            }
+            let depth = |label: &str| GROUPED.iter().find(|row| row.0 == label).unwrap().2.2;
+            assert_eq!(depth("literal group"), depth("literal") + 1);
+            assert_eq!(depth("literal scope"), depth("literal") + 1);
+            assert_eq!(depth("borrow groups"), depth("borrow") + 2);
+        },
+    );
+}
+
+const SIBLINGS: [(&str, &str, &str, Triple); 7] = [
+    (
+        "piped",
+        "\"a\" |> keep();\n",
+        "\"a\" |> keep()",
+        (1865, 11, 3),
+    ),
+    (
+        "piped group",
+        "(\"a\") |> keep();\n",
+        "(\"a\") |> keep()",
+        (1868, 12, 3),
+    ),
+    (
+        "piped scope",
+        "{ \"a\" |> keep(); }\n",
+        "\"a\" |> keep()",
+        (1869, 12, 4),
+    ),
+    (
+        "callable",
+        "keep(() => true);\n",
+        "keep(() => true)",
+        (1865, 12, 3),
+    ),
+    (
+        "exclusive",
+        "type Boxed = { text: string; }\nfunction bump<T>(value: &mut T): void { }\nlet mut b = Boxed { text: \"a\" };\nbump(&mut b);\n",
+        "bump(&mut b)",
+        (2249, 85, 3),
+    ),
+    (
+        "requirement",
+        "function pick<T>(value: &T): void where copy(T) { }\nlet s = \"a\";\npick(&s);\n",
+        "pick(&s)",
+        (1891, 26, 3),
+    ),
+    (
+        "requirement scope",
+        "function pick<T>(value: &T): void where copy(T) { }\nlet s = \"a\";\n{ pick(&s); }\n",
+        "pick(&s)",
+        (1895, 27, 4),
+    ),
+];
+
+#[test]
+fn unsupported_generic_siblings_keep_their_parent_caps_and_blockers() {
+    let sources: Vec<String> = SIBLINGS
+        .iter()
+        .map(|(_, body, ..)| format!("{}\n{KEEP}{body}", super::IMPORTS))
+        .collect();
+    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
+    programs(
+        "generic_calls::unsupported_generic_siblings_keep_their_parent_caps_and_blockers",
+        &sources,
+        |index, graph, receipt| {
+            let (name, _, blocker, triple) = SIBLINGS[index];
+            let (module, report) = startup_of(graph, receipt);
+            assert_eq!(report.completion(), Completion::Incomplete, "{name}");
+            assert_eq!(
+                report.blocked_at().unwrap().span.bytes(),
+                blocker.as_bytes(),
+                "{name}"
+            );
+            assert_limits(receipt, module, BodyOwner::Startup, &report, triple);
         },
     );
 }

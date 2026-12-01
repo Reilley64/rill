@@ -1062,7 +1062,10 @@ fn check_selected_calls<'g>(
     forwarding::check(work, report, forwarding_candidates, budget)
 }
 
-fn admits_generic_body<'g>(typed: &TypedReport<'g>, header: &DeclarationFacts<'g>) -> bool {
+pub(super) fn admits_generic_body<'g>(
+    typed: &TypedReport<'g>,
+    header: &DeclarationFacts<'g>,
+) -> bool {
     header.binders.is_empty()
         || header.declaration.id.module.origin == Origin::Application
             && typed

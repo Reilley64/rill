@@ -525,6 +525,44 @@ fn a_generic_drop_is_discharged_by_each_call_from_its_substitution() {
     );
 }
 
+fn instances(report: &compiler::analysis::typed::TypedReport<'_>) -> Vec<String> {
+    use compiler::analysis::TypeTerm;
+    fn render(ty: &TypeTerm<'_>) -> String {
+        match ty {
+            TypeTerm::Primitive(primitive) => primitive.name().to_owned(),
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } => {
+                let arguments: Vec<_> = arguments.iter().map(|ty| render(ty)).collect();
+                format!("{}<{}>", declaration.module.path, arguments.join(", "))
+            }
+            _ => "other".to_owned(),
+        }
+    }
+    report
+        .result_use()
+        .unwrap()
+        .discards()
+        .iter()
+        .map(|discard| {
+            let instance = discard.instance.as_ref().expect("an instance");
+            let substitution: Vec<_> = instance
+                .substitution
+                .iter()
+                .map(|entry| render(&entry.argument))
+                .collect();
+            format!(
+                "{} exit {} via {} with {}",
+                discard.origin.span.bytes().escape_ascii(),
+                discard.discard.span.bytes().escape_ascii(),
+                instance.call.span.bytes().escape_ascii(),
+                substitution.join(", ")
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn a_generic_drop_of_a_result_reports_the_discard_at_the_generic_body_exit() {
     installed_with(
@@ -536,17 +574,37 @@ fn a_generic_drop_of_a_result_reports_the_discard_at_the_generic_body_exit() {
         ",
         &[("value: T", Some("value"))],
         |report| {
-            let discards: Vec<_> = report
-                .result_use()
-                .unwrap()
-                .discards()
-                .iter()
-                .map(|d| (d.kind, d.discard.span.bytes().escape_ascii().to_string()))
-                .collect();
-            assert_eq!(discards.len(), 1, "{discards:?}");
+            assert_eq!(
+                instances(report),
+                ["value: T exit {} via drop(owed) with result.rill<bool, bool>"]
+            );
             assert_eq!(
                 report.completion(),
                 compiler::analysis::typed::TypedCompletion::Incomplete
+            );
+        },
+    );
+}
+
+#[test]
+fn every_call_that_makes_a_generic_body_discard_a_result_has_its_own_finding() {
+    installed_with(
+        "every_call_that_makes_a_generic_body_discard_a_result_has_its_own_finding",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function first(owed: Result<i32, i32>): void { drop(owed); }
+        function second(owed: Result<bool, bool>): void { drop(owed); }
+        function clean(text: string): void { drop(text); }
+        ",
+        &[("value: T", Some("value")), ("value: T", Some("value"))],
+        |report| {
+            assert_eq!(
+                instances(report),
+                [
+                    "value: T exit {} via drop(owed) with result.rill<i32, i32>",
+                    "value: T exit {} via drop(owed) with result.rill<bool, bool>",
+                ]
             );
         },
     );

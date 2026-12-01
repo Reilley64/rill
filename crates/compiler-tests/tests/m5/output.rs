@@ -15,7 +15,7 @@ pub(super) fn program(
     programs(test, &[source], |_, graph, receipt| verify(graph, receipt));
 }
 
-fn programs(
+pub(super) fn programs(
     test: &str,
     sources: &[&str],
     verify: impl Fn(usize, &loader::Graph, &TypedReceipt<'_, '_>),

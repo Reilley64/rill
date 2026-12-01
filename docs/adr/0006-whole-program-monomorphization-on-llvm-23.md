@@ -40,3 +40,7 @@ The first sentence says inkwell is "statically linked into `rill`". That holds f
 ## Note (2026-11-25): the native-only artifact cannot serve Wasm
 
 The LLVM that M6 slice 1 provisions is built from source with the native backend only (X86 or AArch64 for the host). It has no WebAssembly or RISC-V backend, so it cannot build `wasm32-wasip1` programs, and this ADR's reasons for LLVM 23 (RISC-V `musttail` with `byval`, Wasm reference types) are not exercised by it. The intended targets above are unchanged. How a Wasm or RISC-V build gets its LLVM is not decided; [ADR 0030](0030-inkwell-on-a-source-built-static-llvm-23.md) lists it as open.
+
+## Note (2026-12-01): a finding that depends on the instance
+
+"An error in a generic body is reported once" holds for an error that is true whatever T is; an R0103 for a dropped `T` depends on the instance, so it is reported at the body exit once for each call whose type arguments make `T` owe a Result, with that call and its type arguments as related evidence ([RFC 0003](../rfcs/0003-expressions-bindings-and-control-flow.md#where-to-check)).

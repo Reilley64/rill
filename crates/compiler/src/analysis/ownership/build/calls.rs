@@ -595,9 +595,28 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         Ok(())
     }
 
-    fn generic_shape(&self, result: &Type<'g>, call: &CallFacts<'g>) -> bool {
+    fn generic_shape(
+        &self,
+        result: &Type<'g>,
+        callee: &DeclarationId,
+        call: &CallFacts<'g>,
+    ) -> bool {
+        let typed = self.types.typed;
+        if !typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(callee)
+            .is_some_and(|header| super::super::graph::admits_generic_body(typed, header))
+        {
+            return false;
+        }
         let direct = |ty: &TypeTerm<'g>| {
-            self.types.direct_call_type(ty) || matches!(ty, TypeTerm::Parameter { .. })
+            self.types.direct_call_type(ty)
+                || matches!(
+                    ty,
+                    TypeTerm::Parameter { .. } | TypeTerm::Reference { mutable: false, .. }
+                )
         };
         direct(result)
             && call
@@ -1115,13 +1134,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return self.call_list_element_reference(node, lookup, into, next);
         }
-        let generic = checked_carrier.is_none()
-            && Self::generic_function_call(call)
-            && call.pipe_input.is_none()
-            && call.defaults.is_empty()
-            && call.scoped_join.is_none()
-            && call.list_arrows.is_none()
-            && self.generic_shape(&facts.ty, call);
+        let generic_callee = Self::generic_callee(call).filter(|&callee| {
+            checked_carrier.is_none()
+                && call.pipe_input.is_none()
+                && call.defaults.is_empty()
+                && call.scoped_join.is_none()
+                && call.list_arrows.is_none()
+                && self.generic_shape(&facts.ty, callee, call)
+        });
+        let generic = generic_callee.is_some();
         if checked_carrier.is_none() && !call.substitution.is_empty() && !generic {
             if self.family_view_shape(facts, call, into) {
                 return self.call_family_selected(node, facts, call, into, next, depth);
@@ -1150,7 +1171,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             && !generic
             && into.is_some()
             && self.borrows_record_result(node, call, result, depth)?;
-        let symbolic = |ty: &TypeTerm<'g>| generic && matches!(ty, TypeTerm::Parameter { .. });
+        let symbolic = |ty: &TypeTerm<'g>| {
+            generic
+                && matches!(
+                    ty,
+                    TypeTerm::Parameter { .. } | TypeTerm::Reference { mutable: false, .. }
+                )
+        };
         if !(borrows_record
             || self.types.direct_call_type(result)
             || symbolic(result)
@@ -1301,8 +1328,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 })
                 .transpose()?
         };
-        let callee = match &call.selection {
-            Some(selection) if family_store => selection.implementation,
+        let callee = match (&call.selection, generic_callee) {
+            (_, Some(callee)) => callee,
+            (Some(selection), None) if family_store => selection.implementation,
             _ => call.callee,
         };
         self.program.calls.push(Call {

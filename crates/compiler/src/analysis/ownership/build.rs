@@ -1130,10 +1130,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(true)
     }
 
-    fn generic_function_call(call: &crate::analysis::scalars::CallFacts<'g>) -> bool {
-        call.callee.kind == DeclarationKind::Function
-            && call.selection.is_none()
-            && !call.substitution.is_empty()
+    fn generic_callee(call: &crate::analysis::scalars::CallFacts<'g>) -> Option<&'g DeclarationId> {
+        (call.selection.is_none()
+            && call.callee.kind == DeclarationKind::Function
+            && !call.substitution.is_empty())
+        .then_some(call.callee)
     }
 
     fn direct_application_call(call: &crate::analysis::scalars::CallFacts<'g>) -> bool {

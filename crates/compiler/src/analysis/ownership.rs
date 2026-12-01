@@ -1569,10 +1569,14 @@ fn checked_graph<'g>(
                 let declarations = &typed.inventory().type_facts().declarations;
                 (declarations.get(id), Frame::OrdinaryFunction)
             };
+            let selected = selected.ok_or(missing)?;
+            if !graph::admits_generic_body(typed, selected) {
+                return Err((target, Stop::Pending(selected.declaration.node)));
+            }
             lower(
                 typed,
                 target,
-                selected.ok_or(missing)?,
+                selected,
                 frame,
                 enabled,
                 None,
