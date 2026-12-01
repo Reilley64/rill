@@ -1,4 +1,3 @@
-//! The bounded scoped pair with one fresh Result and one Bool job.
 use super::*;
 use crate::analysis::typed::{ScopedJoinCall, ScopedJoinSlot};
 
@@ -10,8 +9,6 @@ struct ValueJob<'g> {
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    // Only a selected fresh join can create this pair layout. Named whole
-    // moves may use the exact layout already allocated for that join.
     pub(super) fn scoped_result_destination(
         &mut self,
         source: NodeId,
@@ -149,8 +146,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             },
             Edges::Next(next),
         )?;
-        // No checkpoint between forming the two environments, or between a
-        // scalar copy and its transfer into its own environment.
         for (into, capture, expression) in jobs.into_iter().rev() {
             let origin = self.program.slots[into].node;
             next = self.emit(
@@ -199,9 +194,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             {
                 return Err(pending);
             }
-            // Typed Result-use has already checked the literal payload and
-            // actual variant at this occurrence. General expression lowering
-            // rechecks the installed constructor and its storage contract.
             None
         } else {
             if scalar::scalar(&arrow.result) != Some(Primitive::Bool)

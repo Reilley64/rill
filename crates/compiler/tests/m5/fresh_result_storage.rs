@@ -593,16 +593,16 @@ fn a_result_not_built_by_checked_construction_has_no_typed_receipt() {
             "r: Result<bool, i32>",
             "function p(r: Result<bool, i32>): void {}".to_string(),
         ),
-        (
-            "make()",
-            format!("{make}function d(): void {{ make(); }}"),
-        ),
+        ("make()", format!("{make}function d(): void {{ make(); }}")),
         (
             "make()",
             format!("{make}function d(): void {{ let r = make(); }}"),
         ),
     ];
-    let cases: Vec<_> = cases.iter().map(|(site, source)| (*site, source.as_str())).collect();
+    let cases: Vec<_> = cases
+        .iter()
+        .map(|(site, source)| (*site, source.as_str()))
+        .collect();
     typed_each(
         "fresh_result_storage::a_result_not_built_by_checked_construction_has_no_typed_receipt",
         &cases,

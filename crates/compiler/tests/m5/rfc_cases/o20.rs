@@ -440,7 +440,9 @@ function render(a: i32, record: Pair): string { return `${a}-${record.b}-${1i32}
                 holes.iter().map(place).collect::<Vec<_>>(),
                 ["a", "record.b", "1i32"]
             );
-            assert!(scratch[0] != scratch[1] && scratch[1] != scratch[2] && scratch[0] != scratch[2]);
+            assert!(
+                scratch[0] != scratch[1] && scratch[1] != scratch[2] && scratch[0] != scratch[2]
+            );
         },
     );
 }

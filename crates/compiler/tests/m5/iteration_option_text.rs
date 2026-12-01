@@ -844,7 +844,10 @@ fn a_custom_disposer_on_the_option_carrier_or_a_variant_has_no_typed_receipt() {
         ],
         |expected, typed| {
             assert_eq!(typed.completion(), expected);
-            assert_eq!(typed.receipt().is_some(), expected == TypedCompletion::Checked);
+            assert_eq!(
+                typed.receipt().is_some(),
+                expected == TypedCompletion::Checked
+            );
         },
     );
 }
