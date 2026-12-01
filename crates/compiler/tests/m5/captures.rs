@@ -216,8 +216,6 @@ fn canonical_copy_of_owned_text_uses_the_pinned_effect_and_cleans_both_owners() 
                         other => panic!("unexpected extra cleanup {other:?}"),
                     })
                     .collect();
-                // The explicit discards consume each distinct owner, with its own
-                // fields cleaned in reverse formation order and no staging drops.
                 assert!(
                     matches!(pairs.as_slice(), [(a, l1), (b, r1), (c, l2), (d, r2)]
                     if a == b && c == d && a != c
@@ -1147,7 +1145,6 @@ fn exclusive_capture_evidence_distinguishes_disproved_from_unresolved() {
             return need(held);
         }
     "#;
-    // Same signature, weakening, and goal; only the captured access changes.
     let exclusive = scalar.replace("return seed;", "let _ = &mut flag; return seed;");
     let transfer = |result, packing, call| {
         format!(
@@ -3287,8 +3284,7 @@ fn mutable_cell_receiver_checks() {
                 Operation::Move { from, into: Some(into) } if from.root.node == *source && into.root.node == destination
             )));
 
-            // M4 admits both roots. M5 cannot invoke a ReadOnly formation
-            // as a mutable cell or lower the cell's once interface.
+            // ri-qlh.49
             for (name, site) in [
                 ("lostOrigin", b"job()".as_slice()),
                 ("onceInterface", b"other()"),
@@ -4300,7 +4296,6 @@ fn assert_declared_once_frame<'g>(
     assert!(ops.iter().any(|op| matches!(op,
         Operation::Copy { from, into: Some(holder) }
         if from.root.span.bytes() == b"seed: bool" && holder.root.node == second.node)));
-    // The actual formation is the frame's argument and the origin it invokes.
     assert!(std::ptr::eq(*callee, &invoke.id));
     assert_eq!(formal.span.bytes(), b"job: F");
     assert_eq!(invocation.span.bytes(), b"job()");
@@ -4350,7 +4345,6 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
                 b"() => [flag, seed]"
             );
 
-            // The unbound formal is not a standalone owner: no MIR of its own.
             let open = lower_body(receipt, module, &invoke.id, AnalysisLimits::default()).unwrap();
             assert_eq!(open.completion(), Completion::Incomplete);
             assert!(open.mir().is_none() && open.findings().is_empty());
@@ -4435,7 +4429,6 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
                     Some(("R0200", "seed", "dispose(seed)")),
                     (2_906, 356, 6),
                 ),
-                // A finished sibling use of the captured descriptor is not live.
                 ("sibling", None, (3_145, 525, 6)),
             ] {
                 let target = check_local_capture_root(module, receipt, &graph, name, rejection);
@@ -4445,7 +4438,6 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
                     Some((code, ..)) => {
                         assert!(root.ordinary_mir().is_none(), "{name}");
                         if code == "R0200" {
-                            // The reused value is the frame actual's capture.
                             let [finding] = target.findings() else {
                                 unreachable!()
                             };
@@ -4513,7 +4505,6 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
         "captures::declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged",
         "function invoke(job: once () => [&bool, bool]): [&bool, bool] { return job(); }\nfunction caller(flag: &bool, seed: bool): [&bool, bool] { return invoke(() => [flag, seed]); }\n",
         |_, _, typed| {
-            // An erased formal has no requirement: no deferred effect, no receipt.
             assert_eq!(
                 typed.completion(),
                 compiler::analysis::typed::TypedCompletion::Incomplete
@@ -4551,8 +4542,6 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
     let caller = |body: &str| {
         format!("function caller(flag: &bool, seed: bool): [&bool, bool] {{ {body} }}\n")
     };
-    // Exact results measured at 5882113b, before the declared once frame.
-    // None has an M4 receipt, so no ownership query can reach the frame.
     for (name, source, site, caps) in [
         (
             "grouped-actual",

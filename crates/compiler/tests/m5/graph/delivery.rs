@@ -1,8 +1,6 @@
 use super::*;
 use compiler::analysis::ownership::{CancellationSuccessor, lower_root};
 
-// The positive ri-33m cases also run alone so resource exhaustion cannot be
-// mistaken for withholding MIR because of a known rejection.
 const SAFE: &str = r#"
 function nestedGoodWithOwner(enter: bool): void {
     let outerText = "outer";
@@ -454,9 +452,6 @@ function middle(enter: bool): void {
 function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
     let flag = true; *slot = &flag; while (enter) { continue; } *slot = input;
 }"#;
-    // Metering rule 11 (ri-785.9): each graph cap is the original one plus the
-    // i32 equality source root (316 work, 134 entries, depth 5); the original
-    // (last column) now gives ResourceLimit. Target caps are unchanged.
     for (source, target_cap, graph_cap, expected_graph, pre_equality_graph) in [
         (retaining.replace("ARG", "false"), (7537,935,6), (190402,4976,6), GraphCompletion::SourceRejected, (190151,4842,6)),
         (retaining.replace("ARG", "((false))"), (7557,941,7), (190534,4978,7), GraphCompletion::SourceRejected, (190283,4844,7)),
@@ -523,9 +518,6 @@ fn infeasible_chain() -> String {
 #[test]
 fn infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets() {
     let source = infeasible_chain();
-    // Metering rule 11 (ri-785.9): each graph cap is the original one (last
-    // column, now ResourceLimit) plus the i32 equality source root: 316 work,
-    // 134 entries, depth 5. Target caps are unchanged.
     for (source, target_cap, graph_cap, pre_equality_graph) in [
         (
             source.clone(),
@@ -562,7 +554,6 @@ fn infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets() {
             "graph::delivery::infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets",
             &source,
             |_, module, receipt| {
-                // Independent caps from before forwarded delivery was introduced.
                 let caps = |(max_work, max_entries, max_depth)| AnalysisLimits {
                     max_work,
                     max_entries,
@@ -616,7 +607,6 @@ fn infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets() {
         );
     }
 
-    // The release-isolation fixture of 81359e31 at its published target cap.
     let matched = format!(
         "{SAFE}{OTHER}
 function computedOuter(enter: bool): void {{ bad(!enter); }}
@@ -649,8 +639,6 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
             assert!(target.findings().is_empty() && target.rejected_forwarding_calls().is_none());
             assert_target_one_short(receipt, module, owner, cap);
 
-            // Metering rule 11 (ri-785.9): 247,061 / 14,522 / 11 plus the i32
-            // equality source root (316 work, 134 entries).
             let pre_equality = AnalysisLimits {
                 max_work: 247061,
                 max_entries: 14522,
@@ -689,8 +677,6 @@ fn feasible_nested_checkpoint_still_rejects_the_forwarding_call() {
         "graph::delivery::feasible_nested_checkpoint_still_rejects_the_forwarding_call",
         &source,
         |_, module, receipt| {
-            // Metering rule 11 (ri-785.9): 190,831 / 4,937 / 8 plus the i32
-            // equality source root (316 work, 134 entries).
             let pre_equality = AnalysisLimits {
                 max_work: 190831,
                 max_entries: 4937,
@@ -826,8 +812,6 @@ function ordinaryOuter(enter: bool): void { onlyScalar(enter); return; let _ = f
                     },
                 );
             }
-            // Metering rule 11 (ri-785.9): 197,442 / 5,101 / 6 plus the i32
-            // equality source root (316 work, 134 entries).
             crate::limit::assert_graph_limit(&analyze_ownership(
                 receipt,
                 AnalysisLimits {

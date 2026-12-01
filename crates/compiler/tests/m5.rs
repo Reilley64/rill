@@ -1,5 +1,3 @@
-//! Source → installed typed receipt → ownership judgments and cleanup MIR.
-
 use compiler::analysis::AnalysisLimits;
 use compiler::analysis::ownership::{
     Cleanup as Obligation, Completion, Mir, Operation, Terminator, lower_body,
@@ -344,10 +342,6 @@ fn ownership_from_installed_source() {
                 matches!(mir.blocks[next].operation, Operation::Install { target, .. } if target.root.span.bytes() == b"state")
             );
 
-            // K1 (review ci-uaa1, ri-px1.10 #1b and SP-F8): the whole lexical
-            // cleanup of each body, at exact caps and one short on each axis.
-            // `rank` replaces `a` after `b` is declared; replacement keeps the
-            // declaration rank, so `b` is still dropped first.
             for (name, caps, cleanup) in [
                 (
                     "ordered",
@@ -615,9 +609,6 @@ fn installed_multi_module_borrow_join_and_early_exit() {
     );
 }
 
-/// K1, RFC 0007 "Replacement does not change a binding's declaration rank"
-/// (review ci-uaa1 SP-F8): `a` is declared first and replaced last, so a
-/// rank taken from the replacement would drop `a` before `b`.
 #[test]
 fn replacement_keeps_the_declaration_rank() {
     probe(
@@ -760,9 +751,6 @@ fn probe_report_with_modules(
     });
 }
 
-/// Metering rule 11, D2 (b) (ri-785.9): `(work, entries, depth)` was this
-/// capture's exact whole-graph cap before the i32 equality source root, which
-/// adds 316 work and 134 entries and sets depth 5. That cap now runs out.
 fn assert_pre_equality_graph_cap(
     receipt: &TypedReceipt<'_, '_>,
     (work, entries, depth): (usize, usize, usize),
@@ -776,9 +764,6 @@ fn assert_pre_equality_graph_cap(
     crate::limit::assert_graph_limit(&report);
 }
 
-/// Lowers `name` at exactly `(work, entries, depth)`, asserts `Checked` with
-/// that meter and the whole ordered lexical cleanup of its linear MIR, then
-/// asserts `ResourceLimit` with no MIR and no finding one short on each axis.
 fn assert_whole_cleanup(
     receipt: &TypedReceipt<'_, '_>,
     module: &loader::Module,
@@ -864,8 +849,6 @@ fn linear<'a, 'g>(mir: &'a Mir<'g>, mut pc: usize) -> Vec<&'a Operation<'g>> {
     panic!("path did not reach a return");
 }
 
-/// Every operation along the straight path from `pc` to the return, worded one
-/// line each (metering rule 9: compare the whole list, not a filtered view).
 fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
     use compiler::analysis::ownership::Place;
     let place = |place: &Place<'_>| {
@@ -1051,8 +1034,6 @@ fn installed(test: &str, check: impl FnOnce(InstalledRequest)) {
     );
 }
 
-/// Review ci-uaa1, ri-px1.5 #1: a child name that matches no test runs zero
-/// tests and exits successfully, so `installed` must fail on it.
 #[test]
 #[should_panic(expected = "ran no test")]
 fn installed_fails_when_the_child_runs_no_test() {

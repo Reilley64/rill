@@ -224,7 +224,6 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
                     .unwrap();
                 lower_body(receipt, module, &d.id, cap).unwrap()
             };
-            // Exact targeted caps of the published pre-iteration compiler, 72452b3.
             for (name, max_work, max_entries) in
                 [("propagates", 3073, 261), ("arithmetic", 1982, 68)]
             {

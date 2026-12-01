@@ -1,9 +1,3 @@
-//! Ticket C3 (`ri-vgz.5`): one exact owning error type, `string`, through
-//! propagation. A postfix forwards the existing `Result<_, string>` wrapper
-//! unchanged before lexical cleanup. When the right-hand side of a wrap
-//! always fails, its wrapper is exported unchanged and the held left
-//! `OwnedErr<string>` is retired once, after that export: no new wrapper and
-//! no second origin.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
@@ -30,15 +24,12 @@ const PATHS: &str = r#"
     }
 "#;
 
-/// One relevant MIR effect: its kind and the source text of its place.
 type Effect = (&'static str, String);
 
 fn text(place: &compiler::analysis::ownership::Place<'_>) -> String {
     String::from_utf8_lossy(place.root.span.bytes()).into_owned()
 }
 
-/// Every operation on the path, in order. An unexpected kind fails, so a new
-/// wrapper, constructor or second disposal cannot hide in the sequence.
 fn effects(ops: &[&Operation<'_>]) -> Vec<Effect> {
     let mut out = Vec::new();
     for op in ops {
@@ -93,7 +84,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
             let pin = role.representation.unwrap().storage_source;
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             assert!(graph.findings().is_empty());
-            // The targeted MIR and the ordinary graph root MIR of `name`.
             let lower = |name: &str| {
                 let decl = module
                     .declarations
@@ -121,8 +111,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
             };
             let tail = "tail: string";
 
-            // Ok: the bool moves to `flag`; Err: the same wrapper is exported
-            // before lexical cleanup.
             let (report, root) = lower("forwards");
             for mir in [report.mir().unwrap(), root] {
                 let (ok, err) = variant_edges(mir, mir.entry, &role.ok.id, b"input");
@@ -164,7 +152,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
                 assert_forward(&failure, role, b"input", &[tail.as_bytes()]);
             }
 
-            // A known Err has only the forwarding edge.
             let (report, root) = lower("knownErr");
             for mir in [report.mir().unwrap(), root] {
                 assert_eq!(
@@ -180,7 +167,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
                 );
             }
 
-            // The whole carrier is exported as it is.
             let (report, root) = lower("whole");
             for mir in [report.mir().unwrap(), root] {
                 assert_eq!(
@@ -194,9 +180,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
                 );
             }
 
-            // The RHS always fails: export its wrapper unchanged, then retire
-            // the held left error once. No wrapper is built, so no origin is
-            // added; the only exported origin is the one `source` carries.
             for name in ["retires", "retiresBound"] {
                 let (report, root) = lower(name);
                 for mir in [report.mir().unwrap(), root] {
@@ -249,13 +232,11 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
 #[derive(Clone, Copy, Debug)]
 enum Outcome {
     Checked,
-    /// One finding: its code, site and related use, each as `(context, needle)`.
     Rejected(
         &'static str,
         (&'static str, &'static str),
         (&'static str, &'static str),
     ),
-    /// `Incomplete` at the blocker span.
     Blocked(&'static str),
 }
 
@@ -267,18 +248,8 @@ const fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
     }
 }
 
-/// Each source declares `probe`, the queried root. `targeted` is
-/// `lower_body(probe)`; `graph` is `analyze_ownership` for the module. At the
-/// parent a95e04e8 every source below stopped at its first
-/// `Result<_, string>` parameter (e.g. `forwards` 1,852/17/0, graph
-/// 185,787/3,978/3), except the two parent-cap rows at the end.
-/// The last column is the whole-graph cap before the i32 equality source root
-/// (ri-785.9, metering rule 11).
 #[allow(clippy::type_complexity)]
 const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24] = [
-    // Forwarding: bound, grouped operand, grouped postfix, alias, statement,
-    // both known variants, the whole carrier, a grouped return, a scope and
-    // a loop.
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input?; return Result.Ok(flag); }",
         Outcome::Checked,
@@ -356,8 +327,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
         stats(188_135, 4_691, 5),
         (187_811, 4_557, 5),
     ),
-    // Retiring the held error: discarded, bound, grouped operands, grouped
-    // RHS, and in each branch of a scope.
     (
         "function probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = input ? (source?); return Result.Ok(true); }",
         Outcome::Checked,
@@ -393,8 +362,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
         stats(190_927, 5_170, 6),
         (190_603, 5_036, 6),
     ),
-    // A second postfix, a wrap whose RHS reads its own moved operand, and a
-    // move under a live loan.
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input?; let again = input?; return Result.Ok(flag); }",
         Outcome::Rejected(
@@ -424,10 +391,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
         stats(187_720, 4_478, 5),
         (187_396, 4_344, 4),
     ),
-    // Unsupported siblings. A `string` payload for a new wrapper, a call
-    // RHS and an owning success payload that can continue stay Incomplete.
-    // At a95e04e8 each stopped at its parameter (1,854/18/0, 1,886/34/0,
-    // 1,852/17/0); the parameter is now admitted.
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input ? tail; return Result.Ok(flag); }",
         Outcome::Blocked("input ? tail"),
@@ -442,11 +405,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
         stats(191_046, 4_856, 5),
         (190_721, 4_722, 4),
     ),
-    // Review ci-uaa1 (ri-vgz.5 #2): a non-postfix `string` RHS that always
-    // returns. Rule 1: it is rejected after its RHS fact and grouping, before
-    // the retained goals, display and `?` token are charged (before that fix,
-    // 4,107/435/4 and graph 189,351/4,600/5). At a95e04e8 it stopped at its
-    // parameter (1,878/30/0).
     (
         "function label(value: string): string { return value; }\nfunction probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = input ? (label(source?)); return Result.Ok(true); }",
         Outcome::Blocked("(label(source?))"),
@@ -461,9 +419,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
         stats(188_340, 4_525, 5),
         (188_016, 4_391, 4),
     ),
-    // Parent-cap regression, measured at a95e04e8 and not re-measured: a
-    // `Result<_, string>` returned by a producer that can itself return is
-    // screened before its return storage is proved (the installed `wrap`).
     (
         "function probe(input: Result<bool, i32>): Result<bool, string> { return Result.Ok(input ? \"outer\"); }",
         Outcome::Blocked("Result.Ok(input ? \"outer\")"),

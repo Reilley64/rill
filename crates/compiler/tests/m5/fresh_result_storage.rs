@@ -115,8 +115,6 @@ fn installed_fresh_result_residences() {
             ] {
                 let id = function(module, name);
                 let lower = |cap| lower_body(receipt, module, id, cap).unwrap();
-                // Measured against pre-fresh 46f16a7 with this same fixture.
-                // The unchanged blocked paths must not pay for a new wrapper lookup.
                 let stats = match name {
                     "exportErr" => Statistics {
                         work: 3410,
@@ -473,8 +471,6 @@ fn installed_fresh_result_is_retired_at_an_existing_checkpoint() {
                 let mir = target.mir().unwrap();
                 let body = root(&graph, id);
                 assert_eq!(body.ordinary_completion(), Completion::Checked);
-                // Cancellation-only cleanup is proved below, not included in
-                // the ordinary dependency inventory.
                 let call = match (err, body.dependencies()) {
                     (true, [constructor, call]) => {
                         assert_constructor(constructor, residence(mir, err, true, role), role);

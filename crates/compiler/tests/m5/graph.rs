@@ -722,7 +722,6 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
                     .iter()
                     .filter(|root| root.ordinary_completion() == Completion::Checked)
                     .count(),
-                // Includes the i32 equality source root (ri-785.9).
                 54
             );
             assert_eq!(
@@ -846,7 +845,6 @@ fn one_budget_leaves_unfinished_work_unproved() {
             let exact = analyze_ownership(receipt, limits);
             assert_eq!(exact.statistics(), stats);
             assert_eq!(exact.completion(), report.completion());
-            // Late exhaustion: one short publishes no finding (below).
             let [finding] = exact.findings() else {
                 panic!("{:?}", exact.findings())
             };
@@ -857,7 +855,6 @@ fn one_budget_leaves_unfinished_work_unproved() {
                     .iter()
                     .filter(|root| root.mir().is_some())
                     .count(),
-                // Includes the i32 equality source root (ri-785.9).
                 53
             );
             for short in [
@@ -1308,8 +1305,6 @@ function dropGuard(held: LockGuard<i32>): void {{}}
                 .provider
                 .as_ref()
                 .unwrap();
-            // ri-px1.8 (D3): the scope-exit release closes the caller's
-            // ordinary edge; the provider's source root below stays open.
             let protected = root(&report, b"function dropGuard(");
             assert_eq!(protected.completion(), Completion::Checked);
             assert!(protected.mir().is_some());

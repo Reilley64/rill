@@ -1,13 +1,3 @@
-//! A custom disposer over a record whose fields own `string` values
-//! (ri-px1.7, row D2), on the normal edge and under explicit `dispose`.
-//!
-//! The caller transfers the whole record to its selected outer disposer once.
-//! The disposer body runs, then a compiler-only epilogue drops only the fields
-//! still initialized, in reverse declaration order: a field moved in the body
-//! is skipped. Each case is checked by the targeted query and by its ordinary
-//! graph root, in both installed load modes. A written `dispose(value.field)`
-//! in the active body is a verified graph edge, and a field may itself be an
-//! owned record (ri-4lq). These are compiler judgments, not Rill execution.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{
@@ -91,7 +81,6 @@ fn graph_root<'a, 'g>(
         .unwrap()
 }
 
-/// The reached active body of the disposer whose header starts with `header`.
 fn active_body<'a, 'g>(graph: &'a GraphReport<'g>, header: &str) -> &'a RootReport<'g> {
     let [body] = graph
         .active_disposers()
@@ -104,8 +93,6 @@ fn active_body<'a, 'g>(graph: &'a GraphReport<'g>, header: &str) -> &'a RootRepo
     body
 }
 
-/// A place as written. The compiler-only epilogue that receives a disposer's
-/// remaining fields has no source name; it is spelled `epilogue`.
 fn text(place: &Place<'_>, epilogue: Option<usize>) -> String {
     let root = if Some(place.root.node) == epilogue {
         "epilogue".to_string()
@@ -127,8 +114,6 @@ fn kind(value: &impl std::fmt::Debug) -> String {
     debug[..debug.find([' ', '(', '{']).unwrap_or(debug.len())].to_string()
 }
 
-/// The whole ordered action list of a straight path, one `(kind, place)` per
-/// action, with no filtering.
 fn sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -183,7 +168,6 @@ fn owned_events(events: &[(&'static str, &str)]) -> Vec<(&'static str, String)> 
     events.iter().map(|(k, p)| (*k, p.to_string())).collect()
 }
 
-/// Exact replay of `pinned`, then each independently one-short cap.
 fn assert_targeted<'g>(
     query: impl Fn(AnalysisLimits) -> Report<'g>,
     pinned: Statistics,
@@ -209,9 +193,6 @@ fn assert_finding(
     assert_eq!(finding.related.span.bytes(), related.as_bytes());
 }
 
-/// Normal edge, explicit disposal through the alias, and explicit canonical
-/// `dispose`: the caller invokes the outer disposer once and drops no field.
-/// The body moves `moved` out; the epilogue drops only `tail`, then `head`.
 #[test]
 fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
     probe(
@@ -224,9 +205,6 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
             };
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
 
-            // One body for every caller: `moved` goes to `saved`, which drops
-            // at the body's end. The remaining fields pass to the epilogue,
-            // which drops `tail` then `head` once. `moved` is not dropped again.
             let body = owned_events(&[
                 ("move", "value: Note.moved -> saved"),
                 ("drop", "saved"),
@@ -301,8 +279,6 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
                 );
                 assert_targeted(query(name), pinned, Completion::Checked);
 
-                // The ordinary graph root checks with the same MIR; its one
-                // edge is the reached active disposer above.
                 let root = graph_root(&graph, module, name);
                 assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
                 assert_eq!(sequence(root.ordinary_mir().unwrap()), caller, "{name}");
@@ -311,12 +287,7 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
                         && edge.declaration == implementation));
             }
 
-            // The whole receipt for this source.
             assert_pre_equality_graph_cap(receipt, (197_595, 5_829, 3));
-            // Metering rule 11, D2 (b) (ri-4lq): the `manual` root now checks
-            // through its active body's written `dispose(value.second)` edge,
-            // which adds 856 work and no entries; depth stays 5. The cap
-            // before ri-4lq, 197,911 / 5,963 / 5, now runs out.
             let old = AnalysisLimits {
                 max_work: 197_911,
                 max_entries: 5_963,
@@ -338,9 +309,6 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
     );
 }
 
-/// Rereading a field the active body moved gives `R0200`; moving a field
-/// out of the record outside its active disposer gives `R0501`. None
-/// publishes MIR, in the targeted query or at the ordinary graph root.
 #[test]
 fn text_fields_reject_reread_and_moves_outside_the_active_disposer() {
     probe(
@@ -388,7 +356,6 @@ fn text_fields_reject_reread_and_moves_outside_the_active_disposer() {
                 );
                 assert!(root.ordinary_mir().is_none());
             }
-            // Each witness is recorded once, the reread in the active body.
             let [outside, local, reread] = graph.findings() else {
                 panic!("expected one finding per rejected body");
             };
@@ -403,10 +370,6 @@ fn text_fields_reject_reread_and_moves_outside_the_active_disposer() {
     );
 }
 
-/// A body that writes `dispose(value.second)` on a field checks in the
-/// targeted query, and the written disposal of that field place is a verified
-/// graph edge (ri-4lq): the active body and the ordinary graph root check with
-/// the targeted MIR. Until ri-4lq both stayed `Incomplete` at the call.
 #[test]
 fn a_written_field_disposal_is_a_verified_graph_edge() {
     probe(
@@ -458,9 +421,6 @@ fn a_written_field_disposal_is_a_verified_graph_edge() {
     );
 }
 
-/// Row K2 with a non-primitive field (ri-4lq, review ci-uaa1 SP-F3): the
-/// record's `child` is itself an owned record. Its leaf is dropped through
-/// the nested place `child.text`, in the same reverse field order.
 const NESTED: &str = r#"
             import std::core::dispose as release;
             type Inner = { text: string; }
@@ -492,11 +452,6 @@ const NESTED: &str = r#"
             function ordinaryField(value: Plain): void { dispose(value.child.text); }
 "#;
 
-/// The caller runs the outer disposer once. The body's written
-/// `dispose(value.field)` is a verified graph edge, so the active body and the
-/// ordinary graph root check with the targeted MIR. The epilogue then drops
-/// the remaining fields in reverse declaration order, the nested leaf
-/// `child.text` in `child`'s place; the moved and disposed fields are skipped.
 #[test]
 fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
     probe(
@@ -569,9 +524,6 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                     ],
                     1,
                 ),
-                // Rule 5: the grouped operand keeps the bare form's place,
-                // events and edge. The group adds one step of work and no
-                // entries; this body's depth (3) is set before the call.
                 (
                     "grouped",
                     "Grouped",
@@ -640,8 +592,6 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 );
             }
 
-            // Rule 6: a dead `dispose(value.manual)` grants no edge and
-            // leaves `manual` to the epilogue.
             let pinned = stats(6_416, 766, 4);
             let target = query("dead")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
@@ -665,8 +615,6 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 )
             );
 
-            // Disposing a field twice is R0200; disposing a field outside the
-            // active disposer is R0501. Neither publishes MIR.
             for (name, pinned, expected) in [
                 (
                     "twice",
@@ -700,9 +648,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 .unwrap();
             assert!(twice.related.span.start() < twice.site.span.start());
 
-            // Boundaries. Explicit disposal of the whole nested record is not
-            // lowered. Outside an active disposer, a written field disposal
-            // checks in the targeted query but is not a verified graph edge.
+            // ri-qlh.36
             for (name, pinned, graph_blocker) in [
                 ("explicit", stats(2_987, 287, 3), "value"),
                 ("canonical", stats(2_987, 287, 3), "value"),
@@ -743,7 +689,6 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 b"dispose(value.child.text)"
             );
 
-            // The whole receipt for this source.
             let pinned = stats(217_403, 8_459, 5);
             assert_eq!(graph.statistics(), pinned);
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
@@ -759,11 +704,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
     );
 }
 
-/// Metering rules 1 and 2 (ri-4lq): the nearest unsupported siblings of the
-/// written field disposal keep the targeted and graph caps measured at
-/// `7002855e`, the parent revision. A `bool` field in an active disposer,
-/// bare and grouped, and a `string` field outside one stay `Incomplete` at
-/// the call in the graph root.
+// ri-qlh.36
 #[test]
 fn written_field_disposal_siblings_keep_their_parent_caps() {
     probe(

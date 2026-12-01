@@ -221,8 +221,6 @@ function shadow(value: &bool): bool {{ return copy(value); }}
             let conflict = root(&report, b"function conflict");
             let text = root(&report, b"function text");
 
-            // The canonical typed goal is the selection witness, not the alias
-            // or a guess made from the shared argument type.
             let selection = |node| {
                 let fact = typed.bodies().node(module, node).unwrap().unwrap();
                 let NodeFactKind::Expression(facts) = &fact.kind else {

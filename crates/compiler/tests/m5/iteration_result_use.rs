@@ -378,7 +378,6 @@ fn constrained_or_revisited_sources_do_not_create_iterator_exits() {
                 pending,
                 [
                     "for (let item of xs) { let _ = &item; let _ = debt; break; }",
-                    // The first traversal can start; only the second lacks a source.
                     "for (let item of xs) { let t = item?; let _ = &t; }",
                     "for (let item of ((xs))) { let t = item?; let _ = &t; }",
                     "for (let item of xs) { if (again) { let t = item?; let _ = &t; } }",
@@ -668,8 +667,7 @@ fn assert_same_site(
 
 #[test]
 fn unsupported_option_binders_keep_their_published_caps() {
-    // Fixed M4 limits from before the named Option-item handoff, not limits
-    // derived from this run. Grouped wildcard patterns remain unsupported.
+    // ri-qlh.46
     for (fixture, pattern, work, entries, depth) in [
         ("bare_wild", "_", 430400, 54898, 12),
         ("group_wild", "(( _ ))", 430414, 54900, 12),
@@ -740,8 +738,6 @@ fn assert_fixed_pending(
         TypedCompletion::Incomplete,
         "{fixture}"
     );
-    // The published limits must still produce this witness even when the
-    // Result-free entry shape takes less work and storage than before.
     assert!(report.receipt().is_none());
     let uses = report.result_use().unwrap();
     assert!(uses.discards().is_empty());

@@ -397,12 +397,6 @@ function dead(xs: List<Option<string>>): Option<bool> {
     );
 }
 
-/// Reviews `3987757f` (Standards, `d8e067e`) and `ed35f525` (Spec, `437c266`)
-/// of the yielded `Option<string>` cursor. `Some(second read)` expects the
-/// independent `R0200`; `None` expects the source formal to stay pending,
-/// which means the typed result-use check did not stamp `xs`.
-/// The last column is the whole-graph cap before the i32 equality source root
-/// (ri-785.9, metering rule 11).
 #[allow(clippy::type_complexity)]
 const REVIEW_COUNTEREXAMPLES: [(
     &str,
@@ -411,8 +405,6 @@ const REVIEW_COUNTEREXAMPLES: [(
     Statistics,
     (usize, usize, usize),
 ); 5] = [
-    // 3987757f: an ordinary body that borrows the carrier. A stamped `xs`
-    // moved the blocker to `&item` at 4,215/429/6.
     (
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; break; } return Option.Some(true); }",
         None,
@@ -428,8 +420,6 @@ const REVIEW_COUNTEREXAMPLES: [(
         },
         (185_969, 3_980, 3),
     ),
-    // 3987757f: an unused `List<string>` sibling. A stamped `xs` moved the
-    // blocker to `spare` at 3,048/214/3.
     (
         "function probe(xs: List<Option<string>>, spare: List<string>): Option<bool> { for (let item of xs) { let text = item?; break; } return Option.Some(true); }",
         None,
@@ -445,7 +435,7 @@ const REVIEW_COUNTEREXAMPLES: [(
         },
         (186_160, 3_984, 3),
     ),
-    // ed35f525: the postfix fixture with an unsupported `List<bool>` sibling.
+    // ri-qlh.41
     (
         "function probe(xs: List<Option<string>>, spare: List<bool>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
         None,
@@ -461,7 +451,6 @@ const REVIEW_COUNTEREXAMPLES: [(
         },
         (186_222, 3_985, 3),
     ),
-    // ed35f525: an ordinary body keeps its reached move finding.
     (
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let s = \"owned\"; let moved = s; let again = s; break; } return Option.Some(true); }",
         Some("again = s"),
@@ -535,7 +524,6 @@ fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
                 for cap in short {
                     let limited = analyze_ownership(receipt, cap);
                     crate::limit::assert_graph_limit(&limited);
-                    // Findings recorded before exhaustion survive it.
                     let key = |f: &compiler::analysis::ownership::Finding<'_>| {
                         (f.code(), f.site.node, f.related.node)
                     };

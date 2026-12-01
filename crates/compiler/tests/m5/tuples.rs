@@ -2863,10 +2863,8 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
             let narrow = check("callNarrow");
             let wide = check("callWide");
             assert!(narrow.mir().is_some() && wide.mir().is_some());
-            // Two more leaves must contribute to both the shape scan and type equality.
             assert!(wide.statistics().work >= narrow.statistics().work + 4);
 
-            // Bounds for the unchanged call-scope route before exclusive Option forwarding.
             let scoped = lower(
                 "forwardsAlias",
                 AnalysisLimits {
@@ -3434,7 +3432,6 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
             let narrow = check("callNarrowSecond");
             let wide = check("callWideSecond");
             assert!(narrow.mir().is_some() && wide.mir().is_some());
-            // Two more leaves in only the second descriptor contribute to its scan and comparison.
             assert!(wide.statistics().work >= narrow.statistics().work + 4);
             let resumes = check("resumesParents");
             let mir = resumes
