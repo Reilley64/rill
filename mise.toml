@@ -76,9 +76,9 @@ depends = ["doctor"]
 run = ["python tools/check_docs.py", "python tools/row_tests.py check", "git diff --check"]
 
 [tasks."check:comments"]
-description = "Refuse Rust comments added since the merge base with origin/main that are outside the keep list"
+description = "Refuse every Rust comment in the tree that is outside the keep list"
 depends = ["doctor"]
-run = "python tools/check_comments.py"
+run = "python tools/check_comments.py --tree"
 
 [tasks."check:fixtures"]
 depends = ["setup"]

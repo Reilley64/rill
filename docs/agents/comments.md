@@ -18,8 +18,6 @@ Nothing else is kept. In particular these are not forms 1 to 4 and go:
 - A `TODO`, `FIXME` or `NOTE`, a banner, narration, and commented-out code.
 - A link with prose around it.
 
-Existing comments are not swept. The policy covers comments added or changed in a diff against the merge base.
-
 ## Instead of a comment
 
 - A workaround: fix the root cause, then delete the workaround.
@@ -27,7 +25,3 @@ Existing comments are not swept. The policy covers comments added or changed in 
 - A decision: record it in a bead, RFC or ADR, and link it with form 4.
 
 Code that needs a comment to excuse it is a defect, not a documented limitation. Fix the code.
-
-## When it applies
-
-The policy applies to changes begun after M5 (bead `ri-2s0`) closes. A change begun earlier, including the M5 branch and its reviews, is not swept for comments.
