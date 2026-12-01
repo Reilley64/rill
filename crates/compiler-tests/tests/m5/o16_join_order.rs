@@ -911,7 +911,11 @@ fn replay_caps<'g>(
     graph: (usize, usize, usize),
 ) {
     let target = root_query(receipt, module, name, AnalysisLimits::default());
-    assert_eq!(target.statistics(), stats(targeted), "{context}: targeted");
+    crate::limit::assert_stats(
+        target.statistics(),
+        stats(targeted),
+        format!("{context}: targeted"),
+    );
     let (exact, short) = limits(target.statistics());
     let replay = root_query(receipt, module, name, exact);
     assert_eq!(replay.completion(), target.completion(), "{context}");
@@ -921,7 +925,11 @@ fn replay_caps<'g>(
         crate::limit::assert_body_limit(&limited);
     }
     let whole = graph_of(receipt);
-    assert_eq!(whole.statistics(), stats(graph), "{context}: graph");
+    crate::limit::assert_stats(
+        whole.statistics(),
+        stats(graph),
+        format!("{context}: graph"),
+    );
     let (exact, short) = limits(whole.statistics());
     assert_eq!(
         analyze_ownership(receipt, exact).statistics(),
@@ -1042,10 +1050,10 @@ fn old_fixture_graph_caps_give_resource_limit() {
                         max_depth,
                     };
                     crate::limit::assert_graph_limit(&analyze_ownership(&receipt, old));
-                    assert_eq!(
+                    crate::limit::assert_stats(
                         graph_of(&receipt).statistics(),
                         stats(new),
-                        "{fixture} test_mode={test_mode}"
+                        format!("{fixture} test_mode={test_mode}"),
                     );
                 }
             }

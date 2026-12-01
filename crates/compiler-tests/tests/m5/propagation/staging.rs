@@ -302,9 +302,10 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 ),
             ] {
                 let report = lower(name, default);
+                crate::limit::assert_stats(report.statistics(), pinned, name);
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (completion, pinned),
+                    report.completion(),
+                    completion,
                     "{name} at {:?}",
                     report
                         .blocked_at()
@@ -570,9 +571,10 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 ),
             ] {
                 let report = lower(name, default);
+                crate::limit::assert_stats(report.statistics(), pinned, name);
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (completion, pinned),
+                    report.completion(),
+                    completion,
                     "{name} at {:?}",
                     report
                         .blocked_at()

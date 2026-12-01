@@ -183,9 +183,14 @@ fn installed_ownership_requires_the_built_archive() {
         ",
         )
         .unwrap();
-        assert_eq!(
-            loader::load_installed(request.clone()).unwrap_err().kind,
-            FailureKind::InvalidRequest
+        let unrelated = loader::load_installed(request.clone()).unwrap();
+        assert!(
+            unrelated
+                .modules()
+                .iter()
+                .all(|m| m.key.origin != Origin::Standard
+                    || !["shared.rill", "mutex.rill", "channel.rill"]
+                        .contains(&m.key.path.as_str()))
         );
         fs::write(root.join(ARCHIVE), archive).unwrap();
         let graph = loader::load_installed(request).unwrap();

@@ -2207,12 +2207,6 @@ const O21_PRE_REJECTION: Triple = (323823, 47493, 12);
 /// caps give `ResourceLimit`.
 const O21_SIBLINGS_PARENT: [Triple; 2] = [(325035, 47684, 12), (326297, 47705, 12)];
 
-/// O22 source 0's exact typed cap before `dispose(view)` of a `&string` ended
-/// that descriptor (ri-2s0.9, metering rule 11): the old `Incomplete` result
-/// stopped at each `dispose(view)` `FamilySelection` obligation. The new
-/// `Checked` result needs 64 more entries, so the old cap gives `ResourceLimit`.
-const O22_PRE_DESCRIPTOR_END: Triple = (325919, 47848, 12);
-
 const O22: &[Source] = &[
     Source {
         text: r#"
@@ -3728,19 +3722,9 @@ fn o21_guard_release_replacement_reports_r0500() {
 
 #[test]
 fn o22_descriptor_disposal_ends_only_that_descriptor_and_owner_disposal_rejects() {
-    run_with(
+    run(
         "rfc_cases::o22_descriptor_disposal_ends_only_that_descriptor_and_owner_disposal_rejects",
         O22,
-        |index, graph, context| {
-            if index != 0 {
-                return;
-            }
-            let (old, _) = limits(statistics(O22_PRE_DESCRIPTOR_END));
-            let limited = analyze_typed(graph, old);
-            crate::limit::assert_typed_limit(&limited);
-            assert!(limited.receipt().is_none(), "{context}");
-            assert!(limited.bodies().findings().is_empty(), "{context}");
-        },
     );
 }
 

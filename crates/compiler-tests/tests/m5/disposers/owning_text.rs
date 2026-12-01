@@ -264,7 +264,7 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let mir = target.mir().unwrap();
                 let caller = owned_events(caller);
                 assert_eq!(sequence(mir), caller, "{name}");
@@ -373,7 +373,7 @@ fn text_fields_reject_reread_and_moves_outside_the_active_disposer() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::SourceRejected, "{name}");
                 assert!(target.mir().is_none());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let [finding] = target.findings() else {
                     panic!("{name}: expected one finding");
                 };
@@ -604,7 +604,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let mir = target.mir().unwrap();
                 assert_eq!(sequence(mir), caller, "{name}");
                 let [Obligation::InvokeDisposer { implementation, .. }] =
@@ -682,7 +682,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::SourceRejected, "{name}");
                 assert!(target.mir().is_none());
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let [finding] = target.findings() else {
                     panic!("{name}: expected one finding");
                 };
@@ -711,7 +711,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 assert_eq!(target.completion(), Completion::Incomplete, "{name}");
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(target.blocked_at().unwrap().span.bytes(), b"value");
-                assert_eq!(target.statistics(), pinned, "{name}");
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 assert_targeted(query(name), pinned, Completion::Incomplete);
                 let root = graph_root(&graph, module, name);
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
