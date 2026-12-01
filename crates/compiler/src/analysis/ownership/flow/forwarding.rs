@@ -146,7 +146,7 @@ impl<'a, 'g> ForwardingCallee<'a, 'g> {
         budget: &mut Budget,
     ) -> Result<Option<Cancellation<'g>>, (&'g Module, Stop)> {
         let middle_error = |stop| (self.trace.module, stop);
-        if !leaf_trace.forwarding_backedge || leaf_trace.retaining_parameters().is_none() {
+        if !leaf_trace.delivery.forwarding_backedge || leaf_trace.retaining_parameters().is_none() {
             return Ok(None);
         }
         let call = match self.trace.prepare_retaining_call(&self.body, budget) {
