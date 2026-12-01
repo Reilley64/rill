@@ -1857,8 +1857,11 @@ fn lower<'a, 'g>(
         build.budget.step(parameters.len())?;
         for parameter in parameters {
             if let TypeTerm::Reference { mutable, referent } = parameter.ty.as_ref()
-                && (build.guard_provider(referent)?.is_some()
-                    || (build.guard_wrapper(referent)? && *mutable))
+                && (build
+                    .types
+                    .guard_provider(referent, build.budget)?
+                    .is_some()
+                    || (build.types.guard_wrapper(referent, build.budget)? && *mutable))
             {
                 return Err(Stop::Pending(parameter.declaration.node));
             }
@@ -2874,7 +2877,7 @@ struct CallableFrame {
 }
 
 struct Build<'a, 'g, 'b> {
-    typed: &'a TypedReport<'g>,
+    types: build::TypeQueries<'a, 'g>,
     module: &'g Module,
     body: NodeId,
     facts: BuildFacts<'a, 'g>,
@@ -2902,8 +2905,6 @@ struct Build<'a, 'g, 'b> {
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,
-    dispose: Option<&'g DeclarationId>,
-    proved_variant_cleanup: Vec<Type<'g>>,
     budget: &'b mut Budget,
 }
 

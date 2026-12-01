@@ -36,18 +36,23 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             || elements
                 .iter()
                 .any(|&element| nodes[element].kind != NodeKind::Literal)
-            || !self.is_list_i32(&facts.ty)
+            || !self.types.is_list_i32(&facts.ty)
             || !self
+                .types
                 .typed
                 .list_role()
                 .is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
         {
             return Err(pending());
         }
-        let list = self.typed.list_role().ok_or_else(pending)?;
-        let provider = self.typed.list_operations_artifact().ok_or_else(pending)?;
+        let list = self.types.typed.list_role().ok_or_else(pending)?;
+        let provider = self
+            .types
+            .typed
+            .list_operations_artifact()
+            .ok_or_else(pending)?;
         let mut backing = None;
-        for repr in self.typed.collection_representations() {
+        for repr in self.types.typed.collection_representations() {
             self.budget.step(1)?;
             if repr.storage == CollectionStorage::Elements
                 && std::ptr::eq(repr.declaration, list.declaration)

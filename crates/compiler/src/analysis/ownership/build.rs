@@ -40,6 +40,8 @@ mod program;
 mod propagation;
 pub(super) use iteration::Disposals;
 pub(super) use program::Program;
+mod types;
+pub(super) use types::TypeQueries;
 mod scoped_result;
 pub(super) use scoped_result::lower_fresh_scoped_children;
 mod reference_results;
@@ -156,70 +158,6 @@ fn bool_result_error<'g>(ty: &TypeTerm<'g>) -> Option<&'g Intrinsic> {
             Some(*error)
         }
         _ => None,
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct DisposerLookup<'a, 'g> {
-    pub(super) typed: &'a TypedReport<'g>,
-    pub(super) dispose: Option<&'g DeclarationId>,
-}
-
-impl<'g> DisposerLookup<'_, 'g> {
-    pub(super) fn prove_fresh_error_drop(
-        self,
-        storage: FreshResultStorage<'g>,
-        node: NodeId,
-        budget: &mut Budget,
-    ) -> ResultOf<()> {
-        // This residence was checked for the canonical Result<bool, i32>.
-        // Select on its actual Err<i32> wrapper, not the Result or its payload.
-        budget.reserve(3)?;
-        let wrapper = Arc::new(TypeTerm::Nominal {
-            declaration: storage.wrapper,
-            arguments: vec![Arc::new(TypeTerm::Primitive(storage.payload))],
-        });
-        if self.select(node, &wrapper, budget)?.is_some() {
-            return Err(Stop::Pending(node));
-        }
-        Ok(())
-    }
-
-    fn select(
-        self,
-        node: NodeId,
-        ty: &Type<'g>,
-        budget: &mut Budget,
-    ) -> ResultOf<Option<&'g DeclarationId>> {
-        let inventory = self.typed.inventory();
-        let dispose = self.dispose.ok_or(Stop::Pending(node))?;
-        let family = ordinary::source::admitted_family(inventory, dispose, budget)?
-            .map_err(|_| Stop::Pending(node))?;
-        budget.reserve(1)?;
-        let viable = ordinary::source::project(family, &[Some(ty.clone())], &[], budget)?;
-        match ordinary::source::rank(family, &viable, budget)? {
-            Some(HypotheticalOutcome::NoMatch) => Ok(None),
-            Some(HypotheticalOutcome::Winner(winner)) => {
-                // A selected but conditional implementation is not proof of a
-                // custom disposer. Keep substitution/evidence-dependent cases open.
-                budget.step(viable.len())?;
-                let selected = viable
-                    .iter()
-                    .find(|choice| &choice.body.source.declaration == winner && choice.covers)
-                    .ok_or(Stop::Pending(node))?;
-                if !selected.body.header.binders.is_empty() || !selected.substitution.is_empty() {
-                    return Err(Stop::Pending(node));
-                }
-                let headers = inventory.headers();
-                for id in [dispose, winner] {
-                    if !headers.get(id).is_some_and(|h| h.requirements.is_empty()) {
-                        return Err(Stop::Pending(node));
-                    }
-                }
-                Ok(Some(winner))
-            }
-            _ => Err(Stop::Pending(node)),
-        }
     }
 }
 
@@ -596,7 +534,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         budget: &'b mut Budget,
     ) -> Self {
         Self {
-            typed,
+            types: TypeQueries::new(typed),
             module,
             body,
             facts,
@@ -618,8 +556,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             scalar_copy_read: None,
             callable_evidence: CallableEvidence::default(),
             consumed_receiver: None,
-            dispose: typed.dispose_role().map(|d| &d.id),
-            proved_variant_cleanup: Vec::new(),
             budget,
         }
     }
@@ -701,13 +637,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if let Some(iteration) = parameter.option_iteration_source {
             return self.option_list_parameter(parameter, iteration);
         }
-        if self.is_list_text(ty) {
+        if self.types.is_list_text(ty) {
             if !parameter.text_iteration_source {
                 return Err(Stop::Pending(node));
             }
             if self.disposals.text_list.is_none() {
                 self.disposals.text_list = Some(TextListDisposal {
-                    list: self.list_disposal(node)?,
+                    list: self.types.list_disposal(node, self.budget)?,
                     element: self.text_element_disposal(node)?,
                 });
             }
@@ -720,9 +656,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return self.narrow_variant_parameter(parameter);
         }
-        if self.is_list_shared_record_reference(ty) {
+        if self.types.is_list_shared_record_reference(ty) {
             // The elements are shared references; the whole List frees only its backing.
-            let disposal = self.list_disposal(node)?;
+            let disposal = self.types.list_disposal(node, self.budget)?;
             let slot =
                 self.allocate_slot(node, true, StorageCleanup::DisposeListI32(disposal), None)?;
             self.budget.reserve(1)?;
@@ -773,7 +709,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Err(pending());
         }
-        let headers = &self.typed.inventory().type_facts().declarations;
+        let headers = &self.types.typed.inventory().type_facts().declarations;
         let facts = headers.get(parent_id).ok_or_else(pending)?;
         let DeclarationShape::Enum { variants } = &facts.shape else {
             return Err(pending());
@@ -796,18 +732,23 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(pending());
         };
         let primitive = Primitive::named(intrinsic.name()).ok_or_else(pending)?;
-        if self.outer_disposer(node, parent)?.is_some() || self.outer_disposer(node, ty)?.is_some()
+        if self
+            .types
+            .outer_disposer(node, parent, self.budget)?
+            .is_some()
+            || self.types.outer_disposer(node, ty, self.budget)?.is_some()
         {
             return Err(pending());
         }
         // The required pinned primitive winner must still cover this exact payload.
         // Native nominal protection cannot apply to an application enum or this leaf.
-        let protection = self.typed.primitive_protection();
+        let protection = self.types.typed.primitive_protection();
         self.budget.step(protection.len())?;
         let winner = protection
             .iter()
             .find(|scope| {
-                self.dispose
+                self.types
+                    .dispose
                     .is_some_and(|id| std::ptr::eq(scope.family, id))
                     && scope.role == PrimitiveRole::Dispose
                     && scope.primitive == primitive
@@ -815,10 +756,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             })
             .and_then(|scope| scope.required_winner)
             .ok_or_else(pending)?;
-        let providers = self.typed.primitive_providers();
+        let providers = self.types.typed.primitive_providers();
         self.budget.step(providers.len())?;
         if !providers.iter().any(|provider| {
-            self.dispose
+            self.types
+                .dispose
                 .is_some_and(|id| std::ptr::eq(provider.family, id))
                 && provider.role == PrimitiveRole::Dispose
                 && provider.primitive == primitive
@@ -856,14 +798,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         ) {
             return Ok(None);
         }
-        if self.outer_disposer(node, ty)?.is_some() {
+        if self.types.outer_disposer(node, ty, self.budget)?.is_some() {
             return Err(Stop::Pending(node));
         }
         let root = self.aggregate_root(node, None, 0)?;
         for (outer, element) in elements.iter().enumerate() {
             self.budget.step(1)?;
             let child = if let TypeTerm::Tuple(inner) = element.as_ref() {
-                if self.outer_disposer(node, element)?.is_some() {
+                if self
+                    .types
+                    .outer_disposer(node, element, self.budget)?
+                    .is_some()
+                {
                     return Err(Stop::Pending(node));
                 }
                 self.aggregate(
@@ -884,13 +830,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn nested_record_region(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Option<Slot>> {
-        let Some(fields) = self.record_fields(ty.as_ref())? else {
+        let Some(fields) = self.types.record_fields(ty.as_ref())? else {
             return Ok(None);
         };
         let mut nested = false;
         for field in fields {
             self.budget.step(1)?;
-            if self.record_fields(&field.ty)?.is_some() {
+            if self.types.record_fields(&field.ty)?.is_some() {
                 nested = true;
                 break;
             }
@@ -898,7 +844,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if !nested {
             return Ok(None);
         }
-        let disposer = self.outer_disposer(node, ty)?;
+        let disposer = self.types.outer_disposer(node, ty, self.budget)?;
         // Keep each child record in one contiguous region with the same
         // slot order as its standalone type. A field transfer moves that
         // region; outer cleanup still walks the remaining slots in reverse.
@@ -908,12 +854,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_)) {
                 self.slot(node, &outer.ty)?
             } else {
-                let inner_fields = self.record_fields(&outer.ty)?.ok_or(Stop::Pending(node))?;
+                let inner_fields = self
+                    .types
+                    .record_fields(&outer.ty)?
+                    .ok_or(Stop::Pending(node))?;
                 self.budget.step(inner_fields.len())?;
                 if !inner_fields
                     .iter()
                     .all(|inner| matches!(inner.ty.as_ref(), TypeTerm::Primitive(_)))
-                    || self.outer_disposer(node, &outer.ty)?.is_some()
+                    || self
+                        .types
+                        .outer_disposer(node, &outer.ty, self.budget)?
+                        .is_some()
                 {
                     return Err(Stop::Pending(node));
                 }
@@ -962,23 +914,30 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             TypeTerm::Primitive(_) => (false, StorageCleanup::End),
             TypeTerm::Reference { mutable, .. } => (*mutable, StorageCleanup::End),
             TypeTerm::Callable { .. } => (true, StorageCleanup::End),
-            TypeTerm::Nominal { .. } if let Some(release) = self.guard_release(ty)? => {
+            TypeTerm::Nominal { .. }
+                if let Some(release) = self.types.guard_release(ty, self.budget)? =>
+            {
                 (true, StorageCleanup::ReleaseGuard(release))
             }
-            TypeTerm::Nominal { .. } if self.is_list_i32(ty) => (
+            TypeTerm::Nominal { .. } if self.types.is_list_i32(ty) => (
                 true,
-                StorageCleanup::DisposeListI32(self.list_disposal(node)?),
+                StorageCleanup::DisposeListI32(self.types.list_disposal(node, self.budget)?),
             ),
-            TypeTerm::Nominal { .. } if self.is_list_text(ty) => (
+            TypeTerm::Nominal { .. } if self.types.is_list_text(ty) => (
                 true,
                 StorageCleanup::DisposeListText(
                     self.disposals.text_list.ok_or(Stop::Pending(node))?,
                 ),
             ),
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if let Some((role, payload)) = self.admitted_option(ty) =>
+                if let Some((role, payload)) = self.types.admitted_option(ty) =>
             {
-                self.prove_no_variant_disposer(node, ty, [role.some, role.none])?;
+                self.types.prove_no_variant_disposer(
+                    node,
+                    ty,
+                    [role.some, role.none],
+                    self.budget,
+                )?;
                 match payload {
                     OptionPayload::Bool => (false, StorageCleanup::End),
                     OptionPayload::Text(_) if matches!(ty.as_ref(), TypeTerm::Variant { declaration, .. } if *declaration == &role.none.id) => {
@@ -1003,9 +962,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if let Some((role, variant)) = self.scalar_result_role(ty) =>
+                if let Some((role, variant)) = self.types.scalar_result_role(ty) =>
             {
-                self.prove_no_variant_disposer(node, ty, [role.ok, role.err])?;
+                self.types
+                    .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
                 if variant == Some(&role.ok.id) {
                     (false, StorageCleanup::End)
                 } else if let Some(representation) = role.representation
@@ -1027,24 +987,26 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if let Some((role, _)) = self.text_result_role(ty) =>
+                if let Some((role, _)) = self.types.text_result_role(ty) =>
             {
-                self.prove_no_variant_disposer(node, ty, [role.ok, role.err])?;
+                self.types
+                    .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
                 // Postfix consumes the carrier. Cleanup of a live carrier
                 // would need variant-aware disposal.
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if let Some((role, _)) = self.text_error_result_role(ty) =>
+                if let Some((role, _)) = self.types.text_error_result_role(ty) =>
             {
-                self.prove_no_variant_disposer(node, ty, [role.ok, role.err])?;
+                self.types
+                    .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
                 // Only a postfix export or a retired wrap operand consumes the
                 // carrier; lexical cleanup of a live one is not lowered.
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } => {
-                let fields = self.record_fields(ty)?.ok_or(Stop::Pending(node))?;
-                let disposer = self.outer_disposer(node, ty)?;
+                let fields = self.types.record_fields(ty)?.ok_or(Stop::Pending(node))?;
+                let disposer = self.types.outer_disposer(node, ty, self.budget)?;
                 return self.aggregate(
                     node,
                     disposer,
@@ -1054,7 +1016,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 );
             }
             TypeTerm::Tuple(elements) => {
-                if self.outer_disposer(node, ty)?.is_some() {
+                if self.types.outer_disposer(node, ty, self.budget)?.is_some() {
                     return Err(Stop::Pending(node));
                 }
                 return self.aggregate(
@@ -1082,121 +1044,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .allocate_slot(node, moves, cleanup, reference_option, self.budget)
     }
 
-    fn is_list_i32(&self, ty: &Type<'g>) -> bool {
-        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
-            if self.typed.list_role().is_some_and(|list| std::ptr::eq(*declaration, &list.declaration.id))
-                && matches!(arguments.as_slice(), [element] if scalar::scalar(element) == Some(Primitive::I32)))
-    }
-
-    pub(super) fn is_shared_record_reference(&self, ty: &Type<'g>) -> bool {
-        matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
-            if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, arguments }
-                if declaration.kind == DeclarationKind::Record
-                    && declaration.module.origin == Origin::Application
-                    && arguments.is_empty()))
-    }
-
-    pub(super) fn is_list_shared_record_reference(&self, ty: &Type<'g>) -> bool {
-        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
-            if self.typed.list_role().is_some_and(|list| std::ptr::eq(*declaration, &list.declaration.id))
-                && matches!(arguments.as_slice(), [element] if self.is_shared_record_reference(element)))
-    }
-
-    fn is_list_text(&self, ty: &Type<'g>) -> bool {
-        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
-            if self.typed.list_role().is_some_and(|list| std::ptr::eq(*declaration, &list.declaration.id))
-                && matches!(arguments.as_slice(), [element] if owns_text(element)))
-    }
-
-    fn list_disposal(&mut self, node: NodeId) -> ResultOf<ListDisposal<'g>> {
-        let pending = || Stop::Pending(node);
-        let list = self.typed.list_role().ok_or_else(pending)?;
-        for scope in self.typed.collection_protection() {
-            self.budget.step(1)?;
-            if scope.operation != CollectionOperation::DisposeList
-                || !std::ptr::eq(scope.owner, list.declaration)
-                || !self
-                    .dispose
-                    .is_some_and(|id| std::ptr::eq(id, &scope.family.id))
-                || scope.coverage != OwnershipCoverage::Clear
-            {
-                continue;
-            }
-            let provider = scope.provider.ok_or_else(pending)?;
-            for repr in self.typed.collection_representations() {
-                self.budget.step(1)?;
-                if repr.storage == CollectionStorage::Elements
-                    && std::ptr::eq(repr.declaration, list.declaration)
-                    && repr.artifact.same_capture(provider.artifact)
-                {
-                    return Ok(ListDisposal {
-                        implementation: &provider.implementation.id,
-                        bridge: &provider.bridge.id,
-                    });
-                }
-            }
-        }
-        Err(pending())
-    }
-
-    fn guard_release(&mut self, ty: &TypeTerm<'g>) -> ResultOf<Option<GuardRelease<'g>>> {
-        let TypeTerm::Nominal {
-            declaration,
-            arguments,
-        } = ty
-        else {
-            return Ok(None);
-        };
-        let [argument] = arguments.as_slice() else {
-            return Ok(None);
-        };
-        if !matches!(argument.as_ref(), TypeTerm::Primitive(p) if p.name() == "i32") {
-            return Ok(None);
-        }
-        let Some(provider) = self.guard_provider(ty)? else {
-            return Ok(None);
-        };
-        let representations = self.typed.native_representations();
-        self.budget.step(representations.len())?;
-        Ok(representations
-            .iter()
-            .any(|representation| {
-                &representation.owner.id == *declaration
-                    && representation.kind == NativeRepresentationKind::GuardPayloadAndSource
-                    && std::ptr::eq(representation.artifact, provider.artifact)
-            })
-            .then_some(GuardRelease {
-                implementation: &provider.implementation.id,
-                entry: &provider.entry.id,
-            }))
-    }
-
-    pub(super) fn guard_provider(
-        &mut self,
-        ty: &TypeTerm<'g>,
-    ) -> ResultOf<Option<&'a NativeOwnershipProvider<'g>>> {
-        let TypeTerm::Nominal { declaration, .. } = ty else {
-            return Ok(None);
-        };
-        let scopes = self.typed.ownership_protection();
-        self.budget.step(scopes.len())?;
-        Ok(scopes.iter().find_map(|scope| {
-            (&scope.owner.id == *declaration
-                && Some(scope.family) == self.dispose
-                && scope.rule == OwnershipRule::Required(NativeOwnershipAction::GuardRelease)
-                && scope.coverage == OwnershipCoverage::Clear)
-                .then_some(scope.provider.as_ref())
-                .flatten()
-        }))
-    }
-
-    fn primitive_tuple_elements(&mut self, elements: &[Type<'g>]) -> ResultOf<bool> {
-        self.budget.step(elements.len())?;
-        Ok(elements
-            .iter()
-            .all(|element| matches!(element.as_ref(), TypeTerm::Primitive(_))))
-    }
-
     fn primitive_tuple_width(
         &mut self,
         elements: &[Type<'g>],
@@ -1215,7 +1062,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     {
                         return Ok(None);
                     }
-                    if !self.primitive_tuple_elements(inner)? {
+                    if !self.types.primitive_tuple_elements(inner, self.budget)? {
                         return Ok(None);
                     }
                     nested = true;
@@ -1237,7 +1084,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if !(matches!(result.as_ref(), TypeTerm::Primitive(_)) || primitive_reference(result)) {
             return Ok(false);
         }
-        let declarations = &self.typed.inventory().type_facts().declarations;
+        let declarations = &self.types.typed.inventory().type_facts().declarations;
         let Some(function) = declarations.get(call.callee) else {
             return Ok(false);
         };
@@ -1298,7 +1145,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if !Self::direct_application_call(call) {
             return Err(Stop::Pending(node));
         }
-        let declarations = &self.typed.inventory().type_facts().declarations;
+        let declarations = &self.types.typed.inventory().type_facts().declarations;
         let signature = declarations.get(call.callee).ok_or(Stop::Pending(node))?;
         let DeclarationShape::Function { parameters, result } = &signature.shape else {
             return Err(Stop::Pending(node));
@@ -1333,211 +1180,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.budget.step(2)?;
             if !(matches!(formal.ty.as_ref(), TypeTerm::Primitive(_))
                 || allow_scalar_carriers
-                    && (self.bool_option_role(&formal.ty).is_some()
-                        || self.scalar_result_role(&formal.ty).is_some()))
+                    && (self.types.bool_option_role(&formal.ty).is_some()
+                        || self.types.scalar_result_role(&formal.ty).is_some()))
                 || self.value(arg)?.ty != formal.ty
             {
                 return Err(Stop::Pending(node));
             }
         }
-        Ok(())
-    }
-
-    fn direct_call_type(&self, ty: &TypeTerm<'g>) -> bool {
-        matches!(
-            ty,
-            TypeTerm::Primitive(_) | TypeTerm::Nominal { .. } | TypeTerm::Tuple(_)
-        ) || primitive_reference(ty)
-            || self.bool_option_role(ty).is_some()
-            || self.scalar_result_role(ty).is_some()
-    }
-
-    fn bool_option_role(&self, ty: &TypeTerm<'g>) -> Option<OptionRole<'g>> {
-        let (role, payload) = self.admitted_option(ty)?;
-        matches!(payload, OptionPayload::Bool).then_some(role)
-    }
-
-    fn admitted_option<'t>(
-        &self,
-        ty: &'t TypeTerm<'g>,
-    ) -> Option<(OptionRole<'g>, OptionPayload<'t, 'g>)> {
-        let role = *self.typed.option_role()?;
-        let parent = match ty {
-            TypeTerm::Variant {
-                parent,
-                declaration,
-            } if *declaration == &role.some.id || *declaration == &role.none.id => parent,
-            other => other,
-        };
-        let TypeTerm::Nominal {
-            declaration,
-            arguments,
-        } = parent
-        else {
-            return None;
-        };
-        let [payload] = arguments.as_slice() else {
-            return None;
-        };
-        if *declaration != &role.declaration.id {
-            return None;
-        }
-        let payload = match payload.as_ref() {
-            TypeTerm::Primitive(p) if p.name() == "bool" => OptionPayload::Bool,
-            TypeTerm::Primitive(p) if p.name() == "string" => OptionPayload::Text(payload),
-            TypeTerm::Reference {
-                mutable: false,
-                referent,
-            } if owns_text(referent) || self.is_shared_record_reference(payload) => {
-                OptionPayload::Reference {
-                    ty: payload,
-                    exclusive: false,
-                }
-            }
-            TypeTerm::Reference {
-                mutable: true,
-                referent,
-            } if scalar::scalar(referent) == Some(Primitive::Bool) => OptionPayload::Reference {
-                ty: payload,
-                exclusive: true,
-            },
-            _ => return None,
-        };
-        Some((role, payload))
-    }
-
-    fn reference_option(&self, ty: &TypeTerm<'g>) -> bool {
-        matches!(
-            self.admitted_option(ty),
-            Some((_, OptionPayload::Reference { .. }))
-        )
-    }
-
-    fn scalar_result_role(
-        &self,
-        ty: &TypeTerm<'g>,
-    ) -> Option<(&'a ResultRole<'g>, Option<&'g DeclarationId>)> {
-        let role = self.typed.result_role()?;
-        role.representation?;
-        let (parent, variant) = match ty {
-            TypeTerm::Variant {
-                parent,
-                declaration,
-            } if *declaration == &role.ok.id || *declaration == &role.err.id => {
-                (parent.as_ref(), Some(*declaration))
-            }
-            other => (other, None),
-        };
-        let TypeTerm::Nominal {
-            declaration,
-            arguments,
-        } = parent
-        else {
-            return None;
-        };
-        let [success, error] = arguments.as_slice() else {
-            return None;
-        };
-        (*declaration == &role.declaration.id
-            && matches!(success.as_ref(), TypeTerm::Primitive(p) if matches!(p.name(), "bool" | "i32"))
-            && matches!(error.as_ref(), TypeTerm::Primitive(p) if p.name() == "i32"))
-            .then_some((role, variant))
-    }
-
-    /// `Result<string, i32>` or one of its variants, with its success payload type.
-    fn text_result_role<'t>(
-        &self,
-        ty: &'t TypeTerm<'g>,
-    ) -> Option<(&'a ResultRole<'g>, &'t Type<'g>)> {
-        let role = self.typed.result_role()?;
-        role.representation?;
-        let parent = match ty {
-            TypeTerm::Variant {
-                parent,
-                declaration,
-            } if *declaration == &role.ok.id || *declaration == &role.err.id => parent.as_ref(),
-            other => other,
-        };
-        let TypeTerm::Nominal {
-            declaration,
-            arguments,
-        } = parent
-        else {
-            return None;
-        };
-        let [success, error] = arguments.as_slice() else {
-            return None;
-        };
-        (*declaration == &role.declaration.id
-            && owns_text(success)
-            && matches!(error.as_ref(), TypeTerm::Primitive(p) if p.name() == "i32"))
-        .then_some((role, success))
-    }
-
-    /// `Result<bool, string>` or `Result<string, string>`, or one of their
-    /// variants: the error payload is an owning `string`.
-    fn text_error_result_role<'t>(
-        &self,
-        ty: &'t TypeTerm<'g>,
-    ) -> Option<(&'a ResultRole<'g>, &'t Type<'g>)> {
-        let role = self.typed.result_role()?;
-        role.representation?;
-        let parent = match ty {
-            TypeTerm::Variant {
-                parent,
-                declaration,
-            } if *declaration == &role.ok.id || *declaration == &role.err.id => parent.as_ref(),
-            other => other,
-        };
-        let TypeTerm::Nominal {
-            declaration,
-            arguments,
-        } = parent
-        else {
-            return None;
-        };
-        let [success, error] = arguments.as_slice() else {
-            return None;
-        };
-        (*declaration == &role.declaration.id
-            && (owns_text(success) || scalar::scalar(success) == Some(Primitive::Bool))
-            && owns_text(error))
-        .then_some((role, success))
-    }
-
-    fn prove_no_variant_disposer(
-        &mut self,
-        node: NodeId,
-        ty: &Type<'g>,
-        variants: [&'g Declaration; 2],
-    ) -> ResultOf<()> {
-        let parent = match ty.as_ref() {
-            TypeTerm::Variant { parent, .. } => parent,
-            _ => ty,
-        };
-        // The admitted arguments have bounded shape. A successful proof
-        // covers both variants of this exact instantiation, not other types.
-        for proved in &self.proved_variant_cleanup {
-            self.budget.step(1)?;
-            if proved == parent {
-                return Ok(());
-            }
-        }
-        if self.outer_disposer(node, parent)?.is_some() {
-            return Err(Stop::Pending(node));
-        }
-        for variant in variants {
-            self.budget.reserve(1)?;
-            let ty = Arc::new(TypeTerm::Variant {
-                parent: parent.clone(),
-                declaration: &variant.id,
-            });
-            if self.outer_disposer(node, &ty)?.is_some() {
-                return Err(Stop::Pending(node));
-            }
-        }
-        self.budget.reserve(1)?;
-        self.proved_variant_cleanup.push(parent.clone());
         Ok(())
     }
 
@@ -1593,7 +1242,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else if reference_member || matches!(ty.as_ref(), TypeTerm::Primitive(_)) {
                 StorageCleanup::End
             } else if matches!(projection, Projection::Field(_))
-                && let Some(release) = self.guard_release(ty)?
+                && let Some(release) = self.types.guard_release(ty, self.budget)?
             {
                 self.program.slots[root].has_guard_field = true;
                 StorageCleanup::ReleaseGuard(release)
@@ -1625,53 +1274,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.program.observing_disposers.push(root);
         }
         Ok(root)
-    }
-
-    fn record_fields(&mut self, ty: &TypeTerm<'g>) -> ResultOf<Option<&'a [MemberType<'g>]>> {
-        let TypeTerm::Nominal {
-            declaration,
-            arguments,
-        } = ty
-        else {
-            return Ok(None);
-        };
-        if declaration.module.origin != Origin::Application || !arguments.is_empty() {
-            return Ok(None);
-        }
-        let inventory = self.typed.inventory();
-        let declarations = &inventory.type_facts().declarations;
-        let Some(facts) = declarations.get(declaration) else {
-            return Ok(None);
-        };
-        let DeclarationShape::Record { fields } = &facts.shape else {
-            return Ok(None);
-        };
-        Ok(facts.binders.is_empty().then_some(fields.as_slice()))
-    }
-
-    /// A flat application record with a protected guard field.
-    pub(super) fn guard_wrapper(&mut self, ty: &TypeTerm<'g>) -> ResultOf<bool> {
-        if let Some(fields) = self.record_fields(ty)? {
-            for field in fields {
-                self.budget.step(1)?;
-                if self.guard_provider(&field.ty)?.is_some() {
-                    return Ok(true);
-                }
-            }
-        }
-        Ok(false)
-    }
-
-    fn outer_disposer(
-        &mut self,
-        node: NodeId,
-        ty: &Type<'g>,
-    ) -> ResultOf<Option<&'g DeclarationId>> {
-        DisposerLookup {
-            typed: self.typed,
-            dispose: self.dispose,
-        }
-        .select(node, ty, self.budget)
     }
 
     fn value(&self, node: NodeId) -> ResultOf<&'a ExpressionFacts<'g>> {
@@ -2074,20 +1676,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.budget.step(2)?;
         let source = self.value(syntax.children[0])?;
         let ty = source.ty.clone();
-        if self.retained_contents(&ty)?.is_none() {
+        if self.types.retained_contents(&ty, self.budget)?.is_none() {
             return Err(Stop::Pending(node));
         }
         self.locals
             .get(path.root)
             .copied()
             .ok_or(Stop::Pending(node))
-    }
-
-    /// The contents a retained destination type holds, a reference to a
-    /// record of `i32` fields included, and a list's element contents (see
-    /// `retained_destination_contents`).
-    fn retained_contents<'t>(&mut self, ty: &'t TypeTerm<'g>) -> ResultOf<Option<&'t Type<'g>>> {
-        retained_destination_contents(self.typed, ty, self.budget)
     }
 
     fn immutable_named_value(
@@ -2709,12 +2304,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         return self.stage_named_transfer(value, output, checked, None, depth + 1);
                     }
                     let facts = self.value(value)?;
-                    if self.is_list_i32(result) || self.is_list_text(result) {
+                    if self.types.is_list_i32(result) || self.types.is_list_text(result) {
                         // Local List disposal does not prove a returned backing transfer.
                         return Err(Stop::Pending(value));
                     }
                     let lookup = self.list_element_lookup(facts).is_some();
-                    if !lookup && facts.call.is_some() && self.reference_option(&facts.ty) {
+                    if !lookup && facts.call.is_some() && self.types.reference_option(&facts.ty) {
                         // The producer has no checked caller-backing contract.
                         // Do not allocate or prove return storage for its value.
                         return Err(Stop::Pending(value));
@@ -2727,7 +2322,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         slot
                     } else if let Some(slot) = self.scoped_result_destination(value, value, &ty)? {
                         slot
-                    } else if self.text_error_result_role(&ty).is_some()
+                    } else if self.types.text_error_result_role(&ty).is_some()
                         && self.fact(&value).is_none_or(|fact| fact.flow.returns)
                     {
                         // Screened from paid facts: a `string`-error Result whose
@@ -3016,10 +2611,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.check_exact_primitive_call(call_node, call, &produced.ty)?;
             // The pinned Bool disposer has no effect. Do not silently replace a
             // selected user disposer, or assume default cleanup when coverage is pending.
-            let cleanup = self.typed.primitive_protection();
+            let cleanup = self.types.typed.primitive_protection();
             self.budget.step(cleanup.len())?;
             if !cleanup.iter().any(|scope| {
-                Some(scope.family) == self.dispose
+                Some(scope.family) == self.types.dispose
                     && scope.role == PrimitiveRole::Dispose
                     && scope.primitive.name() == "bool"
                     && scope.coverage == PrimitiveCoverage::Clear
@@ -3322,7 +2917,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         else {
             return Err(pending());
         };
-        let list = self.typed.list_role().ok_or_else(pending)?;
+        let list = self.types.typed.list_role().ok_or_else(pending)?;
         let (access, place) = if exclusive {
             (Access::Writable, TypedPlace::Writable)
         } else {
@@ -3366,13 +2961,17 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let (base, base_depth) = self.ungroup_expression_at(*base, depth + 1)?;
         let view = self.normal_value(base)?;
         if !matches!(view.ty.as_ref(), TypeTerm::Reference { mutable, referent }
-            if *mutable == exclusive && self.is_list_i32(referent))
+            if *mutable == exclusive && self.types.is_list_i32(referent))
         {
             return Err(pending());
         }
-        let provider = self.typed.list_operations_artifact().ok_or_else(pending)?;
+        let provider = self
+            .types
+            .typed
+            .list_operations_artifact()
+            .ok_or_else(pending)?;
         let mut representation = None;
-        for repr in self.typed.collection_representations() {
+        for repr in self.types.typed.collection_representations() {
             self.budget.step(1)?;
             if repr.storage == CollectionStorage::Elements
                 && std::ptr::eq(repr.declaration, list.declaration)
@@ -3511,9 +3110,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             );
         }
         if let Some(DataExpression::Construction(data)) = &facts.data
-            && (self.admitted_option(&data.ty).is_some()
-                || self.scalar_result_role(&data.ty).is_some()
-                || self.text_error_result_role(&data.ty).is_some())
+            && (self.types.admitted_option(&data.ty).is_some()
+                || self.types.scalar_result_role(&data.ty).is_some()
+                || self.types.text_error_result_role(&data.ty).is_some())
         {
             return self.construct_variant(
                 node,
@@ -3678,7 +3277,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         );
                     }
                     if matches!(
-                        self.admitted_option(&operand_facts.ty),
+                        self.types.admitted_option(&operand_facts.ty),
                         Some((_, OptionPayload::Text(_) | OptionPayload::Reference { .. }))
                     ) {
                         return Err(Stop::Pending(node));
@@ -3713,7 +3312,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         from,
                         into,
                         exclusive,
-                        retained_target: self.retained_contents(&facts.ty)?.is_some(),
+                        retained_target: self
+                            .types
+                            .retained_contents(&facts.ty, self.budget)?
+                            .is_some(),
                     }
                 }
             }
@@ -3804,7 +3406,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let TypeTerm::Nominal { declaration, .. } = ty.as_ref() else {
             return false;
         };
-        let inventory = self.typed.inventory();
+        let inventory = self.types.typed.inventory();
         inventory.field_class(declaration) == FieldClass::TextFreeScalars
             && inventory.custom_dispose(declaration)
     }
@@ -3812,13 +3414,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     fn scalar_record(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
         if let TypeTerm::Nominal { declaration, .. } = ty.as_ref()
             && matches!(
-                self.typed.inventory().field_class(declaration),
+                self.types.typed.inventory().field_class(declaration),
                 FieldClass::Text | FieldClass::Other
             )
         {
             return Ok(false);
         }
-        let Some(fields) = self.record_fields(ty)? else {
+        let Some(fields) = self.types.record_fields(ty)? else {
             return Ok(false);
         };
         self.budget.step(fields.len())?;
@@ -3862,7 +3464,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         next: Pc,
         depth: usize,
     ) -> ResultOf<Pc> {
-        let fields = self.record_fields(&data.ty)?.ok_or(Stop::Pending(node))?;
+        let fields = self
+            .types
+            .record_fields(&data.ty)?
+            .ok_or(Stop::Pending(node))?;
         let (input, path) = self
             .whole_named_owned_place(base)?
             .ok_or(Stop::Pending(node))?;
@@ -3986,7 +3591,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         node: NodeId,
         data: &Construction<'g>,
     ) -> ResultOf<()> {
-        let fields = self.record_fields(&data.ty)?.ok_or(Stop::Pending(node))?;
+        let fields = self
+            .types
+            .record_fields(&data.ty)?
+            .ok_or(Stop::Pending(node))?;
         if data.fields.len() != fields.len() {
             return Err(Stop::Pending(node));
         }
@@ -4142,7 +3750,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return false;
         };
         let (Some(DataExpression::Propagation(exit)), Some(role)) =
-            (&facts.data, self.bool_option_role(result))
+            (&facts.data, self.types.bool_option_role(result))
         else {
             return false;
         };
@@ -4151,7 +3759,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && exit.success == &role.some.id
             && exit.failure == &role.none.id
             && input.access == Access::Owned
-            && self.bool_option_role(&input.ty).is_some()
+            && self.types.bool_option_role(&input.ty).is_some()
             && self.ordinary_flow(operand)
     }
 
@@ -4228,7 +3836,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         postfix: NodeId,
         depth: usize,
     ) -> ResultOf<CheckedPropagation<'a, 'g>> {
-        let fields = self.record_fields(&data.ty)?.ok_or(Stop::Pending(node))?;
+        let fields = self
+            .types
+            .record_fields(&data.ty)?
+            .ok_or(Stop::Pending(node))?;
         self.budget.step(fields.len())?;
         if data.base.is_some()
             || !data.arguments.is_empty()
@@ -4244,7 +3855,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.budget.step(4)?;
         let checked = self.checked_propagation(postfix, self.value(postfix)?, depth)?;
         let flow = &self.fact(&node).ok_or(Stop::Pending(node))?.flow;
-        if self.bool_option_role(checked.operand).is_none()
+        if self.types.bool_option_role(checked.operand).is_none()
             || flow.pending
             || flow.normal != checked.exit.can_continue
             || flow.returns != checked.exit.can_return
