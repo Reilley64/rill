@@ -1925,7 +1925,7 @@ fn lower<'a, 'g>(
         )
         && matches!(gate.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool")
     {
-        build.retaining_gate = Some(&gate.declaration.id);
+        build.delivery.retaining_gate = Some(&gate.declaration.id);
     }
     let finish = build.cleanup_scope(body, &params, end)?;
     let entry = if matches!(frame, Frame::ScalarI32Equality { .. }) {
@@ -2910,19 +2910,9 @@ struct Build<'a, 'g, 'b> {
         BTreeMap<*const DeclarationId, build::NarrowVariantParameter<'a, 'g>>,
     whole_child_patterns: BTreeSet<NodeId>,
     contract: FrameContract<'a, 'g>,
-    /// Receipt-local storage proof opened by an eligible incoming List<string>.
-    text_list_disposal: Option<TextListDisposal<'g>>,
-    /// The protected string winner proved for the record yield of the
-    /// enclosing consuming loop, while its body is lowered.
-    record_field_disposal: Option<TextElementDisposal<'g>>,
+    disposals: build::Disposals<'g>,
     program: build::Program<'a, 'g>,
-    /// The sole call in the straight top-level prefix, and its reached length.
-    forwarding_statement: Option<(NodeId, usize)>,
-    /// The exact Bool formal of a potential retaining leaf, and its lexical path.
-    retaining_gate: Option<&'g DeclarationId>,
-    retaining_gate_values: [bool; 2],
-    /// A top-level empty/continue loop whose only decision reads a Bool formal.
-    list_delivery_loop: Option<(NodeId, NodeId)>,
+    delivery: build::ForwardingDelivery<'g>,
     /// A statement of a `while` or `for` body is being built. A family-selected
     /// call is admitted only outside loops (ri-2s0.6).
     in_loop: bool,
