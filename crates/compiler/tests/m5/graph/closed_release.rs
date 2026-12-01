@@ -100,6 +100,50 @@ fn duplicate_disposal_keeps_the_first_release_as_related_evidence() {
 }
 
 #[test]
+fn a_written_dispose_is_an_edge_only_after_flow_verifies_its_storage() {
+    probe_with_typed(
+        "graph::closed_release::a_written_dispose_is_an_edge_only_after_flow_verifies_its_storage",
+        r#"
+function plain(text: string): void { dispose(text); }
+function moved(text: string): void { let taken = text; dispose(text); }
+function loaned(text: string): void { let view = &text; dispose(text); let again = view; }
+"#,
+        |_, _, receipt, _| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            assert_eq!(report.completion(), GraphCompletion::SourceRejected);
+            let edges = |prefix: &[u8]| {
+                root(&report, prefix)
+                    .dependencies()
+                    .iter()
+                    .filter(|edge| {
+                        edge.contract
+                            == compiler::analysis::ownership::DependencyContract::BuiltinDispose
+                    })
+                    .count()
+            };
+            let checked = root(&report, b"function plain(");
+            assert_eq!(checked.ordinary_completion(), Completion::Checked);
+            assert_eq!(edges(b"function plain("), 1);
+            for (prefix, code) in [
+                (b"function moved(".as_slice(), "R0200"),
+                (b"function loaned(", "R0203"),
+            ] {
+                let rejected = root(&report, prefix);
+                assert_eq!(rejected.ordinary_completion(), Completion::SourceRejected);
+                assert!(rejected.ordinary_mir().is_none());
+                assert_eq!(edges(prefix), 0);
+                assert!(
+                    report
+                        .findings()
+                        .iter()
+                        .any(|finding| finding.code() == code)
+                );
+            }
+        },
+    );
+}
+
+#[test]
 fn wrong_text_wrapper_or_missing_guard_archive_cannot_publish_mir() {
     use compiler::analysis::typed::{NativeOwnershipAction, OwnershipRule};
 

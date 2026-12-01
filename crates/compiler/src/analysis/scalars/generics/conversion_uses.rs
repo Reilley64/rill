@@ -1,4 +1,3 @@
-//! Use established endpoints from the shared expression worklist, never from candidates.
 use super::*;
 use crate::analysis::conversions::{
     ErrorAgreement, PairBlocker, PairOutcome, RoleHypothesis, pairs,
@@ -31,12 +30,6 @@ pub struct ConversionUse<'g> {
 }
 
 impl<'g> ConversionUse<'g> {
-    /// The states that disclose a finding of a use with no premise (metering
-    /// rule 8; `conversion_failure` turns each into a finding): a missing,
-    /// protected-gap or ambiguous pair (`outcome`), a disagreeing error type
-    /// (R0313), a false result or descriptor agreement, and the `Registration`
-    /// blocker (a rejected registration, R0310 to R0312). A use under a premise
-    /// is hypothetical: it publishes no finding.
     pub(in crate::analysis) fn discloses_finding(&self) -> bool {
         self.premise.is_none()
             && (matches!(
@@ -48,10 +41,6 @@ impl<'g> ConversionUse<'g> {
                 || self.blockers.contains(&PairBlocker::Registration))
     }
 
-    /// A `ResourceLimit` report publishes none of `discloses_finding`'s states
-    /// (metering rule 8). Each reads as undecided: no outcome, an
-    /// undetermined error agreement, no agreement verdict, and no `Registration`
-    /// blocker. The report's own completion says the use is not complete.
     pub(in crate::analysis) fn withhold_findings(&mut self) {
         if self.premise.is_some() {
             return;
@@ -74,8 +63,6 @@ impl<'g> ConversionUse<'g> {
         self.blockers.retain(|b| *b != PairBlocker::Registration);
     }
 
-    /// No state `discloses_finding` names. Every field is named, so a new one
-    /// fails to compile until it is decided here (metering rule 8).
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             premise: _premise,
@@ -84,7 +71,6 @@ impl<'g> ConversionUse<'g> {
             error_agreement: _error_agreement,
             result_agreement: _result_agreement,
             descriptor_agreement: _descriptor_agreement,
-            // Identity, facts and the evidence a goal id points at.
             site: _site,
             family: _family,
             role: _role,
@@ -343,7 +329,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         ty: Type<'g>,
         premise: Option<InputPremise>,
     ) -> Work<()> {
-        // Send the type to waiting equations without qualifying unrelated siblings.
         if let Some(premise) = premise {
             self.mark_conversion_dependency(inference, node, premise, true)?;
         }
@@ -416,7 +401,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             self.defer(module, node, ScalarUnsupported::ConversionAdmission)
                 .map(|_| ())
         } else {
-            Ok(()) // The source expression owns a missing type or failure.
+            Ok(())
         }
     }
 

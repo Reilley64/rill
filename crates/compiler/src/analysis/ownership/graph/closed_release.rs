@@ -1,5 +1,3 @@
-//! Written and scope-exit release edges over flow-checked MIR, not proofs of
-//! the provider source roots.
 use super::*;
 use crate::analysis::{
     scalars::{
@@ -33,9 +31,6 @@ pub(super) fn proved<'g>(
             *operand
         }
         (ProtectedRelease { entry }, Operation::Cleanup(actions)) => {
-            // A written guard release is a single action at its call. Any
-            // other cleanup is scope-exit release, checked from the types of
-            // the released parameters, not from a call.
             let (
                 [
                     Cleanup::ReleaseGuard {
@@ -85,8 +80,6 @@ pub(super) fn proved<'g>(
     let Some(provider) = text_provider(typed, family, budget)? else {
         return Ok(false);
     };
-    // call_target uses the captured family map and the indexed M4 goal. The
-    // operands and substitutions compared there have the closed text shape.
     charge_key(&family.module, family_count, budget)?;
     match scalar::call_target(
         typed,
@@ -112,11 +105,6 @@ fn written_operand<'a, 'g>(
     field_disposal: bool,
     budget: &mut Budget,
 ) -> ResultOf<Option<(&'a ExpressionFacts<'g>, &'a CallFacts<'g>, &'a Type<'g>)>> {
-    // A reachable Dispose/ReleaseGuard is emitted only after flow verifies
-    // initialization, ownership and conflicting loans on this exact storage.
-    // A written `dispose` of a field in an active disposer body (ri-4lq) is
-    // screened from its place and the field's own declaration before the
-    // first charge.
     let fields = match (operand.projection, field_disposal) {
         (None, _) => [None, None],
         (Some(Projection::Field(field)), true) => [Some(field), None],
@@ -171,8 +159,6 @@ fn written_operand<'a, 'g>(
     };
     if actual.access != Access::Owned
         || !projected
-        // A name is its binding; a field read has none, and its root is
-        // matched to the operand's slot below.
         || !match fields[0] {
             None => actual.binding.is_some_and(|id| std::ptr::eq(id, path.root)),
             Some(_) => actual.binding.is_none(),
@@ -198,7 +184,6 @@ fn written_operand<'a, 'g>(
         }
         _ => return Ok(None),
     };
-    // Within one module the loader orders declarations by (start, kind).
     let declarations = &module.declarations;
     budget.step((usize::BITS - declarations.len().leading_zeros() + 1) as usize)?;
     let matched = declarations
@@ -213,8 +198,6 @@ fn written_operand<'a, 'g>(
     Ok(matched.then_some((expr, call, &actual.ty)))
 }
 
-/// `field` is declared in `module` (by address, not by key) with the written
-/// type `string`. Syntax only screens; the typed operand is checked after.
 fn declared_text(module: &Module, field: &Declaration) -> bool {
     if !module
         .declarations
@@ -250,8 +233,6 @@ fn protected_guard<'g>(
     else {
         return Ok(false);
     };
-    // The selected implementation ID is carried by M4's call evidence;
-    // it is not necessarily the same allocation as the provider header ID.
     charge_key(&implementation.module, 1, budget)?;
     if !matches!(arguments.as_slice(), [argument] if is_i32(argument))
         || !matches!(native.substitution.as_slice(), [binding] if binding.position == 0 && is_i32(&binding.argument))
@@ -272,11 +253,6 @@ fn protected_guard<'g>(
     )
 }
 
-/// Scope-exit release of a `LockGuard<i32>` held by an ordinary function's
-/// parameter, whole or as one field of a flat application record. Flow has
-/// already placed each release on initialized, unborrowed storage; this
-/// checks only that every release on this edge is the protected provider of
-/// its operand's declared type.
 fn scope_exit<'g>(
     typed: &TypedReport<'g>,
     module: &'g Module,
@@ -300,7 +276,6 @@ fn scope_exit<'g>(
             _ => None,
         })
     };
-    // Screen from the paid-for MIR and syntax before the first charge.
     let (
         Some(DeclarationFacts {
             shape: DeclarationShape::Function { parameters, .. },
@@ -366,7 +341,6 @@ fn scope_exit<'g>(
     Ok(true)
 }
 
-/// The declared type of `field` in the flat, non-generic application record `ty`.
 fn field_type<'a, 'g>(
     typed: &'a TypedReport<'g>,
     ty: &Type<'g>,
@@ -402,9 +376,6 @@ fn field_type<'a, 'g>(
         .map(|member| &member.ty))
 }
 
-/// The clear required guard-release scope of `owner` names this provider,
-/// and the guard's native representation is its payload and source. A
-/// written call also fixes the selected artifact.
 fn protected_scope<'g>(
     typed: &TypedReport<'g>,
     owner: &DeclarationId,

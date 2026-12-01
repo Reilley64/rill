@@ -776,6 +776,65 @@ function constant(slot: &mut &bool, input: &bool): bool {
 }
 
 #[test]
+fn installed_only_an_immutable_bool_parameter_is_an_independent_condition() {
+    probe_with_typed(
+        "cancellation::installed_only_an_immutable_bool_parameter_is_an_independent_condition",
+        r#"
+type Gate = { open: bool; }
+function check(): bool { return true; }
+function bare(slot: &mut &bool, input: &bool, enter: bool): bool {
+    let flag = true;
+    *slot = &flag;
+    if (enter) { *slot = input; }
+    while (enter) { continue; }
+    *slot = input;
+    return flag;
+}
+function grouped(slot: &mut &bool, input: &bool, enter: bool): bool {
+    let flag = true;
+    *slot = &flag;
+    if (((enter))) { *slot = input; }
+    while (((enter))) { continue; }
+    *slot = input;
+    return flag;
+}
+function called(slot: &mut &bool, input: &bool): bool {
+    let flag = true;
+    *slot = &flag;
+    if (check()) { *slot = input; }
+    while (check()) { continue; }
+    *slot = input;
+    return flag;
+}
+function projected(slot: &mut &bool, input: &bool, gate: Gate): bool {
+    let flag = true;
+    *slot = &flag;
+    if (gate.open) { *slot = input; }
+    while (gate.open) { continue; }
+    *slot = input;
+    return flag;
+}
+        "#,
+        |_, module, receipt, _| {
+            for (name, independent) in [
+                ("bare", true),
+                ("grouped", true),
+                ("called", false),
+                ("projected", false),
+            ] {
+                let report = query(receipt, module, name);
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                assert_eq!(
+                    report.mir().unwrap().cancellation().is_some(),
+                    independent,
+                    "{name}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
 fn installed_callee_entry_cancellation_rejects_unrepaired_store() {
     check_pair(
         "cancellation::installed_callee_entry_cancellation_rejects_unrepaired_store",
@@ -1582,6 +1641,60 @@ function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b
             assert!(
                 matches!(entries.as_slice(), [CancellationSuccessor::CalleeEntry { callee, .. }] if **callee == declaration(module, "leaf").id)
             );
+        },
+    );
+}
+
+#[test]
+fn path_conditions_are_charged_against_the_callers_limits() {
+    probe_with_typed(
+        "cancellation::path_conditions_are_charged_against_the_callers_limits",
+        r#"function leaf(): void {}
+function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): void {
+    if (b0) {}
+    if (b1) {}
+    if (b2) {}
+    if (b3) {}
+    if (b4) {}
+    if (b5) {}
+    if (b6) {}
+    if (b7) {}
+    leaf();
+}
+function loops(enter: bool, again: bool): void {
+    while (enter) { if (again) {} continue; }
+    leaf();
+}
+"#,
+        |_, module, receipt, _| {
+            for name in ["diamonds8", "loops"] {
+                let id = &declaration(module, name).id;
+                let report = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                assert!(report.mir().unwrap().cancellation().is_some(), "{name}");
+                let spent = report.statistics();
+                let exact = AnalysisLimits {
+                    max_work: spent.work,
+                    max_entries: spent.entries,
+                    max_depth: spent.max_depth,
+                };
+                let again = lower_body(receipt, module, id, exact).unwrap();
+                assert_eq!(again.completion(), Completion::Checked, "{name}");
+                assert_eq!(again.statistics(), spent, "{name}");
+                for short in [
+                    AnalysisLimits {
+                        max_work: spent.work - 1,
+                        ..exact
+                    },
+                    AnalysisLimits {
+                        max_entries: spent.entries - 1,
+                        ..exact
+                    },
+                ] {
+                    let report = lower_body(receipt, module, id, short).unwrap();
+                    crate::limit::assert_body_limit(&report);
+                }
+            }
         },
     );
 }

@@ -1287,3 +1287,96 @@ fn withheld_ordinary_issues_are_still_metered_by_generics() {
         (594, 186, 2)
     );
 }
+
+#[test]
+fn a_user_family_named_like_a_predicate_is_never_the_predicate() {
+    let calls_of = |source: &str| {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let report = analyze_generics(&ordinary, limits);
+        let module = graph
+            .modules()
+            .iter()
+            .find(|m| m.key.path == "main.rill")
+            .unwrap();
+        let (call, _) = module
+            .syntax
+            .nodes
+            .iter()
+            .enumerate()
+            .rfind(|(_, n)| n.kind == NodeKind::Call)
+            .unwrap();
+        (
+            report.node(module, call).unwrap().is_some(),
+            report
+                .obligations()
+                .iter()
+                .any(|o| o.syntax == NodeKind::Call),
+        )
+    };
+    assert_eq!(
+        calls_of(
+            "function need<T>(x: T): bool where noBorrow(T) { return true; }
+             let a = need(true);"
+        ),
+        (true, false)
+    );
+    assert_eq!(
+        calls_of(
+            "function noBorrow<T>(x: T): bool;
+             function need<T>(x: T): bool where noBorrow(T) { return true; }
+             let a = need(true);"
+        ),
+        (false, true)
+    );
+}
+
+#[test]
+fn a_non_canonical_where_clause_installs_no_assumption_and_defers_requirements() {
+    use compiler::analysis::generics::BodyCompletion;
+    use compiler::analysis::scalars::ScalarUnsupported;
+    let outcome = |source: &str| {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let report = analyze_generics(&ordinary, limits);
+        let module = graph
+            .modules()
+            .iter()
+            .find(|m| m.key.path == "main.rill")
+            .unwrap();
+        let function = module
+            .declarations
+            .iter()
+            .find(|d| d.name.as_deref() == Some("a"))
+            .unwrap();
+        (
+            report
+                .body_status(module, BodyOwner::Declaration(&function.id))
+                .unwrap()
+                .completion,
+            report
+                .obligations()
+                .iter()
+                .filter(|o| o.reason == ScalarUnsupported::Requirements)
+                .count(),
+        )
+    };
+    assert_eq!(
+        outcome("function a<T>(x: T): bool where noBorrow(T), sendable(T) { return true; }"),
+        (BodyCompletion::Checked, 0)
+    );
+    assert_eq!(
+        outcome("function a<T>(x: T): bool where noBorrow(T, T) { return true; }"),
+        (BodyCompletion::Incomplete, 1)
+    );
+    assert_eq!(
+        outcome(
+            "function a<T>(x: T): bool where noBorrow(T), sendable(T), noBorrow(T, T) { return true; }"
+        ),
+        (BodyCompletion::Incomplete, 1)
+    );
+}

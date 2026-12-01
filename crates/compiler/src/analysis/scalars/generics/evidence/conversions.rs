@@ -1,4 +1,3 @@
-//! Conversion pair applicability and output equations in the shared proof worklist.
 use super::*;
 use crate::analysis::conversions::{
     Applicability, ConversionFamily, PairBlocker, PairMatch, PairOutcome, PairSignature,
@@ -90,8 +89,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(pending)
     }
 
-    /// A standalone call has no overload determination of its own. Its ready
-    /// conversion clauses issue pair goals and use their exact output equations.
     pub(in crate::analysis::scalars::generics) fn apply_conversion_outputs(
         &mut self,
         inference: &mut Inference<'g>,
@@ -295,7 +292,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         {
                             let site = facts.output.as_ref().unwrap().site;
                             let origin = facts.source;
-                            // Equation against the selected output, not a selection filter.
                             self.elab.reserve(work.slots.len())?;
                             let mut proposed = work.slots.clone();
                             if self.input_equation(
@@ -383,7 +379,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     ty.clone()
                 };
                 if fallible && position == 2 {
-                    // Keep the candidate binder occurrences for the waiting equation.
                     output = Some(template);
                 } else if self.closed(&template, binders, &|i| work.slots[i].is_some(), 1)? {
                     arguments.push(self.substitute(&template, &substitutions, 1)?);
@@ -618,7 +613,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         self.evidence.goals[goal].conversion_protection = Some(protected.protection);
         let numeric_error = self.installed_conversions.unwrap().numeric_error;
         if !registration_valid {
-            // A linked operation may be known without proving it is the call's winner.
             if !fallible || numeric_error.is_some() {
                 self.evidence.goals[goal].conversion_provider = protected.provider;
             }

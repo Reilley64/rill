@@ -1,4 +1,3 @@
-//! Implicit-copy classification for borrowed binders and by-value captures.
 use super::*;
 use crate::analysis::typed::{OwnershipCoverage, OwnershipRule};
 use crate::loader::Origin;
@@ -60,8 +59,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 {
                     return Ok(role.representation.map(|_| false));
                 }
-                // These canonical regions cover all applications of the validated
-                // owner head. Neither a missing action nor a source seal is evidence.
                 let prelude = self.input.graph.prelude();
                 let mut protected = false;
                 for scope in self.native_ownership {
@@ -90,7 +87,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         depth + 1,
                     )?,
                     DeclarationShape::Enum { variants } => {
-                        // A standard source seal is not a summary of opaque storage.
                         if declaration.module.origin == Origin::Standard && variants.is_empty() {
                             return Ok(None);
                         }

@@ -300,7 +300,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 match (pattern.as_ref(), syntax.kind) {
                     (TypeTerm::Tuple(types), NodeKind::Bracket) => {
                         if types.len() != syntax.children.len() {
-                            // The ordinary bracket pass owns the conditional arity finding.
                             if call.family {
                                 continue;
                             }
@@ -850,8 +849,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
                 return self.same(established, actual);
             }
-            // The source term has its caller's rigid binders. Leave pending
-            // outputs unbound, even beside genuinely free leaves in a tuple.
             if !matches!(equation, Equation::FreeOutput(pending) if pending.contains(&i)) {
                 slots[i] = Some(actual.clone());
             }

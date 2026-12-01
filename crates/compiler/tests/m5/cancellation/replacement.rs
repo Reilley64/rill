@@ -144,6 +144,70 @@ fn installed_defers_delivery_through_replacement() {
 }
 
 #[test]
+fn installed_replacement_needs_a_single_call_disposer_with_the_field_epilogue() {
+    probe_with_typed(
+        "cancellation::replacement::installed_replacement_needs_a_single_call_disposer_with_the_field_epilogue",
+        r#"
+import std::core::dispose as release;
+
+function budgetLeaf(): void { }
+
+type Single = { head: string; }
+implement release(value: Single): void { budgetLeaf(); }
+function replaceSingle(old: Single, incoming: Single): Single {
+    let mut current = old;
+    current = incoming;
+    budgetLeaf();
+    return current;
+}
+
+type Twice = { head: string; }
+implement release(value: Twice): void { budgetLeaf(); budgetLeaf(); }
+function replaceTwice(old: Twice, incoming: Twice): Twice {
+    let mut current = old;
+    current = incoming;
+    budgetLeaf();
+    return current;
+}
+
+type Branching = { head: string; open: bool; }
+implement release(value: Branching): void { if (value.open) { budgetLeaf(); } }
+function replaceBranching(old: Branching, incoming: Branching): Branching {
+    let mut current = old;
+    current = incoming;
+    budgetLeaf();
+    return current;
+}
+
+type Scalar = { open: bool; }
+implement release(value: Scalar): void { budgetLeaf(); }
+function replaceScalar(old: Scalar, incoming: Scalar): Scalar {
+    let mut current = old;
+    current = incoming;
+    budgetLeaf();
+    return current;
+}
+"#,
+        |_, module, receipt, _| {
+            for (name, proved) in [
+                ("replaceSingle", true),
+                ("replaceTwice", false),
+                ("replaceBranching", false),
+                ("replaceScalar", false),
+            ] {
+                let report = query(receipt, module, name);
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                assert_eq!(
+                    report.mir().unwrap().replacement_cancellation().is_some(),
+                    proved,
+                    "{name}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
 fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
     // The initialized caller reaches a real empty entry, but not the
     // one reached by this disposer. The other caller has no admitted entry.

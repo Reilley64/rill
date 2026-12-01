@@ -284,6 +284,68 @@ fn two_hop_relay_does_not_admit_aliases_or_changed_descriptors() {
 }
 
 #[test]
+fn retained_call_with_a_bool_destination_admits_one_independent_bool() {
+    probe(
+        "retained::retained_call_with_a_bool_destination_admits_one_independent_bool",
+        r#"
+            function touch(slot: &mut &bool): void {}
+            function remember(slot: &mut &bool, source: &bool, gate: bool): void { *slot = source; }
+            function rememberTwice(slot: &mut &bool, source: &bool, gate: bool, other: bool): void {
+                *slot = source;
+            }
+            function alone(seed: &bool): void {
+                let mut slot = seed;
+                { let local = true; slot = &local; touch(&mut slot); }
+                let last = slot;
+            }
+            function oneBool(flag: bool, seed: &bool): void {
+                let left = true;
+                let mut slot = seed;
+                remember(&mut slot, &left, flag);
+                let last = slot;
+            }
+            function oneBoolEnding(flag: bool, seed: &bool): void {
+                let mut slot = seed;
+                { let left = true; remember(&mut slot, &left, flag); }
+                let last = slot;
+            }
+            function twoBools(flag: bool, again: bool, seed: &bool): void {
+                let left = true;
+                let mut slot = seed;
+                rememberTwice(&mut slot, &left, flag, again);
+                let last = slot;
+            }
+        "#,
+        |_, module, receipt| {
+            let lower = |name| {
+                let decl = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+            };
+            assert_eq!(lower("oneBool").completion(), Completion::Checked);
+            for name in ["alone", "oneBoolEnding"] {
+                let report = lower(name);
+                assert_eq!(report.completion(), Completion::SourceRejected, "{name}");
+                let [finding] = report.findings() else {
+                    panic!("{name}: expected the ended source")
+                };
+                assert_eq!(finding.code(), "R0203", "{name}");
+            }
+            let report = lower("twoBools");
+            assert_eq!(report.completion(), Completion::Incomplete);
+            assert_eq!(
+                report.blocked_at().unwrap().span.bytes(),
+                b"rememberTwice(&mut slot, &left, flag, again)"
+            );
+            assert!(report.findings().is_empty() && report.mir().is_none());
+        },
+    );
+}
+
+#[test]
 fn caller_owned_descriptor_cannot_retain_body_local_sources() {
     probe(
         "retained::caller_owned_descriptor_cannot_retain_body_local_sources",
