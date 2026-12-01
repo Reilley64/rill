@@ -1,4 +1,3 @@
-//! Bounded M4.8 checks over real M3 captures. Prelude selectors do not admit core providers.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -355,7 +354,6 @@ fn resource_exhaustion_publishes_no_lexical_finding() {
             max_depth: exact.max_depth - 1,
             ..exact
         },
-        // Permits name lookup but exhausts during expression checking.
         AnalysisLimits {
             max_entries: 123,
             ..AnalysisLimits::default()
@@ -365,7 +363,6 @@ fn resource_exhaustion_publishes_no_lexical_finding() {
     }
 }
 
-/// Every finding list a typed report publishes, summed.
 fn published_findings(report: &compiler::analysis::typed::TypedReport<'_>) -> usize {
     let bodies = report.bodies();
     bodies.findings().len()
@@ -380,7 +377,6 @@ fn published_findings(report: &compiler::analysis::typed::TypedReport<'_>) -> us
 #[test]
 fn resource_exhaustion_publishes_no_finding_list() {
     for source in [
-        // Public-interface findings (R0401) and a declaration issue.
         "type Hidden = { value: bool };\n\
          export enum Bad { Tag([Hidden,bool]) }\n\
          export type Box<T = Hidden> = { value: T };\n\
@@ -388,11 +384,9 @@ fn resource_exhaustion_publishes_no_finding_list() {
          export function bad<T>(x: T): bool where privateFamily(T), noBorrow(T);\n\
          export function opaque(x: Hidden): Hidden { return x; }\n\
          type A = { next: A };",
-        // A rejected header: annotation and inventory type findings.
         "function broken(x: Missing): bool { return true; }\n\
          function usesBroken(): bool { return broken(true); }\n\
          function other(): bool { return 2i32; }",
-        // A rejected declaration cycle next to a missing type.
         "type A = { next: A };\ntype B = { x: Missing };\nfunction f(): bool { return true; }",
     ] {
         let fixture = Fixture::new(source);
@@ -428,7 +422,6 @@ fn resource_exhaustion_publishes_no_finding_list() {
         ] {
             limit::assert_typed_limit(&analyze_typed(&graph, short));
         }
-        // Whichever list a stop falls inside, no finding is published.
         for step in 0..64 {
             let work = stats.work * step / 64;
             limit::assert_typed_limit(&analyze_typed(
@@ -912,4 +905,56 @@ fn tuple_selectors_preserve_the_actual_component_and_borrow_path() {
             .iter()
             .any(|f| f.kind == ScalarFindingKind::NumericContext)
     );
+}
+
+#[test]
+fn guard_let_success_bindings_are_not_in_scope_in_the_failure_block() {
+    let fixture = Fixture::new(
+        "type Result = { value: bool };\n\
+         function probe(r: Result): void {\n\
+           guard let [x,y] = r else (failure) { let seen = x; return; }\n\
+           let ok = x;\n\
+         }",
+    );
+    for mode in [false, true] {
+        let graph = fixture.load(mode);
+        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let missing: Vec<_> = report
+            .bodies()
+            .findings()
+            .iter()
+            .filter(|f| f.kind == ScalarFindingKind::MissingValue)
+            .map(|f| (f.site.span.bytes(), f.site.span.start()))
+            .collect();
+        assert_eq!(missing.len(), 1, "{missing:?}");
+        assert_eq!(missing[0].0, b"x");
+        let source = std::fs::read_to_string(fixture.0.join("app/main.rill")).unwrap();
+        assert_eq!(
+            missing[0].1,
+            source.find("seen = x").unwrap() + "seen = ".len()
+        );
+    }
+}
+
+#[test]
+fn a_nested_declaration_in_a_guard_else_block_is_not_an_executed_branch() {
+    let fixture = Fixture::new(
+        "function probe(c: bool): void {\n\
+           guard c else { function helper(): bool { return 1i32; } }\n\
+         }",
+    );
+    for mode in [false, true] {
+        let graph = fixture.load(mode);
+        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let findings = report.bodies().findings();
+        assert_eq!(
+            findings.iter().map(|f| f.kind).collect::<Vec<_>>(),
+            [
+                ScalarFindingKind::TypeMismatch,
+                ScalarFindingKind::GuardFallthrough
+            ]
+        );
+        assert_eq!(findings[0].site.span.bytes(), b"1i32");
+        assert!(findings[1].site.span.bytes().starts_with(b"guard c else"));
+    }
 }

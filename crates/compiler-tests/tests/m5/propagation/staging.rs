@@ -1,7 +1,3 @@
-//! ri-vgz.6 (C4): a postfix failure inside a flat tuple initializer, and one
-//! postfix in an ordinary `if` condition. Sources `tuple`, `checkTuple`,
-//! `condition`, `conditionControl` and `conditionRead` are the audit's
-//! `old-partial` and `old-entangled` captures (r76-audit, audit 4(c)).
 use super::*;
 use compiler::analysis::{
     Statistics,
@@ -162,7 +158,6 @@ fn one_short(s: Statistics) -> [AnalysisLimits; 3] {
     ]
 }
 
-/// The written root and tuple position of a place, as source text.
 fn place(p: &Place<'_>) -> String {
     let root = p.root.span.bytes().escape_ascii().to_string();
     match p.projection {
@@ -172,8 +167,6 @@ fn place(p: &Place<'_>) -> String {
     }
 }
 
-/// One effect per block, in order, with the place each acts on. Blocks with
-/// no effect (scalar ends and branch points) are skipped.
 fn effect(block: &Block<'_>, typed: &TypedReport<'_>) -> Option<String> {
     let option = typed.option_role().unwrap();
     let variant = |id| {
@@ -231,7 +224,6 @@ fn effect(block: &Block<'_>, typed: &TypedReport<'_>) -> Option<String> {
     })
 }
 
-/// Effects from `pc` up to a branch (returning its targets) or the return.
 fn path(
     mir: &Mir<'_>,
     typed: &TypedReport<'_>,
@@ -282,29 +274,29 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     .unwrap()
             };
 
-            // Each new route at its exact caps and independently one short.
             for (name, completion, pinned) in [
-                ("tuple", Completion::Checked, stats(8733, 2053, 7)),
-                ("grouped", Completion::Checked, stats(8741, 2053, 9)),
-                ("scoped", Completion::Checked, stats(8165, 1778, 8)),
-                ("looped", Completion::Checked, stats(8341, 1883, 9)),
-                ("certainNone", Completion::Checked, stats(7207, 1278, 10)),
-                ("skippedSuffix", Completion::Checked, stats(7329, 1337, 10)),
+                ("tuple", Completion::Checked, stats(8765, 2053, 7)),
+                ("grouped", Completion::Checked, stats(8773, 2053, 9)),
+                ("scoped", Completion::Checked, stats(8197, 1778, 8)),
+                ("looped", Completion::Checked, stats(8373, 1883, 9)),
+                ("certainNone", Completion::Checked, stats(7239, 1278, 10)),
+                ("skippedSuffix", Completion::Checked, stats(7361, 1337, 10)),
                 (
                     "reachedSuffix",
                     Completion::SourceRejected,
-                    stats(4957, 1120, 7),
+                    stats(4973, 1120, 7),
                 ),
                 (
                     "movedPrefix",
                     Completion::SourceRejected,
-                    stats(4483, 836, 7),
+                    stats(4499, 836, 7),
                 ),
             ] {
                 let report = lower(name, default);
+                crate::limit::assert_stats(report.statistics(), pinned, name);
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (completion, pinned),
+                    report.completion(),
+                    completion,
                     "{name} at {:?}",
                     report
                         .blocked_at()
@@ -323,11 +315,8 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     crate::limit::assert_body_limit(&limited);
                 }
             }
-            // Groups add written depth, not work beyond one step per layer.
             assert!(lower("grouped", default).statistics().max_depth > 7);
 
-            // The written prefix runs before the postfix; the header stays
-            // vacant on failure; both edges use one staged tuple.
             let mut prefix = vec![
                 "move first: string -> first",
                 "call stage(first)",
@@ -336,9 +325,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 "copy gate: Option<bool> -> gate",
                 "test gate for Some",
             ];
-            // None: export, then end the reached members in reverse written
-            // order. `suffix` is never evaluated, the empty local scope
-            // commits nothing to `value`, and the formal is dropped unmoved.
             let failure = [
                 "None -> gate?",
                 "export gate?",
@@ -370,7 +356,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     assert_eq!(linear_path(mir, typed, yes), success, "{name}");
                 }
             }
-            // The ordinary tuple control initializes in written order on one edge.
             prefix.truncate(4);
             let control = lower("checkTuple", default);
             assert_eq!(control.completion(), Completion::Checked);
@@ -385,7 +370,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 assert_eq!(linear_path(mir, typed, mir.entry), expected);
             }
 
-            // Scoped and loop-wrapped forms end the same reached prefix.
             for name in ["scoped", "looped"] {
                 for mir in [
                     lower(name, default).mir().unwrap(),
@@ -413,8 +397,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 }
             }
 
-            // A known None stops after its reached prefix; the suffix is not
-            // evaluated, so an earlier move of its source is not reached.
             for (name, locals) in [
                 ("certainNone", "cleanup []"),
                 ("skippedSuffix", "cleanup [drop prior]"),
@@ -445,7 +427,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 }
             }
 
-            // Success reaches the suffix; the prefix is always reached.
             let body = |name: &str| &declaration(name).span;
             let offset = |name: &str, text: &[u8], within: usize| {
                 let body = body(name);
@@ -493,17 +474,15 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     && g.related.span == finding.related.span));
             }
 
-            // Nearest unsupported siblings keep the caps and blockers measured
-            // at the parent revision 37a0a99e, before this route existed.
             for (name, blocked, parent) in [
                 (
                     "embedded",
                     b"[stage(first), relay(gate?)]".as_slice(),
-                    stats(3991, 611, 4),
+                    stats(4007, 611, 4),
                 ),
-                ("twice", b"[gate?, other?]", stats(3992, 611, 4)),
-                ("text", b"[stage(first), label?]", stats(5074, 800, 4)),
-                ("nested", b"value", stats(3968, 603, 3)),
+                ("twice", b"[gate?, other?]", stats(4008, 611, 4)),
+                ("text", b"[stage(first), label?]", stats(5090, 800, 4)),
+                ("nested", b"value", stats(3984, 603, 3)),
             ] {
                 let report = lower(name, exact(parent));
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
@@ -516,9 +495,8 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 }
             }
 
-            // The whole graph at its exact caps and independently one short.
             assert_pre_equality_graph_cap(receipt, (240_330, 13_996, 10));
-            let whole = stats(240_704, 14_130, 10);
+            let whole = stats(242_560, 14_288, 10);
             assert_eq!(graph.statistics(), whole);
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
@@ -556,23 +534,24 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             };
 
             for (name, completion, pinned) in [
-                ("condition", Completion::Checked, stats(4084, 821, 6)),
-                ("grouped", Completion::Checked, stats(4089, 821, 9)),
-                ("scoped", Completion::Checked, stats(4086, 821, 7)),
-                ("looped", Completion::Checked, stats(3991, 762, 6)),
-                ("branches", Completion::Checked, stats(4563, 1037, 5)),
-                ("certainNone", Completion::Checked, stats(3532, 509, 4)),
-                ("skippedRead", Completion::Checked, stats(3642, 569, 4)),
+                ("condition", Completion::Checked, stats(4100, 821, 6)),
+                ("grouped", Completion::Checked, stats(4105, 821, 9)),
+                ("scoped", Completion::Checked, stats(4102, 821, 7)),
+                ("looped", Completion::Checked, stats(4007, 762, 6)),
+                ("branches", Completion::Checked, stats(4579, 1037, 5)),
+                ("certainNone", Completion::Checked, stats(3548, 509, 4)),
+                ("skippedRead", Completion::Checked, stats(3658, 569, 4)),
                 (
                     "conditionRead",
                     Completion::SourceRejected,
-                    stats(4025, 790, 5),
+                    stats(4041, 790, 5),
                 ),
             ] {
                 let report = lower(name, default);
+                crate::limit::assert_stats(report.statistics(), pinned, name);
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (completion, pinned),
+                    report.completion(),
+                    completion,
                     "{name} at {:?}",
                     report
                         .blocked_at()
@@ -596,8 +575,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             }
             assert!(lower("grouped", default).statistics().max_depth > 6);
 
-            // None exports before the lexical cleanup and reaches neither
-            // branch. Some continues to the ordinary test of the payload.
             let failure = |params: &str| {
                 vec![
                     "None -> gate?".to_string(),
@@ -639,7 +616,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 }
             }
 
-            // Each branch moves only its own formal; failure moves neither.
             for mir in [
                 lower("branches", default).mir().unwrap(),
                 root("branches").ordinary_mir().unwrap(),
@@ -667,7 +643,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 }
             }
 
-            // In a loop, failure leaves the loop and the function at once.
             for mir in [
                 lower("looped", default).mir().unwrap(),
                 root("looped").ordinary_mir().unwrap(),
@@ -684,8 +659,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 );
             }
 
-            // A known None reaches neither branch: the guarded move and the
-            // guarded second disposal are not reached.
             for (name, effects) in [
                 (
                     "certainNone",
@@ -716,7 +689,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 }
             }
 
-            // The ordinary control and the reached second disposal.
             assert_eq!(
                 lower("conditionControl", default).completion(),
                 Completion::Checked
@@ -744,13 +716,11 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 && g.site.span == finding.site.span
                 && g.related.span == finding.related.span));
 
-            // Nearest unsupported siblings keep the caps and blockers measured
-            // at the parent revision 37a0a99e, before this route existed.
             for (name, blocked, parent) in [
-                ("whileCondition", b"gate?".as_slice(), stats(3399, 431, 4)),
-                ("negated", b"!(gate?)", stats(3410, 435, 6)),
-                ("called", b"relay(gate?)", stats(3410, 435, 6)),
-                ("resultCondition", b"gate?", stats(3422, 441, 6)),
+                ("whileCondition", b"gate?".as_slice(), stats(3415, 431, 4)),
+                ("negated", b"!(gate?)", stats(3426, 435, 6)),
+                ("called", b"relay(gate?)", stats(3426, 435, 6)),
+                ("resultCondition", b"gate?", stats(3438, 441, 6)),
             ] {
                 let report = lower(name, exact(parent));
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
@@ -764,7 +734,7 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             }
 
             assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));
-            let whole = stats(221_837, 9_981, 9);
+            let whole = stats(223_703, 10_139, 9);
             assert_eq!(graph.statistics(), whole);
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
@@ -776,11 +746,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
     );
 }
 
-/// Metering rule 6 (review ci-uaa1, ri-vgz.6 #3): the same postfix tuple and
-/// condition after a `return` grant nothing. No variant test, branch, stage or
-/// cleanup is emitted for them, and the dead second use of an already disposed
-/// string is not `R0200`. The feasible controls are `tuple` and `conditionRead`
-/// above, the pruned ones `skippedSuffix` and `skippedRead`.
 #[test]
 fn dead_postfix_staging_grants_nothing() {
     probe_with_typed(
@@ -799,7 +764,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
 }
 "#,
         |_, module, receipt, typed| {
-            let graph_stats = stats(193_529, 4_955, 5);
+            let graph_stats = stats(195_405, 5_113, 5);
             let graph = analyze_ownership(receipt, exact(graph_stats));
             assert_eq!(graph.statistics(), graph_stats);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -811,7 +776,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
             for (name, pinned, expected) in [
                 (
                     "deadTuple",
-                    stats(3_371, 431, 4),
+                    stats(3_387, 431, 4),
                     &[
                         "dispose first: string",
                         "init dispose(first)",
@@ -823,7 +788,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
                 ),
                 (
                     "deadCondition",
-                    stats(3_325, 407, 4),
+                    stats(3_341, 407, 4),
                     &[
                         "dispose retired: string",
                         "init dispose(retired)",

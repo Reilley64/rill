@@ -1,4 +1,3 @@
-//! Parametric release proofs for the exact checked delegates to linked storage.
 use super::*;
 use crate::analysis::typed::{CollectionOperation, NativeOwnershipAction, OwnershipRule};
 
@@ -91,9 +90,6 @@ pub(super) fn check<'g>(
                     })
             })
         {
-            // At this exact body edge the opaque input is the formal parameter.
-            // The delegate's effect is checked at its concrete application; it
-            // is not an acknowledgement of the parameter or of known contents.
             budget.reserve(1)?;
             parameters.insert((&module.key, *node), parameter.declaration.node, budget)?;
         }
@@ -101,8 +97,7 @@ pub(super) fn check<'g>(
     Ok(parameters)
 }
 
-/// Neither preservation nor possible destruction authorizes forgetting an
-/// outstanding Result. The current pass lacks a precise native residence.
+// ri-qlh.48
 pub(super) fn release_blocker(action: NativeOwnershipAction) -> Option<ResultUseBlocker> {
     use NativeOwnershipAction::*;
     match action {

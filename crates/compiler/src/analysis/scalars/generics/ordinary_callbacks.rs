@@ -26,7 +26,6 @@ struct SignatureEquation<'g> {
 }
 
 impl<'r, 'g> Checker<'r, 'g> {
-    /// Read chosen callable signatures; never feed these equations back into ranking.
     pub(super) fn infer_callable_outputs(
         &mut self,
         family: &'g DeclarationId,

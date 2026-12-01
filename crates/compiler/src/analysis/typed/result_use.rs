@@ -1,4 +1,3 @@
-//! Result-use analysis consumes typed control and place facts. It does not grant moves.
 use super::{Budget, GenericReport, OrdinaryAnalysis, Work};
 use crate::analysis::ownership::OrdinalMap;
 use crate::analysis::scalars::data::{
@@ -82,8 +81,7 @@ pub use pairs::{ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot};
 pub struct ResultUseReport<'g> {
     discards: Vec<ResultDiscard<'g>>,
     pending: Vec<PendingResultUse<'g>>,
-    // Temporary until the integrated analysis attaches each proof directly to
-    // its originating call. The key indexes this report's typed node array.
+    // ri-qlh.48
     pair_calls: BTreeMap<usize, pairs::CheckedTransfer<'g>>,
     consumed_receivers: BTreeSet<usize>,
     routine_bound: bool,
@@ -136,12 +134,10 @@ impl<'g> ResultUseReport<'g> {
         self.routine_bound
     }
 
-    /// A `ResourceLimit` report publishes no finding (metering rule 8).
     pub(super) fn withhold_findings(&mut self) {
         self.discards.clear();
     }
 
-    /// No Result discard (metering rule 8). `pending` is a blocker list.
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             discards,
@@ -216,17 +212,13 @@ type Alternatives<'g> = Vec<Residence<'g>>;
 enum ValueUse {
     Used,
     Statement,
-    /// The scrutinee of a Boolean match that has no typed source place.
     Scrutinee,
-    Binding {
-        pattern: NodeId,
-        depth: usize,
-    },
+    Binding { pattern: NodeId, depth: usize },
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Inputs<'a, 'g> {
-    pub result: Container<'g>,
+    pub result: Option<Container<'g>>,
     pub option: Option<Container<'g>>,
     pub owned_bytes: Option<&'g DeclarationId>,
     pub collections: super::CollectionCore<'g>,
@@ -345,7 +337,6 @@ pub(super) fn check<'g>(
             contracts.insert(&signature.declaration.id, (entry, None), budget)?;
         }
     }
-    // Collect the symbolic contracts before checking uses, independent of module order.
     let mut proved = Vec::new();
     for (id, (entry, _)) in contracts.iter() {
         budget.step(1)?;
@@ -429,7 +420,6 @@ struct Check<'a, 'g> {
     has_pending: bool,
     current_parameters: &'a [MemberType<'g>],
     current_option_guard: Option<NodeId>,
-    // Direct top-level statement depth and the reached fresh source, if any.
     option_iterator: Option<(usize, Option<(&'g DeclarationId, NodeId)>)>,
     nested_write_body: Option<NodeId>,
 }
@@ -864,8 +854,6 @@ impl<'a, 'g> Check<'a, 'g> {
                         && matches!(&storage, PlaceStorage::Indirect(locations) if locations.is_empty())
                         && self.caller_bool_storage(state, path.root)?
                     {
-                        // No local address or Result occurrence can reside in this
-                        // scalar descriptor. The ownership pass checks its backing.
                         self.budget.step(incoming.len())?;
                         if incoming.iter().any(|entry| {
                             matches!(entry.content, Content::Result(_) | Content::Unclassified(_))
@@ -878,13 +866,9 @@ impl<'a, 'g> Check<'a, 'g> {
                         && let Some(target) = target
                         && self.terminal_nested_bool_write(node, target, state, &incoming, depth)?
                     {
-                        // No displaced Result-use state to update; ownership still checks the store.
                     } else if plain_i32_compound.is_some()
                         && matches!(&storage, PlaceStorage::Indirect(locations) if locations.is_empty())
                     {
-                        // A compound write through an exclusive `i32` descriptor
-                        // replaces a closed scalar: no Result or Boolean fact can
-                        // reside there. The ownership pass checks the backing.
                     } else {
                         self.pending(node, ResultUseBlocker::Storage)?;
                         for address in storage.addresses() {
@@ -945,8 +929,6 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<()> {
         let nodes = &self.module.syntax.nodes;
         let span = &nodes[node].span;
-        // Preserve enclosing expression and loop state. Only temporaries
-        // created by this completed statement reach their end here.
         let belongs = |root| {
             let Root::Temporary(origin) = root else {
                 return false;
@@ -1049,7 +1031,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     if let DataExpression::ErrorPipe { propagation, .. } = data {
                         debug_assert!(propagation.can_return && !propagation.can_continue);
                         for mut state in alternatives {
-                            // The newly built failure is immediately forwarded.
                             state.take(root, &[], self.budget)?;
                             self.exit(state, node)?;
                         }
@@ -1243,7 +1224,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     && let Some(base) = self.expression_facts(*base)?
                     && self.address(&state, base.path.as_ref())?.is_some()
                 {
-                    // Computing this borrowed address evaluates the selector, not a move from the List.
                     let mut states = self.expression(*selector, state, depth + 1)?;
                     for state in &mut states {
                         state.take(Root::Temporary(*selector), &[], self.budget)?;
@@ -1334,7 +1314,6 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             if branch.can_return {
                 for mut returned in failed {
-                    // The existing failure wrapper is forwarded; unrelated storage leaves scope.
                     returned.take(source, &[], self.budget)?;
                     if let Some(outer) = outer {
                         for mut completed in self.expression(outer, returned, depth + 1)? {
@@ -1363,8 +1342,6 @@ impl<'a, 'g> Check<'a, 'g> {
         let Some(origin) = origin else {
             return Ok(false);
         };
-        // Only the current named body may use this handoff; a captured
-        // descriptor does not turn into one of the closure's own parameters.
         self.budget.step(self.current_parameters.len())?;
         let Some(parameter) = self
             .current_parameters
@@ -1373,7 +1350,6 @@ impl<'a, 'g> Check<'a, 'g> {
         else {
             return Ok(false);
         };
-        // A reference to a record is retained contents too (ri-1up).
         Ok(retained_bool_contents_type(&parameter.ty).is_some()
             || retained_record_contents(self.inventory, &parameter.ty, self.budget)?.is_some())
     }
@@ -1428,7 +1404,7 @@ impl<'a, 'g> Check<'a, 'g> {
         } else {
             ty
         };
-        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. } if *declaration == self.core.result.declaration)
+        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. } if self.core.result.is_some_and(|result| *declaration == result.declaration))
     }
 
     fn add_source(

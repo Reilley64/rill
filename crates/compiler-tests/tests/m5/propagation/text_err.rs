@@ -1,9 +1,3 @@
-//! Ticket C3 (`ri-vgz.5`): one exact owning error type, `string`, through
-//! propagation. A postfix forwards the existing `Result<_, string>` wrapper
-//! unchanged before lexical cleanup. When the right-hand side of a wrap
-//! always fails, its wrapper is exported unchanged and the held left
-//! `OwnedErr<string>` is retired once, after that export: no new wrapper and
-//! no second origin.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
@@ -30,15 +24,12 @@ const PATHS: &str = r#"
     }
 "#;
 
-/// One relevant MIR effect: its kind and the source text of its place.
 type Effect = (&'static str, String);
 
 fn text(place: &compiler::analysis::ownership::Place<'_>) -> String {
     String::from_utf8_lossy(place.root.span.bytes()).into_owned()
 }
 
-/// Every operation on the path, in order. An unexpected kind fails, so a new
-/// wrapper, constructor or second disposal cannot hide in the sequence.
 fn effects(ops: &[&Operation<'_>]) -> Vec<Effect> {
     let mut out = Vec::new();
     for op in ops {
@@ -93,7 +84,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
             let pin = role.representation.unwrap().storage_source;
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             assert!(graph.findings().is_empty());
-            // The targeted MIR and the ordinary graph root MIR of `name`.
             let lower = |name: &str| {
                 let decl = module
                     .declarations
@@ -121,8 +111,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
             };
             let tail = "tail: string";
 
-            // Ok: the bool moves to `flag`; Err: the same wrapper is exported
-            // before lexical cleanup.
             let (report, root) = lower("forwards");
             for mir in [report.mir().unwrap(), root] {
                 let (ok, err) = variant_edges(mir, mir.entry, &role.ok.id, b"input");
@@ -164,7 +152,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
                 assert_forward(&failure, role, b"input", &[tail.as_bytes()]);
             }
 
-            // A known Err has only the forwarding edge.
             let (report, root) = lower("knownErr");
             for mir in [report.mir().unwrap(), root] {
                 assert_eq!(
@@ -180,7 +167,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
                 );
             }
 
-            // The whole carrier is exported as it is.
             let (report, root) = lower("whole");
             for mir in [report.mir().unwrap(), root] {
                 assert_eq!(
@@ -194,9 +180,6 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
                 );
             }
 
-            // The RHS always fails: export its wrapper unchanged, then retire
-            // the held left error once. No wrapper is built, so no origin is
-            // added; the only exported origin is the one `source` carries.
             for name in ["retires", "retiresBound"] {
                 let (report, root) = lower(name);
                 for mir in [report.mir().unwrap(), root] {
@@ -249,13 +232,11 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
 #[derive(Clone, Copy, Debug)]
 enum Outcome {
     Checked,
-    /// One finding: its code, site and related use, each as `(context, needle)`.
     Rejected(
         &'static str,
         (&'static str, &'static str),
         (&'static str, &'static str),
     ),
-    /// `Incomplete` at the blocker span.
     Blocked(&'static str),
 }
 
@@ -267,134 +248,120 @@ const fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
     }
 }
 
-/// Each source declares `probe`, the queried root. `targeted` is
-/// `lower_body(probe)`; `graph` is `analyze_ownership` for the module. At the
-/// parent a95e04e8 every source below stopped at its first
-/// `Result<_, string>` parameter (e.g. `forwards` 1,852/17/0, graph
-/// 185,787/3,978/3), except the two parent-cap rows at the end.
-/// The last column is the whole-graph cap before the i32 equality source root
-/// (ri-785.9, metering rule 11).
 #[allow(clippy::type_complexity)]
 const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24] = [
-    // Forwarding: bound, grouped operand, grouped postfix, alias, statement,
-    // both known variants, the whole carrier, a grouped return, a scope and
-    // a loop.
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input?; return Result.Ok(flag); }",
         Outcome::Checked,
-        stats(3_534, 522, 4),
-        stats(187_780, 4_617, 5),
+        stats(3_550, 522, 4),
+        stats(189_636, 4_775, 5),
         (187_456, 4_483, 4),
     ),
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = ((input))?; return Result.Ok(flag); }",
         Outcome::Checked,
-        stats(3_542, 524, 5),
-        stats(187_908, 4_619, 5),
+        stats(3_558, 524, 5),
+        stats(189_764, 4_777, 5),
         (187_584, 4_485, 5),
     ),
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = (input?); return Result.Ok(flag); }",
         Outcome::Checked,
-        stats(3_537, 523, 4),
-        stats(187_843, 4_618, 5),
+        stats(3_553, 523, 4),
+        stats(189_699, 4_776, 5),
         (187_519, 4_484, 4),
     ),
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let held = input; let flag = held?; return Result.Ok(flag); }",
         Outcome::Checked,
-        stats(3_664, 586, 4),
-        stats(188_031, 4_681, 5),
+        stats(3_680, 586, 4),
+        stats(189_887, 4_839, 5),
         (187_706, 4_547, 4),
     ),
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { input?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(3_384, 444, 4),
-        stats(187_629, 4_539, 5),
+        stats(3_400, 444, 4),
+        stats(189_485, 4_697, 5),
         (187_306, 4_405, 4),
     ),
     (
         "function probe(input: Result<bool, string>.Err, tail: string): Result<bool, string> { let flag = input?; return Result.Ok(flag); }",
         Outcome::Checked,
-        stats(3_217, 353, 3),
-        stats(187_463, 4_448, 5),
+        stats(3_233, 353, 3),
+        stats(189_319, 4_606, 5),
         (187_139, 4_314, 3),
     ),
     (
         "function probe(input: Result<bool, string>.Ok, tail: string): Result<bool, string> { let flag = input?; return Result.Ok(flag); }",
         Outcome::Checked,
-        stats(3_329, 409, 4),
-        stats(187_575, 4_504, 5),
+        stats(3_345, 409, 4),
+        stats(189_431, 4_662, 5),
         (187_251, 4_370, 4),
     ),
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { return input; }",
         Outcome::Checked,
-        stats(3_089, 279, 3),
-        stats(187_094, 4_374, 5),
+        stats(3_105, 279, 3),
+        stats(188_950, 4_532, 5),
         (186_771, 4_240, 3),
     ),
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input?; return (Result.Ok(flag)); }",
         Outcome::Checked,
-        stats(3_539, 523, 5),
-        stats(187_845, 4_618, 5),
+        stats(3_555, 523, 5),
+        stats(189_701, 4_776, 5),
         (187_521, 4_484, 5),
     ),
     (
         "function probe(input: Result<bool, string>, flag: bool): Result<bool, string> { if (flag) { let value = input?; } else { let other = input?; } return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_388, 991, 5),
-        stats(189_055, 5_086, 5),
+        stats(4_404, 991, 5),
+        stats(190_911, 5_244, 5),
         (188_730, 4_952, 5),
     ),
     (
         "function probe(input: Result<bool, string>, flag: bool): Result<bool, string> { while (true) { let value = input?; break; } return Result.Ok(true); }",
         Outcome::Checked,
-        stats(3_649, 596, 5),
-        stats(188_135, 4_691, 5),
+        stats(3_665, 596, 5),
+        stats(189_991, 4_849, 5),
         (187_811, 4_557, 5),
     ),
-    // Retiring the held error: discarded, bound, grouped operands, grouped
-    // RHS, and in each branch of a scope.
     (
         "function probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = input ? (source?); return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_807, 668, 4),
-        stats(189_353, 4_763, 5),
+        stats(4_823, 668, 4),
+        stats(191_209, 4_921, 5),
         (189_029, 4_629, 4),
     ),
     (
         "function probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let flag = input ? (source?); return Result.Ok(flag); }",
         Outcome::Checked,
-        stats(4_899, 722, 4),
-        stats(189_506, 4_817, 5),
+        stats(4_915, 722, 4),
+        stats(191_362, 4_975, 5),
         (189_181, 4_683, 4),
     ),
     (
         "function probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = ((input)) ? ((source)?); return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_819, 671, 5),
-        stats(189_545, 4_766, 5),
+        stats(4_835, 671, 5),
+        stats(191_401, 4_924, 5),
         (189_221, 4_632, 5),
     ),
     (
         "function probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = input ? ((source?)); return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_810, 669, 5),
-        stats(189_416, 4_764, 5),
+        stats(4_826, 669, 5),
+        stats(191_272, 4_922, 5),
         (189_092, 4_630, 5),
     ),
     (
         "function probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, flag: bool): Result<bool, string> { if (flag) { let _ = input ? (source?); } else { let _ = input ? (source?); } return Result.Ok(true); }",
         Outcome::Checked,
-        stats(5_841, 1_075, 6),
-        stats(190_927, 5_170, 6),
+        stats(5_857, 1_075, 6),
+        stats(192_783, 5_328, 6),
         (190_603, 5_036, 6),
     ),
-    // A second postfix, a wrap whose RHS reads its own moved operand, and a
-    // move under a live loan.
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input?; let again = input?; return Result.Ok(flag); }",
         Outcome::Rejected(
@@ -402,15 +369,15 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
             ("again = input", "input"),
             ("flag = input", "input"),
         ),
-        stats(3_487, 509, 4),
-        stats(187_916, 4_605, 5),
+        stats(3_503, 509, 4),
+        stats(189_772, 4_763, 5),
         (187_591, 4_471, 4),
     ),
     (
         "function probe(source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = source ? (source?); return Result.Ok(true); }",
         Outcome::Rejected("R0200", ("(source?)", "source"), ("= source ?", "source")),
-        stats(4_614, 567, 4),
-        stats(188_981, 4_663, 5),
+        stats(4_630, 567, 4),
+        stats(190_837, 4_821, 5),
         (188_658, 4_529, 4),
     ),
     (
@@ -420,55 +387,43 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
             ("flag = input", "input"),
             ("view = &input", "&input"),
         ),
-        stats(3_292, 382, 4),
-        stats(187_720, 4_478, 5),
+        stats(3_308, 382, 4),
+        stats(189_576, 4_636, 5),
         (187_396, 4_344, 4),
     ),
-    // Unsupported siblings. A `string` payload for a new wrapper, a call
-    // RHS and an owning success payload that can continue stay Incomplete.
-    // At a95e04e8 each stopped at its parameter (1,854/18/0, 1,886/34/0,
-    // 1,852/17/0); the parameter is now admitted.
     (
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input ? tail; return Result.Ok(flag); }",
         Outcome::Blocked("input ? tail"),
-        stats(3_009, 240, 4),
-        stats(187_315, 4_335, 5),
+        stats(3_025, 240, 4),
+        stats(189_171, 4_493, 5),
         (186_991, 4_201, 4),
     ),
     (
         "function carryFailure(source: Result<string, string>.Err): Result<string, string>.Err { return source; }\nfunction probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = input ? (carryFailure(source)?); return Result.Ok(true); }",
         Outcome::Blocked("carryFailure(source)"),
-        stats(4_494, 504, 4),
-        stats(191_046, 4_856, 5),
+        stats(4_510, 504, 4),
+        stats(192_902, 5_014, 5),
         (190_721, 4_722, 4),
     ),
-    // Review ci-uaa1 (ri-vgz.5 #2): a non-postfix `string` RHS that always
-    // returns. Rule 1: it is rejected after its RHS fact and grouping, before
-    // the retained goals, display and `?` token are charged (before that fix,
-    // 4,107/435/4 and graph 189,351/4,600/5). At a95e04e8 it stopped at its
-    // parameter (1,878/30/0).
     (
         "function label(value: string): string { return value; }\nfunction probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, tail: string): Result<bool, string> { let _ = input ? (label(source?)); return Result.Ok(true); }",
         Outcome::Blocked("(label(source?))"),
-        stats(4_108, 435, 4),
-        stats(189_348, 4_600, 5),
+        stats(4_124, 435, 4),
+        stats(191_204, 4_758, 5),
         (189_023, 4_466, 4),
     ),
     (
         "function probe(input: Result<string, string>, tail: string): Result<bool, string> { let flag = input?; return Result.Ok(true); }",
         Outcome::Blocked("input?"),
-        stats(4_094, 430, 4),
-        stats(188_340, 4_525, 5),
+        stats(4_110, 430, 4),
+        stats(190_196, 4_683, 5),
         (188_016, 4_391, 4),
     ),
-    // Parent-cap regression, measured at a95e04e8 and not re-measured: a
-    // `Result<_, string>` returned by a producer that can itself return is
-    // screened before its return storage is proved (the installed `wrap`).
     (
         "function probe(input: Result<bool, i32>): Result<bool, string> { return Result.Ok(input ? \"outer\"); }",
         Outcome::Blocked("Result.Ok(input ? \"outer\")"),
-        stats(2_960, 215, 3),
-        stats(187_084, 4_310, 5),
+        stats(2_976, 215, 3),
+        stats(188_940, 4_468, 5),
         (186_762, 4_176, 3),
     ),
 ];

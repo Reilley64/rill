@@ -1,5 +1,3 @@
-//! Source → installed typed receipt → ownership judgments and cleanup MIR.
-
 use compiler::analysis::AnalysisLimits;
 use compiler::analysis::ownership::{
     Cleanup as Obligation, Completion, Mir, Operation, Terminator, lower_body,
@@ -42,6 +40,8 @@ mod legacy_caps;
 mod legacy_mir;
 #[path = "support/limit.rs"]
 mod limit;
+#[path = "m5/load_on_use.rs"]
+mod load_on_use;
 #[path = "m5/o05_field_arithmetic.rs"]
 mod o05_field_arithmetic;
 #[path = "m5/o15_arithmetic.rs"]
@@ -354,14 +354,10 @@ fn ownership_from_installed_source() {
                 matches!(mir.blocks[next].operation, Operation::Install { target, .. } if target.root.span.bytes() == b"state")
             );
 
-            // K1 (review ci-uaa1, ri-px1.10 #1b and SP-F8): the whole lexical
-            // cleanup of each body, at exact caps and one short on each axis.
-            // `rank` replaces `a` after `b` is declared; replacement keeps the
-            // declaration rank, so `b` is still dropped first.
             for (name, caps, cleanup) in [
                 (
                     "ordered",
-                    (3_024, 590, 4),
+                    (3_040, 590, 4),
                     &[
                         ("end", &b"dependent"[..]),
                         ("drop", b"source"),
@@ -370,7 +366,7 @@ fn ownership_from_installed_source() {
                 ),
                 (
                     "reinitialized",
-                    (3_119, 648, 4),
+                    (3_135, 648, 4),
                     &[
                         ("drop", &b"owner"[..]),
                         ("drop", b"owner"),
@@ -625,9 +621,6 @@ fn installed_multi_module_borrow_join_and_early_exit() {
     );
 }
 
-/// K1, RFC 0007 "Replacement does not change a binding's declaration rank"
-/// (review ci-uaa1 SP-F8): `a` is declared first and replaced last, so a
-/// rank taken from the replacement would drop `a` before `b`.
 #[test]
 fn replacement_keeps_the_declaration_rank() {
     probe(
@@ -644,7 +637,7 @@ fn replacement_keeps_the_declaration_rank() {
                 receipt,
                 module,
                 "rank",
-                (2_085, 131, 3),
+                (2_101, 131, 3),
                 &[("drop", b"a"), ("drop", b"b"), ("drop", b"a")],
             );
         },
@@ -708,6 +701,53 @@ fn probe_report(
     probe_report_with_modules(test, source, &[], verify);
 }
 
+fn typed_each<T: Copy>(
+    test: &str,
+    cases: &[(T, &str)],
+    mut verify: impl for<'g> FnMut(T, &TypedReport<'g>),
+) {
+    installed(test, |request| {
+        for &(tag, source) in cases {
+            fs::write(&request.entry, format!("{IMPORTS}\n{source}")).unwrap();
+            for test_mode in [false, true] {
+                let request = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                let graph = loader::load_installed(request).unwrap();
+                verify(tag, &analyze_typed(&graph, AnalysisLimits::default()));
+            }
+        }
+    });
+}
+
+struct ResultUseOutcome {
+    completion: compiler::analysis::typed::TypedCompletion,
+    discards: Vec<(String, compiler::analysis::typed::ResultDiscardKind)>,
+    pending: Vec<(compiler::analysis::typed::ResultUseBlocker, String)>,
+}
+
+fn result_use_outcome(typed: &TypedReport<'_>) -> ResultUseOutcome {
+    let text =
+        |site: &compiler::analysis::scalars::Site<'_>| site.span.bytes().escape_ascii().to_string();
+    let uses = typed.result_use().unwrap();
+    ResultUseOutcome {
+        completion: typed.completion(),
+        discards: uses
+            .discards()
+            .iter()
+            .filter(|d| d.origin.module.origin == Origin::Application)
+            .map(|d| (text(&d.origin), d.kind))
+            .collect(),
+        pending: uses
+            .pending()
+            .iter()
+            .filter(|p| p.site.module.origin == Origin::Application)
+            .map(|p| (p.blocker, text(&p.site)))
+            .collect(),
+    }
+}
+
 const IMPORTS: &str = r#"
             import std::{List, Result, Err};
             import std::channel::{Receiver, Sender};
@@ -750,9 +790,6 @@ fn probe_report_with_modules(
     });
 }
 
-/// Metering rule 11, D2 (b) (ri-785.9): `(work, entries, depth)` was this
-/// capture's exact whole-graph cap before the i32 equality source root, which
-/// adds 316 work and 134 entries and sets depth 5. That cap now runs out.
 fn assert_pre_equality_graph_cap(
     receipt: &TypedReceipt<'_, '_>,
     (work, entries, depth): (usize, usize, usize),
@@ -766,9 +803,6 @@ fn assert_pre_equality_graph_cap(
     crate::limit::assert_graph_limit(&report);
 }
 
-/// Lowers `name` at exactly `(work, entries, depth)`, asserts `Checked` with
-/// that meter and the whole ordered lexical cleanup of its linear MIR, then
-/// asserts `ResourceLimit` with no MIR and no finding one short on each axis.
 fn assert_whole_cleanup(
     receipt: &TypedReceipt<'_, '_>,
     module: &loader::Module,
@@ -854,8 +888,6 @@ fn linear<'a, 'g>(mir: &'a Mir<'g>, mut pc: usize) -> Vec<&'a Operation<'g>> {
     panic!("path did not reach a return");
 }
 
-/// Every operation along the straight path from `pc` to the return, worded one
-/// line each (metering rule 9: compare the whole list, not a filtered view).
 fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
     use compiler::analysis::ownership::Place;
     let place = |place: &Place<'_>| {
@@ -894,6 +926,40 @@ fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
                 format!("cleanup [{}]", actions.join("; "))
             }
             other => panic!("unexpected operation {}", &format!("{other:?}")[..40]),
+        })
+        .collect()
+}
+
+fn outline(mir: &Mir<'_>) -> Vec<String> {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let kind = |value: &dyn std::fmt::Debug| {
+        format!("{value:?}")
+            .chars()
+            .take_while(|c| c.is_alphanumeric())
+            .collect::<String>()
+    };
+    straight_blocks(mir, mir.entry)
+        .into_iter()
+        .map(|block| {
+            let operation = match &block.operation {
+                Operation::Cleanup(actions) => {
+                    let actions: Vec<_> = actions
+                        .iter()
+                        .map(|action| match action {
+                            Obligation::EndStorage(place) => {
+                                format!("end {}", text(place.root.span.bytes()))
+                            }
+                            Obligation::Drop(place) => {
+                                format!("drop {}", text(place.root.span.bytes()))
+                            }
+                            other => kind(other),
+                        })
+                        .collect();
+                    format!("cleanup [{}]", actions.join("; "))
+                }
+                other => kind(other),
+            };
+            format!("{operation} @ {}", text(block.site.span.bytes()))
         })
         .collect()
 }
@@ -979,7 +1045,6 @@ fn installed(test: &str, check: impl FnOnce(InstalledRequest)) {
     for name in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
         .lines()
         .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
-        .chain(include_str!("../../../tests/installed/typed/append-sources.txt").lines())
     {
         fs::create_dir_all(stdlib.join(name).parent().unwrap()).unwrap();
         fs::copy(repo.join("stdlib").join(name), stdlib.join(name)).unwrap();
@@ -1009,8 +1074,6 @@ fn installed(test: &str, check: impl FnOnce(InstalledRequest)) {
     );
 }
 
-/// Review ci-uaa1, ri-px1.5 #1: a child name that matches no test runs zero
-/// tests and exits successfully, so `installed` must fail on it.
 #[test]
 #[should_panic(expected = "ran no test")]
 fn installed_fails_when_the_child_runs_no_test() {

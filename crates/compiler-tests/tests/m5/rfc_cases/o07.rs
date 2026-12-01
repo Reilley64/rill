@@ -1,9 +1,3 @@
-//! RFC 0007 O7 (ri-pfxi): two reference fields of one record may point to the
-//! same owner, so loans staged into one construction conflict (R0201) unless
-//! the owners are distinct. The O7 row above pins the RFC's module; these
-//! tests pin the construction conflict, the loans that stay disjoint and the
-//! reference members the proof still refuses at their parent caps
-//! (metering rule 2).
 use super::*;
 
 struct Case {
@@ -36,9 +30,6 @@ fn check(test: &str, case: &Case) {
     });
 }
 
-/// Done when 1: the record under construction holds both loans, so the
-/// second borrow conflicts with the first whichever is exclusive. The site is
-/// the second borrow and the related site the first. No later use is needed.
 const CONSTRUCTION: Case = Case {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -54,8 +45,8 @@ function overlapReversed(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (437859, 56085, 12),
-    graph: (GraphCompletion::SourceRejected, (188531, 4475, 5)),
+    typed_stats: (439651, 56391, 12),
+    graph: (GraphCompletion::SourceRejected, (190387, 4633, 5)),
     roots: &[
         Root {
             name: "overlapConstruct",
@@ -65,7 +56,7 @@ function overlapReversed(): i32 {
                 related: r####"&mut value"####,
             },
             graph: None,
-            stats: (2472, 203, 5),
+            stats: (2488, 203, 5),
         },
         Root {
             name: "overlapReversed",
@@ -75,7 +66,7 @@ function overlapReversed(): i32 {
                 related: r####"&value"####,
             },
             graph: None,
-            stats: (2472, 203, 5),
+            stats: (2488, 203, 5),
         },
     ],
 };
@@ -88,16 +79,6 @@ fn overlapping_construction_rejects_r0201() {
     );
 }
 
-/// Done when 3 (review ci-0mdr Q3, SP-4; chief ruling 11): a member
-/// replacement that creates an overlap rejects R0201 at the replacement with
-/// no later use, as construction does. The store uses the record's other
-/// members, so their loans are held while the new loan is staged; the replaced
-/// member's own old loan is released by the store (`sameOwnerAgain` in
-/// `o07_forms`). The site is the new borrow, the related site the loan it
-/// meets, the construction's `&mut a` or `&mut b` (the two have the same text
-/// in `overlapNoUse`, `replacesFirst` and `looped`; `sharedMember` and
-/// `sharedFirst` tell the sites apart). `looped` repeats the replacement in a
-/// loop.
 const REPLACEMENT: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -139,8 +120,8 @@ function looped(flag: bool): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (448369, 57733, 12),
-    graph: (GraphCompletion::SourceRejected, (196887, 5724, 6)),
+    typed_stats: (450167, 58039, 12),
+    graph: (GraphCompletion::SourceRejected, (198743, 5882, 6)),
     roots: &[
         Root {
             name: "overlapNoUse",
@@ -150,7 +131,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2839, 385, 5),
+            stats: (2855, 385, 5),
         },
         Root {
             name: "replacesFirst",
@@ -160,7 +141,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut b"####,
             },
             graph: None,
-            stats: (2834, 384, 5),
+            stats: (2850, 384, 5),
         },
         Root {
             name: "sharedMember",
@@ -170,7 +151,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2839, 385, 5),
+            stats: (2855, 385, 5),
         },
         Root {
             name: "sharedFirst",
@@ -180,7 +161,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2834, 384, 5),
+            stats: (2850, 384, 5),
         },
         Root {
             name: "looped",
@@ -190,7 +171,7 @@ function looped(flag: bool): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3085, 514, 6),
+            stats: (3101, 514, 6),
         },
     ],
 };
@@ -203,11 +184,6 @@ fn member_replacement_overlap_without_later_use() {
     );
 }
 
-/// Metering rule 11, the mandated flip of Q3: the parent `da5bec50` checked
-/// every `REPLACEMENT` root at the caps below (the graph was `Incomplete` at
-/// its first loop), and the new check costs less, because the replacement
-/// rejects before the rest of the body is lowered. The old caps therefore still
-/// hold and give the new outcome, R0201, not `ResourceLimit`.
 #[test]
 fn member_replacement_overlap_gives_r0201_at_its_parent_caps() {
     at_parent_caps(
@@ -225,21 +201,6 @@ fn member_replacement_overlap_gives_r0201_at_its_parent_caps() {
     );
 }
 
-/// Review ci-b4b2 D-F1, D-F2 (chief rulings 11 Q3 and 18): a replacement that
-/// stores a reborrow of a sibling member into another member rejects R0201 at
-/// the replacement, as construction rejects `Pair { x: &mut *r, y: &mut *r }`.
-/// The reborrow is a child of the sibling's loan, so the borrow check at its
-/// creation sees no overlap; the store does. The site is the replacement and
-/// the related site the reborrow. It holds directly (`reborrowDirect`, and
-/// `reborrowThenWrite` with a later write), through a local (`reborrowLocal`),
-/// through a call's result (`reborrowCall`), in a record parameter
-/// (`reborrowParam`) and for a shared member (`reborrowShared`).
-/// `siblingReplacedAfter` is D-F2: the later replacement of `holder.x` does not
-/// make the overlap go away, so it rejects at the first replacement (it was
-/// R0203 at `holder.x = &mut c;`, conservatively, before). The twins reborrow
-/// a sibling without storing it into a member (held, read, passed to a call
-/// that does not return it, and the shared reborrow) and check; a write
-/// through the reborrow, `*r += 1i32`, is `Incomplete` and not pinned.
 const REBORROW: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -327,8 +288,8 @@ function reborrowSharedKept(): i32 {
   return *r;
 }
 "#,
-    typed_stats: (469255, 60745, 12),
-    graph: (GraphCompletion::SourceRejected, (215082, 8614, 6)),
+    typed_stats: (471054, 61051, 12),
+    graph: (GraphCompletion::SourceRejected, (216938, 8772, 6)),
     roots: &[
         Root {
             name: "reborrowDirect",
@@ -338,7 +299,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3241, 577, 5),
+            stats: (3257, 577, 5),
         },
         Root {
             name: "reborrowThenWrite",
@@ -348,7 +309,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3457, 684, 5),
+            stats: (3473, 684, 5),
         },
         Root {
             name: "reborrowLocal",
@@ -358,7 +319,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3354, 625, 5),
+            stats: (3370, 625, 5),
         },
         Root {
             name: "reborrowCall",
@@ -368,7 +329,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3336, 629, 6),
+            stats: (3352, 629, 6),
         },
         Root {
             name: "reborrowParam",
@@ -378,7 +339,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *k.x"####,
             },
             graph: None,
-            stats: (3401, 545, 4),
+            stats: (3417, 545, 4),
         },
         Root {
             name: "reborrowShared",
@@ -388,7 +349,7 @@ function reborrowSharedKept(): i32 {
                 related: r####"&*holder.first"####,
             },
             graph: None,
-            stats: (3241, 577, 5),
+            stats: (3257, 577, 5),
         },
         Root {
             name: "siblingReplacedAfter",
@@ -398,31 +359,31 @@ function reborrowSharedKept(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3910, 908, 5),
+            stats: (3926, 908, 5),
         },
         Root {
             name: "reborrowKept",
             want: Want::Checked,
             graph: None,
-            stats: (3328, 611, 5),
+            stats: (3344, 611, 5),
         },
         Root {
             name: "reborrowRead",
             want: Want::Checked,
             graph: None,
-            stats: (3343, 613, 5),
+            stats: (3359, 613, 5),
         },
         Root {
             name: "reborrowPassed",
             want: Want::Checked,
             graph: None,
-            stats: (5814, 933, 6),
+            stats: (5846, 933, 6),
         },
         Root {
             name: "reborrowSharedKept",
             want: Want::Checked,
             graph: None,
-            stats: (3344, 613, 5),
+            stats: (3360, 613, 5),
         },
     ],
 };
@@ -435,11 +396,6 @@ fn member_replacement_through_a_sibling_reborrow_rejects_r0201() {
     );
 }
 
-/// Chief ruling 20 (re-review ci-b4b2, C13's stricter neighbour): a record
-/// holding a reborrow of its own sibling member, passed whole to a call. It was
-/// R0203 at `holder` (the move of a record whose member a loan still covers);
-/// the replacement is now the first rejection, R0201 at the replacement,
-/// related the reborrow, as for every other neighbour in `REBORROW`.
 const REBORROW_TAKE: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -452,14 +408,14 @@ function takeAfterReborrow(): i32 {
   return take(holder);
 }
 "#,
-    typed_stats: (437027, 55991, 12),
-    graph: (GraphCompletion::SourceRejected, (189242, 4708, 5)),
+    typed_stats: (438812, 56297, 12),
+    graph: (GraphCompletion::SourceRejected, (191098, 4866, 5)),
     roots: &[
         Root {
             name: "take",
             want: Want::Checked,
             graph: None,
-            stats: (2397, 168, 3),
+            stats: (2413, 168, 3),
         },
         Root {
             name: "takeAfterReborrow",
@@ -469,7 +425,7 @@ function takeAfterReborrow(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3265, 472, 5),
+            stats: (3281, 472, 5),
         },
     ],
 };
@@ -482,19 +438,7 @@ fn a_record_holding_a_sibling_reborrow_rejects_at_the_replacement_before_it_is_t
     );
 }
 
-/// Re-review ci-9qga 2C-F1, pinned as a conservative stated limit (chief
-/// ruling 21 (3)): a value read from a
-/// member of another record carries the loans of that whole record
-/// (`Action::Reborrow` builds them through `carried_loan_root`), so when
-/// `other` also holds a reborrow of `holder.x` the store into `holder.y`
-/// rejects R0201 although `holder.x` and `holder.y` end up pointing at
-/// different places (`a` and `c`). Each source below is sound and was
-/// `Checked` at `d87e5dd2`; the member-replacement check over-rejects it.
-/// Narrowing needs a member-only loan set per record member, which is the
-/// per-member loan tracking ruling 21 excludes from M5; ri-qlh holds the
-/// follow-up. The pins are exact and one short on each axis in both load
-/// modes. A change that makes any of them `Checked` is the fix landing: edit
-/// the pin then, with that bead.
+// ri-qlh.12
 const OVER_REJECTION: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -565,8 +509,8 @@ function storeSharedFromShared(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (458469, 60319, 12),
-    graph: (GraphCompletion::SourceRejected, (212649, 9075, 5)),
+    typed_stats: (460235, 60625, 12),
+    graph: (GraphCompletion::SourceRejected, (214505, 9233, 5)),
     roots: &[
         Root {
             name: "storeFromBuilt",
@@ -576,7 +520,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4001, 820, 5),
+            stats: (4017, 820, 5),
         },
         Root {
             name: "storeFromBuiltThenWrite",
@@ -586,7 +530,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4263, 953, 5),
+            stats: (4279, 953, 5),
         },
         Root {
             name: "storeFromSetMember",
@@ -596,7 +540,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4455, 1037, 5),
+            stats: (4471, 1037, 5),
         },
         Root {
             name: "storeReborrowOfRead",
@@ -606,7 +550,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4442, 1039, 5),
+            stats: (4458, 1039, 5),
         },
         Root {
             name: "storeReborrowViaLocal",
@@ -616,7 +560,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (4618, 1115, 5),
+            stats: (4634, 1115, 5),
         },
         Root {
             name: "storeSharedFromShared",
@@ -626,7 +570,7 @@ function storeSharedFromShared(): i32 {
                 related: r####"&*h.first"####,
             },
             graph: None,
-            stats: (4609, 1115, 5),
+            stats: (4625, 1115, 5),
         },
     ],
 };
@@ -639,12 +583,7 @@ fn member_replacement_pins_an_over_rejection_of_sound_stores_from_another_record
     );
 }
 
-/// Re-review ci-9qga 2C-F3: a call result carries the loan of every
-/// argument (RFC 0007:28), so `pickFirst(&mut c, &mut *holder.x)` carries the
-/// reborrow of `holder.x` although it returns its first argument, `&mut c`.
-/// Storing it into `holder.y` rejects R0201: conservative, and
-/// the same limit as `OVER_REJECTION` (the call does not say which argument
-/// the result keeps). `pickFirst` itself checks.
+// ri-qlh.12
 const CALL_RESULT_CARRIES_EVERY_LOAN: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -658,14 +597,14 @@ function storePickedFirst(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (437840, 56120, 12),
-    graph: (GraphCompletion::SourceRejected, (189258, 4707, 6)),
+    typed_stats: (439621, 56426, 12),
+    graph: (GraphCompletion::SourceRejected, (191114, 4865, 6)),
     roots: &[
         Root {
             name: "pickFirst",
             want: Want::Checked,
             graph: None,
-            stats: (2092, 128, 3),
+            stats: (2108, 128, 3),
         },
         Root {
             name: "storePickedFirst",
@@ -675,7 +614,7 @@ function storePickedFirst(): i32 {
                 related: r####"&mut *holder.x"####,
             },
             graph: None,
-            stats: (3117, 519, 6),
+            stats: (3133, 519, 6),
         },
     ],
 };
@@ -688,16 +627,11 @@ fn member_replacement_pins_a_call_result_that_carries_every_argument_loan() {
     );
 }
 
-/// What a root or graph does at the caps the parent revision measured.
 pub(super) enum Parent {
-    /// The check now costs more: the old caps give `ResourceLimit`.
     Exceeds,
-    /// The check now costs less: the old caps still hold and reject with this code.
     Rejects(&'static str),
 }
 
-/// Review ci-0mdr Q3 (metering rule 11): the targeted roots and the whole
-/// graph of `text` at the caps `da5bec50` measured.
 pub(super) fn at_parent_caps(
     test: &str,
     text: &str,
@@ -753,13 +687,6 @@ pub(super) fn at_parent_caps(
     });
 }
 
-/// Review ci-0mdr SP-3, the rejecting twins of construction that the second
-/// review found correct but unpinned (probe 2 of ci-0mdr): a record moved
-/// twice is R0200 at the second move (related the first); a member and its
-/// referent in one call, `refFirst(&a, One { first: &mut a })`, is R0201 at the
-/// exclusive borrow (related the shared one); a `&mut` parameter stored in two
-/// members is R0200 at the second use (related the first). `refFirst` is the
-/// call's callee and checks.
 const TWINS: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -781,14 +708,14 @@ function dupParam(p: &mut i32): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (441666, 56387, 12),
-    graph: (GraphCompletion::SourceRejected, (191776, 4990, 7)),
+    typed_stats: (443466, 56693, 12),
+    graph: (GraphCompletion::SourceRejected, (193632, 5148, 7)),
     roots: &[
         Root {
             name: "refFirst",
             want: Want::Checked,
             graph: None,
-            stats: (2440, 190, 3),
+            stats: (2456, 190, 3),
         },
         Root {
             name: "movedTwice",
@@ -798,7 +725,7 @@ function dupParam(p: &mut i32): i32 {
                 related: r####"h"####,
             },
             graph: None,
-            stats: (3354, 409, 5),
+            stats: (3370, 409, 5),
         },
         Root {
             name: "memberAndReferent",
@@ -808,7 +735,7 @@ function dupParam(p: &mut i32): i32 {
                 related: r####"&a"####,
             },
             graph: None,
-            stats: (2508, 223, 7),
+            stats: (2524, 223, 7),
         },
         Root {
             name: "dupParam",
@@ -818,7 +745,7 @@ function dupParam(p: &mut i32): i32 {
                 related: r####"p"####,
             },
             graph: None,
-            stats: (2471, 205, 4),
+            stats: (2487, 205, 4),
         },
     ],
 };
@@ -831,12 +758,7 @@ fn construction_twins_the_review_found_unpinned() {
     );
 }
 
-/// Done when 2: loans staged into one record conflict unless the owners are
-/// distinct. `disjoint` is the RFC's disjoint form (`&mut a`, `&b`), written
-/// through and read back. Rejected sites are the later borrow or access, the
-/// related site the loan it conflicts with. The `Incomplete` roots are writes
-/// and reads through the member that the proof does not admit; they stop at
-/// the use and pin the caps measured with this change.
+// ri-qlh.44
 const LOANS: Case = Case {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -961,56 +883,56 @@ function reborrowed(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (479369, 62821, 12),
-    graph: (GraphCompletion::SourceRejected, (228036, 11538, 7)),
+    typed_stats: (481192, 63127, 12),
+    graph: (GraphCompletion::SourceRejected, (229892, 11696, 7)),
     roots: &[
         Root {
             name: "disjoint",
             want: Want::Checked,
             graph: None,
-            stats: (3897, 886, 5),
+            stats: (3913, 886, 5),
         },
         Root {
             name: "twice",
             want: Want::Checked,
             graph: None,
-            stats: (4521, 1198, 5),
+            stats: (4537, 1198, 5),
         },
         Root {
             name: "endsBeforeSource",
             want: Want::Checked,
             graph: None,
-            stats: (3869, 882, 5),
+            stats: (3885, 882, 5),
         },
         Root {
             name: "twoOwners",
             want: Want::Checked,
             graph: None,
-            stats: (4584, 1214, 5),
+            stats: (4600, 1214, 5),
         },
         Root {
             name: "groupedBorrows",
             want: Want::Checked,
             graph: None,
-            stats: (3831, 872, 6),
+            stats: (3847, 872, 6),
         },
         Root {
             name: "looped",
             want: Want::Checked,
             graph: None,
-            stats: (4262, 1074, 5),
+            stats: (4278, 1074, 5),
         },
         Root {
             name: "replaced",
             want: Want::Checked,
             graph: None,
-            stats: (4741, 1209, 5),
+            stats: (4757, 1209, 5),
         },
         Root {
             name: "withText",
             want: Want::Checked,
             graph: None,
-            stats: (3675, 804, 5),
+            stats: (3691, 804, 5),
         },
         Root {
             name: "sameOwnerTwice",
@@ -1020,7 +942,7 @@ function reborrowed(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3275, 600, 5),
+            stats: (3291, 600, 5),
         },
         Root {
             name: "readOwnerWhileHeld",
@@ -1030,7 +952,7 @@ function reborrowed(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3516, 720, 5),
+            stats: (3532, 720, 5),
         },
         Root {
             name: "secondHeldOverFirst",
@@ -1040,7 +962,7 @@ function reborrowed(): i32 {
                 related: r####"&b"####,
             },
             graph: None,
-            stats: (3959, 821, 5),
+            stats: (3975, 821, 5),
         },
         Root {
             name: "scopedOverlap",
@@ -1050,7 +972,7 @@ function reborrowed(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3374, 662, 7),
+            stats: (3390, 662, 7),
         },
         Root {
             name: "assignThrough",
@@ -1058,7 +980,7 @@ function reborrowed(): i32 {
                 blocker: r####"*holder.first"####,
             },
             graph: None,
-            stats: (2937, 438, 3),
+            stats: (2953, 438, 3),
         },
         Root {
             name: "groupedTarget",
@@ -1066,7 +988,7 @@ function reborrowed(): i32 {
                 blocker: r####"*(holder.first) += 1i32;"####,
             },
             graph: None,
-            stats: (2935, 438, 3),
+            stats: (2951, 438, 3),
         },
         Root {
             name: "movedOut",
@@ -1074,7 +996,7 @@ function reborrowed(): i32 {
                 blocker: r####"*moved += 1i32;"####,
             },
             graph: None,
-            stats: (2942, 443, 3),
+            stats: (2958, 443, 3),
         },
         Root {
             name: "reborrowed",
@@ -1082,7 +1004,7 @@ function reborrowed(): i32 {
                 blocker: r####"*view += 1i32;"####,
             },
             graph: None,
-            stats: (2942, 443, 3),
+            stats: (2958, 443, 3),
         },
     ],
 };
@@ -1095,12 +1017,7 @@ fn staged_loans_conflict_unless_the_owners_are_distinct() {
     );
 }
 
-/// Rules 1 and 2: the records the admission still refuses keep the caps
-/// measured at the parent `b6c93f30` (in a `git worktree add` with its own
-/// target directory), so the admission spends nothing before it rejects. Each
-/// stays `Incomplete` at the construction: an `&mut bool` or `&mut i64`
-/// member, an `&mut string` member, and an `&mut i32` member of a record with
-/// a custom disposer, which could read the member when it runs.
+// ri-qlh.44
 const SIBLINGS: Case = Case {
     text: r#"
 import std::core::dispose as release;
@@ -1130,8 +1047,8 @@ function guarded(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (446145, 56685, 12),
-    graph: (GraphCompletion::Incomplete, (190693, 4432, 5)),
+    typed_stats: (447964, 56991, 12),
+    graph: (GraphCompletion::Incomplete, (192549, 4590, 5)),
     roots: &[
         Root {
             name: "boolMember",
@@ -1139,7 +1056,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2312, 120, 1),
+            stats: (2328, 120, 1),
         },
         Root {
             name: "textMember",
@@ -1147,7 +1064,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2310, 119, 1),
+            stats: (2326, 119, 1),
         },
         Root {
             name: "wideMember",
@@ -1155,7 +1072,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2310, 119, 1),
+            stats: (2326, 119, 1),
         },
         Root {
             name: "guarded",
@@ -1163,7 +1080,7 @@ function guarded(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2337, 121, 1),
+            stats: (2353, 121, 1),
         },
     ],
 };

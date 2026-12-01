@@ -2,7 +2,6 @@ use rill_collection::List;
 
 #[test]
 fn list_stores_actual_elements_and_forwards_owned_values_in_order() {
-    // Neither Copy nor Clone. Its reference and owned allocation must survive storage.
     struct Value<'a>(&'a str, Box<u32>);
     let source = String::from("retained");
     let first = Value(&source, Box::new(19));

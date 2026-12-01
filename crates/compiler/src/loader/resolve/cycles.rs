@@ -1,4 +1,3 @@
-//! Iterative SCC classification and cause propagation over alias obligations.
 use super::*;
 use std::collections::BTreeSet;
 

@@ -1,4 +1,3 @@
-//! Check typed arrow parameters; unknown capture acquisition is not an empty environment.
 use super::*;
 use crate::analysis::InvocationMode;
 use crate::analysis::scalars::generics::callables::{ArrowFacts, CaptureForm};
@@ -45,9 +44,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 && matches!(storage, PlaceStorage::Exact((Root::Local(id), ref component))
                     if id == capture.path.root && component.is_empty())
             {
-                // This body only returns the shared primitive descriptors.
-                // No Result residence moves or becomes observable through them.
-                // The original capture facts still carry their loans to M5.
                 continue;
             }
             if capture.form == CaptureForm::Value
@@ -57,12 +53,9 @@ impl<'a, 'g> Check<'a, 'g> {
             {
                 self.budget.reserve(1)?;
                 if acquired.insert(capture.path.root.ordinal) {
-                    // Keep the actual occurrences, not a type-only approximation of the environment.
                     let source = Root::Local(capture.path.root);
                     let values = state.take(source, &[], self.budget)?;
                     if values.is_empty() {
-                        // A missing residence (for example, in a detached lexical
-                        // entry) is not evidence that the environment is empty.
                         let probe = self.singleton(Residence::default())?;
                         for shape in self.seed(probe, source, node, &capture.ty)? {
                             if shape.may_owe_result(self.budget)? {
@@ -79,8 +72,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     )?;
                 }
             } else {
-                // A projection or borrow does not establish an owned environment.
-                // The explicit acknowledgement of an uninvoked callable can still consume it.
                 state.store(root, &[], Content::Unclassified(node), self.budget)?;
                 for address in storage.addresses() {
                     if capture.form != CaptureForm::Value {
@@ -89,7 +80,6 @@ impl<'a, 'g> Check<'a, 'g> {
                             .unwrap_or(address);
                         state.store(root, &[], Content::PossibleAlias(alias), self.budget)?;
                     } else if capture.demand != Some(InvocationMode::ReadOnly) {
-                        // Do not claim a discard in the original place when acquisition may move it.
                         self.forget_address(&mut state, &address, node)?;
                     }
                 }

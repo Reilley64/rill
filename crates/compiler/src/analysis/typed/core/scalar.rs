@@ -1,4 +1,3 @@
-//! Captured primitive providers and exact prelude protection regions.
 use super::*;
 use crate::analysis::ordinary::{Compatibility, FamilyFacts, ImplementationFacts, patterns};
 use crate::loader::DeclarationId;
@@ -20,7 +19,6 @@ pub struct PrimitiveBinding<'g> {
     pub operation: PrimitiveOperation,
 }
 
-/// A pinned Rill implementation, with the compiler binding if its body uses one.
 #[derive(Clone, Copy, Debug)]
 pub struct PrimitiveProvider<'g> {
     pub role: PrimitiveRole,
@@ -40,7 +38,6 @@ pub enum PrimitiveCoverage {
 #[derive(Debug)]
 pub struct PrimitiveOverlap<'g> {
     pub implementation: &'g Declaration,
-    /// Indices into the protected and contender alternatives, respectively.
     pub intersection: (usize, usize),
 }
 
@@ -50,8 +47,6 @@ impl PrimitiveOverlap<'_> {
     }
 }
 
-/// A required winner for one exact input region: `&primitive` for copy, or
-/// `primitive` for dispose. It says nothing about other types in the family.
 #[derive(Debug)]
 pub struct PrimitiveProtection<'g> {
     pub role: PrimitiveRole,
@@ -75,11 +70,9 @@ pub(in crate::analysis) struct PrimitiveCore<'g> {
 }
 
 impl PrimitiveCore<'_> {
-    /// No primitive overlap and no `Overlap` verdict (metering rule 8).
     pub(in crate::analysis::typed) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             protection,
-            // Roles, providers and bridges: facts, not findings.
             copy: _copy,
             dispose: _dispose,
             equality: _equality,
@@ -94,13 +87,10 @@ impl PrimitiveCore<'_> {
 }
 
 impl PrimitiveProtection<'_> {
-    /// No overlap and no `Overlap` verdict. Every field is named, so a new one
-    /// fails to compile until it is decided here (metering rule 8).
     fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             overlaps,
             coverage,
-            // The scope's identity and its required winner: facts.
             role: _role,
             family: _family,
             primitive: _primitive,
@@ -223,13 +213,22 @@ pub(in crate::analysis::typed) fn check_show<'g>(
 }
 
 impl<'g> PrimitiveCore<'g> {
-    pub(super) fn providers_complete(&self, budget: &mut Budget) -> Work<bool> {
+    pub(super) fn providers_complete(
+        &self,
+        present: &super::Present,
+        budget: &mut Budget,
+    ) -> Work<bool> {
         for role in [
             PrimitiveRole::Copy,
             PrimitiveRole::Dispose,
             PrimitiveRole::Equality,
             PrimitiveRole::Show,
         ] {
+            if role == PrimitiveRole::Equality && !present.compare
+                || role == PrimitiveRole::Show && !present.format
+            {
+                continue;
+            }
             for &primitive in Primitive::ALL {
                 if !role.requires(primitive) {
                     continue;
@@ -248,7 +247,6 @@ impl<'g> PrimitiveCore<'g> {
     }
 
     pub(super) fn protection_complete(&self, budget: &mut Budget) -> Work<bool> {
-        // check_providers visits each exact (role, primitive) region once.
         budget.step(self.protection.len())?;
         Ok(self.protection.len() == 2 * Primitive::ALL.len()
             && self
@@ -376,7 +374,7 @@ impl<'g> PrimitiveCore<'g> {
                 self.output.push((&family.id, operation));
             }
         }
-        if let Some(module) = pinned_module(graph, crate::loader::APPEND_MODULE, budget)?
+        if let Some(module) = pinned_module(graph, "string.rill", budget)?
             && let Some(bridge) = check_append_binding(inventory, module, budget)?
         {
             budget.reserve(1)?;

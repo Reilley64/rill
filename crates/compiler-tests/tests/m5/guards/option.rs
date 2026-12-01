@@ -57,8 +57,8 @@ function run(): string {
             "10: none",
             "return",
         ],
-        targeted: (8938, 790, 6),
-        graph: (197358, 5183, 6),
+        targeted: (8987, 790, 6),
+        graph: (199238, 5341, 6),
     },
     Row {
         name: "text_mod",
@@ -83,8 +83,8 @@ guard let value = first(true) else { panic("no"); }
             "8: none",
             "finish startup",
         ],
-        targeted: (8750, 710, 6),
-        graph: (196835, 5097, 6),
+        targeted: (8799, 710, 6),
+        graph: (198715, 5255, 6),
     },
     Row {
         name: "bool_fn",
@@ -115,8 +115,8 @@ function run(): bool {
             "11: none",
             "return",
         ],
-        targeted: (8967, 808, 6),
-        graph: (197391, 5203, 6),
+        targeted: (9016, 808, 6),
+        graph: (199271, 5361, 6),
     },
     Row {
         name: "bool_mod",
@@ -142,8 +142,8 @@ guard let value = first(true) else { panic("no"); }
             "9: none",
             "finish startup",
         ],
-        targeted: (8771, 725, 6),
-        graph: (196856, 5112, 6),
+        targeted: (8820, 725, 6),
+        graph: (198736, 5270, 6),
     },
     Row {
         name: "wild_text_fn",
@@ -170,8 +170,8 @@ function run(): void {
             "8: none",
             "return",
         ],
-        targeted: (8801, 716, 6),
-        graph: (197049, 5112, 6),
+        targeted: (8850, 716, 6),
+        graph: (198929, 5270, 6),
     },
     Row {
         name: "param_text_fn",
@@ -200,8 +200,8 @@ function run(input: Option<string>): string {
             "10: none",
             "return",
         ],
-        targeted: (5708, 494, 6),
-        graph: (195482, 4903, 6),
+        targeted: (5741, 494, 6),
+        graph: (197362, 5061, 6),
     },
     Row {
         name: "group_text_fn",
@@ -231,8 +231,8 @@ function run(): string {
             "10: none",
             "return",
         ],
-        targeted: (8950, 794, 8),
-        graph: (197484, 5185, 8),
+        targeted: (8999, 794, 8),
+        graph: (199364, 5343, 8),
     },
     Row {
         name: "group_text_mod",
@@ -257,8 +257,8 @@ guard let value = ((first(true))) else { panic("no"); }
             "8: none",
             "finish startup",
         ],
-        targeted: (8762, 714, 8),
-        graph: (196961, 5099, 8),
+        targeted: (8811, 714, 8),
+        graph: (198841, 5257, 8),
     },
     Row {
         name: "group_bool_fn",
@@ -289,8 +289,8 @@ function run(): bool {
             "11: none",
             "return",
         ],
-        targeted: (8979, 812, 8),
-        graph: (197517, 5205, 8),
+        targeted: (9028, 812, 8),
+        graph: (199397, 5363, 8),
     },
     Row {
         name: "else_prefix",
@@ -320,8 +320,8 @@ function run(): void {
             "11: none",
             "return",
         ],
-        targeted: (9159, 838, 7),
-        graph: (197638, 5230, 7),
+        targeted: (9208, 838, 7),
+        graph: (199518, 5388, 7),
     },
     Row {
         name: "else_dead_suffix",
@@ -348,8 +348,8 @@ function run(): void {
             "8: none",
             "return",
         ],
-        targeted: (8829, 731, 6),
-        graph: (197250, 5124, 6),
+        targeted: (8878, 731, 6),
+        graph: (199130, 5282, 6),
     },
     Row {
         name: "guard_after_return_is_dead",
@@ -362,8 +362,8 @@ function run(): void {
 "#,
         root: "run",
         trace: &["0: none", "return"],
-        targeted: (1882, 26, 2),
-        graph: (186516, 4133, 5),
+        targeted: (1898, 26, 2),
+        graph: (188372, 4291, 5),
     },
     Row {
         name: "nested_scope",
@@ -392,8 +392,8 @@ function run(): void {
             "8: none",
             "return",
         ],
-        targeted: (8826, 729, 7),
-        graph: (197189, 5123, 7),
+        targeted: (8875, 729, 7),
+        graph: (199069, 5281, 7),
     },
     Row {
         name: "in_if",
@@ -428,8 +428,8 @@ function run(flag: bool): void {
             "no:",
             "goto 7",
         ],
-        targeted: (8993, 821, 8),
-        graph: (197528, 5212, 8),
+        targeted: (9042, 821, 8),
+        graph: (199408, 5370, 8),
     },
 ];
 
@@ -465,8 +465,8 @@ function run(flag: bool): string {
             "13: cleanup []",
             "goto 8",
         ],
-        targeted: (6822, 881, 6),
-        graph: (189903, 4958, 6),
+        targeted: (6854, 881, 6),
+        graph: (191759, 5116, 6),
     },
     Row {
         name: "exit_break",
@@ -498,8 +498,8 @@ function run(): void {
             "11: none",
             "return",
         ],
-        targeted: (6564, 762, 8),
-        graph: (189586, 4840, 8),
+        targeted: (6596, 762, 8),
+        graph: (191442, 4998, 8),
     },
     Row {
         name: "exit_continue",
@@ -530,8 +530,8 @@ function run(): void {
             "10: cleanup [drop held]",
             "goto 8",
         ],
-        targeted: (6553, 752, 8),
-        graph: (189575, 4830, 8),
+        targeted: (6585, 752, 8),
+        graph: (191431, 4988, 8),
     },
     Row {
         name: "exit_panic",
@@ -560,8 +560,8 @@ function run(): void {
             "9: none",
             "return",
         ],
-        targeted: (8912, 776, 6),
-        graph: (197333, 5169, 6),
+        targeted: (8961, 776, 6),
+        graph: (199213, 5327, 6),
     },
     Row {
         name: "never_user_arg",
@@ -592,8 +592,8 @@ function run(): string {
             "10: none",
             "return",
         ],
-        targeted: (11072, 893, 6),
-        graph: (198118, 5257, 6),
+        targeted: (11137, 893, 6),
+        graph: (199998, 5415, 6),
     },
     Row {
         name: "never_user_mod",
@@ -618,8 +618,8 @@ guard let value = first(true) else { fail(); }
             "7: none",
             "finish startup",
         ],
-        targeted: (10751, 739, 6),
-        graph: (197353, 5105, 6),
+        targeted: (10816, 739, 6),
+        graph: (199233, 5263, 6),
     },
 ];
 
@@ -672,8 +672,8 @@ function run(flag: bool): void {
 }
 "#,
         blocked: r#"guard flag else { panic("no"); }"#,
-        targeted: (1903, 17, 2),
-        parent: (193502, 4473, 6),
+        targeted: (1919, 17, 2),
+        parent: (195382, 4631, 6),
     },
     Sibling {
         name: "an Option<i32> payload",
@@ -685,8 +685,8 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { panic("no"); }"#,
-        targeted: (1916, 21, 2),
-        parent: (194267, 4489, 6),
+        targeted: (1932, 21, 2),
+        parent: (196147, 4647, 6),
     },
     Sibling {
         name: "an Option<&string> payload",
@@ -697,8 +697,8 @@ function run(input: Option<&string>): void {
 }
 "#,
         blocked: r#"guard let value = input else { panic("no"); }"#,
-        targeted: (3024, 219, 4),
-        parent: (194864, 4675, 6),
+        targeted: (3040, 219, 4),
+        parent: (196744, 4833, 6),
     },
     Sibling {
         name: "an annotated binder",
@@ -710,8 +710,8 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value: bool = first(true) else { panic("no"); }"#,
-        targeted: (1918, 22, 2),
-        parent: (195563, 4753, 6),
+        targeted: (1934, 22, 2),
+        parent: (197443, 4911, 6),
     },
     Sibling {
         name: "a binding before the panic in the else block",
@@ -723,8 +723,8 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { let note = "x"; panic("no"); }"#,
-        targeted: (1920, 23, 2),
-        parent: (195626, 4754, 6),
+        targeted: (1936, 23, 2),
+        parent: (197506, 4912, 6),
     },
     Sibling {
         name: "a never call with a computed argument",
@@ -738,8 +738,8 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { fail(describe()); }"#,
-        targeted: (1940, 33, 2),
-        parent: (196857, 4868, 6),
+        targeted: (1956, 33, 2),
+        parent: (198737, 5026, 6),
     },
     Sibling {
         name: "an if statement in the else block",
@@ -751,8 +751,8 @@ function run(flag: bool): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { if (flag) { panic("a"); } else { panic("b"); } }"#,
-        targeted: (1939, 35, 2),
-        parent: (196005, 4766, 6),
+        targeted: (1955, 35, 2),
+        parent: (197885, 4924, 6),
     },
     Sibling {
         name: "a never call outside a guard",
@@ -764,8 +764,8 @@ function run(): void {
 }
 "#,
         blocked: "fail()",
-        targeted: (1906, 14, 3),
-        parent: (193920, 4510, 6),
+        targeted: (1922, 14, 3),
+        parent: (195800, 4668, 6),
     },
     Sibling {
         name: "a never call with an argument outside a guard",
@@ -777,8 +777,8 @@ function run(): void {
 }
 "#,
         blocked: r#"fail("x")"#,
-        targeted: (1912, 16, 3),
-        parent: (194098, 4539, 6),
+        targeted: (1928, 16, 3),
+        parent: (195978, 4697, 6),
     },
 ];
 

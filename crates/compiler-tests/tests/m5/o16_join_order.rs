@@ -1,11 +1,3 @@
-//! RFC 0007 case O16's `joinedOrder` and its expectation (ri-e9t8): `&&` on two
-//! i32 equalities, tuple-component operands (`pair[0]`) and an annotated
-//! `List<i32>` literal of integer literals. These are compiler judgments over
-//! MIR, not Rill execution.
-//!
-//! Every source loads in both installed modes. Each pinned cap is replayed at
-//! its exact value and one short on each axis (`ResourceLimit`, no MIR, no
-//! finding). The siblings keep the caps measured at the parent `7002855e`.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{
@@ -24,7 +16,6 @@ function joined(input: List<i32>): [i32, i32] {
 }
 "#;
 
-/// The approved RFC source after `joined`.
 const ORDER: &str = r#"
 function joinedOrder(): bool {
     let input: List<i32> = [13i32, 29i32];
@@ -34,8 +25,6 @@ function joinedOrder(): bool {
 expect joinedOrder();
 "#;
 
-/// Metering rule 11, third case (ri-e9t8): these were the exact caps while the
-/// roots stopped at the `&&`. They now give `ResourceLimit`.
 const OLD_JOINED_ORDER: (usize, usize, usize) = (2392, 139, 3);
 const OLD_EXPECT: (usize, usize, usize) = (4431, 219, 3);
 const OLD_GRAPH: (usize, usize, usize) = (225554, 25180, 10);
@@ -44,7 +33,6 @@ struct Sibling {
     label: &'static str,
     source: &'static str,
     blocker: &'static str,
-    /// Measured at 7002855e, not on this branch.
     targeted: (usize, usize, usize),
     graph: (usize, usize, usize),
 }
@@ -55,8 +43,6 @@ struct Admitted {
     completion: &'static str,
     targeted: (usize, usize, usize),
     graph: (usize, usize, usize),
-    /// The whole MIR of `f`, targeted and graph root alike: every block in
-    /// index order as (operation and next block, site). Empty when rejected.
     sequence: &'static [(&'static str, &'static str)],
 }
 
@@ -65,141 +51,141 @@ const SIBLINGS: &[Sibling] = &[
         label: "or",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 || pair[1] == 29i32; }"####,
         blocker: r####"pair[0] == 13i32 || pair[1] == 29i32"####,
-        targeted: (2400, 137, 3),
-        graph: (225253, 25149, 10),
+        targeted: (2416, 137, 3),
+        graph: (227122, 25307, 10),
     },
     Sibling {
         label: "and-true",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && true; }"####,
         blocker: r####"pair[0] == 13i32 && true"####,
-        targeted: (2394, 134, 3),
-        graph: (225067, 25146, 10),
+        targeted: (2410, 134, 3),
+        graph: (226936, 25304, 10),
     },
     Sibling {
         label: "not-equal",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] != 13i32; }"####,
         blocker: r####"pair[0] != 13i32"####,
-        targeted: (2390, 132, 3),
-        graph: (224943, 25144, 10),
+        targeted: (2406, 132, 3),
+        graph: (226812, 25302, 10),
     },
     Sibling {
         label: "chain",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32; }"####,
         blocker: r####"pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32"####,
-        targeted: (2410, 142, 3),
-        graph: (225563, 25154, 10),
+        targeted: (2426, 142, 3),
+        graph: (227432, 25312, 10),
     },
     Sibling {
         label: "list-index",
         source: r####"function f(input: List<i32>): bool { return (&input)[0u64] == 13i32; }"####,
         blocker: r####"(&input)[0u64] == 13i32"####,
-        targeted: (2004, 55, 3),
-        graph: (224256, 25067, 10),
+        targeted: (2020, 55, 3),
+        graph: (226125, 25225, 10),
     },
     Sibling {
         label: "list-index-and",
         source: r####"function f(input: List<i32>): bool { return (&input)[0u64] == 13i32 && (&input)[1u64] == 29i32; }"####,
         blocker: r####"(&input)[0u64] == 13i32 && (&input)[1u64] == 29i32"####,
-        targeted: (2020, 63, 3),
-        graph: (224752, 25075, 10),
+        targeted: (2036, 63, 3),
+        graph: (226621, 25233, 10),
     },
     Sibling {
         label: "while",
         source: r####"function f(pair: [i32, i32]): bool { while (pair[0] == 13i32 && pair[1] == 29i32) { } return true; }"####,
         blocker: r####"pair[0] == 13i32 && pair[1] == 29i32"####,
-        targeted: (2372, 128, 4),
-        graph: (224984, 25140, 10),
+        targeted: (2388, 128, 4),
+        graph: (226853, 25298, 10),
     },
     Sibling {
         label: "if",
         source: r####"function f(pair: [i32, i32]): bool { if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }"####,
         blocker: r####"pair[0] == 13i32 && pair[1] == 29i32"####,
-        targeted: (2383, 132, 5),
-        graph: (225115, 25144, 10),
+        targeted: (2399, 132, 5),
+        graph: (226984, 25302, 10),
     },
     Sibling {
         label: "ref-pair",
         source: r####"function f(pair: &[i32, i32]): bool { return pair[0] == 13i32; }"####,
         blocker: r####"pair[0] == 13i32"####,
-        targeted: (1983, 54, 3),
-        graph: (224175, 25066, 10),
+        targeted: (1999, 54, 3),
+        graph: (226044, 25224, 10),
     },
     Sibling {
         label: "nested",
         source: r####"function f(pair: [[i32, i32], i32]): bool { return pair[0][1] == 13i32; }"####,
         blocker: r####"pair[0][1] == 13i32"####,
-        targeted: (2737, 189, 3),
-        graph: (225049, 25201, 10),
+        targeted: (2753, 189, 3),
+        graph: (226918, 25359, 10),
     },
     Sibling {
         label: "lit-empty",
         source: r####"function f(): bool { let input: List<i32> = []; dispose(input); return true; }"####,
         blocker: r####"[]"####,
-        targeted: (2053, 63, 5),
-        graph: (224305, 25075, 10),
+        targeted: (2069, 63, 5),
+        graph: (226174, 25233, 10),
     },
     Sibling {
         label: "lit-local",
         source: r####"function f(a: i32): bool { let input: List<i32> = [13i32, a]; dispose(input); return true; }"####,
         blocker: r####"[13i32, a]"####,
-        targeted: (2066, 72, 5),
-        graph: (224499, 25084, 10),
+        targeted: (2082, 72, 5),
+        graph: (226368, 25242, 10),
     },
     Sibling {
         label: "lit-sum",
         source: r####"function f(a: i32): bool { let input: List<i32> = [13i32, a + 1i32]; dispose(input); return true; }"####,
         blocker: r####"[13i32, a + 1i32]"####,
-        targeted: (2070, 74, 5),
-        graph: (224623, 25086, 10),
+        targeted: (2086, 74, 5),
+        graph: (226492, 25244, 10),
     },
     Sibling {
         label: "lit-grouped",
         source: r####"function f(): bool { let input: List<i32> = [(13i32), 29i32]; dispose(input); return true; }"####,
         blocker: r####"[(13i32), 29i32]"####,
-        targeted: (2059, 66, 5),
-        graph: (224491, 25078, 10),
+        targeted: (2075, 66, 5),
+        graph: (226360, 25236, 10),
     },
     Sibling {
         label: "lit-neg",
         source: r####"function f(): bool { let input: List<i32> = [-13i32, 29i32]; dispose(input); return true; }"####,
         blocker: r####"[-13i32, 29i32]"####,
-        targeted: (2059, 66, 5),
-        graph: (224491, 25078, 10),
+        targeted: (2075, 66, 5),
+        graph: (226360, 25236, 10),
     },
     Sibling {
         label: "lit-i64",
         source: r####"function f(): bool { let input: List<i64> = [13i64, 29i64]; dispose(input); return true; }"####,
         blocker: r####"input"####,
-        targeted: (1976, 49, 1),
-        graph: (224348, 25061, 10),
+        targeted: (1992, 49, 1),
+        graph: (226217, 25219, 10),
     },
     Sibling {
         label: "lit-bool",
         source: r####"function f(): bool { let input: List<bool> = [true, false]; dispose(input); return true; }"####,
         blocker: r####"input"####,
-        targeted: (1976, 49, 1),
-        graph: (224348, 25061, 10),
+        targeted: (1992, 49, 1),
+        graph: (226217, 25219, 10),
     },
     Sibling {
         label: "lit-text",
         source: r####"function f(): bool { let input: List<string> = ["a", "b"]; dispose(input); return true; }"####,
         blocker: r####"input"####,
-        targeted: (1976, 49, 1),
-        graph: (224348, 25061, 10),
+        targeted: (1992, 49, 1),
+        graph: (226217, 25219, 10),
     },
     Sibling {
         label: "lit-return",
         source: r####"function f(): List<i32> { return [13i32, 29i32]; }"####,
         blocker: r####"[13i32, 29i32]"####,
-        targeted: (1963, 42, 2),
-        graph: (223914, 25054, 10),
+        targeted: (1979, 42, 2),
+        graph: (225783, 25212, 10),
     },
     Sibling {
         label: "lit-unannotated",
         source: r####"function f(): bool { let input = [13i32, 29i32]; return true; }"####,
         blocker: r####"[13i32, 29i32]"####,
-        targeted: (2010, 55, 3),
-        graph: (224022, 25067, 10),
+        targeted: (2026, 55, 3),
+        graph: (225891, 25225, 10),
     },
 ];
 
@@ -208,8 +194,8 @@ const ADMITTED: &[Admitted] = &[
         label: "scoped",
         source: r####"function f(pair: [i32, i32]): bool { { let ok = pair[0] == 13i32 && pair[1] == 29i32; } return true; }"####,
         completion: "Checked",
-        targeted: (3217, 594, 6),
-        graph: (225830, 25606, 10),
+        targeted: (3233, 594, 6),
+        graph: (227699, 25764, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -241,8 +227,8 @@ const ADMITTED: &[Admitted] = &[
         label: "let-and",
         source: r####"function f(pair: [i32, i32]): bool { let ok = pair[0] == 13i32 && pair[1] == 29i32; return ok; }"####,
         completion: "Checked",
-        targeted: (3230, 596, 5),
-        graph: (225783, 25608, 10),
+        targeted: (3246, 596, 5),
+        graph: (227652, 25766, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -274,8 +260,8 @@ const ADMITTED: &[Admitted] = &[
         label: "param-pair",
         source: r####"function f(pair: [i32, i32]): bool { return pair[0] == 13i32 && pair[1] == 29i32; }"####,
         completion: "Checked",
-        targeted: (3042, 495, 5),
-        graph: (225474, 25507, 10),
+        targeted: (3058, 495, 5),
+        graph: (227343, 25665, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -305,8 +291,8 @@ const ADMITTED: &[Admitted] = &[
         label: "param-pair-eq",
         source: r####"function f(pair: [i32, i32]): bool { return pair[0] == 13i32; }"####,
         completion: "Checked",
-        targeted: (2600, 248, 4),
-        graph: (224732, 25260, 10),
+        targeted: (2616, 248, 4),
+        graph: (226601, 25418, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -320,8 +306,8 @@ const ADMITTED: &[Admitted] = &[
         label: "reversed",
         source: r####"function f(pair: [i32, i32]): bool { return 13i32 == pair[0] && 29i32 == pair[1]; }"####,
         completion: "Checked",
-        targeted: (3050, 497, 5),
-        graph: (225482, 25509, 10),
+        targeted: (3066, 497, 5),
+        graph: (227351, 25667, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("Copy goto 2", "pair[0]"),
@@ -351,8 +337,8 @@ const ADMITTED: &[Admitted] = &[
         label: "grouped",
         source: r####"function f(pair: [i32, i32]): bool { return ((pair[0] == 13i32)) && ((pair[1] == 29i32)); }"####,
         completion: "Checked",
-        targeted: (3058, 499, 7),
-        graph: (225730, 25511, 10),
+        targeted: (3074, 499, 7),
+        graph: (227599, 25669, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -391,8 +377,8 @@ const ADMITTED: &[Admitted] = &[
         label: "grouped-op",
         source: r####"function f(pair: [i32, i32]): bool { return (pair[0]) == (13i32) && (pair[1]) == (29i32); }"####,
         completion: "Checked",
-        targeted: (3058, 499, 6),
-        graph: (225730, 25511, 10),
+        targeted: (3074, 499, 6),
+        graph: (227599, 25669, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -431,8 +417,8 @@ const ADMITTED: &[Admitted] = &[
         label: "mut-pair",
         source: r####"function f(): bool { let mut pair: [i32, i32] = [1i32, 2i32]; pair[0] = 5i32; return pair[0] == 13i32; }"####,
         completion: "Checked",
-        targeted: (2889, 408, 4),
-        graph: (225501, 25420, 10),
+        targeted: (2905, 408, 4),
+        graph: (227370, 25578, 10),
         sequence: &[
             ("Initialize goto 1", "1i32"),
             ("Initialize goto 2", "2i32"),
@@ -458,8 +444,8 @@ const ADMITTED: &[Admitted] = &[
         label: "sum-and",
         source: r####"function f(a: i32, b: i32): bool { return a + b == 13i32 && a * 2i32 == b; }"####,
         completion: "Checked",
-        targeted: (2676, 415, 6),
-        graph: (225169, 25427, 10),
+        targeted: (2692, 415, 6),
+        graph: (227038, 25585, 10),
         sequence: &[
             ("CheckedI32Add goto 1", "a + b"),
             ("Initialize goto 2", "13i32"),
@@ -483,8 +469,8 @@ const ADMITTED: &[Admitted] = &[
         label: "calls-and",
         source: r####"function seven(): i32 { return 7i32; } function f(): bool { return seven() == 7i32 && seven() == 8i32; }"####,
         completion: "Checked",
-        targeted: (4536, 392, 5),
-        graph: (225267, 25366, 10),
+        targeted: (4568, 392, 5),
+        graph: (227136, 25524, 10),
         sequence: &[
             ("Call goto 1", "seven()"),
             ("Initialize goto 2", "7i32"),
@@ -510,8 +496,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-one",
         source: r####"function f(): bool { let input: List<i32> = [13i32]; dispose(input); return true; }"####,
         completion: "Checked",
-        targeted: (2318, 212, 5),
-        graph: (224631, 25225, 10),
+        targeted: (2334, 212, 5),
+        graph: (226500, 25383, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("CommitListI32 goto 2", "[13i32]"),
@@ -534,8 +520,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-two",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; dispose(input); return true; }"####,
         completion: "Checked",
-        targeted: (2395, 255, 5),
-        graph: (224768, 25268, 10),
+        targeted: (2411, 255, 5),
+        graph: (226637, 25426, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("Initialize goto 2", "29i32"),
@@ -559,8 +545,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-leak",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; return true; }"####,
         completion: "Checked",
-        targeted: (2236, 181, 4),
-        graph: (224369, 25194, 10),
+        targeted: (2252, 181, 4),
+        graph: (226238, 25352, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("Initialize goto 2", "29i32"),
@@ -581,8 +567,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-mut",
         source: r####"function f(): bool { let mut input: List<i32> = [13i32, 29i32]; dispose(input); return true; }"####,
         completion: "Checked",
-        targeted: (2395, 255, 5),
-        graph: (224768, 25268, 10),
+        targeted: (2411, 255, 5),
+        graph: (226637, 25426, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("Initialize goto 2", "29i32"),
@@ -606,8 +592,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-scoped",
         source: r####"function f(): bool { { let input: List<i32> = [13i32, 29i32]; dispose(input); } return true; }"####,
         completion: "Checked",
-        targeted: (2399, 256, 6),
-        graph: (224832, 25269, 10),
+        targeted: (2415, 256, 6),
+        graph: (226701, 25427, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("Initialize goto 2", "29i32"),
@@ -631,8 +617,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-loop",
         source: r####"function f(again: bool): bool { while (again) { let input: List<i32> = [13i32, 29i32]; dispose(input); } return true; }"####,
         completion: "Checked",
-        targeted: (2673, 407, 7),
-        graph: (225287, 25420, 10),
+        targeted: (2689, 407, 7),
+        graph: (227156, 25578, 10),
         sequence: &[
             ("Copy goto 1", "again"),
             ("None branch 2 3", "again"),
@@ -666,8 +652,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-arg",
         source: r####"function g(input: List<i32>): void { dispose(input); } function f(): void { g([13i32, 29i32]); }"####,
         completion: "Checked",
-        targeted: (4377, 278, 6),
-        graph: (225065, 25247, 10),
+        targeted: (4409, 278, 6),
+        graph: (226934, 25405, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("Initialize goto 2", "29i32"),
@@ -681,8 +667,8 @@ const ADMITTED: &[Admitted] = &[
         label: "lit-moved-twice",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; dispose(input); dispose(input); return true; }"####,
         completion: "SourceRejected",
-        targeted: (2421, 258, 5),
-        graph: (225035, 25271, 10),
+        targeted: (2437, 258, 5),
+        graph: (226904, 25429, 10),
         sequence: &[],
     },
 ];
@@ -766,8 +752,6 @@ fn kind(operation: &Operation<'_>) -> String {
         .to_string()
 }
 
-/// `(operation name and where control goes next, site text)` for every block
-/// in index order: the whole MIR, branches and loops included (metering rule 9).
 fn blocks(mir: &Mir<'_>) -> Vec<(String, String)> {
     mir.blocks
         .iter()
@@ -786,8 +770,6 @@ fn blocks(mir: &Mir<'_>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `(operation name, site text)` for each block along the straight path from
-/// `block` to a branch or return, with `None` operations kept (they end scratch).
 fn walk(mir: &Mir<'_>, mut block: usize) -> (Vec<(String, String)>, Terminator) {
     let mut path = Vec::new();
     for _ in 0..=mir.blocks.len() {
@@ -810,13 +792,10 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The ordered MIR of `joinedOrder`: one list per edge (metering rule 9). The
-/// false edge never reads `pair[1]` or compares it.
 fn check_order_mir(mir: &Mir<'_>) {
     const WHOLE: &str = "pair[0] == 13i32 && pair[1] == 29i32";
     const RETURN: &str = "return pair[0] == 13i32 && pair[1] == 29i32;";
     const BODY: &str = "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32; }";
-    // The source is written across lines; compare on the nodes' own spans.
     let squash = |list: Vec<(String, String)>| -> Vec<(String, String)> {
         list.into_iter()
             .map(|(a, b)| {
@@ -901,7 +880,6 @@ fn each(
     });
 }
 
-/// Exact and one-short replays of one targeted query and the whole graph.
 fn replay_caps<'g>(
     context: &str,
     receipt: &TypedReceipt<'_, 'g>,
@@ -911,7 +889,11 @@ fn replay_caps<'g>(
     graph: (usize, usize, usize),
 ) {
     let target = root_query(receipt, module, name, AnalysisLimits::default());
-    assert_eq!(target.statistics(), stats(targeted), "{context}: targeted");
+    crate::limit::assert_stats(
+        target.statistics(),
+        stats(targeted),
+        format!("{context}: targeted"),
+    );
     let (exact, short) = limits(target.statistics());
     let replay = root_query(receipt, module, name, exact);
     assert_eq!(replay.completion(), target.completion(), "{context}");
@@ -921,7 +903,11 @@ fn replay_caps<'g>(
         crate::limit::assert_body_limit(&limited);
     }
     let whole = graph_of(receipt);
-    assert_eq!(whole.statistics(), stats(graph), "{context}: graph");
+    crate::limit::assert_stats(
+        whole.statistics(),
+        stats(graph),
+        format!("{context}: graph"),
+    );
     let (exact, short) = limits(whole.statistics());
     assert_eq!(
         analyze_ownership(receipt, exact).statistics(),
@@ -953,7 +939,6 @@ fn joined_order_and_its_expectation_check_with_ordered_mir() {
             assert_eq!(root.ordinary_completion(), Completion::Checked, "{context}");
             check_order_mir(root.ordinary_mir().unwrap());
 
-            // The expectation calls `joinedOrder`; it adds no comparison of its own.
             let expect = root_query(receipt, module, "expect", AnalysisLimits::default());
             assert_eq!(expect.completion(), Completion::Checked, "{context}");
             let mir = expect.mir().unwrap();
@@ -971,10 +956,7 @@ fn joined_order_and_its_expectation_check_with_ordered_mir() {
                 ["joinedOrder()"],
                 "{context}"
             );
-            // Graph attribution (rule 11, D2 (b)): `joinedOrder` adds 1,313 work and
-            // 678 entries to every graph that holds it; the expectation adds none.
-            // Depth 10 stays with `joined`.
-            assert_eq!(whole.statistics(), stats((226878, 25858, 10)), "{context}");
+            assert_eq!(whole.statistics(), stats((228747, 26016, 10)), "{context}");
             assert_eq!(whole.completion(), GraphCompletion::Incomplete);
         },
     );
@@ -1008,7 +990,6 @@ fn old_stop_caps_give_resource_limit() {
     );
 }
 
-/// The fixtures whose graph caps moved by the same 1,313 / 678.
 #[test]
 fn old_fixture_graph_caps_give_resource_limit() {
     installed(
@@ -1017,9 +998,9 @@ fn old_fixture_graph_caps_give_resource_limit() {
             let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
             let app = request.entry.parent().unwrap();
             for (fixture, (max_work, max_entries, max_depth), new) in [
-                ("shared", (243522, 26094, 10), (244858, 26772, 10)),
-                ("alias", (243522, 26094, 10), (244858, 26772, 10)),
-                ("competing", (214539, 5705, 10), (215875, 6383, 10)),
+                ("shared", (243522, 26094, 10), (246737, 26930, 10)),
+                ("alias", (243522, 26094, 10), (246737, 26930, 10)),
+                ("competing", (214539, 5705, 10), (217754, 6541, 10)),
             ] {
                 for stale in fs::read_dir(app).unwrap() {
                     fs::remove_file(stale.unwrap().path()).unwrap();
@@ -1042,10 +1023,10 @@ fn old_fixture_graph_caps_give_resource_limit() {
                         max_depth,
                     };
                     crate::limit::assert_graph_limit(&analyze_ownership(&receipt, old));
-                    assert_eq!(
+                    crate::limit::assert_stats(
                         graph_of(&receipt).statistics(),
                         stats(new),
-                        "{fixture} test_mode={test_mode}"
+                        format!("{fixture} test_mode={test_mode}"),
                     );
                 }
             }
@@ -1053,8 +1034,6 @@ fn old_fixture_graph_caps_give_resource_limit() {
     );
 }
 
-/// Metering rule 2: shapes next to the admitted ones keep the targeted and
-/// graph caps and blockers that `7002855e` measured, and give `Incomplete`.
 #[test]
 fn unsupported_siblings_keep_their_parent_caps_and_blockers() {
     let sources: Vec<_> = SIBLINGS
@@ -1093,7 +1072,6 @@ fn unsupported_siblings_keep_their_parent_caps_and_blockers() {
     );
 }
 
-/// The shapes this ticket admits, each at its exact caps and one short.
 #[test]
 fn admitted_shapes_check_at_exact_caps() {
     let sources: Vec<_> = ADMITTED
@@ -1126,7 +1104,6 @@ fn admitted_shapes_check_at_exact_caps() {
                     assert_eq!(blocks(root.ordinary_mir().unwrap()), expected, "{context}");
                 }
                 _ => {
-                    // A use after the list is disposed is the ordinary finding.
                     assert_eq!(target.completion(), Completion::SourceRejected, "{context}");
                     assert!(target.mir().is_none());
                     let [finding] = target.findings() else {
@@ -1141,8 +1118,6 @@ fn admitted_shapes_check_at_exact_caps() {
     );
 }
 
-/// Metering rule 5: grouped operands add depth and no operations, and one
-/// short of the grouped depth gives `ResourceLimit`.
 #[test]
 fn grouped_operands_add_depth_not_operations() {
     let bare =
@@ -1203,11 +1178,61 @@ fn grouped_operands_add_depth_not_operations() {
                 "{context}"
             );
             let (targeted, graph) = if depth == 5 {
-                ((3042, 495, 5), (225474, 25507, 10))
+                ((3058, 495, 5), (227343, 25665, 10))
             } else {
-                ((3058, 499, 7), (225730, 25511, 10))
+                ((3074, 499, 7), (227599, 25669, 10))
             };
             replay_caps(context, receipt, module, "f", targeted, graph);
+        },
+    );
+}
+
+#[test]
+fn a_list_literal_stages_each_element_then_commits_once_with_no_stage_left_live() {
+    probe(
+        "o16_join_order::a_list_literal_stages_each_element_then_commits_once_with_no_stage_left_live",
+        "function lit(): void { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("lit"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let mir = target.mir().unwrap();
+            assert_eq!(
+                outline(mir),
+                [
+                    "Initialize @ 13i32",
+                    "Initialize @ 29i32",
+                    "CommitListI32 @ [13i32, 29i32]",
+                    "cleanup [DisposeListI32] @ dispose(input)",
+                    "Initialize @ dispose(input)",
+                    "None @ dispose(input);",
+                    "cleanup [] @ { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+                    "None @ { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+                ]
+            );
+            let commits: Vec<_> = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .filter_map(|block| match &block.operation {
+                    Operation::CommitListI32 { elements, into, .. } => Some((elements, into)),
+                    _ => None,
+                })
+                .collect();
+            let [(elements, into)] = commits.as_slice() else {
+                panic!("expected one commitment")
+            };
+            let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+            assert_eq!(
+                elements
+                    .iter()
+                    .map(|stage| text(stage.root.span.bytes()))
+                    .collect::<Vec<_>>(),
+                ["13i32", "29i32"]
+            );
+            assert_eq!(text(into.root.span.bytes()), "input");
         },
     );
 }

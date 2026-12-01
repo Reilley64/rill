@@ -284,6 +284,68 @@ fn two_hop_relay_does_not_admit_aliases_or_changed_descriptors() {
 }
 
 #[test]
+fn retained_call_with_a_bool_destination_admits_one_independent_bool() {
+    probe(
+        "retained::retained_call_with_a_bool_destination_admits_one_independent_bool",
+        r#"
+            function touch(slot: &mut &bool): void {}
+            function remember(slot: &mut &bool, source: &bool, gate: bool): void { *slot = source; }
+            function rememberTwice(slot: &mut &bool, source: &bool, gate: bool, other: bool): void {
+                *slot = source;
+            }
+            function alone(seed: &bool): void {
+                let mut slot = seed;
+                { let local = true; slot = &local; touch(&mut slot); }
+                let last = slot;
+            }
+            function oneBool(flag: bool, seed: &bool): void {
+                let left = true;
+                let mut slot = seed;
+                remember(&mut slot, &left, flag);
+                let last = slot;
+            }
+            function oneBoolEnding(flag: bool, seed: &bool): void {
+                let mut slot = seed;
+                { let left = true; remember(&mut slot, &left, flag); }
+                let last = slot;
+            }
+            function twoBools(flag: bool, again: bool, seed: &bool): void {
+                let left = true;
+                let mut slot = seed;
+                rememberTwice(&mut slot, &left, flag, again);
+                let last = slot;
+            }
+        "#,
+        |_, module, receipt| {
+            let lower = |name| {
+                let decl = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+            };
+            assert_eq!(lower("oneBool").completion(), Completion::Checked);
+            for name in ["alone", "oneBoolEnding"] {
+                let report = lower(name);
+                assert_eq!(report.completion(), Completion::SourceRejected, "{name}");
+                let [finding] = report.findings() else {
+                    panic!("{name}: expected the ended source")
+                };
+                assert_eq!(finding.code(), "R0203", "{name}");
+            }
+            let report = lower("twoBools");
+            assert_eq!(report.completion(), Completion::Incomplete);
+            assert_eq!(
+                report.blocked_at().unwrap().span.bytes(),
+                b"rememberTwice(&mut slot, &left, flag, again)"
+            );
+            assert!(report.findings().is_empty() && report.mir().is_none());
+        },
+    );
+}
+
+#[test]
 fn caller_owned_descriptor_cannot_retain_body_local_sources() {
     probe(
         "retained::caller_owned_descriptor_cannot_retain_body_local_sources",
@@ -693,8 +755,6 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
             let mir = require_mir(&repaired, "repaired");
             let remember = &declaration("remember").id;
 
-            // Exit after zero, one or two bodies: enter is false, or enter is true
-            // and twice selects whether phase permits a second iteration.
             let prefix = straight_blocks(mir, mir.entry);
             assert!(
                 !prefix
@@ -3977,8 +4037,6 @@ fn retaining_option_call_preserves_old_and_possible_new_backing_in_caller() {
                 lower_body(receipt, module, &declaration.id, AnalysisLimits::default()).unwrap()
             };
             require_mir(&lower("ignore"), "ignore");
-            // The callee does not actually store the new source and always
-            // returns Some, but neither fact narrows its declared contract.
             for (name, call) in [
                 ("newBacking", b"ignore(slot, &flag, gate)".as_slice()),
                 ("oldBacking", b"*slot = &flag;".as_slice()),
@@ -4146,4 +4204,46 @@ fn writes_on_path<'g>(mir: &Mir<'g>) -> Vec<(Place<'g>, Place<'g>)> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn a_two_hop_store_after_another_action_or_a_reassigned_parameter_has_no_typed_receipt() {
+    use compiler::analysis::typed::{ResultUseBlocker, TypedCompletion};
+
+    typed_each(
+        "retained::a_two_hop_store_after_another_action_or_a_reassigned_parameter_has_no_typed_receipt",
+        &[
+            (
+                &[(ResultUseBlocker::Storage, "**slot = input;")][..],
+                "function extra(slot: &mut &mut &bool, input: &bool): void { let extra = true; **slot = input; }",
+            ),
+            (
+                &[(ResultUseBlocker::Storage, "**slot = input;")][..],
+                "function extras(slot: &mut &mut &bool, input: &bool): void { let first = true; let second = true; **slot = input; }",
+            ),
+            (
+                &[
+                    (ResultUseBlocker::Storage, "slot = other;"),
+                    (ResultUseBlocker::Storage, "**slot = input;"),
+                ][..],
+                "function reassigned(slot: &mut &mut &bool, other: &mut &mut &bool, input: &bool): void { slot = other; **slot = input; }",
+            ),
+        ],
+        |expected, typed| {
+            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert!(typed.receipt().is_none());
+            let pending: Vec<_> = typed
+                .result_use()
+                .unwrap()
+                .pending()
+                .iter()
+                .map(|p| (p.blocker, p.site.span.bytes().escape_ascii().to_string()))
+                .collect();
+            let expected: Vec<_> = expected
+                .iter()
+                .map(|(blocker, site)| (*blocker, site.to_string()))
+                .collect();
+            assert_eq!(pending, expected);
+        },
+    );
 }

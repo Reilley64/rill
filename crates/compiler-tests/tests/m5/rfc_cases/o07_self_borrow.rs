@@ -1,14 +1,3 @@
-//! RFC 0007 O7, ri-px1.11.16 (C19b, chief ruling 25): a record whose reference
-//! member borrows the record's own storage (`h.r = &h.v;`), copied or moved.
-//!
-//! A record of copyable members (`Own2 = { v: i32; r: &i32 }`) copies, and the
-//! copy keeps the original's dependency (RFC 0007 lines 107, 113 and 190). A
-//! record with a `string` member (`OwnS`) moves. Every outcome here is what the
-//! base gives; the copy is not rejected for being a copy (C19's copy rejection
-//! was dropped after probe ci-0xlg). A `Checked` root pins its whole MIR
-//! sequence, so `copy` against `move` is asserted. A root that stops
-//! `Incomplete` is an unanalysed route, not evidence of soundness. These are
-//! compiler judgments over MIR, not Rill execution.
 use super::o07_forms::{Form, check};
 use super::*;
 use compiler::analysis::typed::TypedCompletion;
@@ -33,8 +22,8 @@ function writeWhileMemberLive(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; h.v = 2i32; let n = *h.r; return n;
 }
 "#,
-    typed_stats: (452256, 58475, 12),
-    graph: (GraphCompletion::SourceRejected, (205172, 7678, 6)),
+    typed_stats: (454025, 58781, 12),
+    graph: (GraphCompletion::SourceRejected, (207028, 7836, 6)),
     roots: &[
         Root {
             name: "p1WriteAfterCopy",
@@ -44,7 +33,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3594, 647, 5),
+            stats: (3610, 647, 5),
         },
         Root {
             name: "p2ReplaceAfterCopy",
@@ -54,7 +43,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (4211, 837, 5),
+            stats: (4227, 837, 5),
         },
         Root {
             name: "p6WriteAfterCallCopy",
@@ -64,7 +53,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3678, 698, 5),
+            stats: (3694, 698, 5),
         },
         Root {
             name: "p18InnerScopeDies",
@@ -74,7 +63,7 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h2.v"####,
             },
             graph: None,
-            stats: (5339, 1324, 6),
+            stats: (5355, 1324, 6),
         },
         Root {
             name: "writeWhileMemberLive",
@@ -84,17 +73,12 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3108, 521, 5),
+            stats: (3124, 521, 5),
         },
     ],
     sequences: &[],
 };
 
-/// Probe ci-0xlg P1, P2, P6 and P18, and ruling 21 (2) twin (i). `Own2` copies and the copy
-/// keeps its dependency on `h.v`: a write to `h.v` (P1), a replacement of `h` (P2), a write
-/// after `keep(h)` returned the copied reference (P6) and an inner record that ends while the
-/// copy outside holds its reference (P18) each reject R0203. `writeWhileMemberLive` is twin (i)
-/// with no copy: writing `h.v` while `h.r` is live rejects.
 #[test]
 fn a_copy_keeps_its_dependency_on_the_original_so_a_write_or_scope_end_rejects_r0203() {
     check(
@@ -117,8 +101,8 @@ function returnTheRecord(): Own2 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return h;
 }
 "#,
-    typed_stats: (442220, 56732, 12),
-    graph: (GraphCompletion::SourceRejected, (195359, 5863, 5)),
+    typed_stats: (444009, 57038, 12),
+    graph: (GraphCompletion::SourceRejected, (197215, 6021, 5)),
     roots: &[
         Root {
             name: "p3ReturnTheCopy",
@@ -128,7 +112,7 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3757, 615, 5),
+            stats: (3773, 615, 5),
         },
         Root {
             name: "p15ReturnTheCopysReference",
@@ -138,7 +122,7 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3864, 674, 5),
+            stats: (3880, 674, 5),
         },
         Root {
             name: "returnTheRecord",
@@ -148,15 +132,12 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3224, 461, 5),
+            stats: (3240, 461, 5),
         },
     ],
     sequences: &[],
 };
 
-/// Probe ci-0xlg P3 and P15, and ruling 21 (2) twin (ii) as corrected by ruling 25: returning
-/// the copy (P3), returning the reference the copy gives (P15) or returning `h` itself
-/// (`returnTheRecord`) each reject R0202, related `&h.v`.
 #[test]
 fn a_copy_keeps_its_dependency_on_the_original_so_an_escape_rejects_r0202() {
     check(
@@ -179,8 +160,8 @@ function p13MoveWhileBorrowed(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; let g = h; return *k;
 }
 "#,
-    typed_stats: (442977, 56876, 12),
-    graph: (GraphCompletion::SourceRejected, (194674, 5698, 5)),
+    typed_stats: (444762, 57182, 12),
+    graph: (GraphCompletion::SourceRejected, (196530, 5856, 5)),
     roots: &[
         Root {
             name: "p11MoveIntoCall",
@@ -190,7 +171,7 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3384, 547, 5),
+            stats: (3400, 547, 5),
         },
         Root {
             name: "p12MoveIntoLet",
@@ -200,7 +181,7 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3399, 549, 5),
+            stats: (3415, 549, 5),
         },
         Root {
             name: "p13MoveWhileBorrowed",
@@ -210,16 +191,12 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3259, 485, 5),
+            stats: (3275, 485, 5),
         },
     ],
     sequences: &[],
 };
 
-/// Probe ci-0xlg P11, P12 and P13. `OwnS` has a `string` member, so a whole-record use moves
-/// it, and a move of a record whose member borrows its own storage rejects R0203 at `h`,
-/// related `&h.v`. P13 has a separate live `k = &h.v`. (`p11` and `p12` are the moves; the
-/// same shapes with no self-borrow are Checked, probe7 N1 and N2.)
 #[test]
 fn a_move_of_a_self_borrowing_record_rejects_r0203() {
     check(
@@ -252,44 +229,44 @@ function deadLoanBeforeCopy(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; let k = &h.v; return take2(h);
 }
 "#,
-    typed_stats: (453748, 58243, 12),
-    graph: (GraphCompletion::Incomplete, (205565, 7723, 5)),
+    typed_stats: (455537, 58549, 12),
+    graph: (GraphCompletion::Incomplete, (207421, 7881, 5)),
     roots: &[
         Root {
             name: "p7CopyIntoLet",
             want: Want::Checked,
             graph: None,
-            stats: (3617, 638, 5),
+            stats: (3633, 638, 5),
         },
         Root {
             name: "p8CopyIntoCall",
             want: Want::Checked,
             graph: None,
-            stats: (6229, 910, 5),
+            stats: (6261, 910, 5),
         },
         Root {
             name: "p9CopyDeadBeforeWrite",
             want: Want::Checked,
             graph: None,
-            stats: (3846, 780, 5),
+            stats: (3862, 780, 5),
         },
         Root {
             name: "p10CopyWhileSharedBorrowed",
             want: Want::Checked,
             graph: None,
-            stats: (3748, 703, 5),
+            stats: (3764, 703, 5),
         },
         Root {
             name: "p17CopyIntoReferenceReturningCall",
             want: Want::Checked,
             graph: None,
-            stats: (6382, 977, 5),
+            stats: (6414, 977, 5),
         },
         Root {
             name: "deadLoanBeforeCopy",
             want: Want::Checked,
             graph: None,
-            stats: (6134, 861, 5),
+            stats: (6166, 861, 5),
         },
     ],
     sequences: &[
@@ -390,11 +367,6 @@ function deadLoanBeforeCopy(): i32 {
     ],
 };
 
-/// Probe ci-0xlg P7, P8, P9, P10 and P17, and the C19 valid twin `deadLoanBeforeCopy`. `Own2`
-/// copies, and a copy that is only read, or whose original is not written while the copy is
-/// live, is valid: `Checked`. The sequences assert `copy h`, never `move h`. C19 rejected all
-/// of these (R0203) and was wrong to (RFC 0007 lines 107, 113 and 190). Checked is not a
-/// soundness claim for the unanalysed routes in `calls_returning_a_reference_bearing_record`.
 #[test]
 fn a_copy_of_a_self_borrowing_record_is_valid_when_nothing_writes_or_escapes() {
     check(
@@ -411,13 +383,13 @@ function p14MoveAfterLoanDied(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; return takeS(h);
 }
 "#,
-    typed_stats: (436972, 55950, 12),
-    graph: (GraphCompletion::Incomplete, (189163, 4795, 5)),
+    typed_stats: (438757, 56256, 12),
+    graph: (GraphCompletion::Incomplete, (191019, 4953, 5)),
     roots: &[Root {
         name: "p14MoveAfterLoanDied",
         want: Want::Checked,
         graph: None,
-        stats: (5842, 722, 5),
+        stats: (5874, 722, 5),
     }],
     sequences: &[(
         "p14MoveAfterLoanDied",
@@ -436,8 +408,6 @@ function p14MoveAfterLoanDied(): i32 {
     )],
 };
 
-/// Probe ci-0xlg P14: `OwnS` moves into `takeS(h)` after the only separate loan `k = &h.v`
-/// is dead. `Checked`, and the sequence asserts `move h`.
 #[test]
 fn a_move_of_a_self_borrowing_record_is_valid_when_the_other_loan_is_dead() {
     check(
@@ -462,8 +432,8 @@ function p16StoreIntoBox(): Box1 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return store(h);
 }
 "#,
-    typed_stats: (446086, 57079, 12),
-    graph: (GraphCompletion::Incomplete, (195005, 5054, 5)),
+    typed_stats: (447885, 57385, 12),
+    graph: (GraphCompletion::Incomplete, (196861, 5212, 5)),
     roots: &[
         Root {
             name: "p4ReturnThroughPass",
@@ -471,7 +441,7 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"pass(h)"####,
             },
             graph: None,
-            stats: (2736, 218, 3),
+            stats: (2752, 218, 3),
         },
         Root {
             name: "p5WriteAfterPass",
@@ -479,7 +449,7 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"pass(h)"####,
             },
             graph: None,
-            stats: (2774, 228, 3),
+            stats: (2790, 228, 3),
         },
         Root {
             name: "p16StoreIntoBox",
@@ -487,17 +457,13 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"store(h)"####,
             },
             graph: None,
-            stats: (2733, 217, 3),
+            stats: (2749, 217, 3),
         },
     ],
     sequences: &[],
 };
 
-/// Probe ci-0xlg P4, P5 and P16. A call that returns a reference-bearing record (`pass(h)`,
-/// `store(h)`) stops `Incomplete` at the call, in the targeted query and in the ordinary graph
-/// root. These routes are **unanalysed**. They are not accepted and not rejected, and are not
-/// evidence of soundness. Found bead: "Calls that return a reference-bearing record stop
-/// Incomplete (pass(h), store(h))".
+// ri-qlh.13
 #[test]
 fn calls_returning_a_reference_bearing_record_stop_incomplete_and_are_unanalysed() {
     check(
@@ -552,20 +518,20 @@ function ownMutMember(): i32 {
   h.m = &mut h.v; return takeOwn(h);
 }
 "#,
-    typed_stats: (467752, 60109, 12),
-    graph: (GraphCompletion::SourceRejected, (213618, 8865, 5)),
+    typed_stats: (469555, 60415, 12),
+    graph: (GraphCompletion::SourceRejected, (215474, 9023, 5)),
     roots: &[
         Root {
             name: "replaceOwn",
             want: Want::Checked,
             graph: None,
-            stats: (3422, 658, 5),
+            stats: (3438, 658, 5),
         },
         Root {
             name: "replaceOwn2",
             want: Want::Checked,
             graph: None,
-            stats: (3157, 541, 5),
+            stats: (3173, 541, 5),
         },
         Root {
             name: "replaceOwnM",
@@ -573,7 +539,7 @@ function ownMutMember(): i32 {
                 blocker: r####"{\n  let mut a = 1i32; let mut h = OwnM { v: 1i32, m: &mut a }; h.m = &mut h.v;\n  return 0i32;\n}"####,
             },
             graph: None,
-            stats: (3117, 527, 5),
+            stats: (3133, 527, 5),
         },
         Root {
             name: "ownWrite",
@@ -583,7 +549,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3506, 708, 5),
+            stats: (3522, 708, 5),
         },
         Root {
             name: "ownReturn",
@@ -593,7 +559,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3766, 729, 5),
+            stats: (3782, 729, 5),
         },
         Root {
             name: "ownTake",
@@ -603,7 +569,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3822, 760, 5),
+            stats: (3838, 760, 5),
         },
         Root {
             name: "ownLet",
@@ -613,7 +579,7 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3836, 762, 5),
+            stats: (3852, 762, 5),
         },
         Root {
             name: "ownMTake",
@@ -623,7 +589,7 @@ function ownMutMember(): i32 {
                 related: r####"&mut h.v"####,
             },
             graph: None,
-            stats: (3550, 624, 5),
+            stats: (3566, 624, 5),
         },
         Root {
             name: "ownMutMember",
@@ -633,7 +599,7 @@ function ownMutMember(): i32 {
                 related: r####"&mut h.v"####,
             },
             graph: None,
-            stats: (3825, 760, 5),
+            stats: (3841, 760, 5),
         },
     ],
     sequences: &[
@@ -670,14 +636,6 @@ function ownMutMember(): i32 {
     ],
 };
 
-/// Ruling 21 (2), 2C-F2. The member-replacement check counts a loan only when it goes through
-/// a sibling **reference** member. `Own` (`h.r = &h.v;` next to an `&mut` member) and `Own2`
-/// are `Checked`; `OwnM` (`h.m = &mut h.v;`) is `Incomplete` at its body, its `d87e5dd2`
-/// outcome. The twins reject while `h.r` is live: writing `h.v` (R0203 at the write), and
-/// moving `h` by `return h;`, a call or a `let` (R0203 at `h`, related `&h.v`; `Own` moves
-/// because of its `&mut` member). The `&mut` self-borrow followed by a move, `ownMTake` and
-/// `ownMutMember`, rejects R0203 at the move. With the `reference_member` condition removed,
-/// `replaceOwn` and `replaceOwnM` (and every root after them) give R0201 at the replacement.
 #[test]
 fn the_member_replacement_check_covers_only_sibling_reference_members() {
     check(
@@ -753,8 +711,8 @@ function moveMatchWrapper(): i32 {
   let n = match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }; return n;
 }
 "#,
-    typed_stats: (480596, 62846, 12),
-    graph: (GraphCompletion::Incomplete, (216715, 6116, 5)),
+    typed_stats: (482400, 63152, 12),
+    graph: (GraphCompletion::Incomplete, (218571, 6274, 5)),
     roots: &[
         Root {
             name: "moveStructField",
@@ -762,7 +720,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"w"####,
             },
             graph: None,
-            stats: (3233, 462, 1),
+            stats: (3249, 462, 1),
         },
         Root {
             name: "moveStructReturn",
@@ -770,7 +728,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Wrap { o: h }"####,
             },
             graph: None,
-            stats: (3238, 471, 2),
+            stats: (3254, 471, 2),
         },
         Root {
             name: "moveMemberStore",
@@ -778,7 +736,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"w"####,
             },
             graph: None,
-            stats: (3233, 462, 1),
+            stats: (3249, 462, 1),
         },
         Root {
             name: "moveRecordUpdate",
@@ -786,7 +744,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Own2 { ...h, v: 2i32 }"####,
             },
             graph: None,
-            stats: (3271, 479, 3),
+            stats: (3287, 479, 3),
         },
         Root {
             name: "moveTuple",
@@ -794,7 +752,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"t"####,
             },
             graph: None,
-            stats: (3240, 469, 2),
+            stats: (3256, 469, 2),
         },
         Root {
             name: "moveTupleReturn",
@@ -802,7 +760,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"[h, 1i32]"####,
             },
             graph: None,
-            stats: (3249, 477, 2),
+            stats: (3265, 477, 2),
         },
         Root {
             name: "moveList",
@@ -810,7 +768,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"l"####,
             },
             graph: None,
-            stats: (2876, 404, 1),
+            stats: (2892, 404, 1),
         },
         Root {
             name: "moveListReturn",
@@ -818,7 +776,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"[h]"####,
             },
             graph: None,
-            stats: (2885, 412, 2),
+            stats: (2901, 412, 2),
         },
         Root {
             name: "moveWrapperReturn",
@@ -826,7 +784,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Option.Some(h)"####,
             },
             graph: None,
-            stats: (2885, 412, 2),
+            stats: (2901, 412, 2),
         },
         Root {
             name: "moveResultReturn",
@@ -834,7 +792,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Result.Ok(h)"####,
             },
             graph: None,
-            stats: (2885, 412, 2),
+            stats: (2901, 412, 2),
         },
         Root {
             name: "moveMatch",
@@ -842,7 +800,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (h) { x => 0i32 }"####,
             },
             graph: None,
-            stats: (2908, 420, 3),
+            stats: (2924, 420, 3),
         },
         Root {
             name: "moveMatchCall",
@@ -850,7 +808,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (take2(h)) { 0i32 => 0i32, _ => 1i32 }"####,
             },
             graph: None,
-            stats: (2908, 420, 3),
+            stats: (2924, 420, 3),
         },
         Root {
             name: "moveArrowCall",
@@ -858,7 +816,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"f()"####,
             },
             graph: None,
-            stats: (2898, 419, 3),
+            stats: (2914, 419, 3),
         },
         Root {
             name: "moveWrapperLet",
@@ -866,7 +824,7 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"o"####,
             },
             graph: None,
-            stats: (2876, 404, 1),
+            stats: (2892, 404, 1),
         },
         Root {
             name: "moveMatchWrapper",
@@ -874,15 +832,13 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }"####,
             },
             graph: None,
-            stats: (2908, 420, 3),
+            stats: (2924, 420, 3),
         },
     ],
     sequences: &[],
 };
 
-/// C19's fifteen move-path pins, re-measured at the base: each path stops `Incomplete` before
-/// the whole-record use can be judged, at the same blocker and with the same caps as at
-/// C19's fix. They are unanalysed routes, not acceptances and not evidence of soundness.
+// ri-qlh.15
 #[test]
 fn other_whole_value_paths_of_a_self_borrowing_record_stay_incomplete() {
     check(
@@ -891,8 +847,6 @@ fn other_whole_value_paths_of_a_self_borrowing_record_stay_incomplete() {
     );
 }
 
-/// A source the typed analysis stops on, before any ownership judgment: no receipt,
-/// so no ownership query can run.
 struct TypedForm {
     text: &'static str,
     signals: &'static [&'static str],
@@ -942,7 +896,7 @@ function q1StoreIntoCallerBox(): i32 {
         "pending Storage @ slot.r = o.r;",
         "pending Storage @ &mut b",
     ],
-    stats: (436171, 55516, 12),
+    stats: (437940, 55815, 12),
 };
 
 const STORE_INTO_CALLER_REFERENCE: TypedForm = TypedForm {
@@ -954,18 +908,10 @@ function q2StoreIntoCallerReference(): i32 {
 }
 "#,
     signals: &["pending Storage @ *slot = o.r;", "pending Storage @ &mut b"],
-    stats: (434574, 55361, 12),
+    stats: (436340, 55660, 12),
 };
 
-/// Ruling 25 condition 3, the probe ci-0xlg lacks: the copy `g` outliving `h`
-/// through a callee that stores `g.r` into the caller's storage. Neither form
-/// reaches ownership. The typed analysis stops on the store through the
-/// `&mut` parameter and on `&mut b` (`pending Storage`), so there is no receipt
-/// and no judgment: the route is **unanalysed**, not accepted and not rejected,
-/// and no evidence of soundness. Both forms are listed under the found bead
-/// "Calls that return a reference-bearing record stop Incomplete (pass(h),
-/// store(h))" with P4, P5 and P16. (Storing through a `List<&i32>` is not
-/// expressible: `push` is a `MissingField`.)
+// ri-qlh.13
 #[test]
 fn a_callee_storing_a_copys_reference_into_caller_storage_stops_typed_incomplete() {
     check_typed_incomplete(
@@ -985,7 +931,7 @@ function p19DisposeTheOriginal(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (433062, 55218, 12),
+    stats: (434828, 55517, 12),
 };
 
 const DISPOSE_PLAIN: TypedForm = TypedForm {
@@ -999,14 +945,10 @@ function disposePlain(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (431477, 54895, 12),
+    stats: (433251, 55194, 12),
 };
 
-/// Probe ci-0xlg P19. `dispose(h)` of any record, with or without a self-borrow
-/// (`Plain = { v: i32 }` is the control), stops the typed analysis at the call
-/// (`FamilySelection`, `TypedInput`): no receipt, so the ownership analysis
-/// never sees the explicit dispose of a record. Unanalysed, and no evidence of
-/// soundness. Found bead: "dispose of a record has no typed receipt".
+// ri-qlh.14
 #[test]
 fn dispose_of_a_record_has_no_typed_receipt() {
     check_typed_incomplete(
@@ -1027,11 +969,10 @@ function captured(): i32 {
 }
 "#,
     signals: &["pending Containment @ () => h"],
-    stats: (431953, 55148, 12),
+    stats: (433720, 55447, 12),
 };
 
-/// An arrow that captures the record stops in the typed analysis, before any
-/// ownership judgment (C19's move path "arrow"). Unanalysed, not an acceptance.
+// ri-qlh.15
 #[test]
 fn an_arrow_capturing_a_self_borrowing_record_stays_typed_incomplete() {
     check_typed_incomplete(
@@ -1040,10 +981,6 @@ fn an_arrow_capturing_a_self_borrowing_record_stays_typed_incomplete() {
     );
 }
 
-/// Metering rule 11: the member-replacement roots of `MEMBERS` that rejected
-/// R0201 at the replacement at the parent (`b082e6ac`) now run on (`Checked`,
-/// `Incomplete`, or to the move or write that rejects), which costs more, so
-/// the parent's caps give `ResourceLimit`. `ruling 21 (2)` approved the move.
 #[test]
 fn member_replacement_parent_caps_now_give_resource_limit() {
     super::o07::at_parent_caps(

@@ -138,8 +138,7 @@ fn custom_record_rebuild() {
                 b"Escape { ...value, text: \"new\" }"
             );
 
-            // A partially moved plain base avoids the separate restriction on moving
-            // a field out of an ordinary custom owner. Repair is not a checked slice.
+            // ri-qlh.36
             let repair = lower("repair");
             assert_eq!(repair.completion(), Completion::Incomplete);
             assert!(repair.findings().is_empty() && repair.mir().is_none());
@@ -172,8 +171,6 @@ fn custom_record_rebuild() {
 
                 let mir = report.mir().expect("rebuild MIR");
                 let effects = rebuild_effects(mir);
-                // A whole-region handoff carries keep; there is no separate field
-                // read, initialization, or cleanup of keep on this path.
                 let [
                     Operation::Move {
                         from: replacement,
@@ -943,8 +940,6 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
                 .mir()
                 .expect("the earlier reference-only transfer remains checked");
             assert!(path_drops(mir, mir.entry).is_empty());
-            // ri-px1.6 (D1): the mixed signature now checks; its order and caps
-            // are pinned in `mixed_wrapper.rs`.
             let mixed = lower("mixedWrapper");
             let mir = mixed.mir().expect("the shared wrapper view is exported");
             let drops = path_drops(mir, mir.entry);
@@ -959,9 +954,6 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
                 assert_eq!(place.field().unwrap().id, field(expected).id);
                 assert_eq!(place.root.span.bytes(), b"owned: Plain");
             }
-            // ri-px1.8 (D3): the ordinary graph verifies the scope-exit
-            // release of the guard field, so both graph roots keep the
-            // targeted cleanup.
             let graph = compiler::analysis::ownership::analyze_ownership(
                 receipt,
                 AnalysisLimits::default(),

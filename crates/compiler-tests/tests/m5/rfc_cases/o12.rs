@@ -1,9 +1,3 @@
-//! RFC 0007 O12 (ri-2s0.8): a reference to a call result lives through its
-//! statement and no longer, and a direct borrow of an uninterpolated string
-//! literal has program-lifetime static backing (RFC 0006). The O12 row above
-//! pins the outcome and caps of the RFC's own module; these tests pin the
-//! operation sequences, the old caps (metering rule 11), the admitted forms
-//! and the unsupported siblings at their parent caps (rule 2).
 use super::*;
 use compiler::analysis::ownership::{BorrowedMemberBinding, Projection};
 
@@ -58,7 +52,6 @@ fn place(place: &compiler::analysis::ownership::Place<'_>) -> String {
     }
 }
 
-/// Every operation on the straight path to the return, one entry per action.
 fn sequence(mir: &Mir<'_>) -> Vec<String> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -124,9 +117,6 @@ function literal(): &string { return &"static"; }
 function bound(): &string { let view = &"static"; return view; }
 "#;
 
-/// The temporary's backing and its descriptor end where their statement
-/// ends, descriptor first. A static literal view has no owner: nothing ends
-/// with it but the named holder, and no owned string is created or disposed.
 #[test]
 fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
     let producer = r#"shifted(Point { x: 1, y: 2 })"#;
@@ -221,7 +211,6 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
                     assert_eq!(targeted.completion(), Completion::Checked, "{name}");
                     assert!(targeted.findings().is_empty(), "{name}");
                     assert_eq!(&sequence(targeted.mir().unwrap()), expected, "{name}");
-                    // The ordinary graph root holds the same sequence (rule 9).
                     let root = whole
                         .roots()
                         .iter()
@@ -277,12 +266,6 @@ fn incomplete_borrowed_temporary_caps_now_give_resource_limit() {
     );
 }
 
-/// ri-1up, metering rule 11 (ticket's mandated B1 flip, chief of staff
-/// ruling 2026-11-24 07:23 AEDT): a scalar field read through a reference to
-/// a record is now lowered, so `viewField` is no longer `Incomplete` at
-/// `view.x` (1,986 / 86 / 3, parent `4f7a8032`): the borrowed temporary is
-/// released while `view` is still read, R0203 as for `stored`. The old cap
-/// gives `ResourceLimit`, with no MIR and no finding.
 #[test]
 fn read_through_a_stored_view_of_a_temporary_rejects_its_release() {
     const VIEW: &str = r####"
@@ -297,14 +280,14 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
                 &request,
                 &[Case {
                     text: VIEW,
-                    typed_stats: (436132, 55768, 12),
-                    graph: (GraphCompletion::SourceRejected, (188579, 4666, 7)),
+                    typed_stats: (437921, 56074, 12),
+                    graph: (GraphCompletion::SourceRejected, (190435, 4824, 7)),
                     roots: &[
                         Root {
                             name: "shifted",
                             want: Want::Checked,
                             graph: None,
-                            stats: (2786, 237, 3),
+                            stats: (2802, 237, 3),
                         },
                         Root {
                             name: "viewField",
@@ -314,13 +297,11 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
                                 related: r####"&shifted(Point { x: 1, y: 2 })"####,
                             },
                             graph: None,
-                            stats: (2969, 348, 7),
+                            stats: (2985, 348, 7),
                         },
                     ],
                 }],
             );
-            // Metering rule 11 (ri-px1.11.4, ST-3): `view.x` probes `locals`
-            // through `charge_key`; the parent caps (`eabe14ad`) give `ResourceLimit`.
             super::list_contents::old_root_caps(
                 &request,
                 &[(
@@ -355,9 +336,6 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
     );
 }
 
-/// Grouped, scoped and loop-wrapped forms, a second field, a parameter
-/// argument, a never-read descriptor, the other literal spellings, and a
-/// dead and a feasible store: each measured on the candidate.
 #[test]
 fn admitted_forms_check_and_a_feasible_store_rejects() {
     check(
@@ -380,62 +358,62 @@ function backtick(): &string { return &`tick`; }
 function boundLiteral(): &string { let view = &"static"; return view; }
 function literal(): &string { return &"static"; }
 "####,
-            typed_stats: (460706, 58087, 14),
-            graph: (GraphCompletion::SourceRejected, (206045, 7452, 11)),
+            typed_stats: (462551, 58393, 14),
+            graph: (GraphCompletion::SourceRejected, (207901, 7610, 11)),
             roots: &[
                 Root {
                     name: "shifted",
                     want: Want::Checked,
                     graph: None,
-                    stats: (3038, 363, 3),
+                    stats: (3054, 363, 3),
                 },
                 Root {
                     name: "bare",
                     want: Want::Checked,
                     graph: None,
-                    stats: (6330, 845, 7),
+                    stats: (6362, 845, 7),
                 },
                 Root {
                     name: "grouped",
                     want: Want::Checked,
                     graph: None,
-                    stats: (6402, 881, 11),
+                    stats: (6434, 881, 11),
                 },
                 Root {
                     name: "groupedLiteral",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2181, 176, 6),
+                    stats: (2197, 176, 6),
                 },
                 Root {
                     name: "viaParam",
                     want: Want::Checked,
                     graph: None,
-                    stats: (6837, 976, 8),
+                    stats: (6869, 976, 8),
                 },
                 Root {
                     name: "second",
                     want: Want::Checked,
                     graph: None,
-                    stats: (6399, 881, 9),
+                    stats: (6431, 881, 9),
                 },
                 Root {
                     name: "looped",
                     want: Want::Checked,
                     graph: None,
-                    stats: (6748, 1084, 11),
+                    stats: (6780, 1084, 11),
                 },
                 Root {
                     name: "loopedLiteral",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2366, 278, 6),
+                    stats: (2382, 278, 6),
                 },
                 Root {
                     name: "deadStore",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2158, 167, 4),
+                    stats: (2174, 167, 4),
                 },
                 Root {
                     name: "liveStore",
@@ -445,45 +423,37 @@ function literal(): &string { return &"static"; }
                         related: r####"&shifted(Point { x: 1, y: 2 })"####,
                     },
                     graph: None,
-                    stats: (3424, 598, 9),
+                    stats: (3440, 598, 9),
                 },
                 Root {
                     name: "rawLiteral",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2179, 176, 4),
+                    stats: (2195, 176, 4),
                 },
                 Root {
                     name: "backtick",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2180, 176, 4),
+                    stats: (2196, 176, 4),
                 },
                 Root {
                     name: "boundLiteral",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2273, 222, 4),
+                    stats: (2289, 222, 4),
                 },
                 Root {
                     name: "literal",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2179, 176, 4),
+                    stats: (2195, 176, 4),
                 },
             ],
         }],
     );
 }
 
-/// Metering rule 2: the nearest unsupported siblings stay `Incomplete` at
-/// the caps measured at `bc9bfdd5`, with the blocker span of each. Removing
-/// `viewField` (a read through a stored view; it left this list for ri-1up,
-/// see
-/// `read_through_a_stored_view_of_a_temporary_rejects_its_release`) lowers
-/// every root's cost by a few units (fewer declarations to search), so the
-/// module's caps were re-measured at `bc9bfdd5` without it. `owner` stays
-/// R0202 (RFC 0006, a named owner gains no static duration).
 #[test]
 fn unsupported_siblings_keep_their_parent_caps() {
     check(
@@ -499,14 +469,14 @@ function number(): &i32 { return &1i32; }
 function owner(): &string { let text = "x"; return &text; }
 function flag(b: bool): &string { return &`a${b}`; }
 "####,
-            typed_stats: (446227, 56837, 12),
-            graph: (GraphCompletion::SourceRejected, (191344, 4565, 5)),
+            typed_stats: (448041, 57143, 12),
+            graph: (GraphCompletion::SourceRejected, (193200, 4723, 5)),
             roots: &[
                 Root {
                     name: "shifted",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2870, 279, 3),
+                    stats: (2886, 279, 3),
                 },
                 Root {
                     name: "copyOut",
@@ -514,7 +484,7 @@ function flag(b: bool): &string { return &`a${b}`; }
                         blocker: r####"*(&shifted(Point { x: 1, y: 2 }))"####,
                     },
                     graph: None,
-                    stats: (2315, 124, 3),
+                    stats: (2331, 124, 3),
                 },
                 Root {
                     name: "bound",
@@ -522,7 +492,7 @@ function flag(b: bool): &string { return &`a${b}`; }
                         blocker: r####"(&shifted(Point { x: 1, y: 2 })).x"####,
                     },
                     graph: None,
-                    stats: (1983, 75, 3),
+                    stats: (1999, 75, 3),
                 },
                 Root {
                     name: "interpolated",
@@ -530,7 +500,7 @@ function flag(b: bool): &string { return &`a${b}`; }
                         blocker: r####"`a${n}`"####,
                     },
                     graph: None,
-                    stats: (1969, 71, 4),
+                    stats: (1985, 71, 4),
                 },
                 Root {
                     name: "number",
@@ -538,7 +508,7 @@ function flag(b: bool): &string { return &`a${b}`; }
                         blocker: r####"1i32"####,
                     },
                     graph: None,
-                    stats: (1962, 65, 4),
+                    stats: (1978, 65, 4),
                 },
                 Root {
                     name: "owner",
@@ -548,7 +518,7 @@ function flag(b: bool): &string { return &`a${b}`; }
                         related: r####"text"####,
                     },
                     graph: None,
-                    stats: (2073, 126, 4),
+                    stats: (2089, 126, 4),
                 },
                 Root {
                     name: "flag",
@@ -556,7 +526,7 @@ function flag(b: bool): &string { return &`a${b}`; }
                         blocker: r####"`a${b}`"####,
                     },
                     graph: None,
-                    stats: (1969, 71, 4),
+                    stats: (1985, 71, 4),
                 },
             ],
         }],
@@ -578,14 +548,14 @@ function textBind(): void { let view = &named(); }
                 &request,
                 &[Case {
                     text: TEXT,
-                    typed_stats: (437568, 55789, 12),
-                    graph: (GraphCompletion::Incomplete, (187426, 4277, 5)),
+                    typed_stats: (439364, 56095, 12),
+                    graph: (GraphCompletion::Incomplete, (189282, 4435, 5)),
                     roots: &[
                         Root {
                             name: "named",
                             want: Want::Checked,
                             graph: None,
-                            stats: (2382, 159, 4),
+                            stats: (2398, 159, 4),
                         },
                         Root {
                             name: "textRead",
@@ -593,7 +563,7 @@ function textBind(): void { let view = &named(); }
                                 blocker: r####"(&named()).x"####,
                             },
                             graph: None,
-                            stats: (1883, 26, 3),
+                            stats: (1899, 26, 3),
                         },
                         Root {
                             name: "textBind",
@@ -601,7 +571,7 @@ function textBind(): void { let view = &named(); }
                                 blocker: r####"named()"####,
                             },
                             graph: None,
-                            stats: (1900, 33, 4),
+                            stats: (1916, 33, 4),
                         },
                     ],
                 }],
@@ -632,7 +602,7 @@ function bound(): void { let v = &make(); }
             name: "make",
             want: Want::Checked,
             graph: None,
-            stats: (2366, 137, 4),
+            stats: (2382, 137, 4),
         },
         Root {
             name: "within",
@@ -640,7 +610,7 @@ function bound(): void { let v = &make(); }
                 blocker: r####"(&make()).x"####,
             },
             graph: None,
-            stats: (1882, 27, 2),
+            stats: (1898, 27, 2),
         },
         Root {
             name: "bound",
@@ -648,7 +618,7 @@ function bound(): void { let v = &make(); }
                 blocker: r####"make()"####,
             },
             graph: None,
-            stats: (1898, 34, 4),
+            stats: (1914, 34, 4),
         },
     ];
     installed(
@@ -659,14 +629,14 @@ function bound(): void { let v = &make(); }
                 &[
                     Case {
                         text: DISPOSER,
-                        typed_stats: (439139, 55888, 12),
-                        graph: (GraphCompletion::Incomplete, (187665, 4260, 5)),
+                        typed_stats: (440935, 56194, 12),
+                        graph: (GraphCompletion::Incomplete, (189521, 4418, 5)),
                         roots: ROOTS,
                     },
                     Case {
                         text: ALIASED,
-                        typed_stats: (440010, 55896, 12),
-                        graph: (GraphCompletion::Incomplete, (187666, 4260, 5)),
+                        typed_stats: (441813, 56202, 12),
+                        graph: (GraphCompletion::Incomplete, (189522, 4418, 5)),
                         roots: ROOTS,
                     },
                 ],

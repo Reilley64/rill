@@ -1,4 +1,3 @@
-//! Exercises installed capture with production core sources and no trust override.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -123,11 +122,11 @@ fn installed_option(profile: &InstalledRequest) {
                 report.bodies().obligations()
             );
         }
-        assert_eq!(report.completion(), TypedCompletion::Incomplete);
-        assert_eq!(
-            report.core_blockers().len(),
-            4,
-            "other contracts are still missing"
+        assert_eq!(report.completion(), TypedCompletion::Checked);
+        assert!(
+            report.core_blockers().is_empty(),
+            "the two loaded modules need no other contract: {:?}",
+            report.core_blockers()
         );
         assert!(
             report.bodies().findings().is_empty(),
@@ -207,9 +206,14 @@ fn installed_option(profile: &InstalledRequest) {
             .position(|d| d.id == role.declaration.id)
             .unwrap()
             + 1;
-        let role_work = report.inventory().statistics().work + module_scan + binding_scan + declaration_scan
-            + 3 // declaration, validity and header lookups
-            + 1; // admitted role entry
+        const DECLARATION_VALIDITY_AND_HEADER_LOOKUPS: usize = 3;
+        const ADMITTED_ROLE_ENTRY: usize = 1;
+        let role_work = report.inventory().statistics().work
+            + module_scan
+            + binding_scan
+            + declaration_scan
+            + DECLARATION_VALIDITY_AND_HEADER_LOOKUPS
+            + ADMITTED_ROLE_ENTRY;
         let at_role = AnalysisLimits {
             max_work: role_work,
             ..AnalysisLimits::default()

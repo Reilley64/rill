@@ -1,4 +1,3 @@
-//! Compare only established columns, retaining the original alternative and binders.
 use super::*;
 use crate::analysis::ordinary::source::SourceCandidate;
 use relations::{Site, Solution, chase, match_vector, unify};

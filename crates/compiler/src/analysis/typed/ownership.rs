@@ -1,4 +1,3 @@
-//! Static bindings for exact regions of the canonical copy/dispose families.
 use super::core::{export, parameter_is, unconditional_declaration};
 use super::*;
 use crate::analysis::ordinary::{
@@ -19,7 +18,6 @@ macro_rules! operations {
         pub enum NativeOwnershipAction { $($action,)* }
 
         impl NativeOwnershipAction {
-            /// Implemented Rust item in the pinned archive, not a Rill ABI symbol.
             pub fn rust_item(self) -> &'static str {
                 match self {
                     $(Self::$action => concat!("rill_ownership::", stringify!($module), "::", stringify!($operation)),)*
@@ -37,7 +35,6 @@ ownership_bindings!(operations);
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OwnershipRule {
     Required(NativeOwnershipAction),
-    /// Guard and receiving endpoint ownership have no copy action.
     ProhibitedCopy,
 }
 
@@ -58,7 +55,6 @@ pub struct NativeOwnershipProvider<'g> {
     pub artifact: &'g Path,
 }
 
-/// Exact installed provider selected at a source call. Not transfer permission.
 #[derive(Clone, Debug)]
 pub struct NativeOwnershipCall<'g> {
     pub action: NativeOwnershipAction,
@@ -83,7 +79,6 @@ pub struct OwnershipOverlap<'g> {
     pub family: &'g DeclarationId,
     pub implementation: &'g Declaration,
     pub rule: OwnershipRule,
-    /// Indices into the protected and contender alternatives, respectively.
     pub intersection: (usize, usize),
 }
 
@@ -95,11 +90,8 @@ impl OwnershipOverlap<'_> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeRepresentationKind {
-    /// Each handle retains the shared payload; it does not own a distinct copy.
     CountedPayload,
-    /// The acquired payload is held until it is returned to the retained source.
     GuardPayloadAndSource,
-    /// The two endpoints share a queue containing in-flight payloads.
     ChannelQueue,
 }
 
@@ -117,15 +109,13 @@ pub(super) struct Report<'g> {
     pub(super) overlaps: Vec<OwnershipOverlap<'g>>,
     pub(super) representations: Vec<NativeRepresentation<'g>>,
     validated_owners: usize,
+    loaded_owners: usize,
 }
 
 impl OwnershipProtection<'_> {
-    /// No `Overlap` verdict. Every field is named, so a new one fails to
-    /// compile until it is decided here (metering rule 8).
     fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             coverage,
-            // The scope's identity, rule and provider: facts.
             owner: _owner,
             family: _family,
             rule: _rule,
@@ -136,14 +126,13 @@ impl OwnershipProtection<'_> {
 }
 
 impl Report<'_> {
-    /// No overlap and no `Overlap` verdict (metering rule 8).
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             protection,
             overlaps,
-            // The storage contract and a validation count: facts, not findings.
             representations: _representations,
             validated_owners: _validated_owners,
+            loaded_owners: _loaded_owners,
         } = self;
         overlaps.is_empty()
             && protection
@@ -152,18 +141,16 @@ impl Report<'_> {
     }
 
     pub(super) fn roles_complete(&self) -> bool {
-        self.validated_owners == OWNERS.len()
+        self.validated_owners == self.loaded_owners
     }
 
     pub(super) fn representations_complete(&self) -> bool {
-        self.representations.len() == OWNERS.len()
+        self.representations.len() == self.loaded_owners
     }
 
     pub(super) fn providers_complete(&self, budget: &mut Budget) -> Work<bool> {
         budget.step(self.protection.len())?;
-        // A validated owner emits two rules; prohibited copy is not a
-        // provider obligation and does not stand in for a required action.
-        Ok(self.protection.len() == 2 * OWNERS.len()
+        Ok(self.protection.len() == 2 * self.loaded_owners
             && self.protection.iter().all(|scope| match scope.rule {
                 OwnershipRule::Required(_) => scope.provider.is_some(),
                 OwnershipRule::ProhibitedCopy => scope.provider.is_none(),
@@ -172,7 +159,7 @@ impl Report<'_> {
 
     pub(super) fn protection_complete(&self, budget: &mut Budget) -> Work<bool> {
         budget.step(self.protection.len())?;
-        Ok(self.protection.len() == 2 * OWNERS.len()
+        Ok(self.protection.len() == 2 * self.loaded_owners
             && self
                 .protection
                 .iter()
@@ -188,8 +175,6 @@ struct Owner(
     NativeRepresentationKind,
 );
 
-// Distinct canonical record heads give disjoint regions within each family.
-// Absence of retain here is an explicit prohibition, not a provider gap.
 const OWNERS: &[Owner] = {
     use NativeOwnershipAction::*;
     use NativeRepresentationKind::*;
@@ -241,6 +226,7 @@ pub(super) fn check<'g>(
             if path != module.key.path {
                 continue;
             }
+            report.loaded_owners += 1;
             let Some(owner) = export(graph, module, Namespace::TypeModule, name, budget)? else {
                 continue;
             };
@@ -296,8 +282,6 @@ pub(super) fn check<'g>(
             if let Some(retain) = retain {
                 check_required(inventory, copy, retain, budget, report)?;
             } else {
-                // A prohibition has no provider or dominance exception. Its
-                // owner must still have genuine native evidence.
                 let input = release
                     .map(|body| forbidden_copy(body, budget))
                     .transpose()?;
@@ -489,8 +473,6 @@ fn check_scope<'g>(
         return Ok(());
     };
 
-    // Collection can omit an unresolved header. Counting graph declarations
-    // prevents the narrower typed inventory from silently closing this region.
     let mut captured = 0;
     for body in inventory.graph().implementations() {
         budget.step(1)?;

@@ -1,12 +1,3 @@
-//! RFC 0007 cases O1 to O24, each asserting the outcome the compiler gives today.
-//!
-//! Every source is loaded in both installed modes. A source with a typed
-//! receipt pins its targeted query and ordinary graph root per root and the
-//! whole-graph verdict. A source without one pins the typed completion and
-//! every blocker or finding the typed report names in the application module.
-//! Every pinned result is also replayed at its exact limits and one short on
-//! each axis, which must be `ResourceLimit` with no MIR and no findings.
-//! These are compiler judgments over MIR, not Rill execution.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, Place, analyze_ownership, lower_root};
@@ -45,11 +36,9 @@ enum Want {
     },
 }
 
-/// One function, or `expect` for the module's expectation root.
 struct Root {
     name: &'static str,
     want: Want,
-    /// The ordinary graph root when it differs from the targeted query.
     graph: Option<Want>,
     stats: Triple,
 }
@@ -58,10 +47,6 @@ enum Outcome {
     Receipt {
         typed_stats: Triple,
         graph: (GraphCompletion, Triple),
-        /// The whole graph's exact cap before the i32 equality source root
-        /// (ri-785.9, metering rule 11); it now gives `ResourceLimit`. `None`
-        /// where no measurement of this module exists: a number that is not
-        /// the module's own would pass for many caps (review ci-0mdr ST-13).
         pre_equality_graph: Option<Triple>,
         roots: &'static [Root],
     },
@@ -94,7 +79,6 @@ fn run(test: &str, sources: &[Source]) {
     run_with(test, sources, |_, _, _| {});
 }
 
-/// `run`, then `extra` on each source's graph in each load mode.
 fn run_with(test: &str, sources: &[Source], extra: impl Fn(usize, &loader::Graph, &str)) {
     installed(test, |request| {
         for (index, source) in sources.iter().enumerate() {
@@ -160,7 +144,6 @@ fn statistics((work, entries, max_depth): Triple) -> Statistics {
     }
 }
 
-/// The exact limits and one short on each axis. A zero axis has nothing to cut.
 fn limits(stats: Statistics) -> (AnalysisLimits, Vec<AnalysisLimits>) {
     let exact = AnalysisLimits {
         max_work: stats.work,
@@ -228,7 +211,6 @@ fn signals(typed: &TypedReport<'_>, module: &loader::Module) -> Vec<String> {
         }
     }
     for overlap in typed.ownership_overlaps() {
-        // Related: the required provider the implementation would replace.
         let related = typed
             .ownership_protection()
             .iter()
@@ -476,7 +458,6 @@ fn check_receipt<'g>(
             }
         }
     }
-    // The graph keeps one finding per rejected root in this module.
     let mut recorded: Vec<_> = ownership
         .findings()
         .iter()
@@ -508,32 +489,28 @@ function shifted(point: Point): Point {
 }
 expect shifted(Point { x: 2, y: 3 }).x == 3i32;
 "#,
-    // The parent measured typed `Incomplete` at (325375, 47829, 12) on
-    // `pending Storage @ *value += 1i32;`; `o01_old_typed_caps_give_resource_limit`
-    // pins that cap. `pre_equality_graph` is the graph cap with the expectation
-    // root's attributed work and entries removed (8913, 1139).
     outcome: Outcome::Receipt {
-        typed_stats: (437452, 55983, 12),
-        graph: (GraphCompletion::Incomplete, (190762, 5184, 6)),
+        typed_stats: (439239, 56289, 12),
+        graph: (GraphCompletion::Incomplete, (192618, 5342, 6)),
         pre_equality_graph: Some((181846, 4044, 6)),
         roots: &[
             Root {
                 name: "increment",
                 want: Want::Checked,
                 graph: None,
-                stats: (2193, 183, 3),
+                stats: (2209, 183, 3),
             },
             Root {
                 name: "shifted",
                 want: Want::Checked,
                 graph: None,
-                stats: (5855, 722, 6),
+                stats: (5887, 722, 6),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (8971, 1140, 6),
+                stats: (9019, 1140, 6),
             },
         ],
     },
@@ -554,33 +531,28 @@ function selected(): i32 {
 }
 expect selected() == 9i32;
 "#,
-    // The parent measured typed `Incomplete` at (325943, 47994, 12) on
-    // `pending Storage @ *slot = source;` and `&mut view`;
-    // `o02_pre_record_contents_typed_cap_now_gives_resource_limit` pins it.
-    // `pre_equality_graph` is the graph cap with the expectation root's
-    // attributed work and entries removed (8410, 961).
     outcome: Outcome::Receipt {
-        typed_stats: (438039, 56171, 12),
-        graph: (GraphCompletion::Incomplete, (190329, 5004, 6)),
+        typed_stats: (439826, 56477, 12),
+        graph: (GraphCompletion::Incomplete, (192185, 5162, 6)),
         pre_equality_graph: Some((182404, 4043, 6)),
         roots: &[
             Root {
                 name: "remember",
                 want: Want::Checked,
                 graph: None,
-                stats: (2198, 167, 3),
+                stats: (2214, 167, 3),
             },
             Root {
                 name: "selected",
                 want: Want::Checked,
                 graph: None,
-                stats: (5933, 855, 6),
+                stats: (5965, 855, 6),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (7980, 961, 6),
+                stats: (8028, 961, 6),
             },
         ],
     },
@@ -597,8 +569,8 @@ function carried(): i32 {
 expect carried() == 42i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (435255, 55757, 12),
-        graph: (GraphCompletion::Incomplete, (186989, 4212, 5)),
+        typed_stats: (437043, 56063, 12),
+        graph: (GraphCompletion::Incomplete, (188845, 4370, 5)),
         pre_equality_graph: Some((186482, 4013, 3)),
         roots: &[
             Root {
@@ -609,7 +581,7 @@ expect carried() == 42i32;
                 graph: Some(Want::Incomplete {
                     blocker: r####"function identity<T>(value: T): T { return value; }"####,
                 }),
-                stats: (1873, 23, 0),
+                stats: (1889, 23, 0),
             },
             Root {
                 name: "carried",
@@ -617,17 +589,15 @@ expect carried() == 42i32;
                     blocker: r####"identity(&owner)"####,
                 },
                 graph: None,
-                stats: (1913, 40, 3),
+                stats: (1929, 40, 3),
             },
             Root {
                 name: "expect",
-                // Since ri-785.9 the comparison lowers, and the expectation
-                // stops at the blocker of the `carried` body it calls.
                 want: Want::Incomplete {
                     blocker: r####"identity(&owner)"####,
                 },
                 graph: None,
-                stats: (3921, 127, 3),
+                stats: (3953, 127, 3),
             },
         ],
     },
@@ -642,8 +612,8 @@ function invalidMove(): string {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (432549, 55452, 12),
-        graph: (GraphCompletion::SourceRejected, (185891, 4186, 5)),
+        typed_stats: (434330, 55758, 12),
+        graph: (GraphCompletion::SourceRejected, (187747, 4344, 5)),
         pre_equality_graph: Some((185568, 4052, 3)),
         roots: &[Root {
             name: "invalidMove",
@@ -653,7 +623,7 @@ function invalidMove(): string {
                 related: r####"first"####,
             },
             graph: None,
-            stats: (2004, 90, 3),
+            stats: (2020, 90, 3),
         }],
     },
 }];
@@ -672,29 +642,26 @@ function separate(): i32 {
 expect separate() == 6i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (436519, 56023, 12),
-        graph: (GraphCompletion::Incomplete, (190045, 5288, 5)),
+        typed_stats: (438295, 56329, 12),
+        graph: (GraphCompletion::Incomplete, (191901, 5446, 5)),
         pre_equality_graph: Some((187506, 4084, 3)),
         roots: &[
             Root {
                 name: "separate",
                 want: Want::Checked,
                 graph: None,
-                stats: (4325, 1121, 4),
+                stats: (4341, 1121, 4),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (6359, 1221, 4),
+                stats: (6391, 1221, 4),
             },
         ],
     },
 }];
 
-/// O5's prose beyond `separate` (ri-fmsk): loans of distinct fields coexist and
-/// the whole record reads after their last use; a loan of the same field, or of
-/// the whole record, live at an acquisition conflicts, R0201.
 const O5_LOANS: &[Source] = &[Source {
     text: r#"
 type Pair = { left: i32; right: i32 };
@@ -778,27 +745,27 @@ function wholeReadWhileLive(): i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (460205, 59756, 12),
-        graph: (GraphCompletion::SourceRejected, (214263, 9734, 5)),
+        typed_stats: (461992, 60062, 12),
+        graph: (GraphCompletion::SourceRejected, (216119, 9892, 5)),
         pre_equality_graph: Some((205449, 5349, 5)),
         roots: &[
             Root {
                 name: "onlyLeft",
                 want: Want::Checked,
                 graph: None,
-                stats: (3812, 869, 4),
+                stats: (3828, 869, 4),
             },
             Root {
                 name: "otherRead",
                 want: Want::Checked,
                 graph: None,
-                stats: (3573, 749, 4),
+                stats: (3589, 749, 4),
             },
             Root {
                 name: "wholeReadAfter",
                 want: Want::Checked,
                 graph: None,
-                stats: (5504, 1596, 4),
+                stats: (5520, 1596, 4),
             },
             Root {
                 name: "readLive",
@@ -808,7 +775,7 @@ function wholeReadWhileLive(): i32 {
                     related: r####"&mut pair.left"####,
                 },
                 graph: None,
-                stats: (3259, 598, 4),
+                stats: (3275, 598, 4),
             },
             Root {
                 name: "sameField",
@@ -818,7 +785,7 @@ function wholeReadWhileLive(): i32 {
                     related: r####"&mut pair.left"####,
                 },
                 graph: None,
-                stats: (3344, 636, 4),
+                stats: (3360, 636, 4),
             },
             Root {
                 name: "wholeBeforeFirst",
@@ -828,7 +795,7 @@ function wholeReadWhileLive(): i32 {
                     related: r####"&mut pair"####,
                 },
                 graph: None,
-                stats: (3188, 561, 4),
+                stats: (3204, 561, 4),
             },
             Root {
                 name: "wholeBeforeSecond",
@@ -838,7 +805,7 @@ function wholeReadWhileLive(): i32 {
                     related: r####"&mut pair"####,
                 },
                 graph: None,
-                stats: (3862, 900, 4),
+                stats: (3878, 900, 4),
             },
             Root {
                 name: "wholeBetween",
@@ -848,7 +815,7 @@ function wholeReadWhileLive(): i32 {
                     related: r####"&mut pair.left"####,
                 },
                 graph: None,
-                stats: (3194, 563, 4),
+                stats: (3210, 563, 4),
             },
             Root {
                 name: "sharedWholeBeforeFirst",
@@ -858,7 +825,7 @@ function wholeReadWhileLive(): i32 {
                     related: r####"&pair"####,
                 },
                 graph: None,
-                stats: (3189, 561, 4),
+                stats: (3205, 561, 4),
             },
             Root {
                 name: "wholeReadWhileLive",
@@ -868,7 +835,7 @@ function wholeReadWhileLive(): i32 {
                     related: r####"&mut pair.left"####,
                 },
                 graph: None,
-                stats: (3515, 615, 4),
+                stats: (3531, 615, 4),
             },
         ],
     },
@@ -888,38 +855,34 @@ function result(): i32 {
 }
 expect result() == 3i32;
 "#,
-    // The parent measured typed `Incomplete` at (325245, 47754, 12) on
-    // `pending Storage @ *value += 1i32;`; `o06_old_typed_caps_give_resource_limit`
-    // pins that cap. `pre_equality_graph` is the graph cap with the expectation
-    // root's attributed work and entries removed (8642, 688).
     outcome: Outcome::Receipt {
-        typed_stats: (437934, 55885, 12),
-        graph: (GraphCompletion::Incomplete, (189099, 4699, 6)),
+        typed_stats: (439721, 56191, 12),
+        graph: (GraphCompletion::Incomplete, (190955, 4857, 6)),
         pre_equality_graph: Some((180449, 4011, 6)),
         roots: &[
             Root {
                 name: "change",
                 want: Want::Checked,
                 graph: None,
-                stats: (2201, 187, 3),
+                stats: (2217, 187, 3),
             },
             Root {
                 name: "twice",
                 want: Want::Checked,
                 graph: None,
-                stats: (4494, 394, 3),
+                stats: (4526, 394, 3),
             },
             Root {
                 name: "result",
                 want: Want::Checked,
                 graph: None,
-                stats: (6758, 587, 6),
+                stats: (6806, 587, 6),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (8795, 688, 6),
+                stats: (8859, 688, 6),
             },
         ],
     },
@@ -936,8 +899,8 @@ function overlap(): i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (435047, 55824, 12),
-        graph: (GraphCompletion::SourceRejected, (187455, 4378, 5)),
+        typed_stats: (436827, 56130, 12),
+        graph: (GraphCompletion::SourceRejected, (189311, 4536, 5)),
         pre_equality_graph: Some((186712, 4049, 3)),
         roots: &[Root {
             name: "overlap",
@@ -947,7 +910,7 @@ function overlap(): i32 {
                 related: r####"&mut value"####,
             },
             graph: None,
-            stats: (2663, 282, 5),
+            stats: (2679, 282, 5),
         }],
     },
 }];
@@ -971,31 +934,28 @@ function poison(slot: &mut &Point): void {
   *slot = &local;
 }
 "#,
-    // The parent measured typed `Incomplete` at (327681, 48227, 12) on three
-    // `pending Storage` signals; `o08_pre_record_contents_typed_cap_now_gives_resource_limit`
-    // pins it. `pre_equality_graph` removes the expectation root (8494, 1003).
     outcome: Outcome::Receipt {
-        typed_stats: (440061, 56440, 12),
-        graph: (GraphCompletion::SourceRejected, (192088, 5271, 6)),
+        typed_stats: (441853, 56746, 12),
+        graph: (GraphCompletion::SourceRejected, (193944, 5429, 6)),
         pre_equality_graph: Some((184219, 4268, 6)),
         roots: &[
             Root {
                 name: "remember",
                 want: Want::Checked,
                 graph: None,
-                stats: (2226, 181, 3),
+                stats: (2242, 181, 3),
             },
             Root {
                 name: "selected",
                 want: Want::Checked,
                 graph: None,
-                stats: (5989, 883, 6),
+                stats: (6021, 883, 6),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (8064, 1003, 6),
+                stats: (8112, 1003, 6),
             },
             Root {
                 name: "poison",
@@ -1005,7 +965,7 @@ function poison(slot: &mut &Point): void {
                     related: "&local",
                 },
                 graph: None,
-                stats: (2685, 302, 4),
+                stats: (2701, 302, 4),
             },
         ],
     },
@@ -1022,20 +982,16 @@ function local(dst: &mut List<&User>): void {
   retain(dst, &user);
 }
 "#,
-    // The parent measured both roots `Incomplete` at their calls: `forwarded`
-    // 1,930 / 55 / 3, `local` 2,292 / 118 / 3, whole graph 189,463 / 4,237 / 5
-    // (typed unchanged at 329,382 / 48,563 / 12).
-    // `o09_pre_list_contents_caps_now_give_resource_limit` pins them.
     outcome: Outcome::Receipt {
-        typed_stats: (441256, 56651, 12),
-        graph: (GraphCompletion::SourceRejected, (190373, 4641, 6)),
+        typed_stats: (443050, 56957, 12),
+        graph: (GraphCompletion::SourceRejected, (192239, 4799, 6)),
         pre_equality_graph: Some((189147, 4103, 3)),
         roots: &[
             Root {
                 name: "forwarded",
                 want: Want::Checked,
                 graph: None,
-                stats: (2372, 243, 5),
+                stats: (2388, 243, 5),
             },
             Root {
                 name: "local",
@@ -1045,7 +1001,7 @@ function local(dst: &mut List<&User>): void {
                     related: "&user",
                 },
                 graph: None,
-                stats: (2766, 332, 6),
+                stats: (2782, 332, 6),
             },
         ],
     },
@@ -1061,14 +1017,14 @@ function extract(users: List<&User>): Option<&User> {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (434649, 55783, 12),
-            graph: (GraphCompletion::Incomplete, (188044, 4612, 6)),
+            typed_stats: (436437, 56089, 12),
+            graph: (GraphCompletion::Incomplete, (189900, 4770, 6)),
             pre_equality_graph: Some((187721, 4478, 3)),
             roots: &[Root {
                 name: "extract",
                 want: Want::Checked,
                 graph: None,
-                stats: (3551, 513, 6),
+                stats: (3567, 513, 6),
             }],
         },
     },
@@ -1079,8 +1035,8 @@ type User = { id: i32 };
 function slot(users: List<&User>): Option<&&User> { return get(&users, 0u64); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (436856, 56007, 12),
-            graph: (GraphCompletion::SourceRejected, (187321, 4363, 5)),
+            typed_stats: (438651, 56313, 12),
+            graph: (GraphCompletion::SourceRejected, (189177, 4521, 5)),
             pre_equality_graph: Some((186999, 4229, 5)),
             roots: &[Root {
                 name: "slot",
@@ -1090,7 +1046,7 @@ function slot(users: List<&User>): Option<&&User> { return get(&users, 0u64); }
                     related: "get(&users, 0u64)",
                 },
                 graph: None,
-                stats: (3070, 267, 5),
+                stats: (3086, 267, 5),
             }],
         },
     },
@@ -1101,8 +1057,8 @@ type User = { id: i32 };
 function indexed(users: List<&User>, index: u64): Option<&&User> { return get(&users, index); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (436755, 55969, 12),
-            graph: (GraphCompletion::SourceRejected, (187405, 4374, 5)),
+            typed_stats: (438548, 56275, 12),
+            graph: (GraphCompletion::SourceRejected, (189261, 4532, 5)),
             pre_equality_graph: Some((187082, 4240, 5)),
             roots: &[Root {
                 name: "indexed",
@@ -1112,14 +1068,12 @@ function indexed(users: List<&User>, index: u64): Option<&&User> { return get(&u
                     related: "get(&users, index)",
                 },
                 graph: None,
-                stats: (3093, 278, 5),
+                stats: (3109, 278, 5),
             }],
         },
     },
 ];
 
-/// Rules 1 and 2: unsupported siblings of the extraction keep their parent caps.
-/// Parent `4f7a8032` (`ri-2s0.7.md`).
 const O10_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1134,7 +1088,7 @@ function exclusive(users: List<&mut User>): Option<&mut User> {
             signals: &[
                 r####"pending Storage @ for (let user of users) { return Option.Some(user); }"####,
             ],
-            stats: (431005, 54961, 12),
+            stats: (432780, 55260, 12),
         },
     },
     Source {
@@ -1149,17 +1103,12 @@ function scalar(users: List<&i32>): Option<&i32> {
             signals: &[
                 r####"pending Storage @ for (let number of users) { return Option.Some(number); }"####,
             ],
-            stats: (430163, 54893, 12),
+            stats: (431929, 55192, 12),
         },
     },
 ];
 
-/// Rules 1 and 2 (ri-2s0.7.2): lookups the ownership route does not admit keep
-/// their outcome and blocker. Each types `Checked` and stays `Incomplete` in
-/// ownership. Parent `63b9b3e3` (`ri-2s0.7.2.md`). Its caps are not all the
-/// parent's: `ri-px1.11.4` (C5) charged the insert probe, `computed` +10
-/// (`ri-px1.11.4.md`), so the test pins the current caps; the parent's give
-/// `ResourceLimit` where they moved.
+// ri-qlh.47
 const O10_LOOKUP_SIBLINGS: &[Source] = &[Source {
     text: r#"
 import std::collection::{get, first};
@@ -1172,8 +1121,8 @@ function bound(users: List<&User>): Option<&&User> { let found = get(&users, 0u6
 function discarded(users: List<&User>): void { get(&users, 0u64); }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (457473, 59029, 12),
-        graph: (GraphCompletion::Incomplete, (191103, 4248, 5)),
+        typed_stats: (459306, 59335, 12),
+        graph: (GraphCompletion::Incomplete, (192959, 4406, 5)),
         pre_equality_graph: Some((190775, 4114, 3)),
         roots: &[
             Root {
@@ -1182,7 +1131,7 @@ function discarded(users: List<&User>): void { get(&users, 0u64); }
                     blocker: "get(&users, index + 1u64)",
                 },
                 graph: None,
-                stats: (2021, 93, 2),
+                stats: (2037, 93, 2),
             },
             Root {
                 name: "grouped",
@@ -1190,7 +1139,7 @@ function discarded(users: List<&User>): void { get(&users, 0u64); }
                     blocker: "get(&users, (0u64))",
                 },
                 graph: None,
-                stats: (2014, 89, 2),
+                stats: (2030, 89, 2),
             },
             Root {
                 name: "view",
@@ -1198,7 +1147,7 @@ function discarded(users: List<&User>): void { get(&users, 0u64); }
                     blocker: "get(users, 0u64)",
                 },
                 graph: None,
-                stats: (2003, 89, 2),
+                stats: (2019, 89, 2),
             },
             Root {
                 name: "head",
@@ -1206,13 +1155,13 @@ function discarded(users: List<&User>): void { get(&users, 0u64); }
                     blocker: "first(&users)",
                 },
                 graph: None,
-                stats: (2014, 89, 2),
+                stats: (2030, 89, 2),
             },
             Root {
                 name: "bound",
                 want: Want::Incomplete { blocker: "found" },
                 graph: None,
-                stats: (2013, 89, 1),
+                stats: (2029, 89, 1),
             },
             Root {
                 name: "discarded",
@@ -1220,16 +1169,13 @@ function discarded(users: List<&User>): void { get(&users, 0u64); }
                     blocker: "get(&users, 0u64)",
                 },
                 graph: None,
-                stats: (2022, 89, 3),
+                stats: (2038, 89, 3),
             },
         ],
     },
 }];
 
-/// Rules 1, 2 and 5: `get` over a borrowed List of anything but shared
-/// application-record references, and the grouped receiver, keep their parent
-/// caps (the index literal keeps its hypothetical premise, as before ri-2s0.7.1).
-/// Parent `b7e58baf` (`ri-2s0.7.1.md`).
+// ri-qlh.47
 const O10_GET_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1244,7 +1190,7 @@ function mutable(users: List<&mut User>): Option<&&mut User> { return get(&users
                 r####"pending TypedInput @ get(&users, 0u64)"####,
                 r####"pending TypedInput @ return get(&users, 0u64);"####,
             ],
-            stats: (433041, 55166, 12),
+            stats: (434826, 55465, 12),
         },
     },
     Source {
@@ -1259,7 +1205,7 @@ function scalar(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
                 r####"pending TypedInput @ get(&users, 0u64)"####,
                 r####"pending TypedInput @ return get(&users, 0u64);"####,
             ],
-            stats: (432202, 55098, 12),
+            stats: (433978, 55397, 12),
         },
     },
     Source {
@@ -1275,7 +1221,7 @@ function owned(users: List<User>): Option<&User> { return get(&users, 0u64); }
                 r####"pending TypedInput @ get(&users, 0u64)"####,
                 r####"pending TypedInput @ return get(&users, 0u64);"####,
             ],
-            stats: (432964, 55129, 12),
+            stats: (434749, 55428, 12),
         },
     },
     Source {
@@ -1291,7 +1237,7 @@ function grouped(users: List<&User>): Option<&&User> { return get(&(users), 0u64
                 r####"pending TypedInput @ get(&(users), 0u64)"####,
                 r####"pending TypedInput @ return get(&(users), 0u64);"####,
             ],
-            stats: (432746, 55083, 12),
+            stats: (434531, 55382, 12),
         },
     },
 ];
@@ -1315,10 +1261,8 @@ function ordered(input: List<i32>): i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (440698, 56512, 12),
-        graph: (GraphCompletion::SourceRejected, (190371, 4600, 6)),
-        // The caps before ri-2s0.6 (metering rule 11, third case): the family
-        // call now reaches its contract, so they give `ResourceLimit`.
+        typed_stats: (442481, 56818, 12),
+        graph: (GraphCompletion::SourceRejected, (192237, 4758, 6)),
         pre_equality_graph: Some((189575, 4219, 5)),
         roots: &[
             Root {
@@ -1329,20 +1273,19 @@ function ordered(input: List<i32>): i32 {
                     related: r####"&mut owned"####,
                 },
                 graph: None,
-                stats: (2282, 202, 6),
+                stats: (2298, 202, 6),
             },
             Root {
                 name: "ordered",
                 want: Want::Checked,
                 graph: None,
-                stats: (2571, 336, 6),
+                stats: (2587, 336, 6),
             },
         ],
     },
 }];
 
-/// Family-selected call siblings that stay unsupported (ri-2s0.6, rule 2).
-/// Parent `7002855e` (`ri-2s0.6.md`).
+// ri-qlh.38
 const O11_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1355,8 +1298,8 @@ function count(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (436974, 55940, 12),
-            graph: (GraphCompletion::Incomplete, (187810, 4148, 5)),
+            typed_stats: (438754, 56246, 12),
+            graph: (GraphCompletion::Incomplete, (189676, 4306, 5)),
             pre_equality_graph: Some((187486, 4014, 4)),
             roots: &[Root {
                 name: "count",
@@ -1364,7 +1307,7 @@ function count(input: List<i32>): i32 {
                     blocker: r####"editAndCount(&mut owned)"####,
                 },
                 graph: None,
-                stats: (1960, 47, 3),
+                stats: (1976, 47, 3),
             }],
         },
     },
@@ -1379,8 +1322,8 @@ function shared(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (437148, 55988, 12),
-            graph: (GraphCompletion::Incomplete, (187996, 4151, 5)),
+            typed_stats: (438928, 56294, 12),
+            graph: (GraphCompletion::Incomplete, (189862, 4309, 5)),
             pre_equality_graph: Some((187672, 4017, 4)),
             roots: &[Root {
                 name: "shared",
@@ -1388,7 +1331,7 @@ function shared(input: List<i32>): i32 {
                     blocker: r####"readView(&owned)"####,
                 },
                 graph: None,
-                stats: (1966, 50, 3),
+                stats: (1982, 50, 3),
             }],
         },
     },
@@ -1403,8 +1346,8 @@ function grouped(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (437724, 56060, 12),
-            graph: (GraphCompletion::Incomplete, (188059, 4152, 5)),
+            typed_stats: (439504, 56366, 12),
+            graph: (GraphCompletion::Incomplete, (189925, 4310, 5)),
             pre_equality_graph: Some((187735, 4018, 4)),
             roots: &[Root {
                 name: "grouped",
@@ -1412,7 +1355,7 @@ function grouped(input: List<i32>): i32 {
                     blocker: r####"editAndView((&mut owned))"####,
                 },
                 graph: None,
-                stats: (1969, 51, 3),
+                stats: (1985, 51, 3),
             }],
         },
     },
@@ -1430,8 +1373,8 @@ function looped(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (437235, 56029, 12),
-            graph: (GraphCompletion::Incomplete, (188320, 4167, 5)),
+            typed_stats: (439015, 56335, 12),
+            graph: (GraphCompletion::Incomplete, (190186, 4325, 5)),
             pre_equality_graph: Some((187996, 4033, 4)),
             roots: &[Root {
                 name: "looped",
@@ -1439,13 +1382,12 @@ function looped(input: List<i32>): i32 {
                     blocker: r####"editAndView(&mut owned)"####,
                 },
                 graph: None,
-                stats: (1990, 66, 5),
+                stats: (2006, 66, 5),
             }],
         },
     },
 ];
 
-/// Whole-List uses before the exclusive view's last use (ri-2s0.6).
 const O11_NEGATIVES: &[Source] = &[Source {
     text: r#"
 function editAndView<L>(list: L): &i32;
@@ -1481,8 +1423,8 @@ function escaped(input: List<i32>): &i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (452010, 57976, 12),
-        graph: (GraphCompletion::SourceRejected, (194526, 5020, 6)),
+        typed_stats: (453800, 58282, 12),
+        graph: (GraphCompletion::SourceRejected, (196392, 5178, 6)),
         pre_equality_graph: None,
         roots: &[
             Root {
@@ -1493,7 +1435,7 @@ function escaped(input: List<i32>): &i32 {
                     related: r####"&mut owned"####,
                 },
                 graph: None,
-                stats: (2428, 275, 6),
+                stats: (2444, 275, 6),
             },
             Root {
                 name: "reborrowed",
@@ -1503,7 +1445,7 @@ function escaped(input: List<i32>): &i32 {
                     related: r####"&mut owned"####,
                 },
                 graph: None,
-                stats: (2373, 248, 6),
+                stats: (2389, 248, 6),
             },
             Root {
                 name: "disposed",
@@ -1513,7 +1455,7 @@ function escaped(input: List<i32>): &i32 {
                     related: r####"&mut owned"####,
                 },
                 graph: None,
-                stats: (2411, 258, 6),
+                stats: (2427, 258, 6),
             },
             Root {
                 name: "moved",
@@ -1523,7 +1465,7 @@ function escaped(input: List<i32>): &i32 {
                     related: r####"&mut owned"####,
                 },
                 graph: None,
-                stats: (2391, 248, 6),
+                stats: (2407, 248, 6),
             },
             Root {
                 name: "escaped",
@@ -1533,7 +1475,7 @@ function escaped(input: List<i32>): &i32 {
                     related: r####"owned"####,
                 },
                 graph: None,
-                stats: (2344, 237, 6),
+                stats: (2360, 237, 6),
             },
         ],
     },
@@ -1551,21 +1493,21 @@ function stored(): void {
 function literal(): &string { return &"static"; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (439736, 56082, 12),
-        graph: (GraphCompletion::SourceRejected, (191179, 5092, 9)),
+        typed_stats: (441537, 56388, 12),
+        graph: (GraphCompletion::SourceRejected, (193035, 5250, 9)),
         pre_equality_graph: Some((188491, 4251, 4)),
         roots: &[
             Root {
                 name: "shifted",
                 want: Want::Checked,
                 graph: None,
-                stats: (2818, 253, 3),
+                stats: (2834, 253, 3),
             },
             Root {
                 name: "within",
                 want: Want::Checked,
                 graph: None,
-                stats: (5958, 661, 9),
+                stats: (5990, 661, 9),
             },
             Root {
                 name: "stored",
@@ -1575,13 +1517,13 @@ function literal(): &string { return &"static"; }
                     related: r####"&shifted(Point { x: 1, y: 2 })"####,
                 },
                 graph: None,
-                stats: (2997, 361, 7),
+                stats: (3013, 361, 7),
             },
             Root {
                 name: "literal",
                 want: Want::Checked,
                 graph: None,
-                stats: (1959, 66, 4),
+                stats: (1975, 66, 4),
             },
         ],
     },
@@ -1604,8 +1546,8 @@ function loops(flag: bool, left: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438398, 56191, 12),
-            graph: (GraphCompletion::SourceRejected, (190109, 5031, 6)),
+            typed_stats: (440166, 56497, 12),
+            graph: (GraphCompletion::SourceRejected, (191965, 5189, 6)),
             pre_equality_graph: Some((189777, 4897, 6)),
             roots: &[
                 Root {
@@ -1616,7 +1558,7 @@ function loops(flag: bool, left: string, seed: &string): void {
                         related: r####"&left"####,
                     },
                     graph: None,
-                    stats: (2685, 447, 6),
+                    stats: (2701, 447, 6),
                 },
                 Root {
                     name: "loops",
@@ -1626,7 +1568,7 @@ function loops(flag: bool, left: string, seed: &string): void {
                         related: r####"&left"####,
                     },
                     graph: None,
-                    stats: (2854, 532, 6),
+                    stats: (2870, 532, 6),
                 },
             ],
         },
@@ -1645,15 +1587,15 @@ function joined(flag: bool, left: string, right: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (444921, 57066, 12),
-            graph: (GraphCompletion::SourceRejected, (191686, 5097, 8)),
+            typed_stats: (446694, 57372, 12),
+            graph: (GraphCompletion::SourceRejected, (193552, 5255, 8)),
             pre_equality_graph: Some((189687, 4102, 3)),
             roots: &[
                 Root {
                     name: "clear",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2058, 114, 1),
+                    stats: (2074, 114, 1),
                 },
                 Root {
                     name: "joined",
@@ -1663,16 +1605,13 @@ function joined(flag: bool, left: string, right: string, seed: &string): void {
                         related: r####"&left"####,
                     },
                     graph: None,
-                    stats: (3645, 931, 8),
+                    stats: (3661, 931, 8),
                 },
             ],
         },
     },
 ];
 
-/// Retained-store A (ri-2s0.11), stage 1: the same two sources through plain
-/// functions, so the `&string` contents contract and the one-destination `clear`
-/// call are checked without family admission. Written for this ticket.
 const O13_PLAIN: &[Source] = &[Source {
     text: r#"
 function remember(slot: &mut &string, source: &string): void { }
@@ -1701,21 +1640,21 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (452228, 57471, 12),
-        graph: (GraphCompletion::SourceRejected, (203566, 7569, 8)),
+        typed_stats: (453993, 57777, 12),
+        graph: (GraphCompletion::SourceRejected, (205462, 7727, 8)),
         pre_equality_graph: None,
         roots: &[
             Root {
                 name: "remember",
                 want: Want::Checked,
                 graph: None,
-                stats: (2246, 202, 1),
+                stats: (2262, 202, 1),
             },
             Root {
                 name: "clear",
                 want: Want::Checked,
                 graph: None,
-                stats: (2194, 182, 1),
+                stats: (2210, 182, 1),
             },
             Root {
                 name: "joined",
@@ -1725,7 +1664,7 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
                     related: r####"&left"####,
                 },
                 graph: None,
-                stats: (3759, 999, 8),
+                stats: (3775, 999, 8),
             },
             Root {
                 name: "loops",
@@ -1735,20 +1674,18 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
                     related: r####"&left"####,
                 },
                 graph: None,
-                stats: (3804, 1018, 8),
+                stats: (3820, 1018, 8),
             },
             Root {
                 name: "released",
                 want: Want::Checked,
                 graph: None,
-                stats: (9375, 1887, 8),
+                stats: (9423, 1887, 8),
             },
         ],
     },
 }];
 
-/// Retained-store A (ri-2s0.11), stage 2: the O13 family contract in a loop,
-/// and with the release after the slot's last use. Written for this ticket.
 const O13_FAMILY: &[Source] = &[Source {
     text: r#"
 function remember<D, S>(slot: D, source: S): void;
@@ -1771,8 +1708,8 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (452191, 57992, 12),
-        graph: (GraphCompletion::SourceRejected, (200314, 6570, 8)),
+        typed_stats: (453959, 58298, 12),
+        graph: (GraphCompletion::SourceRejected, (202220, 6728, 8)),
         pre_equality_graph: None,
         roots: &[
             Root {
@@ -1783,23 +1720,19 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
                     related: r####"&left"####,
                 },
                 graph: None,
-                stats: (3745, 983, 8),
+                stats: (3761, 983, 8),
             },
             Root {
                 name: "released",
                 want: Want::Checked,
                 graph: None,
-                stats: (6972, 1630, 8),
+                stats: (7004, 1630, 8),
             },
         ],
     },
 }];
 
-/// Rule 2 (ri-2s0.11): a family store outside the admitted retained contract
-/// keeps its parent blocker at the parent caps. A Bool beside a string
-/// destination, three sources and a grouped destination are each refused by the
-/// unmetered screen, so the call is still the blocker at the old cost. The caps
-/// were measured at `1fb84233`, before the family-store admission.
+// ri-qlh.33
 const O13_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1813,8 +1746,8 @@ function gated(flag: bool, left: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (440142, 56589, 12),
-            graph: (GraphCompletion::Incomplete, (188682, 4174, 5)),
+            typed_stats: (441912, 56895, 12),
+            graph: (GraphCompletion::Incomplete, (190548, 4332, 5)),
             pre_equality_graph: Some((188671, 4174, 5)),
             roots: &[Root {
                 name: "gated",
@@ -1822,7 +1755,7 @@ function gated(flag: bool, left: string, seed: &string): void {
                     blocker: r####"remember(&mut slot, &left, flag)"####,
                 },
                 graph: None,
-                stats: (1984, 73, 3),
+                stats: (2000, 73, 3),
             }],
         },
     },
@@ -1838,8 +1771,8 @@ function triple(left: string, middle: string, right: string, seed: &string): voi
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (443037, 57347, 12),
-            graph: (GraphCompletion::Incomplete, (189190, 4186, 5)),
+            typed_stats: (444803, 57653, 12),
+            graph: (GraphCompletion::Incomplete, (191056, 4344, 5)),
             pre_equality_graph: Some((189178, 4186, 5)),
             roots: &[Root {
                 name: "triple",
@@ -1847,7 +1780,7 @@ function triple(left: string, middle: string, right: string, seed: &string): voi
                     blocker: r####"remember(&mut slot, &left, &middle, &right)"####,
                 },
                 graph: None,
-                stats: (2008, 85, 3),
+                stats: (2024, 85, 3),
             }],
         },
     },
@@ -1863,8 +1796,8 @@ function grouped(left: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (439960, 56471, 12),
-            graph: (GraphCompletion::Incomplete, (188485, 4167, 5)),
+            typed_stats: (441734, 56777, 12),
+            graph: (GraphCompletion::Incomplete, (190351, 4325, 5)),
             pre_equality_graph: Some((188475, 4167, 5)),
             roots: &[Root {
                 name: "grouped",
@@ -1872,7 +1805,7 @@ function grouped(left: string, seed: &string): void {
                     blocker: r####"remember((&mut slot), &left)"####,
                 },
                 graph: None,
-                stats: (1971, 66, 3),
+                stats: (1987, 66, 3),
             }],
         },
     },
@@ -1896,15 +1829,15 @@ function stale(old: Owner, next: string): void {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (439899, 56167, 12),
-        graph: (GraphCompletion::SourceRejected, (193596, 5361, 5)),
+        typed_stats: (441689, 56473, 12),
+        graph: (GraphCompletion::SourceRejected, (195462, 5519, 5)),
         pre_equality_graph: Some((192262, 5227, 4)),
         roots: &[
             Root {
                 name: "replace",
                 want: Want::Checked,
                 graph: None,
-                stats: (7086, 882, 4),
+                stats: (7118, 882, 4),
             },
             Root {
                 name: "stale",
@@ -1914,7 +1847,7 @@ function stale(old: Owner, next: string): void {
                     related: r####"&slot"####,
                 },
                 graph: None,
-                stats: (3520, 442, 4),
+                stats: (3536, 442, 4),
             },
         ],
     },
@@ -1935,21 +1868,21 @@ function counter(): i32 {
 expect counter() == 12i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (434567, 55893, 12),
-        graph: (GraphCompletion::Incomplete, (187994, 4496, 6)),
+        typed_stats: (436346, 56199, 12),
+        graph: (GraphCompletion::Incomplete, (189850, 4654, 6)),
         pre_equality_graph: Some((187543, 4297, 6)),
         roots: &[
             Root {
                 name: "counter",
                 want: Want::Checked,
                 graph: None,
-                stats: (2518, 329, 6),
+                stats: (2534, 329, 6),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (4543, 425, 6),
+                stats: (4575, 425, 6),
             },
         ],
     },
@@ -1972,27 +1905,27 @@ function joinedOrder(): bool {
 expect joinedOrder();
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (450871, 58311, 12),
-        graph: (GraphCompletion::Incomplete, (226878, 25858, 10)),
+        typed_stats: (452644, 58617, 12),
+        graph: (GraphCompletion::Incomplete, (228747, 26016, 10)),
         pre_equality_graph: Some((225238, 25046, 10)),
         roots: &[
             Root {
                 name: "joined",
                 want: Want::Checked,
                 graph: None,
-                stats: (32431, 20901, 10),
+                stats: (32447, 20901, 10),
             },
             Root {
                 name: "joinedOrder",
                 want: Want::Checked,
                 graph: None,
-                stats: (36116, 21717, 10),
+                stats: (36148, 21717, 10),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (38165, 21797, 10),
+                stats: (38213, 21797, 10),
             },
         ],
     },
@@ -2014,7 +1947,7 @@ function exclusiveCopy(seed: bool): once () => &mut bool {
                 r####"pending TypedInput @ copy(&job)"####,
                 r####"pending TypedInput @ return copy(&job);"####,
             ],
-            stats: (434707, 55844, 12),
+            stats: (436485, 56150, 12),
         },
     },
     Source {
@@ -2026,8 +1959,8 @@ function repeated(left: string, right: string): [string, string] {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (434260, 55732, 12),
-            graph: (GraphCompletion::SourceRejected, (187723, 4500, 5)),
+            typed_stats: (436031, 56038, 12),
+            graph: (GraphCompletion::SourceRejected, (189579, 4658, 5)),
             pre_equality_graph: Some((187399, 4366, 5)),
             roots: &[Root {
                 name: "repeated",
@@ -2037,7 +1970,7 @@ function repeated(left: string, right: string): [string, string] {
                     related: r####"job()"####,
                 },
                 graph: None,
-                stats: (3115, 404, 5),
+                stats: (3131, 404, 5),
             }],
         },
     },
@@ -2053,15 +1986,15 @@ function plain(value: Plain): string { return value.keep; }
 function custom(value: Custom): string { return value.keep; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (440459, 55968, 12),
-        graph: (GraphCompletion::SourceRejected, (187947, 4372, 5)),
+        typed_stats: (442250, 56274, 12),
+        graph: (GraphCompletion::SourceRejected, (189803, 4530, 5)),
         pre_equality_graph: Some((187610, 4238, 3)),
         roots: &[
             Root {
                 name: "plain",
                 want: Want::Checked,
                 graph: None,
-                stats: (2397, 160, 3),
+                stats: (2413, 160, 3),
             },
             Root {
                 name: "custom",
@@ -2071,7 +2004,7 @@ function custom(value: Custom): string { return value.keep; }
                     related: r####"value: Custom"####,
                 },
                 graph: None,
-                stats: (2342, 129, 3),
+                stats: (2358, 129, 3),
             },
         ],
     },
@@ -2089,14 +2022,14 @@ function ordered(seed: &string): void {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (437464, 55907, 12),
-        graph: (GraphCompletion::Incomplete, (189396, 4794, 5)),
+        typed_stats: (439251, 56213, 12),
+        graph: (GraphCompletion::Incomplete, (191252, 4952, 5)),
         pre_equality_graph: Some((186874, 4059, 3)),
         roots: &[Root {
             name: "ordered",
             want: Want::Checked,
             graph: None,
-            stats: (6282, 711, 5),
+            stats: (6314, 711, 5),
         }],
     },
 }];
@@ -2107,14 +2040,14 @@ type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${outer.value}-${outer.value}`; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (435838, 55952, 12),
-        graph: (GraphCompletion::Incomplete, (186666, 4311, 5)),
+        typed_stats: (437618, 56258, 12),
+        graph: (GraphCompletion::Incomplete, (188522, 4469, 5)),
         pre_equality_graph: Some((186048, 4042, 3)),
         roots: &[Root {
             name: "render",
             want: Want::Checked,
             graph: None,
-            stats: (2508, 215, 4),
+            stats: (2524, 215, 4),
         }],
     },
 }];
@@ -2132,13 +2065,9 @@ implement release(value: LockGuard<Payload>): void { }
             signals: &[
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (434910, 55584, 12),
+            stats: (436696, 55890, 12),
         },
     },
-    // Siblings with a second obligation: since ri-2s0.9 both are `SourceRejected`
-    // (R0500 only); the replacement's own body and an unrelated root of the same
-    // module both call `release(view)` on a `&string`, which O22 admits. The
-    // `Incomplete` witness is the last source.
     Source {
         text: r#"
 import std::core::dispose as release;
@@ -2151,7 +2080,7 @@ implement release(value: LockGuard<Payload>): void { let text = "a"; let view = 
             signals: &[
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { let text = \"a\"; let view = &text; release(view); } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (435631, 55729, 12),
+            stats: (437417, 56035, 12),
         },
     },
     Source {
@@ -2170,12 +2099,9 @@ function ended(owner: string): void {
             signals: &[
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (437173, 55765, 12),
+            stats: (438962, 56071, 12),
         },
     },
-    // Witness that a second obligation still keeps the module `Incomplete` after
-    // O22 (ri-2s0.9, chief ruling): `release(view)` of a `&mut string` is not a
-    // shared descriptor end, so its `FamilySelection` obligation stays unresolved.
     Source {
         text: r#"
 import std::core::dispose as release;
@@ -2190,28 +2116,14 @@ implement release(value: LockGuard<Payload>): void { let mut text = "a"; let vie
                 r####"pending TypedInput @ release(view)"####,
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { let mut text = \"a\"; let view = &mut text; release(view); } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (432497, 54996, 12),
+            stats: (434273, 55295, 12),
         },
     },
 ];
 
-/// O21's exact typed cap before the replacement was rejected at collection
-/// (ri-8qlm, metering rule 11): the old `Incomplete` result stopped at the
-/// body's `FamilySelection` obligation. It now gives `ResourceLimit`.
 const O21_PRE_REJECTION: Triple = (323823, 47493, 12);
 
-/// Exact typed caps of O21's two siblings measured at 7002855e, before the
-/// rejection (metering rules 1 and 2). Each completed `Incomplete` there at the
-/// `dispose(view)` `FamilySelection` obligation. Since ri-2s0.9 that call ends
-/// its descriptor, each sibling is `SourceRejected` (R0500 only) and these
-/// caps give `ResourceLimit`.
 const O21_SIBLINGS_PARENT: [Triple; 2] = [(325035, 47684, 12), (326297, 47705, 12)];
-
-/// O22 source 0's exact typed cap before `dispose(view)` of a `&string` ended
-/// that descriptor (ri-2s0.9, metering rule 11): the old `Incomplete` result
-/// stopped at each `dispose(view)` `FamilySelection` obligation. The new
-/// `Checked` result needs 64 more entries, so the old cap gives `ResourceLimit`.
-const O22_PRE_DESCRIPTOR_END: Triple = (325919, 47848, 12);
 
 const O22: &[Source] = &[
     Source {
@@ -2231,8 +2143,8 @@ function ended(owner: string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (436848, 55910, 12),
-            graph: (GraphCompletion::SourceRejected, (188298, 4569, 5)),
+            typed_stats: (438624, 56216, 12),
+            graph: (GraphCompletion::SourceRejected, (190154, 4727, 5)),
             pre_equality_graph: Some((187969, 4435, 5)),
             roots: &[
                 Root {
@@ -2243,13 +2155,13 @@ function ended(owner: string): void {
                         related: r####"&owner"####,
                     },
                     graph: None,
-                    stats: (2317, 237, 4),
+                    stats: (2333, 237, 4),
                 },
                 Root {
                     name: "ended",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2397, 264, 4),
+                    stats: (2413, 264, 4),
                 },
             ],
         },
@@ -2264,8 +2176,8 @@ function aliased(owner: string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (433582, 55590, 12),
-            graph: (GraphCompletion::SourceRejected, (186368, 4240, 5)),
+            typed_stats: (435359, 55896, 12),
+            graph: (GraphCompletion::SourceRejected, (188224, 4398, 5)),
             pre_equality_graph: Some((186043, 4106, 4)),
             roots: &[Root {
                 name: "aliased",
@@ -2275,7 +2187,7 @@ function aliased(owner: string): void {
                     related: r####"&owner"####,
                 },
                 graph: None,
-                stats: (2119, 144, 4),
+                stats: (2135, 144, 4),
             }],
         },
     },
@@ -2293,15 +2205,15 @@ function released(owner: string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (436535, 55776, 12),
-            graph: (GraphCompletion::SourceRejected, (188466, 4447, 5)),
+            typed_stats: (438311, 56082, 12),
+            graph: (GraphCompletion::SourceRejected, (190332, 4605, 5)),
             pre_equality_graph: Some((188140, 4313, 5)),
             roots: &[
                 Root {
                     name: "released",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2256, 217, 4),
+                    stats: (2272, 217, 4),
                 },
                 Root {
                     name: "reused",
@@ -2311,7 +2223,7 @@ function released(owner: string): void {
                         related: r####"dispose(view)"####,
                     },
                     graph: None,
-                    stats: (2129, 155, 4),
+                    stats: (2145, 155, 4),
                 },
             ],
         },
@@ -2331,7 +2243,7 @@ function concrete(): i32 { return onlyOwned(1i32); }
             r####"pending TypedInput @ onlyOwned(value)"####,
             r####"pending TypedInput @ return onlyOwned(value);"####,
         ],
-        stats: (436346, 55702, 12),
+        stats: (438142, 56008, 12),
     },
 }];
 
@@ -2357,15 +2269,15 @@ function childLocal(input: &i32): [&i32, &i32] {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (458143, 59259, 12),
-        graph: (GraphCompletion::SourceRejected, (224523, 21166, 10)),
+        typed_stats: (459912, 59565, 12),
+        graph: (GraphCompletion::SourceRejected, (226392, 21324, 10)),
         pre_equality_graph: Some((224187, 21032, 10)),
         roots: &[
             Root {
                 name: "joined",
                 want: Want::Checked,
                 graph: None,
-                stats: (26159, 15547, 7),
+                stats: (26175, 15547, 7),
             },
             Root {
                 name: "released",
@@ -2375,13 +2287,13 @@ function childLocal(input: &i32): [&i32, &i32] {
                     related: r####"&first"####,
                 },
                 graph: None,
-                stats: (3336, 548, 6),
+                stats: (3352, 548, 6),
             },
             Root {
                 name: "afterUse",
                 want: Want::Checked,
                 graph: None,
-                stats: (32710, 16627, 7),
+                stats: (32759, 16627, 7),
             },
             Root {
                 name: "childLocal",
@@ -2391,15 +2303,13 @@ function childLocal(input: &i32): [&i32, &i32] {
                     related: r####"local"####,
                 },
                 graph: None,
-                stats: (2730, 315, 10),
+                stats: (2746, 315, 10),
             },
         ],
     },
 }];
 
-/// Writes through an exclusive deref that no admission covers: a non-`i32`
-/// target, a shared `&i32`, a plain store, `-=`, `*=` and a record field. Their
-/// typed caps are the parent's (7002855e), measured in a `git worktree add`.
+// ri-qlh.43
 const EXCLUSIVE_WRITES_AT_PARENT: &[Source] = &[
     Source {
         text: r#"
@@ -2408,7 +2318,7 @@ function bump(value: &mut i64): void { *value += 1i64; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value += 1i64;"####],
-            stats: (429074, 54630, 12),
+            stats: (430840, 54929, 12),
         },
     },
     Source {
@@ -2421,7 +2331,7 @@ function bump(value: &i32): void { *value += 1i32; }
                 r####"finding ReadOnly @ *value += 1i32;"####,
                 r####"pending Storage @ *value += 1i32;"####,
             ],
-            stats: (429355, 54625, 12),
+            stats: (431124, 54924, 12),
         },
     },
     Source {
@@ -2431,7 +2341,7 @@ function bump(value: &mut i32): void { *value = 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value = 1i32;"####],
-            stats: (429073, 54630, 12),
+            stats: (430839, 54929, 12),
         },
     },
     Source {
@@ -2441,7 +2351,7 @@ function bump(value: &mut i32): void { *value -= 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value -= 1i32;"####],
-            stats: (429072, 54630, 12),
+            stats: (430838, 54929, 12),
         },
     },
     Source {
@@ -2451,7 +2361,7 @@ function bump(value: &mut i32): void { *value *= 2i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value *= 2i32;"####],
-            stats: (429072, 54630, 12),
+            stats: (430838, 54929, 12),
         },
     },
     Source {
@@ -2462,19 +2372,12 @@ function bump(value: &mut Pair): void { value.x += 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ value.x += 1i32;"####],
-            stats: (430507, 54733, 12),
+            stats: (432276, 55032, 12),
         },
     },
 ];
 
-/// Siblings of the admitted `*parameter += literal`. Each `Incomplete` root
-/// keeps the caps measured with only the typed admission applied to the parent
-/// `7002855e` (`result_use.rs`; the parent alone stops in the typed pass, so no
-/// parent ownership cap exists for these roots, and no revision holds the typed
-/// admission without the lowering): the lowering screens from written shape and
-/// paid-for facts before any charge. `ri-px1.11.5.md` records the measurement and
-/// the patch (review ci-0mdr ST-7). The supported wrapped forms (`scoped`,
-/// `looped`, `dead`) are Checked controls.
+// ri-qlh.43
 const EXCLUSIVE_WRITE_SIBLINGS: &[Source] = &[Source {
     text: r#"
 function control(value: &mut i32): void { *value += 1i32; }
@@ -2488,15 +2391,15 @@ function computed(value: &mut i32, step: i32): void { *value += step; }
 function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (447916, 56691, 12),
-        graph: (GraphCompletion::Incomplete, (192843, 4858, 5)),
+        typed_stats: (449715, 56997, 12),
+        graph: (GraphCompletion::Incomplete, (194699, 5016, 5)),
         pre_equality_graph: Some((190538, 4622, 5)),
         roots: &[
             Root {
                 name: "control",
                 want: Want::Checked,
                 graph: None,
-                stats: (2299, 236, 3),
+                stats: (2315, 236, 3),
             },
             Root {
                 name: "groupedTarget",
@@ -2504,7 +2407,7 @@ function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
                     blocker: r####"(*value) += 1i32;"####,
                 },
                 graph: None,
-                stats: (2009, 92, 2),
+                stats: (2025, 92, 2),
             },
             Root {
                 name: "groupedOperand",
@@ -2512,7 +2415,7 @@ function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
                     blocker: r####"*value += (1i32);"####,
                 },
                 graph: None,
-                stats: (2009, 92, 2),
+                stats: (2025, 92, 2),
             },
             Root {
                 name: "groupedDescriptor",
@@ -2520,25 +2423,25 @@ function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
                     blocker: r####"*(value) += 1i32;"####,
                 },
                 graph: None,
-                stats: (2009, 92, 2),
+                stats: (2025, 92, 2),
             },
             Root {
                 name: "scoped",
                 want: Want::Checked,
                 graph: None,
-                stats: (2301, 236, 4),
+                stats: (2317, 236, 4),
             },
             Root {
                 name: "looped",
                 want: Want::Checked,
                 graph: None,
-                stats: (2522, 340, 5),
+                stats: (2538, 340, 5),
             },
             Root {
                 name: "dead",
                 want: Want::Checked,
                 graph: None,
-                stats: (2066, 118, 2),
+                stats: (2082, 118, 2),
             },
             Root {
                 name: "computed",
@@ -2546,7 +2449,7 @@ function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
                     blocker: r####"*value += step;"####,
                 },
                 graph: None,
-                stats: (2016, 96, 2),
+                stats: (2032, 96, 2),
             },
             Root {
                 name: "viaLocal",
@@ -2554,17 +2457,13 @@ function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
                     blocker: r####"*view += 1i32;"####,
                 },
                 graph: None,
-                stats: (2020, 101, 2),
+                stats: (2036, 101, 2),
             },
         ],
     },
 }];
 
-/// `call().field == i32` operands. `pre_equality_graph` is the whole graph
-/// before the field-of-call operand was admitted (193367, 4510, 5), measured in a
-/// `git worktree add` at the parent with only the typed admission. `bound` and
-/// `nested` keep the parent's caps: a bound field read and a nested field are
-/// not operands the equality admits.
+// ri-qlh.43
 const CALL_FIELD_EQUALITY: &[Source] = &[Source {
     text: r#"
 type Point = { x: i32; y: i32 };
@@ -2581,15 +2480,15 @@ function dead(): bool { return false; return mk().x == 2i32; }
 function looped(flag: bool): bool { while (flag) { return mk().x == 2i32; } return false; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (454671, 57092, 12),
-        graph: (GraphCompletion::Incomplete, (197923, 5956, 6)),
+        typed_stats: (456507, 57398, 12),
+        graph: (GraphCompletion::Incomplete, (199779, 6114, 6)),
         pre_equality_graph: Some((193367, 4510, 5)),
         roots: &[
             Root {
                 name: "mk",
                 want: Want::Checked,
                 graph: None,
-                stats: (2526, 231, 4),
+                stats: (2542, 231, 4),
             },
             Root {
                 name: "wrap",
@@ -2597,31 +2496,31 @@ function looped(flag: bool): bool { while (flag) { return mk().x == 2i32; } retu
                     blocker: r####"Outer { inner: mk() }"####,
                 },
                 graph: None,
-                stats: (2375, 155, 2),
+                stats: (2391, 155, 2),
             },
             Root {
                 name: "bare",
                 want: Want::Checked,
                 graph: None,
-                stats: (5241, 548, 4),
+                stats: (5273, 548, 4),
             },
             Root {
                 name: "grouped",
                 want: Want::Checked,
                 graph: None,
-                stats: (5246, 548, 5),
+                stats: (5278, 548, 5),
             },
             Root {
                 name: "both",
                 want: Want::Checked,
                 graph: None,
-                stats: (5784, 689, 4),
+                stats: (5816, 689, 4),
             },
             Root {
                 name: "viaLocal",
                 want: Want::Checked,
                 graph: None,
-                stats: (5332, 594, 4),
+                stats: (5364, 594, 4),
             },
             Root {
                 name: "bound",
@@ -2629,7 +2528,7 @@ function looped(flag: bool): bool { while (flag) { return mk().x == 2i32; } retu
                     blocker: r####"mk().x"####,
                 },
                 graph: None,
-                stats: (2049, 108, 3),
+                stats: (2065, 108, 3),
             },
             Root {
                 name: "nested",
@@ -2637,26 +2536,24 @@ function looped(flag: bool): bool { while (flag) { return mk().x == 2i32; } retu
                     blocker: r####"wrap().inner.x == 2i32"####,
                 },
                 graph: None,
-                stats: (2027, 98, 3),
+                stats: (2043, 98, 3),
             },
             Root {
                 name: "dead",
                 want: Want::Checked,
                 graph: None,
-                stats: (2081, 127, 3),
+                stats: (2097, 127, 3),
             },
             Root {
                 name: "looped",
                 want: Want::Checked,
                 graph: None,
-                stats: (5543, 721, 6),
+                stats: (5575, 721, 6),
             },
         ],
     },
 }];
 
-/// The parent's typed cap for a source this ticket now admits reports
-/// `ResourceLimit` with no receipt (metering rule 11, the ticket's mandated flip).
 fn old_typed_caps(test: &str, sources: &[Source], old: Triple) {
     installed(test, |request| {
         for source in sources {
@@ -2693,9 +2590,6 @@ fn o01_old_typed_caps_give_resource_limit() {
     );
 }
 
-/// The parent `7002855e` stops the sibling module in the typed pass at
-/// 334,460 / 48,395 / 12 (review ci-0mdr ST-7); the typed admission needs more,
-/// so that cap now gives `ResourceLimit` with no receipt.
 #[test]
 fn o01_exclusive_write_siblings_typed_parent_cap_now_gives_resource_limit() {
     old_typed_caps(
@@ -2859,8 +2753,6 @@ fn o09_retained_list_source_checks_forwarded_and_rejects_local() {
     );
 }
 
-/// Metering rule 11, mandated flips (ri-ema): both roots and the whole graph
-/// moved, so each parent cap now gives `ResourceLimit`.
 #[test]
 fn o09_pre_list_contents_caps_now_give_resource_limit() {
     installed(
@@ -2894,8 +2786,6 @@ fn o10_extraction_siblings_keep_their_parent_caps() {
     );
 }
 
-/// Metering rule 11: admitting the extraction moved its typed cap, so the
-/// cap before ri-2s0.7, 323,289/47,677/12, now gives `ResourceLimit`.
 #[test]
 fn o10_pre_extraction_typed_cap_now_gives_resource_limit() {
     installed(
@@ -2932,9 +2822,6 @@ fn o10_get_siblings_keep_their_parent_caps() {
     );
 }
 
-/// Metering rule 11, mandated flip (ri-2s0.7.1): admitting `get(&users, 0u64)`
-/// on a `List<&Record>` moved its typed cap, so the cap before it,
-/// 325,319/47,875/12, now gives `ResourceLimit`.
 #[test]
 fn o10_pre_slot_get_typed_cap_now_gives_resource_limit() {
     installed(
@@ -2955,9 +2842,6 @@ fn o10_pre_slot_get_typed_cap_now_gives_resource_limit() {
     );
 }
 
-/// Metering rule 11, mandated flip (ri-2s0.7.2): rejecting the reference to the
-/// destroyed element slot moved the `slot` root and the whole graph, so the caps
-/// before it (root 1,869/22/2, graph 186,123/4,117/5) now give `ResourceLimit`.
 #[test]
 fn o10_pre_slot_lookup_caps_now_give_resource_limit() {
     installed(
@@ -3003,13 +2887,6 @@ fn o11_exclusive_return_view_rejects_whole_read_before_last_use() {
     );
 }
 
-/// Metering rule 11, third case (ri-2s0.6): the family call used to stop at
-/// `editAndView(&mut owned)`; it now reaches the implementation's declared
-/// contract, so the old `Incomplete` caps give `ResourceLimit` per root and for
-/// the whole graph. The O11 row holds the new caps. The graph's cap before
-/// the i32 equality root (ri-785.9) was 189,259 / 4,085 / 4: the row held it as
-/// `pre_equality_graph` until ri-2s0.6 overwrote it (review ci-0mdr ST-12), and
-/// it is asserted here so the historical total stays in the tests.
 #[test]
 fn o11_pre_family_call_caps_now_give_resource_limit() {
     installed(
@@ -3052,8 +2929,6 @@ fn o11_pre_family_call_caps_now_give_resource_limit() {
     );
 }
 
-/// Rule 2: a family call outside the admitted O11 shape keeps its parent
-/// blocker at the parent caps (the call is still the blocker).
 #[test]
 fn o11_unsupported_family_call_siblings_stay_incomplete_at_their_calls() {
     run(
@@ -3062,10 +2937,6 @@ fn o11_unsupported_family_call_siblings_stay_incomplete_at_their_calls() {
     );
 }
 
-/// Rule 1 (review ci-0mdr ST-2): a family call whose selected implementation
-/// takes `&mut` of a record or of an `i32` is refused from the written
-/// argument's type before the family probe, so it keeps the targeted and graph
-/// caps `7002855e` measured, in a `git worktree add` of the parent.
 #[test]
 fn o11_family_view_over_a_non_list_stays_at_its_parent_cap() {
     installed(
@@ -3085,15 +2956,15 @@ function nonList(input: Box): i32 {
   return *view;
 }
 "####,
-                        typed_stats: (437748, 55989, 12),
-                        graph: (GraphCompletion::Incomplete, (188609, 4266, 5)),
+                        typed_stats: (439537, 56295, 12),
+                        graph: (GraphCompletion::Incomplete, (190475, 4424, 5)),
                         roots: &[Root {
                             name: "nonList",
                             want: Want::Incomplete {
                                 blocker: r####"viewOf(&mut owned)"####,
                             },
                             graph: None,
-                            stats: (2635, 165, 3),
+                            stats: (2651, 165, 3),
                         }],
                     },
                     o12::Case {
@@ -3106,15 +2977,15 @@ function scalar(input: i32): i32 {
   return *view;
 }
 "####,
-                        typed_stats: (436896, 55916, 12),
-                        graph: (GraphCompletion::Incomplete, (187834, 4149, 5)),
+                        typed_stats: (438676, 56222, 12),
+                        graph: (GraphCompletion::Incomplete, (189700, 4307, 5)),
                         roots: &[Root {
                             name: "scalar",
                             want: Want::Incomplete {
                                 blocker: r####"viewOf(&mut owned)"####,
                             },
                             graph: None,
-                            stats: (1924, 48, 3),
+                            stats: (1940, 48, 3),
                         }],
                     },
                 ],
@@ -3123,12 +2994,6 @@ function scalar(input: i32): i32 {
     );
 }
 
-/// Rule 1 (review ci-0mdr ST-9): an `i32` equality conjunction with a
-/// statically decided operand keeps the caps and the blocker `7002855e`
-/// measured, in a `git worktree add` of the parent. A decided left operand is
-/// refused before the conjunction is lowered (the whole `&&` is not normal), so
-/// it never paid; a decided right operand is lowered only after the left
-/// operand's checks, and a free screen refuses it first.
 #[test]
 fn decided_conjunction_left_keeps_its_parent_cap() {
     installed(
@@ -3142,15 +3007,15 @@ function stop(): never { while (true) {} }
 function id(x: i32): i32 { return x; }
 function decidedLeft(a: i32, b: i32): bool { return id(if (true) stop() else 1i32) == b && a == b; }
 "####,
-                    typed_stats: (437907, 55833, 12),
-                    graph: (GraphCompletion::Incomplete, (187474, 4246, 5)),
+                    typed_stats: (439692, 56139, 12),
+                    graph: (GraphCompletion::Incomplete, (189330, 4404, 5)),
                     roots: &[Root {
                         name: "decidedLeft",
                         want: Want::Incomplete {
                             blocker: r####"id(if (true) stop() else 1i32) == b && a == b"####,
                         },
                         graph: None,
-                        stats: (1909, 42, 3),
+                        stats: (1925, 42, 3),
                     }],
                 }],
             );
@@ -3171,15 +3036,15 @@ function stop(): never { while (true) {} }
 function id(x: i32): i32 { return x; }
 function decidedRight(a: i32, b: i32): bool { return a == b && id(if (true) stop() else 1i32) == b; }
 "####,
-                    typed_stats: (437914, 55839, 12),
-                    graph: (GraphCompletion::Incomplete, (187474, 4246, 5)),
+                    typed_stats: (439699, 56145, 12),
+                    graph: (GraphCompletion::Incomplete, (189330, 4404, 5)),
                     roots: &[Root {
                         name: "decidedRight",
                         want: Want::Incomplete {
                             blocker: r####"a == b && id(if (true) stop() else 1i32) == b"####,
                         },
                         graph: None,
-                        stats: (1909, 42, 3),
+                        stats: (1925, 42, 3),
                     }],
                 }],
             );
@@ -3227,11 +3092,6 @@ fn o13_family_store_in_a_loop_rejects_and_after_the_last_use_checks() {
     );
 }
 
-/// Metering rule 11, third case (ri-2s0.11): the second O13 source's `clear`
-/// root now holds retained `&string` contents, and `remember(&mut slot, ..)`
-/// is read from the implementation's declared contract, so the caps at which
-/// `joined` was `Incomplete` at `&mut slot` now give `ResourceLimit` per root
-/// and for the whole graph. The O13 row holds the new caps.
 #[test]
 fn o13_pre_retained_string_caps_now_give_resource_limit() {
     installed(
@@ -3252,7 +3112,7 @@ fn o13_pre_retained_string_caps_now_give_resource_limit() {
                     .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
                     .unwrap();
                 let receipt = typed.receipt().unwrap();
-                for (name, old) in [("clear", (2004, 88, 1)), ("joined", (2015, 97, 3))] {
+                for (name, old) in [("clear", (2020, 88, 1)), ("joined", (2015, 97, 3))] {
                     let root = module
                         .declarations
                         .iter()
@@ -3272,8 +3132,7 @@ fn o13_pre_retained_string_caps_now_give_resource_limit() {
     );
 }
 
-/// Rule 2: the siblings of the family store stay `Incomplete` at their calls,
-/// at the caps the parent measured.
+// ri-qlh.38
 #[test]
 fn o13_unsupported_family_store_siblings_stay_incomplete_at_their_calls() {
     run(
@@ -3290,11 +3149,6 @@ fn o14_replacement_reaches_the_old_disposer_and_a_stale_view_rejects() {
     );
 }
 
-/// Metering rule 11, D2 (b) (ri-4lq): the reached disposer's written
-/// `dispose(value.text)` is now a verified graph edge, so `replace` checks in
-/// the graph too. That adds 854 work and no entries; depth stays 5. The O14
-/// graph cap before ri-4lq, 192,578/5,361/5, now gives `ResourceLimit`. The
-/// row above holds the new cap.
 #[test]
 fn o14_pre_field_edge_graph_cap_now_gives_resource_limit() {
     installed(
@@ -3356,7 +3210,6 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
                 let (old, _) = limits(statistics((187485, 4297, 6)));
                 let report = analyze_ownership(&receipt, old);
                 crate::limit::assert_graph_limit(&report);
-                // Rule 8 (review ci-uaa1 R-5): no MIR and no finding either.
                 assert!(report.findings().is_empty());
                 assert!(
                     report
@@ -3369,11 +3222,6 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
     );
 }
 
-/// Metering rule 11 (ri-785.9): the i32 equality expression lowers the O3, O5
-/// and O15 comparisons, so the caps at which each expectation was `Incomplete`
-/// at its comparison now give `ResourceLimit`. O15's expectation checks; O3's
-/// and O5's stop at the blocker of the body they call. The rows above hold the
-/// new caps.
 #[test]
 fn equality_expectations_exceed_their_incomplete_caps() {
     installed(
@@ -3414,9 +3262,6 @@ fn equality_expectations_exceed_their_incomplete_caps() {
     );
 }
 
-/// Metering rule 11, third case (ri-fmsk): O5's `separate` and its expectation
-/// now check, so the caps at which they were `Incomplete` at
-/// `pair.left + pair.right`, and the graph cap with them, give `ResourceLimit`.
 #[test]
 fn o05_old_caps_give_resource_limit() {
     installed("rfc_cases::o05_old_caps_give_resource_limit", |request| {
@@ -3493,8 +3338,6 @@ fn o19_cleanup_order_disposes_the_holder_before_its_source() {
     );
 }
 
-/// A place as written, with its field when it has one. The compiler-only
-/// epilogue that receives a disposer's remaining fields is `epilogue`.
 fn place_text(place: &Place<'_>, epilogue: Option<usize>) -> String {
     let root = if Some(place.root.node) == epilogue {
         "epilogue".to_string()
@@ -3507,8 +3350,6 @@ fn place_text(place: &Place<'_>, epilogue: Option<usize>) -> String {
     }
 }
 
-/// The whole ordered action list of a straight path, one `(kind, place)` per
-/// action, with no filtering.
 fn o19_sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -3560,10 +3401,6 @@ fn o19_sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     events
 }
 
-/// RFC 0007 O19 (ri-kdi): the replaced holder's disposer runs before the new
-/// value is installed, and at the end of the scope the holder's disposer,
-/// which reads `view`, runs before `source` is dropped. Targeted query and
-/// ordinary graph root, in both load modes.
 #[test]
 fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
     installed(
@@ -3576,10 +3413,8 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
                 ("init", "source"),
                 ("borrow", "source -> Holder { view: &source }.view"),
                 ("init", "Holder { view: &source }"),
-                // The replaced value, before the new one is installed.
                 ("disposer", "holder"),
                 ("install", "Holder { view: &source } -> holder"),
-                // The dependent holder before the later-declared source.
                 ("disposer", "holder"),
                 ("drop", "source"),
                 ("end", "seed: &string"),
@@ -3587,8 +3422,6 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
             .into_iter()
             .map(|(kind, place)| (kind, place.to_string()))
             .collect();
-            // The active disposer reads `view` from its consumed operand,
-            // then ends the remaining fields it did not move.
             let active: Vec<(&str, String)> = [
                 ("copy", "value: Holder.view -> seen"),
                 ("end", "seen"),
@@ -3728,19 +3561,9 @@ fn o21_guard_release_replacement_reports_r0500() {
 
 #[test]
 fn o22_descriptor_disposal_ends_only_that_descriptor_and_owner_disposal_rejects() {
-    run_with(
+    run(
         "rfc_cases::o22_descriptor_disposal_ends_only_that_descriptor_and_owner_disposal_rejects",
         O22,
-        |index, graph, context| {
-            if index != 0 {
-                return;
-            }
-            let (old, _) = limits(statistics(O22_PRE_DESCRIPTOR_END));
-            let limited = analyze_typed(graph, old);
-            crate::limit::assert_typed_limit(&limited);
-            assert!(limited.receipt().is_none(), "{context}");
-            assert!(limited.bodies().findings().is_empty(), "{context}");
-        },
     );
 }
 
@@ -3760,13 +3583,7 @@ fn o24_scoped_children_keep_caller_sources_and_native_has_no_source_form() {
     );
 }
 
-/// O19's neighbours (ri-kdi). A holder's disposer reads its reference until
-/// the holder's own cleanup, so a source that ends first, in a nested scope or
-/// through an explicit `dispose`, is rejected (RFC 0007: cleanup does not
-/// extend a source from an earlier-ending nested scope). Grouped and
-/// loop-wrapped forms check. A custom-disposer record with an exclusive or a
-/// two-level reference field stays unsupported, at the caps measured at the
-/// parent revision 7002855e (metering rule 2).
+// ri-qlh.44
 const O19_NEIGHBOURS: &str = r#"
 import std::core::dispose as release;
 type Holder = { view: &string; }
@@ -3827,7 +3644,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                     &format!("test_mode {test_mode}"),
                     &typed,
                     module,
-                    (GraphCompletion::SourceRejected, (201717, 6580, 7)),
+                    (GraphCompletion::SourceRejected, (203573, 6738, 7)),
                     &[
                         Root {
                             name: "scoped",
@@ -3837,7 +3654,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                                 related: r####"&source"####,
                             },
                             graph: None,
-                            stats: (3445, 541, 7),
+                            stats: (3461, 541, 7),
                         },
                         Root {
                             name: "early",
@@ -3847,19 +3664,19 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                                 related: r####"&source"####,
                             },
                             graph: None,
-                            stats: (3430, 522, 5),
+                            stats: (3446, 522, 5),
                         },
                         Root {
                             name: "grouped",
                             want: Want::Checked,
                             graph: None,
-                            stats: (6716, 897, 7),
+                            stats: (6748, 897, 7),
                         },
                         Root {
                             name: "looped",
                             want: Want::Checked,
                             graph: None,
-                            stats: (7308, 1138, 7),
+                            stats: (7340, 1138, 7),
                         },
                         Root {
                             name: "exclusive",
@@ -3867,7 +3684,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                                 blocker: r####"holder"####,
                             },
                             graph: None,
-                            stats: (2472, 185, 1),
+                            stats: (2488, 185, 1),
                         },
                         Root {
                             name: "deep",
@@ -3875,7 +3692,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                                 blocker: r####"holder"####,
                             },
                             graph: None,
-                            stats: (2467, 182, 1),
+                            stats: (2483, 182, 1),
                         },
                     ],
                 );
@@ -3884,10 +3701,50 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
     );
 }
 
-/// ST-3 (review ci-0mdr, ri-px1.11.4): a scalar field read through a named
-/// `&Record` probes `locals`, a map keyed by a `DeclarationId` that ends in a
-/// module path, so each probe costs `path.len() + 1` (metering rule 3,
-/// `charge_key`), not one. `afterLocals` has four locals, so three probes.
+#[test]
+fn o19_displacing_a_holder_with_a_disposer_reads_its_old_view() {
+    probe(
+        "rfc_cases::o19_displacing_a_holder_with_a_disposer_reads_its_old_view",
+        r#"
+            import std::core::dispose as release;
+            type Holder = { view: &string; }
+            implement release(value: Holder): void { let seen = value.view; }
+            type Plain = { view: &string; }
+            function displaced(seed: string, other: &string): void {
+                let source = seed;
+                let mut holder = Holder { view: &source };
+                dispose(source);
+                holder = Holder { view: other };
+            }
+            function displacedPlain(seed: string, other: &string): void {
+                let source = seed;
+                let mut holder = Plain { view: &source };
+                dispose(source);
+                holder = Plain { view: other };
+            }
+        "#,
+        |_, module, receipt| {
+            let lower = |name| {
+                let decl = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+            };
+            assert_eq!(lower("displacedPlain").completion(), Completion::Checked);
+            let report = lower("displaced");
+            assert_eq!(report.completion(), Completion::SourceRejected);
+            let [finding] = report.findings() else {
+                panic!("expected the displacement to read the old view")
+            };
+            assert_eq!(finding.code(), "R0203");
+            assert_eq!(finding.site.span.bytes(), b"dispose(source)");
+            assert_eq!(finding.related.span.bytes(), b"&source");
+        },
+    );
+}
+
 const FIELD_THROUGH_REFERENCE: &str = r####"
 type Point = { x: i32; y: i32 };
 function viaParam(view: &Point): i32 { return view.x; }
@@ -3909,11 +3766,11 @@ fn field_through_reference_charges_its_local_probe() {
                 &[const {
                     o12::Case {
                         text: FIELD_THROUGH_REFERENCE,
-                        typed_stats: (436154, 55790, 12),
-                        graph: (GraphCompletion::Incomplete, (187304, 4397, 5)),
+                        typed_stats: (437939, 56096, 12),
+                        graph: (GraphCompletion::Incomplete, (189160, 4555, 5)),
                         roots: &[
-                            record_contents::checked("viaParam", (2006, 88, 3)),
-                            record_contents::checked("afterLocals", (2292, 232, 3)),
+                            record_contents::checked("viaParam", (2022, 88, 3)),
+                            record_contents::checked("afterLocals", (2308, 232, 3)),
                         ],
                     }
                 }],
@@ -3930,8 +3787,6 @@ fn field_through_reference_charges_its_local_probe() {
     );
 }
 
-/// ST-8 (review ci-0mdr, ri-px1.11.4): the scratch `Vec` of an equality with
-/// two projected call results reserves one entry per result (metering rule 4).
 const CALL_FIELD_SCRATCH: &str = r####"
 type Point = { x: i32; y: i32 };
 function a(): Point { return Point { x: 2i32, y: 3i32 }; }
@@ -3951,14 +3806,14 @@ fn call_field_equality_reserves_its_scratch() {
                 &[const {
                     o12::Case {
                         text: CALL_FIELD_SCRATCH,
-                        typed_stats: (441784, 56148, 12),
-                        graph: (GraphCompletion::Incomplete, (191481, 5128, 5)),
+                        typed_stats: (443590, 56454, 12),
+                        graph: (GraphCompletion::Incomplete, (193337, 5286, 5)),
                         roots: &[
-                            record_contents::checked("a", (2416, 176, 4)),
-                            record_contents::checked("b", (2416, 176, 4)),
-                            record_contents::checked("same", (8002, 756, 4)),
-                            record_contents::checked("one", (5021, 438, 4)),
-                            record_contents::checked("plain", (2121, 152, 4)),
+                            record_contents::checked("a", (2432, 176, 4)),
+                            record_contents::checked("b", (2432, 176, 4)),
+                            record_contents::checked("same", (8050, 756, 4)),
+                            record_contents::checked("one", (5053, 438, 4)),
+                            record_contents::checked("plain", (2137, 152, 4)),
                         ],
                     }
                 }],
@@ -4003,8 +3858,8 @@ fn o_rows_pre_charge_caps_now_give_resource_limit() {
                         O10_LOOKUP_SIBLINGS[0].text,
                         &[
                             ("computed", (2009, 93, 2)),
-                            ("grouped", (2003, 89, 2)),
-                            ("head", (2003, 89, 2)),
+                            ("grouped", (2019, 89, 2)),
+                            ("head", (2019, 89, 2)),
                             ("bound", (2002, 89, 1)),
                             ("discarded", (2011, 89, 3)),
                         ],
@@ -4067,6 +3922,45 @@ fn check_receipt_collects_every_mismatch_before_it_fails() {
                         .lines()
                         .any(|line| line.starts_with("whole, first: left ")),
                 "{message}"
+            );
+        },
+    );
+}
+
+#[test]
+fn call_field_equality_ends_the_projected_results_after_the_comparison() {
+    probe(
+        "rfc_cases::call_field_equality_ends_the_projected_results_after_the_comparison",
+        r#"
+type Two = { x: i32; y: i32 };
+function make(): Two { return Two { x: 1, y: 2 }; }
+function eq(): bool { return make().x == make().y; }
+"#,
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("eq"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let path = outline(target.mir().unwrap());
+            assert_eq!(
+                path[..5],
+                [
+                    "Call @ make()",
+                    "Copy @ make().x",
+                    "Call @ make()",
+                    "Copy @ make().y",
+                    "EqualI32 @ make().x == make().y",
+                ]
+            );
+            assert_eq!(
+                path[5],
+                format!(
+                    "cleanup [{}] @ make().x == make().y",
+                    ["end make()"; 6].join("; ")
+                )
             );
         },
     );

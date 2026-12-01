@@ -1,4 +1,3 @@
-//! Concrete Result-use for one fresh canonical result beside a scalar job.
 use super::*;
 
 pub(super) struct FreshPlan<'g> {
@@ -12,7 +11,10 @@ pub(super) struct FreshPlan<'g> {
 impl<'a, 'g> Check<'a, 'g> {
     fn bool_i32_result(&self, ty: &Type<'g>) -> bool {
         matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
-            if *declaration == self.core.result.declaration
+            if self
+                .core
+                .result
+                .is_some_and(|result| *declaration == result.declaration)
                 && matches!(arguments.as_slice(), [ok, err]
                     if primitive(ok, "bool") && primitive(err, "i32")))
     }
@@ -37,16 +39,11 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     fn captured_flag_source(&mut self, declaration: &'g DeclarationId) -> Work<Root<'g>> {
-        // A whole-local capture has no projections. Resolve the caller's
-        // current storage; a copyable Boolean match does not redirect it.
         let mut source = Root::Local(declaration);
         self.redirect_view(&mut source, &mut Vec::new())?;
         Ok(source)
     }
 
-    /// On the proved immediate handoff the sibling returns the value it just
-    /// captured. An unknown flag has two possible *equal* input/output values,
-    /// not four independent combinations. Future writes can change either slot.
     pub(in crate::analysis::typed::result_use) fn split_captured_flag(
         &mut self,
         call: NodeId,
@@ -101,6 +98,9 @@ impl<'a, 'g> Check<'a, 'g> {
             return Ok(None);
         }
         let (variant, capture) = if returns_result {
+            let Some(result) = self.core.result else {
+                return Ok(None);
+            };
             if !arrow.captures.is_empty() {
                 return Ok(None);
             }
@@ -109,20 +109,20 @@ impl<'a, 'g> Check<'a, 'g> {
                     if ok.base.is_none()
                         && ok.fields.is_empty()
                         && matches!(ok.ty.as_ref(), TypeTerm::Variant { parent, declaration }
-                            if *declaration == self.core.result.success && self.bool_i32_result(parent)) =>
+                            if *declaration == result.success && self.bool_i32_result(parent)) =>
                 {
                     let [payload] = ok.arguments.as_slice() else {
                         return Ok(None);
                     };
-                    (*payload, "bool", self.core.result.success)
+                    (*payload, "bool", result.success)
                 }
                 Some(DataExpression::ErrorConstruction(err))
                     if err.operation == crate::analysis::typed::ErrorOperation::Construct
                         && err.retained.is_none()
                         && self.bool_i32_result(&err.result)
-                        && err.failure == self.core.result.failure =>
+                        && err.failure == result.failure =>
                 {
-                    (err.value, "i32", self.core.result.failure)
+                    (err.value, "i32", result.failure)
                 }
                 _ => return Ok(None),
             };
@@ -194,8 +194,6 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<Option<Vec<Located<'g>>>> {
         let mut environment = Residence::default();
         if let Some(capture) = plan.capture {
-            // Neither acquisition writes this scalar. Read the captured value,
-            // not a fresh unconstrained bool that could invent a discard path.
             let source = self.captured_flag_source(capture)?;
             if let Some(truth) =
                 caller.test(source, &[], &Constructor::Boolean(true), self.budget)?

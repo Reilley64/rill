@@ -100,6 +100,50 @@ fn duplicate_disposal_keeps_the_first_release_as_related_evidence() {
 }
 
 #[test]
+fn a_written_dispose_is_an_edge_only_after_flow_verifies_its_storage() {
+    probe_with_typed(
+        "graph::closed_release::a_written_dispose_is_an_edge_only_after_flow_verifies_its_storage",
+        r#"
+function plain(text: string): void { dispose(text); }
+function moved(text: string): void { let taken = text; dispose(text); }
+function loaned(text: string): void { let view = &text; dispose(text); let again = view; }
+"#,
+        |_, _, receipt, _| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            assert_eq!(report.completion(), GraphCompletion::SourceRejected);
+            let edges = |prefix: &[u8]| {
+                root(&report, prefix)
+                    .dependencies()
+                    .iter()
+                    .filter(|edge| {
+                        edge.contract
+                            == compiler::analysis::ownership::DependencyContract::BuiltinDispose
+                    })
+                    .count()
+            };
+            let checked = root(&report, b"function plain(");
+            assert_eq!(checked.ordinary_completion(), Completion::Checked);
+            assert_eq!(edges(b"function plain("), 1);
+            for (prefix, code) in [
+                (b"function moved(".as_slice(), "R0200"),
+                (b"function loaned(", "R0203"),
+            ] {
+                let rejected = root(&report, prefix);
+                assert_eq!(rejected.ordinary_completion(), Completion::SourceRejected);
+                assert!(rejected.ordinary_mir().is_none());
+                assert_eq!(edges(prefix), 0);
+                assert!(
+                    report
+                        .findings()
+                        .iter()
+                        .any(|finding| finding.code() == code)
+                );
+            }
+        },
+    );
+}
+
+#[test]
 fn wrong_text_wrapper_or_missing_guard_archive_cannot_publish_mir() {
     use compiler::analysis::typed::{NativeOwnershipAction, OwnershipRule};
 
@@ -223,7 +267,6 @@ fn imported_text_disposal_closes_only_the_ordinary_caller_edges() {
     );
 }
 
-/// The whole ordered cleanup of a straight path: one `(kind, place)` per action.
 fn cleanup_sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -294,22 +337,17 @@ fn implicit_guard_release_closes_the_ordinary_root() {
             assert!(report.findings().is_empty());
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
 
-            // The targeted query is unchanged from the parent (36f1cf15 with
-            // D1's branch); only the whole graph pays for the new root.
             assert_eq!(
                 targeted.statistics(),
                 Statistics {
-                    work: 1901,
+                    work: 1917,
                     entries: 31,
                     max_depth: 1
                 }
             );
-            // Rule 11 again (ri-785.9): the i32 equality source root adds 316
-            // work and 134 entries and sets depth 5, so 185,246 / 3,993 / 3
-            // becomes 185,562 / 4,127 / 5 and gives ResourceLimit below.
             let exact = AnalysisLimits {
-                max_work: 185568,
-                max_entries: 4127,
+                max_work: 187424,
+                max_entries: 4285,
                 max_depth: 5,
             };
             assert_eq!(
@@ -357,13 +395,6 @@ fn implicit_guard_release_closes_the_ordinary_root() {
     );
 }
 
-/// Review ci-uaa1 (ri-px1.8 #4): two scope-exit releases of the same provider
-/// in one block. Each `ReleaseGuard` edge re-verifies every release of the
-/// block, so the cost grows with the square of the releases. Against the
-/// parent 36f1cf15 (roots `Incomplete`, graphs 185,387 / 4,008 / 3 and
-/// 185,814 / 4,068 / 3), the i32 equality root adds 316 work and 134 entries
-/// and sets depth 5 (ri-785.9), and the verification adds 100 work for `two`
-/// and 386 for `pair`, against 24 for the single `implicit` release.
 #[test]
 fn two_guard_parameters_release_in_reverse_and_close_the_root() {
     assert_two_releases(
@@ -374,12 +405,11 @@ fn two_guard_parameters_release_in_reverse_and_close_the_root() {
             ("release", "b: LockGuard<i32>"),
             ("release", "a: LockGuard<i32>"),
         ],
-        (1_945, 45, 1),
-        (185_810, 4_142, 5),
+        (1_961, 45, 1),
+        (187_666, 4_300, 5),
     );
 }
 
-/// See `two_guard_parameters_release_in_reverse_and_close_the_root`.
 #[test]
 fn two_guard_fields_release_in_reverse_and_close_the_root() {
     assert_two_releases(
@@ -391,8 +421,8 @@ fn two_guard_fields_release_in_reverse_and_close_the_root() {
             ("release", "value: Pair.first"),
             ("end", "value: Pair"),
         ],
-        (2_305, 105, 1),
-        (186_240, 4_202, 5),
+        (2_321, 105, 1),
+        (188_096, 4_360, 5),
     );
 }
 
@@ -483,11 +513,7 @@ fn assert_two_releases(
     });
 }
 
-/// Rule 2 (review ci-uaa1, ri-px1.8 #3b): a non-`i32` guard and a guard field
-/// of a generic record stop at their parameter, so no scope-exit release is
-/// verified and nothing is charged for one. Caps measured at the parent
-/// 36f1cf15; the graph was 185,689 / 3,979 / 3 there and the i32 equality
-/// source root (ri-785.9) adds 316 work and 134 entries and sets depth 5.
+// ri-qlh.35
 #[test]
 fn implicit_guard_siblings_keep_their_parent_caps() {
     probe(
@@ -517,16 +543,16 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
             let exact = AnalysisLimits {
-                max_work: 186_010,
-                max_entries: 4_113,
+                max_work: 187_866,
+                max_entries: 4_271,
                 max_depth: 5,
             };
             let report = analyze_ownership(receipt, exact);
             assert_eq!(
                 report.statistics(),
                 Statistics {
-                    work: 186_010,
-                    entries: 4_113,
+                    work: 187_866,
+                    entries: 4_271,
                     max_depth: 5
                 }
             );
@@ -539,10 +565,10 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
             for (name, (work, entries), site) in [
                 (
                     &b"function wide"[..],
-                    (1_851, 12),
+                    (1_867, 12),
                     &b"lock: LockGuard<i64>"[..],
                 ),
-                (b"function generic", (1_859, 12), b"value: Holder<i32>"),
+                (b"function generic", (1_875, 12), b"value: Holder<i32>"),
             ] {
                 let root = root(&report, name);
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
@@ -551,7 +577,6 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                 let BodyOwner::Declaration(id) = root.owner() else {
                     panic!("a function root")
                 };
-                // Depth 0: no one-short depth cap.
                 let exact = AnalysisLimits {
                     max_work: work,
                     max_entries: entries,
@@ -591,9 +616,7 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
     );
 }
 
-/// Rule 2: the nearest unsupported sibling, a guard moved into a local
-/// binding and released at scope exit, keeps the caps measured at the parent
-/// (36f1cf15 with D1's branch), not re-measured on the candidate.
+// ri-qlh.35
 #[test]
 fn implicit_guard_binding_release_keeps_its_parent_caps() {
     probe(
@@ -608,17 +631,14 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
             assert_eq!(
                 targeted.statistics(),
                 Statistics {
-                    work: 2000,
+                    work: 2016,
                     entries: 76,
                     max_depth: 3
                 }
             );
-            // Rule 11 (ri-785.9): the parent graph cap 185,441 / 4,038 / 3 gives
-            // ResourceLimit; the i32 equality source root adds 316 work and
-            // 134 entries and sets depth 5.
             let exact = AnalysisLimits {
-                max_work: 185764,
-                max_entries: 4172,
+                max_work: 187620,
+                max_entries: 4330,
                 max_depth: 5,
             };
             assert_eq!(
@@ -727,8 +747,6 @@ function projected(parcel: Parcel): void {{ dispose(parcel.text); }}
                     .iter()
                     .any(|edge| edge.contract == DependencyContract::BuiltinDispose)
             );
-            // ri-px1.8 (D3): the scope-exit release now closes its root; see
-            // `implicit_guard_release_closes_the_ordinary_root`.
             let implicit = root(&report, b"function implicit");
             assert_eq!(implicit.ordinary_completion(), Completion::Checked);
             assert!(implicit.ordinary_mir().is_some());

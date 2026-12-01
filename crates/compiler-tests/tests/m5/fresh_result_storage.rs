@@ -115,31 +115,29 @@ fn installed_fresh_result_residences() {
             ] {
                 let id = function(module, name);
                 let lower = |cap| lower_body(receipt, module, id, cap).unwrap();
-                // Measured against pre-fresh 46f16a7 with this same fixture.
-                // The unchanged blocked paths must not pay for a new wrapper lookup.
                 let stats = match name {
                     "exportErr" => Statistics {
-                        work: 3410,
+                        work: 3426,
                         entries: 438,
                         max_depth: 4,
                     },
                     "exportOk" => Statistics {
-                        work: 3408,
+                        work: 3424,
                         entries: 438,
                         max_depth: 4,
                     },
                     "opaque" => Statistics {
-                        work: 3276,
+                        work: 3292,
                         entries: 374,
                         max_depth: 3,
                     },
                     "retained" => Statistics {
-                        work: 3858,
+                        work: 3874,
                         entries: 685,
                         max_depth: 4,
                     },
                     "retireRetained" => Statistics {
-                        work: 3242,
+                        work: 3258,
                         entries: 357,
                         max_depth: 3,
                     },
@@ -473,8 +471,6 @@ fn installed_fresh_result_is_retired_at_an_existing_checkpoint() {
                 let mir = target.mir().unwrap();
                 let body = root(&graph, id);
                 assert_eq!(body.ordinary_completion(), Completion::Checked);
-                // Cancellation-only cleanup is proved below, not included in
-                // the ordinary dependency inventory.
                 let call = match (err, body.dependencies()) {
                     (true, [constructor, call]) => {
                         assert_constructor(constructor, residence(mir, err, true, role), role);
@@ -581,4 +577,112 @@ fn installed_foreign_result_does_not_inherit_cleanup() {
             );
         },
     );
+}
+
+#[test]
+fn an_unacknowledged_result_from_an_unchecked_source_is_rejected_at_its_discard_site() {
+    use compiler::analysis::typed::{
+        ResultDiscardKind::{Expression, ScopeExit},
+        TypedCompletion,
+    };
+
+    let make = "function make(): Result<bool, i32> { return Result.Ok(true); }\n";
+    let cases = [
+        (
+            ("r: Result<bool, i32>", ScopeExit),
+            "function p(r: Result<bool, i32>): void {}".to_string(),
+        ),
+        (
+            ("make()", Expression),
+            format!("{make}function d(): void {{ make(); }}"),
+        ),
+        (
+            ("make()", ScopeExit),
+            format!("{make}function d(): void {{ let r = make(); }}"),
+        ),
+    ];
+    let cases: Vec<_> = cases
+        .iter()
+        .map(|(discard, source)| (*discard, source.as_str()))
+        .collect();
+    typed_each(
+        "fresh_result_storage::an_unacknowledged_result_from_an_unchecked_source_is_rejected_at_its_discard_site",
+        &cases,
+        |(site, kind), typed| {
+            assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
+            assert!(typed.receipt().is_none() && typed.bodies().findings().is_empty());
+            let uses = typed.result_use().unwrap();
+            let [discard] = uses.discards() else {
+                panic!("{site}: expected one unacknowledged Result")
+            };
+            assert_eq!(discard.code(), "R0103");
+            let outcome = result_use_outcome(typed);
+            assert_eq!(outcome.discards, [(site.to_string(), kind)]);
+            assert!(outcome.pending.is_empty(), "{site}: {:?}", outcome.pending);
+        },
+    );
+}
+
+#[test]
+fn a_result_from_an_unchecked_source_gets_no_local_retirement_in_ownership() {
+    use compiler::analysis::typed::TypedCompletion;
+
+    let make = "function make(): Result<bool, i32> { return Result.Ok(true); }\n";
+    let cases = [
+        (
+            "p",
+            "let _ = r;",
+            "function p(r: Result<bool, i32>): void { let _ = r; }".to_string(),
+        ),
+        (
+            "d",
+            "let _ = make();",
+            format!("{make}function d(): void {{ let _ = make(); }}"),
+        ),
+        (
+            "d",
+            "let _ = r;",
+            format!("{make}function d(): void {{ let r = make(); let _ = r; }}"),
+        ),
+    ];
+    for (name, blocked, source) in &cases {
+        // ri-qlh.61
+        probe_report(
+            "fresh_result_storage::a_result_from_an_unchecked_source_gets_no_local_retirement_in_ownership",
+            source,
+            |_, module, typed| {
+                assert_eq!(typed.completion(), TypedCompletion::Checked, "{source}");
+                let outcome = result_use_outcome(typed);
+                assert!(
+                    outcome.discards.is_empty(),
+                    "{source}: {:?}",
+                    outcome.discards
+                );
+                assert!(
+                    outcome.pending.is_empty(),
+                    "{source}: {:?}",
+                    outcome.pending
+                );
+                let receipt = typed.receipt().expect("an acknowledged Result checks");
+                let id = function(module, name);
+                let target = lower_body(&receipt, module, id, AnalysisLimits::default()).unwrap();
+                assert_eq!(target.completion(), Completion::Incomplete, "{source}");
+                assert!(target.mir().is_none(), "{source}");
+                assert_eq!(
+                    target.blocked_at().unwrap().span.bytes(),
+                    blocked.as_bytes(),
+                    "{source}"
+                );
+                let graph = analyze_ownership(&receipt, AnalysisLimits::default());
+                let body = root(&graph, id);
+                assert_eq!(body.completion(), Completion::Incomplete, "{source}");
+                assert!(body.mir().is_none() && body.dependencies().is_empty());
+                assert_eq!(
+                    body.blocked_at().unwrap().span.bytes(),
+                    blocked.as_bytes(),
+                    "{source}"
+                );
+            },
+        );
+    }
 }

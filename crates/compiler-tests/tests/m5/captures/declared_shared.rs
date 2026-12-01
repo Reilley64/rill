@@ -1,4 +1,3 @@
-//! A private `callable` wrapper invoked through `job: &F`, closed by `run(&f)`.
 use super::*;
 use compiler::analysis::{InvocationMode, Statistics, ownership::DependencyContract};
 
@@ -15,8 +14,6 @@ fn exact(used: Statistics) -> AnalysisLimits {
     }
 }
 
-/// The caller's body: form `f`, lend it to the frame, export the result and
-/// only then end `f`, which the frame never moves.
 fn assert_declared_shared_frame(module: &loader::Module, mir: &Mir<'_>, flag: &[u8]) {
     let run = capture_declaration(module, "run");
     let ops = linear(mir, mir.entry);
@@ -24,7 +21,6 @@ fn assert_declared_shared_frame(module: &loader::Module, mir: &Mir<'_>, flag: &[
         .iter()
         .copied()
         .filter(|op| match op {
-            // A sibling's own finished borrow of `f` is not the frame's loan.
             Operation::Borrow { holder, .. } => holder.root.span.bytes() == b"&f",
             _ => matches!(
                 op,
@@ -66,7 +62,6 @@ fn assert_declared_shared_frame(module: &loader::Module, mir: &Mir<'_>, flag: &[
     assert!(ops.iter().any(|op| matches!(op,
         Operation::Copy { from, into: Some(held) }
         if from.root.span.bytes() == flag && held.root.node == capture.node)));
-    // The frame's argument is a shared loan of the caller's own `f`.
     assert_eq!(source.root.node, closure.node);
     assert!(source.projection.is_none());
     assert_eq!(holder.root.span.bytes(), b"&f");
@@ -77,8 +72,6 @@ fn assert_declared_shared_frame(module: &loader::Module, mir: &Mir<'_>, flag: &[
     assert_eq!(invocation.span.bytes(), b"job()");
     assert_eq!(origin.span.bytes(), [b"() => ", name].concat());
     assert_eq!(into.root.node, output.root.node);
-    // Nothing moves `f`: its owner is still usable after the call and ends
-    // with the caller's scope, after the frame and its export.
     assert!(!ops.iter().any(|op| matches!(op,
         Operation::Move { from, .. } if from.root.node == closure.node)));
     let frame = ops
@@ -103,11 +96,10 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
         "captures::declared_shared::declared_shared_formal_reads_the_lent_actual_in_one_call_frame",
         &format!("{SHARED}{CALLER}"),
         |_, module, receipt, typed| {
-            // B2's M4 receipt for `declared-shared-actual`.
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (436_314, 55_814, 12),
+                (438_090, 56_120, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
@@ -130,8 +122,6 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             assert_eq!(module.syntax.nodes[invocation].span.bytes(), b"job()");
             assert_eq!(module.syntax.nodes[origin].span.bytes(), b"() => flag");
 
-            // The unbound formal is not a standalone owner: no MIR of its own,
-            // at the cost measured at a95e04e8.
             let open = lower_body(receipt, module, &run.id, AnalysisLimits::default()).unwrap();
             assert_eq!(open.completion(), Completion::Incomplete);
             assert!(open.mir().is_none() && open.findings().is_empty());
@@ -139,7 +129,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let used = open.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (1_894, 33, 3),
+                (1_910, 33, 3),
                 "",
             );
             let open_root = capture_graph_root(module, &graph, run);
@@ -149,7 +139,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let used = target.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (2_261, 201, 6),
+                (2_277, 201, 6),
                 "",
             );
             let lower = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
@@ -162,7 +152,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (187_189, 4_302, 6),
+                (189_045, 4_460, 6),
                 "",
             );
             let bounded = analyze_ownership(receipt, exact(used));
@@ -197,22 +187,19 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (445_489, 56_920, 12),
+                (447_268, 57_226, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, rejection, caps) in [
-                ("caller", None, (2_373, 252, 6)),
-                // A second actual caller closes its own frame.
-                ("second", None, (2_373, 252, 6)),
-                // Replacing `f` while a shared borrow of it is still live.
+                ("caller", None, (2_389, 252, 6)),
+                ("second", None, (2_389, 252, 6)),
                 (
                     "write",
                     Some(("R0203", "f = () => flag;", "&f")),
-                    (2_533, 339, 6),
+                    (2_549, 339, 6),
                 ),
-                // A finished shared borrow of `f` does not block the frame's loan.
-                ("sibling", None, (2_616, 367, 6)),
+                ("sibling", None, (2_632, 367, 6)),
             ] {
                 let target = check_local_capture_root(module, receipt, &graph, name, rejection);
                 let decl = capture_declaration(module, name);
@@ -247,7 +234,7 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (192_381, 5_104, 6),
+                (194_237, 5_262, 6),
                 "",
             );
             let bounded = analyze_ownership(receipt, exact(used));
@@ -263,8 +250,6 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
 #[test]
 fn declared_shared_siblings_keep_their_parent_caps() {
     use compiler::analysis::typed::TypedCompletion;
-    // Exact results measured at a95e04e8, before the declared shared frame.
-    // An exclusive `&mut F` formal and a bound result have no M4 receipt.
     for (name, source, pending, caps) in [
         (
             "exclusive",
@@ -274,7 +259,7 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 (ResultUseBlocker::Storage, "&mut f"),
             ]
             .as_slice(),
-            (432_191, 54_955, 12),
+            (433_956, 55_254, 12),
         ),
         (
             "bound",
@@ -282,15 +267,13 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 "{SHARED}function caller(flag: bool): bool {{ let f: () => bool = () => flag; let out = run(&f); return out; }}\n"
             ),
             [(ResultUseBlocker::CallBoundary, "job()")].as_slice(),
-            (432_308, 55_015, 12),
+            (434_073, 55_314, 12),
         ),
-        // Review ci-uaa1 (ri-785.7 #1): an owned once wrapper whose body
-        // invokes another function, not its formal.
         (
             "otherOwned",
             "function other(): bool { return true; }\nfunction invokeOther<F>(job: F): bool where callableOnce(F, [], bool) { return other(); }\nfunction callerOther(flag: bool): bool { return invokeOther(() => flag); }\n".to_string(),
             [(ResultUseBlocker::Containment, "job: F")].as_slice(),
-            (433_456, 54_931, 12),
+            (435_228, 55_230, 12),
         ),
     ] {
         probe_report(
@@ -331,15 +314,15 @@ fn declared_shared_siblings_keep_their_parent_caps() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, at, caps) in [
-                ("plain", "same(&flag)", (1_918, 46, 3)),
-                ("ignored", "skip(&f)", (1_929, 55, 3)),
+                ("plain", "same(&flag)", (1_934, 46, 3)),
+                ("ignored", "skip(&f)", (1_945, 55, 3)),
             ] {
                 check_capture_blocker(module, receipt, &graph, name, at);
                 assert_incomplete_at_caps(module, receipt, name, at, caps);
             }
             assert_parent_graph_cap(receipt, (187_611, 4_040, 3));
             assert_pre_equality_graph_cap(receipt, (187_616, 4_040, 3));
-            assert_graph_incomplete_at_caps(receipt, &graph, (187_935, 4_174, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (189_791, 4_332, 5));
         },
     );
     probe(
@@ -353,34 +336,30 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 receipt,
                 "ignoredOther",
                 "skipOther(&f)",
-                (1_911, 46, 3),
+                (1_927, 46, 3),
             );
             assert_parent_graph_cap(receipt, (186_959, 4_049, 3));
-            assert_graph_incomplete_at_caps(receipt, &graph, (187_282, 4_183, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (189_138, 4_341, 5));
         },
     );
-    // Local invocations of a one-capture arrow are not frames: `f()` and
-    // `d()` through a shared descriptor keep their blockers and caps.
     probe(
         "captures::declared_shared::declared_shared_siblings_keep_their_parent_caps",
         "function local(flag: bool): bool { let f: () => bool = () => flag; let d = &f; return d(); }\nfunction direct(flag: bool): bool { let f: () => bool = () => flag; return f(); }\n",
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, at, caps) in [
-                ("local", "d()", (1_919, 49, 5)),
-                ("direct", "f()", (1_910, 44, 5)),
+                ("local", "d()", (1_935, 49, 5)),
+                ("direct", "f()", (1_926, 44, 5)),
             ] {
                 check_capture_blocker(module, receipt, &graph, name, at);
                 assert_incomplete_at_caps(module, receipt, name, at, caps);
             }
             assert_pre_equality_graph_cap(receipt, (186_671, 4_033, 5));
-            assert_graph_incomplete_at_caps(receipt, &graph, (186_997, 4_167, 5));
+            assert_graph_incomplete_at_caps(receipt, &graph, (188_853, 4_325, 5));
         },
     );
 }
 
-/// A parent whole-graph cap, measured in a scratch worktree, now gives
-/// `ResourceLimit` with no finding and no MIR in any root.
 fn assert_parent_graph_cap(
     receipt: &TypedReceipt<'_, '_>,
     (work, entries, depth): (usize, usize, usize),

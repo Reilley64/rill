@@ -1,4 +1,3 @@
-//! M4.2 scoped member/signature and source-nominal containment checking.
 use super::ownership::OrdinalMap;
 use super::*;
 
@@ -257,7 +256,6 @@ impl Budget {
         self.statistics.work = next;
         Ok(())
     }
-    // Materializing entries charges both storage and per-entry work.
     pub(super) fn reserve(&mut self, n: usize) -> Work<()> {
         let next = self.statistics.entries.checked_add(n).ok_or(())?;
         if next > self.limits.max_entries {
@@ -321,8 +319,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(unique)
     }
     fn names_without_types(&mut self) -> Work<()> {
-        // In a partial inventory, a bad annotation can hide the typed shape.
-        // Use actual captured declarations to check its independent names.
         for module in self.graph.modules() {
             let nodes = &module.syntax.nodes;
             let mut by_node = BTreeMap::new();

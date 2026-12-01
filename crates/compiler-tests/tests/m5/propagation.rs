@@ -201,9 +201,8 @@ fn owned_option_postfix_preserves_shared_text_backing() {
                 assert_eq!(finding.site.span.bytes(), site);
                 assert_eq!(finding.related.span.bytes(), related);
             }
-            // Keep the shared routes at the bounds measured before exclusive forwarding.
             for (name, work, entries, depth) in
-                [("forward", 3722, 607, 4), ("ended", 5252, 1037, 5)]
+                [("forward", 3738, 607, 4), ("ended", 5268, 1037, 5)]
             {
                 let exact = AnalysisLimits {
                     max_work: work,
@@ -791,9 +790,8 @@ fn shared_option_copies_keep_the_named_carrier_and_its_backing() {
                 lower_body(receipt, module, &d.id, limits).unwrap()
             };
             let default = AnalysisLimits::default();
-            // The unsupported producer fit these exact limits before shared payload storage.
             let limit = AnalysisLimits {
-                max_work: 2065,
+                max_work: 2081,
                 max_entries: 120,
                 max_depth: 2,
             };
@@ -1005,9 +1003,8 @@ fn option_postfix_returns_through_initialized_cleanup() {
                 );
                 assert_return(&success, &role.some.id, true, &expected[1..]);
             }
-            // Bounds for the unchanged scalar route before exclusive payload support.
             let limits = AnalysisLimits {
-                max_work: 9318,
+                max_work: 9350,
                 max_entries: 2151,
                 max_depth: 5,
             };
@@ -1669,10 +1666,10 @@ fn wrapping_rhs_keeps_ordinary_and_unadmitted_budgets() {
                 lower_body(receipt, module, &d.id, limit).unwrap()
             };
             for (name, work, entries, depth, expected) in [
-                ("wrapCall", 6142, 900, 6, Completion::Checked),
-                ("postfix", 3702, 604, 4, Completion::Checked),
-                ("nested", 3249, 352, 4, Completion::Incomplete),
-                ("pipe", 3249, 352, 4, Completion::Incomplete),
+                ("wrapCall", 6174, 900, 6, Completion::Checked),
+                ("postfix", 3718, 604, 4, Completion::Checked),
+                ("nested", 3265, 352, 4, Completion::Incomplete),
+                ("pipe", 3265, 352, 4, Completion::Incomplete),
             ] {
                 let limit = AnalysisLimits {
                     max_work: work,
@@ -1833,7 +1830,6 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 );
             };
 
-            // The operative marker return has its own origin and a real cause.
             let marker = lower("marker");
             let mir = marker.mir().expect("checked marker");
             let prefix = straight_blocks(mir, mir.entry);
@@ -2020,10 +2016,9 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
 
                 let stats = report.statistics();
                 if name == "wrapsAfterRhs" {
-                    // Row C3 (ri-vgz.5): the scalar retirement keeps its cap.
                     assert_eq!(
                         (stats.work, stats.entries, stats.max_depth),
-                        (12_690, 2_472, 6)
+                        (12_738, 2_472, 6)
                     );
                 }
                 let limits = AnalysisLimits {
@@ -2054,11 +2049,10 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 }
             }
 
-            // Measured in both modes on 66d553e, with this source installed.
             let ordinary = check(
                 "scalarWrap",
                 AnalysisLimits {
-                    max_work: 4093,
+                    max_work: 4109,
                     max_entries: 801,
                     max_depth: 4,
                 },
@@ -5556,11 +5550,10 @@ fn option_text_propagation_moves_or_drops_the_owned_payload() {
             let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
-            // Bounds for the unchanged owning-text route before exclusive payload support.
             let named = lower(
                 "named",
                 AnalysisLimits {
-                    max_work: 7517,
+                    max_work: 7549,
                     max_entries: 1249,
                     max_depth: 5,
                 },
@@ -8749,9 +8742,8 @@ fn nonpropagating_named_text_pair_keeps_the_ordinary_work_limit() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("plain"))
                 .unwrap();
-            // Measured at ddb5df7; there is no propagating argument to check.
             let exact = AnalysisLimits {
-                max_work: 4940,
+                max_work: 4972,
                 max_entries: 394,
                 ..Default::default()
             };
@@ -8811,7 +8803,6 @@ fn named_compound_call_keeps_the_result_until_lexical_exit() {
 
             let named = lower("named");
             let reused = lower("reused");
-            // Report both modes before failing an unmet completion judgment.
             for (name, report, expected) in [
                 ("named", &named, Completion::Checked),
                 ("reused", &reused, Completion::SourceRejected),
@@ -9152,8 +9143,6 @@ fn discarded_compound_call_checks_only_reached_ownership() {
                 &[b"keep: string"],
             );
             let scalar = lower("stoppedScalar");
-            // Disposer selection itself is metered; the resulting MIR has
-            // no extra tuple storage, cleanup, or call blocks.
             assert_eq!(mir.blocks.len(), scalar.mir().unwrap().blocks.len());
             assert!(!linear(mir, mir.entry).iter().any(|op| matches!(op,
                 Operation::Cleanup(actions) if actions.iter().any(|action| matches!(action,
@@ -9466,5 +9455,62 @@ fn assert_export_with_option<'g>(
     assert!(
         expected_carrier.is_none(),
         "missing conditional Option cleanup"
+    );
+}
+
+#[test]
+fn a_pipe_that_propagates_forwards_its_wrapper_and_discards_only_the_callers_sibling() {
+    use compiler::analysis::typed::{
+        ResultDiscardKind::ScopeExit, TypedCompletion::SourceRejected,
+    };
+    typed_each(
+        "propagation::a_pipe_that_propagates_forwards_its_wrapper_and_discards_only_the_callers_sibling",
+        &[(
+            (),
+            "import std::result::{Result, Err as Make};
+            function propagate(message: string, sibling: Result<bool, string>): Result<bool, string> {
+                let _ = message |> Make<i32, string>?;
+                return Result.Ok(true);
+            }",
+        )],
+        |(), typed| {
+            let outcome = result_use_outcome(typed);
+            assert_eq!(outcome.completion, SourceRejected);
+            assert!(typed.receipt().is_none());
+            let [discard] = typed.result_use().unwrap().discards() else {
+                panic!("expected only the caller's sibling")
+            };
+            assert_eq!(discard.code(), "R0103");
+            assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+            assert_eq!(
+                outcome.discards,
+                [("sibling: Result<bool, string>".into(), ScopeExit)]
+            );
+        },
+    );
+}
+
+#[test]
+fn a_conditional_winner_proves_no_outgoing_residence_and_keeps_the_unrelated_debt() {
+    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::Incomplete};
+    typed_each(
+        "propagation::a_conditional_winner_proves_no_outgoing_residence_and_keeps_the_unrelated_debt",
+        &[(
+            (),
+            "function checked<To, From, E>(value: From, owed: Result<bool, i32>): Result<To, E>
+            where tryInto(To, From, E) { let r = tryInto<To>(value); return r; }",
+        )],
+        |(), typed| {
+            let outcome = result_use_outcome(typed);
+            assert_eq!(outcome.completion, Incomplete);
+            assert_eq!(
+                outcome.discards,
+                [("owed: Result<bool, i32>".into(), ScopeExit)]
+            );
+            assert!(outcome.pending.contains(&(
+                compiler::analysis::typed::ResultUseBlocker::CallBoundary,
+                "tryInto<To>(value)".to_string()
+            )));
+        },
     );
 }

@@ -216,8 +216,6 @@ fn canonical_copy_of_owned_text_uses_the_pinned_effect_and_cleans_both_owners() 
                         other => panic!("unexpected extra cleanup {other:?}"),
                     })
                     .collect();
-                // The explicit discards consume each distinct owner, with its own
-                // fields cleaned in reverse formation order and no staging drops.
                 assert!(
                     matches!(pairs.as_slice(), [(a, l1), (b, r1), (c, l2), (d, r2)]
                     if a == b && c == d && a != c
@@ -1147,7 +1145,6 @@ fn exclusive_capture_evidence_distinguishes_disproved_from_unresolved() {
             return need(held);
         }
     "#;
-    // Same signature, weakening, and goal; only the captured access changes.
     let exclusive = scalar.replace("return seed;", "let _ = &mut flag; return seed;");
     let transfer = |result, packing, call| {
         format!(
@@ -1522,7 +1519,7 @@ fn exclusive_non_bool_pair_keeps_its_local_formation_budget() {
         |_, module, receipt| {
             let id = &capture_declaration(module, "joined").id;
             let fixed = AnalysisLimits {
-                max_work: 2729,
+                max_work: 2745,
                 max_entries: 449,
                 max_depth: 6,
             };
@@ -3287,8 +3284,7 @@ fn mutable_cell_receiver_checks() {
                 Operation::Move { from, into: Some(into) } if from.root.node == *source && into.root.node == destination
             )));
 
-            // M4 admits both roots. M5 cannot invoke a ReadOnly formation
-            // as a mutable cell or lower the cell's once interface.
+            // ri-qlh.49
             for (name, site) in [
                 ("lostOrigin", b"job()".as_slice()),
                 ("onceInterface", b"other()"),
@@ -4300,7 +4296,6 @@ fn assert_declared_once_frame<'g>(
     assert!(ops.iter().any(|op| matches!(op,
         Operation::Copy { from, into: Some(holder) }
         if from.root.span.bytes() == b"seed: bool" && holder.root.node == second.node)));
-    // The actual formation is the frame's argument and the origin it invokes.
     assert!(std::ptr::eq(*callee, &invoke.id));
     assert_eq!(formal.span.bytes(), b"job: F");
     assert_eq!(invocation.span.bytes(), b"job()");
@@ -4325,7 +4320,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (437_388, 55_923, 12),
+                (439_158, 56_229, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
@@ -4351,7 +4346,6 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
                 b"() => [flag, seed]"
             );
 
-            // The unbound formal is not a standalone owner: no MIR of its own.
             let open = lower_body(receipt, module, &invoke.id, AnalysisLimits::default()).unwrap();
             assert_eq!(open.completion(), Completion::Incomplete);
             assert!(open.mir().is_none() && open.findings().is_empty());
@@ -4363,7 +4357,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let used = target.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (2_693, 299, 6),
+                (2_709, 299, 6),
                 "",
             );
             let exact = AnalysisLimits {
@@ -4381,7 +4375,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (188_041, 4_400, 6),
+                (189_897, 4_558, 6),
                 "",
             );
             let exact = AnalysisLimits {
@@ -4422,7 +4416,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (448_734, 57_323, 12),
+                (450_501, 57_629, 12),
                 "",
             );
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
@@ -4430,20 +4424,19 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
                 (
                     "escape",
                     Some(("R0202", "return invoke(() => [flag, seed]);", "local")),
-                    (2_914, 408, 6),
+                    (2_930, 408, 6),
                 ),
                 (
                     "write",
                     Some(("R0203", "local = seed;", "&local")),
-                    (2_890, 396, 6),
+                    (2_906, 396, 6),
                 ),
                 (
                     "reuse",
                     Some(("R0200", "seed", "dispose(seed)")),
-                    (2_906, 356, 6),
+                    (2_922, 356, 6),
                 ),
-                // A finished sibling use of the captured descriptor is not live.
-                ("sibling", None, (3_145, 525, 6)),
+                ("sibling", None, (3_161, 525, 6)),
             ] {
                 let target = check_local_capture_root(module, receipt, &graph, name, rejection);
                 let decl = capture_declaration(module, name);
@@ -4452,7 +4445,6 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
                     Some((code, ..)) => {
                         assert!(root.ordinary_mir().is_none(), "{name}");
                         if code == "R0200" {
-                            // The reused value is the frame actual's capture.
                             let [finding] = target.findings() else {
                                 unreachable!()
                             };
@@ -4497,7 +4489,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (195_317, 5_525, 6),
+                (197_173, 5_683, 6),
                 "",
             );
             let exact = AnalysisLimits {
@@ -4521,7 +4513,6 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
         "captures::declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged",
         "function invoke(job: once () => [&bool, bool]): [&bool, bool] { return job(); }\nfunction caller(flag: &bool, seed: bool): [&bool, bool] { return invoke(() => [flag, seed]); }\n",
         |_, _, typed| {
-            // An erased formal has no requirement: no deferred effect, no receipt.
             assert_eq!(
                 typed.completion(),
                 compiler::analysis::typed::TypedCompletion::Incomplete
@@ -4530,7 +4521,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
             let stats = typed.statistics();
             crate::limit::assert_triple(
                 (stats.work, stats.entries, stats.max_depth),
-                (432_704, 54_980, 12),
+                (434_465, 55_279, 12),
                 "",
             );
             let pending = typed.result_use().unwrap().pending();
@@ -4550,7 +4541,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
             let used = report.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (2_852, 384, 5),
+                (2_868, 384, 5),
                 "",
             );
         },
@@ -4564,33 +4555,31 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
     let caller = |body: &str| {
         format!("function caller(flag: &bool, seed: bool): [&bool, bool] {{ {body} }}\n")
     };
-    // Exact results measured at 5882113b, before the declared once frame.
-    // None has an M4 receipt, so no ownership query can reach the frame.
     for (name, source, site, caps) in [
         (
             "grouped-actual",
             wrapper.clone() + &caller("return invoke((() => [flag, seed]));"),
             "job()",
-            (433_515, 55_110, 12),
+            (435_274, 55_409, 12),
         ),
         (
             "grouped-call",
             wrapper.clone() + &caller("return (invoke(() => [flag, seed]));"),
             "job()",
-            (433_419, 55_103, 12),
+            (435_178, 55_402, 12),
         ),
         (
             "grouped-receiver",
             wrapper.replace("return job();", "return (job)();")
                 + &caller("return invoke(() => [flag, seed]);"),
             "(job)()",
-            (433_433, 55_100, 12),
+            (435_192, 55_399, 12),
         ),
         (
             "scoped",
             wrapper.clone() + &caller("{ return invoke(() => [flag, seed]); }"),
             "job()",
-            (433_318, 55_095, 12),
+            (435_077, 55_394, 12),
         ),
         (
             "loop",
@@ -4599,13 +4588,13 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
                     "while (seed) { return invoke(() => [flag, seed]); } return [flag, seed];",
                 ),
             "job()",
-            (433_696, 55_206, 12),
+            (435_455, 55_505, 12),
         ),
         (
             "bound",
             wrapper.clone() + &caller("let out = invoke(() => [flag, seed]); return out;"),
             "job()",
-            (433_271, 55_107, 12),
+            (435_030, 55_406, 12),
         ),
     ] {
         probe_report(
@@ -4639,4 +4628,360 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
             },
         );
     }
+}
+
+#[test]
+fn an_arrow_capture_that_may_move_or_borrow_its_owner_is_not_an_empty_environment() {
+    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::*};
+    let cases = [
+        (
+            "dead",
+            "function caller(flag: &bool, seed: bool): [&bool, bool] {
+                let res: Result<bool, i32>.Ok = Result.Ok(seed);
+                if (false) { let job: once () => [&bool, bool] = () => { let dropped = res; return [flag, seed]; }; }
+                return [flag, seed];
+            }",
+        ),
+        (
+            "borrowed",
+            "function f(): void { let res: Result<bool, i32> = Result.Ok(true); let g = () => isOk(&res); }",
+        ),
+        (
+            "acknowledged",
+            "function f(): void { let res: Result<bool, i32> = Result.Ok(true); let g = () => isOk(&res); let _ = g; }",
+        ),
+        (
+            "projected",
+            "function f(): void { let res: [Result<bool, i32>, bool] = [Result.Ok(true), true]; let g = () => { let d = res[0]; }; g(); }",
+        ),
+    ];
+    typed_each(
+        "captures::an_arrow_capture_that_may_move_or_borrow_its_owner_is_not_an_empty_environment",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            let pending = |blocker, site: &str| {
+                outcome
+                    .pending
+                    .iter()
+                    .any(|(b, s)| *b == blocker && s == site)
+            };
+            match name {
+                "dead" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert_eq!(outcome.discards, [("Result.Ok(seed)".into(), ScopeExit)]);
+                    assert!(pending(
+                        ResultUseBlocker::Containment,
+                        "() => { let dropped = res; return [flag, seed]; }"
+                    ));
+                }
+                "borrowed" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert_eq!(outcome.discards, [("Result.Ok(true)".into(), ScopeExit)]);
+                    assert_eq!(
+                        outcome.pending,
+                        [(ResultUseBlocker::Containment, "() => isOk(&res)".into())]
+                    );
+                }
+                "acknowledged" => {
+                    assert_eq!(outcome.completion, SourceRejected);
+                    assert_eq!(outcome.discards, [("Result.Ok(true)".into(), ScopeExit)]);
+                    assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+                }
+                "projected" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert!(outcome.discards.is_empty(), "{:?}", outcome.discards);
+                    assert!(pending(
+                        ResultUseBlocker::Storage,
+                        "() => { let d = res[0]; }"
+                    ));
+                }
+                _ => unreachable!(),
+            }
+        },
+    );
+}
+
+#[test]
+fn a_once_wrapper_with_an_owned_result_capture_or_another_reference_is_not_closed() {
+    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::*};
+    let wrapper = "function invoke<F>(job: F): [&bool, bool] where callableOnce(F, [], [&bool, bool]) { return job(); }\n";
+    let caller = "function caller(flag: &bool, seed: bool): [&bool, bool] { return invoke(() => [flag, seed]); }\n";
+    let cases = [
+        ("closed", format!("{wrapper}{caller}")),
+        (
+            "owned capture",
+            format!(
+                "{wrapper}function caller(flag: &bool, seed: bool): [&bool, bool] {{ let res: Result<bool, i32>.Ok = Result.Ok(seed); return invoke(() => {{ let dropped = res; return [flag, seed]; }}); }}\n"
+            ),
+        ),
+        (
+            "dead call",
+            format!(
+                "{wrapper}{caller}function dead(flag: &bool, seed: bool): void {{ if (false) {{ let again = invoke(() => [flag, seed]); }} }}\n"
+            ),
+        ),
+        (
+            "deferred value",
+            format!(
+                "{wrapper}{caller}function deferred(): void {{ let f = invoke<() => [&bool, bool]>; }}\n"
+            ),
+        ),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "captures::a_once_wrapper_with_an_owned_result_capture_or_another_reference_is_not_closed",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            let call_boundary = (ResultUseBlocker::CallBoundary, "job()".to_string());
+            match name {
+                "closed" => {
+                    assert_eq!(outcome.completion, Checked);
+                    assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+                }
+                "owned capture" => {
+                    assert_eq!(outcome.completion, Incomplete);
+                    assert_eq!(outcome.pending, [call_boundary]);
+                    assert_eq!(outcome.discards, [("Result.Ok(seed)".into(), ScopeExit)]);
+                }
+                "dead call" | "deferred value" => {
+                    assert_eq!(outcome.completion, Incomplete, "{name}");
+                    assert!(outcome.pending.contains(&call_boundary), "{name}");
+                }
+                _ => unreachable!(),
+            }
+        },
+    );
+}
+
+#[test]
+fn an_arrow_that_writes_or_lends_a_mutable_flag_ends_its_boolean_copy() {
+    use compiler::analysis::typed::TypedCompletion::*;
+    let probe = |arrow: &str, before: &str| {
+        format!(
+            "function flip(v: &mut bool): void {{}}
+            function probe(flag: bool, gate: bool, other: &mut bool): void {{
+                let debt = Err<bool,i32>(61i32);
+                let mut current = flag;
+                {arrow}
+                let before = current;
+                {before}
+                let copy = match (current) {{ _ => before }};
+                if (current) {{ if (copy) {{ let _ = debt; }} }} else {{ if (!copy) {{ let _ = debt; }} }}
+            }}"
+        )
+    };
+    let cases = [
+        ("none", probe("", "")),
+        ("reading arrow", probe("let reader = () => current;", "")),
+        (
+            "assigning arrow",
+            probe("let writer = () => { current = !current; };", ""),
+        ),
+        (
+            "lending arrow",
+            probe("let writer = () => { flip(&mut current); };", ""),
+        ),
+        (
+            "unknown place",
+            probe("", "*(if (gate) &mut current else other) = true;"),
+        ),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "captures::an_arrow_that_writes_or_lends_a_mutable_flag_ends_its_boolean_copy",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            let unpaid = [(
+                "Err<bool,i32>(61i32)".to_string(),
+                compiler::analysis::typed::ResultDiscardKind::ScopeExit,
+            )];
+            match name {
+                "none" | "reading arrow" => {
+                    assert_eq!(outcome.completion, Checked, "{name}");
+                    assert!(outcome.discards.is_empty(), "{name}");
+                }
+                "assigning arrow" => {
+                    assert_eq!(outcome.completion, SourceRejected);
+                    assert_eq!(outcome.discards, unpaid);
+                }
+                "lending arrow" | "unknown place" => {
+                    assert_eq!(outcome.completion, Incomplete, "{name}");
+                    assert_eq!(outcome.discards, unpaid, "{name}");
+                }
+                _ => unreachable!(),
+            }
+        },
+    );
+}
+
+#[test]
+fn an_application_function_shaped_like_a_combinator_gets_no_callback_contract() {
+    use compiler::analysis::typed::TypedCompletion::*;
+    let application = "function appMap<T, U, E, F>(value: Result<T, E>, apply: F): Result<U, E>
+        where callableOnce(F, [T], U) {
+            match (value) {
+                Result.Ok(element) => { return Result.Ok(apply(element)); },
+                Result.Err(failure) => { let _ = apply; return Result.Err(failure); },
+            };
+        }
+        function erased(callback: once (i32) => i32): void {
+            let _ = appMap(Err<i32, i32>(7i32), callback);
+        }";
+    let standard = "function erased(callback: once (i32) => i32): void {
+            let _ = mapResult(Err<i32, i32>(7i32), callback);
+        }";
+    typed_each(
+        "captures::an_application_function_shaped_like_a_combinator_gets_no_callback_contract",
+        &[("application", application), ("standard", standard)],
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            if name == "standard" {
+                assert_eq!(outcome.completion, Checked);
+                assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+            } else {
+                assert_eq!(outcome.completion, Incomplete);
+                assert_eq!(
+                    outcome.pending,
+                    [(ResultUseBlocker::CallBoundary, "apply(element)".to_string())]
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn a_direct_return_inside_an_arrow_body_is_not_a_closed_once_call() {
+    use compiler::analysis::typed::TypedCompletion::*;
+    let wrapper = "function invoke<F>(job: F): [&bool, bool] where callableOnce(F, [], [&bool, bool]) { return job(); }\n";
+    let cases = [
+        (
+            "top level",
+            format!(
+                "{wrapper}function caller(flag: &bool, seed: bool): [&bool, bool] {{ return invoke(() => [flag, seed]); }}\n"
+            ),
+        ),
+        (
+            "arrow body",
+            format!(
+                "{wrapper}function outer(flag: &bool, seed: bool): void {{ let inner = () => {{ return invoke(() => [flag, seed]); }}; }}\n"
+            ),
+        ),
+    ];
+    let cases: Vec<_> = cases.iter().map(|(n, s)| (*n, s.as_str())).collect();
+    typed_each(
+        "captures::a_direct_return_inside_an_arrow_body_is_not_a_closed_once_call",
+        &cases,
+        |name, typed| {
+            let outcome = result_use_outcome(typed);
+            if name == "top level" {
+                assert_eq!(outcome.completion, Checked);
+                assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
+            } else {
+                assert_eq!(outcome.completion, Incomplete);
+                assert!(
+                    outcome
+                        .pending
+                        .contains(&(ResultUseBlocker::CallBoundary, "job()".to_string()))
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn an_overlapping_user_contender_withholds_the_known_environment_copy() {
+    use compiler::analysis::scalars::{NodeFactKind, data::DataExpression};
+    const TEST: &str =
+        "captures::an_overlapping_user_contender_withholds_the_known_environment_copy";
+    for (source, admitted) in [
+        (
+            "function duplicate(seed: bool): () => bool {
+                let job: () => bool = () => seed;
+                return copy(&job);
+            }",
+            true,
+        ),
+        (
+            "function duplicate(seed: bool): () => bool {
+                let job: () => bool = () => seed;
+                return copy(&job);
+            }
+            implement copy(value: &(() => bool)): () => bool { while (true) {} }",
+            false,
+        ),
+    ] {
+        probe_report(TEST, source, |_, module, typed| {
+            let node = module
+                .syntax
+                .nodes
+                .iter()
+                .position(|node| node.span.bytes() == b"copy(&job)")
+                .unwrap();
+            let report = format!(
+                "{:?} {:?}",
+                typed.completion(),
+                typed
+                    .bodies()
+                    .obligations()
+                    .iter()
+                    .map(|o| (o.syntax, o.reason))
+                    .collect::<Vec<_>>()
+            );
+            let fact = typed.bodies().node(module, node).unwrap();
+            let copied = matches!(fact.map(|f| &f.kind), Some(NodeFactKind::Expression(v)) if matches!(v.data, Some(DataExpression::CallableCopy(_))));
+            assert_eq!(copied, admitted, "{report}");
+        });
+    }
+}
+
+#[test]
+fn the_known_environment_copy_is_no_evidence_for_a_copy_requirement_over_a_callable() {
+    use compiler::analysis::{
+        generics::{GoalBlocker, GoalState},
+        scalars::{NodeFactKind, ScalarUnsupported, data::DataExpression},
+    };
+    probe_report(
+        "captures::the_known_environment_copy_is_no_evidence_for_a_copy_requirement_over_a_callable",
+        "function need<F>(value: &F): bool where copy(F) { return true; }
+         function run(seed: bool): bool {
+             let job: () => bool = () => seed;
+             let direct = copy(&job);
+             return need(&job);
+         }",
+        |_, module, typed| {
+            let node = |text: &[u8]| {
+                module
+                    .syntax
+                    .nodes
+                    .iter()
+                    .position(|n| n.span.bytes() == text)
+                    .unwrap()
+            };
+            let NodeFactKind::Expression(direct) = &typed
+                .bodies()
+                .node(module, node(b"copy(&job)"))
+                .unwrap()
+                .unwrap()
+                .kind
+            else {
+                panic!("direct copy")
+            };
+            assert!(matches!(direct.data, Some(DataExpression::CallableCopy(_))));
+            let required = node(b"need(&job)");
+            assert!(typed.bodies().node(module, required).unwrap().is_none());
+            assert!(typed.bodies().obligations().iter().any(|o| {
+                o.site.module == &module.key
+                    && o.site.node == required
+                    && o.reason == ScalarUnsupported::Requirements
+            }));
+            assert!(typed.bodies().goals().iter().any(|g| {
+                g.site.module == &module.key
+                    && g.site.node == required
+                    && g.state == GoalState::Unresolved(GoalBlocker::OrdinaryAdmission)
+            }));
+        },
+    );
 }

@@ -199,7 +199,7 @@ fn imported_startup_is_a_lexical_root_in_both_modes() {
             helper,
             owner,
             &report,
-            [(2027, 91, 3), (2044, 101, 3)][index],
+            [(2043, 91, 3), (2060, 101, 3)][index],
         );
         if index == 1 {
             assert_reuse(&report, helper, &reuse, "text");
@@ -229,6 +229,33 @@ fn imported_startup_is_a_lexical_root_in_both_modes() {
             );
         }
     });
+}
+
+#[test]
+fn startup_cleanup_is_attributed_to_the_last_reached_statement() {
+    let source = format!("{HELPER}let spare = \"after\";\n");
+    fixture(
+        "roots::startup_cleanup_is_attributed_to_the_last_reached_statement",
+        &[&source],
+        |_, _, graph, receipt, _| {
+            let (_, helper) = app_modules(graph);
+            let report = lower_root(
+                receipt,
+                helper,
+                BodyOwner::Startup,
+                AnalysisLimits::default(),
+            )
+            .unwrap();
+            assert_eq!(report.completion(), Completion::Checked, "{report:?}");
+            let mir = report.mir().unwrap();
+            let sites: Vec<_> = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .filter(|block| matches!(block.operation, Operation::Cleanup(_)))
+                .map(|block| String::from_utf8_lossy(block.site.span.bytes()).into_owned())
+                .collect();
+            assert_eq!(sites, ["let spare = \"after\";"]);
+        },
+    );
 }
 
 fn declaration(module: &loader::Module, kind: DeclarationKind) -> &Declaration {
@@ -268,7 +295,7 @@ fn unused_canonical_plain_implementation_is_a_root() {
                 helper,
                 owner,
                 &report,
-                [(2093, 134, 3), (2058, 116, 3)][index],
+                [(2109, 134, 3), (2074, 116, 3)][index],
             );
             if index == 1 {
                 assert_reuse(&report, helper, &reuse, "value");
@@ -314,7 +341,7 @@ fn expectation_checks_its_reached_helper_before_publishing_mir() {
                 helper,
                 owner,
                 &report,
-                [(4084, 205, 3), (4053, 189, 3)][index],
+                [(4116, 205, 3), (4085, 189, 3)][index],
             );
             if index == 1 {
                 assert_reuse(&report, helper, &reuse, "value");

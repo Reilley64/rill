@@ -1,4 +1,3 @@
-//! Fixed M4 caps measured at the published parent, 4ef298b.
 #[path = "support/limit.rs"]
 mod limit;
 mod support;
@@ -110,8 +109,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "function joined(): void { join([() => Err<bool, i32>(7i32), () => !false]); }\n",
-            441106,
-            56304,
+            442562,
+            56562,
             12,
             0,
             None,
@@ -121,8 +120,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "function joined(value: Result<bool, i32>): [Result<bool, i32>, bool] {\n    return join([() => value, () => false]);\n}\n",
-            441913,
-            56454,
+            443364,
+            56695,
             12,
             0,
             None,
@@ -132,8 +131,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "function joined(job: () => Result<bool, i32>): [Result<bool, i32>, bool] { return join([job, () => false]); }\n",
-            440897,
-            56182,
+            442399,
+            56403,
             12,
             0,
             Some(ScalarUnsupported::FamilySelection),
@@ -143,9 +142,9 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "function joined(flag: bool): [bool, Result<bool,i32>] { return join<[() => bool, () => Result<bool,i32>], [bool,Result<bool,i32>]>([() => !flag, () => Err<bool,i32>(7i32)]); }\n",
-            445550,
-            57083,
-            14,
+            446794,
+            57296,
+            12,
             1,
             None,
             ResultUseBlocker::CallBoundary,
@@ -154,8 +153,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "function joined(a: () => bool, b: () => Result<bool,i32>): [bool, Result<bool,i32>] { return join([a,b]); }\n",
-            440882,
-            56152,
+            442322,
+            56349,
             12,
             1,
             Some(ScalarUnsupported::FamilySelection),
@@ -165,8 +164,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "function joined(pair: [() => bool, () => Result<bool,i32>]): [bool, Result<bool,i32>] { return join(pair); }\n",
-            440402,
-            56028,
+            441896,
+            56249,
             12,
             1,
             Some(ScalarUnsupported::FamilySelection),
@@ -176,8 +175,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             IMPORTS,
             "enum Fake<T,E> { Ok(T), Err(E) } function joined(): [Fake<bool,i32>, bool] { return join([(): Fake<bool,i32> => Fake.Ok(true), () => false]); }\n",
-            442970,
-            56608,
+            444732,
+            56907,
             12,
             0,
             None,
@@ -187,8 +186,8 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         (
             BASE,
             "\nimport std::routine::join;\nfunction joined(): void {\n    join([() => Result.Ok(true), () => 29i32]);\n}\n",
-            502526,
-            63414,
+            504280,
+            63713,
             12,
             0,
             Some(ScalarUnsupported::FamilySelection),
@@ -288,7 +287,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
             }
         }
     }
-    // An unavailable handoff cannot hide the exit of unrelated caller storage.
     for (source, exit) in [
         (
             "function joined(): void {\n    let independent = Err<bool,i32>(1i32);\n    join([() => Err<bool,i32>(7i32), () => !false]);\n}\n",
@@ -329,8 +327,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
             }
         }
     }
-    // Use the checked result after destructuring: both diagnostics need the
-    // real bool type, even though Result-use could not transfer the join.
     let source = "function probe(): bool { let [r, b] = join([() => Err<bool,i32>(7i32), () => !false]); let _ = r; return b + 1i32; }";
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
@@ -351,7 +347,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         assert!(primitive(operand.expected.as_ref().unwrap(), "i32"));
         assert!(report.result_use().unwrap().discards().is_empty());
     }
-    // A receiving annotation cannot reorder the independent output.
     let source = "function probe(value: Result<bool,i32>): [bool, Result<bool,i32>] { return join([() => value, () => false]); }";
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
@@ -380,8 +375,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         assert!(primitive(&actual[1], "bool"));
         assert!(report.result_use().unwrap().discards().is_empty());
     }
-    // Check both independent comparisons: the written output filter and the
-    // receiving annotation can disagree with the result fixed by the inputs.
     for (written, receiving) in [
         ("[bool, Result<bool,i32>]", "[Result<bool,i32>,bool]"),
         ("[Result<bool,i32>,bool]", "[bool, Result<bool,i32>]"),

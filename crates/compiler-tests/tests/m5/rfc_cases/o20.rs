@@ -1,9 +1,3 @@
-//! RFC 0007 O20 (ri-w0g): a template over an owned record that holds a
-//! `LockGuard<i32>` reads each i32 hole into its own scratch, formats the
-//! holes through the primitive Show and releases the guard once, at scope
-//! exit. The O20 row above pins its outcome and caps; these tests pin the
-//! cleanup sequence, the old caps (metering rule 11), the admitted forms
-//! and the unsupported siblings at their parent caps (rule 2).
 use super::*;
 use compiler::analysis::ownership::DependencyContract;
 
@@ -60,7 +54,6 @@ fn place(place: &compiler::analysis::ownership::Place<'_>) -> String {
     }
 }
 
-/// Every operation on the straight path to the return, one entry per action.
 fn sequence(mir: &Mir<'_>) -> Vec<String> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -104,9 +97,6 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
         "rfc_cases::o20::interpolation_reads_end_before_the_guard_is_released_once",
         |request| {
             fs::write(&request.entry, format!("{IMPORTS}\n{}", O20[0].text)).unwrap();
-            // Each read ends in the formatting, which initializes the result.
-            // The result leaves by the return; the guard is released once,
-            // at scope exit, after the result is exported.
             let expected = [
                 "copy outer: Outer.value -> outer.value",
                 "copy outer: Outer.value -> outer.value",
@@ -192,11 +182,6 @@ fn incomplete_interpolation_caps_now_give_resource_limit() {
     );
 }
 
-/// Grouped holes and a grouped template are transparent: same receipt,
-/// deeper than the bare O20 form (depth 4), and one short of their own depth
-/// gives `ResourceLimit`. A bound result, an expression statement (whose
-/// string is dropped where the statement ends), a loop-wrapped return and a
-/// plain local with a literal hole also check.
 #[test]
 fn admitted_interpolation_forms_check() {
     check(
@@ -207,13 +192,13 @@ fn admitted_interpolation_forms_check() {
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${(outer.value)}-${((outer.value))}`; }
 "#,
-                typed_stats: (435983, 56005, 12),
-                graph: (GraphCompletion::Incomplete, (186858, 4314, 6)),
+                typed_stats: (437763, 56311, 12),
+                graph: (GraphCompletion::Incomplete, (188714, 4472, 6)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2520, 218, 6),
+                    stats: (2536, 218, 6),
                 }],
             },
             Case {
@@ -221,13 +206,13 @@ function render(outer: Outer): string { return `${(outer.value)}-${((outer.value
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return (`${outer.value}-${outer.value}`); }
 "#,
-                typed_stats: (435915, 55968, 12),
-                graph: (GraphCompletion::Incomplete, (186731, 4312, 5)),
+                typed_stats: (437695, 56274, 12),
+                graph: (GraphCompletion::Incomplete, (188587, 4470, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2513, 216, 5),
+                    stats: (2529, 216, 5),
                 }],
             },
             Case {
@@ -235,13 +220,13 @@ function render(outer: Outer): string { return (`${outer.value}-${outer.value}`)
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { let text = `${outer.value}`; return text; }
 "#,
-                typed_stats: (434988, 55775, 12),
-                graph: (GraphCompletion::Incomplete, (186721, 4341, 5)),
+                typed_stats: (436770, 56081, 12),
+                graph: (GraphCompletion::Incomplete, (188577, 4499, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2562, 245, 4),
+                    stats: (2578, 245, 4),
                 }],
             },
             Case {
@@ -249,13 +234,13 @@ function render(outer: Outer): string { let text = `${outer.value}`; return text
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): void { `${outer.value}`; }
 "#,
-                typed_stats: (434904, 55736, 12),
-                graph: (GraphCompletion::Incomplete, (186464, 4271, 5)),
+                typed_stats: (436686, 56042, 12),
+                graph: (GraphCompletion::Incomplete, (188320, 4429, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2426, 175, 4),
+                    stats: (2442, 175, 4),
                 }],
             },
             Case {
@@ -263,37 +248,33 @@ function render(outer: Outer): void { `${outer.value}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(again: bool, outer: Outer): string { while (again) { return `${outer.value}`; } return "none"; }
 "#,
-                typed_stats: (435338, 55829, 12),
-                graph: (GraphCompletion::Incomplete, (187091, 4416, 6)),
+                typed_stats: (437118, 56135, 12),
+                graph: (GraphCompletion::Incomplete, (188947, 4574, 6)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2690, 320, 6),
+                    stats: (2706, 320, 6),
                 }],
             },
             Case {
                 text: r#"
 function render(value: i32): string { return `${value}-${1i32}`; }
 "#,
-                typed_stats: (434014, 55791, 12),
-                graph: (GraphCompletion::Incomplete, (185885, 4217, 5)),
+                typed_stats: (435793, 56097, 12),
+                graph: (GraphCompletion::Incomplete, (187741, 4375, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2061, 122, 4),
+                    stats: (2077, 122, 4),
                 }],
             },
         ],
     );
 }
 
-/// Rule 2: the nearest unsupported holes (a bool, a string, i32 arithmetic,
-/// a call and a field through a shared record view) are screened before the
-/// first charge, so each stays `Incomplete` at the template with the
-/// targeted and whole-graph caps measured at the parent, 7002855e. They are
-/// not re-measured on the candidate.
+// ri-qlh.43
 #[test]
 fn unsupported_holes_keep_their_parent_caps() {
     check(
@@ -304,15 +285,15 @@ fn unsupported_holes_keep_their_parent_caps() {
 type Flagged = { lock: LockGuard<i32>; ready: bool; }
 function render(outer: Flagged): string { return `${outer.ready}`; }
 "#,
-                typed_stats: (434917, 55738, 12),
-                graph: (GraphCompletion::Incomplete, (186244, 4174, 5)),
+                typed_stats: (436699, 56044, 12),
+                graph: (GraphCompletion::Incomplete, (188100, 4332, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.ready}`"####,
                     },
                     graph: None,
-                    stats: (2235, 79, 3),
+                    stats: (2251, 79, 3),
                 }],
             },
             Case {
@@ -320,15 +301,15 @@ function render(outer: Flagged): string { return `${outer.ready}`; }
 type Named = { lock: LockGuard<i32>; name: string; }
 function render(outer: Named): string { return `${outer.name}`; }
 "#,
-                typed_stats: (434920, 55738, 12),
-                graph: (GraphCompletion::Incomplete, (186244, 4174, 5)),
+                typed_stats: (436702, 56044, 12),
+                graph: (GraphCompletion::Incomplete, (188100, 4332, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.name}`"####,
                     },
                     graph: None,
-                    stats: (2235, 79, 3),
+                    stats: (2251, 79, 3),
                 }],
             },
             Case {
@@ -336,15 +317,15 @@ function render(outer: Named): string { return `${outer.name}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${outer.value + outer.value}`; }
 "#,
-                typed_stats: (435317, 55796, 12),
-                graph: (GraphCompletion::Incomplete, (186430, 4177, 5)),
+                typed_stats: (437097, 56102, 12),
+                graph: (GraphCompletion::Incomplete, (188286, 4335, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.value + outer.value}`"####,
                     },
                     graph: None,
-                    stats: (2241, 82, 3),
+                    stats: (2257, 82, 3),
                 }],
             },
             Case {
@@ -353,14 +334,14 @@ type Outer = { lock: LockGuard<i32>; value: i32; }
 function twice(value: i32): i32 { return value; }
 function render(outer: Outer): string { return `${twice(outer.value)}`; }
 "#,
-                typed_stats: (436966, 55862, 12),
-                graph: (GraphCompletion::Incomplete, (186955, 4251, 5)),
+                typed_stats: (438751, 56168, 12),
+                graph: (GraphCompletion::Incomplete, (188811, 4409, 5)),
                 roots: &[
                     Root {
                         name: "twice",
                         want: Want::Checked,
                         graph: None,
-                        stats: (1998, 83, 3),
+                        stats: (2014, 83, 3),
                     },
                     Root {
                         name: "render",
@@ -368,7 +349,7 @@ function render(outer: Outer): string { return `${twice(outer.value)}`; }
                             blocker: r####"`${twice(outer.value)}`"####,
                         },
                         graph: None,
-                        stats: (2249, 86, 3),
+                        stats: (2265, 86, 3),
                     },
                 ],
             },
@@ -377,17 +358,72 @@ function render(outer: Outer): string { return `${twice(outer.value)}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: &Outer): string { return `${outer.value}`; }
 "#,
-                typed_stats: (434902, 55747, 12),
-                graph: (GraphCompletion::Incomplete, (185937, 4116, 5)),
+                typed_stats: (436684, 56053, 12),
+                graph: (GraphCompletion::Incomplete, (187793, 4274, 5)),
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.value}`"####,
                     },
                     graph: None,
-                    stats: (1868, 21, 3),
+                    stats: (1884, 21, 3),
                 }],
             },
         ],
+    );
+}
+
+#[test]
+fn interpolation_reads_each_hole_in_written_order_into_its_own_scratch() {
+    probe(
+        "rfc_cases::o20::interpolation_reads_each_hole_in_written_order_into_its_own_scratch",
+        r#"
+type Pair = { b: i32 };
+function render(a: i32, record: Pair): string { return `${a}-${record.b}-${1i32}`; }
+"#,
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("render"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let mir = target.mir().unwrap();
+            let path = outline(mir);
+            assert_eq!(
+                path[..5],
+                [
+                    "Copy @ a",
+                    "Copy @ record.b",
+                    "Initialize @ 1i32",
+                    "FormatI32Template @ `${a}-${record.b}-${1i32}`",
+                    "Export @ return `${a}-${record.b}-${1i32}`;",
+                ]
+            );
+            assert!(
+                path[5].starts_with("cleanup [end ")
+                    && !path[5].contains("drop")
+                    && !path[5].contains("release")
+            );
+            let holes: Vec<_> = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .filter_map(|block| match &block.operation {
+                    Operation::FormatI32Template { holes, .. } => Some(holes),
+                    _ => None,
+                })
+                .collect();
+            let [holes] = holes.as_slice() else {
+                panic!("expected one formatting")
+            };
+            let scratch: Vec<_> = holes.iter().map(|hole| hole.root.node).collect();
+            assert_eq!(
+                holes.iter().map(place).collect::<Vec<_>>(),
+                ["a", "record.b", "1i32"]
+            );
+            assert!(
+                scratch[0] != scratch[1] && scratch[1] != scratch[2] && scratch[0] != scratch[2]
+            );
+        },
     );
 }

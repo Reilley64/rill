@@ -224,9 +224,8 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
                     .unwrap();
                 lower_body(receipt, module, &d.id, cap).unwrap()
             };
-            // Exact targeted caps of the published pre-iteration compiler, 72452b3.
             for (name, max_work, max_entries) in
-                [("propagates", 3073, 261), ("arithmetic", 1982, 68)]
+                [("propagates", 3089, 261), ("arithmetic", 1998, 68)]
             {
                 let pending = run(
                     name,
@@ -595,6 +594,53 @@ fn iteration_does_not_admit_foreign_or_borrowed_cursors() {
                         .any(|p| p.site.module == &module.key && p.site.node == node)
                 );
             }
+        },
+    );
+}
+
+#[test]
+fn a_consuming_loop_over_shared_record_references_drops_nothing() {
+    probe(
+        "iteration::a_consuming_loop_over_shared_record_references_drops_nothing",
+        r#"
+type Record = { id: i32; name: string };
+function refs(xs: List<&Record>): void { for (let item of xs) { break; } }
+"#,
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("refs"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let blocks: Vec<_> = target
+                .mir()
+                .unwrap()
+                .blocks
+                .iter()
+                .map(|block| match &block.operation {
+                    Operation::Cleanup(actions) => actions
+                        .iter()
+                        .map(|action| match action {
+                            Obligation::EndStorage(place) => {
+                                format!("end {}", String::from_utf8_lossy(place.root.span.bytes()))
+                            }
+                            Obligation::DisposeOwnedListIterI32 { .. } => "dispose cursor".into(),
+                            other => panic!("unexpected {other:?}"),
+                        })
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                    Operation::OpenOwnedListI32 { .. } => "open".into(),
+                    Operation::AdvanceOwnedListI32 { .. } => "advance".into(),
+                    Operation::None => "none".into(),
+                    other => panic!("unexpected {other:?}"),
+                })
+                .collect();
+            assert_eq!(
+                blocks,
+                ["open", "advance", "end item", "dispose cursor", "", "none"]
+            );
         },
     );
 }

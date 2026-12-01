@@ -156,27 +156,27 @@ fn unsupported_carrier_borrow_and_unopened_sibling_keep_the_source_pending() {
     for (source, work, entries) in [
         (
             "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; break; } return Option.Some(true); }",
-            1865,
+            1881,
             19,
         ),
         (
             "function probe(xs: List<Option<string>>, spare: List<string>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
-            1876,
+            1892,
             24,
         ),
         (
             "function probe(xs: List<Option<string>>, spare: List<bool>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
-            1876,
+            1892,
             24,
         ),
         (
             "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; let text = item?; let _ = &text; } return Option.Some(true); }",
-            1873,
+            1889,
             23,
         ),
         (
             "function probe(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
-            1857,
+            1873,
             15,
         ),
     ] {
@@ -295,8 +295,8 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
             let pinned = Statistics {
-                work: 442_783,
-                entries: 57_025,
+                work: 444_567,
+                entries: 57_331,
                 max_depth: 12,
             };
             crate::limit::assert_stats(typed.statistics(), pinned, "");
@@ -307,8 +307,8 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
             }
             assert_pre_equality_graph_cap(receipt, (189_508, 4_050, 3));
             let stats = Statistics {
-                work: 189_829,
-                entries: 4_184,
+                work: 191_685,
+                entries: 4_342,
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);
@@ -321,10 +321,10 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 crate::limit::assert_graph_limit(&limited);
             }
             for (name, work, entries) in [
-                ("unused", 1_965, 69),
-                ("arbitrary", 1_968, 70),
-                ("sibling", 1_968, 70),
-                ("unadmitted", 1_965, 69),
+                ("unused", 1_981, 69),
+                ("arbitrary", 1_984, 70),
+                ("sibling", 1_984, 70),
+                ("unadmitted", 1_981, 69),
             ] {
                 let function = module
                     .declarations
@@ -375,8 +375,8 @@ function dead(xs: List<Option<string>>): Option<bool> {
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             let capture = loader::load_installed(request.clone()).unwrap();
             let pinned = Statistics {
-                work: 430_283,
-                entries: 54_943,
+                work: 432_049,
+                entries: 55_242,
                 max_depth: 12,
             };
             crate::limit::assert_stats(typed.statistics(), pinned, "");
@@ -397,12 +397,6 @@ function dead(xs: List<Option<string>>): Option<bool> {
     );
 }
 
-/// Reviews `3987757f` (Standards, `d8e067e`) and `ed35f525` (Spec, `437c266`)
-/// of the yielded `Option<string>` cursor. `Some(second read)` expects the
-/// independent `R0200`; `None` expects the source formal to stay pending,
-/// which means the typed result-use check did not stamp `xs`.
-/// The last column is the whole-graph cap before the i32 equality source root
-/// (ri-785.9, metering rule 11).
 #[allow(clippy::type_complexity)]
 const REVIEW_COUNTEREXAMPLES: [(
     &str,
@@ -411,68 +405,63 @@ const REVIEW_COUNTEREXAMPLES: [(
     Statistics,
     (usize, usize, usize),
 ); 5] = [
-    // 3987757f: an ordinary body that borrows the carrier. A stamped `xs`
-    // moved the blocker to `&item` at 4,215/429/6.
     (
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; break; } return Option.Some(true); }",
         None,
         Statistics {
-            work: 1_865,
+            work: 1_881,
             entries: 19,
             max_depth: 0,
         },
         Statistics {
-            work: 186_290,
-            entries: 4_114,
+            work: 188_146,
+            entries: 4_272,
             max_depth: 5,
         },
         (185_969, 3_980, 3),
     ),
-    // 3987757f: an unused `List<string>` sibling. A stamped `xs` moved the
-    // blocker to `spare` at 3,048/214/3.
     (
         "function probe(xs: List<Option<string>>, spare: List<string>): Option<bool> { for (let item of xs) { let text = item?; break; } return Option.Some(true); }",
         None,
         Statistics {
-            work: 1_874,
+            work: 1_890,
             entries: 23,
             max_depth: 0,
         },
         Statistics {
-            work: 186_481,
-            entries: 4_118,
+            work: 188_337,
+            entries: 4_276,
             max_depth: 5,
         },
         (186_160, 3_984, 3),
     ),
-    // ed35f525: the postfix fixture with an unsupported `List<bool>` sibling.
+    // ri-qlh.41
     (
         "function probe(xs: List<Option<string>>, spare: List<bool>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
         None,
         Statistics {
-            work: 1_876,
+            work: 1_892,
             entries: 24,
             max_depth: 0,
         },
         Statistics {
-            work: 186_543,
-            entries: 4_119,
+            work: 188_399,
+            entries: 4_277,
             max_depth: 5,
         },
         (186_222, 3_985, 3),
     ),
-    // ed35f525: an ordinary body keeps its reached move finding.
     (
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let s = \"owned\"; let moved = s; let again = s; break; } return Option.Some(true); }",
         Some("again = s"),
         Statistics {
-            work: 4_732,
+            work: 4_748,
             entries: 721,
             max_depth: 5,
         },
         Statistics {
-            work: 189_402,
-            entries: 4_817,
+            work: 191_258,
+            entries: 4_975,
             max_depth: 5,
         },
         (189_076, 4_683, 5),
@@ -481,13 +470,13 @@ const REVIEW_COUNTEREXAMPLES: [(
         "function probe(xs: List<Option<string>>): void { for (let item of xs) { let s = \"owned\"; let moved = s; let again = s; break; } }",
         Some("again = s"),
         Statistics {
-            work: 3_550,
+            work: 3_566,
             entries: 474,
             max_depth: 5,
         },
         Statistics {
-            work: 187_980,
-            entries: 4_570,
+            work: 189_836,
+            entries: 4_728,
             max_depth: 5,
         },
         (187_654, 4_436, 5),
@@ -535,7 +524,6 @@ fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
                 for cap in short {
                     let limited = analyze_ownership(receipt, cap);
                     crate::limit::assert_graph_limit(&limited);
-                    // Findings recorded before exhaustion survive it.
                     let key = |f: &compiler::analysis::ownership::Finding<'_>| {
                         (f.code(), f.site.node, f.related.node)
                     };
@@ -816,4 +804,38 @@ fn check_paths<'g>(
         );
         assert_eq!(cleanup(&success[exported..]), [b"outer: string".as_slice()]);
     }
+}
+
+#[test]
+fn a_custom_disposer_on_the_option_carrier_or_a_variant_has_no_typed_receipt() {
+    use compiler::analysis::typed::TypedCompletion;
+
+    typed_each(
+        "iteration::option_text::a_custom_disposer_on_the_option_carrier_or_a_variant_has_no_typed_receipt",
+        &[
+            (
+                TypedCompletion::Checked,
+                "function f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+            (
+                TypedCompletion::Incomplete,
+                "import std::core::dispose as release;\nimplement release(value: Option<string>): void {}\nfunction f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+            (
+                TypedCompletion::Incomplete,
+                "import std::core::dispose as release;\nimplement release(value: Option<string>.Some): void {}\nfunction f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+            (
+                TypedCompletion::Incomplete,
+                "import std::core::dispose as release;\nimplement release(value: Option<string>.None): void {}\nfunction f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+        ],
+        |expected, typed| {
+            assert_eq!(typed.completion(), expected);
+            assert_eq!(
+                typed.receipt().is_some(),
+                expected == TypedCompletion::Checked
+            );
+        },
+    );
 }

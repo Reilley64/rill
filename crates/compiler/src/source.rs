@@ -1,5 +1,3 @@
-//! Immutable original bytes and byte-based locations (RFCs 0002 and 0010).
-
 use std::sync::Arc;
 
 #[derive(Debug)]

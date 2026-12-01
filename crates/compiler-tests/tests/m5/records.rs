@@ -178,15 +178,12 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                 assert!(body.start() <= blocker.span.start() && blocker.span.end() <= body.end());
                 assert_eq!(blocker.span.bytes(), at, "{name}");
             }
-            // ri-4lq (K2): a custom disposer over a record with a nested owned
-            // record runs once; its epilogue drops the leaves in reverse
-            // field order. Exact replay and each one-short cap.
             let custom_root = lower("customRoot", default);
             assert_eq!(custom_root.completion(), Completion::Checked);
             assert_eq!(
                 custom_root.statistics(),
                 compiler::analysis::Statistics {
-                    work: 5_909,
+                    work: 5_941,
                     entries: 559,
                     max_depth: 1,
                 }
@@ -2347,9 +2344,6 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
 
                 let report = lower(name);
                 if name == "outerDisposer" {
-                    // ri-4lq: the nested layout under a custom disposer is now
-                    // admitted, so moving `saved.child` out of the record
-                    // outside its active disposer is the RFC's R0501.
                     assert_eq!(report.completion(), Completion::SourceRejected);
                     assert!(report.mir().is_none());
                     let [finding] = report.findings() else {
@@ -2366,7 +2360,7 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                     let pinned = report.statistics();
                     assert_eq!(
                         (pinned.work, pinned.entries, pinned.max_depth),
-                        (4_035, 607, 5)
+                        (4_051, 607, 5)
                     );
                     let exact = AnalysisLimits {
                         max_work: pinned.work,

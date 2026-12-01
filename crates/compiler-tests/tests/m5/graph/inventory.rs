@@ -1,6 +1,3 @@
-//! The graph root inventory of the 17- and 18-source installed captures.
-//!
-//! Each root's outcome is asserted by name, so a ticket that flips one root changes one row.
 use super::*;
 use std::collections::BTreeMap;
 
@@ -22,7 +19,6 @@ function joinedOrder(): bool {
 expect joinedOrder();
 "#;
 
-/// Blocker families of the incomplete standard roots (gap-analysis §1.5), by owning module.
 const FAMILIES: [(&str, &[&str]); 6] = [
     (
         "core text and comparison",
@@ -48,18 +44,11 @@ struct Capture {
     name: &'static str,
     main: String,
     standard_modules: usize,
-    /// M4 typed work, entries and depth: the fixed caps.
     typed: [usize; 3],
     graph: [usize; 3],
-    /// The graph meter before the i32 equality source root (ri-785.9); it
-    /// now gives `ResourceLimit` (metering rule 11).
     pre_equality_graph: [usize; 3],
-    /// The graph meter before `joinedOrder` and its expectation became checked
-    /// roots (ri-e9t8, metering rule 11); it now gives `ResourceLimit`. Only the
-    /// capture with the O16 source has one.
     before_o16_graph: Option<[usize; 3]>,
     app_roots: &'static [(&'static str, &'static str, &'static str, Completion)],
-    /// Standard module, checked roots, incomplete roots.
     standard: &'static [(&'static str, usize, usize)],
 }
 
@@ -149,10 +138,9 @@ const STANDARD_BASELINE: &[(&str, usize, usize)] = &[
     ("result.rill", 1, 13),
     ("shared.rill", 1, 2),
     ("std.rill", 1, 0),
-    ("string.rill", 1, 1),
+    ("string.rill", 2, 1),
 ];
 
-/// The baseline plus `routine.rill`: its startup checks; the generic `join` wrapper does not.
 const STANDARD_SHARED: &[(&str, usize, usize)] = &[
     ("bytes.rill", 1, 7),
     ("channel.rill", 1, 3),
@@ -171,7 +159,7 @@ const STANDARD_SHARED: &[(&str, usize, usize)] = &[
     ("routine.rill", 1, 1),
     ("shared.rill", 1, 2),
     ("std.rill", 1, 0),
-    ("string.rill", 1, 1),
+    ("string.rill", 2, 1),
 ];
 
 fn capture_cases() -> [Capture; 2] {
@@ -180,8 +168,8 @@ fn capture_cases() -> [Capture; 2] {
             name: "baseline",
             main: BASELINE_MAIN.into(),
             standard_modules: 17,
-            typed: [492_799, 62_563, 12],
-            graph: [203_031, 5_005, 5],
+            typed: [494_563, 62_869, 12],
+            graph: [204_897, 5_163, 5],
             pre_equality_graph: [202_698, 4_871, 3],
             before_o16_graph: None,
             app_roots: APP_BASELINE,
@@ -191,8 +179,8 @@ fn capture_cases() -> [Capture; 2] {
             name: "shared",
             main: format!("{BASELINE_MAIN}{JOIN}"),
             standard_modules: 18,
-            typed: [513_733, 65_634, 12],
-            graph: [244_858, 26_772, 10],
+            typed: [515_494, 65_940, 12],
+            graph: [246_737, 26_930, 10],
             pre_equality_graph: [243_206, 25_960, 10],
             before_o16_graph: Some([243_522, 26_094, 10]),
             app_roots: APP_SHARED,
@@ -262,7 +250,6 @@ fn installed_captures_state_the_graph_root_inventory() {
                             GraphObligation::EmbeddedAndUnreachedSource,
                         ]
                     );
-                    // An incomplete root has a blocker and no MIR; a checked root has MIR.
                     for root in report.roots() {
                         let checked = root.completion() == Checked;
                         assert_eq!(root.ordinary_completion(), root.completion());
@@ -381,6 +368,46 @@ fn installed_captures_state_the_graph_root_inventory() {
                     modes.push((app.len(), standard.len()));
                 }
                 assert_eq!(modes[0], modes[1]);
+            }
+        },
+    );
+}
+
+#[test]
+fn loaded_modules_and_declarations_keep_key_and_id_order() {
+    probe_report_with_modules(
+        "graph::inventory::loaded_modules_and_declarations_keep_key_and_id_order",
+        "import zeta; import alpha; function entry(): void {}",
+        &[
+            (
+                "zeta.rill",
+                "type Last = {}; function second(): void {} type First = {}; expect true;",
+            ),
+            (
+                "alpha.rill",
+                "export type Early = {}; function again(): void {} type Late = {}; expect false;",
+            ),
+        ],
+        |request, _, _| {
+            let graph = loader::load_installed(request.clone()).unwrap();
+            let keys: Vec<_> = graph
+                .modules()
+                .iter()
+                .map(|m| (m.key.origin, m.key.path.as_str()))
+                .collect();
+            assert!(keys.len() > 3);
+            assert!(keys.windows(2).all(|pair| pair[0] < pair[1]), "{keys:?}");
+            for module in graph.modules() {
+                let ids: Vec<_> = module
+                    .declarations
+                    .iter()
+                    .map(|d| (d.id.start, d.id.kind, d.id.ordinal))
+                    .collect();
+                assert!(
+                    ids.windows(2).all(|pair| pair[0] <= pair[1]),
+                    "{}: {ids:?}",
+                    module.key.path
+                );
             }
         },
     );

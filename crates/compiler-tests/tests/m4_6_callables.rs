@@ -1,4 +1,3 @@
-//! M4.6 public queries over real M3 captures, not Rill execution.
 use compiler::analysis::generics::{analyze_generics, callables::CaptureForm};
 use compiler::analysis::ordinary::analyze_ordinary;
 use compiler::analysis::scalars::data::{Access, PathProjection};

@@ -1088,7 +1088,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 into,
                 fresh_result_ok: self.types.scalar_result_role(&data.ty).is_some_and(
                     |(role, _)| {
-                        *declaration == &role.ok.id && bool_result_error(&data.ty).is_some()
+                        *declaration == &role.ok.id
+                            && self.types.bool_result_error(&data.ty).is_some()
                     },
                 ),
             },
@@ -1188,7 +1189,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let (origin_node, constructor) = self.checked_scalar_error(node, facts, data)?;
         let fresh_storage = match self.program.slots[into].cleanup {
             StorageCleanup::FreshBoolResult(storage)
-                if bool_result_error(&data.result).is_some() =>
+                if self.types.bool_result_error(&data.result).is_some() =>
             {
                 Some(storage.storage_source)
             }

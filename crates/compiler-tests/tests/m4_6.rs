@@ -1,4 +1,3 @@
-//! M4.6 public queries over real M3 captures, not Rill execution.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -1125,8 +1124,6 @@ fn an_unadmitted_family_cannot_supply_a_checked_call() {
     );
 }
 
-/// Metering rule 8 for the conditional finding list: the exact cap publishes
-/// the `Arity` finding; every cap below it, on each axis, publishes none.
 #[test]
 fn resource_limit_publishes_no_conditional_finding() {
     let fixture = Fixture::new(
@@ -1177,4 +1174,179 @@ fn resource_limit_publishes_no_conditional_finding() {
         );
         limit::assert_generics_limit(&limited);
     }
+}
+
+#[test]
+fn only_an_ancestor_blocked_before_finalization_withholds_a_context_finding() {
+    use compiler::analysis::scalars::ScalarFinding;
+    fn context_findings(source: &str) -> Vec<(ScalarFindingKind, String)> {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let report = analyze_generics(&ordinary, limits);
+        report
+            .findings()
+            .iter()
+            .map(|f: &ScalarFinding<'_>| {
+                (
+                    f.kind,
+                    source[f.site.span.start()..f.site.span.end()].to_string(),
+                )
+            })
+            .filter(|(kind, _)| {
+                matches!(
+                    kind,
+                    ScalarFindingKind::NumericContext | ScalarFindingKind::InsufficientContext
+                )
+            })
+            .collect()
+    }
+    assert_eq!(
+        context_findings("function f(): void { missing(1 + 2); }"),
+        []
+    );
+    assert_eq!(
+        context_findings("function f(): void { let x = 1 + (2 + 3); }"),
+        [
+            (ScalarFindingKind::NumericContext, "1".to_string()),
+            (ScalarFindingKind::NumericContext, "2".to_string()),
+            (ScalarFindingKind::NumericContext, "3".to_string()),
+            (ScalarFindingKind::InsufficientContext, "2 + 3".to_string()),
+            (
+                ScalarFindingKind::InsufficientContext,
+                "(2 + 3)".to_string()
+            ),
+            (
+                ScalarFindingKind::InsufficientContext,
+                "1 + (2 + 3)".to_string()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_top_level_function_belongs_to_its_own_body_not_to_startup() {
+    use compiler::analysis::generics::BodyCompletion;
+    let fixture = Fixture::new(
+        "function h(): void { let y = [1]; }
+         let x = 1i32 + true;",
+    );
+    let graph = fixture.load();
+    let limits = AnalysisLimits::default();
+    let ordinary = analyze_ordinary(&graph, limits);
+    let report = analyze_generics(&ordinary, limits);
+    let module = graph
+        .modules()
+        .iter()
+        .find(|m| m.key.path == "main.rill")
+        .unwrap();
+    let function = module
+        .declarations
+        .iter()
+        .find(|d| d.name.as_deref() == Some("h"))
+        .unwrap();
+    assert_eq!(
+        report
+            .body_status(module, BodyOwner::Startup)
+            .unwrap()
+            .completion,
+        BodyCompletion::SourceRejected
+    );
+    assert_eq!(
+        report
+            .body_status(module, BodyOwner::Declaration(&function.id))
+            .unwrap()
+            .completion,
+        BodyCompletion::Incomplete
+    );
+}
+
+#[test]
+fn a_bare_never_argument_neither_solves_a_slot_nor_narrows_the_pattern() {
+    use compiler::analysis::ordinary::HypotheticalOutcome;
+    let fixture = Fixture::new(
+        "function stop(): never { while (true) {} }
+         function f<T>(x: T, y: T): T;
+         implement f(x: bool, y: bool): bool { return true; }
+         implement f(x: u8, y: u8): u8 { return y; }
+         let alone = f(stop(), stop());
+         let beside = f(stop(), true);",
+    );
+    let graph = fixture.load();
+    let limits = AnalysisLimits::default();
+    let ordinary = analyze_ordinary(&graph, limits);
+    let report = analyze_generics(&ordinary, limits);
+    let module = graph
+        .modules()
+        .iter()
+        .find(|m| m.key.path == "main.rill")
+        .unwrap();
+    let family_calls: Vec<_> = module
+        .syntax
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.kind == NodeKind::Call && n.span.bytes().starts_with(b"f("))
+        .map(|(call, _)| call)
+        .collect();
+    assert_eq!(family_calls.len(), 2);
+    let alone = report
+        .ordinary_call(module, family_calls[0])
+        .unwrap()
+        .unwrap();
+    assert!(alone.outcome.is_none());
+    let boolean = graph
+        .implementations()
+        .iter()
+        .min_by_key(|i| i.declaration.start)
+        .unwrap();
+    let beside = report
+        .ordinary_call(module, family_calls[1])
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        beside.outcome,
+        Some(HypotheticalOutcome::Winner(&boolean.declaration))
+    );
+}
+
+#[test]
+fn callable_signature_outputs_never_rank_implementations() {
+    let outcome = |source: &str| {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let report = analyze_generics(&ordinary, limits);
+        let module = graph
+            .modules()
+            .iter()
+            .find(|m| m.key.path == "main.rill")
+            .unwrap();
+        let (call, _) = module
+            .syntax
+            .nodes
+            .iter()
+            .enumerate()
+            .find(|(_, n)| n.kind == NodeKind::Call)
+            .unwrap();
+        report
+            .ordinary_call(module, call)
+            .unwrap()
+            .unwrap()
+            .outcome
+            .is_some()
+    };
+    assert!(outcome(
+        "function run<F>(cb: F): bool;
+         implement<F> run(cb: F): bool where callable(F,[i32],bool) { return true; }
+         let a = run((x) => true);"
+    ));
+    assert!(!outcome(
+        "function run<F>(cb: F): bool;
+         implement<F> run(cb: F): bool where callable(F,[i32],bool) { return true; }
+         implement<F> run(cb: F): bool where callable(F,[i32],u8) { return false; }
+         let a = run((x) => true);"
+    ));
 }

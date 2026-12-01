@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 const LOG: &str = "import std::log;\n";
 const PANIC: &str = "import std::panic;\n";
-const APPEND: &str = "import std::string::append::append;\n";
+const APPEND: &str = "import std::string::append;\n";
 
 struct Program {
     test: &'static str,

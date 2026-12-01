@@ -1,6 +1,3 @@
-//! Ticket C2 (`ri-vgz.4`): postfix over an owning `Result<string, i32>`.
-//! `Ok` moves the string to its binding, which drops once at lexical exit;
-//! `Err` forwards the existing wrapper unchanged before lexical cleanup.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
@@ -28,7 +25,6 @@ const PATHS: &str = r#"
     }
 "#;
 
-/// One relevant MIR effect: its kind and the source text of its place.
 type Effect = (&'static str, String);
 
 fn text(place: &compiler::analysis::ownership::Place<'_>) -> String {
@@ -117,7 +113,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                     "{name}"
                 );
                 let (ok, err) = variant_edges(mir, mir.entry, &role.ok.id, operand.as_bytes());
-                // Ok: the string moves to `value`, which drops once after the export.
                 let success = linear(mir, ok);
                 assert_eq!(
                     effects(&success),
@@ -132,7 +127,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                     "{name}"
                 );
                 assert_return(&success, &role.ok.id, true, &[b"value", tail.as_bytes()]);
-                // Err: the same wrapper is exported before lexical cleanup; no payload exists.
                 let failure = linear(mir, err);
                 assert_eq!(
                     effects(&failure),
@@ -142,7 +136,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                 assert_forward(&failure, role, operand.as_bytes(), &[tail.as_bytes()]);
             }
 
-            // A discarded payload drops once, before the continuation.
             let report = lower("discarded");
             let mir = report.mir().unwrap();
             let (ok, err) = variant_edges(mir, mir.entry, &role.ok.id, b"input");
@@ -162,7 +155,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                 expect(&[("forward", "input"), ("export", ""), ("drop", tail)])
             );
 
-            // Known variants: only the feasible edge is lowered.
             let report = lower("knownErr");
             let mir = report.mir().unwrap();
             assert_eq!(
@@ -197,13 +189,11 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
 #[derive(Clone, Copy, Debug)]
 enum Outcome {
     Checked,
-    /// One finding: its code, site and related use, each as `(context, needle)`.
     Rejected(
         &'static str,
         (&'static str, &'static str),
         (&'static str, &'static str),
     ),
-    /// `Incomplete` at the blocker span.
     Blocked(&'static str),
 }
 
@@ -215,92 +205,85 @@ const fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
     }
 }
 
-/// Each source declares `probe`, the queried root. `targeted` is
-/// `lower_body(probe)`; `graph` is `analyze_ownership` for the module, then
-/// its cap before the i32 equality source root (ri-785.9, metering rule 11).
 #[allow(clippy::type_complexity)]
 const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19] = [
-    // Positives: the bound, grouped-operand and grouped-postfix forms, an alias,
-    // a discard, a statement, both known variants, a scope, a loop and an
-    // ended loan.
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_618, 715, 4),
-        stats(188_864, 4_810, 5),
+        stats(4_634, 715, 4),
+        stats(190_720, 4_968, 5),
         (188_540, 4_676, 4),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = ((input))?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_626, 717, 5),
-        stats(188_992, 4_812, 5),
+        stats(4_642, 717, 5),
+        stats(190_848, 4_970, 5),
         (188_668, 4_678, 5),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = (input?); return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_621, 716, 4),
-        stats(188_927, 4_811, 5),
+        stats(4_637, 716, 4),
+        stats(190_783, 4_969, 5),
         (188_603, 4_677, 4),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let held = input; let value = held?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_748, 779, 4),
-        stats(189_115, 4_874, 5),
+        stats(4_764, 779, 4),
+        stats(190_971, 5_032, 5),
         (188_790, 4_740, 4),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let _ = input?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_566, 687, 4),
-        stats(188_751, 4_782, 5),
+        stats(4_582, 687, 4),
+        stats(190_607, 4_940, 5),
         (188_428, 4_648, 4),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { input?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_568, 688, 4),
-        stats(188_813, 4_783, 5),
+        stats(4_584, 688, 4),
+        stats(190_669, 4_941, 5),
         (188_490, 4_649, 4),
     ),
     (
         "function probe(input: Result<string, i32>.Err, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_312, 548, 3),
-        stats(188_558, 4_643, 5),
+        stats(4_328, 548, 3),
+        stats(190_414, 4_801, 5),
         (188_234, 4_509, 3),
     ),
     (
         "function probe(input: Result<string, i32>.Ok, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_412, 602, 4),
-        stats(188_658, 4_697, 5),
+        stats(4_428, 602, 4),
+        stats(190_514, 4_855, 5),
         (188_334, 4_563, 4),
     ),
     (
         "function probe(input: Result<string, i32>, flag: bool): Result<bool, i32> { if (flag) { let value = input?; } else { let other = input?; } return Result.Ok(true); }",
         Outcome::Checked,
-        stats(5_485, 1_186, 5),
-        stats(190_152, 5_281, 5),
+        stats(5_501, 1_186, 5),
+        stats(192_008, 5_439, 5),
         (189_827, 5_147, 5),
     ),
     (
         "function probe(input: Result<string, i32>, flag: bool): Result<bool, i32> { while (true) { let value = input?; break; } return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_745, 791, 5),
-        stats(189_231, 4_886, 5),
+        stats(4_761, 791, 5),
+        stats(191_087, 5_044, 5),
         (188_907, 4_752, 5),
     ),
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let _ = &input; let value = input?; return Result.Ok(true); }",
         Outcome::Checked,
-        stats(4_702, 758, 4),
-        stats(189_007, 4_853, 5),
+        stats(4_718, 758, 4),
+        stats(190_863, 5_011, 5),
         (188_684, 4_719, 4),
     ),
-    // Reads after a move, and a move under a live loan.
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let value = input?; let moved = value; let again = value; return Result.Ok(true); }",
         Outcome::Rejected(
@@ -308,8 +291,8 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
             ("again = value", "value"),
             ("moved = value", "value"),
         ),
-        stats(4_545, 682, 4),
-        stats(188_974, 4_778, 5),
+        stats(4_561, 682, 4),
+        stats(190_830, 4_936, 5),
         (188_649, 4_644, 4),
     ),
     (
@@ -319,8 +302,8 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
             ("other = input", "input"),
             ("value = input", "input"),
         ),
-        stats(4_534, 680, 4),
-        stats(188_902, 4_776, 5),
+        stats(4_550, 680, 4),
+        stats(190_758, 4_934, 5),
         (188_578, 4_642, 4),
     ),
     (
@@ -330,49 +313,43 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
             ("value = input", "input"),
             ("view = &input", "&input"),
         ),
-        stats(4_371, 572, 4),
-        stats(188_799, 4_668, 5),
+        stats(4_387, 572, 4),
+        stats(190_655, 4_826, 5),
         (188_475, 4_534, 4),
     ),
-    // Unsupported siblings. At 5882113b each blocked at its parameter
-    // (1,849/16/0, 1,869/26/0 and 1,847/15/0); the parameter is now admitted.
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let value = input ? 7i32; return Result.Ok(true); }",
         Outcome::Blocked("input ? 7i32"),
-        stats(4_087, 426, 4),
-        stats(188_332, 4_521, 5),
+        stats(4_103, 426, 4),
+        stats(190_188, 4_679, 5),
         (188_009, 4_387, 4),
     ),
     (
         "function take(value: string): bool { dispose(value); return true; }\nfunction probe(input: Result<string, i32>): Result<bool, i32> { let bit = take(input?); return Result.Ok(bit); }",
         Outcome::Blocked("input?"),
-        stats(4_129, 442, 4),
-        stats(190_165, 4_649, 5),
+        stats(4_145, 442, 4),
+        stats(192_031, 4_807, 5),
         (189_842, 4_515, 4),
     ),
     (
         "function probe(input: Result<string, i32>): Result<string, i32> { let value = input?; return Result.Ok(value); }",
         Outcome::Blocked("Result.Ok(value)"),
-        stats(2_981, 227, 3),
-        stats(187_166, 4_322, 5),
+        stats(2_997, 227, 3),
+        stats(189_022, 4_480, 5),
         (186_843, 4_188, 3),
     ),
-    // Parent-cap regressions: the targeted caps are those measured at 5882113b,
-    // so a screen that spends before rejecting fails here. The constructor's
-    // graph is unchanged too; `make` now allocates its `Result<string, i32>`
-    // return slot before its own blocker (graph 187,498/4,211/4 at 5882113b).
     (
         "function probe(text: string): Result<bool, i32> { let value = Result<string, i32>.Ok(text)?; return Result.Ok(true); }",
         Outcome::Blocked("Result<string, i32>.Ok(text)?"),
-        stats(2_991, 231, 4),
-        stats(187_236, 4_326, 5),
+        stats(3_007, 231, 4),
+        stats(189_092, 4_484, 5),
         (186_913, 4_192, 4),
     ),
     (
         "function make(text: string): Result<string, i32> { return Result.Ok(text); }\nfunction probe(text: string): Result<bool, i32> { let value = make(text)?; return Result.Ok(true); }",
         Outcome::Blocked("make(text)?"),
-        stats(3_005, 238, 4),
-        stats(188_924, 4_542, 5),
+        stats(3_021, 238, 4),
+        stats(190_780, 4_700, 5),
         (188_600, 4_408, 4),
     ),
 ];

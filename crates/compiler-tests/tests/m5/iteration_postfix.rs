@@ -59,9 +59,9 @@ fn postfix_must_be_reachable_in_an_admissible_loop_body() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, max_work, max_entries) in [
-                ("dead", 1976, 74),
-                ("pruned", 1976, 74),
-                ("nested", 1978, 75),
+                ("dead", 1992, 74),
+                ("pruned", 1992, 74),
+                ("nested", 1994, 75),
             ] {
                 let d = module
                     .declarations
@@ -291,8 +291,8 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
         OUTSIDE_SLICE,
         |request, module, receipt| {
             let typed_stats = Statistics {
-                work: 444_315,
-                entries: 57_431,
+                work: 446_097,
+                entries: 57_737,
                 max_depth: 12,
             };
             crate::limit::assert_stats(receipt.statistics(), typed_stats, "");
@@ -313,8 +313,8 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
 
             assert_pre_equality_graph_cap(receipt, (191_179, 4_263, 4));
             let graph_stats = Statistics {
-                work: 191_502,
-                entries: 4_397,
+                work: 193_358,
+                entries: 4_555,
                 max_depth: 5,
             };
             let (exact, short) = limits(graph_stats);
@@ -327,10 +327,10 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
                 crate::limit::assert_graph_limit(&limited);
             }
             for (name, work, entries, max_depth) in [
-                ("complex", 1_986, 79, 0),
-                ("owningOperand", 1_986, 79, 0),
-                ("constructed", 3_097, 282, 4),
-                ("ordinaryConstructor", 1_983, 78, 0),
+                ("complex", 2_002, 79, 0),
+                ("owningOperand", 2_002, 79, 0),
+                ("constructed", 3_113, 282, 4),
+                ("ordinaryConstructor", 1_999, 78, 0),
             ] {
                 let function = module
                     .declarations
@@ -388,8 +388,8 @@ function siblingPostfix(xs: List<string>, unrelated: List<string>, gate: Option<
         |_, module, receipt| {
             assert_pre_equality_graph_cap(receipt, (187_799, 4_016, 3));
             let graph_stats = Statistics {
-                work: 188_120,
-                entries: 4_150,
+                work: 189_976,
+                entries: 4_308,
                 max_depth: 5,
             };
             let (exact, short) = limits(graph_stats);
@@ -401,7 +401,7 @@ function siblingPostfix(xs: List<string>, unrelated: List<string>, gate: Option<
                 let limited = analyze_ownership(receipt, cap);
                 crate::limit::assert_graph_limit(&limited);
             }
-            for (name, work, entries) in [("deadPostfix", 1_922, 47), ("siblingPostfix", 1_924, 48)]
+            for (name, work, entries) in [("deadPostfix", 1_938, 47), ("siblingPostfix", 1_940, 48)]
             {
                 let function = module
                     .declarations

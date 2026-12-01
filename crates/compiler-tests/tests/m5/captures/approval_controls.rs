@@ -1,11 +1,3 @@
-//! The two controls of the bounded `copy(&closure)` and two-job join approvals,
-//! pinned at their current outcome and site (ri-785.8, row B4).
-//!
-//! Both controls stop in the typed (M4) stage: no receipt is issued, so the M5
-//! target query and the ordinary graph root have nothing to judge. The typed
-//! outcome is what is pinned, in both load modes, with the exact cap and each
-//! independently one-short work, entries and depth. These are compiler
-//! judgments, not Rill execution.
 use super::*;
 use compiler::analysis::{
     Statistics,
@@ -17,7 +9,6 @@ struct Pin<'a> {
     source: &'a str,
     completion: TypedCompletion,
     used: Statistics,
-    /// Every unsupported-feature obligation, in report order, with its site text.
     obligations: &'a [(ScalarUnsupported, &'a str)],
 }
 
@@ -87,9 +78,7 @@ fn assert_pinned(test: &str, pin: &Pin) {
     });
 }
 
-/// A fresh nominal wrapper whose `copy` builds independent state is not
-/// forbidden by containment: it stays `Incomplete` at the `copy` call, with no
-/// finding, in both modes.
+// ri-qlh.49
 #[test]
 fn fresh_wrapper_copy_is_incomplete_not_rejected() {
     const TEST: &str = "captures::approval_controls::fresh_wrapper_copy_is_incomplete_not_rejected";
@@ -110,7 +99,7 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(435_058, 55_242, 12),
+            stats(436_840, 55_541, 12),
         ),
         (
             r#"
@@ -126,7 +115,7 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(434_833, 55_142, 12),
+            stats(436_615, 55_441, 12),
         ),
     ] {
         assert_pinned(
@@ -150,9 +139,6 @@ function probe(seed: bool): void {
     }
 }
 
-/// A `LockGuard` is shareable but not sendable. A job that captures one never
-/// enters the join: selection stops at the `join` call, while the same join
-/// without the guard checks and issues a receipt.
 #[test]
 fn guard_job_does_not_enter_the_join() {
     const TEST: &str = "captures::approval_controls::guard_job_does_not_enter_the_join";
@@ -177,7 +163,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &control,
             completion: TypedCompletion::Checked,
-            used: stats(446_842, 57_819, 12),
+            used: stats(448_612, 58_125, 12),
             obligations: &[],
         },
     );
@@ -186,7 +172,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &guarded,
             completion: TypedCompletion::Incomplete,
-            used: stats(443_886, 56_860, 13),
+            used: stats(445_650, 57_159, 13),
             obligations: &[
                 (
                     FamilySelection,
@@ -205,7 +191,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &format!("{JOIN}\n{direct}\n"),
             completion: TypedCompletion::Incomplete,
-            used: stats(440_716, 56_245, 12),
+            used: stats(442_478, 56_544, 12),
             obligations: &[(
                 FamilySelection,
                 "join([() => true, () => { let _ = lease; return true; }])",
@@ -214,15 +200,13 @@ fn guard_job_does_not_enter_the_join() {
     );
 }
 
-/// The same guard capture against a bare `sendable` or `shareable` requirement
-/// is `Incomplete` at the requirement, not rejected with `R0302`.
 #[test]
 fn guard_capture_requirements_are_incomplete_at_the_call() {
     const TEST: &str =
         "captures::approval_controls::guard_capture_requirements_are_incomplete_at_the_call";
     for (predicate, used) in [
-        ("sendable", stats(431_714, 54_893, 12)),
-        ("shareable", stats(431_715, 54_893, 12)),
+        ("sendable", stats(433_486, 55_192, 12)),
+        ("shareable", stats(433_487, 55_192, 12)),
     ] {
         let source = format!(
             "function need<T>(value: T): bool where {predicate}(T) {{ let _ = value; return true; }}
