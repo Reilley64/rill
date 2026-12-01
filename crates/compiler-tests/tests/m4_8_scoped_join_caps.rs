@@ -1,4 +1,3 @@
-//! Fixed M4 caps measured at the published parent, 4ef298b.
 #[path = "support/limit.rs"]
 mod limit;
 mod support;
@@ -288,7 +287,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
             }
         }
     }
-    // An unavailable handoff cannot hide the exit of unrelated caller storage.
     for (source, exit) in [
         (
             "function joined(): void {\n    let independent = Err<bool,i32>(1i32);\n    join([() => Err<bool,i32>(7i32), () => !false]);\n}\n",
@@ -329,8 +327,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
             }
         }
     }
-    // Use the checked result after destructuring: both diagnostics need the
-    // real bool type, even though Result-use could not transfer the join.
     let source = "function probe(): bool { let [r, b] = join([() => Err<bool,i32>(7i32), () => !false]); let _ = r; return b + 1i32; }";
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
@@ -351,7 +347,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         assert!(primitive(operand.expected.as_ref().unwrap(), "i32"));
         assert!(report.result_use().unwrap().discards().is_empty());
     }
-    // A receiving annotation cannot reorder the independent output.
     let source = "function probe(value: Result<bool,i32>): [bool, Result<bool,i32>] { return join([() => value, () => false]); }";
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
@@ -380,8 +375,6 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         assert!(primitive(&actual[1], "bool"));
         assert!(report.result_use().unwrap().discards().is_empty());
     }
-    // Check both independent comparisons: the written output filter and the
-    // receiving annotation can disagree with the result fixed by the inputs.
     for (written, receiving) in [
         ("[bool, Result<bool,i32>]", "[Result<bool,i32>,bool]"),
         ("[Result<bool,i32>,bool]", "[bool, Result<bool,i32>]"),

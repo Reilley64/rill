@@ -1,4 +1,3 @@
-//! Result residence and exact origins for the installed pair of shared i32 results.
 use super::*;
 use crate::analysis::generics::callables::ArrowFacts;
 
@@ -145,7 +144,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 {
                     return Ok(None);
                 }
-                // The value of an incoming descriptor, not a borrow of its slot.
                 (
                     None,
                     Some(parameter),
@@ -238,8 +236,6 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             _ => false,
         };
-        // Neither descriptor carries a Result occurrence. Keep the exact
-        // backing origin separately: a child-local address is not caller storage.
         Ok(residence && !proof.has_pending && !state.may_owe_result(proof.budget)?)
     }
 }

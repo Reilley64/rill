@@ -6,8 +6,6 @@ pub struct Mutex<T> {
     unlocked: Condvar,
 }
 
-/// The empty slot denotes acquisition. The guard owns the payload until it
-/// publishes it back into the slot, without holding a thread-affine OS lock.
 pub struct LockGuard<'a, T> {
     source: &'a Mutex<T>,
     payload: Option<T>,

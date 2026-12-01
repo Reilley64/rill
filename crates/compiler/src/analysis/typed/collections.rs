@@ -1,4 +1,3 @@
-//! Capture-bound admission of the linked List operations; no native ABI.
 use super::*;
 use crate::analysis::ordinary::{
     Compatibility, FamilyFacts, ImplementationFacts, Placement, RequirementTarget, patterns,
@@ -17,11 +16,9 @@ pub(in crate::analysis) struct CollectionCore<'g> {
 }
 
 impl CollectionCore<'_> {
-    /// No `Overlap` verdict on any region (metering rule 8).
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             protection,
-            // Roles and artifacts: facts, not findings.
             list: _list,
             iteration: _iteration,
             iterators: _iterators,
@@ -36,12 +33,9 @@ impl CollectionCore<'_> {
 }
 
 impl CollectionProtection<'_> {
-    /// No `Overlap` verdict. Every field is named, so a new one fails to
-    /// compile until it is decided here (metering rule 8).
     fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             coverage,
-            // The scope's identity, operation and provider: facts.
             family: _family,
             owner: _owner,
             operation: _operation,
@@ -58,7 +52,6 @@ pub(in crate::analysis) struct IterationCore<'g> {
     pub next: &'g Declaration,
 }
 
-// Fixed scopes for the delivered List backing. No closure over other collection families.
 const OPERATIONS: [(CollectionOperation, &str, &str); 13] = {
     use CollectionOperation::*;
     use ListTraversal::*;
@@ -126,7 +119,6 @@ const OPERATIONS: [(CollectionOperation, &str, &str); 13] = {
 impl<'g> CollectionCore<'g> {
     pub(super) fn providers_complete(&self, budget: &mut Budget) -> Work<bool> {
         budget.step(self.protection.len())?;
-        // Construction and projection are linked directly, outside ordinary families.
         Ok(self.list_operations_artifact().is_some()
             && self
                 .protection
@@ -352,7 +344,6 @@ impl<'g> CollectionCore<'g> {
     }
 }
 
-/// Stored shape of the linked backing, not the private source seal or a layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CollectionStorage {
     Elements,
@@ -363,14 +354,12 @@ pub enum CollectionStorage {
 #[derive(Clone, Copy, Debug)]
 pub struct CollectionRepresentation<'g> {
     pub declaration: &'g Declaration,
-    /// Substitution mapping for the actual element type (binder position zero).
     pub element: &'g Declaration,
     pub storage: CollectionStorage,
     pub artifact: CollectionArtifact<'g>,
 }
 
 impl CollectionStorage {
-    /// Backing type in the compiler's linked collection crate.
     pub fn rust_item(self) -> &'static str {
         match self {
             Self::Elements => "rill_collection::List",
@@ -429,7 +418,6 @@ impl CollectionOperation {
         }
     }
 
-    /// Compiler-linked Rust operation, not an ABI symbol.
     pub fn rust_item(self) -> &'static str {
         use ListTraversal::*;
         match self {
@@ -597,9 +585,6 @@ fn check_region<'g>(
             && !(patterns::included(region, &body.alternatives, budget)?
                 && !patterns::included(&body.alternatives, region, budget)?)
         {
-            // A possible replacement does not erase the standard provider.
-            // The collection lifecycle contracts do not specify that such a
-            // replacement is a protected violation. Leave its clearance open.
             if record.operation.is_lifecycle() {
                 complete = false;
                 continue;

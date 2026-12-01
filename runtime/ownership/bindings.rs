@@ -1,5 +1,3 @@
-// Shared by the archive build (checks the Rust items exist) and compiler
-// (pins each operation name). These are Rust items, not Rill ABI symbols.
 macro_rules! ownership_bindings {
     ($define:ident) => {
         $define! {

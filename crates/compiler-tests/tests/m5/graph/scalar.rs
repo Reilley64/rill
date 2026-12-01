@@ -221,8 +221,6 @@ function shadow(value: &bool): bool {{ return copy(value); }}
             let conflict = root(&report, b"function conflict");
             let text = root(&report, b"function text");
 
-            // The canonical typed goal is the selection witness, not the alias
-            // or a guess made from the shared argument type.
             let selection = |node| {
                 let fact = typed.bodies().node(module, node).unwrap().unwrap();
                 let NodeFactKind::Expression(facts) = &fact.kind else {
@@ -875,6 +873,37 @@ function replacement(value: i32): void { release(value); }
                     assert_eq!(overlap.implementation.id.module.origin, Origin::Application);
                 }
             }
+        },
+    );
+}
+
+#[test]
+fn a_user_dispose_for_string_or_bool_overlaps_the_pinned_winner() {
+    typed_each(
+        "graph::scalar::a_user_dispose_for_string_or_bool_overlaps_the_pinned_winner",
+        &[
+            (
+                Primitive::String,
+                "import std::core::dispose as release;\nimplement release(value: string): void {}\nfunction keep(): void { let flag = true; }",
+            ),
+            (
+                Primitive::Bool,
+                "import std::core::dispose as release;\nimplement release(value: bool): void {}\nfunction keep(): void { let flag = true; }",
+            ),
+        ],
+        |primitive, typed| {
+            assert!(typed.receipt().is_none());
+            let scope = typed
+                .primitive_protection()
+                .iter()
+                .find(|scope| scope.role == PrimitiveRole::Dispose && scope.primitive == primitive)
+                .unwrap();
+            assert_eq!(scope.coverage, PrimitiveCoverage::Overlap);
+            let [overlap] = scope.overlaps.as_slice() else {
+                panic!("expected a protected overlap")
+            };
+            assert_eq!(overlap.code(), "R0500");
+            assert_eq!(overlap.implementation.id.module.origin, Origin::Application);
         },
     );
 }

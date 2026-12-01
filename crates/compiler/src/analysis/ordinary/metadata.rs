@@ -31,12 +31,9 @@ pub struct HeaderMetadata<'g> {
 }
 
 impl<'g> HeaderMetadata<'g> {
-    /// No type finding in the header's metadata. Every field is named, so a new
-    /// one fails to compile until it is decided here (metering rule 8).
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             type_metadata,
-            // Defaults and requirements: facts, not findings.
             defaults: _defaults,
             requirements: _requirements,
         } = self;
@@ -64,8 +61,6 @@ pub(in crate::analysis) fn capture<'g>(
 ) -> Work<()> {
     analyzer.reserve(1)?;
     let mut metadata = HeaderMetadata::default();
-    // Metadata may have its own unresolved obligations. It is not an input
-    // prerequisite unless a default is actually needed in a type position.
     let findings = std::mem::take(&mut analyzer.facts.findings);
     let obligations = std::mem::take(&mut analyzer.facts.obligations);
     let result = capture_written(&mut metadata, analyzer, module, signature, binders);

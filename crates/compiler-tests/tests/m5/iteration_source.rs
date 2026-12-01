@@ -408,7 +408,7 @@ fn grouped_computed_source_keeps_the_pre_literal_budget() {
                     max_depth: 5,
                 },
             );
-            assert_eq!(graph.completion(), GraphCompletion::SourceRejected); // independent named-source reuse
+            assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let root = graph
                 .roots()
                 .iter()

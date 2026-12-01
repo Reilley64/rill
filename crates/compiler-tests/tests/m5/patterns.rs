@@ -1274,7 +1274,6 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
                 .unwrap()
             };
             let report = lower("unpack");
-            // Unchanged flat pattern budget measured in both modes at 904433f.
             let flat = AnalysisLimits {
                 max_work: 7333,
                 max_entries: 1200,
@@ -2789,7 +2788,6 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
 fn nested_tuple_pattern_sources_stage_owned_leaves() {
     use compiler::analysis::ownership::{Place, Projection};
 
-    // Report missing ownership judgments after probing both installed load modes.
     let mut failures = Vec::new();
     probe(
         "patterns::nested_tuple_pattern_sources_stage_owned_leaves",

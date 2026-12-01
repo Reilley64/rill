@@ -1,4 +1,3 @@
-//! M4.5 ordinary headers and input facts over an immutable loaded graph.
 use super::declarations::{
     Budget, CheckFinding, Contract, DeclarationSummaries, FieldClass, PreludeContracts, Schema,
     check_inventory,
@@ -126,8 +125,6 @@ pub struct OrdinaryAnalysis<'g> {
     types: PartialFacts<'g>,
     summaries: DeclarationSummaries,
     declaration_issues: Vec<DeclarationIssue<'g>>,
-    /// Issues a `ResourceLimit` report no longer publishes. `analyze_generics`
-    /// still meters them, so its statistics on this input do not move.
     withheld_issues: Vec<DeclarationIssue<'g>>,
     unusable: DeclarationTable<'g, ()>,
     headers: metadata::Headers<'g>,
@@ -137,18 +134,12 @@ pub struct OrdinaryAnalysis<'g> {
 }
 
 impl<'g> OrdinaryAnalysis<'g> {
-    /// Whether the analysis publishes no finding (metering rule 8): the type
-    /// facts' findings, the declaration issues and every header's type
-    /// findings. Every field is named, so adding one fails to compile until it
-    /// is decided here. Test support for `tests/support/limit.rs`.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             types,
             declaration_issues,
             headers,
-            // Metered, not published (`withheld_issues`), or facts, identity
-            // and counters.
             summaries: _summaries,
             graph: _graph,
             lexical: _lexical,
@@ -166,10 +157,6 @@ impl<'g> OrdinaryAnalysis<'g> {
                 .all(metadata::HeaderMetadata::publishes_nothing_at_limit)
     }
 
-    /// Empties what the analysis publishes and says so: a withheld inventory
-    /// reads `ResourceLimit`, so no consumer takes the emptied findings for a
-    /// complete, clean inventory (`select_inputs`, `analyze_generics`,
-    /// `analyze_conversions` check the completion).
     pub(super) fn withhold_findings(&mut self) {
         self.completion = Completion::ResourceLimit;
         self.types.withhold_findings();
@@ -179,7 +166,6 @@ impl<'g> OrdinaryAnalysis<'g> {
         }
     }
 
-    /// Every issue the analysis found, published or withheld, for metering.
     pub(super) fn metered_issues(&self) -> impl Iterator<Item = &DeclarationIssue<'g>> {
         self.declaration_issues.iter().chain(&self.withheld_issues)
     }
@@ -250,8 +236,6 @@ impl<'g> OrdinaryAnalysis<'g> {
             let DeclarationShape::Function { parameters, .. } = &mut header.shape else {
                 unreachable!("checked formal")
             };
-            // A partially marked signature would make the first parameter pay
-            // for storage that an unrelated sibling cannot finish checking.
             let TypeTerm::Nominal {
                 declaration: list, ..
             } = parameters[first].ty.as_ref()
@@ -384,7 +368,6 @@ pub(super) fn shape<'a, 'g>(
             Some(result),
         ),
     };
-    // Store a callable result as its own last child, with arity retained in the head.
     (
         head,
         Children {
@@ -484,8 +467,6 @@ fn compatibility<'g>(
                 e = bound;
                 flexible_children = false;
             } else {
-                // Family and implementation binders are disjoint; actual terms
-                // contain only rigid implementation binders, so no cycle can enter.
                 *slot = Some(a);
                 continue;
             }
@@ -779,8 +760,7 @@ pub(super) fn analyze_typed_inventory(
     analyze_ordinary_types(graph, limits, Statistics::default(), true, true)
 }
 
-// Complete M4.6 nominal type uses on the same immutable graph. This
-// does not take defaults for a family argument or an implementation equation.
+// ri-qlh.34
 pub(super) fn extend_nominal_types<'g>(
     input: &OrdinaryAnalysis<'g>,
     budget: &mut Budget,

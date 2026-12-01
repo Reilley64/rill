@@ -9,7 +9,6 @@ pub(super) fn match_vector<'a, 'g>(
     budget: &mut Budget,
 ) -> Work<bool> {
     let (mut p, mut a) = (0, 0);
-    // The actual side's variables are rigid tokens. Only the pattern side binds.
     while let (Some(pn), Some(an)) = (pattern.get(p), actual.get(a)) {
         budget.step(1)?;
         match pn.head {
@@ -183,4 +182,44 @@ pub(in crate::analysis) fn intersection<'g>(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(head: Head<'static>) -> Node<'static> {
+        Node {
+            head,
+            children: 0,
+            size: 1,
+            height: 1,
+        }
+    }
+
+    fn budget() -> Budget {
+        Budget {
+            limits: AnalysisLimits::default(),
+            statistics: Statistics::default(),
+        }
+    }
+
+    #[test]
+    fn a_variable_on_the_actual_side_is_a_rigid_token_that_never_binds() {
+        let fixed = [node(Head::Fixed(Constructor::Tuple))];
+        let first = [node(Head::Variable(0))];
+        let second = [node(Head::Variable(1))];
+        let mut env = Captures::new();
+        assert!(!match_vector(&fixed, &first, &mut env, &mut budget()).unwrap());
+        assert!(env.is_empty());
+
+        let mut env = Captures::new();
+        assert!(match_vector(&first, &second, &mut env, &mut budget()).unwrap());
+        assert_eq!(env.get(&0), Some(&&second[..]));
+
+        let twice = [first[0], first[0]];
+        let distinct = [first[0], second[0]];
+        let mut env = Captures::new();
+        assert!(!match_vector(&twice, &distinct, &mut env, &mut budget()).unwrap());
+    }
 }

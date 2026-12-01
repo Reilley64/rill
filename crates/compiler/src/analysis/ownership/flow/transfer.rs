@@ -13,6 +13,8 @@ mod scoped;
 mod through;
 mod values;
 
+pub(in crate::analysis::ownership) use carriers::FreshStorage;
+
 pub(super) struct Frame<'r, 'a, 'g> {
     pub(super) typed: &'a TypedReport<'g>,
     pub(super) module: &'g Module,
@@ -66,7 +68,7 @@ pub(super) struct Step<'g> {
 #[derive(Default)]
 pub(super) struct Effects<'g> {
     pub(super) join_resume: Option<Pc>,
-    pub(super) fresh_result_storage: Option<&'g std::path::Path>,
+    pub(super) fresh_result_storage: Option<FreshStorage<'g>>,
     pub(super) callable_exported: bool,
     pub(super) ends_candidate: bool,
 }

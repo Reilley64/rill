@@ -1,4 +1,3 @@
-//! Installed capture and typed analysis, not execution of Rill programs.
 use compiler::analysis::conversions::RegistrationIssueKind;
 use compiler::analysis::scalars::data::DataExpression;
 use compiler::analysis::scalars::{BodyOwner, NodeFactKind, ScalarUnsupported};
@@ -186,7 +185,6 @@ fn direct_formatting(root: &std::path::Path, test_mode: bool) {
         value.data,
         Some(DataExpression::PrimitiveShow(Primitive::Char))
     ));
-    // The aliased call must use the same primitive operation as an interpolation hole.
     assert!(matches!(value.ty.as_ref(), TypeTerm::Primitive(id) if id.name() == "string"));
 }
 

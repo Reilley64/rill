@@ -722,7 +722,6 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
                     .iter()
                     .filter(|root| root.ordinary_completion() == Completion::Checked)
                     .count(),
-                // Includes the i32 equality source root (ri-785.9).
                 54
             );
             assert_eq!(
@@ -846,7 +845,6 @@ fn one_budget_leaves_unfinished_work_unproved() {
             let exact = analyze_ownership(receipt, limits);
             assert_eq!(exact.statistics(), stats);
             assert_eq!(exact.completion(), report.completion());
-            // Late exhaustion: one short publishes no finding (below).
             let [finding] = exact.findings() else {
                 panic!("{:?}", exact.findings())
             };
@@ -857,7 +855,6 @@ fn one_budget_leaves_unfinished_work_unproved() {
                     .iter()
                     .filter(|root| root.mir().is_some())
                     .count(),
-                // Includes the i32 equality source root (ri-785.9).
                 53
             );
             for short in [
@@ -1208,6 +1205,54 @@ function closed(other: string): void {{ dispose(other); }}
 }
 
 #[test]
+fn closure_stays_unpublished_until_the_final_pass_is_funded() {
+    let source = format!(
+        r#"{HELPER}
+import std::core::dispose as release;
+type Bag = {{ head: string; }}
+implement release(value: Bag): void {{ dispose(value.head); }}
+function closed(other: string): void {{ dispose(other); }}
+function owner(bag: Bag): void {{ let taken = bag; }}
+"#
+    );
+    fixture(
+        "graph::closure_stays_unpublished_until_the_final_pass_is_funded",
+        &[&source],
+        |_, _, _, receipt, _| {
+            let full = analyze_ownership(receipt, AnalysisLimits::default());
+            assert!(root(&full, b"function closed(").ordinary_mir().is_some());
+            assert!(root(&full, b"function owner(").ordinary_mir().is_some());
+            assert!(!full.active_disposers().is_empty());
+            let stats = full.statistics();
+            let exact = AnalysisLimits {
+                max_work: stats.work,
+                max_entries: stats.entries,
+                max_depth: stats.max_depth,
+            };
+            for short in (1..=8).flat_map(|back| {
+                [
+                    AnalysisLimits {
+                        max_work: stats.work - back,
+                        ..exact
+                    },
+                    AnalysisLimits {
+                        max_entries: stats.entries - back,
+                        ..exact
+                    },
+                ]
+            }) {
+                let report = analyze_ownership(receipt, short);
+                crate::limit::assert_graph_limit(&report);
+                for root in report.roots().iter().chain(report.active_disposers()) {
+                    assert_ne!(root.ordinary_completion(), Completion::Checked);
+                    assert!(root.ordinary_mir().is_none());
+                }
+            }
+        },
+    );
+}
+
+#[test]
 fn active_disposer_is_not_a_source_root_or_a_protected_provider_proof() {
     use compiler::analysis::typed::{NativeOwnershipAction, OwnershipRule};
     let source = format!(
@@ -1260,8 +1305,6 @@ function dropGuard(held: LockGuard<i32>): void {{}}
                 .provider
                 .as_ref()
                 .unwrap();
-            // ri-px1.8 (D3): the scope-exit release closes the caller's
-            // ordinary edge; the provider's source root below stays open.
             let protected = root(&report, b"function dropGuard(");
             assert_eq!(protected.completion(), Completion::Checked);
             assert!(protected.mir().is_some());

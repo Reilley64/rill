@@ -1,7 +1,3 @@
-//! ri-vgz.6 (C4): a postfix failure inside a flat tuple initializer, and one
-//! postfix in an ordinary `if` condition. Sources `tuple`, `checkTuple`,
-//! `condition`, `conditionControl` and `conditionRead` are the audit's
-//! `old-partial` and `old-entangled` captures (r76-audit, audit 4(c)).
 use super::*;
 use compiler::analysis::{
     Statistics,
@@ -162,7 +158,6 @@ fn one_short(s: Statistics) -> [AnalysisLimits; 3] {
     ]
 }
 
-/// The written root and tuple position of a place, as source text.
 fn place(p: &Place<'_>) -> String {
     let root = p.root.span.bytes().escape_ascii().to_string();
     match p.projection {
@@ -172,8 +167,6 @@ fn place(p: &Place<'_>) -> String {
     }
 }
 
-/// One effect per block, in order, with the place each acts on. Blocks with
-/// no effect (scalar ends and branch points) are skipped.
 fn effect(block: &Block<'_>, typed: &TypedReport<'_>) -> Option<String> {
     let option = typed.option_role().unwrap();
     let variant = |id| {
@@ -231,7 +224,6 @@ fn effect(block: &Block<'_>, typed: &TypedReport<'_>) -> Option<String> {
     })
 }
 
-/// Effects from `pc` up to a branch (returning its targets) or the return.
 fn path(
     mir: &Mir<'_>,
     typed: &TypedReport<'_>,
@@ -282,7 +274,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     .unwrap()
             };
 
-            // Each new route at its exact caps and independently one short.
             for (name, completion, pinned) in [
                 ("tuple", Completion::Checked, stats(8733, 2053, 7)),
                 ("grouped", Completion::Checked, stats(8741, 2053, 9)),
@@ -323,11 +314,8 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     crate::limit::assert_body_limit(&limited);
                 }
             }
-            // Groups add written depth, not work beyond one step per layer.
             assert!(lower("grouped", default).statistics().max_depth > 7);
 
-            // The written prefix runs before the postfix; the header stays
-            // vacant on failure; both edges use one staged tuple.
             let mut prefix = vec![
                 "move first: string -> first",
                 "call stage(first)",
@@ -336,9 +324,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 "copy gate: Option<bool> -> gate",
                 "test gate for Some",
             ];
-            // None: export, then end the reached members in reverse written
-            // order. `suffix` is never evaluated, the empty local scope
-            // commits nothing to `value`, and the formal is dropped unmoved.
             let failure = [
                 "None -> gate?",
                 "export gate?",
@@ -370,7 +355,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     assert_eq!(linear_path(mir, typed, yes), success, "{name}");
                 }
             }
-            // The ordinary tuple control initializes in written order on one edge.
             prefix.truncate(4);
             let control = lower("checkTuple", default);
             assert_eq!(control.completion(), Completion::Checked);
@@ -385,7 +369,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 assert_eq!(linear_path(mir, typed, mir.entry), expected);
             }
 
-            // Scoped and loop-wrapped forms end the same reached prefix.
             for name in ["scoped", "looped"] {
                 for mir in [
                     lower(name, default).mir().unwrap(),
@@ -413,8 +396,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 }
             }
 
-            // A known None stops after its reached prefix; the suffix is not
-            // evaluated, so an earlier move of its source is not reached.
             for (name, locals) in [
                 ("certainNone", "cleanup []"),
                 ("skippedSuffix", "cleanup [drop prior]"),
@@ -445,7 +426,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 }
             }
 
-            // Success reaches the suffix; the prefix is always reached.
             let body = |name: &str| &declaration(name).span;
             let offset = |name: &str, text: &[u8], within: usize| {
                 let body = body(name);
@@ -493,8 +473,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     && g.related.span == finding.related.span));
             }
 
-            // Nearest unsupported siblings keep the caps and blockers measured
-            // at the parent revision 37a0a99e, before this route existed.
             for (name, blocked, parent) in [
                 (
                     "embedded",
@@ -516,7 +494,6 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 }
             }
 
-            // The whole graph at its exact caps and independently one short.
             assert_pre_equality_graph_cap(receipt, (240_330, 13_996, 10));
             let whole = stats(240_704, 14_130, 10);
             assert_eq!(graph.statistics(), whole);
@@ -596,8 +573,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             }
             assert!(lower("grouped", default).statistics().max_depth > 6);
 
-            // None exports before the lexical cleanup and reaches neither
-            // branch. Some continues to the ordinary test of the payload.
             let failure = |params: &str| {
                 vec![
                     "None -> gate?".to_string(),
@@ -639,7 +614,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 }
             }
 
-            // Each branch moves only its own formal; failure moves neither.
             for mir in [
                 lower("branches", default).mir().unwrap(),
                 root("branches").ordinary_mir().unwrap(),
@@ -667,7 +641,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 }
             }
 
-            // In a loop, failure leaves the loop and the function at once.
             for mir in [
                 lower("looped", default).mir().unwrap(),
                 root("looped").ordinary_mir().unwrap(),
@@ -684,8 +657,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 );
             }
 
-            // A known None reaches neither branch: the guarded move and the
-            // guarded second disposal are not reached.
             for (name, effects) in [
                 (
                     "certainNone",
@@ -716,7 +687,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 }
             }
 
-            // The ordinary control and the reached second disposal.
             assert_eq!(
                 lower("conditionControl", default).completion(),
                 Completion::Checked
@@ -744,8 +714,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 && g.site.span == finding.site.span
                 && g.related.span == finding.related.span));
 
-            // Nearest unsupported siblings keep the caps and blockers measured
-            // at the parent revision 37a0a99e, before this route existed.
             for (name, blocked, parent) in [
                 ("whileCondition", b"gate?".as_slice(), stats(3399, 431, 4)),
                 ("negated", b"!(gate?)", stats(3410, 435, 6)),
@@ -776,11 +744,6 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
     );
 }
 
-/// Metering rule 6 (review ci-uaa1, ri-vgz.6 #3): the same postfix tuple and
-/// condition after a `return` grant nothing. No variant test, branch, stage or
-/// cleanup is emitted for them, and the dead second use of an already disposed
-/// string is not `R0200`. The feasible controls are `tuple` and `conditionRead`
-/// above, the pruned ones `skippedSuffix` and `skippedRead`.
 #[test]
 fn dead_postfix_staging_grants_nothing() {
     probe_with_typed(

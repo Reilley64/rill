@@ -1,4 +1,3 @@
-//! Result-use transfers for an ordinary two-invocation body and the distinct installed join.
 use super::*;
 use crate::analysis::InvocationMode;
 use crate::analysis::generics::{
@@ -19,8 +18,6 @@ pub(super) struct PairBody<'g> {
     slots: [Slot<'g>; 2],
 }
 
-/// Exact source routing and concrete environments proved at one call. This
-/// does not acquire loans or prove ownership, cleanup, or cancellation.
 #[derive(Debug)]
 pub(in crate::analysis) struct PairCall<'g> {
     pub implementation: &'g DeclarationId,
@@ -104,7 +101,6 @@ struct ListComparison<'g> {
 pub(super) struct Slot<'g> {
     job: (&'g DeclarationId, usize),
     result: (&'g DeclarationId, usize),
-    // Written callableOnce, sendable(job), sendable(result), respectively.
     requirements: [NodeId; 3],
     invocation: Site<'g>,
 }
@@ -315,12 +311,9 @@ fn requirement<'a, 'g>(
     else {
         return None;
     };
-    // Predicate IDs are from the captured prelude, not source declarations.
     (id.name() == name && goal.state == state && goal.premise.is_none()).then_some(arguments)
 }
 
-/// Check the designated wrapper's real source route. There is no ordinary
-/// invocation body to interpret for either job: the bridge owns both slots.
 pub(super) fn scoped_summary<'g>(
     inventory: &OrdinaryAnalysis<'g>,
     role: super::super::RoutineRole<'g>,
@@ -500,9 +493,6 @@ impl<'a, 'g> Check<'a, 'g> {
         if let Some(role) = scoped
             && (call.callee != &role.family.id
                 || selected.implementation != &role.implementation.id
-                // The ordinary comparison first enumerated and projected
-                // every captured candidate. An intersecting contender cannot
-                // be erased by the operation binding.
                 || !matches!(ordinary.candidates.as_slice(), [only]
                     if only.implementation == selected.implementation
                         && only.alternative == selected.alternative
@@ -547,8 +537,6 @@ impl<'a, 'g> Check<'a, 'g> {
         else {
             return Ok(false);
         };
-        // Reject unsupported comparisons before cloning residences or proving
-        // either sibling. Retain the checked List and base for the capture check.
         let mut comparisons = [None, None];
         if let Some(i) = compared {
             let Some(shape) = self.list_comparison(elements[i], tuple_depth + 1)? else {
@@ -640,9 +628,6 @@ impl<'a, 'g> Check<'a, 'g> {
             {
                 return Ok(false);
             }
-            // The selected goal and CallFacts share the winner's substitution.
-            // Link the instantiated premises by written occurrence, not by
-            // searching the goal list for another job/result of the same type.
             let mut proved = [None, None, None];
             for id in &goal.dependencies {
                 self.budget.step(1)?;
@@ -722,7 +707,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 let Some(child) = child else {
                     return Ok(false);
                 };
-                self.budget.reserve(3)?; // three goal handles, before the slot is built
+                self.budget.reserve(3)?;
                 scoped_slots[i] = Some(ScopedJoinSlot {
                     path: [i],
                     child,
@@ -736,8 +721,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 children[i] = child;
             }
         }
-        // Neither isolated child checker is needed until both source jobs,
-        // their environments, and their selected premises pass preflight.
         if let [Some(left), Some(right)] = fresh_plans {
             for (output, plan) in outputs.iter_mut().zip([left, right]) {
                 let Some(proved) = self.prove_fresh_pair_plan(plan, state)? else {
@@ -747,7 +730,7 @@ impl<'a, 'g> Check<'a, 'g> {
             }
         }
         if let [Some(left), Some(right)] = reference_plans {
-            self.budget.reserve(2)?; // two reference origins; the goal handles are reserved above
+            self.budget.reserve(2)?;
             if !self.prove_reference_plan(left, depth + 1)?
                 || !self.prove_reference_plan(right, depth + 1)?
             {
@@ -765,8 +748,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 self.budget,
             )?;
         }
-        // Every reached alternative derives the same two source occurrences;
-        // the receipt separately requires all residence checks to close.
         if let Some(role) = scoped {
             let [Some(first), Some(second)] = scoped_slots else {
                 unreachable!("proved both scoped slots")
@@ -830,8 +811,6 @@ impl<'a, 'g> Check<'a, 'g> {
         self.result_agrees(a, b, references, depth)
     }
 
-    // Closed scalar products, or the exact reference pair with a separate
-    // origin check for each descriptor. No nominal or erased storage.
     fn result_agrees(
         &mut self,
         left: &Type<'g>,
@@ -968,9 +947,6 @@ impl<'a, 'g> Check<'a, 'g> {
         if !self.result_agrees(&arrow.result, &value.ty, false, depth + 1)? {
             return Ok(None);
         }
-        // The restricted child can only read its proved Result-free List
-        // referent and construct its result. No owned input is substituted in
-        // the body. Keep the output's actual residence (including test tags).
         let mut proof = self.callable_check(self.module, self.table)?;
         let mut alternatives = proof.expression(body, Residence::default(), depth + 1)?;
         let [state] = alternatives.as_mut_slice() else {

@@ -1,4 +1,3 @@
-//! Installed Result checks use production sources and the actual installed entry point.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -1634,4 +1633,66 @@ impl Drop for Cleanup {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn installed_closed_err_with_a_never_argument_constructs_nothing() {
+    installed(
+        "installed_closed_err_with_a_never_argument_constructs_nothing",
+        |request| {
+            fs::write(
+                &request.entry,
+                "
+            import std::result::{Result, Err as Make};
+            function stop(): never { while (true) {} }
+            function fromValue(): Result<bool, i32> { return Make<bool, i32>(stop()); }
+            function fromCause(inner: Make<i32>): Result<bool, i32> {
+                return Make<bool, i32, i32>(stop(), inner);
+            }
+        ",
+            )
+            .unwrap();
+            let graph = loader::load_installed(request).unwrap();
+            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let app = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application)
+                .unwrap();
+            let calls: Vec<_> = app
+                .syntax
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| n.kind == NodeKind::Call && n.span.bytes().starts_with(b"Make"))
+                .map(|(node, _)| node)
+                .collect();
+            assert_eq!(calls.len(), 2);
+            for node in calls {
+                let NodeFactKind::Expression(expression) =
+                    &report.bodies().node(app, node).unwrap().unwrap().kind
+                else {
+                    panic!("closed Err expression")
+                };
+                assert!(
+                    matches!(expression.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never")
+                );
+                assert!(expression.data.is_none());
+            }
+            assert!(
+                report
+                    .bodies()
+                    .findings()
+                    .iter()
+                    .all(|f| f.site.module != &app.key)
+            );
+            assert!(
+                report
+                    .bodies()
+                    .obligations()
+                    .iter()
+                    .all(|o| o.site.module != &app.key)
+            );
+        },
+    );
 }
