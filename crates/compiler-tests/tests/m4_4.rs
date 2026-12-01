@@ -1,4 +1,3 @@
-//! M4.4 public data/control assertions, not Rill execution or ownership acceptance.
 use compiler::analysis::data::{DataExpression, check_data};
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::scalars::NodeFactKind;
@@ -483,8 +482,6 @@ fn borrowed_field_scrutinees_preserve_noncopy_and_descriptor_layers() {
 
 #[test]
 fn simple_bindings_keep_value_types_and_do_not_authorize_transfer_or_implicit_borrow() {
-    // These are scoped typing facts. Moving the non-copyable fields from borrowed
-    // storage still requires rejection by the later ownership checker.
     inspect(
         "type R = { text: string; exclusive: &mut i32; shared: &i32 }; function text(r: &R): string { let x: string = r.text; return x; } function exclusive(r: &R): &mut i32 { let x = r.exclusive; return x; } function shared(r: &R): &i32 { let x = r.shared; return x; } function borrow(r: &R): &string { let x = &r.text; return x; }",
         |_, result| {

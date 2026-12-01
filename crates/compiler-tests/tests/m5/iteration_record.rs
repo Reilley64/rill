@@ -1,6 +1,3 @@
-//! Consuming `for` over a List literal of string-field records (ri-vgz.7,
-//! gap-analysis row C5): after `dispose(item.take)`, `break` cleans only the
-//! current item's `keep`, then the unyielded whole records.
 use super::*;
 use compiler::analysis::DeclarationShape;
 use compiler::analysis::ownership::{RecordTextDisposal, TextElementDisposal};
@@ -253,7 +250,6 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
     );
 }
 
-/// The selected installed operations and the protected string winner.
 struct Lane<'g> {
     record: &'g compiler::loader::DeclarationId,
     element: RecordTextDisposal<'g>,
@@ -284,7 +280,6 @@ impl<'g> Lane<'g> {
                     && facts.declaration.name.as_deref() == Some("Entry")
             })
             .unwrap();
-        // The callback releases these fields in reverse: `keep`, then `take`.
         let DeclarationShape::Record { fields } = &entry.shape else {
             panic!("Entry is a record")
         };
@@ -450,8 +445,6 @@ fn blocks<'a, 'g>(mir: &'a Mir<'g>, keep: impl Fn(&Operation<'g>) -> bool) -> Ve
     mir.blocks.iter().filter(|b| keep(&b.operation)).collect()
 }
 
-/// Walk from entry, taking `choices` at each branch in order, until a return
-/// or a revisited block. Every operation is one entry of a single list.
 fn walk(mir: &Mir<'_>, choices: &[bool]) -> Vec<String> {
     let name = |p: &Place<'_>| {
         let text = p.root.span.bytes();
@@ -571,7 +564,6 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
     };
     let control: &[bool] = if name == "wrapped" { &[true] } else { &[] };
     let path = |some: bool| walk(mir, &[control, &[some]].concat());
-    // Exhaustion: the empty cursor is the only owner left.
     let exhausted_tail: &[&str] = if name == "wrapped" {
         &["branch no", "suffix cursor", "end flag: bool", "return"]
     } else {
@@ -579,7 +571,6 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
     };
     assert_eq!(path(false), expect(exhausted_tail), "{name}: None");
     let some: Vec<&str> = match name {
-        // Only `keep` remains of the current item; the suffix holds whole records.
         "onBreak" | "scoped" => vec![
             "branch yes",
             "dispose text item.take",
@@ -608,7 +599,6 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
             "end flag: bool",
             "return",
         ],
-        // The whole current item drops in reverse field order first.
         "whole" => vec![
             "branch yes",
             "drop item.keep",
@@ -617,7 +607,6 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
             "suffix cursor",
             "return",
         ],
-        // The current item ends before the next advance; nothing repeats.
         "exhausted" => vec![
             "branch yes",
             "dispose text item.keep",
@@ -677,13 +666,11 @@ fn linked_record_suffix_releases_whole_remaining_records_in_reverse() {
             List::from_elements([record("a", "b"), record("c", "d"), record("e", "f")])
                 .into_owned_iter();
         for _ in 0..visits {
-            // The current item is the binder's: `take` is disposed, `keep` dropped.
             let (take, keep) = cursor.next().unwrap();
             PrimitiveOperation::DisposeText.dispose_text(take).unwrap();
             PrimitiveOperation::DisposeText.dispose_text(keep).unwrap();
         }
         let mut released = Vec::new();
-        // RecordTextDisposal: each field in reverse declaration order.
         cursor.dispose_with(|(take, keep)| {
             for field in [keep, take] {
                 released.push(field.clone());

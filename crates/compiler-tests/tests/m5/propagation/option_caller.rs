@@ -396,17 +396,12 @@ function choose(left: Option<&string>, right: Option<&string>): Option<&string> 
 function generic<T>(input: Option<T>): Option<T> { return input; }
 "#;
 
-/// One caller per fixture, so the whole-graph caps attribute to that caller.
-/// Checks exact `(work, entries, depth)` for the targeted query and the graph,
-/// and `ResourceLimit` one short on each axis independently.
 fn relay_caller_keeps_caps(
     test: &str,
     name: &str,
     call: &str,
     expected: Completion,
     target: (usize, usize, usize),
-    // The whole graph now, then before the i32 equality source root
-    // (ri-785.9, metering rule 11), which must give ResourceLimit.
     graph: [(usize, usize, usize); 2],
 ) {
     let payload = if name == "callerExclusive" {
@@ -509,10 +504,6 @@ fn relay_caller_keeps_caps(
     });
 }
 
-/// Review ci-uaa1 R-6 (rule 9): the admitted `callerExclusive` moves the
-/// exclusive carrier into the relay and takes the descriptor out of its result,
-/// with no shared copy: `Move` -> `CallIntoTemporary` -> `TestVariant`, then
-/// `TakeOptionPayload` on `Some`, `EndEmptyOption` on `None`.
 fn exclusive_relay_moves<'g>(
     mir: &Mir<'g>,
     module: &'g loader::Module,
@@ -561,8 +552,6 @@ fn exclusive_relay_moves<'g>(
         [Operation::EndEmptyOption(operand), ..] if same(*operand, *into)));
 }
 
-/// Standards review 3651c5b4: unsupported siblings of the shared relay keep the
-/// parent revision's caps (measured at cb94538f, before the relay was admitted).
 #[test]
 fn unsupported_option_relay_siblings_keep_parent_caps() {
     let test = "propagation::option_caller::unsupported_option_relay_siblings_keep_parent_caps";
@@ -602,11 +591,6 @@ fn unsupported_option_relay_siblings_keep_parent_caps() {
     }
 }
 
-/// The screen admits a grouped whole carrier without walking it: direct and
-/// grouped relays keep the caps the relay was admitted at (68e4fa7).
-/// `callerExclusive` is admitted by ri-vgz.3 (gap-analysis C1), which moves the
-/// exclusive carrier into the relay; metering rule 11 re-pin, see
-/// `exclusive_relay_caller_exceeds_its_parent_caps`.
 #[test]
 fn admitted_option_relay_callers_keep_their_caps() {
     let test = "propagation::option_caller::admitted_option_relay_callers_keep_their_caps";
@@ -634,10 +618,6 @@ fn admitted_option_relay_callers_keep_their_caps() {
     }
 }
 
-/// Metering rule 11: ri-vgz.3 (gap-analysis C1) admits `relayExclusive(input)?`,
-/// so `callerExclusive` moves from `Incomplete` at targeted 3,089/284/4 and
-/// graph 195,691/5,792/4 (A3, measured at cb94538f) to `Checked` at 9,466/1,677/4
-/// and 198,521/6,624/4. The old caps now give `ResourceLimit`.
 #[test]
 fn exclusive_relay_caller_exceeds_its_parent_caps() {
     let source = format!(
@@ -663,7 +643,6 @@ fn exclusive_relay_caller_exceeds_its_parent_caps() {
             };
             let report = analyze_ownership(receipt, old);
             crate::limit::assert_graph_limit(&report);
-            // Rule 8 (review ci-uaa1 R-7): and no root publishes MIR.
             assert!(
                 report
                     .roots()
@@ -674,11 +653,6 @@ fn exclusive_relay_caller_exceeds_its_parent_caps() {
     );
 }
 
-/// Review ci-uaa1 (ri-vgz.3 #2): relay callers whose callee is exported or
-/// declared in the caller's own scope keep the caps of the parent revision
-/// (shared relay at cb94538f, exclusive at b5e361de), with the i32 equality
-/// source root's rule 11 move (ri-785.9: graph +316 work, +134 entries, depth
-/// 5). The visibility and scope screens precede the first charge.
 #[test]
 fn exported_and_scoped_relay_callees_keep_parent_caps() {
     let test = "propagation::option_caller::exported_and_scoped_relay_callees_keep_parent_caps";

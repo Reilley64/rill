@@ -1,4 +1,3 @@
-//! Consuming `for` over the admitted installed List backings.
 use super::*;
 use crate::analysis::generics::GoalId;
 use crate::analysis::typed::{CollectionProtection, ListTraversal};
@@ -38,9 +37,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending());
         }
-        // The installed Option role proves Some(T) and payloadless None.
-        // Rule out custom disposal of the carrier and both variants before
-        // composing the structural tag test with the protected string leaf.
         self.types
             .prove_no_variant_disposer(node, element, [role.some, role.none], self.budget)?;
         let element = OptionTextDisposal {
@@ -85,16 +81,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 self.types.admitted_option(&iteration.yielded),
                 Some((_, OptionPayload::Text(_)))
             );
-        // Screen on the declaration identity alone; record facts are charged
-        // only for a yielded application record.
         let record = !text
             && !option_text
             && matches!(iteration.yielded.as_ref(), TypeTerm::Nominal { declaration, arguments }
                 if declaration.kind == DeclarationKind::Record
                     && declaration.module.origin == Origin::Application
                     && arguments.is_empty());
-        // A shared reference to an application record owns nothing: its
-        // element slots need no drop and its yield carries no local loan.
         let shared_ref = !text
             && !option_text
             && !record
@@ -129,7 +121,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         else {
             return Err(pending());
         };
-        // The scalar discard shortcut cannot retire an owning yield.
         if matches!(binding.pattern.as_ref(), Pattern::Wildcard)
             && (text
                 || option_text
@@ -152,8 +143,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 &iteration.yielded,
                 depth + 1,
             )?;
-            // Commitment is followed directly by the cursor transfer, so the
-            // whole List has no reachable cleanup of its own.
             let slot = self.allocate_slot(staged.literal, true, StorageCleanup::Unlowered, None)?;
             let literal = staged.literal;
             record_source = Some((staged, element));
@@ -370,8 +359,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             breaks: end_item(self, retire)?,
             continues: end_item(self, head)?,
         };
-        // Both explicit return and checked postfix failure export before taking
-        // this edge: body scope, initialized item, unyielded suffix, parent.
         let returning = return_retire.map(|pc| end_item(self, pc)).transpose()?;
         let enclosing = match cursor_cleanup {
             StorageCleanup::DisposeOwnedListIterRecordText(disposal) => {
@@ -523,7 +510,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         Ok(())
     }
 
-    /// Default cleanup of a yielded application record of owned strings.
     fn record_text_disposal(
         &mut self,
         node: NodeId,

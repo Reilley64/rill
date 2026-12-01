@@ -69,7 +69,6 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_equality_body(target.mir().unwrap());
             assert_equality_body(root.ordinary_mir().unwrap());
 
-            // Exact targeted cap at the tightened screen (ri-785.9).
             assert_eq!(
                 target.statistics(),
                 Statistics {
@@ -96,7 +95,6 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
                 crate::limit::assert_graph_limit(&exhausted);
             }
 
-            // This admits no other primitive width, and no generic &&T adapter.
             let other_implementations = report.roots().iter().filter(|root| {
                 root.site().module == &compare.key && root.owner() != owner
                     && matches!(root.owner(), BodyOwner::Declaration(id) if id.kind == Implementation)
@@ -137,11 +135,7 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
     );
 }
 
-/// Metering rules 1 and 2: every other compare.rill body keeps the exact
-/// targeted cap measured at 1c27e7c9, before the equality root: one valid-root
-/// lookup and one step, then Incomplete at the declaration. The whole graph
-/// differs from that parent only by the equality root: 316 work, 134 entries,
-/// depth 5 (metering rule 11).
+// ri-qlh.37
 #[test]
 fn other_compare_bodies_keep_their_pre_equality_caps() {
     fixture(
@@ -174,7 +168,6 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
                 .iter()
                 .filter(|d| d.id.kind == Implementation && !std::ptr::eq(*d, equality))
                 .collect::<Vec<_>>();
-            // Twelve other widths and the generic `&&T` adapter.
             assert_eq!(others.len(), 13);
             for other in others {
                 let owner = BodyOwner::Declaration(&other.id);

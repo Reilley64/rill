@@ -496,9 +496,6 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
     );
 }
 
-/// Review ci-uaa1 R-3: `003c414` gave `conflict` a `bag: Bag` parameter with
-/// an unsupported disposer, so the conflict with no unsupported parent left the
-/// test above. Its own fixture keeps that test's caps unchanged.
 #[test]
 fn plain_conflict_reports_r0201_at_the_second_capture() {
     probe_with_typed(
@@ -568,10 +565,6 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
 
 #[test]
 fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
-    // Metering rule 11, D3 (b) (ri-785.4, review 0c3e2b4f): at d95ae9e this
-    // route stopped at the unlowered `pair` binding at 3,449/320/3. Since
-    // 003c414 it checks both captures before the parent exit, so it stops at
-    // the join call. The fixture is the legacy-caps row that pins the new cap.
     installed(
         "scoped_join::fresh_result::live_parent_error_reaches_the_join_at_its_repinned_cap",
         |request| {
@@ -676,8 +669,6 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
         "scoped_join::fresh_result::shared_join_rejects_a_live_fresh_error_without_wrapper_selection",
         |request| {
             fs::write(request.entry.with_file_name("checks.rill"), CHECKS).unwrap();
-            // Review 0bfd8df4: a live parent Err cannot close the ordinary
-            // scoped exit, so the rejection must not select its wrapper.
             let source = SHARED
                 .replace(
                     "import std::routine::join;",
@@ -705,9 +696,6 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                 let typed = analyze_typed(&graph, AnalysisLimits::default());
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let receipt = typed.receipt().unwrap();
-                // Equal to the same fixture with the scoped parent's disposer
-                // lookup removed; the pre-preflight route paid 6,299/1,398/10
-                // targeted and 217,320/6,276/10 for the graph.
                 let target_cost = Statistics {
                     work: 5_856,
                     entries: 1_301,
@@ -724,8 +712,6 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                     crate::limit::assert_body_limit(&limited);
                 }
                 assert_pre_equality_graph_cap(&receipt, (216_846, 6_179, 10));
-                // ri-e9t8 (rule 11, D2 (b)): `joinedOrder` is now a checked root, which
-                // adds 1,313 work and 678 entries. The graph cap before it runs out.
                 let before_o16 = AnalysisLimits {
                     max_work: 217_162,
                     max_entries: 6_313,

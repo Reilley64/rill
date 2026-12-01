@@ -39,8 +39,6 @@ impl<'g> CancellationTrace<'_, 'g> {
         let prefix = call
             .forwarding_prefix
             .expect("admitted written forwarding call");
-        // Only an eligible forwarding chain needs to inspect the unlowered
-        // suffix. Dead bindings have no slots and do not guard an earlier call.
         let suffix = &self.module.syntax.nodes[self.body].children[prefix..];
         budget.step(suffix.len())?;
         if !suffix.iter().all(|&statement| {
@@ -65,8 +63,6 @@ impl<'g> CancellationTrace<'_, 'g> {
         if !std::ptr::eq(facts.callee, call.callee) || facts.pipe_input.is_some() {
             return Ok(None);
         }
-        // Lowering recorded the actual straight-line call, not a call hidden
-        // in a pruned branch. Check the formal against the transferred stage.
         if self.branch_parameter(self.slots[stage].node, budget)? != Some(self.params[0]) {
             return Ok(None);
         }
@@ -100,8 +96,6 @@ impl<'g> CancellationTrace<'_, 'g> {
     }
 }
 
-/// The targeted worklist holds this one ordinary body until it has checked
-/// the exact retaining leaf. It never enables an arbitrary transitive call.
 pub(in crate::analysis::ownership) struct ForwardingCallee<'a, 'g> {
     pub(in crate::analysis::ownership) leaf: &'g DeclarationId,
     middle: &'g DeclarationId,
@@ -219,8 +213,6 @@ impl<'g> Cancellation<'g> {
         &self,
         mir: &Mir<'g>,
     ) -> Option<Site<'g>> {
-        // The admitted retaining leaf must have a real feasible body delivery.
-        // Its entry proof is insufficient, as is an ordinary reachable block.
         let (&block, CancellationSuccessor::LoopBackedge { .. }) =
             self.successors.first_key_value()?
         else {

@@ -1,8 +1,3 @@
-//! RFC 0007 O2 and O8 (ri-1up, retained-store B): a `&mut &Record` parameter
-//! holds retained contents like `&mut &bool` and `&mut &string` do, and a
-//! scalar field read through a `&Record` is lowered. The O2 and O8 rows above
-//! pin the RFC's own modules; these tests pin the forms around them, the
-//! operation sequence, the old caps (metering rule 11) and the siblings.
 use super::o12::{Case, check_cases};
 use super::*;
 use compiler::analysis::ownership::RetainedPlace;
@@ -27,13 +22,6 @@ function late(): i32 {
 }
 "####;
 
-/// B1: a scalar field read through a named `&Record` (a parameter or a local
-/// view), bare, bound, grouped and in a loop. At `bc9bfdd5` each root was
-/// `Incomplete` at its read (1,978 / 81 / 3 for `viaParam`; whole graph
-/// 191,726 / 4,469 / 5); these are the new caps, measured on the candidate.
-/// `late` reads the view after its owner moved: still `Checked` here, as the
-/// existing read of a `bool` view is (the move rule belongs to the owner's
-/// storage, not to this read).
 #[test]
 fn record_view_reads_check() {
     installed(
@@ -76,13 +64,6 @@ function text(view: &Named): string { return view.name; }
 function id(view: &Named): i32 { return view.id; }
 "####;
 
-/// Rule 2: the nearest unsupported reads keep the caps `bc9bfdd5` measured
-/// (the `READ_SIBLINGS` roots; `NAMED_READS` `id` moved +9 under C5's charged
-/// probe, `ri-px1.11.4.md`, so the test pins current caps) (typed 328,492 / 48,011 / 12 and whole graph 188,245 / 4,241 / 5): an
-/// exclusive view, arithmetic and comparison on the read, and a whole copy.
-/// A `string` field stays R0501 at the caps it had (1,914 / 55 / 3; graph
-/// 186,447 / 4,165 / 5 at the parent, 186,564 / 4,221 / 5 now, because `id`
-/// in the same module is admitted).
 #[test]
 fn unsupported_record_reads_pin_current_caps_and_blockers() {
     installed(
@@ -239,13 +220,6 @@ function released(): i32 {
 }
 "####;
 
-/// The caller's view takes the stored source's loan: when the source's scope
-/// ends before the view is read, the scope's end releases it while needed
-/// (R0203 at the block, related the borrow). A grouped destination, a loop,
-/// the other field, a grouped read, a never-read view and a read bound to a
-/// name check; the same store in dead code grants nothing and rejects
-/// nothing (rule 6). All measured on the candidate (nothing was `Checked`
-/// at `bc9bfdd5`: typed was `Incomplete` at 345,383 / 51,204 / 12).
 #[test]
 fn stored_source_loans_reach_the_caller_view() {
     installed(
@@ -308,10 +282,6 @@ function twice(slot: &mut &Point, a: &Point, b: &Point): void {
 }
 "####;
 
-/// The callee exit check: storing the address of a body-local owner into the
-/// caller's slot escapes it (R0202), directly or through another call;
-/// forwarding the caller's own source, keeping a local view to oneself and
-/// storing two parameters check. Measured on the candidate.
 #[test]
 fn callee_stores_of_locals_escape_and_of_parameters_do_not() {
     installed(
@@ -385,18 +355,7 @@ function selected(): i32 {
 }
 "####;
 
-/// Typed admissions that come with the contents (ri-1up, reported to the
-/// chief of staff): a call that passes `&mut view` to a `&mut &Point`
-/// formal no longer stops typed at `&mut view`. At `bc9bfdd5` the empty body
-/// was typed `Incomplete` at 328,191 / 48,344 / 12 and the family call at
-/// 327,695 / 48,334 / 12; both old caps now give `ResourceLimit`. The
-/// ownership pass checks the plain call; the family call reads the written
-/// formals, which the unmetered screen decides for `&bool` and `&string` only,
-/// so it stays `Incomplete` at its call, as before for these contents. The
-/// empty body checks, and `early` shows that the caller's view still carries
-/// the argument's loan: the call is checked against the declared signature,
-/// never the body, as for `&bool` (chief of staff ruling of 2026-11-24 11:35
-/// AEDT, condition 2).
+// ri-qlh.33
 #[test]
 fn empty_body_and_family_calls_with_record_contents() {
     installed(
@@ -448,8 +407,6 @@ fn empty_body_and_family_calls_with_record_contents() {
     );
 }
 
-/// Each `(source, typed cap)` is `Incomplete` at that cap's measure: with the
-/// same source the cap now gives `ResourceLimit` (rule 11), in both modes.
 fn old_caps(request: &InstalledRequest, olds: &[(&str, Triple)]) {
     for (text, old) in olds {
         fs::write(&request.entry, format!("{IMPORTS}\n{text}")).unwrap();
@@ -691,11 +648,6 @@ fn forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes() {
     );
 }
 
-/// O2's `selected` and an empty-body function with the same signature, whole
-/// operation sequences (rule 9). The declared contract is the same for both:
-/// the call may store `&second` into `view`, so the caller's view carries
-/// its loan whatever the callee's body does (`early` in
-/// `stored_source_loans_reach_the_caller_view` rejects on it).
 #[test]
 fn caller_sequence_of_a_record_retaining_call() {
     installed(
@@ -753,7 +705,6 @@ fn place(place: &compiler::analysis::ownership::Place<'_>) -> String {
     String::from_utf8_lossy(place.root.span.bytes()).into_owned()
 }
 
-/// One entry per operation, `None` omitted; places by their source text.
 fn describe(operation: &Operation<'_>) -> Option<String> {
     Some(match operation {
         Operation::None => return None,

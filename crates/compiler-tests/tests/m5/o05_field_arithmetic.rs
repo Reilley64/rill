@@ -1,7 +1,3 @@
-//! RFC 0007 O5 (ri-fmsk, review SP-F5): `i32` addition over field reads of a
-//! local record, and `*name += literal` through a local `&mut record.field`.
-//! The O5 row itself is in `rfc_cases`; this file pins the unsupported
-//! siblings at their parent caps and the supported controls.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
@@ -20,9 +16,6 @@ function lent(pair: &Pair): i32 { return pair.left + pair.right; }
 function lentGrouped(pair: &Pair): i32 { return ((pair.left)) + ((pair.right)); }
 "#;
 
-/// Writes `*name += literal` through a local reference that is not an
-/// exclusive reborrow of one `i32` field of a local record, and whole-record
-/// loans that are used. Each keeps the parent's caps and blocker.
 const WRITE_SIBLINGS: &str = r#"
 type Pair = { left: i32; right: i32 };
 type Outer = { inner: Pair; extra: i32 };
@@ -139,10 +132,6 @@ fn named<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declaration 
 
 type Row = (&'static str, usize, usize, usize, &'static str);
 
-/// Each row is a function that stays `Incomplete` at its parent caps and
-/// blocker, exact and one short, as a targeted query and as the graph root; the
-/// module's graph keeps its parent caps too. Measured in a `git worktree add`
-/// of the parent before the source change.
 fn keeps_parent_caps(test: &str, source: &'static str, graph_stats: Statistics, rows: &[Row]) {
     probe(test, source, |_, module, receipt| {
         check_incomplete_rows(module, receipt, graph_stats, rows);
@@ -191,7 +180,6 @@ fn check_incomplete_rows<'g>(
     }
 }
 
-/// Measured at the parent 7002855e, before field operands lower.
 #[test]
 fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
     keeps_parent_caps(
@@ -229,8 +217,6 @@ fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
     );
 }
 
-/// `pair.left + pair.right` over a local record lowers: two field copies into
-/// scratch slots, the checked addition, then the export.
 #[test]
 fn field_addition_checks_with_exact_and_one_short_caps() {
     probe(
@@ -271,8 +257,6 @@ fn field_addition_checks_with_exact_and_one_short_caps() {
     );
 }
 
-/// Measured at the parent f24d825b (the merge of the base into this branch,
-/// before the local field descriptor lowers); `touch` is a Checked control.
 #[test]
 fn unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
@@ -293,9 +277,6 @@ fn unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites() {
     );
 }
 
-/// RFC 0007 O5 `separate`: both fields are borrowed exclusively before either
-/// is written; each write reads through its own descriptor, adds, installs
-/// through the same descriptor; the whole record reads after both.
 #[test]
 fn separate_borrows_both_fields_then_writes_through_each_descriptor() {
     probe(
@@ -402,5 +383,105 @@ function viaReborrow(p: &mut i32): void {
 "#,
         statistics(188728, 4358, 5),
         ("viaReborrow", 2277, 105, 2, "*d += 1i32;"),
+    );
+}
+
+fn outline_of(test: &str, source: &str, name: &'static str, expected: &'static [&'static str]) {
+    probe(test, source, |_, module, receipt| {
+        let decl = named(module, name);
+        let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+        assert_eq!(target.completion(), Completion::Checked, "{name}");
+        let path = outline(target.mir().unwrap());
+        assert_eq!(path[..expected.len()], *expected, "{name}");
+    });
+}
+
+#[test]
+fn field_addition_ends_the_left_scratch_before_the_right() {
+    outline_of(
+        "o05_field_arithmetic::field_addition_ends_the_left_scratch_before_the_right",
+        r#"
+type Pair = { left: i32; right: i32 };
+function sum(pair: Pair): i32 { return pair.left + pair.right; }
+"#,
+        "sum",
+        &[
+            "Copy @ pair.left",
+            "Copy @ pair.right",
+            "CheckedI32Add @ pair.left + pair.right",
+            "None @ pair.left",
+            "None @ pair.right",
+            "Export @ return pair.left + pair.right;",
+        ],
+    );
+}
+
+#[test]
+fn a_product_multiplies_before_the_right_field_is_read() {
+    outline_of(
+        "o05_field_arithmetic::a_product_multiplies_before_the_right_field_is_read",
+        r#"
+type Pair = { left: i32; right: i32 };
+function mixed(left: i32, pair: Pair): i32 { return left * 2i32 + pair.right; }
+"#,
+        "mixed",
+        &[
+            "CheckedI32Multiply @ left * 2i32",
+            "Copy @ pair.right",
+            "CheckedI32Add @ left * 2i32 + pair.right",
+            "None @ left * 2i32",
+            "None @ pair.right",
+            "Export @ return left * 2i32 + pair.right;",
+        ],
+    );
+}
+
+#[test]
+fn add_through_an_exclusive_i32_reads_adds_installs_then_ends_the_scratch() {
+    outline_of(
+        "o05_field_arithmetic::add_through_an_exclusive_i32_reads_adds_installs_then_ends_the_scratch",
+        "function bump(p: &mut i32): void { *p += 1i32; }",
+        "bump",
+        &[
+            "Dereference @ *p",
+            "Initialize @ 1i32",
+            "CheckedI32Add @ *p += 1i32;",
+            "None @ *p",
+            "None @ 1i32",
+            "InstallThrough @ *p += 1i32;",
+        ],
+    );
+}
+
+#[test]
+fn add_through_an_exclusive_record_member_reads_adds_installs_then_ends_the_scratch() {
+    outline_of(
+        "o05_field_arithmetic::add_through_an_exclusive_record_member_reads_adds_installs_then_ends_the_scratch",
+        r#"
+type Holder = { first: &mut i32; second: &i32 };
+function viaField(): i32 {
+  let mut a = 1i32;
+  let b = 2i32;
+  let mut holder = Holder { first: &mut a, second: &b };
+  *holder.first += 1i32;
+  return 0i32;
+}
+"#,
+        "viaField",
+        &[
+            "Initialize @ 1i32",
+            "Initialize @ 2i32",
+            "Borrow @ &mut a",
+            "Borrow @ &b",
+            "Initialize @ Holder { first: &mut a, second: &b }",
+            "Dereference @ *holder.first",
+            "Initialize @ 1i32",
+            "CheckedI32Add @ *holder.first += 1i32;",
+            "None @ *holder.first",
+            "None @ 1i32",
+            "InstallThrough @ *holder.first += 1i32;",
+            "Initialize @ 0i32",
+            "Export @ return 0i32;",
+        ],
     );
 }

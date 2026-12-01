@@ -1,9 +1,3 @@
-//! RFC 0007 O7 (ri-pfxi): two reference fields of one record may point to the
-//! same owner, so loans staged into one construction conflict (R0201) unless
-//! the owners are distinct. The O7 row above pins the RFC's module; these
-//! tests pin the construction conflict, the loans that stay disjoint and the
-//! reference members the proof still refuses at their parent caps
-//! (metering rule 2).
 use super::*;
 
 struct Case {
@@ -36,9 +30,6 @@ fn check(test: &str, case: &Case) {
     });
 }
 
-/// Done when 1: the record under construction holds both loans, so the
-/// second borrow conflicts with the first whichever is exclusive. The site is
-/// the second borrow and the related site the first. No later use is needed.
 const CONSTRUCTION: Case = Case {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -88,16 +79,6 @@ fn overlapping_construction_rejects_r0201() {
     );
 }
 
-/// Done when 3 (review ci-0mdr Q3, SP-4; chief ruling 11): a member
-/// replacement that creates an overlap rejects R0201 at the replacement with
-/// no later use, as construction does. The store uses the record's other
-/// members, so their loans are held while the new loan is staged; the replaced
-/// member's own old loan is released by the store (`sameOwnerAgain` in
-/// `o07_forms`). The site is the new borrow, the related site the loan it
-/// meets, the construction's `&mut a` or `&mut b` (the two have the same text
-/// in `overlapNoUse`, `replacesFirst` and `looped`; `sharedMember` and
-/// `sharedFirst` tell the sites apart). `looped` repeats the replacement in a
-/// loop.
 const REPLACEMENT: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -203,11 +184,6 @@ fn member_replacement_overlap_without_later_use() {
     );
 }
 
-/// Metering rule 11, the mandated flip of Q3: the parent `da5bec50` checked
-/// every `REPLACEMENT` root at the caps below (the graph was `Incomplete` at
-/// its first loop), and the new check costs less, because the replacement
-/// rejects before the rest of the body is lowered. The old caps therefore still
-/// hold and give the new outcome, R0201, not `ResourceLimit`.
 #[test]
 fn member_replacement_overlap_gives_r0201_at_its_parent_caps() {
     at_parent_caps(
@@ -225,21 +201,6 @@ fn member_replacement_overlap_gives_r0201_at_its_parent_caps() {
     );
 }
 
-/// Review ci-b4b2 D-F1, D-F2 (chief rulings 11 Q3 and 18): a replacement that
-/// stores a reborrow of a sibling member into another member rejects R0201 at
-/// the replacement, as construction rejects `Pair { x: &mut *r, y: &mut *r }`.
-/// The reborrow is a child of the sibling's loan, so the borrow check at its
-/// creation sees no overlap; the store does. The site is the replacement and
-/// the related site the reborrow. It holds directly (`reborrowDirect`, and
-/// `reborrowThenWrite` with a later write), through a local (`reborrowLocal`),
-/// through a call's result (`reborrowCall`), in a record parameter
-/// (`reborrowParam`) and for a shared member (`reborrowShared`).
-/// `siblingReplacedAfter` is D-F2: the later replacement of `holder.x` does not
-/// make the overlap go away, so it rejects at the first replacement (it was
-/// R0203 at `holder.x = &mut c;`, conservatively, before). The twins reborrow
-/// a sibling without storing it into a member (held, read, passed to a call
-/// that does not return it, and the shared reborrow) and check; a write
-/// through the reborrow, `*r += 1i32`, is `Incomplete` and not pinned.
 const REBORROW: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -435,11 +396,6 @@ fn member_replacement_through_a_sibling_reborrow_rejects_r0201() {
     );
 }
 
-/// Chief ruling 20 (re-review ci-b4b2, C13's stricter neighbour): a record
-/// holding a reborrow of its own sibling member, passed whole to a call. It was
-/// R0203 at `holder` (the move of a record whose member a loan still covers);
-/// the replacement is now the first rejection, R0201 at the replacement,
-/// related the reborrow, as for every other neighbour in `REBORROW`.
 const REBORROW_TAKE: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -482,19 +438,7 @@ fn a_record_holding_a_sibling_reborrow_rejects_at_the_replacement_before_it_is_t
     );
 }
 
-/// Re-review ci-9qga 2C-F1, pinned as a conservative stated limit (chief
-/// ruling 21 (3)): a value read from a
-/// member of another record carries the loans of that whole record
-/// (`Action::Reborrow` builds them through `carried_loan_root`), so when
-/// `other` also holds a reborrow of `holder.x` the store into `holder.y`
-/// rejects R0201 although `holder.x` and `holder.y` end up pointing at
-/// different places (`a` and `c`). Each source below is sound and was
-/// `Checked` at `d87e5dd2`; the member-replacement check over-rejects it.
-/// Narrowing needs a member-only loan set per record member, which is the
-/// per-member loan tracking ruling 21 excludes from M5; ri-qlh holds the
-/// follow-up. The pins are exact and one short on each axis in both load
-/// modes. A change that makes any of them `Checked` is the fix landing: edit
-/// the pin then, with that bead.
+// ri-qlh.12
 const OVER_REJECTION: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -639,12 +583,7 @@ fn member_replacement_pins_an_over_rejection_of_sound_stores_from_another_record
     );
 }
 
-/// Re-review ci-9qga 2C-F3: a call result carries the loan of every
-/// argument (RFC 0007:28), so `pickFirst(&mut c, &mut *holder.x)` carries the
-/// reborrow of `holder.x` although it returns its first argument, `&mut c`.
-/// Storing it into `holder.y` rejects R0201: conservative, and
-/// the same limit as `OVER_REJECTION` (the call does not say which argument
-/// the result keeps). `pickFirst` itself checks.
+// ri-qlh.12
 const CALL_RESULT_CARRIES_EVERY_LOAN: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -688,16 +627,11 @@ fn member_replacement_pins_a_call_result_that_carries_every_argument_loan() {
     );
 }
 
-/// What a root or graph does at the caps the parent revision measured.
 pub(super) enum Parent {
-    /// The check now costs more: the old caps give `ResourceLimit`.
     Exceeds,
-    /// The check now costs less: the old caps still hold and reject with this code.
     Rejects(&'static str),
 }
 
-/// Review ci-0mdr Q3 (metering rule 11): the targeted roots and the whole
-/// graph of `text` at the caps `da5bec50` measured.
 pub(super) fn at_parent_caps(
     test: &str,
     text: &str,
@@ -753,13 +687,6 @@ pub(super) fn at_parent_caps(
     });
 }
 
-/// Review ci-0mdr SP-3, the rejecting twins of construction that the second
-/// review found correct but unpinned (probe 2 of ci-0mdr): a record moved
-/// twice is R0200 at the second move (related the first); a member and its
-/// referent in one call, `refFirst(&a, One { first: &mut a })`, is R0201 at the
-/// exclusive borrow (related the shared one); a `&mut` parameter stored in two
-/// members is R0200 at the second use (related the first). `refFirst` is the
-/// call's callee and checks.
 const TWINS: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -831,12 +758,7 @@ fn construction_twins_the_review_found_unpinned() {
     );
 }
 
-/// Done when 2: loans staged into one record conflict unless the owners are
-/// distinct. `disjoint` is the RFC's disjoint form (`&mut a`, `&b`), written
-/// through and read back. Rejected sites are the later borrow or access, the
-/// related site the loan it conflicts with. The `Incomplete` roots are writes
-/// and reads through the member that the proof does not admit; they stop at
-/// the use and pin the caps measured with this change.
+// ri-qlh.44
 const LOANS: Case = Case {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -1095,12 +1017,7 @@ fn staged_loans_conflict_unless_the_owners_are_distinct() {
     );
 }
 
-/// Rules 1 and 2: the records the admission still refuses keep the caps
-/// measured at the parent `b6c93f30` (in a `git worktree add` with its own
-/// target directory), so the admission spends nothing before it rejects. Each
-/// stays `Incomplete` at the construction: an `&mut bool` or `&mut i64`
-/// member, an `&mut string` member, and an `&mut i32` member of a record with
-/// a custom disposer, which could read the member when it runs.
+// ri-qlh.44
 const SIBLINGS: Case = Case {
     text: r#"
 import std::core::dispose as release;

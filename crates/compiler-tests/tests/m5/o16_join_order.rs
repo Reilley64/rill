@@ -1,11 +1,3 @@
-//! RFC 0007 case O16's `joinedOrder` and its expectation (ri-e9t8): `&&` on two
-//! i32 equalities, tuple-component operands (`pair[0]`) and an annotated
-//! `List<i32>` literal of integer literals. These are compiler judgments over
-//! MIR, not Rill execution.
-//!
-//! Every source loads in both installed modes. Each pinned cap is replayed at
-//! its exact value and one short on each axis (`ResourceLimit`, no MIR, no
-//! finding). The siblings keep the caps measured at the parent `7002855e`.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{
@@ -24,7 +16,6 @@ function joined(input: List<i32>): [i32, i32] {
 }
 "#;
 
-/// The approved RFC source after `joined`.
 const ORDER: &str = r#"
 function joinedOrder(): bool {
     let input: List<i32> = [13i32, 29i32];
@@ -34,8 +25,6 @@ function joinedOrder(): bool {
 expect joinedOrder();
 "#;
 
-/// Metering rule 11, third case (ri-e9t8): these were the exact caps while the
-/// roots stopped at the `&&`. They now give `ResourceLimit`.
 const OLD_JOINED_ORDER: (usize, usize, usize) = (2392, 139, 3);
 const OLD_EXPECT: (usize, usize, usize) = (4431, 219, 3);
 const OLD_GRAPH: (usize, usize, usize) = (225554, 25180, 10);
@@ -44,7 +33,6 @@ struct Sibling {
     label: &'static str,
     source: &'static str,
     blocker: &'static str,
-    /// Measured at 7002855e, not on this branch.
     targeted: (usize, usize, usize),
     graph: (usize, usize, usize),
 }
@@ -55,8 +43,6 @@ struct Admitted {
     completion: &'static str,
     targeted: (usize, usize, usize),
     graph: (usize, usize, usize),
-    /// The whole MIR of `f`, targeted and graph root alike: every block in
-    /// index order as (operation and next block, site). Empty when rejected.
     sequence: &'static [(&'static str, &'static str)],
 }
 
@@ -766,8 +752,6 @@ fn kind(operation: &Operation<'_>) -> String {
         .to_string()
 }
 
-/// `(operation name and where control goes next, site text)` for every block
-/// in index order: the whole MIR, branches and loops included (metering rule 9).
 fn blocks(mir: &Mir<'_>) -> Vec<(String, String)> {
     mir.blocks
         .iter()
@@ -786,8 +770,6 @@ fn blocks(mir: &Mir<'_>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `(operation name, site text)` for each block along the straight path from
-/// `block` to a branch or return, with `None` operations kept (they end scratch).
 fn walk(mir: &Mir<'_>, mut block: usize) -> (Vec<(String, String)>, Terminator) {
     let mut path = Vec::new();
     for _ in 0..=mir.blocks.len() {
@@ -810,13 +792,10 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The ordered MIR of `joinedOrder`: one list per edge (metering rule 9). The
-/// false edge never reads `pair[1]` or compares it.
 fn check_order_mir(mir: &Mir<'_>) {
     const WHOLE: &str = "pair[0] == 13i32 && pair[1] == 29i32";
     const RETURN: &str = "return pair[0] == 13i32 && pair[1] == 29i32;";
     const BODY: &str = "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32; }";
-    // The source is written across lines; compare on the nodes' own spans.
     let squash = |list: Vec<(String, String)>| -> Vec<(String, String)> {
         list.into_iter()
             .map(|(a, b)| {
@@ -901,7 +880,6 @@ fn each(
     });
 }
 
-/// Exact and one-short replays of one targeted query and the whole graph.
 fn replay_caps<'g>(
     context: &str,
     receipt: &TypedReceipt<'_, 'g>,
@@ -961,7 +939,6 @@ fn joined_order_and_its_expectation_check_with_ordered_mir() {
             assert_eq!(root.ordinary_completion(), Completion::Checked, "{context}");
             check_order_mir(root.ordinary_mir().unwrap());
 
-            // The expectation calls `joinedOrder`; it adds no comparison of its own.
             let expect = root_query(receipt, module, "expect", AnalysisLimits::default());
             assert_eq!(expect.completion(), Completion::Checked, "{context}");
             let mir = expect.mir().unwrap();
@@ -979,9 +956,6 @@ fn joined_order_and_its_expectation_check_with_ordered_mir() {
                 ["joinedOrder()"],
                 "{context}"
             );
-            // Graph attribution (rule 11, D2 (b)): `joinedOrder` adds 1,313 work and
-            // 678 entries to every graph that holds it; the expectation adds none.
-            // Depth 10 stays with `joined`.
             assert_eq!(whole.statistics(), stats((228747, 26016, 10)), "{context}");
             assert_eq!(whole.completion(), GraphCompletion::Incomplete);
         },
@@ -1016,7 +990,6 @@ fn old_stop_caps_give_resource_limit() {
     );
 }
 
-/// The fixtures whose graph caps moved by the same 1,313 / 678.
 #[test]
 fn old_fixture_graph_caps_give_resource_limit() {
     installed(
@@ -1061,8 +1034,6 @@ fn old_fixture_graph_caps_give_resource_limit() {
     );
 }
 
-/// Metering rule 2: shapes next to the admitted ones keep the targeted and
-/// graph caps and blockers that `7002855e` measured, and give `Incomplete`.
 #[test]
 fn unsupported_siblings_keep_their_parent_caps_and_blockers() {
     let sources: Vec<_> = SIBLINGS
@@ -1101,7 +1072,6 @@ fn unsupported_siblings_keep_their_parent_caps_and_blockers() {
     );
 }
 
-/// The shapes this ticket admits, each at its exact caps and one short.
 #[test]
 fn admitted_shapes_check_at_exact_caps() {
     let sources: Vec<_> = ADMITTED
@@ -1134,7 +1104,6 @@ fn admitted_shapes_check_at_exact_caps() {
                     assert_eq!(blocks(root.ordinary_mir().unwrap()), expected, "{context}");
                 }
                 _ => {
-                    // A use after the list is disposed is the ordinary finding.
                     assert_eq!(target.completion(), Completion::SourceRejected, "{context}");
                     assert!(target.mir().is_none());
                     let [finding] = target.findings() else {
@@ -1149,8 +1118,6 @@ fn admitted_shapes_check_at_exact_caps() {
     );
 }
 
-/// Metering rule 5: grouped operands add depth and no operations, and one
-/// short of the grouped depth gives `ResourceLimit`.
 #[test]
 fn grouped_operands_add_depth_not_operations() {
     let bare =
@@ -1216,6 +1183,56 @@ fn grouped_operands_add_depth_not_operations() {
                 ((3074, 499, 7), (227599, 25669, 10))
             };
             replay_caps(context, receipt, module, "f", targeted, graph);
+        },
+    );
+}
+
+#[test]
+fn a_list_literal_stages_each_element_then_commits_once_with_no_stage_left_live() {
+    probe(
+        "o16_join_order::a_list_literal_stages_each_element_then_commits_once_with_no_stage_left_live",
+        "function lit(): void { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("lit"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let mir = target.mir().unwrap();
+            assert_eq!(
+                outline(mir),
+                [
+                    "Initialize @ 13i32",
+                    "Initialize @ 29i32",
+                    "CommitListI32 @ [13i32, 29i32]",
+                    "cleanup [DisposeListI32] @ dispose(input)",
+                    "Initialize @ dispose(input)",
+                    "None @ dispose(input);",
+                    "cleanup [] @ { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+                    "None @ { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+                ]
+            );
+            let commits: Vec<_> = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .filter_map(|block| match &block.operation {
+                    Operation::CommitListI32 { elements, into, .. } => Some((elements, into)),
+                    _ => None,
+                })
+                .collect();
+            let [(elements, into)] = commits.as_slice() else {
+                panic!("expected one commitment")
+            };
+            let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+            assert_eq!(
+                elements
+                    .iter()
+                    .map(|stage| text(stage.root.span.bytes()))
+                    .collect::<Vec<_>>(),
+                ["13i32", "29i32"]
+            );
+            assert_eq!(text(into.root.span.bytes()), "input");
         },
     );
 }

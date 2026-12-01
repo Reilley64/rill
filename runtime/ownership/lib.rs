@@ -1,4 +1,3 @@
-//! Native ownership primitives. Rust interfaces only; no Rill ABI.
 #![forbid(unsafe_code)]
 
 pub mod channel;
@@ -14,8 +13,6 @@ macro_rules! check_items {
 }
 ownership_bindings!(check_items);
 
-// Keep the pinned representation's type argument attached to real storage,
-// retained sources and forwarding operations, not to the Rill seal fields.
 const fn check_storage<T>() {
     let _: fn(T) -> shared::Shared<T> = shared::new;
     let _: fn(&shared::Shared<T>) -> &T = shared::view;

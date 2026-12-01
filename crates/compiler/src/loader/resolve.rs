@@ -379,7 +379,6 @@ impl Engine {
                 .then_with(|| a.name.cmp(&b.name))
                 .then_with(|| a.target.order(&b.target))
         });
-        // Repeated routes are idempotent; retain public visibility on any route.
         let mut installed: OrderedMap<Slot, Binding> = OrderedMap::new();
         for binding in bindings {
             let slot = (
@@ -527,7 +526,6 @@ impl Engine {
         }) {
             return Ok(());
         }
-        // Installed requests derive this parent from the canonical executable path.
         let root = self
             .request
             .standard_root
@@ -714,8 +712,6 @@ impl Engine {
         for import in &self.imports {
             self.host
                 .charge(1 + conversion.len() + import.starts.len())?;
-            // Provider modules bind their own registrations with explicit source imports.
-            // Those imports are not an application request for the rest of the closure.
             if import.module.origin == Origin::Standard
                 && conversion.contains(&import.module.path.as_str())
             {
@@ -730,8 +726,6 @@ impl Engine {
                 break;
             }
         }
-        // The table lists dependencies before dependents. Walk it backwards
-        // to request the closure, then forwards to capture it.
         for edge in edges.iter().rev() {
             self.host.charge(1 + edge.dependencies.len())?;
             if requested.contains(edge.path) {
@@ -745,7 +739,7 @@ impl Engine {
             };
             self.host.charge(1)?;
             if self.modules.contains_key(&key) {
-                continue; // An explicit source edge is already in the graph.
+                continue;
             }
             self.host.charge(edge.dependencies.len())?;
             if edge.dependencies.iter().any(|(_, path)| {
@@ -754,7 +748,7 @@ impl Engine {
                     path: (*path).into(),
                 })
             }) {
-                continue; // Keep unresolved metadata dependencies out of source resolution.
+                continue;
             }
             let path = root.join(edge.path);
             let Some(probe) = self.host.probe(&path, Some(&root))? else {
@@ -809,7 +803,7 @@ impl Engine {
                     },
                     1,
                 ));
-                import.path.remove(0); // Same canonical source route as discovery of std::<module>.
+                import.path.remove(0);
             }
             self.imports.extend(imports);
         }
@@ -860,7 +854,6 @@ impl Engine {
         {
             self.host.charge(bytes.len())?;
             if bytes != pinned {
-                // Preserve SourceChanged if the mismatch is not a stable observation.
                 self.host.replay(
                     self.request.limits,
                     self.modules

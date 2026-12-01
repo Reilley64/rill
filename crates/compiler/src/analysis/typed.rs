@@ -1,4 +1,3 @@
-//! Integrated typed analysis with separately validated first-party contracts.
 use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
@@ -73,7 +72,6 @@ pub struct TypedReport<'g> {
     result_use: Option<ResultUseReport<'g>>,
 }
 
-/// Evidence of the integrated typed checkpoint for this immutable capture.
 #[derive(Debug)]
 pub struct TypedReceipt<'a, 'g> {
     pub(super) report: &'a TypedReport<'g>,
@@ -92,7 +90,6 @@ impl<'g> TypedReceipt<'_, 'g> {
         self.report.statistics()
     }
 
-    /// Concrete call and Result-use facts, not the ownership judgment.
     pub fn scoped_join(
         &self,
         module: &crate::loader::Module,
@@ -130,7 +127,6 @@ impl<'g> TypedReport<'g> {
         &self.not_performed
     }
 
-    /// The pinned source designation, independent of operation availability.
     pub fn routine_role(&self) -> Option<RoutineRole<'g>> {
         self.routine
     }
@@ -139,28 +135,22 @@ impl<'g> TypedReport<'g> {
         self.core.option.as_ref()
     }
 
-    /// Nominal Result schema, independent of wrapper representation and protection.
     pub fn result_role(&self) -> Option<&ResultRole<'g>> {
         self.core.result.as_ref()
     }
 
-    /// Pinned, delivered Rust storage source for the admitted schema. This is not a
-    /// lowered representation, a native provider binding, or a protection inventory.
     pub fn error_storage_source(&self) -> Option<&'g std::path::Path> {
         Some(self.error_representation()?.storage_source)
     }
 
-    /// Capture-bound storage mapping. This establishes no Rill layout or ABI.
     pub fn error_representation(&self) -> Option<&ErrorRepresentation<'g>> {
         self.core.result.as_ref()?.representation.as_ref()
     }
 
-    /// Bound construction, retention and rendering operations, independent of protection clearance.
     pub fn error_providers(&self) -> Option<&ErrorProviders<'g>> {
         self.core.result.as_ref()?.providers.as_ref()
     }
 
-    /// The validated canonical formatting family, independent of any provider selection.
     pub fn show_role(&self) -> Option<&'g super::Declaration> {
         self.core.show
     }
@@ -177,7 +167,6 @@ impl<'g> TypedReport<'g> {
         self.core.primitives.equality
     }
 
-    /// Pinned implementations and specific compiler operation bindings, not selection or representation.
     pub fn primitive_providers(&self) -> &[PrimitiveProvider<'g>] {
         &self.core.primitives.providers
     }
@@ -244,7 +233,6 @@ impl<'g> TypedReport<'g> {
         &self.core.primitives.protection
     }
 
-    /// The validated canonical infallible conversion family.
     pub fn into_role(&self) -> Option<&'g super::Declaration> {
         self.core.conversions.into
     }
@@ -253,7 +241,6 @@ impl<'g> TypedReport<'g> {
         self.core.conversions.try_into
     }
 
-    /// Checks of the captured pair registrations, independent of selected providers.
     pub fn into_registration_issues(&self) -> Option<&[super::conversions::RegistrationIssue<'g>]> {
         Some(
             &self
@@ -278,7 +265,6 @@ impl<'g> TypedReport<'g> {
         )
     }
 
-    /// The captured registration and its separately validated linked provider.
     pub fn conversion_provider(
         &self,
         implementation: &super::DeclarationId,
@@ -295,17 +281,14 @@ impl<'g> TypedReport<'g> {
             .copied())
     }
 
-    /// The checked delivered inspection implementation, separate from the enum schema.
     pub fn option_inspection(&self) -> Option<&'g super::Declaration> {
         self.core.option_inspection
     }
 
-    /// The admitted and checked source body for canonical `isOk`.
     pub fn result_inspection(&self) -> Option<&'g super::Declaration> {
         self.core.result_inspection
     }
 
-    /// Per-owner static evidence, not clearance for an entire family or Rill call.
     pub fn ownership_protection(&self) -> &[OwnershipProtection<'g>] {
         &self.ownership.protection
     }
@@ -314,7 +297,6 @@ impl<'g> TypedReport<'g> {
         &self.ownership.overlaps
     }
 
-    /// Attached storage contract, independent of the provider winner or protection coverage.
     pub fn native_representations(&self) -> &[NativeRepresentation<'g>] {
         &self.ownership.representations
     }
@@ -324,29 +306,24 @@ impl<'g> TypedReport<'g> {
         self.result_use.as_ref()
     }
 
-    /// Pinned List designation, separate from operation and storage evidence.
     pub fn list_role(&self) -> Option<ListRole<'g>> {
         self.collections.list
     }
 
-    /// Artifact for the direct List construction and projection operations.
     pub fn list_operations_artifact(&self) -> Option<crate::loader::CollectionArtifact<'g>> {
         self.collections.list_operations_artifact()
     }
 
-    /// The private `get` implementation bridge, not a selected ordinary winner.
     pub fn list_lookup_bridge(&self) -> Option<&'g super::Declaration> {
         self.collections.lookup()
     }
 
-    /// Owned element storage and retained source shapes, independent of ordinary call clearance.
     pub fn collection_representations(
         &self,
     ) -> impl Iterator<Item = CollectionRepresentation<'g>> + '_ {
         self.collections.representations()
     }
 
-    /// Required-winner coverage and provider evidence for the captured List regions.
     pub fn collection_protection(&self) -> impl Iterator<Item = CollectionProtection<'g>> + '_ {
         self.collections.protection.iter().copied().flatten()
     }
@@ -359,12 +336,10 @@ impl<'g> TypedReport<'g> {
         &self.core_blockers
     }
 
-    /// Collected headers and hypothetical input comparisons. Not admission.
     pub fn inventory(&self) -> &OrdinaryAnalysis<'g> {
         &self.inventory
     }
 
-    /// Local facts and scoped blockers. A checked local body is not typed-stage completion.
     pub fn bodies(&self) -> &GenericReport<'g> {
         &self.bodies
     }
@@ -649,11 +624,6 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
 }
 
 impl TypedReport<'_> {
-    /// Whether the report publishes no finding and no verdict that cites one
-    /// (metering rule 8). Every field of the report and of the components that
-    /// can carry a finding is named, so adding one fails to compile until it is
-    /// decided here. Test support for `tests/support/limit.rs`; it reads what
-    /// the accessors publish and changes nothing.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
@@ -665,8 +635,6 @@ impl TypedReport<'_> {
             collections,
             collection_overlaps,
             result_use,
-            // The role designation, the completion, an internal flag with no
-            // accessor, blockers, counters and stage names: not findings.
             routine: _routine,
             completion: _completion,
             protected_violation: _protected_violation,
@@ -686,11 +654,6 @@ impl TypedReport<'_> {
                 .is_none_or(ResultUseReport::publishes_nothing_at_limit)
     }
 
-    /// A `ResourceLimit` report publishes no finding (metering rule 8): the
-    /// finding lists, the `Overlap` coverage verdict (which says an `R0500`
-    /// finding exists, so it reads `Pending`, as for an unresolved region), the
-    /// registration issues and the Result discards. Publication only: it runs
-    /// after the meter stops.
     fn withhold_findings(&mut self) {
         self.inventory.withhold_findings();
         self.bodies.withhold_findings();

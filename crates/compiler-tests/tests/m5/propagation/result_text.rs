@@ -1,6 +1,3 @@
-//! Ticket C2 (`ri-vgz.4`): postfix over an owning `Result<string, i32>`.
-//! `Ok` moves the string to its binding, which drops once at lexical exit;
-//! `Err` forwards the existing wrapper unchanged before lexical cleanup.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
@@ -28,7 +25,6 @@ const PATHS: &str = r#"
     }
 "#;
 
-/// One relevant MIR effect: its kind and the source text of its place.
 type Effect = (&'static str, String);
 
 fn text(place: &compiler::analysis::ownership::Place<'_>) -> String {
@@ -117,7 +113,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                     "{name}"
                 );
                 let (ok, err) = variant_edges(mir, mir.entry, &role.ok.id, operand.as_bytes());
-                // Ok: the string moves to `value`, which drops once after the export.
                 let success = linear(mir, ok);
                 assert_eq!(
                     effects(&success),
@@ -132,7 +127,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                     "{name}"
                 );
                 assert_return(&success, &role.ok.id, true, &[b"value", tail.as_bytes()]);
-                // Err: the same wrapper is exported before lexical cleanup; no payload exists.
                 let failure = linear(mir, err);
                 assert_eq!(
                     effects(&failure),
@@ -142,7 +136,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                 assert_forward(&failure, role, operand.as_bytes(), &[tail.as_bytes()]);
             }
 
-            // A discarded payload drops once, before the continuation.
             let report = lower("discarded");
             let mir = report.mir().unwrap();
             let (ok, err) = variant_edges(mir, mir.entry, &role.ok.id, b"input");
@@ -162,7 +155,6 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                 expect(&[("forward", "input"), ("export", ""), ("drop", tail)])
             );
 
-            // Known variants: only the feasible edge is lowered.
             let report = lower("knownErr");
             let mir = report.mir().unwrap();
             assert_eq!(
@@ -197,13 +189,11 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
 #[derive(Clone, Copy, Debug)]
 enum Outcome {
     Checked,
-    /// One finding: its code, site and related use, each as `(context, needle)`.
     Rejected(
         &'static str,
         (&'static str, &'static str),
         (&'static str, &'static str),
     ),
-    /// `Incomplete` at the blocker span.
     Blocked(&'static str),
 }
 
@@ -215,14 +205,8 @@ const fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
     }
 }
 
-/// Each source declares `probe`, the queried root. `targeted` is
-/// `lower_body(probe)`; `graph` is `analyze_ownership` for the module, then
-/// its cap before the i32 equality source root (ri-785.9, metering rule 11).
 #[allow(clippy::type_complexity)]
 const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19] = [
-    // Positives: the bound, grouped-operand and grouped-postfix forms, an alias,
-    // a discard, a statement, both known variants, a scope, a loop and an
-    // ended loan.
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
         Outcome::Checked,
@@ -300,7 +284,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(190_863, 5_011, 5),
         (188_684, 4_719, 4),
     ),
-    // Reads after a move, and a move under a live loan.
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let value = input?; let moved = value; let again = value; return Result.Ok(true); }",
         Outcome::Rejected(
@@ -334,8 +317,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(190_655, 4_826, 5),
         (188_475, 4_534, 4),
     ),
-    // Unsupported siblings. At 5882113b each blocked at its parameter
-    // (1,849/16/0, 1,869/26/0 and 1,847/15/0); the parameter is now admitted.
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let value = input ? 7i32; return Result.Ok(true); }",
         Outcome::Blocked("input ? 7i32"),
@@ -357,10 +338,6 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(189_022, 4_480, 5),
         (186_843, 4_188, 3),
     ),
-    // Parent-cap regressions: the targeted caps are those measured at 5882113b,
-    // so a screen that spends before rejecting fails here. The constructor's
-    // graph is unchanged too; `make` now allocates its `Result<string, i32>`
-    // return slot before its own blocker (graph 187,498/4,211/4 at 5882113b).
     (
         "function probe(text: string): Result<bool, i32> { let value = Result<string, i32>.Ok(text)?; return Result.Ok(true); }",
         Outcome::Blocked("Result<string, i32>.Ok(text)?"),

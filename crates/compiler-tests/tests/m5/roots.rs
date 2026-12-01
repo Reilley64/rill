@@ -231,6 +231,33 @@ fn imported_startup_is_a_lexical_root_in_both_modes() {
     });
 }
 
+#[test]
+fn startup_cleanup_is_attributed_to_the_last_reached_statement() {
+    let source = format!("{HELPER}let spare = \"after\";\n");
+    fixture(
+        "roots::startup_cleanup_is_attributed_to_the_last_reached_statement",
+        &[&source],
+        |_, _, graph, receipt, _| {
+            let (_, helper) = app_modules(graph);
+            let report = lower_root(
+                receipt,
+                helper,
+                BodyOwner::Startup,
+                AnalysisLimits::default(),
+            )
+            .unwrap();
+            assert_eq!(report.completion(), Completion::Checked, "{report:?}");
+            let mir = report.mir().unwrap();
+            let sites: Vec<_> = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .filter(|block| matches!(block.operation, Operation::Cleanup(_)))
+                .map(|block| String::from_utf8_lossy(block.site.span.bytes()).into_owned())
+                .collect();
+            assert_eq!(sites, ["let spare = \"after\";"]);
+        },
+    );
+}
+
 fn declaration(module: &loader::Module, kind: DeclarationKind) -> &Declaration {
     module
         .declarations

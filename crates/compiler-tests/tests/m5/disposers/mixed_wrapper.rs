@@ -1,12 +1,4 @@
-//! `mixedWrapper(owned: Plain, view: &Plain): &Plain` (ri-px1.6, row D1):
-//! an owned guard wrapper beside an incoming borrowed view.
-//!
-//! At the parent `37a0a99e`, every mixed signature below stopped `Incomplete`
-//! at its borrowed parameter. A shared view of a guard wrapper is now copied
-//! and exported as a reference, after which the owned wrapper is cleaned once
-//! in reverse field order. A borrowed guard and an exclusive wrapper view keep
-//! the parent outcome and caps. These are compiler judgments, not Rill
-//! execution.
+// ri-qlh.35
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{
@@ -106,8 +98,6 @@ fn kind(value: &impl std::fmt::Debug) -> String {
     debug[..debug.find([' ', '(', '{']).unwrap_or(debug.len())].to_string()
 }
 
-/// The whole ordered action list of a straight path, one `(kind, place)` per
-/// action, with no filtering.
 fn sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -152,7 +142,6 @@ fn owned_events(events: &[(&'static str, &str)]) -> Vec<(&'static str, String)> 
     events.iter().map(|(k, p)| (*k, p.to_string())).collect()
 }
 
-/// Exact replay of `pinned`, then each independently one-short cap.
 fn assert_targeted<'g>(
     query: impl Fn(AnalysisLimits) -> Report<'g>,
     pinned: Statistics,
@@ -184,9 +173,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                     if matches!(edge.contract, DependencyContract::ProtectedRelease { .. }))
             };
 
-            // Implicit cleanup after the export: the borrowed view's storage
-            // ends, then the owned wrapper's fields in reverse order, with one
-            // release of the guard field.
             let implicit = owned_events(&[
                 ("copy", "view: &Plain -> view"),
                 ("export", "view"),
@@ -196,8 +182,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 ("drop", "owned: Plain.plainHead"),
                 ("end", "owned: Plain"),
             ]);
-            // The grouped return copies once into the group, as deep as its
-            // layers: depth 5 against 3, and one short of 5 is a limit.
             for (name, pinned, value) in [
                 ("mixedWrapper", stats(2_655, 266, 3), "view"),
                 ("mixedGrouped", stats(2_661, 266, 5), "((view))"),
@@ -212,8 +196,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 assert_eq!(sequence(target.mir().unwrap()), expected, "{name}");
                 assert_targeted(query(name), pinned, Completion::Checked);
 
-                // The ordinary graph root verifies the scope-exit release of
-                // the guard field (row D3, ri-px1.8) and keeps the same MIR.
                 let root = graph_root(&graph, module, name);
                 assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
                 assert!(root.blocked_at().is_none(), "{name}");
@@ -221,8 +203,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 assert!(release(root), "{name}");
             }
 
-            // A written release of the moved guard field is a verified edge:
-            // target and ordinary graph root both check with the same MIR.
             let pinned = stats(2_985, 425, 3);
             let target = query("mixedExplicit")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
@@ -246,7 +226,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             assert_eq!(sequence(root.ordinary_mir().unwrap()), explicit);
             assert!(release(root));
 
-            // An owned bare guard beside the same view.
             let pinned = stats(2_223, 174, 3);
             let target = query("guardBesideView")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
@@ -265,7 +244,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             assert_eq!(sequence(root.ordinary_mir().unwrap()), beside);
             assert!(release(root));
 
-            // A custom-disposed wrapper beside a view of its own type.
             let pinned = stats(5_887, 639, 3);
             let target = query("disposedWrapperForward")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
@@ -286,11 +264,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             assert!(matches!(root.dependencies(), [edge]
                 if matches!(edge.contract, DependencyContract::ActiveDisposer)));
 
-            // The whole receipt for this source. Rule 11 (ri-px1.8, D3): it
-            // was 197,974 / 5,550 / 5 with the three roots above Incomplete.
-            // The scope-exit release verification adds 102 work for each of
-            // mixedWrapper and mixedGrouped and 26 for guardBesideView: +230,
-            // entries unchanged, depth still mixedGrouped's 5.
             assert_pre_equality_graph_cap(receipt, (198_204, 5_550, 5));
             let pinned = stats(200_309, 5_842, 5);
             assert_eq!(graph.statistics(), pinned);
@@ -311,7 +284,6 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
     );
 }
 
-/// Caps measured at the parent `37a0a99e`, not re-measured on the candidate.
 #[test]
 fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
     probe(

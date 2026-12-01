@@ -30,8 +30,6 @@ fn unsupported_list_arrow_shapes_keep_the_old_caps() {
         "scoped_jobs::unsupported_list_arrow_shapes_keep_the_old_caps",
         &source,
         |request, module, receipt| {
-            // Measured on b887bdd: M4 still checks each actual Result residence,
-            // but there is no pair of List reads to retain or lower in M5.
             let graph = loader::load_installed(request.clone()).unwrap();
             let typed = compiler::analysis::typed::analyze_typed(
                 &graph,
@@ -308,7 +306,6 @@ fn installed_two_list_arrow_frames() {
                 graph.roots()[root(&graph, "conflicting")].completion(),
                 Completion::SourceRejected
             );
-            // An eligible neighbor must not make a missed specialization more expensive.
             let unknown = lower_body(
                 &receipt,
                 module,
@@ -576,7 +573,6 @@ fn shared_job_source_moves_and_releases_through_the_installed_list_backing() {
             }
         },
     );
-    // Only the installed invocation runs the callback; collect both modes before asserting.
     for verdicts in observed {
         assert_eq!(
             verdicts,
@@ -783,7 +779,6 @@ fn installed_shared_list_literal_reads() {
                 );
                 let root = root(name);
                 assert_eq!(root.completion(), Completion::Checked, "{name}");
-                // Brackets are the direct installed operation, not a call to `get`.
                 assert!(
                     root.dependencies()
                         .iter()
@@ -969,7 +964,6 @@ fn grouped_list_index_and_unadmitted_selectors() {
                 },
             );
             crate::limit::assert_body_limit(&limited);
-            // Exact budgets for these unchanged pending routes on 9b020d1.
             for (name, max_work, max_entries) in [
                 ("dynamic", 2036, 88),
                 ("unknown", 2010, 84),
@@ -996,7 +990,6 @@ fn overflowing_list_selector_is_static_invalid() {
         "scoped_jobs::overflowing_list_selector_is_static_invalid",
         "function invalid(numbers: List<i32>): i32 { return (&numbers)[18446744073709551616u64]; }",
         |_, module, typed| {
-            // A static literal diagnostic can coexist with incomplete aggregate facts.
             assert!(typed.receipt().is_none());
             assert!(
                 typed

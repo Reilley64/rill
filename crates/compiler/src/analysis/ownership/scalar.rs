@@ -1,4 +1,3 @@
-//! Exact standard scalar copy and disposal contracts, backed by ordinary body checking.
 use super::*;
 use crate::analysis::{
     MemberType,
@@ -23,8 +22,6 @@ pub(super) fn standard_module(module: &Module) -> bool {
         )
 }
 
-/// Targeted callers share this index across distinct selected scalar widths.
-/// Graph queries already have module and root indexes of their own.
 #[derive(Default)]
 pub(super) struct TargetIndex<'a, 'g> {
     nodes: NodeIndex<'a, 'g>,
@@ -95,8 +92,6 @@ impl<'a, 'g> TargetIndex<'a, 'g> {
         let implementation = if let Some(&implementation) = self.implementations.get(&id.start) {
             implementation
         } else {
-            // Index disposal headers only if reached. The core body and node
-            // indexes are already shared by both families.
             let dispose = typed.dispose_role().ok_or(Stop::Pending(site))?;
             self.index_family(typed, module, &dispose.id, site, budget)?;
             *self
@@ -186,14 +181,12 @@ pub(super) fn implementation_frame<'g>(
     budget: &mut Budget,
 ) -> ResultOf<Frame> {
     let pending = Stop::Pending(declaration.node);
-    // Other compare.rill bodies stop here uncharged, as before equality.
+    // ri-qlh.37
     if module.key.path == "compare.rill" && !i32_equality_header(module, declaration) {
         return Err(pending);
     }
     budget.step(1)?;
     let source = implementation.source;
-    // ImplementationFacts borrows the attachment from graph.implementations().
-    // Require both the canonical header and the body of that attachment.
     if !standard_module(module)
         || source.declaration != declaration.id
         || declaration.scope.is_some()
@@ -254,8 +247,6 @@ pub(super) fn implementation_frame<'g>(
             if syntax.kind != crate::parser::NodeKind::Block || !syntax.children.is_empty() {
                 return Err(pending);
             }
-            // Ordinary parameter setup and lexical cleanup end the received
-            // scalar's storage. This is not an active custom-disposer frame.
             (
                 dispose_input(input, result),
                 Frame::PlainImplementation { body: node },
@@ -380,7 +371,6 @@ pub(super) fn call_target<'g>(
         return Err(pending());
     };
     let primitive = primitive.ok_or_else(pending)?;
-    // The canonical typed goal carries the selection even when CallFacts does not.
     let Some(DataExpression::CanonicalCall(goal)) = &facts.data else {
         return Err(pending());
     };

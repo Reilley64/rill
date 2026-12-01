@@ -23,7 +23,6 @@ fn grouped_record_fields_keep_the_named_initializer_budget() {
                     .unwrap();
                 lower_body(receipt, module, &d.id, limits).unwrap()
             };
-            // Exact ff8f725 work and entry caps; grouping does not add a second terminal visit.
             let good = run(
                 "supported",
                 AnalysisLimits {
@@ -109,7 +108,6 @@ fn interrupted_record_commits_binders_only_on_success() {
             };
             let run = |name, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
             let default = AnalysisLimits::default();
-            // Exact pre-change budgets measured at ff8f725 for this capture.
             for (name, max_work, max_entries) in [
                 ("directTotal", 10986, 2216),
                 ("splitInterrupt", 13396, 3297),

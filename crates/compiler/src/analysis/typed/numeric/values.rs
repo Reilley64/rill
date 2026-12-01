@@ -1,7 +1,5 @@
-//! Linked value operations. Rust types here do not define a Rill ABI.
 use rill_collection::List;
 
-/// Independent owned byte storage for the linked operations.
 pub struct Bytes(Box<[u8]>);
 
 impl Bytes {
@@ -37,7 +35,6 @@ pub fn text_bytes(text: &str) -> &[u8] {
 }
 
 pub fn decode_view(input: &[u8]) -> Result<&str, Utf8Error> {
-    // Rust's validator reports the same maximal prefix and incomplete tail as RFC 0006.
     std::str::from_utf8(input).map_err(|error| Utf8Error {
         valid_up_to: error.valid_up_to() as u64,
         error_length: error.error_len().map(|length| length as u64),

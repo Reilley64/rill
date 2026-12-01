@@ -1,4 +1,3 @@
-//! Expression evaluation retains original residences until transfer commits.
 use super::*;
 
 pub(super) fn ungroup(module: &Module, mut node: NodeId, budget: &mut Budget) -> Work<NodeId> {
@@ -43,7 +42,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if let Some(alias) = state.alias(from, &component, self.budget)? {
                 state.store(root, &[], Content::Alias(alias), self.budget)?;
             } else {
-                // Track the external origin, not another ownership permission.
                 if component.is_empty()
                     && retained_bool_contents_type(&value.ty).is_some()
                     && let Some(parameter) = state.caller_bool_origin(from, self.budget)?
@@ -59,8 +57,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 if let Some(value) = state.boolean_value(from, &component, self.budget)? {
                     self.install_boolean(state, root, value)?;
                 } else if matches!(usage, ValueUse::Scrutinee) {
-                    // A computed Boolean scrutinee reads its source through an alias. Guards
-                    // that read the source must see the same value.
                     let copy = state.new_boolean_copy(from, &component, self.budget)?;
                     self.install_boolean(state, root, BooleanValue::Copy(copy))?;
                 } else if !self.wildcard_sources.is_empty() && !self.discarded_value(usage)? {
@@ -194,7 +190,6 @@ impl<'a, 'g> Check<'a, 'g> {
         Ok(Some((Root::Local(source), Vec::new())))
     }
 
-    /// The name node of the local `id` and the node that binds it, found on demand.
     fn written_binding(&mut self, id: &DeclarationId) -> Work<Option<(NodeId, NodeId)>> {
         let nodes = &self.module.syntax.nodes;
         let declarations = &self.module.declarations;
@@ -215,8 +210,6 @@ impl<'a, 'g> Check<'a, 'g> {
         let Some(name) = name else {
             return Ok(None);
         };
-        // Nodes follow their children, so the first later node that spans the name and is
-        // not part of its pattern is the binding.
         let span = &nodes[name].span;
         let mut parent = name + 1;
         loop {
@@ -241,10 +234,6 @@ impl<'a, 'g> Check<'a, 'g> {
         Ok(Some((name, parent)))
     }
 
-    /// Whether no assignment and no `&mut` in the scope of the mutable local `id`, bound
-    /// at `binding`, names it. A scalar capture copies, so an arrow that only reads the
-    /// local needs no screen of its own; an assignment or `&mut` inside one is still seen.
-    /// A node whose place is unknown counts as a write.
     fn never_written(&mut self, id: &DeclarationId, binding: NodeId) -> Work<bool> {
         let nodes = &self.module.syntax.nodes;
         let span = &nodes[binding].span;
@@ -321,7 +310,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if scalar {
                 for (referent, _) in aliases {
                     self.budget.step(1)?;
-                    // A scalar read cannot carry an operand-local source.
                     if let Root::Temporary(origin) = referent {
                         let span = self.site(operand).span;
                         if (span.start()..span.end()).contains(&self.site(origin).span.start()) {
@@ -560,7 +548,6 @@ impl<'a, 'g> Check<'a, 'g> {
             .expression_facts(base)?
             .and_then(|value| value.path.as_ref());
         let (address, mut states) = if let Some(address) = self.address(&state, place)? {
-            // The old place is readable until installation of the replacements.
             (address, self.singleton(state)?)
         } else {
             (

@@ -1,4 +1,3 @@
-//! Apply canonical guard edges without treating a payload as its discriminant.
 use super::*;
 use crate::analysis::scalars::{
     BooleanSet,
@@ -38,7 +37,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && self.module.syntax.nodes[*yes].children.is_empty()
             && self.pure_scalar_value(*condition, depth + 1)?
         {
-            // A primitive read and an empty block cannot change residences.
             self.depth(depth + 1)?;
             return self.singleton(state);
         }
@@ -94,8 +92,6 @@ impl<'a, 'g> Check<'a, 'g> {
         path: &[ResultComponent<'g>],
         value: bool,
     ) -> Work<()> {
-        // Callers that establish a definite value for an existing scalar
-        // also refine its copies; a write takes the old value first.
         if let Some(copy) = state.boolean_copy_at(root, path, self.budget)? {
             return state.refine_boolean_copy(&copy, value, self.budget);
         }
@@ -376,7 +372,6 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<()> {
         let discarded = state.take(root, &[], self.budget)?;
         self.discard(discarded, root, node, ResultDiscardKind::Expression)?;
-        // A settled guard has no normal failure continuation.
         self.statement(failure, state, depth)?;
         Ok(())
     }

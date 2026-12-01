@@ -3,12 +3,6 @@ use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, GraphReport, RootReport, analyze_ownership};
 use compiler::analysis::typed::{NativeOwnershipAction, OwnershipCoverage, OwnershipRule};
 
-// ri-2s0.13 (K3): a bare `LockGuard<i32>` parameter is released exactly once,
-// by the canonical provider, on a postfix propagation exit and once on the
-// normal exit. The base already lowered these shapes; this is the missing
-// witness. Every figure below was measured at the parent b6c93f30, with no
-// compiler change in between, so each cap is a parent cap and none moved.
-
 fn describe(op: &Operation<'_>) -> Option<(&'static str, String)> {
     let span = |p: &compiler::analysis::ownership::Place<'_>| {
         p.root.span.bytes().escape_ascii().to_string()
@@ -186,8 +180,6 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 .as_ref()
                 .unwrap();
 
-            // Witnesses: the whole ordered action list of each exit, in the
-            // targeted MIR and in the ordinary graph root.
             let release = "ReleaseGuard(lock: LockGuard<i32>)";
             let released_at_dispose = [("Cleanup", release), ("Initialize", "dispose(lock)")];
             let bare_failure = |input: &str, wildcard: &str| {
@@ -231,8 +223,6 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     (3804, 640, 5),
                 ),
                 (
-                    // A written dispose before the `?` leaves nothing to
-                    // release on either exit: never twice.
                     "released",
                     after_dispose(steps(&[
                         ("Move", "input: Result<bool, i32> -> input"),
@@ -270,7 +260,6 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 ] {
                     assert_eq!(&walk(mir, false), failure, "{name} {which} failure exit");
                     assert_eq!(&walk(mir, true), success, "{name} {which} normal exit");
-                    // Every release is the canonical provider's, never a second one.
                     let mut releases = 0;
                     for block in &mir.blocks {
                         if let Operation::Cleanup(actions) = &block.operation {
@@ -292,7 +281,6 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                             }
                         }
                     }
-                    // One release block: the shared exit tail, or the written dispose.
                     assert_eq!(releases, 1, "{name} {which}");
                 }
                 assert_eq!(stats(local.statistics()), *cap, "{name}");
@@ -305,11 +293,8 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     crate::limit::assert_body_limit(&limited);
                 }
             }
-            // Groups add depth, not new actions: the grouped form is one
-            // deeper than the bare form and runs out one short of it.
             assert_eq!(witnesses[1].3.2, witnesses[0].3.2 + 1);
 
-            // Nearest unsupported siblings keep their parent outcome and blocker.
             for (name, site, cap) in [
                 ("viewed", b"&lock".as_slice(), (3315, 371, 4)),
                 ("returned", b"Result.Ok(lock)", (3238, 339, 3)),
@@ -336,9 +321,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     crate::limit::assert_body_limit(&limited);
                 }
             }
-            // A guard moved into a local is released at its own name in the
-            // targeted MIR; its graph root stays open at the binding (D3), as
-            // `moved` does in cancellation::installed_guard_release_on_budget_delivery.
+            // ri-qlh.35
             let moved = lower("movedLocal", AnalysisLimits::default());
             assert_eq!(moved.completion(), Completion::Checked, "mode={mode}");
             assert_eq!(
@@ -364,7 +347,6 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 crate::limit::assert_body_limit(&limited);
             }
 
-            // The fixture's whole graph.
             let cap = (207627, 7473, 5);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert_eq!(stats(graph.statistics()), cap);

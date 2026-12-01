@@ -1,4 +1,3 @@
-//! Conditional conversion analysis over real M3 captures. Fixtures grant no core admission.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -270,8 +269,6 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
         )
         .unwrap();
     limit::assert_pair_limit(&low);
-    // Every work cap below the exact one: a limited pair report names no
-    // outcome and no disagreement, and the exact answer is unchanged.
     let exact = report.query_pair(id, request, limits).unwrap();
     for max_work in 0..exact.statistics.work {
         let short = report
@@ -1171,9 +1168,6 @@ fn aliases_collect_one_family_with_distinct_destination_keys() {
     );
 }
 
-/// Metering rule 8 for `ConversionReport::bodies`, which returns the same
-/// report as `analyze_generics`: the exact cap publishes the body finding;
-/// every cap below it, on each axis, publishes none.
 #[test]
 fn conversion_bodies_publish_no_finding_at_resource_limit() {
     let fixture = Fixture::new(
@@ -1223,10 +1217,6 @@ fn conversion_bodies_publish_no_finding_at_resource_limit() {
     }
 }
 
-/// Metering rule 8 for `ConversionReport::family`: at `ResourceLimit` it
-/// publishes no registration issue (it returns `Ok(None)`, as `header_metadata`
-/// does). The exact cap publishes the four issues; every cap below it, on each
-/// axis, publishes none (`assert_conversion_limit`).
 #[test]
 fn conversion_family_publishes_no_issue_at_resource_limit() {
     let fixture = Fixture::new(
@@ -1297,14 +1287,6 @@ fn conversion_family_publishes_no_issue_at_resource_limit() {
     }
 }
 
-/// Metering rule 8 for `ConversionReport::type_facts` and `header_metadata`,
-/// which read the ordinary input: at a conversion `ResourceLimit` they publish
-/// no finding, though the input (the caller's own complete report) holds some.
-/// The exact cap publishes them; every cap below it, on each axis, publishes
-/// none. Rule 8 also covers the facts and the headers (2026-11-24 ruling): the
-/// exact cap publishes declarations, uses and some headers, and every cap below
-/// it publishes no fact and no header (`assert_conversion_limit`). The second source has no generic default, so its report reads the
-/// caller's input; the first extends the nominal types and reads that.
 #[test]
 fn conversion_report_publishes_no_finding_list_at_resource_limit() {
     let sources = [
@@ -1413,4 +1395,53 @@ fn conversion_report_publishes_no_finding_list_at_resource_limit() {
             limit::assert_conversion_limit(&graph, &limited);
         }
     }
+}
+
+#[test]
+fn a_root_binder_pairs_with_a_numeric_primitive_and_with_itself_as_a_protected_pair() {
+    let protected = |source: &str| {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let binding = standard_export(&graph, "into");
+        let Target::Declaration(id) = &binding.target else {
+            panic!("captured family")
+        };
+        let report =
+            analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+        report
+            .family(id)
+            .unwrap()
+            .unwrap()
+            .issues
+            .iter()
+            .filter(|i| i.kind == RegistrationIssueKind::ProtectedNumericPair)
+            .count()
+    };
+    let into = "import std::convert::into; type Local = {};";
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<T>(value: u8): T {{ while (true) {{}} }}"
+        )),
+        1
+    );
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<u8>(value: T): u8 {{ while (true) {{}} }}"
+        )),
+        1
+    );
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<T>(value: T): T {{ while (true) {{}} }}"
+        )),
+        1
+    );
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<T>(value: Local): T {{ while (true) {{}} }}"
+        )),
+        0
+    );
 }

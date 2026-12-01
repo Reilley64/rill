@@ -1,8 +1,6 @@
-//! Typed anchors for the Rust implementation in the containing executable.
 use super::{List, ListIter, ListIterMut, OwnedListIter};
 use std::ops::{Index, IndexMut};
 
-/// Real function pointers retain the operations at link time without executing them.
 pub struct ProviderLink<'source, T: 'source> {
     _construct: fn(Vec<T>) -> List<T>,
     _index: fn(&List<T>, u64) -> &T,
@@ -24,7 +22,6 @@ pub struct ProviderLink<'source, T: 'source> {
 
 type CopyElement<T> = fn(&T) -> T;
 
-// Check the bindings generically, not just for the type used to keep them linked.
 impl<'source, T: 'source> ProviderLink<'source, T> {
     const LINK: Self = Self {
         _construct: List::from_elements,
@@ -50,8 +47,6 @@ pub fn providers() -> &'static ProviderLink<'static, u8> {
     std::hint::black_box(&LINK)
 }
 
-/// Constructors of the actual private backing fields check the storage mapping
-/// independently of the operation signatures and without relying on Rust layout.
 pub struct RepresentationLink<'source, T: 'source> {
     _elements: fn(Vec<T>) -> List<T>,
     _unyielded: fn(std::vec::IntoIter<T>) -> OwnedListIter<T>,
