@@ -183,8 +183,8 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 ("end", "owned: Plain"),
             ]);
             for (name, pinned, value) in [
-                ("mixedWrapper", stats(2_639, 266, 3), "view"),
-                ("mixedGrouped", stats(2_645, 266, 5), "((view))"),
+                ("mixedWrapper", stats(2_655, 266, 3), "view"),
+                ("mixedGrouped", stats(2_661, 266, 5), "((view))"),
             ] {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
@@ -203,7 +203,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 assert!(release(root), "{name}");
             }
 
-            let pinned = stats(2_969, 425, 3);
+            let pinned = stats(2_985, 425, 3);
             let target = query("mixedExplicit")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.findings().is_empty());
@@ -226,7 +226,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             assert_eq!(sequence(root.ordinary_mir().unwrap()), explicit);
             assert!(release(root));
 
-            let pinned = stats(2_207, 174, 3);
+            let pinned = stats(2_223, 174, 3);
             let target = query("guardBesideView")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             assert_eq!(target.statistics(), pinned);
@@ -244,7 +244,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             assert_eq!(sequence(root.ordinary_mir().unwrap()), beside);
             assert!(release(root));
 
-            let pinned = stats(5_855, 639, 3);
+            let pinned = stats(5_887, 639, 3);
             let target = query("disposedWrapperForward")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             assert_eq!(target.statistics(), pinned);
@@ -265,7 +265,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 if matches!(edge.contract, DependencyContract::ActiveDisposer)));
 
             assert_pre_equality_graph_cap(receipt, (198_204, 5_550, 5));
-            let pinned = stats(198_453, 5_684, 5);
+            let pinned = stats(200_309, 5_842, 5);
             assert_eq!(graph.statistics(), pinned);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             let (exact, short) = caps(pinned);
@@ -292,20 +292,20 @@ fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, pinned, blocked) in [
-                ("wrapperReferenceOnly", stats(2_164, 166, 3), None),
+                ("wrapperReferenceOnly", stats(2_180, 166, 3), None),
                 (
                     "exclusiveWrapper",
-                    stats(2_441, 169, 1),
+                    stats(2_457, 169, 1),
                     Some("view: &mut Plain"),
                 ),
                 (
                     "guardForward",
-                    stats(2_431, 169, 1),
+                    stats(2_447, 169, 1),
                     Some("view: &LockGuard<i32>"),
                 ),
                 (
                     "disposedGuardForward",
-                    stats(2_455, 170, 1),
+                    stats(2_471, 170, 1),
                     Some("view: &LockGuard<i32>"),
                 ),
             ] {

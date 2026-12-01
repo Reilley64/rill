@@ -213,13 +213,22 @@ pub(in crate::analysis::typed) fn check_show<'g>(
 }
 
 impl<'g> PrimitiveCore<'g> {
-    pub(super) fn providers_complete(&self, budget: &mut Budget) -> Work<bool> {
+    pub(super) fn providers_complete(
+        &self,
+        present: &super::Present,
+        budget: &mut Budget,
+    ) -> Work<bool> {
         for role in [
             PrimitiveRole::Copy,
             PrimitiveRole::Dispose,
             PrimitiveRole::Equality,
             PrimitiveRole::Show,
         ] {
+            if role == PrimitiveRole::Equality && !present.compare
+                || role == PrimitiveRole::Show && !present.format
+            {
+                continue;
+            }
             for &primitive in Primitive::ALL {
                 if !role.requires(primitive) {
                     continue;
@@ -365,7 +374,7 @@ impl<'g> PrimitiveCore<'g> {
                 self.output.push((&family.id, operation));
             }
         }
-        if let Some(module) = pinned_module(graph, crate::loader::APPEND_MODULE, budget)?
+        if let Some(module) = pinned_module(graph, "string.rill", budget)?
             && let Some(bridge) = check_append_binding(inventory, module, budget)?
         {
             budget.reserve(1)?;

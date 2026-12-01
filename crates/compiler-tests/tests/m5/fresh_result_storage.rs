@@ -117,27 +117,27 @@ fn installed_fresh_result_residences() {
                 let lower = |cap| lower_body(receipt, module, id, cap).unwrap();
                 let stats = match name {
                     "exportErr" => Statistics {
-                        work: 3410,
+                        work: 3426,
                         entries: 438,
                         max_depth: 4,
                     },
                     "exportOk" => Statistics {
-                        work: 3408,
+                        work: 3424,
                         entries: 438,
                         max_depth: 4,
                     },
                     "opaque" => Statistics {
-                        work: 3276,
+                        work: 3292,
                         entries: 374,
                         max_depth: 3,
                     },
                     "retained" => Statistics {
-                        work: 3858,
+                        work: 3874,
                         entries: 685,
                         max_depth: 4,
                     },
                     "retireRetained" => Statistics {
-                        work: 3242,
+                        work: 3258,
                         entries: 357,
                         max_depth: 3,
                     },

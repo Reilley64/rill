@@ -200,7 +200,11 @@ impl<'a, 'g> Check<'a, 'g> {
                     }
                 }
                 self.budget.step(1)?;
-                if *declaration == self.core.result.declaration {
+                if self
+                    .core
+                    .result
+                    .is_some_and(|result| *declaration == result.declaration)
+                {
                     for state in &mut states {
                         self.add_source(state, seed.root, seed.origin, &seed.path)?;
                     }

@@ -38,6 +38,8 @@ mod legacy_caps;
 mod legacy_mir;
 #[path = "support/limit.rs"]
 mod limit;
+#[path = "m5/load_on_use.rs"]
+mod load_on_use;
 #[path = "m5/o05_field_arithmetic.rs"]
 mod o05_field_arithmetic;
 #[path = "m5/o15_arithmetic.rs"]
@@ -353,7 +355,7 @@ fn ownership_from_installed_source() {
             for (name, caps, cleanup) in [
                 (
                     "ordered",
-                    (3_024, 590, 4),
+                    (3_040, 590, 4),
                     &[
                         ("end", &b"dependent"[..]),
                         ("drop", b"source"),
@@ -362,7 +364,7 @@ fn ownership_from_installed_source() {
                 ),
                 (
                     "reinitialized",
-                    (3_119, 648, 4),
+                    (3_135, 648, 4),
                     &[
                         ("drop", &b"owner"[..]),
                         ("drop", b"owner"),
@@ -633,7 +635,7 @@ fn replacement_keeps_the_declaration_rank() {
                 receipt,
                 module,
                 "rank",
-                (2_085, 131, 3),
+                (2_101, 131, 3),
                 &[("drop", b"a"), ("drop", b"b"), ("drop", b"a")],
             );
         },
@@ -1041,7 +1043,6 @@ fn installed(test: &str, check: impl FnOnce(InstalledRequest)) {
     for name in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
         .lines()
         .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
-        .chain(include_str!("../../../tests/installed/typed/append-sources.txt").lines())
     {
         fs::create_dir_all(stdlib.join(name).parent().unwrap()).unwrap();
         fs::copy(repo.join("stdlib").join(name), stdlib.join(name)).unwrap();

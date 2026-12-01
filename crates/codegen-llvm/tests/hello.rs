@@ -62,7 +62,7 @@ fn a_view_of_a_literal_crosses_a_user_function_into_log() {
     assert_eq!(output.status.code(), Some(0));
 }
 
-const APPEND: &str = "import std::string::append::append;\n";
+const APPEND: &str = "import std::string::append;\n";
 
 #[test]
 fn an_exclusive_string_grows_through_append_past_its_first_capacity() {

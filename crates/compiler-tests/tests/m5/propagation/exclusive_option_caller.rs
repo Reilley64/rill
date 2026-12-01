@@ -303,14 +303,14 @@ fn exclusive_option_relay_callers_check_at_pinned_caps() {
         (
             "callerPostfix",
             "forward(input)",
-            (8990, 1651, 4),
-            [(195732, 6243, 5), (195872, 6109, 4)],
+            (9022, 1651, 4),
+            [(197588, 6401, 5), (195872, 6109, 4)],
         ),
         (
             "callerGroup",
             "((forward(((input)))))",
-            (9010, 1659, 8),
-            [(195984, 6247, 8), (196124, 6113, 8)],
+            (9042, 1659, 8),
+            [(197840, 6405, 8), (196124, 6113, 8)],
         ),
     ] {
         let caller = format!(
@@ -337,36 +337,36 @@ fn unsupported_exclusive_relay_siblings_keep_parent_caps() {
             "callerComputed",
             "forward(((forward(input))))",
             "forward(((forward(input))))?",
-            (3083, 275, 4),
-            [(193628, 5415, 5), (193300, 5281, 4)],
+            (3099, 275, 4),
+            [(195484, 5573, 5), (193300, 5281, 4)],
         ),
         (
             "callerPipe",
             "input |> forward(_)",
             "input |> forward(_)?",
-            (3072, 270, 4),
-            [(193317, 5410, 5), (192990, 5276, 4)],
+            (3088, 270, 4),
+            [(195173, 5568, 5), (192990, 5276, 4)],
         ),
         (
             "callerGroupPipe",
             "(input |> forward(_))",
             "(input |> forward(_))?",
-            (3078, 272, 4),
-            [(193443, 5412, 5), (193115, 5278, 4)],
+            (3094, 272, 4),
+            [(195299, 5570, 5), (193115, 5278, 4)],
         ),
         (
             "callerGeneric",
             "generic(input)",
             "generic(input)?",
-            (3075, 271, 4),
-            [(193380, 5411, 5), (193052, 5277, 4)],
+            (3091, 271, 4),
+            [(195236, 5569, 5), (193052, 5277, 4)],
         ),
         (
             "callerMultiple",
             "choose(input, input)",
             "choose(input, input)?",
-            (3077, 272, 4),
-            [(193442, 5412, 5), (193114, 5278, 4)],
+            (3093, 272, 4),
+            [(195298, 5570, 5), (193114, 5278, 4)],
         ),
     ] {
         let caller = format!(
@@ -398,8 +398,8 @@ function reuse(input: Option<&mut bool>): Option<&mut bool> {
 }
 "#,
             Expect::Rejected("R0200", "input", "input"),
-            (5081, 960, 4),
-            [(195328, 6101, 5), (195468, 5967, 4)],
+            (5097, 960, 4),
+            [(197184, 6259, 5), (195468, 5967, 4)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -414,8 +414,8 @@ function conflict(): Option<bool> {
 }
 "#,
             Expect::Rejected("R0201", "&flag", "&mut flag"),
-            (6515, 1336, 5),
-            [(197303, 6477, 5), (197442, 6343, 5)],
+            (6531, 1336, 5),
+            [(199159, 6635, 5), (197442, 6343, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -429,8 +429,8 @@ function escape(): Option<&mut bool> {
 }
 "#,
             Expect::Rejected("R0202", "return Option.Some(view);", "flag"),
-            (5476, 1182, 5),
-            [(196144, 6323, 5), (196283, 6189, 5)],
+            (5492, 1182, 5),
+            [(198000, 6481, 5), (196283, 6189, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -445,8 +445,8 @@ function release(): Option<bool> {
 }
 "#,
             Expect::Rejected("R0203", "dispose(flag)", "&mut flag"),
-            (6631, 1345, 5),
-            [(197539, 6486, 5), (197678, 6352, 5)],
+            (6647, 1345, 5),
+            [(199395, 6644, 5), (197678, 6352, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -462,8 +462,8 @@ function dead(): Option<bool> {
 }
 "#,
             Expect::Checked,
-            (13398, 2461, 5),
-            [(198373, 6789, 5), (198511, 6655, 5)],
+            (13447, 2461, 5),
+            [(200229, 6947, 5), (198511, 6655, 5)],
             GraphCompletion::Incomplete,
         ),
     ] {
@@ -489,7 +489,7 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
         &source,
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
-            let (stats, exact, short) = pinned((436_867, 55_710, 12));
+            let (stats, exact, short) = pinned((438_644, 56_009, 12));
             let typed = crate::limit::measured(
                 "analyze_typed",
                 "typed",
@@ -536,8 +536,8 @@ function caller(input: Option<&mut bool>): Option<&mut bool> {
 }
 "#,
             "forward(input)",
-            (3036, 253, 4),
-            [(193100, 5393, 5), (192773, 5259, 4)],
+            (3052, 253, 4),
+            [(194956, 5551, 5), (192773, 5259, 4)],
         ),
         (
             "otherPayload",
@@ -548,8 +548,8 @@ function otherPayload(input: Option<&mut i32>): Option<&mut i32> {
 }
 "#,
             "input: Option<&mut i32>",
-            (1929, 51, 0),
-            [(192114, 5191, 5), (191788, 5057, 4)],
+            (1945, 51, 0),
+            [(193970, 5349, 5), (191788, 5057, 4)],
         ),
     ] {
         exclusive_relay_caller(

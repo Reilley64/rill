@@ -202,7 +202,7 @@ fn owned_option_postfix_preserves_shared_text_backing() {
                 assert_eq!(finding.related.span.bytes(), related);
             }
             for (name, work, entries, depth) in
-                [("forward", 3722, 607, 4), ("ended", 5252, 1037, 5)]
+                [("forward", 3738, 607, 4), ("ended", 5268, 1037, 5)]
             {
                 let exact = AnalysisLimits {
                     max_work: work,
@@ -791,7 +791,7 @@ fn shared_option_copies_keep_the_named_carrier_and_its_backing() {
             };
             let default = AnalysisLimits::default();
             let limit = AnalysisLimits {
-                max_work: 2065,
+                max_work: 2081,
                 max_entries: 120,
                 max_depth: 2,
             };
@@ -1004,7 +1004,7 @@ fn option_postfix_returns_through_initialized_cleanup() {
                 assert_return(&success, &role.some.id, true, &expected[1..]);
             }
             let limits = AnalysisLimits {
-                max_work: 9318,
+                max_work: 9350,
                 max_entries: 2151,
                 max_depth: 5,
             };
@@ -1666,10 +1666,10 @@ fn wrapping_rhs_keeps_ordinary_and_unadmitted_budgets() {
                 lower_body(receipt, module, &d.id, limit).unwrap()
             };
             for (name, work, entries, depth, expected) in [
-                ("wrapCall", 6142, 900, 6, Completion::Checked),
-                ("postfix", 3702, 604, 4, Completion::Checked),
-                ("nested", 3249, 352, 4, Completion::Incomplete),
-                ("pipe", 3249, 352, 4, Completion::Incomplete),
+                ("wrapCall", 6174, 900, 6, Completion::Checked),
+                ("postfix", 3718, 604, 4, Completion::Checked),
+                ("nested", 3265, 352, 4, Completion::Incomplete),
+                ("pipe", 3265, 352, 4, Completion::Incomplete),
             ] {
                 let limit = AnalysisLimits {
                     max_work: work,
@@ -2018,7 +2018,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 if name == "wrapsAfterRhs" {
                     assert_eq!(
                         (stats.work, stats.entries, stats.max_depth),
-                        (12_690, 2_472, 6)
+                        (12_738, 2_472, 6)
                     );
                 }
                 let limits = AnalysisLimits {
@@ -2052,7 +2052,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
             let ordinary = check(
                 "scalarWrap",
                 AnalysisLimits {
-                    max_work: 4093,
+                    max_work: 4109,
                     max_entries: 801,
                     max_depth: 4,
                 },
@@ -5544,7 +5544,7 @@ fn option_text_propagation_moves_or_drops_the_owned_payload() {
             let named = lower(
                 "named",
                 AnalysisLimits {
-                    max_work: 7517,
+                    max_work: 7549,
                     max_entries: 1249,
                     max_depth: 5,
                 },
@@ -8734,7 +8734,7 @@ fn nonpropagating_named_text_pair_keeps_the_ordinary_work_limit() {
                 .find(|d| d.name.as_deref() == Some("plain"))
                 .unwrap();
             let exact = AnalysisLimits {
-                max_work: 4940,
+                max_work: 4972,
                 max_entries: 394,
                 ..Default::default()
             };

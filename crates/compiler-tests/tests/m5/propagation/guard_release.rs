@@ -214,13 +214,13 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     "forward",
                     bare_failure("input", "input?"),
                     bare_success("input"),
-                    (3784, 640, 4),
+                    (3800, 640, 4),
                 ),
                 (
                     "forwardGrouped",
                     bare_failure("((input))", "((input))?"),
                     bare_success("((input))"),
-                    (3788, 640, 5),
+                    (3804, 640, 5),
                 ),
                 (
                     "released",
@@ -242,7 +242,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                         ("Cleanup", "EndStorage(value)"),
                         ("Cleanup", ""),
                     ])),
-                    (3980, 744, 4),
+                    (3996, 744, 4),
                 ),
             ];
             for (name, failure, success, cap) in &witnesses {
@@ -296,9 +296,9 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
             assert_eq!(witnesses[1].3.2, witnesses[0].3.2 + 1);
 
             for (name, site, cap) in [
-                ("viewed", b"&lock".as_slice(), (3299, 371, 4)),
-                ("returned", b"Result.Ok(lock)", (3222, 339, 3)),
-                ("protectedArg", b"withGuard(input?, lease)", (3248, 345, 4)),
+                ("viewed", b"&lock".as_slice(), (3315, 371, 4)),
+                ("returned", b"Result.Ok(lock)", (3238, 339, 3)),
+                ("protectedArg", b"withGuard(input?, lease)", (3264, 345, 4)),
             ] {
                 let local = lower(name, AnalysisLimits::default());
                 assert_eq!(
@@ -339,15 +339,15 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
             let moved_root = find_root(&graph, module, decl("movedLocal").node);
             assert_eq!(moved_root.completion(), Completion::Incomplete);
             assert!(moved_root.mir().is_none());
-            assert_eq!(stats(moved.statistics()), (3928, 703, 4));
-            let exact = limits(3928, 703, 4);
+            assert_eq!(stats(moved.statistics()), (3944, 703, 4));
+            let exact = limits(3944, 703, 4);
             assert_eq!(lower("movedLocal", exact).completion(), Completion::Checked);
             for short in shorts(exact) {
                 let limited = lower("movedLocal", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
-            let cap = (205771, 7315, 5);
+            let cap = (207627, 7473, 5);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert_eq!(stats(graph.statistics()), cap);
             let exact = limits(cap.0, cap.1, cap.2);

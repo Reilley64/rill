@@ -25,21 +25,21 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
                 max_depth,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(191781, 4867, 6)));
-            let graph = analyze_ownership(receipt, limits(192114, 5001, 6));
+            let graph = analyze_ownership(receipt, limits(193970, 5159, 6));
             assert_eq!(
                 graph.statistics(),
                 compiler::analysis::Statistics {
-                    work: 192114,
-                    entries: 5001,
+                    work: 193970,
+                    entries: 5159,
                     max_depth: 6
                 }
             );
             for (name, work, entries, depth) in [
-                ("entryOnly", 2208, 175, 6),
-                ("across", 4435, 344, 5),
-                ("veto", 2413, 276, 5),
-                ("impossible", 2207, 180, 6),
-                ("nested", 2378, 254, 5),
+                ("entryOnly", 2224, 175, 6),
+                ("across", 4467, 344, 5),
+                ("veto", 2429, 276, 5),
+                ("impossible", 2223, 180, 6),
+                ("nested", 2394, 254, 5),
             ] {
                 let d = module
                     .declarations
@@ -432,9 +432,9 @@ fn installed_guard_release_on_budget_delivery() {
             };
             let stats = |s: Statistics| (s.work, s.entries, s.max_depth);
             for (name, (work, entries, depth)) in [
-                ("hold", (2266, 203, 4)),
-                ("released", (2308, 223, 4)),
-                ("moved", (2326, 223, 4)),
+                ("hold", (2282, 203, 4)),
+                ("released", (2324, 223, 4)),
+                ("moved", (2342, 223, 4)),
             ] {
                 let measured = lower(name, AnalysisLimits::default()).statistics();
                 assert_eq!(stats(measured), (work, entries, depth), "{name}");
@@ -448,7 +448,7 @@ fn installed_guard_release_on_budget_delivery() {
                     crate::limit::assert_body_limit(&short);
                 }
             }
-            let (work, entries, depth) = (188823, 4635, 5);
+            let (work, entries, depth) = (190679, 4793, 5);
             assert_eq!(stats(graph.statistics()), (work, entries, depth));
             let exact = limits(work, entries, depth);
             let exact_graph = analyze_ownership(receipt, exact);
@@ -503,18 +503,18 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
                     },
                 ]
             };
-            let graph_exact = limits(190512, 4613, 6);
+            let graph_exact = limits(192368, 4771, 6);
             let graph = analyze_ownership(receipt, graph_exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             for cap in shorts(graph_exact) {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
             for (name, work, entries, depth, completion) in [
-                ("entryOnly", 2003, 83, 1, Completion::Checked),
-                ("across", 4213, 245, 4, Completion::Checked),
-                ("veto", 2222, 192, 4, Completion::Checked),
-                ("impossible", 2174, 166, 6, Completion::Checked),
-                ("nested", 2026, 86, 5, Completion::Incomplete),
+                ("entryOnly", 2019, 83, 1, Completion::Checked),
+                ("across", 4245, 245, 4, Completion::Checked),
+                ("veto", 2238, 192, 4, Completion::Checked),
+                ("impossible", 2190, 166, 6, Completion::Checked),
+                ("nested", 2042, 86, 5, Completion::Incomplete),
             ] {
                 let d = module
                     .declarations
@@ -578,8 +578,8 @@ fn guard_returned_after_a_loop_keeps_its_parent_caps() {
                 ]
             };
             let graph_exact = AnalysisLimits {
-                max_work: 186_025,
-                max_entries: 4_120,
+                max_work: 187_881,
+                max_entries: 4_278,
                 max_depth: 5,
             };
             let graph = analyze_ownership(receipt, graph_exact);
@@ -595,7 +595,7 @@ fn guard_returned_after_a_loop_keeps_its_parent_caps() {
                 .find(|d| d.name.as_deref() == Some("pass"))
                 .unwrap();
             let exact = AnalysisLimits {
-                max_work: 1_900,
+                max_work: 1_916,
                 max_entries: 25,
                 max_depth: 2,
             };
@@ -1399,7 +1399,7 @@ function outsideSubset(value: bool): void {
                 );
                 if !covered {
                     let exact = AnalysisLimits {
-                        max_work: 4074,
+                        max_work: 4106,
                         max_entries: 197,
                         ..AnalysisLimits::default()
                     };
@@ -1537,7 +1537,7 @@ fn aggregate_outside_cancellation_keeps_ordinary_budget() {
         "function tupleOnly(pair: [bool, bool]): void {}\n",
         |_, module, receipt, _| {
             let limits = AnalysisLimits {
-                max_work: 2284,
+                max_work: 2300,
                 max_entries: 108,
                 ..Default::default()
             };

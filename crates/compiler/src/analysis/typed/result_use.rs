@@ -218,7 +218,7 @@ enum ValueUse {
 
 #[derive(Clone, Copy)]
 pub(super) struct Inputs<'a, 'g> {
-    pub result: Container<'g>,
+    pub result: Option<Container<'g>>,
     pub option: Option<Container<'g>>,
     pub opaque_cause: Option<&'g DeclarationId>,
     pub owned_bytes: Option<&'g DeclarationId>,
@@ -1405,7 +1405,7 @@ impl<'a, 'g> Check<'a, 'g> {
         } else {
             ty
         };
-        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. } if *declaration == self.core.result.declaration)
+        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. } if self.core.result.is_some_and(|result| *declaration == result.declaration))
     }
 
     fn add_source(

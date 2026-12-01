@@ -225,7 +225,7 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
                 lower_body(receipt, module, &d.id, cap).unwrap()
             };
             for (name, max_work, max_entries) in
-                [("propagates", 3073, 261), ("arithmetic", 1982, 68)]
+                [("propagates", 3089, 261), ("arithmetic", 1998, 68)]
             {
                 let pending = run(
                     name,

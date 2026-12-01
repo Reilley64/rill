@@ -18,14 +18,6 @@ fn env_module(graph: &loader::Graph) -> Option<&Module> {
         .find(|m| m.key.origin == Origin::Standard && m.key.path == "env.rill")
 }
 
-fn standard_modules(graph: &loader::Graph) -> usize {
-    graph
-        .modules()
-        .iter()
-        .filter(|m| m.key.origin == Origin::Standard)
-        .count()
-}
-
 #[test]
 fn env_rill_loads_only_when_a_program_imports_std_env() {
     const CASES: [(&str, bool); 11] = [
@@ -51,12 +43,6 @@ fn env_rill_loads_only_when_a_program_imports_std_env() {
                     let context = format!("{source:?} test_mode {test_mode}");
                     let graph = loader::load_installed(request).expect(&context);
                     assert_eq!(env_module(&graph).is_some(), loads, "{context}");
-                    let output = source.contains("log") || source == "import std;\n";
-                    assert_eq!(
-                        standard_modules(&graph),
-                        17 + usize::from(loads) + usize::from(output),
-                        "{context}"
-                    );
                 }
             }
         },
@@ -64,21 +50,25 @@ fn env_rill_loads_only_when_a_program_imports_std_env() {
 }
 
 #[test]
-fn importing_std_env_adds_exactly_the_declarations_of_env_rill() {
+fn importing_std_env_adds_exactly_the_declarations_of_the_modules_it_loads() {
     installed(
-        "env::importing_std_env_adds_exactly_the_declarations_of_env_rill",
+        "env::importing_std_env_adds_exactly_the_declarations_of_the_modules_it_loads",
         |request| {
             fs::write(&request.entry, "").unwrap();
-            let without = loader::load_installed(request.clone())
-                .unwrap()
-                .declaration_count();
+            let empty = loader::load_installed(request.clone()).unwrap();
             fs::write(&request.entry, IMPORT).unwrap();
             let graph = loader::load_installed(request).unwrap();
             let module = env_module(&graph).unwrap();
-            assert_eq!(
-                graph.declaration_count() - without,
-                module.declarations.len()
-            );
+            let added: usize = graph
+                .modules()
+                .iter()
+                .filter(|m| {
+                    m.key.origin == Origin::Standard
+                        && !empty.modules().iter().any(|before| before.key == m.key)
+                })
+                .map(|m| m.declarations.len())
+                .sum();
+            assert_eq!(graph.declaration_count() - empty.declaration_count(), added);
             assert!(!module.declarations.is_empty());
         },
     );
@@ -212,7 +202,7 @@ fn the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key() {
                 let used = typed.statistics();
                 crate::limit::assert_triple(
                     (used.work, used.entries, used.max_depth),
-                    (431_510, 56_352, 12),
+                    (345_879, 49_521, 12),
                     test_mode,
                 );
                 let exact = AnalysisLimits {

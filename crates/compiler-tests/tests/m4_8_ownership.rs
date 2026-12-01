@@ -1785,8 +1785,8 @@ fn installed_pair_invocation(request: &InstalledRequest) {
             "analyze_typed",
             "baseline",
             AnalysisLimits {
-                max_work: 492799,
-                max_entries: 62563,
+                max_work: 494563,
+                max_entries: 62869,
                 max_depth: 12,
             },
             |limits| analyze_typed(&graph, limits),
@@ -1904,7 +1904,7 @@ fn installed_pair_invocation(request: &InstalledRequest) {
                 // ri-qlh.49
                 (
                     AnalysisLimits {
-                        max_work: 2472,
+                        max_work: 2488,
                         max_entries: 300,
                         max_depth: 0,
                     },

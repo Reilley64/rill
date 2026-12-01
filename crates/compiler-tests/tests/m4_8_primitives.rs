@@ -94,7 +94,7 @@ fn primitive_copy_and_dispose(prefix: &Path, test_mode: bool) {
     ",
     );
     let report = analyze_typed(&graph, AnalysisLimits::default());
-    assert_eq!(report.completion(), TypedCompletion::Incomplete);
+    assert_eq!(report.completion(), TypedCompletion::Checked);
     let exact = AnalysisLimits {
         max_work: report.statistics().work,
         ..AnalysisLimits::default()

@@ -13,7 +13,7 @@ mod resolve;
 use filesystem::Host;
 use installed::InstalledProfile;
 pub use installed::{
-    APPEND_MODULE, CollectionArtifact, InstalledRequest, load_installed, pinned_ownership_archive,
+    CollectionArtifact, InstalledRequest, load_installed, pinned_ownership_archive,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

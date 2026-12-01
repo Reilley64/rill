@@ -861,13 +861,13 @@ fn limited_uses(root: &Path, mode: bool) {
 }
 
 fn authority(root: &Path, mode: bool) {
-    let baseline = capture(root, mode, "import std::number::ConversionError;");
+    let number = capture(root, mode, "import std::number::ConversionError;");
     for key in ["bytes.rill", "convert.rill"] {
         assert!(
-            baseline
+            number
                 .modules()
                 .iter()
-                .any(|m| m.key.origin == Origin::Standard && m.key.path == key),
+                .all(|m| m.key.origin != Origin::Standard || m.key.path != key),
             "{key}"
         );
     }
