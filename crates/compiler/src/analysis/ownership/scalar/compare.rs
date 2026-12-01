@@ -111,7 +111,7 @@ pub(in crate::analysis::ownership) fn lower_i32_equality<'g>(
     else {
         return Err(Stop::Pending(*test));
     };
-    let (owner, result) = build.return_contract.ok_or(Stop::Pending(*ret))?;
+    let (owner, result) = build.contract.return_contract.ok_or(Stop::Pending(*ret))?;
     let facts = build.facts.nodes();
     build.budget.step(1)?;
     if !matches!(facts.get(ret).map(|fact| &fact.kind), Some(NodeFactKind::Return { target })
