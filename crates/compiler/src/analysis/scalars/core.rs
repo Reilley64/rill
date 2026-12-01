@@ -1,4 +1,3 @@
-//! Core-dependent checking over admitted identities; absent contracts stay pending.
 use super::*;
 
 mod errors;
@@ -469,7 +468,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         };
         let input = self.expression(module, operand, None, context)?;
         let container = input.as_ref().and_then(|value| self.guard_operand(value));
-        // Success bindings are not in scope during the failure block.
         let scope = context.scopes.last().unwrap();
         self.elab.reserve(2 + scope.len())?;
         context.scopes.push(scope.clone());
@@ -517,7 +515,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                             },
                         );
                     } else {
-                        // An Ok-pattern mismatch cannot manufacture an Err binding.
                         if pattern_truth.is_some() {
                             self.finding(module, pattern, ScalarFindingKind::RefutableBinding)?;
                         } else {
