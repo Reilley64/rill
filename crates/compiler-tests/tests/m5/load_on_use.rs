@@ -1,6 +1,7 @@
 use super::*;
 use compiler::analysis::Statistics;
-use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
+use compiler::analysis::ownership::{Completion, GraphCompletion, analyze_ownership, lower_root};
+use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::TypedCompletion;
 
 fn standard_paths(graph: &loader::Graph) -> Vec<&str> {
@@ -292,6 +293,59 @@ fn a_standard_module_that_nothing_uses_moves_no_pin() {
             fs::write(&request.entry, "import std::unused::spare;\n").unwrap();
             let graph = loader::load_installed(request).unwrap();
             assert!(standard_paths(&graph).contains(&"unused.rill"));
+        },
+    );
+}
+
+#[test]
+fn append_is_the_one_new_proved_root_and_sets_no_depth() {
+    installed(
+        "load_on_use::append_is_the_one_new_proved_root_and_sets_no_depth",
+        |request| {
+            fs::write(&request.entry, format!("{}\n", crate::IMPORTS)).unwrap();
+            for request in modes(&request) {
+                let context = format!("test_mode {}", request.test_mode);
+                let graph = loader::load_installed(request).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let receipt = typed.receipt().expect("typed receipt");
+                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let before = statistics((185093, 4091, 5));
+                crate::limit::assert_graph_limit(&analyze_ownership(
+                    &receipt,
+                    limits((before.work, before.entries, before.max_depth)),
+                ));
+                crate::limit::assert_stats(
+                    report.statistics(),
+                    statistics((before.work + 1856, before.entries + 158, 5)),
+                    &context,
+                );
+                assert_eq!(report.roots().len(), 167, "{context}");
+                let string = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Standard && m.key.path == "string.rill")
+                    .unwrap();
+                let append = string
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some("append"))
+                    .unwrap();
+                let root = report
+                    .roots()
+                    .iter()
+                    .find(|r| matches!(r.owner(), BodyOwner::Declaration(id) if *id == append.id))
+                    .unwrap();
+                assert_eq!(root.completion(), Completion::Checked, "{context}");
+                assert!(root.mir().is_some(), "{context}");
+                let alone = lower_root(
+                    &receipt,
+                    string,
+                    BodyOwner::Declaration(&append.id),
+                    AnalysisLimits::default(),
+                )
+                .unwrap();
+                assert!(alone.statistics().max_depth <= before.max_depth);
+            }
         },
     );
 }
