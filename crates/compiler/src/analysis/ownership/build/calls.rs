@@ -595,6 +595,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         Ok(())
     }
 
+    fn generic_shape(&self, result: &Type<'g>, call: &CallFacts<'g>) -> bool {
+        let direct = |ty: &TypeTerm<'g>| {
+            self.types.direct_call_type(ty) || matches!(ty, TypeTerm::Parameter { .. })
+        };
+        direct(result)
+            && call
+                .arguments
+                .iter()
+                .all(|&argument| self.value(argument).is_ok_and(|value| direct(&value.ty)))
+    }
+
     fn family_view_shape(
         &self,
         facts: &ExpressionFacts<'g>,
@@ -1104,7 +1115,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return self.call_list_element_reference(node, lookup, into, next);
         }
-        if checked_carrier.is_none() && !call.substitution.is_empty() {
+        let generic = checked_carrier.is_none()
+            && Self::generic_function_call(call)
+            && call.pipe_input.is_none()
+            && call.defaults.is_empty()
+            && call.scoped_join.is_none()
+            && call.list_arrows.is_none()
+            && self.generic_shape(&facts.ty, call);
+        if checked_carrier.is_none() && !call.substitution.is_empty() && !generic {
             if self.family_view_shape(facts, call, into) {
                 return self.call_family_selected(node, facts, call, into, next, depth);
             }
@@ -1112,8 +1130,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return self.call_declared_once(node, facts, call, into, next, depth);
             }
         }
-        let family_store = checked_carrier.is_none() && !call.substitution.is_empty();
-        if !(family_store || Self::direct_application_call(call))
+        let family_store = checked_carrier.is_none() && !call.substitution.is_empty() && !generic;
+        if !(family_store || generic || Self::direct_application_call(call))
             || into.is_some_and(|slot| self.program.slots[slot].contains_guard())
         {
             return Err(Stop::Pending(node));
@@ -1129,10 +1147,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return self.call_callable_transfer(node, call, result, into, next, depth);
         }
         let borrows_record = checked_carrier.is_none()
+            && !generic
             && into.is_some()
             && self.borrows_record_result(node, call, result, depth)?;
+        let symbolic = |ty: &TypeTerm<'g>| generic && matches!(ty, TypeTerm::Parameter { .. });
         if !(borrows_record
             || self.types.direct_call_type(result)
+            || symbolic(result)
             || checked_carrier.is_some() && self.types.admitted_option(result).is_some())
         {
             return Err(Stop::Pending(node));
@@ -1235,6 +1256,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return Err(Stop::Pending(node));
             } else if !borrows_record
                 && !self.types.direct_call_type(&ty)
+                && !symbolic(&ty)
                 && !tuple_or_leaf_admitted
                 && !(record_destination && shared_record_reference(&ty))
             {

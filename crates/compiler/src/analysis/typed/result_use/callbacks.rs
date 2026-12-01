@@ -19,6 +19,7 @@ pub(super) struct CallbackEntry<'g> {
 }
 
 pub(super) struct Substitutions<'a, 'g> {
+    pub(super) target: &'g DeclarationId,
     pub(super) arguments: &'a [Substitution<'g>],
     pub(super) outer: Option<&'a Self>,
 }
@@ -266,7 +267,7 @@ impl<'a, 'g> Check<'a, 'g> {
         if !self.checked.contains(target, self.budget)? {
             return Ok(false);
         }
-        if self.proving_callable || call.selection.is_some() {
+        if self.proving_callable || call.selection.is_some() || self.generic_drop(call)? {
             for argument in &call.arguments {
                 self.budget.step(1)?;
                 if state.owes_under(Root::Temporary(*argument), self.budget)? {
@@ -275,6 +276,54 @@ impl<'a, 'g> Check<'a, 'g> {
             }
         }
         Ok(true)
+    }
+
+    fn generic_drop(&mut self, call: &CallFacts<'g>) -> Work<bool> {
+        fn stores_parameter(ty: &Type<'_>) -> bool {
+            match ty.as_ref() {
+                TypeTerm::Parameter { .. } => true,
+                TypeTerm::Nominal { arguments, .. } => arguments.iter().any(stores_parameter),
+                TypeTerm::Tuple(elements) => elements.iter().any(stores_parameter),
+                TypeTerm::Variant { parent, .. } => stores_parameter(parent),
+                TypeTerm::Primitive(_) | TypeTerm::Reference { .. } | TypeTerm::Callable { .. } => {
+                    false
+                }
+            }
+        }
+        let eligible = !call.substitution.is_empty()
+            && call.callee.kind == DeclarationKind::Function
+            && self
+                .inventory
+                .headers()
+                .get(call.callee)
+                .is_some_and(|header| header.requirements.is_empty())
+            && self
+                .inventory
+                .type_facts()
+                .declarations
+                .get(call.callee)
+                .is_some_and(|facts| match &facts.shape {
+                    DeclarationShape::Function { parameters, .. } => parameters
+                        .iter()
+                        .any(|parameter| stores_parameter(&parameter.ty)),
+                    _ => false,
+                });
+        if !eligible {
+            return Ok(false);
+        }
+        for &argument in &call.arguments {
+            let owns = match self.facts(argument)?.map(|facts| &facts.kind) {
+                Some(NodeFactKind::Expression(value)) => !matches!(
+                    value.ty.as_ref(),
+                    TypeTerm::Primitive(_) | TypeTerm::Reference { .. }
+                ),
+                _ => true,
+            };
+            if owns {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(super) fn prove_at(
@@ -437,7 +486,21 @@ impl<'a, 'g> Check<'a, 'g> {
             return Ok(false);
         };
         let (module, table) = (&modules[index], &self.nodes.tables[index]);
+        let mut frame = self.substitution;
+        while let Some(active) = frame {
+            self.budget.step(1)?;
+            if active.target == declaration
+                && active.arguments.len() == arguments.len()
+                && active.arguments.iter().zip(arguments).all(|(a, b)| {
+                    a.binder == b.binder && a.position == b.position && a.argument == b.argument
+                })
+            {
+                return Ok(true);
+            }
+            frame = active.outer;
+        }
         let substitution = Substitutions {
+            target: declaration,
             arguments,
             outer: self.substitution,
         };
@@ -473,6 +536,7 @@ impl<'a, 'g> Check<'a, 'g> {
             self.report,
         )?;
         check.substitution = self.substitution;
+        check.open = self.open;
         check.proving_callable = true;
         Ok(check)
     }

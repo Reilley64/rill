@@ -493,7 +493,99 @@ fn unclassified_generic_storage_can_be_forwarded_or_acknowledged_parametrically(
                 })
                 .map(|p| p.site.span.bytes())
                 .collect();
-            assert_eq!(unknown, [b"unknown: T"]);
+            assert!(unknown.is_empty(), "{unknown:?}");
+        },
+    );
+}
+
+fn pending_in_application(report: &compiler::analysis::typed::TypedReport<'_>) -> Vec<String> {
+    report
+        .result_use()
+        .unwrap()
+        .pending()
+        .iter()
+        .filter(|p| p.site.module.origin == Origin::Application)
+        .map(|p| format!("{:?} {}", p.blocker, p.site.span.bytes().escape_ascii()))
+        .collect()
+}
+
+#[test]
+fn a_generic_drop_is_discharged_by_each_call_from_its_substitution() {
+    installed_with(
+        "a_generic_drop_is_discharged_by_each_call_from_its_substitution",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function viaI32(): void { drop(1i32); }
+        function viaString(): void { drop(\"a\"); }
+        function viaView(text: &string): void { drop(text); }
+        ",
+        &[],
+        |report| assert_eq!(pending_in_application(report), Vec::<String>::new()),
+    );
+}
+
+#[test]
+fn a_generic_drop_of_a_result_reports_the_discard_at_the_generic_body_exit() {
+    installed_with(
+        "a_generic_drop_of_a_result_reports_the_discard_at_the_generic_body_exit",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function viaResult(owed: Result<bool, bool>): void { drop(owed); }
+        ",
+        &[("value: T", Some("value"))],
+        |report| {
+            let discards: Vec<_> = report
+                .result_use()
+                .unwrap()
+                .discards()
+                .iter()
+                .map(|d| (d.kind, d.discard.span.bytes().escape_ascii().to_string()))
+                .collect();
+            assert_eq!(discards.len(), 1, "{discards:?}");
+            assert_eq!(
+                report.completion(),
+                compiler::analysis::typed::TypedCompletion::Incomplete
+            );
+        },
+    );
+}
+
+#[test]
+fn a_predicate_passes_through_a_second_generic_function() {
+    installed_with(
+        "a_predicate_passes_through_a_second_generic_function",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function relay<T>(value: T): void { drop(value); }
+        function viaString(): void { relay(\"a\"); }
+        ",
+        &[],
+        |report| assert_eq!(pending_in_application(report), Vec::<String>::new()),
+    );
+}
+
+#[test]
+fn a_predicate_that_no_call_can_discharge_leaves_the_call_incomplete() {
+    installed_with(
+        "a_predicate_that_no_call_can_discharge_leaves_the_call_incomplete",
+        "
+        import std::result::Result;
+        function drop<T>(value: T): void {}
+        function viaArrow(value: () => void): void { drop(value); }
+        ",
+        &[],
+        |report| {
+            assert_eq!(
+                report.completion(),
+                compiler::analysis::typed::TypedCompletion::Incomplete
+            );
+            assert_eq!(
+                pending_in_application(report),
+                ["Containment value: T", "CallBoundary drop(value)"]
+            );
         },
     );
 }

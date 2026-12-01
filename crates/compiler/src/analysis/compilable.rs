@@ -20,7 +20,7 @@ use super::{
     typed::{CoreBlocker, TypedCompletion, TypedReport},
 };
 use crate::loader::{DeclarationId, Graph, Origin, keyed::PathMap};
-use capability::{Facts, Shape, Shapes, first_unadmitted};
+use capability::{Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance};
 use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsStr;
 
@@ -457,6 +457,15 @@ fn decide<'r, 'g>(
             Node::Source(_) => first_unadmitted(body, &facts, &mut shapes, budget)?,
         };
         if let Some(site) = unadmitted {
+            return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
+        }
+    }
+    if shapes.generic {
+        let at = bodies
+            .iter()
+            .position(|(node, _)| matches!(node, Node::Source(at) if *at == start))
+            .expect("the walk starts at the startup");
+        if let Some(site) = first_unadmitted_instance(&bodies, at, &facts, &mut shapes, budget)? {
             return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
         }
     }

@@ -1062,6 +1062,16 @@ fn check_selected_calls<'g>(
     forwarding::check(work, report, forwarding_candidates, budget)
 }
 
+fn admits_generic_body<'g>(typed: &TypedReport<'g>, header: &DeclarationFacts<'g>) -> bool {
+    header.binders.is_empty()
+        || header.declaration.id.module.origin == Origin::Application
+            && typed
+                .inventory()
+                .headers()
+                .get(&header.declaration.id)
+                .is_some_and(|metadata| metadata.requirements.is_empty())
+}
+
 fn lower_indexed<'a, 'g>(
     typed: &'a TypedReport<'g>,
     item: &WorkItem<'a, 'g>,
@@ -1103,7 +1113,7 @@ fn lower_indexed<'a, 'g>(
         DeclarationKind::Function => {
             let header = facts.header.ok_or_else(pending)?;
             if !std::ptr::eq(header.declaration, declaration)
-                || !header.binders.is_empty()
+                || !admits_generic_body(typed, header)
                 || module.syntax.nodes[site].children.get(1) != Some(&body.site.node)
             {
                 return Err(pending());

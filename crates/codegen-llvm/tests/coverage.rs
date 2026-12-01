@@ -71,6 +71,15 @@ fn programs() -> Vec<Program> {
             ],
         },
         Program {
+            test: "a_generic_function_is_lowered_once_per_type_argument",
+            source: format!(
+                "function keep<T>(value: T): void {{}}\nfunction relay<U>(value: U): void {{ keep(value); }}\nlet s = \"b\";\nkeep(\"a\");\nkeep(&s);\nrelay(\"c\");\nkeep(\"d\");\n"
+            ),
+            status: 0,
+            stderr: "",
+            covers: &[Shape::GenericCall],
+        },
+        Program {
             test: "a_panic_ends_the_program_with_status_101",
             source: format!("{PANIC}panic(\"x\");\n"),
             status: 101,
@@ -120,6 +129,27 @@ fn a_named_string_is_moved_into_log() {
 #[test]
 fn an_exclusive_string_grows_through_append() {
     lowers("an_exclusive_string_grows_through_append");
+}
+
+#[test]
+fn a_generic_function_is_lowered_once_per_type_argument() {
+    lowers("a_generic_function_is_lowered_once_per_type_argument");
+    let program = programs()
+        .into_iter()
+        .find(|program| program.test == "a_generic_function_is_lowered_once_per_type_argument")
+        .unwrap();
+    let Some(built) = support::emit(program.test, &program.source) else {
+        return;
+    };
+    let object = std::fs::read(built.object()).unwrap();
+    let symbols = |needle: &[u8]| {
+        object
+            .windows(needle.len())
+            .filter(|w| *w == needle)
+            .count()
+    };
+    assert_eq!(symbols(b".function<string>"), 2, "keep and relay at string");
+    assert_eq!(symbols(b".function<&string>"), 1, "keep at a view");
 }
 
 #[test]

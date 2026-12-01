@@ -426,6 +426,7 @@ struct Check<'a, 'g> {
     input_variant: Option<bool>,
     invoked_variants: [bool; 2],
     substitution: Option<&'a Substitutions<'a, 'g>>,
+    open: Option<&'a [Binder<'g>]>,
     proving_callable: bool,
     has_pending: bool,
     current_parameters: &'a [MemberType<'g>],
@@ -479,6 +480,7 @@ impl<'a, 'g> Check<'a, 'g> {
             input_variant: None,
             invoked_variants: [false; 2],
             substitution: None,
+            open: None,
             proving_callable: false,
             has_pending: false,
             current_parameters: &[],
@@ -554,6 +556,7 @@ impl<'a, 'g> Check<'a, 'g> {
                     self.pending(origin, ResultUseBlocker::Containment)?;
                     continue;
                 }
+                Content::Open(_) => continue,
                 _ => continue,
             };
             let origin = self.site(occurrence.origin);
@@ -635,7 +638,16 @@ impl<'a, 'g> Check<'a, 'g> {
                         continue;
                     }
                     if let Some(signature) = self.signature(&declaration.id)? {
+                        self.open = Some(signature.binders.as_slice()).filter(|binders| {
+                            !binders.is_empty()
+                                && self
+                                    .inventory
+                                    .headers()
+                                    .get(&declaration.id)
+                                    .is_some_and(|header| header.requirements.is_empty())
+                        });
                         self.function_body(signature, 1)?;
+                        self.open = None;
                     } else {
                         self.pending(node, ResultUseBlocker::TypedInput)?;
                         self.dead_statement(syntax.children[1], Residence::default(), 1)?;
@@ -869,7 +881,10 @@ impl<'a, 'g> Check<'a, 'g> {
                         // scalar descriptor. The ownership pass checks its backing.
                         self.budget.step(incoming.len())?;
                         if incoming.iter().any(|entry| {
-                            matches!(entry.content, Content::Result(_) | Content::Unclassified(_))
+                            matches!(
+                                entry.content,
+                                Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                            )
                         }) {
                             self.pending(node, ResultUseBlocker::Storage)?;
                         }

@@ -456,7 +456,10 @@ impl<'a, 'g> Check<'a, 'g> {
                 if !owned {
                     self.budget.step(removed.len())?;
                     if removed.iter().any(|entry| {
-                        matches!(entry.content, Content::Result(_) | Content::Unclassified(_))
+                        matches!(
+                            entry.content,
+                            Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                        )
                     }) {
                         self.pending(node, ResultUseBlocker::Storage)?;
                     }

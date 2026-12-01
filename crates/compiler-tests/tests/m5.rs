@@ -28,6 +28,8 @@ mod env;
 mod field_routes;
 #[path = "m5/fresh_result_storage.rs"]
 mod fresh_result_storage;
+#[path = "m5/generic_calls.rs"]
+mod generic_calls;
 #[path = "m5/graph.rs"]
 mod graph;
 #[path = "m5/iteration.rs"]

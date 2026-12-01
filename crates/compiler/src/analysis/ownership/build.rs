@@ -912,6 +912,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             TypeTerm::Primitive(_) => (false, StorageCleanup::End),
             TypeTerm::Reference { mutable, .. } => (*mutable, StorageCleanup::End),
             TypeTerm::Callable { .. } => (true, StorageCleanup::End),
+            TypeTerm::Parameter { .. } => (true, StorageCleanup::Drop),
             TypeTerm::Nominal { .. }
                 if let Some(release) = self.types.guard_release(ty, self.budget)? =>
             {
@@ -1127,6 +1128,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
         }
         Ok(true)
+    }
+
+    fn generic_function_call(call: &crate::analysis::scalars::CallFacts<'g>) -> bool {
+        call.callee.kind == DeclarationKind::Function
+            && call.selection.is_none()
+            && !call.substitution.is_empty()
     }
 
     fn direct_application_call(call: &crate::analysis::scalars::CallFacts<'g>) -> bool {
