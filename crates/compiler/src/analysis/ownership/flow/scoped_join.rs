@@ -926,3 +926,170 @@ impl<'g> Waiting<'g> {
         })
     }
 }
+
+pub(super) fn scoped_join<'a, 'g>(
+    frame: &transfer::Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut Vec<State>,
+    facts: &mut BuildFacts<'a, 'g>,
+    effects: &mut Effects<'g>,
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let transfer::Frame {
+        typed,
+        module,
+        slots,
+        live,
+        list_arrow_pairs,
+        active,
+        ..
+    } = *frame;
+    let Step {
+        pc,
+        node,
+        site,
+        edges,
+        ..
+    } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::ScopedJoin {
+        pair,
+        receivers,
+        into,
+        role,
+    } = step.action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    let Edges::Next(resume) = edges else {
+        return Err(Stop::Pending(node));
+    };
+    if active.is_some() {
+        return Err(Stop::Pending(node));
+    }
+    let mut ordinary_frames = || -> ResultOf<_> {
+        let deferred;
+        let frames = match pair {
+            ScopedFrames::FreshResult { .. } => return Err(Stop::Pending(node)),
+            ScopedFrames::Prepared(index) => &list_arrow_pairs[index],
+            ScopedFrames::DisjointExclusive {
+                sources,
+                tuple_depth,
+            } => {
+                deferred = build::reached_exclusive_pair(
+                    typed,
+                    module,
+                    facts.nodes(),
+                    node,
+                    (sources, tuple_depth),
+                    slots,
+                    budget,
+                )?;
+                &deferred
+            }
+        };
+        budget.reserve(2)?;
+        for (receiver, child) in receivers.into_iter().zip(&frames.children) {
+            if matches!(child.body, build::ArrowBody::Reference(_)) {
+                budget.step(1)?;
+                initialized(&state[receiver], node)?;
+            }
+            conflict(
+                slots,
+                state,
+                &live[pc],
+                receiver,
+                (node, Conflict::Access),
+                Access::Exclusive,
+                budget,
+            )?;
+            let exclusive = matches!(
+                child.body,
+                build::ArrowBody::List {
+                    exclusive: true,
+                    ..
+                }
+            );
+            conflict(
+                slots,
+                state,
+                &live[pc],
+                child.source,
+                (node, Conflict::Access),
+                if exclusive {
+                    Access::ThroughExclusive(receiver)
+                } else {
+                    Access::Observe
+                },
+                budget,
+            )?;
+        }
+        let mut frame = |i: usize| -> ResultOf<_> {
+            let child = &frames.children[i];
+            let environment = local(receivers[i]);
+            let (incoming_list_backing, exclusive, body) = match &child.body {
+                build::ArrowBody::List {
+                    incoming_backing,
+                    exclusive,
+                    mir,
+                } => (Some(*incoming_backing), *exclusive, Arc::clone(mir)),
+                build::ArrowBody::Reference(ty) => (
+                    None,
+                    false,
+                    build::lower_reference_child(
+                        typed,
+                        module,
+                        child,
+                        environment.root.node,
+                        ty,
+                        budget,
+                    )?,
+                ),
+            };
+            Ok(ScopedJoinFrame {
+                origin: environment.root,
+                invocation: child.invocation,
+                body_site: child.body_site,
+                environment,
+                capture: Some(child.capture),
+                backing: Some(local(child.source)),
+                incoming_list_backing,
+                exclusive,
+                result: local(into + 1 + i),
+                body,
+                value: false,
+                result_origin: None,
+            })
+        };
+        Ok([frame(0)?, frame(1)?])
+    };
+    let parent = frame.cancellation();
+    let frames_and_exit = if let ScopedFrames::FreshResult { tuple_depth } = pair {
+        let before_commit =
+            scoped_join::before_fresh_commit(&parent, state, receivers, &live[pc], site, budget)?;
+        let frames = build::lower_fresh_scoped_children(
+            typed,
+            module,
+            facts.nodes(),
+            node,
+            tuple_depth,
+            std::array::from_fn(|i| (local(receivers[i]), local(into + 1 + i))),
+            budget,
+        )?;
+        (frames, Some(before_commit))
+    } else {
+        (ordinary_frames()?, None)
+    };
+    let (proof, resume, parent_state) = scoped_join::installed::check(
+        &parent,
+        state,
+        (receivers, into),
+        frames_and_exit,
+        (site, resume),
+        role,
+        budget,
+    )?;
+    *state = parent_state;
+    effects.join_resume = Some(resume);
+    Ok(Operation::ScopedJoin(proof))
+}
