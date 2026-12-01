@@ -34,15 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            llvm: linux-x64
-          - os: ubuntu-24.04-arm
-            llvm: linux-arm64
-          - os: macos-15
-            llvm: macos-arm64
-          - os: macos-15-intel
-            llvm: macos-x64
+        # macos-15-intel is absent, not skipped, on pull requests: a skipped job reports green without a result.
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","llvm":"linux-x64"},{"os":"ubuntu-24.04-arm","llvm":"linux-arm64"},{"os":"macos-15","llvm":"macos-arm64"}]' || '[{"os":"ubuntu-24.04","llvm":"linux-x64"},{"os":"ubuntu-24.04-arm","llvm":"linux-arm64"},{"os":"macos-15","llvm":"macos-arm64"},{"os":"macos-15-intel","llvm":"macos-x64"}]') }}
 
     steps:
       # A pull request run checks out the merge commit. Its first parent is the

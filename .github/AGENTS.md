@@ -66,6 +66,7 @@ Use the [development guide](../docs/development.md) for task scope and prerequis
 ## Changes and verification
 
 Check required GitHub status contexts before changing job display names.
+Three platforms gate a pull request; four gate an integration branch and `main`. The matrix of `check.yml` and `native.yml` adds `macos-15-intel` only when the event is not a pull request, so no Intel job exists on a pull request, not even a skipped one. Keep the three other job names unchanged: they are required contexts.
 Report unavailable configuration checks rather than assuming they are clear.
 
 For formatting-only edits, compare parsed YAML before and after.
