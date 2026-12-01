@@ -24,21 +24,31 @@ MESSAGE = (
 
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 RAW_OPEN = re.compile(r'(#*)"')
-BEAD = r"(?:ri|ci)-[a-z0-9]{3,8}(?:\.\d+)*"
+BEAD = r"(?:ri|ci)-(?:[a-z0-9]{3}|(?=[a-z]*\d)[a-z0-9]{4,8})(?:\.\d+)*"
 DOCUMENT = r"docs/(?:rfcs|adr)/[\w./-]+(?:#[\w-]+)?"
 LINK_ONLY = re.compile(f"(?:{BEAD}|{DOCUMENT})")
-LICENSE = re.compile(r"licen[sc]e|copyright|spdx", re.IGNORECASE)
-UNSAFE_USE = re.compile(r"\bunsafe\b(?!\s+(?:fn|trait)\b)")
-PUBLIC_ITEM = re.compile(r"pub\s")
-PUBLIC_CONTAINER = re.compile(r"(?:#\[[^\]]*\]\s*)*pub\s+(?:unsafe\s+)?(?:enum|trait)\b")
+LICENSE = re.compile(r"(?:spdx-license-identifier:|copyright\b|licen[sc]ed\b|license\b)", re.IGNORECASE)
+UNSAFE_USE = re.compile(r"^[^;]*?\bunsafe\s*(?:\{|impl\b|extern\b)")
+SAFETY_PROSE = re.compile(r"(?:TODO|FIXME|NOTE|HACK|XXX)\b|[A-Z]{2,}:")
+ATTRIBUTES = r"(?:#\[[^\]]*\]\s*)*"
+PUBLIC_ITEM = re.compile(r"pub\s+(?!\()")
+PUBLIC_CONTAINER = re.compile(ATTRIBUTES + r"pub\s+(?:unsafe\s+)?(?:enum|trait)\b")
+PUBLIC_ENUM = re.compile(ATTRIBUTES + r"pub\s+enum\b")
+PUBLIC_MODULE = re.compile(ATTRIBUTES + r"pub\s+mod\b")
+VARIANT = re.compile(ATTRIBUTES + r"[A-Za-z_][A-Za-z0-9_]*")
+FUNCTION = re.compile(r"\bfn\s+[A-Za-z_]")
 
 
 class Comment:
-    def __init__(self, start, end, text, enclosing):
+    def __init__(self, start, end, text, ancestors):
         self.start = start
         self.end = end
         self.text = text
-        self.enclosing = enclosing
+        self.ancestors = ancestors
+
+    @property
+    def enclosing(self):
+        return self.ancestors[-1] if self.ancestors else ""
 
     @property
     def is_inner_doc(self):
@@ -73,7 +83,7 @@ def scan(source):
         header.append(text)
 
     def enclosing():
-        return stack[-1] if stack else ""
+        return tuple(stack)
 
     i = 0
     while i < n:
@@ -161,10 +171,15 @@ def skip_attributes(code, position):
 
 def is_doc_contract(comment, code, inner_public):
     if comment.is_inner_doc:
-        return inner_public
+        return inner_public and all(PUBLIC_MODULE.match(header) for header in comment.ancestors)
     if not comment.is_outer_doc:
         return False
+    if any(FUNCTION.search(header) for header in comment.ancestors):
+        return False
     if PUBLIC_CONTAINER.match(comment.enclosing):
+        return True
+    if (len(comment.ancestors) > 1 and VARIANT.fullmatch(comment.enclosing)
+            and PUBLIC_ENUM.match(comment.ancestors[-2])):
         return True
     return bool(PUBLIC_ITEM.match(code, skip_attributes(code, comment.end)))
 
@@ -172,15 +187,17 @@ def is_doc_contract(comment, code, inner_public):
 def is_safety(group, code):
     if not group[0].body.startswith("SAFETY:"):
         return False
+    if any(SAFETY_PROSE.match(comment.body) for comment in group[1:]):
+        return False
     rest = code[group[-1].end:].lstrip("\n \t").split("\n", 1)[0]
-    return bool(UNSAFE_USE.search(rest))
+    return bool(UNSAFE_USE.match(rest))
 
 
 def is_license(group, code):
     first = group[0]
     if first.is_inner_doc or first.is_outer_doc or code[:first.start].strip():
         return False
-    return bool(LICENSE.search(" ".join(c.body for c in group)))
+    return bool(LICENSE.match(first.body))
 
 
 def groups_of(comments, code, line_of):

@@ -130,6 +130,83 @@ class CommentCheckSourceTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertTrue(self.refused(source), source)
 
+    def test_a_license_is_a_header_that_begins_with_a_license_marker(self):
+        for source in [
+            "// This workaround has no license to exist, TODO.\nfn f() {}\n",
+            "// A copyright note about why this is here.\nfn f() {}\n",
+            "/* Not a licence header, only a note about SPDX. */\nfn f() {}\n",
+        ]:
+            with self.subTest(source=source):
+                self.assertTrue(self.refused(source), source)
+        for source in [
+            "// SPDX-License-Identifier: MIT\nfn f() {}\n",
+            "// Copyright 2026 Rill\n// All rights reserved.\nfn f() {}\n",
+            "/* Licensed under the MIT license. */\nfn f() {}\n",
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(self.refused(source), [], source)
+
+    def test_a_bead_link_has_the_shape_of_a_tracker_id(self):
+        for word in ["ri-todo", "ci-hack", "ri-because", "ri-todo.1"]:
+            with self.subTest(word=word):
+                self.assertTrue(self.refused(f"// {word}\nfn f() {{}}\n"), word)
+        for word in ["ri-qlh", "ri-ink", "ri-qlh.18.6", "ci-uaa1", "ri-e9t8", "ri-j60.3"]:
+            with self.subTest(word=word):
+                self.assertEqual(self.refused(f"// {word}\nfn f() {{}}\n"), [], word)
+
+    def test_a_safety_group_keeps_only_its_justification(self):
+        refused = {
+            "TODO after SAFETY": "fn f() {\n    // SAFETY: held.\n    // TODO: remove this.\n    unsafe { g() };\n}\n",
+            "NOTE after SAFETY": "fn f() {\n    // SAFETY: held.\n    // NOTE: the buffer is reused.\n    unsafe { g() };\n}\n",
+            "unsafe after a statement": "fn f() {\n    // SAFETY: held.\n    h(); unsafe { g() };\n}\n",
+            "unsafe attribute": "// SAFETY: held.\n#[unsafe(no_mangle)]\nfn f() {}\n",
+        }
+        for name, source in refused.items():
+            with self.subTest(case=name):
+                self.assertTrue(self.refused(source), source)
+        kept = "fn f() {\n    // SAFETY: the buffer outlives\n    // this call, and no other thread reads it.\n    unsafe { g() };\n}\n"
+        self.assertEqual(self.refused(kept), [])
+
+    def test_an_inner_doc_passes_only_on_a_public_module(self):
+        refused = {
+            "private nested module": "//! The file.\nmod inner {\n    //! Private.\n}\n",
+            "function body": "//! The file.\nfn f() {\n    //! Inside.\n}\n",
+            "test module": "//! The file.\n#[cfg(test)]\nmod tests {\n    //! Tests.\n}\n",
+        }
+        for name, source in refused.items():
+            with self.subTest(case=name):
+                self.assertEqual(len(self.refused(source, inner_public=True)), 1, source)
+        public = "//! The file.\npub mod inner {\n    //! The inner.\n}\n"
+        self.assertEqual(self.refused(public, inner_public=True), [])
+
+    def test_only_a_pub_item_outside_a_function_body_has_a_contract(self):
+        refused = {
+            "pub (crate)": "/// Adds one.\npub (crate) fn f() {}\n",
+            "pub (super)": "/// Adds one.\npub (super) struct S;\n",
+            "pub item in a function body": "pub fn outer() {\n    /// Inner.\n    pub struct Hidden;\n}\n",
+            "pub item in a private function body": "fn outer() {\n    /// Inner.\n    pub fn inner() {}\n}\n",
+            "pub item in a nested block of a body": "pub fn outer() {\n    if true {\n        /// Inner.\n        pub fn inner() {}\n    }\n}\n",
+        }
+        for name, source in refused.items():
+            with self.subTest(case=name):
+                self.assertEqual(len(self.refused(source)), 1, source)
+        kept = {
+            "pub fn": "/// Adds one.\npub fn f() {}\n",
+            "pub method in an impl": "impl S {\n    /// Adds one.\n    pub fn f(&self) {}\n}\n",
+            "pub item in a public module": "pub mod m {\n    /// Adds one.\n    pub fn f() {}\n}\n",
+        }
+        for name, source in kept.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.refused(source), [], source)
+
+    def test_a_field_of_a_struct_variant_of_a_pub_enum_is_public(self):
+        public = "pub enum E {\n    /// A box.\n    Box {\n        /// Its width.\n        width: i32,\n    },\n}\n"
+        self.assertEqual(self.refused(public), [])
+        private = "enum E {\n    Box {\n        /// Its width.\n        width: i32,\n    },\n}\n"
+        self.assertEqual(len(self.refused(private)), 1)
+        field = "pub struct S {\n    /// The count.\n    n: u32,\n}\n"
+        self.assertEqual(len(self.refused(field)), 1)
+
     def test_comment_markers_in_literals_are_not_comments(self):
         source = (
             'fn f() -> &\'static str {\n'
@@ -200,7 +277,7 @@ class CommentCheckRunTests(unittest.TestCase):
                       "if it records a decision, link the bead, RFC or ADR.", err)
 
     def test_added_keep_list_forms_pass(self):
-        self.write("crates/a/src/lib.rs", "// old comment\n/// Adds.\npub fn f() {}\n// ri-abcd\nfn g() {}\n")
+        self.write("crates/a/src/lib.rs", "// old comment\n/// Adds.\npub fn f() {}\n// ri-abc4\nfn g() {}\n")
         self.commit()
         self.assertEqual(self.run_check()[0], 0)
 
