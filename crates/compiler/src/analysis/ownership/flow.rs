@@ -1502,7 +1502,7 @@ pub(super) struct CancellationTrace<'a, 'g> {
     params: Vec<Slot>,
     retained: BTreeMap<Slot, RetainedContents>,
     facts: BuildFacts<'a, 'g>,
-    bindings: OrdinalMap<Slot>,
+    named: OrdinalMap<Slot>,
     code: Vec<Instruction<'g>>,
     calls: Vec<Call<'a, 'g>>,
     known: KnownStates,
@@ -1815,7 +1815,7 @@ impl<'g> CancellationTrace<'_, 'g> {
             return Ok(None);
         }
         budget.step(1)?;
-        let slot = self.bindings[path.root];
+        let slot = self.named[path.root];
         Ok((slot < u64::BITS as usize).then_some(slot))
     }
 
@@ -2440,7 +2440,7 @@ pub(super) fn run<'a, 'g>(
         module,
         body,
         mut facts,
-        locals: bindings,
+        bindings: build::Bindings { named, .. },
         program,
         contract,
         budget,
@@ -2630,7 +2630,7 @@ pub(super) fn run<'a, 'g>(
                 params,
                 retained,
                 facts,
-                bindings,
+                named,
                 code,
                 calls,
                 known,

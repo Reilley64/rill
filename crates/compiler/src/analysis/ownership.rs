@@ -1893,7 +1893,7 @@ fn lower<'a, 'g>(
         }
         // The one parameter is the only nested record value so far. Its
         // epilogue copies that proved region; a flat record is rebuilt.
-        let remainder = if build.nested_record_values.is_empty() {
+        let remainder = if build.bindings.nested_record_values.is_empty() {
             build.slot(body, &parameter.ty)?
         } else {
             build.clone_region(*slot, body)?
@@ -2898,20 +2898,7 @@ struct Build<'a, 'g, 'b> {
     module: &'g Module,
     body: NodeId,
     facts: BuildFacts<'a, 'g>,
-    locals: OrdinalMap<Slot>,
-    /// Count of local `&mut i32` bindings written `&mut record.field`, the only
-    /// local descriptors `*name += literal` writes through. Zero rules the form out.
-    exclusive_field_reborrows: usize,
-    /// Checked nested regions expose value transfers, not general places.
-    nested_record_values: OrdinalMap<Slot>,
-    /// Two-level owned tuple inputs kept out of general place resolution.
-    nested_tuple_parameters: OrdinalMap<Slot>,
-    /// Exact named tuple bindings with their proved initializer slot.
-    nested_tuple_bindings: OrdinalMap<(Slot, Slot)>,
-    /// Incoming narrow variants are visible only to the irrefutable binding path.
-    narrow_variant_parameters:
-        BTreeMap<*const DeclarationId, build::NarrowVariantParameter<'a, 'g>>,
-    whole_child_patterns: BTreeSet<NodeId>,
+    bindings: build::Bindings<'a, 'g>,
     contract: FrameContract<'a, 'g>,
     disposals: build::Disposals<'g>,
     program: build::Program<'a, 'g>,

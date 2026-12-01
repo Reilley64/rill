@@ -157,6 +157,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let (input, path) = self.named_owned_place(read)?.ok_or(Stop::Pending(read))?;
         self.budget.step(1)?;
         let parameter = self
+            .bindings
             .narrow_variant_parameters
             .get(&std::ptr::from_ref(path.root))
             .copied()
@@ -244,7 +245,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if let Some((site, binder)) = binder {
             self.budget.step(1)?;
             let into = *self
-                .locals
+                .bindings
+                .named
                 .get(binder.declaration)
                 .ok_or(Stop::Pending(site))?;
             tail = self.emit(
@@ -418,25 +420,31 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 let local = if let Some(slot) = nested {
                     self.budget.reserve(1)?;
                     self.budget.step(1)?;
-                    self.nested_record_values.insert(declaration, slot);
+                    self.bindings.nested_record_values.insert(declaration, slot);
                     slot
                 } else if let Some(from) = self.nested_tuple_transfer_source(initializer, ty)? {
                     let slot = self.clone_region(from, site)?;
                     self.budget.reserve(1)?;
                     self.budget.step(1)?;
-                    self.nested_tuple_bindings.insert(declaration, (slot, from));
+                    self.bindings.nested_tuple_bindings.insert(
+                        declaration,
+                        TupleBinding {
+                            root: slot,
+                            initializer: from,
+                        },
+                    );
                     slot
                 } else if let Some(slot) = self.scoped_result_destination(initializer, site, ty)? {
                     self.budget.reserve(1)?;
                     self.budget.step(1)?;
-                    self.locals.insert(declaration, slot);
+                    self.bindings.named.insert(declaration, slot);
                     slot
                 } else {
                     self.local(declaration, site, ty)?
                 };
                 if self.exclusive_field_reborrow(initializer, ty) {
                     self.program.slots[local].exclusive_field_reborrow = true;
-                    self.exclusive_field_reborrows += 1;
+                    self.bindings.exclusive_field_reborrows += 1;
                 }
                 self.budget.reserve(1)?;
                 locals.push(local);
@@ -562,7 +570,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         if whole_product_child(binder) {
             self.budget.reserve(1)?;
-            self.whole_child_patterns.insert(node);
+            self.bindings.whole_child_patterns.insert(node);
         }
         locals.push(self.local(binder.declaration, name, &binder.ty)?);
         Ok(())
@@ -615,9 +623,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if access == Access::Owned
             && let Pattern::Constructor(kind, children, _) = facts.pattern.as_ref()
         {
-            if !self.whole_child_patterns.is_empty() {
+            if !self.bindings.whole_child_patterns.is_empty() {
                 self.budget.step(1)?;
-                whole_child = self.whole_child_patterns.contains(&node);
+                whole_child = self.bindings.whole_child_patterns.contains(&node);
             }
             nested_record = whole_child && matches!(kind, Constructor::Record(_));
             nested_tuple = whole_child && matches!(kind, Constructor::Tuple(_));
@@ -674,7 +682,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         for binder in facts.binders.iter().rev() {
             self.budget.step(1)?;
             let into = *self
-                .locals
+                .bindings
+                .named
                 .get(binder.declaration)
                 .ok_or(Stop::Pending(node))?;
             let site = self.program.slots[into].node;
