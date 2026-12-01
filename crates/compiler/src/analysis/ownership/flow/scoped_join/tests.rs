@@ -32,8 +32,6 @@ function parent(input: List<i32>): [i32, i32] {
 }
 "#;
 
-// The ordinary lowering supplies only the reached input state and checked
-// frame bodies. None of its synchronous invocations are advanced as children.
 pub(in crate::analysis::ownership) struct Probe<'g> {
     later: &'g DeclarationId,
     published: Option<ParentDelivery>,
@@ -87,8 +85,6 @@ impl<'g> Probe<'g> {
                     value: false,
                     result_origin: None,
                 });
-                // These actual zero/one/two-prefix states give cleanup if
-                // there is a proved exit. FormClosure itself is not a poll.
                 for (n, state) in [
                     self.before_formation.as_deref().unwrap(),
                     self.first_formed.as_deref().unwrap(),
@@ -159,7 +155,6 @@ impl<'g> Probe<'g> {
                 assert!(masked.context.pending && !masked.stopping);
                 check_stop(checked(stage(&mut budget)), &mut budget);
                 let mut running = checked(checked(stage(&mut budget)).commit(ENABLED, &mut budget));
-                // Delivery to the parent does not manufacture a child yield.
                 for event in [
                     Child(0, ENTER),
                     RequestStop,
@@ -209,8 +204,6 @@ impl<'g> Probe<'g> {
                 check_bounds(stage);
             }
             (_, Operation::Call(callee)) if std::ptr::eq(*callee, self.later) => {
-                // The published successor disposed numbers. A fresh request
-                // can deliver at a yield on the checked later entry.
                 let mut context = self.published.take().unwrap();
                 assert!(!context.pending);
                 context.pending = true;
@@ -284,7 +277,7 @@ fn check_stop(proof: Staged<'_>, budget: &mut Budget) {
     assert_eq!(state.stop_requested, [false, true]);
     let state = wait(state, Child(1, YIELD_AT_ENTRY), budget);
     let state = wait(state, RequestStop, budget);
-    let state = wait(state, WaitYield, budget); // internal deferral wins
+    let state = wait(state, WaitYield, budget);
     assert_eq!(state.stop_requested, [false, true]);
     let [
         ChildState::Complete,
@@ -461,8 +454,6 @@ fn check_bounds<'g>(stage: impl Fn(&mut Budget) -> ResultOf<Staged<'g>>) {
     ] {
         assert!(matches!(replay(&mut budget(short)), Err(Stop::Limit)));
     }
-    // Both inserting an unpublished scalar and publishing the full tuple
-    // must fit the same budget as the path that led to that transition.
     let publish_events = [
         Child(1, ENTER),
         Child(1, Export),
@@ -487,8 +478,6 @@ fn check_bounds<'g>(stage: impl Fn(&mut Budget) -> ResultOf<Staged<'g>>) {
                         budget.statistics.work - before.work,
                         budget.statistics.entries - before.entries,
                     );
-                    // Export reserves one unpublished slot. Publication reserves
-                    // its two records and initializes three parent places.
                     assert_eq!(delta, if count == 2 { (2, 1) } else { (6, 2) });
                 }
             }
@@ -678,7 +667,6 @@ fn moved_second_capture_precedes_first_child_export() {
             },
             1,
         ));
-        // Flow-level seed, not a claim that reading a shared parameter moves it.
         let moved_at = parameters[0].declaration.node;
         let entry = checked(build.emit(
             moved_at,

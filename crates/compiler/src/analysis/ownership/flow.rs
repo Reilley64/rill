@@ -1,4 +1,3 @@
-//! Compute loan liveness, initialized states and path-specific cleanup.
 use super::*;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, VecDeque};
@@ -14,8 +13,6 @@ pub(super) mod forwarding;
 pub(super) mod scoped_join;
 pub(super) mod transfer;
 
-// Retain distinct continuing states at a join. Every feasible incoming state
-// must authorize a read, and each MIR successor cleans only what it still owns.
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum State {
     Vacant,
@@ -28,16 +25,10 @@ struct Held {
     loans: Arc<[Loan]>,
     capture_drops: [Option<NodeId>; 2],
     callable_owner: Option<CallableOwner>,
-    /// A checked pair body acquired at this local arrow, not just a callable type.
     pair_origin: Option<(NodeId, InvocationMode)>,
-    /// The checked one-capture body of the environment currently in this slot.
     single_body: Option<Box<SingleBody>>,
-    /// The original parameter of an already-running outer disposer.
     disposal_started_at: Option<NodeId>,
-    /// Provenance accompanies the value, not the slot. Retained descriptors
-    /// and fresh Results are disjoint admitted storage shapes.
     origin: ValueOrigin,
-    /// Identity of the stored descriptor, independent of the access loans.
     exact_target: Option<ExactTarget>,
     local_store: Option<(NodeId, NodeId)>,
 }
@@ -87,8 +78,6 @@ impl CallableOwner {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SingleBody {
     MutableCell(MutableCell),
-    /// A read-only body that is its sole capture, acquired at this local
-    /// arrow, so an invocation copies that value.
     Scalar(NodeId),
 }
 
@@ -125,21 +114,12 @@ struct Loan {
 enum LoanKind {
     Backing,
     Contents,
-    // A reference to one element slot of a List, held by the Option a
-    // lookup returns. The slot is destroyed with the List.
     ElementSlot,
     Suspension,
-    // External backing carried by an incoming exclusive Bool descriptor,
-    // not a borrow of the parameter's local storage.
     IncomingExclusive,
-    // Carried by an incoming shared i32 descriptor, not a loan of its slot.
     IncomingSharedI32,
-    // Shared access to a caller-owned field slot, keyed conservatively by
-    // the incoming parameter, not by the parameter's local storage.
     IncomingSharedSlot,
-    // Backing carried by an incoming owned Option<&string>, not its slot.
     IncomingSharedOptionBacking,
-    // Opaque caller backing, not a loan of the formal's storage.
     IncomingCallableBacking,
 }
 
@@ -164,7 +144,6 @@ impl LoanKind {
 enum Access {
     Observe,
     Exclusive,
-    // Check access through this holder's single exclusive backing loan.
     ThroughExclusive(Slot),
     EndScope,
 }
@@ -180,12 +159,6 @@ impl Edges {
     }
 }
 
-// This backward pass tracks possible future reads. A transfer to a slot or
-// leaving its scope kills liveness of the old version. The only cleanup that
-// can observe a borrowed value is the custom disposer of a record with a
-// reference member (`observing`). Its displacement reads the old value. Its
-// scope cleanup reads it on entry: the record stays live up to that boundary,
-// which itself retires dependents before their sources.
 fn liveness(
     program: &build::Program<'_, '_>,
     retained: &BTreeMap<Slot, RetainedContents>,
@@ -209,7 +182,6 @@ fn liveness(
             users[next].push(pc);
         }
     }
-    // Screened by the build: no observing root, no added work.
     let mut cleanup_reads = Vec::new();
     if !observing.is_empty() {
         budget.reserve(code.len())?;
@@ -314,7 +286,6 @@ fn liveness(
                 into,
                 ..
             } => use_one(Some(receiver), Some(into)),
-            // External contents are already live at every instruction.
             Action::CopyThrough {
                 descriptor, into, ..
             } => use_one(Some(descriptor), into),
@@ -361,7 +332,6 @@ fn liveness(
         };
         let mut changed = false;
         for next in instruction.edges.successors() {
-            // A self-edge adds no new facts to this monotone solution.
             if next == pc {
                 continue;
             }
@@ -400,8 +370,6 @@ fn liveness(
             Action::Init(root) if slots[root].exclusive_member => {
                 root + 1..root + 1 + slots[root].members
             }
-            // A member replacement stages its loan next to the record's
-            // other members, so they stay live at the store as at `Init`.
             Action::Displace { target, .. }
                 if slots[slots[target].owner].exclusive_member && slots[target].owner != target =>
             {
@@ -410,13 +378,10 @@ fn liveness(
             }
             _ => 0..0,
         };
-        // The store releases the replaced member, so its old loan is not held.
         let replaced = match instruction.action {
             Action::Displace { target, .. } => Some(target),
             _ => None,
         };
-        // Caller storage can still expose its installed value until a write
-        // commits, even if normal local liveness would kill that version.
         for slot in used
             .into_iter()
             .flatten()
@@ -442,14 +407,6 @@ fn liveness(
     Ok(live)
 }
 
-/// Ruling 11 Q3: a member replacement that leaves two members of one record
-/// pointing at the same place rejects at the replacement, as construction
-/// does. A reborrow of a sibling member (held directly, through a local or
-/// through a call's result) carries a loan on that member's slot. It is the
-/// sibling's loan reborrowed, so the borrow check at its creation does not see
-/// an overlap: the store does. A reborrow of the replaced member itself is not
-/// one. Only a sibling reference member counts: a value member cannot point at
-/// the same place as the replaced reference.
 fn member_replacement_overlap(
     slots: &[Local<'_>],
     state: &[State],
@@ -504,7 +461,6 @@ fn conflict(
         }
     }
     let check = |loan: Loan, _: &mut Budget| -> ResultOf<()> {
-        // The parameter key for incoming backing is not a local place.
         if loan.kind.is_incoming() {
             return Ok(());
         }
@@ -513,8 +469,6 @@ fn conflict(
             Access::Exclusive | Access::ThroughExclusive(_) => true,
             Access::EndScope => loan.kind.borrows_local_storage(),
         };
-        // Keep the exact member for initialization, backing and MIR, but
-        // do not use distinct tuple positions as proof of disjoint access.
         let restriction = if loan.kind.borrows_local_storage()
             && matches!(
                 slots[loan.source].projection,
@@ -543,8 +497,6 @@ fn conflict(
                 budget.step(1)?;
                 check(loan, budget)?;
             }
-            // The alias may later extract a carried reference. Keep the
-            // target's current aggregate backing live until that use.
             if let Some(ExactTarget::Local(target)) = held.exact_target {
                 budget.step(1)?;
                 let root = slots[target].carried_loan_root(target);
@@ -602,9 +554,6 @@ fn borrowed_member_value(
     Ok(match binding {
         BorrowedMemberBinding::CopyScalar => Held::default(),
         BorrowedMemberBinding::CopyReference => {
-            // Borrow marks every local-storage loan already in
-            // the aggregate as Contents. Only Backing describes
-            // the new access to the enclosing storage.
             budget.step(held.loans.len())?;
             budget.reserve(held.loans.len())?;
             Held {
@@ -672,9 +621,6 @@ fn initialized(state: &State, site: NodeId) -> ResultOf<&Held> {
 
 fn shared_pair_owner(held: &Held, node: NodeId, budget: &mut Budget) -> ResultOf<Slot> {
     budget.step(held.loans.len())?;
-    // Contents loans describe the closure's stored references, not the
-    // descriptor's access to the closure itself. Only one shared backing
-    // loan can identify the actual receiver on this path.
     let mut backing = held
         .loans
         .iter()
@@ -764,7 +710,6 @@ struct CleanupContext<'r, 'a, 'g> {
 }
 
 impl<'g> From<&'g Module> for CleanupContext<'_, '_, 'g> {
-    // A cleanup path without the typed lookup cannot certify a fresh error drop.
     fn from(module: &'g Module) -> Self {
         Self {
             module,
@@ -786,8 +731,6 @@ fn cleanup_of<'g>(
         StorageCleanup::FreshBoolResult(storage) => match held.origin {
             ValueOrigin::FreshResultOk => Ok(Cleanup::EndStorage(place)),
             ValueOrigin::FreshResultErr(origin) => {
-                // Provenance alone permits transfer, not destruction. Both
-                // ordinary and delivery exits must select on the actual wrapper.
                 context
                     .disposer
                     .ok_or(Stop::Pending(node))?
@@ -936,9 +879,6 @@ fn cleanup_operation<'g>(
     })
 }
 
-// Refine a stuck owner schedule only for flat tuples whose remaining
-// storage has no observable cleanup. Keep the reverse-position edges and
-// add dependencies on exact backing members, not their entire owners.
 fn finish_tuple_cleanup<'g>(
     module: &'g Module,
     slots: &[Local<'g>],
@@ -978,8 +918,6 @@ fn finish_tuple_cleanup<'g>(
             lower = Some(index);
         }
     }
-    // The slot order is declaration order, then ascending position. Pop the
-    // largest ready slot so an independent tie keeps the normal cleanup order.
     budget.reserve(3 * nodes.len())?;
     let mut indegrees = vec![0usize; nodes.len()];
     let mut edges = vec![Vec::new(); nodes.len()];
@@ -1041,8 +979,6 @@ fn finish_tuple_cleanup<'g>(
     Ok(())
 }
 
-// A flat record can keep its ordinary reverse field order when every
-// intra-record edge already points from a later view to an earlier leaf.
 fn can_end_record_in_reverse_order(
     slots: &[Local<'_>],
     state: &[State],
@@ -1119,8 +1055,6 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
         let rank = scope.binary_search(&owner).ok()?;
         matches!(state[owner], State::Initialized(_)).then_some(rank)
     };
-    // Count an incoming edge at each source for every dependent that must
-    // retire before it. Only initialized storage participates.
     for (i, &slot) in scope.iter().enumerate() {
         budget.step(1)?;
         if !matches!(state[slot], State::Initialized(_)) {
@@ -1167,8 +1101,6 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
         budget.step(1)?;
         let slot = scope[i];
         visit_loans(state, slots[slot].storage(slot), budget, |loan, _| {
-            // A ready owner had no counted self-edges; its field cleanup
-            // satisfies any admitted internal dependencies.
             if let Some(source) = source_rank(&loan, state).filter(|&source| source != i) {
                 indegrees[source] -= 1;
                 if indegrees[source] == 0 {
@@ -1185,9 +1117,6 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
             } = boundary
             && remainder != slot
         {
-            // This lexical alias ends before the outer disposer has returned.
-            // Its source-level storage still goes out of scope. Keep only the
-            // compiler's remaining cleanup responsibility for the epilogue.
             if !matches!(state[remainder], State::Vacant) {
                 return Err(Stop::Pending(node));
             }
@@ -1205,8 +1134,6 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
         }
         if let Some(implementation) = owed_disposer(slots[slot], &state[slot]) {
             require_initialized(slots, state, slot, node, budget)?;
-            // The selected body owns the record and runs its remaining-field
-            // cleanup. This boundary must not repeat it.
             actions.push(Cleanup::InvokeDisposer {
                 operand: slots[slot].place(module),
                 implementation,
@@ -1272,9 +1199,6 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
     Ok(actions)
 }
 
-// No surviving future use may depend on a retired storage version. Forget the
-// obsolete edges of holders that are dead, and drop parent-only restrictions
-// when the parent descriptor's storage ends without retiring its referent.
 fn retire_loans(
     slots: &[Local<'_>],
     state: &mut [State],
@@ -1298,10 +1222,6 @@ fn retire_loans(
     Ok(())
 }
 
-/// The store a strong update makes into caller contents: the assigning node
-/// and the first body-local borrow the installed value holds. The scan reads
-/// the loans of `incoming`, which the action consumes right after, so each loan
-/// set is read once, after it was charged where it was built.
 fn assigned_local_store(value: &Held, node: NodeId) -> Option<(NodeId, NodeId)> {
     value
         .loans
@@ -1360,7 +1280,7 @@ fn check_retained(
             });
         }
     }
-    // Local access restrictions in outward storage need a supported contract.
+    // ri-qlh.42
     if let Some(site) = unhandled_restriction {
         return Err(Stop::Pending(site));
     }
@@ -1376,9 +1296,6 @@ struct CalleeEntry<'g> {
 fn flat_action(action: Action<'_>, slots: &[Local<'_>]) -> bool {
     match action {
         Action::Displace { target, .. } => slots[target].cleanup == StorageCleanup::End,
-        // A checked List<i32> index, its backing release and a protected
-        // guard release are leaf actions in this static frame. None
-        // introduces a call-entry checkpoint.
         Action::Dispose {
             target: WrittenDisposal::Descriptor,
             ..
@@ -1429,8 +1346,6 @@ struct BlockInput {
     previous: Option<usize>,
 }
 
-// Index the most recent input per PC. Alternate inputs use links in the
-// worklist itself; they do not grow a second map of wide keys.
 #[derive(Default)]
 struct KnownStates {
     heads: BTreeMap<Pc, usize>,
@@ -1439,8 +1354,6 @@ struct KnownStates {
 
 impl KnownStates {
     fn add(&mut self, pc: Pc, state: Vec<State>, budget: &mut Budget) -> ResultOf<usize> {
-        // Preserve the indexed PC probe and one input-width charge. Reading
-        // loan lengths is covered by the slot walk, before comparing contents.
         let mut width = state.len().checked_add(1).ok_or(Stop::Limit)?;
         budget.step(width)?;
         for slot in &state {
@@ -1463,8 +1376,6 @@ impl KnownStates {
                 budget.step(width)?;
             }
         }
-        // One worklist record, a head only for a new PC, and both the saved
-        // input and the mutable execution copy. No allocation before reserve.
         let entries = state
             .len()
             .checked_mul(2)
@@ -1490,9 +1401,6 @@ impl KnownStates {
     }
 }
 
-// Reuse the ordinary pre-instruction states and the checked graph's callee
-// identities. Taking ownership of these already-accounted collections does
-// not run a speculative walk or charge ordinary-only callers for admission.
 pub(super) struct CancellationTrace<'a, 'g> {
     module: &'g Module,
     disposer: build::TypeQueries<'a, 'g>,
@@ -1539,10 +1447,6 @@ impl<'g> EnabledRetainingCall<'_, 'g> {
             return Ok(None);
         };
         let callee = trace.module;
-        // Callee ownership states use formal slots. Its incoming shared
-        // backing is opaque, not storage owned by that frame. Check its actual
-        // feasible exits before retiring any caller storage. Caller loans keep
-        // the concrete old and compatible new sources alive across this check.
         let Some(callee_proof) = trace
             .finish(&body, |_, _, _| Ok(None), false, false, budget)
             .map_err(|stop| (callee, stop))?
@@ -1624,7 +1528,6 @@ impl<'g> CancellationTrace<'_, 'g> {
     }
 
     pub(super) fn retaining_parameters(&self) -> Option<[Place<'g>; 3]> {
-        // Compose only a flat leaf with a possible body checkpoint.
         if !self.delivery.flat || !self.delivery.loop_delivery || self.delivery.calls_reached != 0 {
             return None;
         }
@@ -1682,9 +1585,6 @@ impl<'g> CancellationTrace<'_, 'g> {
         if access != argument || input != source {
             return Ok(None);
         }
-        // The sole reached call in this straight frame is unmasked. Its
-        // direct immutable Bool input admits both values, independently of
-        // reaching the call. No caller-side correlation is discarded.
         budget.step(1)?;
         let Some(NodeFactKind::Expression(facts)) = self.fact_kind(node) else {
             return Ok(None);
@@ -1734,9 +1634,6 @@ impl<'g> CancellationTrace<'_, 'g> {
             }
             insert_loan(&mut backing, loan, budget)?;
         }
-        // These stages become callee parameters, not caller cleanup operands.
-        // Bound the slot by its old and sole compatible input loans, never by
-        // the transient access loan. Entry itself still has the old contents.
         let loans = loan_set(backing, budget)?;
         if self.facts.is_indexed() {
             budget.step(state.len())?;
@@ -1768,10 +1665,6 @@ impl<'g> CancellationTrace<'_, 'g> {
         }))
     }
 
-    // Dynamic branches only admit a direct read of an immutable Bool
-    // parameter. Values of locals, arbitrary expressions and call results
-    // are not independent choices. The ordinary CFG's one-way edges already
-    // exclude branches ruled out by the typed outcomes.
     fn branch_parameter(&self, mut node: NodeId, budget: &mut Budget) -> ResultOf<Option<Slot>> {
         use crate::parser::NodeKind;
 
@@ -1837,10 +1730,6 @@ impl<'g> CancellationTrace<'_, 'g> {
             return frame.entry(self.known.input(mir.entry), self.body, budget);
         }
 
-        // A path condition is the pair of true and false parameter masks.
-        // Check before pushing, including a repeated loop path. Every key
-        // and worklist item is charged, so state splitting cannot grow past
-        // the caller's work and entry limits.
         let mut visited = BTreeSet::new();
         let mut pending = Vec::new();
         let enqueue = |path,
@@ -1883,9 +1772,6 @@ impl<'g> CancellationTrace<'_, 'g> {
             if (callee.is_some() || matches!(action, Action::BudgetBackedge { .. }))
                 && !deliveries.contains_key(&block)
             {
-                // Even after losing the receipt, a feasible independent path
-                // can expose a forbidden outward loan. Don't build cleanup
-                // or accumulate successors for a proof we cannot publish.
                 let admitted = frame.check(self.known.input(block), node, budget)?;
                 complete &= admitted;
                 if complete {
@@ -1909,8 +1795,6 @@ impl<'g> CancellationTrace<'_, 'g> {
                         continue;
                     };
                     let bit = 1u64 << slot;
-                    // The condition has already read its parameter. Preserve that
-                    // decision only if another read is possible, including on a backedge.
                     budget.step(1)?;
                     let keep = if self.live[pc].contains(&slot) {
                         bit
@@ -2018,8 +1902,6 @@ impl<'g> CancellationFrame<'_, 'g> {
                     match held.origin {
                         ValueOrigin::FreshResultOk => {}
                         ValueOrigin::FreshResultErr(_) if !scoped_join => {}
-                        // A live parent error is outside the scoped parent
-                        // exit, separately from checked child-stage retirement.
                         _ => return Ok(false),
                     }
                 }
@@ -2027,12 +1909,10 @@ impl<'g> CancellationFrame<'_, 'g> {
                     && self.locals.binary_search(&slot).is_err()
                     && self.params.binary_search(&slot).is_err()
                 {
-                    // Nested scopes and in-flight staging are not flat boundaries.
                     return Ok(false);
                 }
             }
         }
-        // Check outward storage before ending even the first local owner.
         match check_retained(
             self.retained,
             state,
@@ -2053,7 +1933,6 @@ impl<'g> CancellationFrame<'_, 'g> {
     ) -> ResultOf<CancellationExit<'g>> {
         let outward = self.retained.iter().next();
         let contents = outward.map(|(_, contents)| contents.slot());
-        // The outward evidence and the live-set member are distinct entries.
         budget.reserve(usize::from(outward.is_some()))?;
         let retained = outward.map(|(&parameter, contents)| RetainedAtDelivery {
             parameter: self.slots[parameter].place(self.module),
@@ -2068,13 +1947,9 @@ impl<'g> CancellationFrame<'_, 'g> {
         if self.indexed && matches!(state, Cow::Borrowed(_)) {
             budget.step(state.len())?;
         }
-        // Preserve the exit scratch charge even when reusing the suspended
-        // caller's buffer rather than making a second copy.
         budget.reserve(state.len() + usize::from(contents.is_some()))?;
         let mut abandoned = state.into_owned();
         let mut live = BTreeSet::from_iter(contents);
-        // The lexical body ends before parameter storage. Within a boundary
-        // all initialized dependents are scheduled before their sources.
         budget.reserve(self.params.len())?;
         live.extend(self.params.iter().copied());
         let boundary = (
@@ -2137,11 +2012,6 @@ pub(super) struct ReplacementCandidate<'g> {
 }
 
 impl<'g> ReplacementCandidate<'g> {
-    // `body` is the checked active contract for `implementation`, and `entry`
-    // belongs to the checked, empty, zero-argument `callee`. Prove that the
-    // active frame actually reaches that callee and has a single continuation
-    // through primitive cleanup and the deferred-field epilogue. Never ask
-    // the leaf's enabled-frame judgment to exit this active frame.
     pub(super) fn finish(
         self,
         caller: &Mir<'g>,
@@ -2250,8 +2120,6 @@ impl<'g> ReplacementCandidate<'g> {
     }
 }
 
-/// A bounded replacement state: exactly the designated regions are live,
-/// with no carried loans or other ownership contracts in those regions.
 fn replacement_state(
     state: &[State],
     first: Range<Slot>,
@@ -2272,7 +2140,6 @@ fn replacement_state(
     Ok(true)
 }
 
-// Read the adjacent ordinary successors without another CFG walk or state copy.
 fn replacement_site<'g>(
     blocks: &[Block<'g>],
     code: &[Instruction<'g>],
@@ -2319,8 +2186,6 @@ fn replacement_site<'g>(
 }
 
 impl<'g> ReplacementCandidate<'g> {
-    // Only after the two canonical entry contexts are established is there
-    // a delivery exit to construct. All inputs were moved from ordinary flow.
     fn installed_exit(
         &self,
         caller: &Mir<'g>,
@@ -2346,8 +2211,6 @@ impl<'g> ReplacementCandidate<'g> {
             retained: &BTreeMap::new(),
             indexed: self.indexed,
         };
-        // Admit a reached, move-only prefix. An ordinary call contract would
-        // not establish that an arbitrary operation before the region returns.
         for (index, block) in blocks[..displacement].iter().enumerate() {
             budget.step(1)?;
             if !matches!(block.operation, Operation::Move { from, into: Some(into) }
@@ -2374,7 +2237,6 @@ impl<'g> ReplacementCandidate<'g> {
         for field in old.clone().skip(1) {
             budget.step(1)?;
             let local = slots[field];
-            // Field + primitive Drop is an owned string in this storage model.
             if !matches!(local.projection, Some(Projection::Field(_)))
                 || local.cleanup != StorageCleanup::Drop
                 || local.custom_disposer.is_some()
@@ -2393,8 +2255,6 @@ impl<'g> ReplacementCandidate<'g> {
         {
             return Ok(None);
         }
-        // Build the exit from the post-install OWNER STATE, not from a normal
-        // suffix or from the old displacement action. No other storage is live.
         let on_delivery = match frame.exit(
             installed.into(),
             blocks[post_install_call].site.node,
@@ -2507,7 +2367,6 @@ pub(super) fn run<'a, 'g>(
     while blocks.len() < known.blocks.len() {
         let input = &known.blocks[blocks.len()];
         let pc = input.pc;
-        // The insertion reserved this copy alongside the saved input.
         let mut state = input.state.clone();
         let Instruction {
             node,
@@ -2615,10 +2474,6 @@ pub(super) fn run<'a, 'g>(
     if callable_frame.is_some() && !callable_exported {
         return Err(Stop::Pending(body));
     }
-    // Add the List- or guard-backed delivery judgment only for frames with a
-    // reached loop check. Entry-only owners keep their ordinary-only contract.
-    // A fresh Result export needs ordinary construction evidence. Do not add
-    // an entry-only delivery proof just because this frame can now retire it.
     let (trace, replacement) = if let Some(delivery) = admission.delivery() {
         (
             Some(CancellationTrace {
@@ -2726,8 +2581,6 @@ mod tests {
         for last in [0, 1] {
             assert_eq!(known.add(7, state(last), &mut budget).ok(), Some(last));
         }
-        // Probe the first state, behind one other state with equal loan contents.
-        // The two slots and three loans cost six units per exact comparison.
         for max_work in [11, 12] {
             let mut budget = Budget {
                 limits: AnalysisLimits {
