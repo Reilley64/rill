@@ -406,8 +406,7 @@ pub struct Block<'g> {
     pub site: Site<'g>,
     pub operation: Operation<'g>,
     pub terminator: Terminator,
-    // Closed only for a checked fresh constructor at the exact admitted type.
-    fresh_result_storage: Option<&'g std::path::Path>,
+    fresh_result_storage: Option<flow::transfer::FreshStorage<'g>>,
 }
 
 /// A named or temporary storage root, optionally projected to member storage.

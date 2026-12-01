@@ -1335,7 +1335,8 @@ pub(super) fn visit_dependencies<'g>(
                                     wrapper,
                                     storage_source: child
                                         .fresh_result_storage
-                                        .ok_or(Stop::Pending(child.site.node))?,
+                                        .ok_or(Stop::Pending(child.site.node))?
+                                        .path(),
                                 },
                             ),
                             Operation::StageScopedValue {
@@ -1402,7 +1403,7 @@ pub(super) fn visit_dependencies<'g>(
                     .map_or(ResultConstructor, |storage_source| FreshResultConstructor {
                         variant,
                         wrapper,
-                        storage_source,
+                        storage_source: storage_source.path(),
                     }),
                 budget,
             )?,
