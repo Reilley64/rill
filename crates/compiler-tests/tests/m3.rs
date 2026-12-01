@@ -1516,5 +1516,7 @@ fn source_only_standard_root_without_output_gives_the_ordinary_missing_import() 
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(has_code(&error, "R0400"), "{error:?}");
     f.write("app/main.rill", "import std;");
-    load(f.request()).unwrap();
+    let error = load(f.request()).unwrap_err();
+    assert_eq!(error.kind, FailureKind::SourceRejected);
+    assert!(has_code(&error, "R0400"), "{error:?}");
 }

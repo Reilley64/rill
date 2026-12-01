@@ -199,7 +199,7 @@ fn installed_result_default_is_canonical_without_an_error_binding() {
                 })
                 .unwrap();
                 let report = analyze_typed(&graph, AnalysisLimits::default());
-                assert_eq!(report.completion(), TypedCompletion::Incomplete);
+                assert_eq!(report.completion(), TypedCompletion::Checked);
                 assert!(
                     report.bodies().findings().is_empty(),
                     "{:?}",

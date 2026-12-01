@@ -123,11 +123,11 @@ fn installed_option(profile: &InstalledRequest) {
                 report.bodies().obligations()
             );
         }
-        assert_eq!(report.completion(), TypedCompletion::Incomplete);
-        assert_eq!(
-            report.core_blockers().len(),
-            4,
-            "other contracts are still missing"
+        assert_eq!(report.completion(), TypedCompletion::Checked);
+        assert!(
+            report.core_blockers().is_empty(),
+            "the two loaded modules need no other contract: {:?}",
+            report.core_blockers()
         );
         assert!(
             report.bodies().findings().is_empty(),

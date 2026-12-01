@@ -483,7 +483,14 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     {
         completion = ScalarFailureKind::ResourceLimit;
     }
-    let result_use = if completion != ScalarFailureKind::ResourceLimit {
+    let present = core::Present::of(graph, &mut budget).unwrap_or_else(|()| {
+        completion = ScalarFailureKind::ResourceLimit;
+        core::Present::default()
+    });
+    let installed = graph.installed_source_keys().is_some();
+    let result_use = if completion != ScalarFailureKind::ResourceLimit
+        && (core.result.is_some() || installed && !present.result)
+    {
         let mut report = ResultUseReport::default();
         if result_use::check(
             &inventory,
@@ -558,12 +565,8 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     {
         completion = ScalarFailureKind::ResourceLimit;
     }
-    let present = core::Present::of(graph, &mut budget).unwrap_or_else(|()| {
-        completion = ScalarFailureKind::ResourceLimit;
-        core::Present::default()
-    });
-    let representation_complete = (!present.result
-        || core.result.is_some_and(|r| r.representation.is_some()))
+    let representation_complete = installed
+        && (!present.result || core.result.is_some_and(|r| r.representation.is_some()))
         && (!present.convert || core.conversions.bytes_representation().is_some())
         && collections.representations_complete(&present)
         && ownership.representations_complete();
