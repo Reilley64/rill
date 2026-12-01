@@ -32,6 +32,8 @@ mod list_get;
 mod list_i32_literal;
 mod list_source;
 mod option_calls;
+mod program;
+pub(super) use program::Program;
 mod scoped_result;
 pub(super) use scoped_result::lower_fresh_scoped_children;
 mod reference_results;
@@ -544,13 +546,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             incoming_shared_i32: BTreeSet::new(),
             text_list_disposal: None,
             record_field_disposal: None,
-            slots: Vec::new(),
-            code: Vec::new(),
-            calls: Vec::new(),
-            list_arrow_pairs: Vec::new(),
+            program: Program::default(),
             incoming_list_arrow: None,
-            cleanups: Vec::new(),
-            body_scope: None,
             forwarding_statement: None,
             retaining_gate: None,
             retaining_gate_values: [true; 2],
@@ -564,7 +561,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return_contract,
             callable_frame: None,
             proved_variant_cleanup: Vec::new(),
-            observing_disposers: Vec::new(),
             budget,
         }
     }
@@ -824,7 +820,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             self.embed_member(root, child, Projection::TupleElement(outer))?;
         }
-        self.slots[root].members = self.slots.len() - root - 1;
+        self.program.slots[root].members = self.program.slots.len() - root - 1;
         Ok(Some(root))
     }
 
@@ -878,7 +874,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             self.embed_member(root, child, Projection::Field(outer.declaration))?;
         }
-        self.slots[root].members = self.slots.len() - root - 1;
+        self.program.slots[root].members = self.program.slots.len() - root - 1;
         Ok(Some(root))
     }
 
@@ -888,14 +884,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         child: Slot,
         projection: Projection<'g>,
     ) -> ResultOf<()> {
-        self.budget.step(1)?;
-        self.slots[child].projection = Some(projection);
-        self.slots[root].moves |= self.slots[child].moves;
-        for slot in self.slots[child].storage(child) {
-            self.budget.step(1)?;
-            self.slots[slot].owner = root;
-        }
-        Ok(())
+        self.program
+            .embed_member(root, child, projection, self.budget)
     }
 
     fn local(&mut self, id: &'g DeclarationId, node: NodeId, ty: &Type<'g>) -> ResultOf<Slot> {
@@ -1029,24 +1019,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         cleanup: StorageCleanup<'g>,
         reference_option: Option<ReferenceOption>,
     ) -> ResultOf<Slot> {
-        self.budget.reserve(1)?;
-        let slot = self.slots.len();
-        self.slots.push(Local {
-            node,
-            owner: slot,
-            projection: None,
-            members: 0,
-            reference_member: false,
-            has_guard_field: false,
-            custom_disposer: None,
-            scalar_borrow_temporary: false,
-            exclusive_field_reborrow: false,
-            exclusive_member: false,
-            reference_option,
-            moves,
-            cleanup,
-        });
-        Ok(slot)
+        self.program
+            .allocate_slot(node, moves, cleanup, reference_option, self.budget)
     }
 
     fn is_list_i32(&self, ty: &Type<'g>) -> bool {
@@ -1515,8 +1489,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         members: usize,
     ) -> ResultOf<Slot> {
         self.budget.reserve(1 + members)?;
-        let root = self.slots.len();
-        self.slots.push(Local {
+        let root = self.program.slots.len();
+        self.program.slots.push(Local {
             node,
             owner: root,
             projection: None,
@@ -1554,7 +1528,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 && exclusive_i32_reference(ty);
             let reference_member = shared_primitive_reference(ty) || exclusive_member;
             observed |= reference_member;
-            self.slots[root].exclusive_member |= exclusive_member;
+            self.program.slots[root].exclusive_member |= exclusive_member;
             let cleanup = if owns_text(ty) {
                 StorageCleanup::Drop
             } else if reference_member || matches!(ty.as_ref(), TypeTerm::Primitive(_)) {
@@ -1562,14 +1536,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else if matches!(projection, Projection::Field(_))
                 && let Some(release) = self.guard_release(ty)?
             {
-                self.slots[root].has_guard_field = true;
+                self.program.slots[root].has_guard_field = true;
                 StorageCleanup::ReleaseGuard(release)
             } else {
                 return Err(Stop::Pending(node));
             };
             let moves = cleanup != StorageCleanup::End || exclusive_member;
-            self.slots[root].moves |= moves;
-            self.slots.push(Local {
+            self.program.slots[root].moves |= moves;
+            self.program.slots.push(Local {
                 node,
                 owner: root,
                 projection: Some(projection),
@@ -1589,7 +1563,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         // liveness keeps their sources until the record's cleanup.
         if observed && custom_disposer.is_some() {
             self.budget.reserve(1)?;
-            self.observing_disposers.push(root);
+            self.program.observing_disposers.push(root);
         }
         Ok(root)
     }
@@ -1775,7 +1749,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let child = self.field(left, root, field)?;
             self.budget.step(1)?;
             // Only replace a nonempty child region from a standalone value.
-            if self.slots[child].members == 0 {
+            if self.program.slots[child].members == 0 {
                 return Err(Stop::Pending(left));
             }
             let Some((source, _)) = self.whole_named_owned_place(value)? else {
@@ -1908,7 +1882,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let Some(from) = self.named_nested_tuple_root(path)? else {
             return Ok(None);
         };
-        self.budget.step(self.slots[from].storage(from).len())?;
+        self.budget
+            .step(self.program.slots[from].storage(from).len())?;
         if facts.ty != *expected {
             return Err(Stop::Pending(value));
         }
@@ -1916,18 +1891,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     pub(super) fn clone_region(&mut self, from: Slot, dest: NodeId) -> ResultOf<Slot> {
-        let region = self.slots[from].storage(from);
-        let owner = self.slots.len();
-        self.budget.step(region.len())?;
-        self.budget.reserve(region.len())?;
-        for slot in region {
-            self.slots.push(Local {
-                node: dest,
-                owner,
-                ..self.slots[slot]
-            });
-        }
-        Ok(owner)
+        self.program.clone_region(from, dest, self.budget)
     }
 
     fn nested_construction_slot(
@@ -1978,13 +1942,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn field(&mut self, node: NodeId, root: Slot, id: &DeclarationId) -> ResultOf<Slot> {
-        for field in self.slots[root].storage(root).skip(1) {
-            self.budget.step(1)?;
-            if matches!(self.slots[field].projection, Some(Projection::Field(f)) if f.id == *id) {
-                return Ok(field);
-            }
-        }
-        Err(Stop::Pending(node))
+        self.program.field(node, root, id, self.budget)
     }
 
     fn nested_field(
@@ -1994,16 +1952,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         outer: &DeclarationId,
         inner: &DeclarationId,
     ) -> ResultOf<(Slot, Slot)> {
-        let child = self.field(node, root, outer)?;
-        for field in self.slots[child].storage(child).skip(1) {
-            self.budget.step(1)?;
-            if matches!(self.slots[field].projection, Some(Projection::NestedField { outer: parent, inner: leaf })
-                if parent.id == *outer && leaf.id == *inner)
-            {
-                return Ok((child, field));
-            }
-        }
-        Err(Stop::Pending(node))
+        self.program
+            .nested_field(node, root, outer, inner, self.budget)
     }
 
     fn nested_tuple_member_slot(
@@ -2013,31 +1963,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         outer: usize,
         inner: Option<usize>,
     ) -> ResultOf<Slot> {
-        for slot in self.slots[root].storage(root).skip(1) {
-            self.budget.step(1)?;
-            match (inner, self.slots[slot].projection) {
-                (None, Some(Projection::TupleElement(index))) if index == outer => return Ok(slot),
-                (Some(index), Some(Projection::NestedTupleElement { outer: a, inner: b }))
-                    if (a, b) == (outer, index) =>
-                {
-                    return Ok(slot);
-                }
-                _ => {}
-            }
-        }
-        Err(Stop::Pending(node))
+        self.program
+            .nested_tuple_member_slot(node, root, outer, inner, self.budget)
     }
 
     fn element(&mut self, node: NodeId, root: Slot, position: usize) -> ResultOf<Slot> {
-        self.budget.step(1)?;
-        if position >= self.slots[root].members {
-            return Err(Stop::Pending(node));
-        }
-        let slot = root + 1 + position;
-        match self.slots[slot].projection {
-            Some(Projection::TupleElement(index)) if index == position => Ok(slot),
-            _ => Err(Stop::Pending(node)),
-        }
+        self.program.element(node, root, position, self.budget)
     }
 
     fn member(&mut self, node: NodeId, root: Slot, projection: Projection<'g>) -> ResultOf<Slot> {
@@ -2051,14 +1982,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     pub(super) fn emit(&mut self, node: NodeId, action: Action<'g>, edges: Edges) -> ResultOf<Pc> {
-        self.budget.reserve(1)?;
-        let pc = self.code.len();
-        self.code.push(Instruction {
-            node,
-            action,
-            edges,
-        });
-        Ok(pc)
+        self.program.emit(node, action, edges, self.budget)
     }
 
     pub(super) fn cleanup(&mut self, node: NodeId, slots: &[Slot], next: Pc) -> ResultOf<Pc> {
@@ -2076,14 +2000,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         next: Pc,
         action: fn(usize) -> Action<'g>,
     ) -> ResultOf<Pc> {
-        if slots.is_empty() {
-            return Ok(next);
-        }
-        self.budget.reserve(1 + slots.len())?;
-        let index = self.cleanups.len();
-        // Locals are collected in declaration order, and get consecutive slot ids.
-        self.cleanups.push(slots.to_vec());
-        self.emit(node, action(index), Edges::Next(next))
+        self.program
+            .emit_cleanup(node, slots, next, action, self.budget)
     }
 
     fn bool_deref_descriptor_slot(&mut self, node: NodeId, path: &PlacePath<'g>) -> ResultOf<Slot> {
@@ -2413,9 +2331,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.forwarding_statement = forwarding.map(|call| (call, prefix));
             }
             if !locals.is_empty()
-                && let Action::EndScope(index) = self.code[tail].action
+                && let Action::EndScope(index) = self.program.code[tail].action
             {
-                self.body_scope = Some(index);
+                self.program.body_scope = Some(index);
             }
             tail = self.check_retained(node, tail)?;
         }
@@ -2434,12 +2352,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     _ => false,
                 };
                 if simple
-                    && let Action::Read { from, into: None } = self.code[tail].action
+                    && let Action::Read { from, into: None } = self.program.code[tail].action
                     && from < u64::BITS as usize
-                    && syntax[self.slots[from].node].kind == NodeKind::Parameter
-                    && let Edges::Next(branch) = self.code[tail].edges
-                    && self.code[branch].node == test
-                    && matches!(self.code[branch].edges, Edges::Branch { .. })
+                    && syntax[self.program.slots[from].node].kind == NodeKind::Parameter
+                    && let Edges::Next(branch) = self.program.code[tail].edges
+                    && self.program.code[branch].node == test
+                    && matches!(self.program.code[branch].edges, Edges::Branch { .. })
                 {
                     self.list_delivery_loop = Some((child, test));
                 }
@@ -2668,13 +2586,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     return self.terminal_two_hop_store(node, left, value, next, depth);
                 }
                 let (target, source) = self.assignment_target(left, facts, value, depth + 1)?;
-                if self.slots[target].reference_option.is_some()
+                if self.program.slots[target].reference_option.is_some()
                     || matches!(
-                        self.slots[target].cleanup,
+                        self.program.slots[target].cleanup,
                         StorageCleanup::DisposeListI32(_) | StorageCleanup::DisposeListText(_)
                     )
-                    || self.slots[target].projection.is_some()
-                        && self.slots[target].guard_release().is_some()
+                    || self.program.slots[target].projection.is_some()
+                        && self.program.slots[target].guard_release().is_some()
                 {
                     return Err(Stop::Pending(left));
                 }
@@ -2773,7 +2691,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     } else {
                         self.slot(value, &ty)?
                     };
-                    if self.slots[output].contains_guard() {
+                    if self.program.slots[output].contains_guard() {
                         return Err(Stop::Pending(value));
                     }
                     let export = self.emit(node, Action::Export(output), Edges::Next(returning))?;
@@ -2867,7 +2785,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     let yes = yes?;
                     self.retaining_gate_values = parent;
                     let head = self.condition(cond, yes, next, depth + 1)?;
-                    self.code[backedge].edges = Edges::Next(head);
+                    self.program.code[backedge].edges = Edges::Next(head);
                     return Ok(head);
                 } else {
                     next
@@ -2951,19 +2869,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(value));
         }
         let backing = self.slot(call_node, &produced.ty)?;
-        if self.slots[backing].custom_disposer.is_some()
-            || self.slots[backing].moves
-            || self.slots[backing].contains_guard()
+        if self.program.slots[backing].custom_disposer.is_some()
+            || self.program.slots[backing].moves
+            || self.program.slots[backing].contains_guard()
         {
             return Err(Stop::Pending(value));
         }
-        self.slots[backing].scalar_borrow_temporary = true;
+        self.program.slots[backing].scalar_borrow_temporary = true;
         let member = self.field(value, backing, &field.id)?;
-        let Some(projection) = self.slots[member].projection else {
+        let Some(projection) = self.program.slots[member].projection else {
             return Err(Stop::Pending(value));
         };
         let holder = self.slot(borrow, &descriptor.ty)?;
-        self.slots[holder].scalar_borrow_temporary = true;
+        self.program.slots[holder].scalar_borrow_temporary = true;
         let finish = self.cleanup(statement, &[backing, holder], next)?;
         let read = self.emit(
             value,
@@ -3063,16 +2981,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
         let backing = self.slot(call_node, &produced.ty)?;
         if !boolean
-            && (self.slots[backing].custom_disposer.is_some()
-                || self.slots[backing].moves
-                || self.slots[backing].contains_guard())
+            && (self.program.slots[backing].custom_disposer.is_some()
+                || self.program.slots[backing].moves
+                || self.program.slots[backing].contains_guard())
         {
             return Err(Stop::Pending(call_node));
         }
-        self.slots[backing].scalar_borrow_temporary = true;
+        self.program.slots[backing].scalar_borrow_temporary = true;
         let (holder, after_borrow) = if let Some(read) = read {
             let holder = self.slot(borrow, &descriptor.ty)?;
-            self.slots[holder].scalar_borrow_temporary = true;
+            self.program.slots[holder].scalar_borrow_temporary = true;
             let finish = self.cleanup(statement, &[backing, holder], next)?;
             let observe = self.emit(
                 read,
@@ -3382,7 +3300,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(read));
         }
         let from = parameter.slot;
-        let Some(Projection::VariantPayload { variant, index }) = self.slots[from + 1].projection
+        let Some(Projection::VariantPayload { variant, index }) =
+            self.program.slots[from + 1].projection
         else {
             return Err(pending);
         };
@@ -3636,7 +3555,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 };
                 // Marks the slot just paid for: no new entry, no lookup.
                 if self.exclusive_field_reborrow(initializer, ty) {
-                    self.slots[local].exclusive_field_reborrow = true;
+                    self.program.slots[local].exclusive_field_reborrow = true;
                     self.exclusive_field_reborrows += 1;
                 }
                 self.budget.reserve(1)?;
@@ -3865,7 +3784,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         } else {
             self.slot(source, &facts.ty)?
         };
-        if self.slots[scratch].custom_disposer.is_some() || self.slots[scratch].contains_guard() {
+        if self.program.slots[scratch].custom_disposer.is_some()
+            || self.program.slots[scratch].contains_guard()
+        {
             return Err(Stop::Pending(node));
         }
         let mut tail = if access != Access::Owned {
@@ -3879,7 +3800,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 .locals
                 .get(binder.declaration)
                 .ok_or(Stop::Pending(node))?;
-            let site = self.slots[into].node;
+            let site = self.program.slots[into].node;
             // A direct owned binder has the same checked type and member order as
             // its child region in the proved named source. Its local is standalone.
             if (nested_record || nested_tuple)
@@ -3978,11 +3899,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         ) else {
             return Err(Stop::Pending(node));
         };
-        self.budget.step(self.slots[into].storage(into).len())?;
+        self.budget
+            .step(self.program.slots[into].storage(into).len())?;
         if facts.access != Access::Owned || facts.ty != *expected || elements.len() != types.len() {
             return Err(Stop::Pending(node));
         }
-        let outer = match self.slots[into].projection {
+        let outer = match self.program.slots[into].projection {
             None => None,
             Some(Projection::TupleElement(position)) => Some(position),
             _ => return Err(Stop::Pending(node)),
@@ -5227,7 +5149,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let (origin_node, constructor) = self.checked_scalar_error(node, facts, data)?;
-        let fresh_storage = match self.slots[into].cleanup {
+        let fresh_storage = match self.program.slots[into].cleanup {
             StorageCleanup::FreshBoolResult(storage)
                 if bool_result_error(&data.result).is_some() =>
             {
@@ -5262,12 +5184,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let ty = facts.ty.clone();
         let slot = self.slot(value, &ty)?;
         // This slice retires a moved residence, not arbitrary discarded Result expressions.
-        if matches!(self.slots[slot].cleanup, StorageCleanup::FreshBoolResult(_))
-            && facts.path.is_none()
+        if matches!(
+            self.program.slots[slot].cleanup,
+            StorageCleanup::FreshBoolResult(_)
+        ) && facts.path.is_none()
         {
-            self.slots[slot].cleanup = StorageCleanup::Unlowered;
+            self.program.slots[slot].cleanup = StorageCleanup::Unlowered;
         }
-        let end = if self.slots[slot].needs_boundary_cleanup() {
+        let end = if self.program.slots[slot].needs_boundary_cleanup() {
             self.cleanup(statement, &[slot], next)?
         } else {
             self.emit(statement, Action::End(slot), Edges::Next(next))?
@@ -5605,7 +5529,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let checked = self.checked_record_postfix(
                 constructor,
                 data,
-                self.slots[into].owner,
+                self.program.slots[into].owner,
                 node,
                 record_depth,
             )?;
@@ -5754,7 +5678,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         TypeTerm::Reference { mutable: true, .. }
                     );
                     let parent = self.place(parent)?;
-                    if self.slots[parent].contains_guard() {
+                    if self.program.slots[parent].contains_guard() {
                         return Err(Stop::Pending(node));
                     }
                     Action::Reborrow {
@@ -5813,9 +5737,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     } else {
                         self.resolve_place(operand, path)?
                     };
-                    if self.slots[from].contains_guard()
+                    if self.program.slots[from].contains_guard()
                         || (matches!(
-                            self.slots[from].projection,
+                            self.program.slots[from].projection,
                             Some(Projection::TupleElement(_))
                         ) && (operand_facts.access != Access::Owned
                             || !matches!(operand_facts.ty.as_ref(), TypeTerm::Primitive(_))))
@@ -5833,7 +5757,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             NodeKind::Prefix("*") if matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() != "string") =>
             {
                 let from = self.place(syntax.children[0])?;
-                if self.slots[from].guard_release().is_some() {
+                if self.program.slots[from].guard_release().is_some() {
                     return Err(Stop::Pending(node));
                 }
                 Action::Dereference {
@@ -5857,7 +5781,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let Some(DataExpression::Tuple { elements }) = &facts.data else {
                     return Err(Stop::Pending(node));
                 };
-                if self.slots[into].members != elements.len() {
+                if self.program.slots[into].members != elements.len() {
                     return Err(Stop::Pending(node));
                 }
                 let initializers = elements
@@ -5883,7 +5807,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let nested = matches!(proof, Some(ExpressionProof::NestedRecordConstruction));
                 if nested {
                     self.check_nested_record_fields(node, data)?;
-                } else if self.slots[into].members != data.fields.len() {
+                } else if self.program.slots[into].members != data.fields.len() {
                     return Err(Stop::Pending(node));
                 }
                 let initializers = data
@@ -5988,9 +5912,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let from = self.resolve_place(base, path)?;
         self.budget.step(3 + fields.len())?;
         if input.ty != data.ty
-            || !self.slots[from].moves
-            || self.slots[from].members != fields.len()
-            || self.slots[into].members != fields.len()
+            || !self.program.slots[from].moves
+            || self.program.slots[from].members != fields.len()
+            || self.program.slots[into].members != fields.len()
             || !fields
                 .iter()
                 .all(|field| matches!(field.ty.as_ref(), TypeTerm::Primitive(_)))
@@ -6006,7 +5930,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         self.budget.reserve(data.fields.len())?;
         let mut replacements = Vec::with_capacity(data.fields.len());
-        let first_stage = self.slots.len();
+        let first_stage = self.program.slots.len();
         let mut observable = false;
         for field in &data.fields {
             let value = self.ungroup(field.expression)?;
@@ -6038,7 +5962,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             let target = self.field(node, from, &field.field.id)?;
             // The scoped witness does not settle ordering several observable disposals.
-            if self.slots[target].moves && std::mem::replace(&mut observable, true) {
+            if self.program.slots[target].moves && std::mem::replace(&mut observable, true) {
                 return Err(Stop::Pending(node));
             }
             let incoming = self.slot(field.expression, &facts.ty)?;
@@ -6238,7 +6162,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         };
         if !fact.flow.returns
             || elements.len() != types.len()
-            || self.slots[into].members != elements.len()
+            || self.program.slots[into].members != elements.len()
             || !types
                 .iter()
                 .all(|ty| matches!(ty.as_ref(), TypeTerm::Primitive(_)))
@@ -6372,7 +6296,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.budget.step(fields.len())?;
         if data.base.is_some()
             || !data.arguments.is_empty()
-            || self.slots[into].members != fields.len()
+            || self.program.slots[into].members != fields.len()
             || fields.len() != data.fields.len()
             || !fields
                 .iter()
@@ -6493,7 +6417,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 // moving the source. Check successive acquisitions in flow;
                 // repeated source moves need the full capture/use judgment.
                 let moves_source = |fact: &CaptureFact<'_>, slot: Slot| {
-                    self.slots[slot].moves
+                    self.program.slots[slot].moves
                         && !matches!(fact.form, CaptureForm::ExplicitBorrow { .. })
                 };
                 if std::ptr::eq(first.path.root, fact.path.root)
@@ -6517,7 +6441,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 callable_field(&self.value(site)?.ty).and_then(|second| {
                     let layout = callable_transport_layout(field, second)?;
                     let matches_cleanup = |field, slot: Slot| {
-                        self.slots[slot].cleanup
+                        self.program.slots[slot].cleanup
                             == match field {
                                 CallableField::OwnedString => StorageCleanup::Drop,
                                 _ => StorageCleanup::End,
@@ -6976,13 +6900,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if *mode != invocation.mode
             || !parameters.is_empty()
             || elements.len() != 2
-            || self.slots[into].members != 2
+            || self.program.slots[into].members != 2
         {
             return Err(Stop::Pending(node));
         }
         let call = if *mode == InvocationMode::ReadOnly {
             self.budget.step(3)?;
-            if self.slots[into].moves
+            if self.program.slots[into].moves
                 || !elements.iter().all(|ty| {
                     matches!(ty.as_ref(), TypeTerm::Primitive(_)) && !owns_text(ty)
                         || shared_primitive_reference(ty)
@@ -7104,7 +7028,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         arguments: PropagatingArguments,
     ) -> ResultOf<Pc> {
         if Some(call.callee) == self.dispose
-            || into.is_some_and(|slot| self.slots[slot].contains_guard())
+            || into.is_some_and(|slot| self.program.slots[slot].contains_guard())
         {
             return Err(Stop::Pending(node));
         }
@@ -7153,8 +7077,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.budget.step(pipe + 1)?;
                 args[..=pipe].rotate_left(1);
             }
-            let index = self.calls.len();
-            self.calls.push(Call {
+            let index = self.program.calls.len();
+            self.program.calls.push(Call {
                 callee: call.callee,
                 forwarding_prefix: None,
                 args: std::mem::take(&mut args),
@@ -7170,7 +7094,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         for (position, (formal, arg)) in order.enumerate().rev() {
             self.budget.step(1)?;
             let slot = match call_index {
-                Some(index) => self.calls[index].args[formal],
+                Some(index) => self.program.calls[index].args[formal],
                 None => args[position],
             };
             entry = if let Some(early) =
@@ -7350,7 +7274,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
         let argument = self.written_scalar_argument(node, facts, call, depth)?;
-        if into.is_some_and(|slot| self.slots[slot].contains_guard()) {
+        if into.is_some_and(|slot| self.program.slots[slot].contains_guard()) {
             return Err(pending());
         }
         let input = &self.normal_value(argument)?.ty;
@@ -7386,8 +7310,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         // call consumes only that stage and the scalar result has no loans.
         let stage = self.slot(argument, input)?;
         self.budget.reserve(2)?;
-        let index = self.calls.len();
-        self.calls.push(Call {
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
             callee: implementation,
             forwarding_prefix: None,
             args: vec![stage],
@@ -7604,8 +7528,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let actual_ty = actual.ty.clone();
         let stage = self.slot(*argument, &actual_ty)?;
         self.budget.reserve(2)?;
-        let index = self.calls.len();
-        self.calls.push(Call {
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
             callee: &header.declaration.id,
             forwarding_prefix: None,
             args: vec![stage],
@@ -7688,7 +7612,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 } if parameters.is_empty() && *result == facts.ty)
         } else {
             syntax[*argument].kind == NodeKind::Arrow
-                && self.slots[into].members == 2
+                && self.program.slots[into].members == 2
                 // This first witness admits only the carried shared/Bool pair.
                 && matches!(facts.ty.as_ref(), TypeTerm::Tuple(elements)
                     if matches!(elements.as_slice(), [descriptor, bit]
@@ -8085,8 +8009,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let actual_ty = actual.ty.clone();
         let stage = self.slot(*argument, &actual_ty)?;
         self.budget.reserve(2)?;
-        let index = self.calls.len();
-        self.calls.push(Call {
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
             callee: implementation,
             forwarding_prefix: None,
             args: vec![stage],
@@ -8177,8 +8101,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         };
         self.budget.reserve(2)?;
         let stage = self.slot(*argument, &actual)?;
-        let index = self.calls.len();
-        self.calls.push(Call {
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
             callee,
             forwarding_prefix: None,
             args: vec![stage],
@@ -8233,8 +8157,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.budget.reserve(3)?;
         let target_stage = self.slot(*target, &target_ty)?;
         let text_stage = self.slot(*text, &text_ty)?;
-        let index = self.calls.len();
-        self.calls.push(Call {
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
             callee: call.callee,
             forwarding_prefix: None,
             args: vec![target_stage, text_stage],
@@ -8309,7 +8233,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.read_value_place(*arg, written)?
             };
             let mut target = WrittenDisposal::Ordinary;
-            if let Some(release) = self.slots[operand].guard_release() {
+            if let Some(release) = self.program.slots[operand].guard_release() {
                 let Some(DataExpression::NativeOwnership(native)) = &facts.data else {
                     return Err(Stop::Pending(node));
                 };
@@ -8324,7 +8248,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else if let StorageCleanup::DisposeListI32(disposal)
             | StorageCleanup::DisposeListText(TextListDisposal {
                 list: disposal, ..
-            }) = self.slots[operand].cleanup
+            }) = self.program.slots[operand].cleanup
             {
                 self.check_list_dispose_call(node, facts, call, *arg, disposal, depth)?;
             } else if matches!(&facts.data, Some(DataExpression::DescriptorEnd)) {
@@ -8356,7 +8280,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     self.record_field_dispose_target(node, facts, call, depth, element)?;
                     target = WrittenDisposal::Text(element);
                 } else if !matches!(actual.ty.as_ref(), TypeTerm::Primitive(_))
-                    && !matches!((self.slots[operand].custom_disposer, &call.selection),
+                    && !matches!((self.program.slots[operand].custom_disposer, &call.selection),
                         (Some(expected), Some(selection))
                             if selection.implementation == expected && selection.substitution.is_empty())
                 {
@@ -8427,7 +8351,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if checked_carrier.is_none()
             && into.is_some_and(|slot| {
-                self.slots[slot].reference_option == Some(ReferenceOption::Shared)
+                self.program.slots[slot].reference_option == Some(ReferenceOption::Shared)
             })
             && let Some(lookup) = self.list_element_lookup(facts)
         {
@@ -8443,7 +8367,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         let family_store = checked_carrier.is_none() && !call.substitution.is_empty();
         if !(family_store || Self::direct_application_call(call))
-            || into.is_some_and(|slot| self.slots[slot].contains_guard())
+            || into.is_some_and(|slot| self.program.slots[slot].contains_guard())
         {
             return Err(Stop::Pending(node));
         }
@@ -8501,9 +8425,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             // A flat tuple can hold the conservative input union at its
             // root; a carried member read consults that whole root.
             let output = into.ok_or(Stop::Pending(node))?;
-            for member in self.slots[output].storage(output).skip(1) {
+            for member in self.program.slots[output].storage(output).skip(1) {
                 self.budget.step(1)?;
-                if self.slots[member].reference_member {
+                if self.program.slots[member].reference_member {
                     if !matches!(result.as_ref(), TypeTerm::Tuple(_)) {
                         return Err(Stop::Pending(node));
                     }
@@ -8574,12 +8498,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 tuple_or_leaf_admitted = true;
             }
             let slot = self.slot(arg, &ty)?;
-            if self.slots[slot].contains_guard() {
+            if self.program.slots[slot].contains_guard() {
                 return Err(Stop::Pending(arg));
             }
             args.push(slot);
         }
-        let index = self.calls.len();
+        let index = self.program.calls.len();
         let retention = match (pipe_retention, destination) {
             (Some(checked), _) => Some(checked),
             (None, Some(position)) => Some((
@@ -8615,7 +8539,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             Some(selection) if family_store => selection.implementation,
             _ => call.callee,
         };
-        self.calls.push(Call {
+        self.program.calls.push(Call {
             callee,
             forwarding_prefix,
             args,
@@ -8634,7 +8558,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         // pipe input runs once, ahead of all written arguments.
         for (i, arg) in argument_staging_order(&call.arguments, pipe_formal).rev() {
             self.budget.step(1)?;
-            let slot = self.calls[index].args[i];
+            let slot = self.program.calls[index].args[i];
             let root = if destination.is_some() {
                 self.ungroup_expression_at(arg, depth + 1)?.0
             } else {

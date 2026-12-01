@@ -56,12 +56,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             {
                 self.budget.step(1)?;
                 if let Some(&from) = self.locals.get(path.root)
-                    && self.slots[from].members == 2
+                    && self.program.slots[from].members == 2
                     && matches!(
-                        self.slots[from + 1 + position].cleanup,
+                        self.program.slots[from + 1 + position].cleanup,
                         StorageCleanup::FreshBoolResult(_)
                     )
-                    && self.slots[from + 2 - position].cleanup == StorageCleanup::End
+                    && self.program.slots[from + 2 - position].cleanup == StorageCleanup::End
                 {
                     return self.clone_region(from, site).map(Some);
                 }
@@ -72,19 +72,19 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(Stop::Pending(site));
         }
         let root = self.allocate_slot(site, true, StorageCleanup::End, None)?;
-        self.slots[root].members = 2;
+        self.program.slots[root].members = 2;
         for (i, ty) in types.iter().enumerate() {
             self.budget.step(1)?;
             let member = self.slot(site, ty)?;
-            if !match self.slots[member].cleanup {
+            if !match self.program.slots[member].cleanup {
                 StorageCleanup::FreshBoolResult(_) => i == position,
                 StorageCleanup::End => i != position,
                 _ => false,
             } {
                 return Err(Stop::Pending(site));
             }
-            self.slots[member].owner = root;
-            self.slots[member].projection = Some(Projection::TupleElement(i));
+            self.program.slots[member].owner = root;
+            self.program.slots[member].projection = Some(Projection::TupleElement(i));
         }
         Ok(Some(root))
     }
@@ -101,8 +101,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let into = into.ok_or(pending.clone())?;
         let (tuple, tuple_depth) = self.ungroup_expression_at(join.argument, depth + 1)?;
         if self.module.key.origin != Origin::Application
-            || self.slots[into].members != 2
-            || self.slots[into].custom_disposer.is_some()
+            || self.program.slots[into].members != 2
+            || self.program.slots[into].custom_disposer.is_some()
             || self.module.syntax.nodes[tuple].children.as_slice()
                 != join.slots.each_ref().map(|slot| slot.child.element)
             || !matches!(
@@ -124,7 +124,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Err(Stop::Pending(job.expression));
                 }
                 let from = self.resolve_place(job.expression, path)?;
-                if self.slots[from].moves || self.slots[from].cleanup != StorageCleanup::End {
+                if self.program.slots[from].moves
+                    || self.program.slots[from].cleanup != StorageCleanup::End
+                {
                     return Err(Stop::Pending(job.expression));
                 }
                 Some(from)
@@ -149,7 +151,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         // No checkpoint between forming the two environments, or between a
         // scalar copy and its transfer into its own environment.
         for (into, capture, expression) in jobs.into_iter().rev() {
-            let origin = self.slots[into].node;
+            let origin = self.program.slots[into].node;
             next = self.emit(
                 if capture.is_some() {
                     expression
@@ -273,7 +275,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let entry = frame.expression(job.expression, Some(output), export, job.depth)?;
         let capture = job
             .capture
-            .map(|_| frame.slots[received].place(self.module));
+            .map(|_| frame.program.slots[received].place(self.module));
         frame.budget.reserve(1)?;
         let body = flow::run(frame, entry, vec![received], None, false, None)?.mir;
         self.budget.reserve(1)?;
