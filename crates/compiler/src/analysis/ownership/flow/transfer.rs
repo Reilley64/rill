@@ -1369,16 +1369,16 @@ pub(super) fn transfer<'a, 'g>(
                 callable_owner,
                 pair_origin: (second.is_some() && !local_exclusive).then_some((node, mode)),
                 single_body: match cell_addend {
-                    Some(addend) => Some(SingleBody::MutableCell(MutableCell {
+                    Some(addend) => Some(Box::new(SingleBody::MutableCell(MutableCell {
                         origin: node,
                         field: slots[capture].node,
                         addend,
-                    })),
+                    }))),
                     None => (declared_shared_frame
                         && second.is_none()
                         && !local_exclusive
                         && mode == InvocationMode::ReadOnly)
-                        .then_some(SingleBody::Scalar(node)),
+                        .then(|| Box::new(SingleBody::Scalar(node))),
                 },
                 ..Held::default()
             });
@@ -1485,8 +1485,10 @@ pub(super) fn transfer<'a, 'g>(
             }
         }
         Action::InvokeMutableI32Cell { receiver, into } => {
-            let Some(SingleBody::MutableCell(cell)) =
-                initialized(&state[receiver], node)?.single_body
+            let Some(SingleBody::MutableCell(cell)) = initialized(&state[receiver], node)?
+                .single_body
+                .as_deref()
+                .copied()
             else {
                 return Err(Stop::Pending(node));
             };
@@ -1626,7 +1628,7 @@ pub(super) fn transfer<'a, 'g>(
             }
             let owner = shared_pair_owner(descriptor, node, budget)?;
             let held = initialized(&state[owner], node)?;
-            let Some(SingleBody::Scalar(origin)) = held.single_body else {
+            let Some(SingleBody::Scalar(origin)) = held.single_body.as_deref().copied() else {
                 return Err(Stop::Pending(node));
             };
             if held.capture_drops != [None, None] || !held.loans.is_empty() {

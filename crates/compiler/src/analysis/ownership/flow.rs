@@ -17,7 +17,6 @@ pub(super) mod transfer;
 // Retain distinct continuing states at a join. Every feasible incoming state
 // must authorize a read, and each MIR successor cleans only what it still owns.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[allow(clippy::large_enum_variant)]
 enum State {
     Vacant,
     Initialized(Held),
@@ -32,7 +31,7 @@ struct Held {
     /// A checked pair body acquired at this local arrow, not just a callable type.
     pair_origin: Option<(NodeId, InvocationMode)>,
     /// The checked one-capture body of the environment currently in this slot.
-    single_body: Option<SingleBody>,
+    single_body: Option<Box<SingleBody>>,
     /// The original parameter of an already-running outer disposer.
     disposal_started_at: Option<NodeId>,
     /// Provenance accompanies the value, not the slot. Retained descriptors
