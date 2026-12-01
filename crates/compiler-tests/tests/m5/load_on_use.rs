@@ -1,7 +1,7 @@
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{Completion, GraphCompletion, analyze_ownership, lower_root};
-use compiler::analysis::scalars::BodyOwner;
+use compiler::analysis::scalars::{BodyOwner, ScalarUnsupported};
 use compiler::analysis::typed::TypedCompletion;
 
 fn standard_paths(graph: &loader::Graph) -> Vec<&str> {
@@ -343,6 +343,91 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                 )
                 .unwrap();
                 assert!(alone.statistics().max_depth <= before.max_depth);
+            }
+        },
+    );
+}
+
+// ri-qlh.58
+#[test]
+fn a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed() {
+    installed(
+        "load_on_use::a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed",
+        |request| {
+            let std = request
+                .entry
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("lib/rill/std");
+            for (absent, source, present, reason) in [
+                (
+                    "collection.rill",
+                    "function f(): i32 { let a = [1i32]; return 1i32; }\n",
+                    ["collection.rill", "core.rill", "option.rill"].as_slice(),
+                    ScalarUnsupported::CoreAdmission,
+                ),
+                (
+                    "format.rill",
+                    "function f(): string { return `${1i32}`; }\n",
+                    ["core.rill", "format.rill"].as_slice(),
+                    ScalarUnsupported::Formatting,
+                ),
+            ] {
+                fs::write(&request.entry, source).unwrap();
+                for request in modes(&request) {
+                    let context = format!("{source:?} test_mode {}", request.test_mode);
+                    let graph = loader::load_installed(request.clone()).expect(&context);
+                    assert_eq!(standard_paths(&graph), present, "{context}");
+                    let report = analyze_typed(&graph, AnalysisLimits::default());
+                    assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
+
+                    let hidden = std.join("hidden.rill");
+                    fs::rename(std.join(absent), &hidden).unwrap();
+                    let graph = loader::load_installed(request).expect(&context);
+                    let paths = standard_paths(&graph);
+                    assert!(!paths.contains(&absent), "{context}: {paths:?}");
+                    let report = analyze_typed(&graph, AnalysisLimits::default());
+                    assert_eq!(
+                        report.completion(),
+                        TypedCompletion::Incomplete,
+                        "{context}"
+                    );
+                    assert!(report.core_blockers().is_empty(), "{context}");
+                    assert!(report.bodies().findings().is_empty(), "{context}");
+                    let obligations: Vec<_> = report
+                        .bodies()
+                        .obligations()
+                        .iter()
+                        .map(|o| (o.reason, o.site.span.bytes().escape_ascii().to_string()))
+                        .collect();
+                    assert_eq!(obligations.len(), 1, "{context}: {obligations:?}");
+                    assert_eq!(obligations[0].0, reason, "{context}");
+                    fs::rename(hidden, std.join(absent)).unwrap();
+                }
+            }
+
+            fs::write(
+                &request.entry,
+                "import std::{Option};\nfunction f(x: Option<i32>): i32 { let a = x?; return 1i32; }\n",
+            )
+            .unwrap();
+            let hidden = std.join("hidden.rill");
+            fs::rename(std.join("option.rill"), hidden).unwrap();
+            for request in modes(&request) {
+                let context = format!("test_mode {}", request.test_mode);
+                let error = loader::load_installed(request).unwrap_err();
+                assert_eq!(error.kind, loader::FailureKind::SourceRejected, "{context}");
+                assert_eq!(error.path, None, "{context}");
+                assert!(
+                    error
+                        .findings
+                        .iter()
+                        .all(|f| f.code == Some("R0400")
+                            && f.message == "import has no public target"),
+                    "{context}: {error:?}"
+                );
             }
         },
     );

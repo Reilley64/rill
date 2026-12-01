@@ -17,10 +17,6 @@ pub fn pinned_ownership_archive() -> &'static [u8] {
     OWNERSHIP_ARCHIVE.unwrap_or_default()
 }
 
-pub(super) fn is_ownership_source(path: &str) -> bool {
-    matches!(path, "shared.rill" | "mutex.rill" | "channel.rill")
-}
-
 pub(super) fn observe_ownership_archive(
     host: &mut Host,
     prefix: &Path,

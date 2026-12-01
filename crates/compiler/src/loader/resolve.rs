@@ -464,13 +464,7 @@ impl Engine {
         self.capture_error_storage()?;
         let mut archive = None;
         if let Some(prefix) = prefix.filter(|_| self.installed.is_some()) {
-            for key in self.modules.keys() {
-                self.host.charge(1)?;
-                if key.origin == Origin::Standard && installed::is_ownership_source(&key.path) {
-                    archive = installed::observe_ownership_archive(&mut self.host, prefix)?;
-                    break;
-                }
-            }
+            archive = installed::observe_ownership_archive(&mut self.host, prefix)?;
         }
         self.host.replay(
             self.request.limits,

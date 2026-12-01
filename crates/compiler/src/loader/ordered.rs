@@ -80,10 +80,6 @@ impl<K: Order + Clone, V> OrderedMap<K, V> {
         self.0.len()
     }
 
-    pub(super) fn keys(&self) -> impl Iterator<Item = &K> {
-        self.0.keys().map(|key| &key.0)
-    }
-
     pub(super) fn values(&self) -> impl Iterator<Item = &V> {
         self.0.values()
     }
