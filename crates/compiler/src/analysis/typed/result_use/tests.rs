@@ -346,6 +346,59 @@ fn a_different_settled_winner_gets_no_scoped_behavior_and_no_winner_still_needs_
     assert!(!role.needs_scoped_evidence(&other.id, None));
 }
 
+fn invocation<'g>(
+    bodies: &GenericReport<'g>,
+    index: usize,
+) -> Arc<crate::analysis::scalars::generics::callables::InvocationFacts<'g>> {
+    bodies.typed_nodes()[index]
+        .callable
+        .as_ref()
+        .and_then(|callable| callable.invocation.clone())
+        .unwrap()
+}
+
+#[test]
+fn a_consumed_receiver_with_a_shared_invocation_is_pending_not_a_panic() {
+    let graph = load_test_graph(
+        "shared-invocation",
+        "function call(job: () => bool): bool { return job(); }",
+    );
+    let limits = AnalysisLimits::default();
+    let inventory = analyze_typed_inventory(&graph, limits);
+    let budget = Budget {
+        limits,
+        statistics: inventory.statistics(),
+    };
+    let mut bodies = analyze_integrated_bodies(&inventory, budget, IntegratedInputs::default());
+    let index = bodies
+        .typed_nodes()
+        .iter()
+        .position(|node| {
+            node.callable
+                .as_ref()
+                .is_some_and(|callable| callable.invocation.is_some())
+        })
+        .unwrap();
+    let mut report = ResultUseReport::default();
+    report.consumed_receivers.insert(index);
+    let held = invocation(&bodies, index);
+    report.attach_consumed_receivers(&mut bodies);
+    assert!(!held.consumed_receiver);
+    assert!(matches!(
+        report.pending(),
+        [PendingResultUse {
+            blocker: ResultUseBlocker::TypedInput,
+            ..
+        }]
+    ));
+    drop(held);
+    report.pending.clear();
+    report.consumed_receivers.insert(index);
+    report.attach_consumed_receivers(&mut bodies);
+    assert!(report.pending().is_empty());
+    assert!(invocation(&bodies, index).consumed_receiver);
+}
+
 fn unmetered() -> Budget {
     Budget {
         limits: AnalysisLimits::default(),
