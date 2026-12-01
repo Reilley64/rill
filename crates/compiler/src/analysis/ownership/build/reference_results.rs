@@ -83,12 +83,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 let Action::Read { from, .. } = action else {
                     return Err(Stop::Pending(node));
                 };
-                let lookup = 1 + self.incoming_shared_i32.len().max(1).ilog2() as usize;
+                let lookup = 1 + self.contract.incoming_shared_i32.len().max(1).ilog2() as usize;
                 self.budget.step(lookup)?;
-                if !self.incoming_shared_i32.contains(&from) {
+                if !self.contract.incoming_shared_i32.contains(&from) {
                     self.budget.step(lookup)?;
                     self.budget.reserve(1)?;
-                    self.incoming_shared_i32.insert(from);
+                    self.contract.incoming_shared_i32.insert(from);
                 }
                 let slot = &join.slots[i];
                 let child = &slot.child;
@@ -176,7 +176,7 @@ pub(in crate::analysis::ownership) fn lower_reference_child<'g>(
     let capture = frame.slot(value, ty)?;
     let output = frame.slot(origin, ty)?;
     frame.budget.reserve(2)?;
-    frame.incoming_shared_i32.insert(capture);
+    frame.contract.incoming_shared_i32.insert(capture);
     let end = frame.emit(body, Action::None, Edges::End)?;
     let cleanup = frame.cleanup(body, &[capture], end)?;
     let export = frame.emit(value, Action::Export(output), Edges::Next(cleanup))?;
