@@ -1,9 +1,3 @@
-//! RFC 0007 O7 (ri-pfxi, finish pass ci-81k1): the chief's conditions on the
-//! `&mut i32` record-member admission (`chief-rulings-9.md`, 2026-11-24).
-//! Each admitted form is pinned by name with its whole MIR sequence, and
-//! gets a rejecting twin where one is expressible. The tuple and the
-//! nested-reference shapes are pinned `Incomplete`, so a later change
-//! cannot admit them silently.
 use super::*;
 use compiler::analysis::ownership::{Cleanup, Mir, Operation};
 
@@ -12,7 +6,6 @@ pub(super) struct Form {
     pub(super) typed_stats: Triple,
     pub(super) graph: (GraphCompletion, Triple),
     pub(super) roots: &'static [Root],
-    /// The whole MIR of a `Checked` root, in order (rule 9).
     pub(super) sequences: &'static [(&'static str, &'static [&'static str])],
 }
 
@@ -40,8 +33,6 @@ fn cleanup(order: &[Cleanup<'_>]) -> String {
     format!("cleanup [{}]", order.join(", "))
 }
 
-/// Every operation of a straight-line body in order. `Operation::None` is the
-/// join filler between statements and carries no action, so it is left out.
 fn sequence(module: &loader::Module, mir: &Mir<'_>) -> Vec<String> {
     let mut found = Vec::new();
     for operation in linear(mir, mir.entry) {
@@ -125,7 +116,6 @@ pub(super) fn check(test: &str, form: &Form) {
                     "{context}, {name}"
                 );
             }
-            // Every `Checked` root has its sequence pinned.
             let checked = form
                 .roots
                 .iter()
@@ -136,11 +126,6 @@ pub(super) fn check(test: &str, form: &Form) {
     });
 }
 
-/// Condition 1, `withText`: a record with a `string` member next to the
-/// `&mut i32` member. The write goes through the member's descriptor; the
-/// record drops its text and ends the member's loan before `a` ends. Condition
-/// 2: with a shared member borrowing the same owner, the construction is
-/// R0201 at the second borrow, related the first.
 const WITH_TEXT: Form = Form {
     text: r#"
 type Named = { first: &mut i32; name: string };
@@ -203,13 +188,6 @@ fn with_text_record_pins_its_sequence_and_the_overlap_twin() {
     );
 }
 
-/// Condition 1, the record parameter: `readFirst` and `readSecond` read the
-/// exclusive and the shared member through the parameter; `forward` and
-/// `callRead` pass the record to a call, which moves it. Condition 2: a use of
-/// the exclusive member's source while the record is live rejects. A read or a
-/// borrow of `a` conflicts with the exclusive loan (R0201, the access rule);
-/// an assignment to `a` is R0203, the rule for replacing a borrowed source, as
-/// for any live loan. The site is the use, the related site the loan.
 const PARAMETER: Form = Form {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -353,12 +331,7 @@ fn record_parameter_pins_its_sequences_and_the_source_use_twins() {
     );
 }
 
-/// Condition 1, the returning function: `make` moves the exclusive parameter
-/// into the member and copies the shared one. Its caller `useMake` stays
-/// `Incomplete` at the call. Condition 2: returning a record whose `&mut`
-/// member borrows a body-local is R0202 (the loan would outlive the body), as
-/// a direct return and through a binding. The site is the return, the related
-/// site the local.
+// ri-qlh.44
 const RETURNING: Form = Form {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -437,10 +410,7 @@ fn returning_function_pins_its_sequence_its_caller_and_the_local_twins() {
     );
 }
 
-/// Condition 3: the nested shapes stay `Incomplete` at the construction. A
-/// reference to a reference member (`&&i32`, `&mut &mut i32`) and a record
-/// whose member is a record with an `&mut` member, bound or written in place.
-/// Measured with the admission in place.
+// ri-qlh.44
 const NESTED: Form = Form {
     text: r#"
 type DeepShared = { top: &&i32 };
@@ -522,10 +492,7 @@ fn nested_reference_shapes_stay_incomplete() {
     );
 }
 
-/// Condition 3, the tuple: a tuple with an `&mut` element is typed
-/// `Incomplete` (R0100 on the shared element, the pending input and storage at
-/// the tuple), so ownership never receives it. The typed caps are exact and
-/// one short.
+// ri-qlh.44
 #[test]
 fn tuple_with_an_exclusive_element_stays_typed_incomplete() {
     installed(
@@ -576,17 +543,6 @@ function tupleForm(): i32 {
     );
 }
 
-/// Review ci-0mdr SP-3 and Q3: member replacement, `holder.y = &mut c;`. The
-/// store stages the new loan, replaces the member and leaves the others as
-/// they were. `replaceMember` and `replaceNoUse` replace with a loan of a third
-/// owner (`replaceNoUse` is the valid twin of the overlap that
-/// `o07::member_replacement_overlap_without_later_use` rejects, with no later
-/// use). `sameOwnerAgain` replaces a member with a loan of the owner it
-/// already borrows: the store releases the old loan, so it does not overlap
-/// itself. `sharedReplace` replaces a shared member. Rejecting twins:
-/// `overlapThenUse` is R0201 at the new `&mut a`, related the loan of `a` in
-/// the construction; `localReferent` is R0203 at the block that ends `c` while
-/// `holder.y` still reads it, related the borrow `&mut c`.
 const MEMBER_REPLACEMENT: Form = Form {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -769,16 +725,7 @@ function localReferent(): i32 {
     ],
 };
 
-/// Review ci-b4b2 C-4 (ruling 9 condition 1), the admitted forms the first
-/// fix pass measured and did not pin. `exclusiveOverlap` replaces the
-/// exclusive member with a loan of the owner it already borrows while the
-/// shared member borrows another: the store releases the old loan, so it checks.
-/// `blockLocalNoUse` replaces a member with a loan of a block-local owner that
-/// ends with the block while nothing reads the member again, so it checks
-/// (`localReferent` reads it and is R0203). `recordUpdateOverlap` is the
-/// record-update root of the same overlap, `Pair { ...holder, y: &mut a }`
-/// over `x: &mut a`: the update is not lowered, so the root is `Incomplete` at
-/// the update and the graph with it, never `Checked`.
+// ri-qlh.44
 const MEMBER_REPLACEMENT_SIBLINGS: Form = Form {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -877,14 +824,6 @@ fn member_replacement_pins_its_sequence_and_twins() {
     );
 }
 
-/// Metering rule 11 (review ci-b4b2 D-F1, chief rulings 11 Q3 and 18): the
-/// replacement now checks that the incoming value holds no loan on a sibling
-/// member (`member_replacement_overlap` in `flow.rs`), one work unit for the
-/// one loan a stored reference holds. Each root that stores a member and
-/// reaches the check costs one more than at `d87e5dd2`, and the whole graph of
-/// `MEMBER_REPLACEMENT` five more; the old caps below now give
-/// `ResourceLimit`. `overlapThenUse` rejects before the store and keeps its
-/// cap; `recordUpdateOverlap` is not lowered and keeps it too.
 #[test]
 fn member_replacement_pre_sibling_check_caps_now_give_resource_limit() {
     let test =
@@ -914,10 +853,6 @@ fn member_replacement_pre_sibling_check_caps_now_give_resource_limit() {
     );
 }
 
-/// Metering rule 11 (review ci-0mdr Q3): the replacement keeps the record's
-/// other members live, so each `MEMBER_REPLACEMENT` root costs a little more
-/// than at the parent `da5bec50`, and the whole graph does too. The parent
-/// caps below now give `ResourceLimit`.
 #[test]
 fn member_replacement_parent_caps_now_give_resource_limit() {
     super::o07::at_parent_caps(

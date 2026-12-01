@@ -1,12 +1,3 @@
-//! RFC 0007 cases O1 to O24, each asserting the outcome the compiler gives today.
-//!
-//! Every source is loaded in both installed modes. A source with a typed
-//! receipt pins its targeted query and ordinary graph root per root and the
-//! whole-graph verdict. A source without one pins the typed completion and
-//! every blocker or finding the typed report names in the application module.
-//! Every pinned result is also replayed at its exact limits and one short on
-//! each axis, which must be `ResourceLimit` with no MIR and no findings.
-//! These are compiler judgments over MIR, not Rill execution.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, Place, analyze_ownership, lower_root};
@@ -45,11 +36,9 @@ enum Want {
     },
 }
 
-/// One function, or `expect` for the module's expectation root.
 struct Root {
     name: &'static str,
     want: Want,
-    /// The ordinary graph root when it differs from the targeted query.
     graph: Option<Want>,
     stats: Triple,
 }
@@ -58,10 +47,6 @@ enum Outcome {
     Receipt {
         typed_stats: Triple,
         graph: (GraphCompletion, Triple),
-        /// The whole graph's exact cap before the i32 equality source root
-        /// (ri-785.9, metering rule 11); it now gives `ResourceLimit`. `None`
-        /// where no measurement of this module exists: a number that is not
-        /// the module's own would pass for many caps (review ci-0mdr ST-13).
         pre_equality_graph: Option<Triple>,
         roots: &'static [Root],
     },
@@ -94,7 +79,6 @@ fn run(test: &str, sources: &[Source]) {
     run_with(test, sources, |_, _, _| {});
 }
 
-/// `run`, then `extra` on each source's graph in each load mode.
 fn run_with(test: &str, sources: &[Source], extra: impl Fn(usize, &loader::Graph, &str)) {
     installed(test, |request| {
         for (index, source) in sources.iter().enumerate() {
@@ -156,7 +140,6 @@ fn statistics((work, entries, max_depth): Triple) -> Statistics {
     }
 }
 
-/// The exact limits and one short on each axis. A zero axis has nothing to cut.
 fn limits(stats: Statistics) -> (AnalysisLimits, Vec<AnalysisLimits>) {
     let exact = AnalysisLimits {
         max_work: stats.work,
@@ -224,7 +207,6 @@ fn signals(typed: &TypedReport<'_>, module: &loader::Module) -> Vec<String> {
         }
     }
     for overlap in typed.ownership_overlaps() {
-        // Related: the required provider the implementation would replace.
         let related = typed
             .ownership_protection()
             .iter()
@@ -472,7 +454,6 @@ fn check_receipt<'g>(
             }
         }
     }
-    // The graph keeps one finding per rejected root in this module.
     let mut recorded: Vec<_> = ownership
         .findings()
         .iter()
@@ -504,10 +485,6 @@ function shifted(point: Point): Point {
 }
 expect shifted(Point { x: 2, y: 3 }).x == 3i32;
 "#,
-    // The parent measured typed `Incomplete` at (325375, 47829, 12) on
-    // `pending Storage @ *value += 1i32;`; `o01_old_typed_caps_give_resource_limit`
-    // pins that cap. `pre_equality_graph` is the graph cap with the expectation
-    // root's attributed work and entries removed (8913, 1139).
     outcome: Outcome::Receipt {
         typed_stats: (437416, 55983, 12),
         graph: (GraphCompletion::Incomplete, (190762, 5184, 6)),
@@ -550,11 +527,6 @@ function selected(): i32 {
 }
 expect selected() == 9i32;
 "#,
-    // The parent measured typed `Incomplete` at (325943, 47994, 12) on
-    // `pending Storage @ *slot = source;` and `&mut view`;
-    // `o02_pre_record_contents_typed_cap_now_gives_resource_limit` pins it.
-    // `pre_equality_graph` is the graph cap with the expectation root's
-    // attributed work and entries removed (8410, 961).
     outcome: Outcome::Receipt {
         typed_stats: (438003, 56171, 12),
         graph: (GraphCompletion::Incomplete, (190329, 5004, 6)),
@@ -617,8 +589,6 @@ expect carried() == 42i32;
             },
             Root {
                 name: "expect",
-                // Since ri-785.9 the comparison lowers, and the expectation
-                // stops at the blocker of the `carried` body it calls.
                 want: Want::Incomplete {
                     blocker: r####"identity(&owner)"####,
                 },
@@ -688,9 +658,6 @@ expect separate() == 6i32;
     },
 }];
 
-/// O5's prose beyond `separate` (ri-fmsk): loans of distinct fields coexist and
-/// the whole record reads after their last use; a loan of the same field, or of
-/// the whole record, live at an acquisition conflicts, R0201.
 const O5_LOANS: &[Source] = &[Source {
     text: r#"
 type Pair = { left: i32; right: i32 };
@@ -884,10 +851,6 @@ function result(): i32 {
 }
 expect result() == 3i32;
 "#,
-    // The parent measured typed `Incomplete` at (325245, 47754, 12) on
-    // `pending Storage @ *value += 1i32;`; `o06_old_typed_caps_give_resource_limit`
-    // pins that cap. `pre_equality_graph` is the graph cap with the expectation
-    // root's attributed work and entries removed (8642, 688).
     outcome: Outcome::Receipt {
         typed_stats: (437898, 55885, 12),
         graph: (GraphCompletion::Incomplete, (189099, 4699, 6)),
@@ -967,9 +930,6 @@ function poison(slot: &mut &Point): void {
   *slot = &local;
 }
 "#,
-    // The parent measured typed `Incomplete` at (327681, 48227, 12) on three
-    // `pending Storage` signals; `o08_pre_record_contents_typed_cap_now_gives_resource_limit`
-    // pins it. `pre_equality_graph` removes the expectation root (8494, 1003).
     outcome: Outcome::Receipt {
         typed_stats: (440025, 56440, 12),
         graph: (GraphCompletion::SourceRejected, (192088, 5271, 6)),
@@ -1018,10 +978,6 @@ function local(dst: &mut List<&User>): void {
   retain(dst, &user);
 }
 "#,
-    // The parent measured both roots `Incomplete` at their calls: `forwarded`
-    // 1,930 / 55 / 3, `local` 2,292 / 118 / 3, whole graph 189,463 / 4,237 / 5
-    // (typed unchanged at 329,382 / 48,563 / 12).
-    // `o09_pre_list_contents_caps_now_give_resource_limit` pins them.
     outcome: Outcome::Receipt {
         typed_stats: (441220, 56651, 12),
         graph: (GraphCompletion::SourceRejected, (190373, 4641, 6)),
@@ -1114,8 +1070,6 @@ function indexed(users: List<&User>, index: u64): Option<&&User> { return get(&u
     },
 ];
 
-/// Rules 1 and 2: unsupported siblings of the extraction keep their parent caps.
-/// Parent `4f7a8032` (`ri-2s0.7.md`).
 const O10_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1150,12 +1104,7 @@ function scalar(users: List<&i32>): Option<&i32> {
     },
 ];
 
-/// Rules 1 and 2 (ri-2s0.7.2): lookups the ownership route does not admit keep
-/// their outcome and blocker. Each types `Checked` and stays `Incomplete` in
-/// ownership. Parent `63b9b3e3` (`ri-2s0.7.2.md`). Its caps are not all the
-/// parent's: `ri-px1.11.4` (C5) charged the insert probe, `computed` +10
-/// (`ri-px1.11.4.md`), so the test pins the current caps; the parent's give
-/// `ResourceLimit` where they moved.
+// ri-qlh.47
 const O10_LOOKUP_SIBLINGS: &[Source] = &[Source {
     text: r#"
 import std::collection::{get, first};
@@ -1222,10 +1171,7 @@ function discarded(users: List<&User>): void { get(&users, 0u64); }
     },
 }];
 
-/// Rules 1, 2 and 5: `get` over a borrowed List of anything but shared
-/// application-record references, and the grouped receiver, keep their parent
-/// caps (the index literal keeps its hypothetical premise, as before ri-2s0.7.1).
-/// Parent `b7e58baf` (`ri-2s0.7.1.md`).
+// ri-qlh.47
 const O10_GET_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1313,8 +1259,6 @@ function ordered(input: List<i32>): i32 {
     outcome: Outcome::Receipt {
         typed_stats: (440662, 56512, 12),
         graph: (GraphCompletion::SourceRejected, (190371, 4600, 6)),
-        // The caps before ri-2s0.6 (metering rule 11, third case): the family
-        // call now reaches its contract, so they give `ResourceLimit`.
         pre_equality_graph: Some((189575, 4219, 5)),
         roots: &[
             Root {
@@ -1337,8 +1281,7 @@ function ordered(input: List<i32>): i32 {
     },
 }];
 
-/// Family-selected call siblings that stay unsupported (ri-2s0.6, rule 2).
-/// Parent `7002855e` (`ri-2s0.6.md`).
+// ri-qlh.38
 const O11_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1441,7 +1384,6 @@ function looped(input: List<i32>): i32 {
     },
 ];
 
-/// Whole-List uses before the exclusive view's last use (ri-2s0.6).
 const O11_NEGATIVES: &[Source] = &[Source {
     text: r#"
 function editAndView<L>(list: L): &i32;
@@ -1666,9 +1608,6 @@ function joined(flag: bool, left: string, right: string, seed: &string): void {
     },
 ];
 
-/// Retained-store A (ri-2s0.11), stage 1: the same two sources through plain
-/// functions, so the `&string` contents contract and the one-destination `clear`
-/// call are checked without family admission. Written for this ticket.
 const O13_PLAIN: &[Source] = &[Source {
     text: r#"
 function remember(slot: &mut &string, source: &string): void { }
@@ -1743,8 +1682,6 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
     },
 }];
 
-/// Retained-store A (ri-2s0.11), stage 2: the O13 family contract in a loop,
-/// and with the release after the slot's last use. Written for this ticket.
 const O13_FAMILY: &[Source] = &[Source {
     text: r#"
 function remember<D, S>(slot: D, source: S): void;
@@ -1791,11 +1728,7 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
     },
 }];
 
-/// Rule 2 (ri-2s0.11): a family store outside the admitted retained contract
-/// keeps its parent blocker at the parent caps. A Bool beside a string
-/// destination, three sources and a grouped destination are each refused by the
-/// unmetered screen, so the call is still the blocker at the old cost. The caps
-/// were measured at `1fb84233`, before the family-store admission.
+// ri-qlh.33
 const O13_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -2131,10 +2064,6 @@ implement release(value: LockGuard<Payload>): void { }
             stats: (434874, 55584, 12),
         },
     },
-    // Siblings with a second obligation: since ri-2s0.9 both are `SourceRejected`
-    // (R0500 only); the replacement's own body and an unrelated root of the same
-    // module both call `release(view)` on a `&string`, which O22 admits. The
-    // `Incomplete` witness is the last source.
     Source {
         text: r#"
 import std::core::dispose as release;
@@ -2169,9 +2098,6 @@ function ended(owner: string): void {
             stats: (437137, 55765, 12),
         },
     },
-    // Witness that a second obligation still keeps the module `Incomplete` after
-    // O22 (ri-2s0.9, chief ruling): `release(view)` of a `&mut string` is not a
-    // shared descriptor end, so its `FamilySelection` obligation stays unresolved.
     Source {
         text: r#"
 import std::core::dispose as release;
@@ -2191,22 +2117,10 @@ implement release(value: LockGuard<Payload>): void { let mut text = "a"; let vie
     },
 ];
 
-/// O21's exact typed cap before the replacement was rejected at collection
-/// (ri-8qlm, metering rule 11): the old `Incomplete` result stopped at the
-/// body's `FamilySelection` obligation. It now gives `ResourceLimit`.
 const O21_PRE_REJECTION: Triple = (323823, 47493, 12);
 
-/// Exact typed caps of O21's two siblings measured at 7002855e, before the
-/// rejection (metering rules 1 and 2). Each completed `Incomplete` there at the
-/// `dispose(view)` `FamilySelection` obligation. Since ri-2s0.9 that call ends
-/// its descriptor, each sibling is `SourceRejected` (R0500 only) and these
-/// caps give `ResourceLimit`.
 const O21_SIBLINGS_PARENT: [Triple; 2] = [(325035, 47684, 12), (326297, 47705, 12)];
 
-/// O22 source 0's exact typed cap before `dispose(view)` of a `&string` ended
-/// that descriptor (ri-2s0.9, metering rule 11): the old `Incomplete` result
-/// stopped at each `dispose(view)` `FamilySelection` obligation. The new
-/// `Checked` result needs 64 more entries, so the old cap gives `ResourceLimit`.
 const O22_PRE_DESCRIPTOR_END: Triple = (325919, 47848, 12);
 
 const O22: &[Source] = &[
@@ -2393,9 +2307,7 @@ function childLocal(input: &i32): [&i32, &i32] {
     },
 }];
 
-/// Writes through an exclusive deref that no admission covers: a non-`i32`
-/// target, a shared `&i32`, a plain store, `-=`, `*=` and a record field. Their
-/// typed caps are the parent's (7002855e), measured in a `git worktree add`.
+// ri-qlh.43
 const EXCLUSIVE_WRITES_AT_PARENT: &[Source] = &[
     Source {
         text: r#"
@@ -2463,14 +2375,7 @@ function bump(value: &mut Pair): void { value.x += 1i32; }
     },
 ];
 
-/// Siblings of the admitted `*parameter += literal`. Each `Incomplete` root
-/// keeps the caps measured with only the typed admission applied to the parent
-/// `7002855e` (`result_use.rs`; the parent alone stops in the typed pass, so no
-/// parent ownership cap exists for these roots, and no revision holds the typed
-/// admission without the lowering): the lowering screens from written shape and
-/// paid-for facts before any charge. `ri-px1.11.5.md` records the measurement and
-/// the patch (review ci-0mdr ST-7). The supported wrapped forms (`scoped`,
-/// `looped`, `dead`) are Checked controls.
+// ri-qlh.43
 const EXCLUSIVE_WRITE_SIBLINGS: &[Source] = &[Source {
     text: r#"
 function control(value: &mut i32): void { *value += 1i32; }
@@ -2556,11 +2461,7 @@ function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
     },
 }];
 
-/// `call().field == i32` operands. `pre_equality_graph` is the whole graph
-/// before the field-of-call operand was admitted (193367, 4510, 5), measured in a
-/// `git worktree add` at the parent with only the typed admission. `bound` and
-/// `nested` keep the parent's caps: a bound field read and a nested field are
-/// not operands the equality admits.
+// ri-qlh.43
 const CALL_FIELD_EQUALITY: &[Source] = &[Source {
     text: r#"
 type Point = { x: i32; y: i32 };
@@ -2651,8 +2552,6 @@ function looped(flag: bool): bool { while (flag) { return mk().x == 2i32; } retu
     },
 }];
 
-/// The parent's typed cap for a source this ticket now admits reports
-/// `ResourceLimit` with no receipt (metering rule 11, the ticket's mandated flip).
 fn old_typed_caps(test: &str, sources: &[Source], old: Triple) {
     installed(test, |request| {
         for source in sources {
@@ -2689,9 +2588,6 @@ fn o01_old_typed_caps_give_resource_limit() {
     );
 }
 
-/// The parent `7002855e` stops the sibling module in the typed pass at
-/// 334,460 / 48,395 / 12 (review ci-0mdr ST-7); the typed admission needs more,
-/// so that cap now gives `ResourceLimit` with no receipt.
 #[test]
 fn o01_exclusive_write_siblings_typed_parent_cap_now_gives_resource_limit() {
     old_typed_caps(
@@ -2855,8 +2751,6 @@ fn o09_retained_list_source_checks_forwarded_and_rejects_local() {
     );
 }
 
-/// Metering rule 11, mandated flips (ri-ema): both roots and the whole graph
-/// moved, so each parent cap now gives `ResourceLimit`.
 #[test]
 fn o09_pre_list_contents_caps_now_give_resource_limit() {
     installed(
@@ -2890,8 +2784,6 @@ fn o10_extraction_siblings_keep_their_parent_caps() {
     );
 }
 
-/// Metering rule 11: admitting the extraction moved its typed cap, so the
-/// cap before ri-2s0.7, 323,289/47,677/12, now gives `ResourceLimit`.
 #[test]
 fn o10_pre_extraction_typed_cap_now_gives_resource_limit() {
     installed(
@@ -2928,9 +2820,6 @@ fn o10_get_siblings_keep_their_parent_caps() {
     );
 }
 
-/// Metering rule 11, mandated flip (ri-2s0.7.1): admitting `get(&users, 0u64)`
-/// on a `List<&Record>` moved its typed cap, so the cap before it,
-/// 325,319/47,875/12, now gives `ResourceLimit`.
 #[test]
 fn o10_pre_slot_get_typed_cap_now_gives_resource_limit() {
     installed(
@@ -2951,9 +2840,6 @@ fn o10_pre_slot_get_typed_cap_now_gives_resource_limit() {
     );
 }
 
-/// Metering rule 11, mandated flip (ri-2s0.7.2): rejecting the reference to the
-/// destroyed element slot moved the `slot` root and the whole graph, so the caps
-/// before it (root 1,869/22/2, graph 186,123/4,117/5) now give `ResourceLimit`.
 #[test]
 fn o10_pre_slot_lookup_caps_now_give_resource_limit() {
     installed(
@@ -2999,13 +2885,6 @@ fn o11_exclusive_return_view_rejects_whole_read_before_last_use() {
     );
 }
 
-/// Metering rule 11, third case (ri-2s0.6): the family call used to stop at
-/// `editAndView(&mut owned)`; it now reaches the implementation's declared
-/// contract, so the old `Incomplete` caps give `ResourceLimit` per root and for
-/// the whole graph. The O11 row holds the new caps. The graph's cap before
-/// the i32 equality root (ri-785.9) was 189,259 / 4,085 / 4: the row held it as
-/// `pre_equality_graph` until ri-2s0.6 overwrote it (review ci-0mdr ST-12), and
-/// it is asserted here so the historical total stays in the tests.
 #[test]
 fn o11_pre_family_call_caps_now_give_resource_limit() {
     installed(
@@ -3048,8 +2927,6 @@ fn o11_pre_family_call_caps_now_give_resource_limit() {
     );
 }
 
-/// Rule 2: a family call outside the admitted O11 shape keeps its parent
-/// blocker at the parent caps (the call is still the blocker).
 #[test]
 fn o11_unsupported_family_call_siblings_stay_incomplete_at_their_calls() {
     run(
@@ -3058,10 +2935,6 @@ fn o11_unsupported_family_call_siblings_stay_incomplete_at_their_calls() {
     );
 }
 
-/// Rule 1 (review ci-0mdr ST-2): a family call whose selected implementation
-/// takes `&mut` of a record or of an `i32` is refused from the written
-/// argument's type before the family probe, so it keeps the targeted and graph
-/// caps `7002855e` measured, in a `git worktree add` of the parent.
 #[test]
 fn o11_family_view_over_a_non_list_stays_at_its_parent_cap() {
     installed(
@@ -3119,12 +2992,6 @@ function scalar(input: i32): i32 {
     );
 }
 
-/// Rule 1 (review ci-0mdr ST-9): an `i32` equality conjunction with a
-/// statically decided operand keeps the caps and the blocker `7002855e`
-/// measured, in a `git worktree add` of the parent. A decided left operand is
-/// refused before the conjunction is lowered (the whole `&&` is not normal), so
-/// it never paid; a decided right operand is lowered only after the left
-/// operand's checks, and a free screen refuses it first.
 #[test]
 fn decided_conjunction_left_keeps_its_parent_cap() {
     installed(
@@ -3223,11 +3090,6 @@ fn o13_family_store_in_a_loop_rejects_and_after_the_last_use_checks() {
     );
 }
 
-/// Metering rule 11, third case (ri-2s0.11): the second O13 source's `clear`
-/// root now holds retained `&string` contents, and `remember(&mut slot, ..)`
-/// is read from the implementation's declared contract, so the caps at which
-/// `joined` was `Incomplete` at `&mut slot` now give `ResourceLimit` per root
-/// and for the whole graph. The O13 row holds the new caps.
 #[test]
 fn o13_pre_retained_string_caps_now_give_resource_limit() {
     installed(
@@ -3268,8 +3130,7 @@ fn o13_pre_retained_string_caps_now_give_resource_limit() {
     );
 }
 
-/// Rule 2: the siblings of the family store stay `Incomplete` at their calls,
-/// at the caps the parent measured.
+// ri-qlh.38
 #[test]
 fn o13_unsupported_family_store_siblings_stay_incomplete_at_their_calls() {
     run(
@@ -3286,11 +3147,6 @@ fn o14_replacement_reaches_the_old_disposer_and_a_stale_view_rejects() {
     );
 }
 
-/// Metering rule 11, D2 (b) (ri-4lq): the reached disposer's written
-/// `dispose(value.text)` is now a verified graph edge, so `replace` checks in
-/// the graph too. That adds 854 work and no entries; depth stays 5. The O14
-/// graph cap before ri-4lq, 192,578/5,361/5, now gives `ResourceLimit`. The
-/// row above holds the new cap.
 #[test]
 fn o14_pre_field_edge_graph_cap_now_gives_resource_limit() {
     installed(
@@ -3352,7 +3208,6 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
                 let (old, _) = limits(statistics((187485, 4297, 6)));
                 let report = analyze_ownership(&receipt, old);
                 crate::limit::assert_graph_limit(&report);
-                // Rule 8 (review ci-uaa1 R-5): no MIR and no finding either.
                 assert!(report.findings().is_empty());
                 assert!(
                     report
@@ -3365,11 +3220,6 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
     );
 }
 
-/// Metering rule 11 (ri-785.9): the i32 equality expression lowers the O3, O5
-/// and O15 comparisons, so the caps at which each expectation was `Incomplete`
-/// at its comparison now give `ResourceLimit`. O15's expectation checks; O3's
-/// and O5's stop at the blocker of the body they call. The rows above hold the
-/// new caps.
 #[test]
 fn equality_expectations_exceed_their_incomplete_caps() {
     installed(
@@ -3410,9 +3260,6 @@ fn equality_expectations_exceed_their_incomplete_caps() {
     );
 }
 
-/// Metering rule 11, third case (ri-fmsk): O5's `separate` and its expectation
-/// now check, so the caps at which they were `Incomplete` at
-/// `pair.left + pair.right`, and the graph cap with them, give `ResourceLimit`.
 #[test]
 fn o05_old_caps_give_resource_limit() {
     installed("rfc_cases::o05_old_caps_give_resource_limit", |request| {
@@ -3489,8 +3336,6 @@ fn o19_cleanup_order_disposes_the_holder_before_its_source() {
     );
 }
 
-/// A place as written, with its field when it has one. The compiler-only
-/// epilogue that receives a disposer's remaining fields is `epilogue`.
 fn place_text(place: &Place<'_>, epilogue: Option<usize>) -> String {
     let root = if Some(place.root.node) == epilogue {
         "epilogue".to_string()
@@ -3503,8 +3348,6 @@ fn place_text(place: &Place<'_>, epilogue: Option<usize>) -> String {
     }
 }
 
-/// The whole ordered action list of a straight path, one `(kind, place)` per
-/// action, with no filtering.
 fn o19_sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     let blocks = straight_blocks(mir, mir.entry);
     assert!(matches!(
@@ -3556,10 +3399,6 @@ fn o19_sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
     events
 }
 
-/// RFC 0007 O19 (ri-kdi): the replaced holder's disposer runs before the new
-/// value is installed, and at the end of the scope the holder's disposer,
-/// which reads `view`, runs before `source` is dropped. Targeted query and
-/// ordinary graph root, in both load modes.
 #[test]
 fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
     installed(
@@ -3572,10 +3411,8 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
                 ("init", "source"),
                 ("borrow", "source -> Holder { view: &source }.view"),
                 ("init", "Holder { view: &source }"),
-                // The replaced value, before the new one is installed.
                 ("disposer", "holder"),
                 ("install", "Holder { view: &source } -> holder"),
-                // The dependent holder before the later-declared source.
                 ("disposer", "holder"),
                 ("drop", "source"),
                 ("end", "seed: &string"),
@@ -3583,8 +3420,6 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
             .into_iter()
             .map(|(kind, place)| (kind, place.to_string()))
             .collect();
-            // The active disposer reads `view` from its consumed operand,
-            // then ends the remaining fields it did not move.
             let active: Vec<(&str, String)> = [
                 ("copy", "value: Holder.view -> seen"),
                 ("end", "seen"),
@@ -3756,13 +3591,7 @@ fn o24_scoped_children_keep_caller_sources_and_native_has_no_source_form() {
     );
 }
 
-/// O19's neighbours (ri-kdi). A holder's disposer reads its reference until
-/// the holder's own cleanup, so a source that ends first, in a nested scope or
-/// through an explicit `dispose`, is rejected (RFC 0007: cleanup does not
-/// extend a source from an earlier-ending nested scope). Grouped and
-/// loop-wrapped forms check. A custom-disposer record with an exclusive or a
-/// two-level reference field stays unsupported, at the caps measured at the
-/// parent revision 7002855e (metering rule 2).
+// ri-qlh.44
 const O19_NEIGHBOURS: &str = r#"
 import std::core::dispose as release;
 type Holder = { view: &string; }
@@ -3924,10 +3753,6 @@ fn o19_displacing_a_holder_with_a_disposer_reads_its_old_view() {
     );
 }
 
-/// ST-3 (review ci-0mdr, ri-px1.11.4): a scalar field read through a named
-/// `&Record` probes `locals`, a map keyed by a `DeclarationId` that ends in a
-/// module path, so each probe costs `path.len() + 1` (metering rule 3,
-/// `charge_key`), not one. `afterLocals` has four locals, so three probes.
 const FIELD_THROUGH_REFERENCE: &str = r####"
 type Point = { x: i32; y: i32 };
 function viaParam(view: &Point): i32 { return view.x; }
@@ -3970,8 +3795,6 @@ fn field_through_reference_charges_its_local_probe() {
     );
 }
 
-/// ST-8 (review ci-0mdr, ri-px1.11.4): the scratch `Vec` of an equality with
-/// two projected call results reserves one entry per result (metering rule 4).
 const CALL_FIELD_SCRATCH: &str = r####"
 type Point = { x: i32; y: i32 };
 function a(): Point { return Point { x: 2i32, y: 3i32 }; }
