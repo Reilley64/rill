@@ -87,12 +87,9 @@ pub struct ConversionFamily<'g> {
 }
 
 impl ConversionFamily<'_> {
-    /// No registration issue (R0310 to R0312). Every field is named, so a new
-    /// one fails to compile until it is decided here (metering rule 8).
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             issues,
-            // The premise, routes and registrations: facts, not findings.
             premise: _premise,
             routes: _routes,
             registrations: _registrations,
@@ -108,7 +105,6 @@ pub struct ConversionReport<'r, 'g> {
     pub(in crate::analysis) families: DeclarationTable<'g, ConversionFamily<'g>>,
     completion: ordinary::Completion,
     statistics: Statistics,
-    /// What `type_facts` publishes at `ResourceLimit` (metering rule 8).
     withheld: PartialFacts<'g>,
 }
 
@@ -121,12 +117,6 @@ impl<'g> ConversionReport<'_, 'g> {
         self.completion
     }
 
-    /// Whether the report publishes no finding through `type_facts`,
-    /// `header_metadata` and `family` (metering rule 8). At `ResourceLimit`
-    /// those return the withheld facts, no header and no family, so the stored
-    /// issues of the families and the input are not published. Every field is
-    /// named, so adding one fails to compile until it is decided here. Test
-    /// support for `tests/support/limit.rs`; `bodies` is a `GenericReport`.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
@@ -134,8 +124,6 @@ impl<'g> ConversionReport<'_, 'g> {
             extended: _extended,
             families,
             completion,
-            // Stored findings and facts, published only through the accessors
-            // read below; a counter.
             statistics: _statistics,
             withheld: _withheld,
         } = self;
@@ -148,7 +136,6 @@ impl<'g> ConversionReport<'_, 'g> {
                         .all(ConversionFamily::publishes_nothing_at_limit)))
     }
 
-    /// Inspect all supported captured bodies using this conversion inventory.
     pub fn bodies(&self, limits: AnalysisLimits) -> scalars::generics::GenericReport<'g> {
         scalars::generics::analyze_with_conversions(self.input(), Some(self), limits)
     }
@@ -351,8 +338,6 @@ fn check_registration<'g>(
     let placement = declaration.module == registration.source.family.module
         || outer_owner(&registration.destination, budget)? == Some(&declaration.module)
         || outer_owner(&registration.parameter, budget)? == Some(&declaration.module);
-    // Primitive types are leaves. A root binder can be any numeric primitive.
-    // Repeated roots can use the same numeric primitive; no distinctness is required.
     let numeric =
         |ty: &Type<'_>| matches!(ty.as_ref(), TypeTerm::Parameter { .. }) || scalars::numeric(ty);
     for (kind, applies, related) in [
