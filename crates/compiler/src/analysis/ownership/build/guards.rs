@@ -196,15 +196,28 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 Edges::End
             },
         )?;
+        let clean = if take.is_some() {
+            Action::EndEmptyOption(scratch)
+        } else {
+            Action::End(scratch)
+        };
+        let exits = Exits {
+            returning: exits
+                .returning
+                .map(|target| self.emit(node, clean, Edges::Next(target)))
+                .transpose()?,
+            looping: match exits.looping {
+                Some(looping) => Some(Loop {
+                    breaks: self.emit(node, clean, Edges::Next(looping.breaks))?,
+                    continues: self.emit(node, clean, Edges::Next(looping.continues))?,
+                }),
+                None => None,
+            },
+        };
         let outer = std::mem::replace(&mut self.in_failure, true);
         let no = self.statement(failure, end, exits, depth + 1);
         self.in_failure = outer;
         let no = no?;
-        let no = if take.is_some() {
-            self.emit(node, Action::EndEmptyOption(scratch), Edges::Next(no))?
-        } else {
-            self.emit(node, Action::End(scratch), Edges::Next(no))?
-        };
         let yes = if let Some((ty, _)) = take {
             let (into, next) = match into {
                 Some(into) => (into, next),

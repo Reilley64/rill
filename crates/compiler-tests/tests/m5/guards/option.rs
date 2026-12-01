@@ -10,7 +10,25 @@ struct Row {
     graph: Triple,
 }
 
-const ROWS: [Row; 20] = [
+fn check(rows: &'static [Row], test: &str) {
+    let sources: Vec<&str> = rows.iter().map(|row| row.source).collect();
+    programs(test, &sources, |index, graph, receipt| {
+        let row = &rows[index];
+        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let root = root(graph, &report, row.root);
+        assert_eq!(root.completion(), Completion::Checked, "{}", row.name);
+        assert_eq!(
+            trace(&report, root.mir().unwrap()),
+            row.trace,
+            "{}",
+            row.name
+        );
+        assert_targeted_caps(receipt, graph, row.root, row.targeted);
+        assert_graph_caps(receipt, &report, row.graph, row.name);
+    });
+}
+
+const ROWS: [Row; 14] = [
     Row {
         name: "text_fn",
         source: r#"
@@ -34,14 +52,13 @@ function run(): string {
             "7: none",
             "return",
             "no:",
-            "8: end empty first(true)",
-            "9: init \"no\"",
-            "10: call implement panic(message: string): never",
-            "11: none",
+            "8: init \"no\"",
+            "9: call implement panic(message: string): never",
+            "10: none",
             "return",
         ],
-        targeted: (8964, 803, 6),
-        graph: (197384, 5196, 6),
+        targeted: (8938, 790, 6),
+        graph: (197358, 5183, 6),
     },
     Row {
         name: "text_mod",
@@ -61,14 +78,13 @@ guard let value = first(true) else { panic("no"); }
             "5: none",
             "finish startup",
             "no:",
-            "6: end empty first(true)",
-            "7: init \"no\"",
-            "8: call implement panic(message: string): never",
-            "9: none",
+            "6: init \"no\"",
+            "7: call implement panic(message: string): never",
+            "8: none",
             "finish startup",
         ],
-        targeted: (8782, 727, 6),
-        graph: (196867, 5114, 6),
+        targeted: (8750, 710, 6),
+        graph: (196835, 5097, 6),
     },
     Row {
         name: "bool_fn",
@@ -94,14 +110,13 @@ function run(): bool {
             "8: none",
             "return",
             "no:",
-            "9: none",
-            "10: init \"no\"",
-            "11: call implement panic(message: string): never",
-            "12: none",
+            "9: init \"no\"",
+            "10: call implement panic(message: string): never",
+            "11: none",
             "return",
         ],
-        targeted: (8991, 820, 6),
-        graph: (197415, 5215, 6),
+        targeted: (8967, 808, 6),
+        graph: (197391, 5203, 6),
     },
     Row {
         name: "bool_mod",
@@ -122,14 +137,13 @@ guard let value = first(true) else { panic("no"); }
             "6: none",
             "finish startup",
             "no:",
-            "7: none",
-            "8: init \"no\"",
-            "9: call implement panic(message: string): never",
-            "10: none",
+            "7: init \"no\"",
+            "8: call implement panic(message: string): never",
+            "9: none",
             "finish startup",
         ],
-        targeted: (8798, 740, 6),
-        graph: (196883, 5127, 6),
+        targeted: (8771, 725, 6),
+        graph: (196856, 5112, 6),
     },
     Row {
         name: "wild_text_fn",
@@ -151,14 +165,13 @@ function run(): void {
             "5: none",
             "return",
             "no:",
-            "6: end empty first(true)",
-            "7: init \"no\"",
-            "8: call implement panic(message: string): never",
-            "9: none",
+            "6: init \"no\"",
+            "7: call implement panic(message: string): never",
+            "8: none",
             "return",
         ],
-        targeted: (8824, 727, 6),
-        graph: (197072, 5123, 6),
+        targeted: (8801, 716, 6),
+        graph: (197049, 5112, 6),
     },
     Row {
         name: "param_text_fn",
@@ -182,14 +195,13 @@ function run(input: Option<string>): string {
             "7: none",
             "return",
             "no:",
-            "8: end empty input",
-            "9: init \"no\"",
-            "10: call implement panic(message: string): never",
-            "11: none",
+            "8: init \"no\"",
+            "9: call implement panic(message: string): never",
+            "10: none",
             "return",
         ],
-        targeted: (5734, 507, 6),
-        graph: (195508, 4916, 6),
+        targeted: (5708, 494, 6),
+        graph: (195482, 4903, 6),
     },
     Row {
         name: "group_text_fn",
@@ -214,14 +226,13 @@ function run(): string {
             "7: none",
             "return",
             "no:",
-            "8: end empty first(true)",
-            "9: init \"no\"",
-            "10: call implement panic(message: string): never",
-            "11: none",
+            "8: init \"no\"",
+            "9: call implement panic(message: string): never",
+            "10: none",
             "return",
         ],
-        targeted: (8976, 807, 8),
-        graph: (197510, 5198, 8),
+        targeted: (8950, 794, 8),
+        graph: (197484, 5185, 8),
     },
     Row {
         name: "group_text_mod",
@@ -241,14 +252,13 @@ guard let value = ((first(true))) else { panic("no"); }
             "5: none",
             "finish startup",
             "no:",
-            "6: end empty first(true)",
-            "7: init \"no\"",
-            "8: call implement panic(message: string): never",
-            "9: none",
+            "6: init \"no\"",
+            "7: call implement panic(message: string): never",
+            "8: none",
             "finish startup",
         ],
-        targeted: (8794, 731, 8),
-        graph: (196993, 5116, 8),
+        targeted: (8762, 714, 8),
+        graph: (196961, 5099, 8),
     },
     Row {
         name: "group_bool_fn",
@@ -274,204 +284,13 @@ function run(): bool {
             "8: none",
             "return",
             "no:",
-            "9: none",
-            "10: init \"no\"",
-            "11: call implement panic(message: string): never",
-            "12: none",
-            "return",
-        ],
-        targeted: (9003, 824, 8),
-        graph: (197541, 5217, 8),
-    },
-    Row {
-        name: "exit_return",
-        source: r#"
-function first(flag: bool): Option<string> { return Option.Some("a"); }
-function run(flag: bool): string {
-    let before = "x";
-    guard let value = first(flag) else { return before; }
-    return value;
-}
-"#,
-        root: "run",
-        trace: &[
-            "0: init before",
-            "1: copy flag: bool into flag",
-            "2: call function first(flag: bool): Option<string>",
-            "3: test first(flag)",
-            "yes:",
-            "4: take first(flag) into value",
-            "5: move value into value",
-            "6: export value",
-            "7: cleanup [drop before]",
-            "8: cleanup [end flag: bool]",
-            "9: none",
-            "return",
-            "no:",
-            "10: end empty first(flag)",
-            "11: move before into before",
-            "12: export before",
-            "13: cleanup []",
-            "goto 8",
-        ],
-        targeted: (6818, 880, 6),
-        graph: (189899, 4957, 6),
-    },
-    Row {
-        name: "exit_break",
-        source: r#"
-function first(flag: bool): Option<string> { return Option.Some("a"); }
-function run(): void {
-    while (true) {
-        let held = "x";
-        guard let value = first(true) else { break; }
-    }
-}
-"#,
-        root: "run",
-        trace: &[
-            "0: none",
-            "1: none",
-            "2: init held",
-            "3: init true",
-            "4: call function first(flag: bool): Option<string>",
-            "5: test first(true)",
-            "yes:",
-            "6: take first(true) into value",
-            "7: cleanup [drop value; drop held]",
-            "8: none",
-            "goto 0",
-            "no:",
-            "9: end empty first(true)",
-            "10: cleanup [drop held]",
-            "11: none",
-            "return",
-        ],
-        targeted: (6546, 750, 8),
-        graph: (189568, 4828, 8),
-    },
-    Row {
-        name: "exit_continue",
-        source: r#"
-function first(flag: bool): Option<string> { return Option.Some("a"); }
-function run(): void {
-    while (true) {
-        let held = "x";
-        guard let value = first(true) else { continue; }
-    }
-}
-"#,
-        root: "run",
-        trace: &[
-            "0: none",
-            "1: none",
-            "2: init held",
-            "3: init true",
-            "4: call function first(flag: bool): Option<string>",
-            "5: test first(true)",
-            "yes:",
-            "6: take first(true) into value",
-            "7: cleanup [drop value; drop held]",
-            "8: none",
-            "goto 0",
-            "no:",
-            "9: end empty first(true)",
-            "10: cleanup [drop held]",
-            "goto 8",
-        ],
-        targeted: (6535, 740, 8),
-        graph: (189557, 4818, 8),
-    },
-    Row {
-        name: "exit_panic",
-        source: r#"
-import std::panic;
-function first(flag: bool): Option<string> { return Option.Some("a"); }
-function run(): void {
-    let before = "x";
-    guard let value = first(true) else { panic("no"); }
-}
-"#,
-        root: "run",
-        trace: &[
-            "0: init before",
-            "1: init true",
-            "2: call function first(flag: bool): Option<string>",
-            "3: test first(true)",
-            "yes:",
-            "4: take first(true) into value",
-            "5: cleanup [drop value; drop before]",
-            "6: none",
-            "return",
-            "no:",
-            "7: end empty first(true)",
-            "8: init \"no\"",
-            "9: call implement panic(message: string): never",
-            "10: none",
-            "return",
-        ],
-        targeted: (8938, 789, 6),
-        graph: (197359, 5182, 6),
-    },
-    Row {
-        name: "never_user_arg",
-        source: r#"
-import std::panic;
-function fail(message: string): never { panic(message); }
-function first(flag: bool): Option<string> { return Option.Some("a"); }
-function run(): string {
-    guard let value = first(true) else { fail("no"); }
-    return value;
-}
-"#,
-        root: "run",
-        trace: &[
-            "0: init true",
-            "1: call function first(flag: bool): Option<string>",
-            "2: test first(true)",
-            "yes:",
-            "3: take first(true) into value",
-            "4: move value into value",
-            "5: export value",
-            "6: cleanup []",
-            "7: none",
-            "return",
-            "no:",
-            "8: end empty first(true)",
             "9: init \"no\"",
-            "10: call function fail(message: string): never",
+            "10: call implement panic(message: string): never",
             "11: none",
             "return",
         ],
-        targeted: (11098, 906, 6),
-        graph: (198144, 5270, 6),
-    },
-    Row {
-        name: "never_user_mod",
-        source: r#"
-import std::panic;
-function fail(): never { panic("x"); }
-function first(flag: bool): Option<string> { return Option.Some("a"); }
-guard let value = first(true) else { fail(); }
-"#,
-        root: "startup",
-        trace: &[
-            "0: init true",
-            "1: call function first(flag: bool): Option<string>",
-            "2: test first(true)",
-            "yes:",
-            "3: take first(true) into value",
-            "4: cleanup [drop value]",
-            "5: none",
-            "finish startup",
-            "no:",
-            "6: end empty first(true)",
-            "7: call function fail(): never",
-            "8: none",
-            "finish startup",
-        ],
-        targeted: (10780, 754, 6),
-        graph: (197382, 5120, 6),
+        targeted: (8979, 812, 8),
+        graph: (197517, 5205, 8),
     },
     Row {
         name: "else_prefix",
@@ -493,17 +312,16 @@ function run(): void {
             "5: none",
             "return",
             "no:",
-            "6: end empty first(true)",
-            "7: init \"missing\"",
-            "8: call implement log(text: string): void",
-            "9: none",
-            "10: init \"no\"",
-            "11: call implement panic(message: string): never",
-            "12: none",
+            "6: init \"missing\"",
+            "7: call implement log(text: string): void",
+            "8: none",
+            "9: init \"no\"",
+            "10: call implement panic(message: string): never",
+            "11: none",
             "return",
         ],
-        targeted: (9188, 853, 7),
-        graph: (197667, 5245, 7),
+        targeted: (9159, 838, 7),
+        graph: (197638, 5230, 7),
     },
     Row {
         name: "else_dead_suffix",
@@ -525,14 +343,13 @@ function run(): void {
             "5: none",
             "return",
             "no:",
-            "6: end empty first(true)",
-            "7: init \"no\"",
-            "8: call implement panic(message: string): never",
-            "9: none",
+            "6: init \"no\"",
+            "7: call implement panic(message: string): never",
+            "8: none",
             "return",
         ],
-        targeted: (8852, 742, 6),
-        graph: (197273, 5135, 6),
+        targeted: (8829, 731, 6),
+        graph: (197250, 5124, 6),
     },
     Row {
         name: "guard_after_return_is_dead",
@@ -570,14 +387,13 @@ function run(): void {
             "5: none",
             "return",
             "no:",
-            "6: end empty first(true)",
-            "7: init \"no\"",
-            "8: call implement panic(message: string): never",
-            "9: none",
+            "6: init \"no\"",
+            "7: call implement panic(message: string): never",
+            "8: none",
             "return",
         ],
-        targeted: (8849, 740, 7),
-        graph: (197212, 5134, 7),
+        targeted: (8826, 729, 7),
+        graph: (197189, 5123, 7),
     },
     Row {
         name: "in_if",
@@ -605,39 +421,221 @@ function run(flag: bool): void {
             "8: none",
             "return",
             "no:",
-            "9: end empty first(true)",
-            "10: init \"no\"",
-            "11: call implement panic(message: string): never",
-            "12: none",
+            "9: init \"no\"",
+            "10: call implement panic(message: string): never",
+            "11: none",
             "return",
             "no:",
             "goto 7",
         ],
-        targeted: (9019, 834, 8),
-        graph: (197554, 5225, 8),
+        targeted: (8993, 821, 8),
+        graph: (197528, 5212, 8),
+    },
+];
+
+const B3_ROWS: [Row; 6] = [
+    Row {
+        name: "exit_return",
+        source: r#"
+function first(flag: bool): Option<string> { return Option.Some("a"); }
+function run(flag: bool): string {
+    let before = "x";
+    guard let value = first(flag) else { return before; }
+    return value;
+}
+"#,
+        root: "run",
+        trace: &[
+            "0: init before",
+            "1: copy flag: bool into flag",
+            "2: call function first(flag: bool): Option<string>",
+            "3: test first(flag)",
+            "yes:",
+            "4: take first(flag) into value",
+            "5: move value into value",
+            "6: export value",
+            "7: cleanup [drop before]",
+            "8: cleanup [end flag: bool]",
+            "9: none",
+            "return",
+            "no:",
+            "10: move before into before",
+            "11: export before",
+            "12: end empty first(flag)",
+            "13: cleanup []",
+            "goto 8",
+        ],
+        targeted: (6822, 881, 6),
+        graph: (189903, 4958, 6),
+    },
+    Row {
+        name: "exit_break",
+        source: r#"
+function first(flag: bool): Option<string> { return Option.Some("a"); }
+function run(): void {
+    while (true) {
+        let held = "x";
+        guard let value = first(true) else { break; }
+    }
+}
+"#,
+        root: "run",
+        trace: &[
+            "0: none",
+            "1: none",
+            "2: init held",
+            "3: init true",
+            "4: call function first(flag: bool): Option<string>",
+            "5: test first(true)",
+            "yes:",
+            "6: take first(true) into value",
+            "7: cleanup [drop value; drop held]",
+            "8: none",
+            "goto 0",
+            "no:",
+            "9: end empty first(true)",
+            "10: cleanup [drop held]",
+            "11: none",
+            "return",
+        ],
+        targeted: (6564, 762, 8),
+        graph: (189586, 4840, 8),
+    },
+    Row {
+        name: "exit_continue",
+        source: r#"
+function first(flag: bool): Option<string> { return Option.Some("a"); }
+function run(): void {
+    while (true) {
+        let held = "x";
+        guard let value = first(true) else { continue; }
+    }
+}
+"#,
+        root: "run",
+        trace: &[
+            "0: none",
+            "1: none",
+            "2: init held",
+            "3: init true",
+            "4: call function first(flag: bool): Option<string>",
+            "5: test first(true)",
+            "yes:",
+            "6: take first(true) into value",
+            "7: cleanup [drop value; drop held]",
+            "8: none",
+            "goto 0",
+            "no:",
+            "9: end empty first(true)",
+            "10: cleanup [drop held]",
+            "goto 8",
+        ],
+        targeted: (6553, 752, 8),
+        graph: (189575, 4830, 8),
+    },
+    Row {
+        name: "exit_panic",
+        source: r#"
+import std::panic;
+function first(flag: bool): Option<string> { return Option.Some("a"); }
+function run(): void {
+    let before = "x";
+    guard let value = first(true) else { panic("no"); }
+}
+"#,
+        root: "run",
+        trace: &[
+            "0: init before",
+            "1: init true",
+            "2: call function first(flag: bool): Option<string>",
+            "3: test first(true)",
+            "yes:",
+            "4: take first(true) into value",
+            "5: cleanup [drop value; drop before]",
+            "6: none",
+            "return",
+            "no:",
+            "7: init \"no\"",
+            "8: call implement panic(message: string): never",
+            "9: none",
+            "return",
+        ],
+        targeted: (8912, 776, 6),
+        graph: (197333, 5169, 6),
+    },
+    Row {
+        name: "never_user_arg",
+        source: r#"
+import std::panic;
+function fail(message: string): never { panic(message); }
+function first(flag: bool): Option<string> { return Option.Some("a"); }
+function run(): string {
+    guard let value = first(true) else { fail("no"); }
+    return value;
+}
+"#,
+        root: "run",
+        trace: &[
+            "0: init true",
+            "1: call function first(flag: bool): Option<string>",
+            "2: test first(true)",
+            "yes:",
+            "3: take first(true) into value",
+            "4: move value into value",
+            "5: export value",
+            "6: cleanup []",
+            "7: none",
+            "return",
+            "no:",
+            "8: init \"no\"",
+            "9: call function fail(message: string): never",
+            "10: none",
+            "return",
+        ],
+        targeted: (11072, 893, 6),
+        graph: (198118, 5257, 6),
+    },
+    Row {
+        name: "never_user_mod",
+        source: r#"
+import std::panic;
+function fail(): never { panic("x"); }
+function first(flag: bool): Option<string> { return Option.Some("a"); }
+guard let value = first(true) else { fail(); }
+"#,
+        root: "startup",
+        trace: &[
+            "0: init true",
+            "1: call function first(flag: bool): Option<string>",
+            "2: test first(true)",
+            "yes:",
+            "3: take first(true) into value",
+            "4: cleanup [drop value]",
+            "5: none",
+            "finish startup",
+            "no:",
+            "6: call function fail(): never",
+            "7: none",
+            "finish startup",
+        ],
+        targeted: (10751, 739, 6),
+        graph: (197353, 5105, 6),
     },
 ];
 
 #[test]
 fn guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir() {
-    let sources: Vec<&str> = ROWS.iter().map(|row| row.source).collect();
-    programs(
+    check(
+        &ROWS,
         "guards::option::guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir",
-        &sources,
-        |index, graph, receipt| {
-            let row = &ROWS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
-            let root = root(graph, &report, row.root);
-            assert_eq!(root.completion(), Completion::Checked, "{}", row.name);
-            assert_eq!(
-                trace(&report, root.mir().unwrap()),
-                row.trace,
-                "{}",
-                row.name
-            );
-            assert_targeted_caps(receipt, graph, row.root, row.targeted);
-            assert_graph_caps(receipt, &report, row.graph, row.name);
-        },
+    );
+}
+
+#[test]
+fn b3_an_unbound_failed_value_lives_to_the_end_of_the_failure_block() {
+    check(
+        &B3_ROWS,
+        "guards::option::b3_an_unbound_failed_value_lives_to_the_end_of_the_failure_block",
     );
 }
 
