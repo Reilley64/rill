@@ -698,6 +698,26 @@ fn probe_report(
     probe_report_with_modules(test, source, &[], verify);
 }
 
+fn typed_each<T: Copy>(
+    test: &str,
+    cases: &[(T, &str)],
+    mut verify: impl for<'g> FnMut(T, &TypedReport<'g>),
+) {
+    installed(test, |request| {
+        for &(tag, source) in cases {
+            fs::write(&request.entry, format!("{IMPORTS}\n{source}")).unwrap();
+            for test_mode in [false, true] {
+                let request = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                let graph = loader::load_installed(request).unwrap();
+                verify(tag, &analyze_typed(&graph, AnalysisLimits::default()));
+            }
+        }
+    });
+}
+
 const IMPORTS: &str = r#"
             import std::{List, Result, Err};
             import std::channel::{Receiver, Sender};
@@ -884,6 +904,40 @@ fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
                 format!("cleanup [{}]", actions.join("; "))
             }
             other => panic!("unexpected operation {}", &format!("{other:?}")[..40]),
+        })
+        .collect()
+}
+
+fn outline(mir: &Mir<'_>) -> Vec<String> {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let kind = |value: &dyn std::fmt::Debug| {
+        format!("{value:?}")
+            .chars()
+            .take_while(|c| c.is_alphanumeric())
+            .collect::<String>()
+    };
+    straight_blocks(mir, mir.entry)
+        .into_iter()
+        .map(|block| {
+            let operation = match &block.operation {
+                Operation::Cleanup(actions) => {
+                    let actions: Vec<_> = actions
+                        .iter()
+                        .map(|action| match action {
+                            Obligation::EndStorage(place) => {
+                                format!("end {}", text(place.root.span.bytes()))
+                            }
+                            Obligation::Drop(place) => {
+                                format!("drop {}", text(place.root.span.bytes()))
+                            }
+                            other => kind(other),
+                        })
+                        .collect();
+                    format!("cleanup [{}]", actions.join("; "))
+                }
+                other => kind(other),
+            };
+            format!("{operation} @ {}", text(block.site.span.bytes()))
         })
         .collect()
 }

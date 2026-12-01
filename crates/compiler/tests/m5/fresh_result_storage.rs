@@ -582,3 +582,41 @@ fn installed_foreign_result_does_not_inherit_cleanup() {
         },
     );
 }
+
+#[test]
+fn a_result_not_built_by_checked_construction_has_no_typed_receipt() {
+    use compiler::analysis::typed::{ResultUseBlocker, TypedCompletion};
+
+    let make = "function make(): Result<bool, i32> { return Result.Ok(true); }\n";
+    let cases = [
+        (
+            "r: Result<bool, i32>",
+            "function p(r: Result<bool, i32>): void {}".to_string(),
+        ),
+        ("make()", format!("{make}function d(): void {{ make(); }}")),
+        (
+            "make()",
+            format!("{make}function d(): void {{ let r = make(); }}"),
+        ),
+    ];
+    let cases: Vec<_> = cases
+        .iter()
+        .map(|(site, source)| (*site, source.as_str()))
+        .collect();
+    typed_each(
+        "fresh_result_storage::a_result_not_built_by_checked_construction_has_no_typed_receipt",
+        &cases,
+        |site, typed| {
+            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert!(typed.receipt().is_none() && typed.bodies().findings().is_empty());
+            let pending: Vec<_> = typed
+                .result_use()
+                .unwrap()
+                .pending()
+                .iter()
+                .map(|p| (p.blocker, p.site.span.bytes().escape_ascii().to_string()))
+                .collect();
+            assert_eq!(pending, [(ResultUseBlocker::Containment, site.to_string())]);
+        },
+    );
+}

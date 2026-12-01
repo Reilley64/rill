@@ -762,3 +762,49 @@ fn linked_string_suffix_disposes_only_remaining_values_in_reverse() {
         assert_eq!(released, expected);
     }
 }
+
+#[test]
+fn a_wildcard_loop_retires_only_a_scalar_yield_whose_body_diverges() {
+    probe(
+        "iteration::text::a_wildcard_loop_retires_only_a_scalar_yield_whose_body_diverges",
+        r#"
+type Entry = { take: string; keep: string };
+function wildRecord(a: string, b: string): void { for (let _ of [Entry{take: a, keep: b}]) { break; } }
+function wildScalar(xs: List<i32>): void { for (let _ of xs) { } }
+function wildContinue(xs: List<i32>): void { for (let _ of xs) { continue; } }
+function wildBreak(xs: List<i32>): void { for (let _ of xs) { break; } }
+function wildText(xs: List<string>): void { for (let _ of xs) { break; } }
+"#,
+        |_, module, receipt| {
+            let run = |name: &str| {
+                let d = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap()
+            };
+            for (name, blocked) in [
+                (
+                    "wildRecord",
+                    "for (let _ of [Entry{take: a, keep: b}]) { break; }",
+                ),
+                ("wildScalar", "for (let _ of xs) { }"),
+                ("wildContinue", "for (let _ of xs) { continue; }"),
+                ("wildText", "xs: List<string>"),
+            ] {
+                let report = run(name);
+                assert_eq!(report.completion(), Completion::Incomplete, "{name}");
+                assert_eq!(
+                    report.blocked_at().unwrap().span.bytes(),
+                    blocked.as_bytes(),
+                    "{name}"
+                );
+                assert!(report.mir().is_none() && report.findings().is_empty());
+            }
+            let checked = run("wildBreak");
+            assert_eq!(checked.completion(), Completion::Checked);
+            assert!(checked.mir().is_some());
+        },
+    );
+}
