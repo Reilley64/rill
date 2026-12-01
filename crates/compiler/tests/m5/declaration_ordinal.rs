@@ -75,7 +75,7 @@ fn declaration_ordinals_are_dense_and_equal_in_both_load_modes() {
 #[test]
 fn the_declaration_table_charges_one_work_and_one_entry_per_declaration() {
     const TEXT: &str = r####"
-type Named = { x: i32; y: i32 };
+type Named = { x: i32; label: string };
 function named(): Named { return Named { x: 1, label: "a" }; }
 function textRead(): i32 { return (&named()).x; }
 function textBind(): void { let view = &named(); }
