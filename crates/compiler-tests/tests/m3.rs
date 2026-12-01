@@ -13,7 +13,7 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
+        let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "rill-m3-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

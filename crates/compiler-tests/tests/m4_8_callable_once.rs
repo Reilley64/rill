@@ -41,7 +41,8 @@ const ARCHIVE: &str = concat!(
 #[test]
 fn private_once_checks_the_actual_shared_pair() {
     let Some(root) = std::env::var_os("RILL_M4_ONCE_TEST_PREFIX") else {
-        let root = std::env::temp_dir().join(format!("rill-m4-once-{}", std::process::id()));
+        let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("rill-m4-once-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let _cleanup = Cleanup(root.clone());
         let std = root.join("lib/rill/std");

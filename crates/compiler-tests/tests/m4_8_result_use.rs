@@ -963,7 +963,8 @@ fn installed_graphs(test: &str, source: &str, each: impl Fn(&Graph)) {
         }
         return;
     }
-    let root = std::env::temp_dir().join(format!("rill-{test}-{}", std::process::id()));
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("rill-{test}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(root.clone());
     for path in [

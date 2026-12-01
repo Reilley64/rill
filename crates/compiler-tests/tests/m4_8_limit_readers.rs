@@ -24,11 +24,13 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Fixture(PathBuf);
 impl Fixture {
     fn new(source: &str) -> Self {
-        let f = Self(std::env::temp_dir().join(format!(
-            "rill-m4-8-readers-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        )));
+        let f = Self(
+            std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+                "rill-m4-8-readers-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            )),
+        );
         fs::create_dir(&f.0).unwrap();
         f.write("app/main.rill", source);
         f.write(

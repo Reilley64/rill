@@ -28,7 +28,8 @@ import std::shared::Shared;
 fn installed_boolean_matches() {
     let probe = std::env::current_exe().unwrap();
     if probe.file_name().unwrap() != "boolean-match-probe" {
-        let root = std::env::temp_dir().join(format!("rill-boolean-match-{}", std::process::id()));
+        let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("rill-boolean-match-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let _cleanup = Cleanup(root.clone());
         let runtime = root.join(concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")));

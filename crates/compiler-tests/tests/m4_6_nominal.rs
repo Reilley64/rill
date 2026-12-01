@@ -33,11 +33,13 @@ fn inspect_with_limits(
     limits: AnalysisLimits,
     check: impl FnOnce(&Module, &GenericReport<'_>),
 ) {
-    let fixture = Fixture(std::env::temp_dir().join(format!(
-        "rill-m4-6-nominal-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    )));
+    let fixture = Fixture(
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "rill-m4-6-nominal-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )),
+    );
     for dir in ["app", "std"] {
         fs::create_dir_all(fixture.0.join(dir)).unwrap();
     }

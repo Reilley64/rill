@@ -30,7 +30,8 @@ import std::routine::join;
 #[test]
 fn unsupported_result_joins_keep_parent_caps_and_blockers() {
     let Some(root) = std::env::var_os("RILL_JOIN_CAP_PROBE_ROOT") else {
-        let root = std::env::temp_dir().join(format!("rill-join-cap-probe-{}", std::process::id()));
+        let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("rill-join-cap-probe-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let _cleanup = Cleanup(root.clone());
         for dir in [

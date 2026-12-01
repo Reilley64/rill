@@ -33,7 +33,8 @@ fn installed_formatting_and_conversions() {
         authority_boundaries(&root);
         return;
     }
-    let root = std::env::temp_dir().join(format!("rill-m48-providers-{}", std::process::id()));
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("rill-m48-providers-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(root.clone());
     for dir in ["bin", "lib/rill/std", "app"] {
