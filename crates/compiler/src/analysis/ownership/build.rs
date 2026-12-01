@@ -2275,10 +2275,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         return Err(Stop::Pending(value));
                     }
                     let lookup = self.list_element_lookup(facts).is_some()
-                        || facts
-                            .call
-                            .as_deref()
-                            .is_some_and(|call| self.list_lookup_callee(call).is_some());
+                        || facts.call.as_deref().is_some_and(|call| {
+                            self.types.reference_option(&facts.ty)
+                                && self.list_lookup_callee(call).is_some()
+                        });
                     if !lookup && facts.call.is_some() && self.types.reference_option(&facts.ty) {
                         // ri-qlh.40
                         return Err(Stop::Pending(value));
