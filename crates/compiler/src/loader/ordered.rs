@@ -165,3 +165,158 @@ impl<K: Order + Clone> IntoIterator for OrderedSet<K> {
         self.0.into_iter().map(|key| key.0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::loader::{
+        DeclarationId, DeclarationKind, DeclarationOrdinal, GraphId, ModuleKey, Origin,
+    };
+    use std::sync::Arc;
+
+    type ModuleRef = (Origin, String);
+    type DeclarationRef = (
+        GraphId,
+        ModuleRef,
+        usize,
+        DeclarationKind,
+        DeclarationOrdinal,
+    );
+
+    #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+    enum DerivedTarget {
+        Module(ModuleRef),
+        Declaration(DeclarationRef),
+    }
+
+    fn module_ref(key: &ModuleKey) -> ModuleRef {
+        (key.origin, key.path.clone())
+    }
+
+    fn declaration_ref(id: &DeclarationId) -> DeclarationRef {
+        (
+            id.context.clone(),
+            module_ref(&id.module),
+            id.start,
+            id.kind,
+            id.ordinal,
+        )
+    }
+
+    fn target_ref(target: &Target) -> DerivedTarget {
+        match target {
+            Target::Module(key) => DerivedTarget::Module(module_ref(key)),
+            Target::Declaration(id) => DerivedTarget::Declaration(declaration_ref(id)),
+        }
+    }
+
+    fn modules() -> Vec<ModuleKey> {
+        [Origin::Application, Origin::Standard]
+            .into_iter()
+            .flat_map(|origin| {
+                ["", "a", "a/b", "b"].map(|path| ModuleKey {
+                    origin,
+                    path: path.to_string(),
+                })
+            })
+            .collect()
+    }
+
+    fn declarations() -> Vec<DeclarationId> {
+        let contexts = [GraphId(Arc::new(())), GraphId(Arc::new(()))];
+        let mut ids = Vec::new();
+        for context in &contexts {
+            for module in modules().into_iter().step_by(3) {
+                for (start, kind, ordinal) in [
+                    (0, DeclarationKind::Record, 0),
+                    (0, DeclarationKind::Function, 1),
+                    (0, DeclarationKind::Function, 2),
+                    (7, DeclarationKind::Record, 3),
+                ] {
+                    ids.push(DeclarationId {
+                        context: context.clone(),
+                        module: module.clone(),
+                        start,
+                        kind,
+                        ordinal: DeclarationOrdinal(ordinal),
+                    });
+                }
+            }
+        }
+        ids
+    }
+
+    fn targets() -> Vec<Target> {
+        modules()
+            .into_iter()
+            .map(Target::Module)
+            .chain(declarations().into_iter().map(Target::Declaration))
+            .collect()
+    }
+
+    fn edges() -> Vec<RouteEdge> {
+        let targets = targets();
+        let mut edges = Vec::new();
+        for module in modules().into_iter().step_by(3) {
+            for name in ["", "x", "y"] {
+                for target in targets.iter().step_by(5) {
+                    edges.push(RouteEdge {
+                        module: module.clone(),
+                        name: name.to_string(),
+                        target: target.clone(),
+                    });
+                }
+            }
+        }
+        edges
+    }
+
+    #[test]
+    fn a_target_orders_as_its_derived_order_did() {
+        let targets = targets();
+        for a in &targets {
+            for b in &targets {
+                assert_eq!(a.order(b, Seal), target_ref(a).cmp(&target_ref(b)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_route_edge_orders_as_its_derived_order_did() {
+        let edges = edges();
+        let derived = |edge: &RouteEdge| {
+            (
+                module_ref(&edge.module),
+                edge.name.clone(),
+                target_ref(&edge.target),
+            )
+        };
+        for a in &edges {
+            for b in &edges {
+                assert_eq!(a.order(b, Seal), derived(a).cmp(&derived(b)));
+            }
+        }
+    }
+
+    #[test]
+    fn an_optional_key_orders_as_its_derived_order_did() {
+        let keys: Vec<Option<Target>> = std::iter::once(None)
+            .chain(targets().into_iter().step_by(3).map(Some))
+            .collect();
+        let derived = |key: &Option<Target>| key.as_ref().map(target_ref);
+        for a in &keys {
+            for b in &keys {
+                assert_eq!(a.order(b, Seal), derived(a).cmp(&derived(b)));
+            }
+        }
+        let modules: Vec<Option<ModuleKey>> = std::iter::once(None)
+            .chain(self::modules().into_iter().map(Some))
+            .collect();
+        let derived = |key: &Option<ModuleKey>| key.as_ref().map(module_ref);
+        for a in &modules {
+            for b in &modules {
+                assert_eq!(a.order(b, Seal), derived(a).cmp(&derived(b)));
+            }
+        }
+    }
+}
