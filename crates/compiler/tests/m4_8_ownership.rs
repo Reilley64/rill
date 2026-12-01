@@ -1,4 +1,3 @@
-//! Installed ownership evidence is capture-bound and does not depend on application aliases.
 #![cfg(all(target_arch = "aarch64", target_os = "macos"))]
 
 #[path = "support/limit.rs"]
@@ -67,8 +66,6 @@ fn installed_ownership_requires_the_built_archive() {
             };
             assert_eq!(overlap.code(), "R0500");
             limit::assert_typed_limits_below(&graph, &report);
-            // Ruling 19 (1): the overlap verdict discloses an R0500 finding, so it
-            // is `Overlap` at the exact cap and `Pending` one work short.
             let exact = report.statistics();
             let short = analyze_typed(
                 &graph,
@@ -108,7 +105,6 @@ fn installed_ownership_requires_the_built_archive() {
                 .find(|p| p.rule == OwnershipRule::Required(NativeOwnershipAction::SharedRelease))
                 .unwrap();
             assert_eq!(release.coverage, OwnershipCoverage::Clear);
-            // A protected overlap must not erase independent representation evidence.
             let (shared, others): (Vec<_>, Vec<_>) = report
                 .native_representations()
                 .iter()
@@ -155,7 +151,6 @@ fn installed_ownership_requires_the_built_archive() {
         let graph = loader::load_installed(request.clone()).unwrap();
         let archive = fs::read(root.join(ARCHIVE)).unwrap();
         fs::write(root.join(ARCHIVE), b"substituted archive").unwrap();
-        // Static evidence stays with the original captured inputs.
         assert!(
             analyze_typed(&graph, AnalysisLimits::default())
                 .ownership_protection()
@@ -287,7 +282,6 @@ fn aggregate_classification(root: &Path, request: &InstalledRequest) {
         implement release(value: Guard<Plain>): void {}
         ",
     );
-    // Some(true) copies; Some(false) borrows / consumes; None stays pending.
     let cases = [
         ("Plain", "Plain", "", Some(true), None),
         ("Tuple", "[bool, Plain]", "", Some(true), None),
@@ -1611,8 +1605,6 @@ fn installed_pair_evidence(request: &InstalledRequest) {
             );
         }
 
-        // Same input values; only a requirement tied to a written input occurrence
-        // may use its origin. In particular R can equal W without denoting W.
         let caller = "function checkJobs(left: List<i32>, right: List<i32>): void { let _ = keepPair(([() => (&left)[0u64], () => (&right)[0u64]])); }";
         for (header, property, expected, origins, state) in [
             (PAIR.to_owned(), "sendable(F)", TypedCompletion::Checked, vec!["() => (&left)[0u64]"], GoalState::Proved),
@@ -1634,11 +1626,9 @@ fn installed_pair_evidence(request: &InstalledRequest) {
                 goal.dependencies.iter().filter_map(|id| bodies.goal(id).unwrap().arrow_origin.as_ref().map(|a|a.site.span.bytes())).collect()
             };
             assert_eq!(observed, origins.iter().map(|s| s.as_bytes()).collect::<Vec<_>>());
-            // Review ci-uaa1 S2-F7: the exact state, not "not Proved".
             assert_eq!(goal.state, state, "{header}");
         }
 
-        // Both erased parameters have exactly the other slot's signature.
         for (erased, pair) in ["erased, () => 1i32", "() => 1i32, erased"]
             .into_iter()
             .enumerate()
@@ -1689,7 +1679,6 @@ fn installed_pair_evidence(request: &InstalledRequest) {
                 GoalState::Proved,
             ),
         ] {
-            // Explicit input context fixes bracket category even with the catchall.
             let graph = capture(
                 COMPETITION,
                 &format!(
@@ -1789,7 +1778,6 @@ fn installed_pair_invocation(request: &InstalledRequest) {
         captured.sort_unstable();
         pins.sort_unstable();
         assert_eq!(captured, pins);
-        // Baseline before two-child Result-use: no pair candidate to discover.
         assert!(
             analyze_typed(
                 &graph,
@@ -1910,7 +1898,7 @@ fn installed_pair_invocation(request: &InstalledRequest) {
             let (limits, expected) = if name == "shared" {
                 (AnalysisLimits::default(), Completion::Checked)
             } else {
-                // The mixed output remains unsupported at the old pending cap.
+                // ri-qlh.49
                 (
                     AnalysisLimits {
                         max_work: 2472,
@@ -1961,8 +1949,7 @@ fn installed_pair_invocation(request: &InstalledRequest) {
         ("function escaping(input: List<i32>): [&i32, i32] {
             return join([() => { let child = 1i32; return &child; }, () => (&input)[0u64]]);
         }", TypedCompletion::Incomplete, true, None),
-        // Transfer properties now prove, but the unsupported serial boundary
-        // still reports only its provisional output, not the child occurrence.
+        // ri-qlh.49
         ("function nested(): void {
             let outputs = join([(): [Result<bool, i32>, i32] => [Result.Ok(true), 1i32], () => false]);
         }", TypedCompletion::Incomplete, true,
@@ -1997,8 +1984,6 @@ fn installed_pair_invocation(request: &InstalledRequest) {
         }
     }
 
-    // A checked selection with the same written premises is not enough. The
-    // selected implementation must actually route both invocation results.
     let reordered = INVOKE_PAIR
         .replace("[A, B]", "[B, A]")
         .replace("[jobs[0](), jobs[1]()]", "[jobs[1](), jobs[0]()]");

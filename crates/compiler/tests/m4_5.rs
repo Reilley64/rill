@@ -1,4 +1,3 @@
-//! Ordinary input analysis against captured M3 graphs, without core admission.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -465,7 +464,6 @@ fn owned_and_shared_outer_admissions_do_not_apply_inside_mutable_or_tuple_shapes
         .family(&graph.implementations()[0].family)
         .unwrap()
         .unwrap();
-    // Three shared-reference choices times three outer callable modes.
     assert_eq!(family.implementations[0].alternatives.len(), 9);
 }
 
@@ -674,8 +672,6 @@ fn wide_admission_products_charge_copies_to_work_with_entries_to_spare() {
     let full_body = &full.family(family_id).unwrap().unwrap().implementations[0];
     assert_eq!(full_body.alternatives.len(), 81);
 
-    // Even without accounting for fixed bookkeeping, each alternative copies
-    // all tuple elements. Entries alone must not pay for that work.
     let work = 81 * width - 1;
     let partial = analyze_ordinary(
         &graph,
@@ -690,15 +686,10 @@ fn wide_admission_products_charge_copies_to_work_with_entries_to_spare() {
     assert!(partial_body.alternatives.is_empty());
 }
 
-/// Metering rule 8: a `ResourceLimit` ordinary report publishes no finding in
-/// any list (type facts, declaration issues, header metadata). The exact cap
-/// publishes them; every cap below it, on each axis, publishes none.
 #[test]
 fn resource_limit_publishes_no_finding_list() {
     use compiler::analysis::typed::{TypedCompletion, analyze_typed};
     let sources = [
-        // A missing field type, an inline cycle, a missing value and two
-        // headers naming a missing type.
         "type Gone = { x: Missing }; type Loop = { a: Loop }; let v: i32 = unknown;
          function g<T = Absent>(x: Nope): T;",
         "function f<T>(x: Missing<T>, y: Other): T; function k<T = Zed>(x: T): T;",
@@ -754,8 +745,6 @@ fn resource_limit_publishes_no_finding_list() {
             );
             limit::assert_ordinary_limit(&graph, &report);
         }
-        // The typed report's inventory is the same ordinary analysis: it
-        // withholds its header metadata findings at `ResourceLimit` too.
         let typed = analyze_typed(&graph, AnalysisLimits::default());
         let typed_stats = typed.statistics();
         for work in 0..typed_stats.work {

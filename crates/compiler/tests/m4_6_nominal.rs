@@ -1,4 +1,3 @@
-//! M4.6 nominal application checks over actual M3 captures.
 #[path = "support/limit.rs"]
 mod limit;
 

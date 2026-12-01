@@ -1,7 +1,3 @@
-//! Direct public-interface acceptance for M1. Case provenance: baseline RFC 0002
-//! X1-X4, RFC 0003 L1-L17, RFC 0006 S1-S20, RFC 0010 Y1-Y5.
-//! These are lexical/source tests, not Rill program execution or source checking.
-
 use compiler::lexer::*;
 use compiler::source::*;
 
@@ -87,8 +83,6 @@ fn x1_x3_snapshots_spans_and_eof() {
 
 #[test]
 fn x2_l15_strict_utf8_every_mode_and_first_invalid_extent() {
-    // Includes overlong, surrogate, above-max, isolated continuation, valid
-    // incomplete prefixes, and invalid following bytes at each sequence depth.
     let failures: &[(&[u8], usize, Option<usize>)] = &[
         (&[0xc0, 0xaf], 1, Some(1)),
         (&[0x80], 1, Some(1)),
@@ -118,7 +112,7 @@ fn x2_l15_strict_utf8_every_mode_and_first_invalid_extent() {
         }
     }
     let valid = lex(&snapshot([0xf4, 0x8f, 0xbf, 0xbf]));
-    assert_ne!(valid.status, LexStatus::EncodingRejected); // U+10FFFF is a scalar.
+    assert_ne!(valid.status, LexStatus::EncodingRejected);
 }
 
 #[test]
@@ -153,7 +147,6 @@ fn l1_l3_l17_identifiers_keywords_and_exact_spelling() {
 
 #[test]
 fn unicode17_membership_not_host_classification() {
-    // Unicode 17 additions: Tolong Siki, Beria Erfe and CJK Extension J.
     for c in [
         '\u{11db0}',
         '\u{11ddb}',
@@ -182,7 +175,6 @@ fn unicode17_membership_not_host_classification() {
         '\u{16ed4}',
         '\u{3347a}',
     ] {
-        // U+FEFF only has its special trivia role at byte zero.
         let result = scan(&format!(" {c}"));
         if c == '0' {
             assert!(matches!(result.tokens[0].kind, TokenKind::Number(_)));
@@ -416,7 +408,7 @@ fn s4_s5_numeric_dots_and_trivia_boundaries() {
 #[test]
 fn s8_s11_raw_delimiters_partial_closers_and_no_interpolation() {
     let result = scan("r##\"a\"#b\"## r#\"x\"## r \"x\" \"${name}\" r\"${name}\"");
-    assert_eq!(result.status, LexStatus::Invalid); // The extra # after r#"x"#.
+    assert_eq!(result.status, LexStatus::Invalid);
     let tokens = ordinary(&result);
     let raw = literal(tokens[0]);
     assert_eq!(raw.mode, LiteralMode::Raw { hashes: 2 });
@@ -618,7 +610,6 @@ fn s12_templates_holes_nested_modes_and_brace_ownership() {
             text.find("}} bye").unwrap() + 1
         ]
     );
-    // Empty holes and mismatched parentheses remain parser-owned.
     for text in ["``", "`${}`", "`${(]}`", "`${x:stuff}`"] {
         assert_eq!(scan(text).status, LexStatus::Complete);
     }
@@ -627,7 +618,7 @@ fn s12_templates_holes_nested_modes_and_brace_ownership() {
 #[test]
 fn s13_s14_template_escape_order_and_shared_provenance() {
     let result = scan(r"`\${name} \\${name} \` \$`");
-    assert_eq!(result.status, LexStatus::Invalid); // \$ is not a general dollar escape.
+    assert_eq!(result.status, LexStatus::Invalid);
     let value = literal(&result.tokens[1]);
     assert_eq!(decoded(value), "${name} \\");
     assert_eq!(value.decoded[0].source, value.decoded[1].source);
@@ -772,8 +763,6 @@ fn deterministic_progress_all_truncations_and_bounded_generated_bytes() {
             assert_partition(&first, end);
         }
     }
-    // Every single byte, every byte pair, and deterministic longer inputs. No
-    // random seed, timeout-based success, parser, or external fuzz service.
     for a in 0..=255u8 {
         let saved = snapshot([a]);
         assert_partition(&lex(&saved), 1);

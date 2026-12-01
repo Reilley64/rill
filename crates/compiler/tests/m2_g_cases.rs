@@ -1,5 +1,3 @@
-//! All 47 authored G rows from docs/grammar/v0-syntax-v1.md, interpreted with
-//! its EBNF. These assert syntax only; semantic rejection is not parser failure.
 use NodeKind::*;
 use compiler::lexer::lex;
 use compiler::parser::{EntryPoint, FailureKind, NodeKind, ParseLimits, parse};

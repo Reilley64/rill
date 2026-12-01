@@ -1,4 +1,3 @@
-//! M3 loader/resolver assertions, not typed checking or Rill execution.
 use compiler::loader::{
     FailureKind, Limits, Lookup, Namespace, Origin, Prelude, Request, Selector, Target, load,
     validate_inputs,
@@ -257,7 +256,6 @@ fn m13_collision_and_failed_group_publish_no_imports() {
     let error = load(f.request()).unwrap_err();
     assert!(has_code(&error, "R0400"));
     assert!(!error.partial.complete_diagnostics);
-    // PartialGraph deliberately exposes candidates, never installed bindings.
     assert!(
         error
             .partial
@@ -332,7 +330,6 @@ fn m6_m7_implementation_records_keep_canonical_family_and_distinct_bodies() {
             .unwrap()
             .contains("&Q): string")
     );
-    // Alias-equivalent patterns and differing returns remain records, not a claimed R0304 check.
     f.write("app/main.rill", "function work(value: i32): bool { return true; } implement work(value: i32): bool { return true; }");
     let error = load(f.request()).unwrap_err();
     assert_eq!(error.kind, FailureKind::SourceRejected);
@@ -428,7 +425,6 @@ fn m4_m5_metadata_retains_private_fields_and_written_generic_requirements() {
         graph.lookup_export(&module.key, Namespace::TypeModule, &["Local"]),
         Lookup::Missing
     );
-    // These are metadata assertions, not M4's construction/privacy/requirement checks.
 }
 
 #[test]
@@ -659,7 +655,6 @@ fn private_intermediate_modules_are_not_missing_or_public_routes() {
     assert!(has_code(&error, "R0401"));
     assert!(!has_code(&error, "R0400"));
     f.write("app/api/inner/T.rill", "");
-    // The unique public filesystem route is not invalidated by a private route.
     load(f.request()).unwrap();
 }
 

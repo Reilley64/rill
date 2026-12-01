@@ -1,4 +1,3 @@
-//! M4.1 declaration-type assertions, not body checking, layout or Rill execution.
 use compiler::analysis::{AnalysisLimits, Stage, TypeTerm, analyze_declaration_types};
 use compiler::loader::{
     Declaration, DeclarationKind, Graph, Limits, Module, Prelude, Request, Selector, load,
@@ -88,7 +87,7 @@ fn multiple_type_arguments_and_same_spelled_variants_keep_their_order_and_owner(
     };
     assert_ne!(p[0].ty, p[1].ty);
     assert_ne!(p[2].ty, p[3].ty);
-    assert_ne!(p[2].ty, p[4].ty); // Exact identity does not perform variant widening.
+    assert_ne!(p[2].ty, p[4].ty);
     let node = main.syntax.nodes[p[0].declaration.node].children[1];
     let usage = receipt.type_use(main, node).unwrap().unwrap();
     assert_eq!(usage.substitution.len(), 2);
@@ -183,7 +182,7 @@ fn private_intermediate_modules_and_unimported_metadata_do_not_supply_type_names
         private.bindings[0].target,
         compiler::loader::Target::Module(_)
     ));
-    assert!(private.candidates.is_empty()); // Do not traverse the private module.
+    assert!(private.candidates.is_empty());
     assert!(
         error
             .partial
@@ -317,7 +316,6 @@ fn retained_unicode_crlf_routes_and_capture_identity_survive_live_changes() {
     );
     f.write("app/model.rill", "export type Café<T> = { value: T };");
     f.write("app/api.rill", "export import model::{Café as Alias};");
-    // Use full arguments, as required by the approved annotation-only stage.
     f.write("app/main.rill", "import api;\r\nfunction café(value: api::Alias<i32>): api::Alias<i32> { return value; }\r\n");
     let graph = f.load();
     let other = f.load();
@@ -694,7 +692,6 @@ fn source_binders_then_module_bindings_shadow_the_primitive_prelude() {
         panic!()
     };
     assert_ne!(generic, other);
-    // Core copy/dispose still reference the actual canonical primitive void and their own binders.
     assert_eq!(
         receipt
             .declaration(&graph.prelude().copy)
@@ -706,7 +703,6 @@ fn source_binders_then_module_bindings_shadow_the_primitive_prelude() {
     );
 }
 
-// RFC 0005 T13/T15/T16 annotation portions, not recursive-layout acceptance.
 #[test]
 fn recursive_and_type_growing_nominals_remain_finite_unexpanded_terms() {
     let f = Fixture::new(
@@ -805,7 +801,6 @@ fn private_qualified_types_retain_the_blocked_binding_without_granting_access() 
             .type_uses()
             .all(|u| u.span.bytes() != b"model::Hidden")
     );
-    // Its defining module may write that same private type in an exported signature.
     assert!(
         error
             .partial
@@ -814,7 +809,6 @@ fn private_qualified_types_retain_the_blocked_binding_without_granting_access() 
     );
 }
 
-// Syntax G13/G15 type portions, RFC 0004 written callable modes, no invocation.
 #[test]
 fn structural_types_preserve_tuple_arity_reference_access_and_callable_modes() {
     let f = Fixture::new(
@@ -864,7 +858,6 @@ fn structural_types_preserve_tuple_arity_reference_access_and_callable_modes() {
     );
 }
 
-// RFC 0005 T3 annotations and the approved multiple-match lookup rule.
 #[test]
 fn variants_keep_parent_arguments_payload_shapes_and_ambiguous_candidates() {
     let f = Fixture::new(
@@ -932,7 +925,6 @@ fn variants_keep_parent_arguments_payload_shapes_and_ambiguous_candidates() {
     assert!(finding.candidates.iter().all(|d| d.span.bytes() == b"A"));
 }
 
-// RFC 0005 T1/T4 identity and RFC 0002 M1 alias portions only.
 #[test]
 fn record_aliases_preserve_nominal_identity_and_ordered_substitution() {
     let f = Fixture::new(
@@ -961,7 +953,7 @@ fn record_aliases_preserve_nominal_identity_and_ordered_substitution() {
     };
     assert_eq!(*actual, &box_decl.id);
     assert_eq!(arguments.len(), 1);
-    assert_ne!(parameters[0].ty, *result); // Equal fields do not merge Point/ScreenPoint.
+    assert_ne!(parameters[0].ty, *result);
     let binder = declaration(model, "T", DeclarationKind::TypeParameter);
     let box_fact = receipt.declaration(&box_decl.id).unwrap().unwrap();
     let compiler::analysis::DeclarationShape::Record { fields } = &box_fact.shape else {
@@ -1023,5 +1015,5 @@ fn explicit_function_types_use_actual_prelude_identities_and_retained_spans() {
     ] {
         assert!(receipt.completion().not_performed.contains(&stage));
     }
-    assert_eq!(receipt.declarations().count(), 3); // Actual supplied copy/dispose headers too.
+    assert_eq!(receipt.declarations().count(), 3);
 }

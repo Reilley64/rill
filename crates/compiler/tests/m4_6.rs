@@ -1,4 +1,3 @@
-//! M4.6 public queries over real M3 captures, not Rill execution.
 #[path = "support/limit.rs"]
 mod limit;
 
@@ -1125,8 +1124,6 @@ fn an_unadmitted_family_cannot_supply_a_checked_call() {
     );
 }
 
-/// Metering rule 8 for the conditional finding list: the exact cap publishes
-/// the `Arity` finding; every cap below it, on each axis, publishes none.
 #[test]
 fn resource_limit_publishes_no_conditional_finding() {
     let fixture = Fixture::new(
