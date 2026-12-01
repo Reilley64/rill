@@ -353,6 +353,49 @@ function beyond(slot: &mut &bool, input: &bool): void {
 }
 
 #[test]
+fn a_nonempty_call_after_an_escape_leaves_delivery_unresolved() {
+    probe_with_typed(
+        "graph::delivery::a_nonempty_call_after_an_escape_leaves_delivery_unresolved",
+        r#"
+function leaf(): void {}
+function nonempty(text: string): void { dispose(text); }
+function viaLeaf(slot: &mut &bool, input: &bool): void {
+    let flag = true;
+    *slot = &flag;
+    leaf();
+    *slot = input;
+}
+function viaNonempty(slot: &mut &bool, input: &bool): void {
+    let flag = true;
+    *slot = &flag;
+    nonempty("owned");
+    *slot = input;
+}
+"#,
+        |_, _, receipt, _| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            assert_eq!(report.completion(), GraphCompletion::SourceRejected);
+            let [finding] = report.findings() else {
+                panic!("expected only the empty-entry exit")
+            };
+            assert_eq!(
+                finding.cancellation_delivery.unwrap().span.bytes(),
+                b"leaf()"
+            );
+            let empty = root(&report, b"function viaLeaf(");
+            assert_eq!(empty.ordinary_completion(), Completion::Checked);
+            assert!(matches!(empty.enabled_frame(), Delivery::Rejected { .. }));
+            let unknown = root(&report, b"function viaNonempty(");
+            assert_eq!(unknown.ordinary_completion(), Completion::Checked);
+            assert!(unknown.ordinary_mir().is_some());
+            assert_eq!(unknown.completion(), Completion::Checked);
+            assert!(matches!(unknown.enabled_frame(), Delivery::Unresolved));
+            assert!(matches!(unknown.selected_call(), Delivery::Unresolved));
+        },
+    );
+}
+
+#[test]
 fn good_only_graph_needs_the_complete_work_entry_and_depth_budget() {
     probe_with_typed(
         "graph::delivery::good_only_graph_needs_the_complete_work_entry_and_depth_budget",
