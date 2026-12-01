@@ -963,6 +963,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         if target.is_none() {
             *target = Some(ty);
             if pipe && expected {
+                // The receiving context belongs to the unwrapped result, never
+                // to the underlying invocation or its candidate selection.
                 return Ok(());
             }
             self.enqueue(inference, node)?;

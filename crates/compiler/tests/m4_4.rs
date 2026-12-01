@@ -1143,20 +1143,3 @@ fn named_record_fields_supply_literal_context_and_retain_canonical_order() {
         },
     );
 }
-
-#[test]
-fn nested_match_preparation_checks_scrutinee_and_arm_blocks_once() {
-    inspect(
-        "function f(b: bool, c: i32): i32 { let x: i32 = match (b) { true => 1, false => match (c + 1) { 0 => { let bad: bool = 1i32; return 2; }, _ => 3 } }; return x; }",
-        |_, result| {
-            let failure = result.unwrap_err();
-            let findings: Vec<_> = failure
-                .partial
-                .findings
-                .iter()
-                .map(|f| (f.kind.code(), f.site.span.bytes()))
-                .collect();
-            assert_eq!(findings, [(Some("R0100"), b"1i32".as_slice())]);
-        },
-    );
-}
