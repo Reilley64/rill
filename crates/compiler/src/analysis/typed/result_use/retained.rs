@@ -1,4 +1,3 @@
-//! Result-use evidence for a terminal write through two incoming exclusive layers.
 use super::*;
 use crate::analysis::scalars::Place;
 
@@ -24,7 +23,6 @@ impl<'a, 'g> Check<'a, 'g> {
         };
         let nodes = &self.module.syntax.nodes;
         self.budget.step(1)?;
-        // No earlier writes, calls, or reborrows can redirect either hop.
         let local = match nodes[body].children.as_slice() {
             [store] if *store == node => None,
             [binding, store] if *store == node => Some(*binding),
@@ -74,9 +72,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(false);
         }
-        // Both checked steps start from the unchanged incoming descriptor.
-        // The intermediate descriptor, displaced value and final referent
-        // have closed Bool/reference types, not unknown residence types.
         self.depth(depth + 1)?;
         match local {
             None => {
@@ -130,8 +125,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     return Ok(false);
                 };
                 let root = Root::Local(flag);
-                // Require the actual borrow address. The typed operand remains
-                // available to ownership; this does not install a local residence.
                 if !value.component.is_empty()
                     || !matches!(&value.content, Content::Alias((backing, path)) if *backing == root && path.is_empty())
                 {

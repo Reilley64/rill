@@ -1,4 +1,3 @@
-//! A private once or read-only wrapper can defer one environment check to its actual calls.
 use super::*;
 use crate::analysis::InvocationMode;
 use crate::analysis::generics::{GoalFacts, GoalJudgment, GoalState, callables::CaptureForm};
@@ -31,13 +30,9 @@ impl<'g> Route<'g> {
 
 pub(super) type ClosedCalls<'g> = keyed::PathMap<RouteKey<'g>, BTreeMap<NodeId, bool>>;
 
-/// How the written actual reaches the wrapper's formal.
 #[derive(Clone, Copy)]
 pub(super) enum Actual {
-    /// The arrow itself moves into an owned `callableOnce` formal.
     Moved(NodeId),
-    /// `&name` lends a local descriptor to a `&F` formal with a `callable`
-    /// requirement. The descriptor stays in its caller's residence.
     Lent(NodeId),
 }
 
@@ -97,7 +92,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Filter unrelated source bodies before opening typed evidence.
         let Some(signature) = self.signature(call.callee)? else {
             return Ok(None);
         };
@@ -109,8 +103,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Only the direct carried shared/primitive pair is admitted here. In
-        // particular, a block with owned Result captures is not a pair proof.
         let Some(actual) = self.facts(*argument)? else {
             return Ok(None);
         };
@@ -145,7 +137,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // The pair's type is the substituted `F`; its result is the call's.
         self.close_route(
             node,
             call,
@@ -156,8 +147,6 @@ impl<'a, 'g> Check<'a, 'g> {
         )
     }
 
-    /// `return run(&f)` where `run<F>(job: &F): bool where callable(F, [], bool)`
-    /// only invokes its borrowed formal and `f` is a local read-only descriptor.
     fn lent_call(
         &mut self,
         node: NodeId,
@@ -193,7 +182,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Filter unrelated source bodies before opening typed evidence.
         let Some(signature) = self.signature(call.callee)? else {
             return Ok(None);
         };
@@ -205,8 +193,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Only an unprojected local binding: a formal or field has no actual
-        // arrow. `&` gives the argument the descriptor's type behind `&F`.
         let Some(descriptor) = self.expression_facts(syntax[*argument].children[0])? else {
             return Ok(None);
         };
@@ -224,7 +210,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Screen each staged residence before summarizing the wrapper body.
         for state in states {
             if self.lent_descriptor(state, *argument)?.is_none() {
                 return Ok(None);
@@ -240,8 +225,6 @@ impl<'a, 'g> Check<'a, 'g> {
         )
     }
 
-    /// Bind the screened call to its wrapper body and to the one proved
-    /// requirement discharge at this call.
     fn close_route(
         &mut self,
         node: NodeId,
@@ -313,7 +296,6 @@ impl<'a, 'g> Check<'a, 'g> {
             let [formal] = parameters.as_slice() else {
                 return None;
             };
-            // The requirement's subject: an owned `F`, or the `F` behind `&F`.
             let subject = match (actual, formal.ty.as_ref()) {
                 (Actual::Moved(_), _) => &formal.ty,
                 (
@@ -367,7 +349,6 @@ impl<'a, 'g> Check<'a, 'g> {
             let invoke = called.callable.as_ref()?.invocation.as_ref()?;
             let path = invoke.path.as_ref()?;
             let receiver = expression(fact(invoke.receiver)?)?;
-            // A lent formal is invoked through its borrow, never consumed.
             let (mode, access, through_borrow) = match actual {
                 Actual::Moved(_) => (InvocationMode::Once, Access::Owned, false),
                 Actual::Lent(_) => (InvocationMode::ReadOnly, Access::ReadOnly, true),
@@ -450,8 +431,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if !closed {
                 continue;
             }
-            // Check the captured syntax too: a typed-node walk alone could miss
-            // a dead call, deferred function value, or an untyped reference.
             for (node, written) in nodes.iter().enumerate() {
                 self.budget.step(1)?;
                 if written.kind == NodeKind::Name
@@ -466,8 +445,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
             }
             if closed {
-                // The ordinary body walk already checked this root and its
-                // return. Resolve only the deferred receiver at that exact site.
                 self.budget.step(self.report.pending.len())?;
                 if let Some(index) = self.report.pending.iter().position(|pending| {
                     pending.site.module == &self.module.key

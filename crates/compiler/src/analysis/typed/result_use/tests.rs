@@ -1,5 +1,3 @@
-//! Exercise source-to-residence transitions with an abstract watched declaration.
-//! This does not attach any first-party role or test authority admission.
 use super::*;
 use crate::analysis::{
     AnalysisLimits,
@@ -170,8 +168,6 @@ fn typed_sources_preserve_origins_across_rename_projection_replacement_and_paths
 
 #[test]
 fn result_use_depth_reaches_the_root_of_both_explicit_dereferences() {
-    // Precompute typing with ordinary limits. Only the Result-use walk is
-    // constrained here, independently of the installed standard library.
     let run = |statement: &str, max_depth| {
         let graph = load_test_graph(
             "nested-depth",
