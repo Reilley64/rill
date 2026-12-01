@@ -34,7 +34,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             self.module.syntax.nodes[source].kind,
             NodeKind::Bracket | NodeKind::Group
         ) || actual.access != Access::Owned
-            || !self.is_list_text(&actual.ty)
+            || !self.types.is_list_text(&actual.ty)
         {
             return Err(pending());
         }
@@ -60,6 +60,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             || bracket.access != Access::Owned
             || self.module.syntax.nodes[literal].kind != NodeKind::Bracket
             || !self
+                .types
                 .typed
                 .list_role()
                 .is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
@@ -101,7 +102,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending());
         }
-        let provider = self.typed.list_operations_artifact().ok_or_else(pending)?;
+        let provider = self
+            .types
+            .typed
+            .list_operations_artifact()
+            .ok_or_else(pending)?;
         Ok(ListTextSource {
             literal,
             provider,
@@ -233,6 +238,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             || self.module.syntax.nodes[literal].kind != NodeKind::Bracket
             || elements.is_empty()
             || !self
+                .types
                 .typed
                 .list_role()
                 .is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
@@ -254,7 +260,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return Err(pending());
             }
         }
-        let provider = self.typed.list_operations_artifact().ok_or_else(pending)?;
+        let provider = self
+            .types
+            .typed
+            .list_operations_artifact()
+            .ok_or_else(pending)?;
         Ok(ListRecordSource {
             literal,
             provider,

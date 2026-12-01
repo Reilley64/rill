@@ -27,8 +27,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let [element] = arguments.as_slice() else {
             return Err(pending());
         };
-        let list = self.typed.list_role().ok_or_else(pending)?;
-        let (role, OptionPayload::Text(_)) = self.admitted_option(element).ok_or_else(pending)?
+        let list = self.types.typed.list_role().ok_or_else(pending)?;
+        let (role, OptionPayload::Text(_)) =
+            self.types.admitted_option(element).ok_or_else(pending)?
         else {
             return Err(pending());
         };
@@ -40,14 +41,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         // The installed Option role proves Some(T) and payloadless None.
         // Rule out custom disposal of the carrier and both variants before
         // composing the structural tag test with the protected string leaf.
-        self.prove_no_variant_disposer(node, element, [role.some, role.none])?;
+        self.types
+            .prove_no_variant_disposer(node, element, [role.some, role.none], self.budget)?;
         let element = OptionTextDisposal {
             some: &role.some.id,
             none: &role.none.id,
             payload: self.text_element_disposal(node)?,
         };
         let disposal = OptionTextListDisposal {
-            list: self.list_disposal(node)?,
+            list: self.types.list_disposal(node, self.budget)?,
             element,
         };
         let slot = self.allocate_slot(
@@ -80,7 +82,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let text = owns_text(&iteration.yielded);
         let option_text = matches!(iteration.yielded.as_ref(), TypeTerm::Nominal { .. })
             && matches!(
-                self.admitted_option(&iteration.yielded),
+                self.types.admitted_option(&iteration.yielded),
                 Some((_, OptionPayload::Text(_)))
             );
         // Screen on the declaration identity alone; record facts are charged
@@ -93,8 +95,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     && arguments.is_empty());
         // A shared reference to an application record owns nothing: its
         // element slots need no drop and its yield carries no local loan.
-        let shared_ref =
-            !text && !option_text && !record && self.is_shared_record_reference(&iteration.yielded);
+        let shared_ref = !text
+            && !option_text
+            && !record
+            && self.types.is_shared_record_reference(&iteration.yielded);
         use crate::analysis::scalars::IterationBodyKind::{
             NamedBoolPostfix, Ordinary, YieldedTextPostfix,
         };
@@ -166,7 +170,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return self.stage_list_text_source(staged, None);
             }
             let disposal = TextListDisposal {
-                list: self.list_disposal(node)?,
+                list: self.types.list_disposal(node, self.budget)?,
                 element,
             };
             let slot = self.allocate_slot(
@@ -181,19 +185,19 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             let (named, path) = self.named_owned_place(name)?.ok_or_else(pending)?;
             let actual = self.normal_value(source)?;
             let admitted_source = if text {
-                self.is_list_text(&named.ty)
+                self.types.is_list_text(&named.ty)
             } else if option_text {
                 path.root.kind == DeclarationKind::Parameter
                     && matches!(named.ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
-                        if self.typed.list_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
+                        if self.types.typed.list_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
                             && matches!(arguments.as_slice(), [element] if *element == iteration.yielded))
             } else if shared_ref {
                 path.root.kind == DeclarationKind::Parameter
-                    && self.is_list_shared_record_reference(&named.ty)
+                    && self.types.is_list_shared_record_reference(&named.ty)
                     && matches!(named.ty.as_ref(), TypeTerm::Nominal { arguments, .. }
                         if matches!(arguments.as_slice(), [element] if *element == iteration.yielded))
             } else {
-                self.is_list_i32(&named.ty)
+                self.types.is_list_i32(&named.ty)
             };
             if !admitted_source
                 || actual.ty != named.ty
@@ -232,7 +236,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if !matches!(arguments.as_slice(), [element] if *element == iteration.yielded) {
             return Err(pending());
         }
-        let option = self.typed.option_role().ok_or_else(pending)?;
+        let option = self.types.typed.option_role().ok_or_else(pending)?;
         if !std::ptr::eq(iteration.some, &option.some.id)
             || !std::ptr::eq(iteration.none, &option.none.id)
         {
@@ -265,6 +269,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let dispose = self.iteration_scope(node, cursor, DisposeIterator(Owned))?;
         let release = dispose.provider.ok_or_else(pending)?;
         if !self
+            .types
             .dispose
             .is_some_and(|id| std::ptr::eq(id, &dispose.family.id))
             || !advance.artifact.same_link(open.artifact)
@@ -421,7 +426,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         owner: &DeclarationId,
         operation: CollectionOperation,
     ) -> ResultOf<CollectionProtection<'g>> {
-        for scope in self.typed.collection_protection() {
+        for scope in self.types.typed.collection_protection() {
             self.budget.step(1)?;
             if scope.operation == operation
                 && std::ptr::eq(&scope.owner.id, owner)
@@ -440,7 +445,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         storage: CollectionStorage,
         artifact: CollectionArtifact<'g>,
     ) -> ResultOf<CollectionRepresentation<'g>> {
-        for repr in self.typed.collection_representations() {
+        for repr in self.types.typed.collection_representations() {
             self.budget.step(1)?;
             if std::ptr::eq(&repr.declaration.id, owner)
                 && repr.storage == storage
@@ -471,7 +476,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         };
         self.budget.step(1)?;
         let provider = scope.provider.ok_or_else(pending)?;
-        let goal = self.typed.bodies().goal(id).map_err(|_| pending())?;
+        let goal = self.types.typed.bodies().goal(id).map_err(|_| pending())?;
         if goal.state != GoalState::Proved
             || goal.premise.is_some()
             || !matches!(&goal.judgment, GoalJudgment::Determine { family, inputs, filters }
@@ -494,12 +499,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     }
 
     fn check_i32_element_cleanup(&mut self, node: NodeId) -> ResultOf<()> {
-        let scopes = self.typed.primitive_protection();
+        let scopes = self.types.typed.primitive_protection();
         self.budget.step(scopes.len())?;
         let winner = scopes
             .iter()
             .find_map(|scope| {
-                (Some(scope.family) == self.dispose
+                (Some(scope.family) == self.types.dispose
                     && scope.role == PrimitiveRole::Dispose
                     && scope.primitive == Primitive::I32
                     && scope.coverage == PrimitiveCoverage::Clear)
@@ -507,7 +512,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     .flatten()
             })
             .ok_or(Stop::Pending(node))?;
-        let providers = self.typed.primitive_providers();
+        let providers = self.types.typed.primitive_providers();
         self.budget.step(providers.len())?;
         if !providers
             .iter()
@@ -529,18 +534,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(pending());
         };
         if matches!(
-            self.typed.inventory().field_class(declaration),
+            self.types.typed.inventory().field_class(declaration),
             FieldClass::TextFreeScalars | FieldClass::Other
-        ) || self.typed.inventory().custom_dispose(declaration)
+        ) || self.types.typed.inventory().custom_dispose(declaration)
         {
             return Err(pending());
         }
-        let fields = self.record_fields(yielded)?.ok_or_else(pending)?;
+        let fields = self.types.record_fields(yielded)?.ok_or_else(pending)?;
         self.budget.step(fields.len())?;
         if fields.is_empty() || !fields.iter().all(|field| owns_text(&field.ty)) {
             return Err(pending());
         }
-        if self.outer_disposer(node, yielded)?.is_some() {
+        if self
+            .types
+            .outer_disposer(node, yielded, self.budget)?
+            .is_some()
+        {
             return Err(pending());
         }
         Ok(RecordTextDisposal {
@@ -554,22 +563,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         node: NodeId,
     ) -> ResultOf<TextElementDisposal<'g>> {
         let pending = || Stop::Pending(node);
-        let scopes = self.typed.primitive_protection();
+        let scopes = self.types.typed.primitive_protection();
         self.budget.step(scopes.len())?;
         let winner = scopes
             .iter()
             .find(|scope| {
-                Some(scope.family) == self.dispose
+                Some(scope.family) == self.types.dispose
                     && scope.role == PrimitiveRole::Dispose
                     && scope.primitive == Primitive::String
                     && scope.coverage == PrimitiveCoverage::Clear
             })
             .and_then(|scope| scope.required_winner)
             .ok_or_else(pending)?;
-        let providers = self.typed.primitive_providers();
+        let providers = self.types.typed.primitive_providers();
         self.budget.step(providers.len())?;
         for provider in providers {
-            if Some(provider.family) == self.dispose
+            if Some(provider.family) == self.types.dispose
                 && provider.role == PrimitiveRole::Dispose
                 && provider.primitive == Primitive::String
                 && std::ptr::eq(&provider.implementation.id, winner)
