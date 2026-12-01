@@ -211,7 +211,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     };
                     captures.push(capture);
                 }
-                // The typed stable path already accounts for its entire base.
                 continue;
             }
             let normal = |id| node_fact(id).is_none_or(|f| f.flow.normal);

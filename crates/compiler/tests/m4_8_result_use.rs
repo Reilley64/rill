@@ -744,3 +744,37 @@ impl Drop for Cleanup {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+#[test]
+fn a_list_loop_whose_body_always_returns_can_still_end_without_a_yield() {
+    installed_graphs(
+        "a_list_loop_whose_body_always_returns_can_still_end_without_a_yield",
+        "
+        import std::collection::List;
+        function first(source: List<i32>): void {
+            for (let item of source) { return; }
+        }
+        ",
+        |graph| {
+            use compiler::analysis::scalars::BodyOwner;
+            let report = analyze_typed(graph, AnalysisLimits::default());
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application)
+                .unwrap();
+            let function = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("first"))
+                .unwrap();
+            let flow = &report
+                .bodies()
+                .body(module, BodyOwner::Declaration(&function.id))
+                .unwrap()
+                .expect("checked body")
+                .flow;
+            assert!(flow.normal && flow.returns);
+        },
+    );
+}

@@ -913,3 +913,55 @@ fn tuple_selectors_preserve_the_actual_component_and_borrow_path() {
             .any(|f| f.kind == ScalarFindingKind::NumericContext)
     );
 }
+
+#[test]
+fn guard_let_success_bindings_are_not_in_scope_in_the_failure_block() {
+    let fixture = Fixture::new(
+        "type Result = { value: bool };\n\
+         function probe(r: Result): void {\n\
+           guard let [x,y] = r else (failure) { let seen = x; return; }\n\
+           let ok = x;\n\
+         }",
+    );
+    for mode in [false, true] {
+        let graph = fixture.load(mode);
+        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let missing: Vec<_> = report
+            .bodies()
+            .findings()
+            .iter()
+            .filter(|f| f.kind == ScalarFindingKind::MissingValue)
+            .map(|f| (f.site.span.bytes(), f.site.span.start()))
+            .collect();
+        assert_eq!(missing.len(), 1, "{missing:?}");
+        assert_eq!(missing[0].0, b"x");
+        let source = std::fs::read_to_string(fixture.0.join("app/main.rill")).unwrap();
+        assert_eq!(
+            missing[0].1,
+            source.find("seen = x").unwrap() + "seen = ".len()
+        );
+    }
+}
+
+#[test]
+fn a_nested_declaration_in_a_guard_else_block_is_not_an_executed_branch() {
+    let fixture = Fixture::new(
+        "function probe(c: bool): void {\n\
+           guard c else { function helper(): bool { return 1i32; } }\n\
+         }",
+    );
+    for mode in [false, true] {
+        let graph = fixture.load(mode);
+        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let findings = report.bodies().findings();
+        assert_eq!(
+            findings.iter().map(|f| f.kind).collect::<Vec<_>>(),
+            [
+                ScalarFindingKind::TypeMismatch,
+                ScalarFindingKind::GuardFallthrough
+            ]
+        );
+        assert_eq!(findings[0].site.span.bytes(), b"1i32");
+        assert!(findings[1].site.span.bytes().starts_with(b"guard c else"));
+    }
+}
