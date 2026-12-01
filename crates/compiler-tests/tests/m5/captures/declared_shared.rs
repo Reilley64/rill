@@ -321,10 +321,8 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 (4_110, 217, 6),
                 (1_918, 46, 3),
             );
-            for (name, at, caps) in [("ignored", "skip(&f)", (1_929, 55, 3))] {
-                check_capture_blocker(module, receipt, &graph, name, at);
-                assert_incomplete_at_caps(module, receipt, name, at, caps);
-            }
+            check_capture_blocker(module, receipt, &graph, "ignored", "skip(&f)");
+            assert_incomplete_at_caps(module, receipt, "ignored", "skip(&f)", (1_929, 55, 3));
             assert_parent_graph_cap(receipt, (187_611, 4_040, 3));
             assert_pre_equality_graph_cap(receipt, (187_616, 4_040, 3));
             assert_parent_graph_cap(receipt, (187_935, 4_174, 5));
