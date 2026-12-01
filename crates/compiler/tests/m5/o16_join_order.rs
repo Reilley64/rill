@@ -1211,3 +1211,53 @@ fn grouped_operands_add_depth_not_operations() {
         },
     );
 }
+
+#[test]
+fn a_list_literal_stages_each_element_then_commits_once_with_no_stage_left_live() {
+    probe(
+        "o16_join_order::a_list_literal_stages_each_element_then_commits_once_with_no_stage_left_live",
+        "function lit(): void { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("lit"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let mir = target.mir().unwrap();
+            assert_eq!(
+                outline(mir),
+                [
+                    "Initialize @ 13i32",
+                    "Initialize @ 29i32",
+                    "CommitListI32 @ [13i32, 29i32]",
+                    "cleanup [DisposeListI32] @ dispose(input)",
+                    "Initialize @ dispose(input)",
+                    "None @ dispose(input);",
+                    "cleanup [] @ { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+                    "None @ { let input: List<i32> = [13i32, 29i32]; dispose(input); }",
+                ]
+            );
+            let commits: Vec<_> = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .filter_map(|block| match &block.operation {
+                    Operation::CommitListI32 { elements, into, .. } => Some((elements, into)),
+                    _ => None,
+                })
+                .collect();
+            let [(elements, into)] = commits.as_slice() else {
+                panic!("expected one commitment")
+            };
+            let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+            assert_eq!(
+                elements
+                    .iter()
+                    .map(|stage| text(stage.root.span.bytes()))
+                    .collect::<Vec<_>>(),
+                ["13i32", "29i32"]
+            );
+            assert_eq!(text(into.root.span.bytes()), "input");
+        },
+    );
+}

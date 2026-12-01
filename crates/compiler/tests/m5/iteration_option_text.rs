@@ -817,3 +817,34 @@ fn check_paths<'g>(
         assert_eq!(cleanup(&success[exported..]), [b"outer: string".as_slice()]);
     }
 }
+
+#[test]
+fn a_custom_disposer_on_the_option_carrier_or_a_variant_has_no_typed_receipt() {
+    use compiler::analysis::typed::TypedCompletion;
+
+    typed_each(
+        "iteration::option_text::a_custom_disposer_on_the_option_carrier_or_a_variant_has_no_typed_receipt",
+        &[
+            (
+                TypedCompletion::Checked,
+                "function f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+            (
+                TypedCompletion::Incomplete,
+                "import std::core::dispose as release;\nimplement release(value: Option<string>): void {}\nfunction f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+            (
+                TypedCompletion::Incomplete,
+                "import std::core::dispose as release;\nimplement release(value: Option<string>.Some): void {}\nfunction f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+            (
+                TypedCompletion::Incomplete,
+                "import std::core::dispose as release;\nimplement release(value: Option<string>.None): void {}\nfunction f(xs: List<Option<string>>): void { for (let item of xs) { let _ = &item; break; } }",
+            ),
+        ],
+        |expected, typed| {
+            assert_eq!(typed.completion(), expected);
+            assert_eq!(typed.receipt().is_some(), expected == TypedCompletion::Checked);
+        },
+    );
+}
