@@ -501,7 +501,6 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
                     success: &option.some.id,
                     failure: &option.none.id,
                 }),
-                opaque_cause: Some(&role.cause.id),
                 owned_bytes: core
                     .conversions
                     .bytes_representation()

@@ -614,6 +614,105 @@ fn resource_limit_publishes_no_result_discard() {
     );
 }
 
+fn settled(report: &compiler::analysis::typed::TypedReport<'_>) {
+    let pending: Vec<_> = report
+        .result_use()
+        .unwrap()
+        .pending()
+        .iter()
+        .filter(|p| p.site.module.origin == Origin::Application)
+        .map(|p| (p.blocker, p.site.span.bytes().escape_ascii().to_string()))
+        .collect();
+    assert!(pending.is_empty(), "{pending:?}");
+}
+
+#[test]
+fn a_guard_over_a_result_without_an_error_binding_leaves_nothing_pending() {
+    installed_with(
+        "a_guard_over_a_result_without_an_error_binding_leaves_nothing_pending",
+        "
+        import std::result::Result;
+        function scalar(flag: bool): Result<bool, i32> { return Result.Ok(flag); }
+        function text(flag: bool): Result<string, string> { return Result.Ok(\"a\"); }
+        function fromScalar(): void {
+            guard let value = scalar(true) else { return; }
+        }
+        function fromText(): void {
+            guard let value = text(true) else { return; }
+        }
+        function fromParameter(input: Result<bool, i32>): void {
+            guard let value = input else { return; }
+        }
+        function grouped(): void {
+            guard let value = ((scalar(true))) else { return; }
+        }
+        ",
+        &[],
+        settled,
+    );
+}
+
+#[test]
+fn a_never_field_holds_no_result_and_hides_no_sibling_result() {
+    installed_with(
+        "a_never_field_holds_no_result_and_hides_no_sibling_result",
+        "
+        import std::result::Result;
+        type Sealed = { private storage: never };
+        type Beside = { private storage: never; owed: Result<bool, i32> };
+        type Nested = { private sealed: Sealed; owed: Result<bool, i32> };
+        function direct(input: Beside): void {}
+        function nested(input: Nested): void {}
+        ",
+        &[
+            ("input: Beside", Some("input")),
+            ("input: Nested", Some("input")),
+        ],
+        settled,
+    );
+}
+
+#[test]
+fn a_user_record_of_never_fields_keeps_its_alternatives_and_owes_nothing() {
+    installed_with(
+        "a_user_record_of_never_fields_keeps_its_alternatives_and_owes_nothing",
+        "
+        import std::result::Result;
+        import std::option::Option;
+        type Sealed = { private storage: never };
+        type Holder = { private inner: Option<Sealed> };
+        function make(flag: bool): Result<bool, i32> { return Result.Ok(flag); }
+        function failing(flag: bool): Result<bool, Holder> { return Result.Ok(flag); }
+        function viaOption(input: Option<Sealed>): void {
+            guard let held = input else { return; }
+            let owed = make(true);
+        }
+        function viaHolder(): void {
+            guard let value = failing(true) else { return; }
+            let owed = make(true);
+        }
+        ",
+        &[("make(true)", Some("owed")), ("make(true)", Some("owed"))],
+        settled,
+    );
+}
+
+#[test]
+fn a_record_whose_field_is_not_never_still_owes_its_contained_result() {
+    installed(
+        "a_record_whose_field_is_not_never_still_owes_its_contained_result",
+        "
+        import std::result::Result;
+        type Owing = { private owed: Result<bool, i32> };
+        function failing(flag: bool): Result<bool, Owing> { return Result.Ok(flag); }
+        function viaOwing(): void {
+            guard let value = failing(true) else { return; }
+        }
+        ",
+        &[("failing(true)", None)],
+    );
+}
+
 fn installed(test: &str, source: &str, expected: &[(&str, Option<&str>)]) {
     installed_with(test, source, expected, |_| {});
 }
