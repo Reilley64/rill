@@ -3048,7 +3048,7 @@ fn result_expression_statements_still_require_acknowledgement() {
 
 #[test]
 fn a_propagating_input_does_not_acknowledge_a_pipe_result() {
-    use compiler::analysis::typed::TypedCompletion;
+    use compiler::analysis::typed::{ResultDiscardKind, TypedCompletion};
 
     probe_report(
         "propagation::a_propagating_input_does_not_acknowledge_a_pipe_result",
@@ -3060,8 +3060,17 @@ fn a_propagating_input_does_not_acknowledge_a_pipe_result() {
             }
         "#,
         |_, _, typed| {
-            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none());
+            let uses = typed.result_use().unwrap();
+            assert!(uses.pending().is_empty());
+            let [discard] = uses.discards() else {
+                panic!("expected one unacknowledged Result")
+            };
+            assert_eq!(discard.code(), "R0103");
+            assert_eq!(discard.kind, ResultDiscardKind::Expression);
+            assert_eq!(discard.discard.span.bytes(), b"(input?) |> step;");
+            assert_eq!(discard.origin.span.bytes(), b"(input?) |> step");
         },
     );
 }
@@ -9451,7 +9460,9 @@ fn assert_export_with_option<'g>(
 
 #[test]
 fn a_pipe_that_propagates_forwards_its_wrapper_and_discards_only_the_callers_sibling() {
-    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::Incomplete};
+    use compiler::analysis::typed::{
+        ResultDiscardKind::ScopeExit, TypedCompletion::SourceRejected,
+    };
     typed_each(
         "propagation::a_pipe_that_propagates_forwards_its_wrapper_and_discards_only_the_callers_sibling",
         &[(
@@ -9464,7 +9475,13 @@ fn a_pipe_that_propagates_forwards_its_wrapper_and_discards_only_the_callers_sib
         )],
         |(), typed| {
             let outcome = result_use_outcome(typed);
-            assert_eq!(outcome.completion, Incomplete);
+            assert_eq!(outcome.completion, SourceRejected);
+            assert!(typed.receipt().is_none());
+            let [discard] = typed.result_use().unwrap().discards() else {
+                panic!("expected only the caller's sibling")
+            };
+            assert_eq!(discard.code(), "R0103");
+            assert!(outcome.pending.is_empty(), "{:?}", outcome.pending);
             assert_eq!(
                 outcome.discards,
                 [("sibling: Result<bool, string>".into(), ScopeExit)]

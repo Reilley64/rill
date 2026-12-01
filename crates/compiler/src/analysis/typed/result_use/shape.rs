@@ -167,10 +167,13 @@ impl<'a, 'g> Check<'a, 'g> {
             {
                 return Ok(states);
             }
+            TypeTerm::Nominal { declaration, .. } if self.inventory.never_fields(declaration) => {
+                return self.no_value(states, seed);
+            }
             TypeTerm::Nominal {
                 declaration,
                 arguments,
-            } if Some(*declaration) != self.core.opaque_cause => {
+            } => {
                 use crate::analysis::typed::CollectionStorage;
                 for repr in self.core.collections.representations() {
                     self.budget.step(1)?;
@@ -288,6 +291,17 @@ impl<'a, 'g> Check<'a, 'g> {
         self.unknown_shape(states, seed)
     }
 
+    fn no_value(
+        &mut self,
+        mut states: Alternatives<'g>,
+        seed: &Seed<'_, 'g>,
+    ) -> Work<Alternatives<'g>> {
+        for state in &mut states {
+            state.store(seed.root, &seed.path, Content::NoValue, self.budget)?;
+        }
+        Ok(states)
+    }
+
     fn unknown_shape(
         &mut self,
         mut states: Alternatives<'g>,
@@ -313,6 +327,9 @@ impl<'a, 'g> Check<'a, 'g> {
         depth: usize,
     ) -> Work<Alternatives<'g>> {
         for field in fields {
+            if matches!(field.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never") {
+                continue;
+            }
             self.budget.reserve(1)?;
             seed.path
                 .push(ResultComponent::Field(&field.declaration.id));

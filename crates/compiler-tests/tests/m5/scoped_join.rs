@@ -3807,9 +3807,9 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
 }
 
 #[test]
-fn a_result_pair_from_a_non_join_source_has_no_typed_receipt() {
+fn an_unacknowledged_result_pair_from_a_non_join_source_is_rejected_at_its_discard_site() {
     typed_each(
-        "scoped_join::a_result_pair_from_a_non_join_source_has_no_typed_receipt",
+        "scoped_join::an_unacknowledged_result_pair_from_a_non_join_source_is_rejected_at_its_discard_site",
         &[
             (
                 "pair: [Result<bool, i32>, bool]",
@@ -3821,18 +3821,83 @@ fn a_result_pair_from_a_non_join_source_has_no_typed_receipt() {
             ),
         ],
         |site, typed| {
-            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none() && typed.bodies().findings().is_empty());
-            let pending: Vec<_> = typed
-                .result_use()
-                .unwrap()
-                .pending()
-                .iter()
-                .map(|p| (p.blocker, p.site.span.bytes().escape_ascii().to_string()))
-                .collect();
-            assert_eq!(pending, [(ResultUseBlocker::Containment, site.to_string())]);
+            let uses = typed.result_use().unwrap();
+            let [discard] = uses.discards() else {
+                panic!("{site}: expected one unacknowledged Result")
+            };
+            assert_eq!(discard.code(), "R0103");
+            let outcome = result_use_outcome(typed);
+            assert_eq!(
+                outcome.discards,
+                [(
+                    site.to_string(),
+                    compiler::analysis::typed::ResultDiscardKind::ScopeExit
+                )]
+            );
+            assert!(outcome.pending.is_empty(), "{site}: {:?}", outcome.pending);
         },
     );
+}
+
+#[test]
+fn an_unchecked_result_pair_gets_no_pair_layout_in_ownership() {
+    let make = "function make(): [Result<bool, i32>, bool] { return [Result.Ok(true), false]; }\n";
+    let cases = [
+        (
+            "pair: [Result<bool, i32>, bool]",
+            "function f(pair: [Result<bool, i32>, bool]): void { let [r, b] = pair; let _ = r; }".to_string(),
+        ),
+        (
+            "pair: [Result<bool, i32>, bool]",
+            "function f(pair: [Result<bool, i32>, bool]): void { let kept = pair; let [r, b] = kept; let _ = r; }".to_string(),
+        ),
+        (
+            "pair",
+            format!("{make}function f(): void {{ let pair = make(); let [r, b] = pair; let _ = r; }}"),
+        ),
+        (
+            "pair: [Result<bool, i32>, bool]",
+            "function f(pair: [Result<bool, i32>, bool]): void { let kept = pair; let _ = kept[0]; }".to_string(),
+        ),
+    ];
+    for (blocked, source) in &cases {
+        // ri-qlh.61
+        probe_report(
+            "scoped_join::an_unchecked_result_pair_gets_no_pair_layout_in_ownership",
+            source,
+            |_, module, typed| {
+                assert_eq!(typed.completion(), TypedCompletion::Checked, "{source}");
+                let outcome = result_use_outcome(typed);
+                assert!(
+                    outcome.discards.is_empty(),
+                    "{source}: {:?}",
+                    outcome.discards
+                );
+                assert!(
+                    outcome.pending.is_empty(),
+                    "{source}: {:?}",
+                    outcome.pending
+                );
+                let receipt = typed.receipt().expect("an acknowledged pair checks");
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some("f"))
+                    .unwrap()
+                    .id;
+                let target = lower_body(&receipt, module, id, AnalysisLimits::default()).unwrap();
+                assert_eq!(target.completion(), Completion::Incomplete, "{source}");
+                assert!(target.mir().is_none(), "{source}");
+                assert_eq!(
+                    target.blocked_at().unwrap().span.bytes(),
+                    blocked.as_bytes(),
+                    "{source}"
+                );
+            },
+        );
+    }
 }
 
 #[test]

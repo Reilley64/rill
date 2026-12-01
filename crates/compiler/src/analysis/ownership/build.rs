@@ -27,6 +27,7 @@ mod bindings;
 pub(super) use bindings::{Bindings, TupleBinding};
 mod callables;
 mod calls;
+mod guards;
 pub(super) use callables::CallableEvidence;
 mod i32_arithmetic;
 mod interpolation;
@@ -525,6 +526,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             program: Program::default(),
             delivery: ForwardingDelivery::default(),
             in_loop: false,
+            in_failure: false,
             scalar_copy_read: None,
             callable_evidence: CallableEvidence::default(),
             consumed_receiver: None,
@@ -1872,6 +1874,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let initializer = *statement.children.last().unwrap();
                 self.declare_binding(child, initializer, &mut locals, depth + 2)?;
                 initializer
+            } else if let Some(guard) = self.admitted_guard(child) {
+                self.declare_guard_binder(guard, &mut locals)?;
+                child
             } else {
                 child
             };
@@ -2141,6 +2146,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     self.lower_propagating_value_call(node, call, None, next, expression_depth)
                 } else if let Some((facts, call)) = self.output_call_statement(expression) {
                     self.call_output(expression, facts, call, None, next, expression_depth)
+                } else if self.in_failure
+                    && let Some(facts) = self.diverging_call_statement(expression)
+                {
+                    self.call(expression, facts, None, next, expression_depth, None)
                 } else {
                     self.discard(node, value, next, depth + 1)
                 }
@@ -2380,6 +2389,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.condition(cond, yes, next, depth + 1)
             }
             NodeKind::For => self.owned_list_iteration(node, next, exits, depth),
+            NodeKind::Guard => self.guard(node, next, exits, depth),
             NodeKind::Break => Ok(exits.looping.ok_or(Stop::Pending(node))?.breaks),
             NodeKind::Continue => Ok(exits.looping.ok_or(Stop::Pending(node))?.continues),
             _ => Err(Stop::Pending(node)),
@@ -3711,7 +3721,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         })
     }
 
-    fn written_root(&self, mut node: NodeId) -> NodeId {
+    pub(super) fn written_root(&self, mut node: NodeId) -> NodeId {
         let nodes = &self.module.syntax.nodes;
         while nodes[node].kind == NodeKind::Group {
             node = nodes[node].children[0];

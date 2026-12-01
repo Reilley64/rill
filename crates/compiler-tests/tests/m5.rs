@@ -28,6 +28,8 @@ mod field_routes;
 mod fresh_result_storage;
 #[path = "m5/graph.rs"]
 mod graph;
+#[path = "m5/guards.rs"]
+mod guards;
 #[path = "m5/iteration.rs"]
 mod iteration;
 #[path = "m5/iteration_result_use.rs"]
