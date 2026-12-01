@@ -68,7 +68,7 @@ The arity schemas below describe exactly the 2-, 3-, and 4-item implementations,
 | `std::random` | randomBytes, fillRandom, RandomError, RandomErrorKind, kind, nativeCode |
 | `std::encoding::json` | Owned Value/Number/Object, explicit parse/format/limits/errors; see the [JSON contract](json-contracts.md) |
 
-Library types/functions need explicit imports. Primitive `string`/`char` do not; their modules contain helpers, not replacement primitive types. Canonical interpolation/iteration/cleanup can load required metadata without source bindings. `map` in collection/result/option and `join` in collection/routine are different families; import aliases resolve source collisions. No implicit broad std import, mutable exported globals, module initializers, methods, traits or user-defined conversion operators are added.
+Library types/functions need explicit imports. Primitive `string`/`char` do not; their modules contain helpers, not replacement primitive types. Canonical interpolation/iteration/cleanup can load required metadata without source bindings. Note, 2026-12-01 (ri-qlh.26): a program loads `core.rill` and the modules it imports or needs for syntax, and no other; `std::string::append` is an export of `std::string`, bound by `import std::string::append;`. `map` in collection/result/option and `join` in collection/routine are different families; import aliases resolve source collisions. No implicit broad std import, mutable exported globals, module initializers, methods, traits or user-defined conversion operators are added.
 
 ## 2. Callable and ownership evidence
 
