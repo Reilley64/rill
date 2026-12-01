@@ -147,6 +147,25 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return None;
         }
+        let borrowed_list = |argument: &NodeId| {
+            self.value(*argument).is_ok_and(|value| {
+                matches!(value.ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
+                    if self.types.is_list(referent)
+                        && !self.types.is_list_shared_record_reference(referent))
+            })
+        };
+        let indexed = |argument: Option<&NodeId>| {
+            argument.is_none_or(|index| {
+                self.value(*index)
+                    .is_ok_and(|value| scalar::scalar(&value.ty) == Some(Primitive::U64))
+            })
+        };
+        if !call.arguments.first().is_some_and(borrowed_list)
+            || !indexed(call.arguments.get(1))
+            || call.arguments.len() > 2
+        {
+            return None;
+        }
         if let Some(bridge) = typed.list_lookup_bridge()
             && bridge.id == *call.callee
         {
@@ -174,22 +193,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         next: Pc,
         depth: usize,
     ) -> ResultOf<Pc> {
-        let pending = || Stop::Pending(node);
-        let first = *call.arguments.first().ok_or_else(pending)?;
-        let list_borrow = |ty: &Type<'g>| {
-            matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
-                if self.types.is_list(referent))
-        };
-        if !matches!(call.arguments.len(), 1 | 2)
-            || !self.value(first).is_ok_and(|value| list_borrow(&value.ty))
-            || call.arguments.get(1).is_some_and(|&index| {
-                !self
-                    .value(index)
-                    .is_ok_and(|value| scalar::scalar(&value.ty) == Some(Primitive::U64))
-            })
-        {
-            return Err(pending());
-        }
         self.budget.reserve(call.arguments.len() + 1)?;
         let mut args = Vec::with_capacity(call.arguments.len());
         for &argument in &call.arguments {
