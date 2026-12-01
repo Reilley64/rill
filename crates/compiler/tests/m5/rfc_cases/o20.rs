@@ -391,3 +391,58 @@ function render(outer: &Outer): string { return `${outer.value}`; }
         ],
     );
 }
+
+#[test]
+fn interpolation_reads_each_hole_in_written_order_into_its_own_scratch() {
+    probe(
+        "rfc_cases::o20::interpolation_reads_each_hole_in_written_order_into_its_own_scratch",
+        r#"
+type Pair = { b: i32 };
+function render(a: i32, record: Pair): string { return `${a}-${record.b}-${1i32}`; }
+"#,
+        |_, module, receipt| {
+            let decl = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("render"))
+                .unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            assert_eq!(target.completion(), Completion::Checked);
+            let mir = target.mir().unwrap();
+            let path = outline(mir);
+            assert_eq!(
+                path[..5],
+                [
+                    "Copy @ a",
+                    "Copy @ record.b",
+                    "Initialize @ 1i32",
+                    "FormatI32Template @ `${a}-${record.b}-${1i32}`",
+                    "Export @ return `${a}-${record.b}-${1i32}`;",
+                ]
+            );
+            assert!(
+                path[5].starts_with("cleanup [end ")
+                    && !path[5].contains("drop")
+                    && !path[5].contains("release")
+            );
+            let holes: Vec<_> = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .filter_map(|block| match &block.operation {
+                    Operation::FormatI32Template { holes, .. } => Some(holes),
+                    _ => None,
+                })
+                .collect();
+            let [holes] = holes.as_slice() else {
+                panic!("expected one formatting")
+            };
+            let scratch: Vec<_> = holes.iter().map(|hole| hole.root.node).collect();
+            assert_eq!(
+                holes.iter().map(place).collect::<Vec<_>>(),
+                ["a", "record.b", "1i32"]
+            );
+            assert!(
+                scratch[0] != scratch[1] && scratch[1] != scratch[2] && scratch[0] != scratch[2]
+            );
+        },
+    );
+}

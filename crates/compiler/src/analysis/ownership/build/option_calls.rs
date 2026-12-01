@@ -1,5 +1,3 @@
-//! Ordinary postfix calls relaying a canonical reference carrier: a shared
-//! text carrier is copied into the call, an exclusive Boolean one is moved.
 use super::*;
 
 #[derive(Clone, Copy)]
@@ -25,9 +23,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let [arg] = call.arguments.as_slice() else {
             return Err(pending);
         };
-        // Screen on facts already paid for, so an unsupported sibling keeps
-        // the caps it had before this route existed. A group carries its
-        // child's place path, so a grouped whole carrier passes unwalked.
         let whole_carrier = self.value(*arg).is_ok_and(|input| {
             input.access == Access::Owned
                 && input.path.as_ref().is_some_and(|path| {
@@ -37,9 +32,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     ) && path.projections.is_empty()
                 })
         });
-        // The callee's visibility and scope are screened here too (review
-        // ci-uaa1, ri-vgz.3 #2): an exported callee is named through a public
-        // binding, and a callee declared inside this body starts within it.
         let body = &self.module.syntax.nodes[self.body].span;
         let scoped_callee = (body.start()..body.end()).contains(&call.callee.start);
         if !whole_carrier

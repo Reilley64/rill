@@ -1,4 +1,3 @@
-//! Construct the checked List-reading arrow frames before their distinct call actions.
 use super::*;
 use crate::analysis::typed::{PairCall, PairChild, ScopedJoinCall};
 
@@ -42,8 +41,6 @@ pub(in crate::analysis::ownership) enum ArrowBody<'g> {
     Reference(Type<'g>),
 }
 
-/// Called only on the reached call instruction. Reuse the immutable typed
-/// routes and the caller slots to which capture formation bound them.
 pub(in crate::analysis::ownership) fn reached_exclusive_pair<'a, 'g>(
     typed: &'a TypedReport<'g>,
     module: &'g Module,
@@ -164,8 +161,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             (right_source, right.exclusive),
         ];
         let action = if left.exclusive || right.exclusive {
-            // The second source may already be borrowed on this path. Even
-            // for distinct roots, no child can start until both captures form.
             if left_source == right_source {
                 Action::OverlappingScopedJoin {
                     receivers: [a, b],
@@ -214,8 +209,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         };
         let mut next = self.emit(node, action, Edges::Next(next))?;
-        // Lower backwards: both closures form in written argument order before
-        // dispatch or commit. Neither capture copies the List.
         for ((receiver, capture), (source, exclusive)) in [(a, a_capture), (b, b_capture)]
             .into_iter()
             .zip(sources)
@@ -383,9 +376,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         } = plan;
         let base = read_op.base;
         let view_ty = &read_op.view.ty;
-        // Check the actual expression in a separate frame using a transferred view.
-        // The backing proxy is initialized but is not owned by this frame and
-        // must not join its cleanup list. No second borrow is acquired here.
         let result = comparison.map_or(read, |(node, _)| node);
         let mut frame = Build::with_facts(
             self.types.typed,
