@@ -1,4 +1,3 @@
-//! Concrete Result-use for one fresh canonical result beside a scalar job.
 use super::*;
 
 pub(super) struct FreshPlan<'g> {
@@ -37,16 +36,11 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     fn captured_flag_source(&mut self, declaration: &'g DeclarationId) -> Work<Root<'g>> {
-        // A whole-local capture has no projections. Resolve the caller's
-        // current storage; a copyable Boolean match does not redirect it.
         let mut source = Root::Local(declaration);
         self.redirect_view(&mut source, &mut Vec::new())?;
         Ok(source)
     }
 
-    /// On the proved immediate handoff the sibling returns the value it just
-    /// captured. An unknown flag has two possible *equal* input/output values,
-    /// not four independent combinations. Future writes can change either slot.
     pub(in crate::analysis::typed::result_use) fn split_captured_flag(
         &mut self,
         call: NodeId,
@@ -194,8 +188,6 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<Option<Vec<Located<'g>>>> {
         let mut environment = Residence::default();
         if let Some(capture) = plan.capture {
-            // Neither acquisition writes this scalar. Read the captured value,
-            // not a fresh unconstrained bool that could invent a discard path.
             let source = self.captured_flag_source(capture)?;
             if let Some(truth) =
                 caller.test(source, &[], &Constructor::Boolean(true), self.budget)?

@@ -1,10 +1,7 @@
-//! Identity of the conditional installed scoped-work group.
 use super::*;
 use crate::analysis::ordinary::{Compatibility, Placement};
 use crate::loader::DeclarationId;
 
-/// The exact source declarations. Neither wrapper nor bridge identity proves
-/// that the compiler operation is available or that an ordinary call chose it.
 #[derive(Clone, Copy, Debug)]
 pub struct RoutineRole<'g> {
     pub family: &'g Declaration,
@@ -13,8 +10,6 @@ pub struct RoutineRole<'g> {
 }
 
 impl RoutineRole<'_> {
-    /// A different settled winner gets no scoped-operation behavior. With no
-    /// winner the operation cannot fall back to an unchecked ordinary call.
     pub(in crate::analysis) fn needs_scoped_evidence(
         self,
         family: &DeclarationId,

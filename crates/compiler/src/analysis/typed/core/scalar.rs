@@ -1,4 +1,3 @@
-//! Captured primitive providers and exact prelude protection regions.
 use super::*;
 use crate::analysis::ordinary::{Compatibility, FamilyFacts, ImplementationFacts, patterns};
 use crate::loader::DeclarationId;
@@ -20,7 +19,6 @@ pub struct PrimitiveBinding<'g> {
     pub operation: PrimitiveOperation,
 }
 
-/// A pinned Rill implementation, with the compiler binding if its body uses one.
 #[derive(Clone, Copy, Debug)]
 pub struct PrimitiveProvider<'g> {
     pub role: PrimitiveRole,
@@ -40,7 +38,6 @@ pub enum PrimitiveCoverage {
 #[derive(Debug)]
 pub struct PrimitiveOverlap<'g> {
     pub implementation: &'g Declaration,
-    /// Indices into the protected and contender alternatives, respectively.
     pub intersection: (usize, usize),
 }
 
@@ -50,8 +47,6 @@ impl PrimitiveOverlap<'_> {
     }
 }
 
-/// A required winner for one exact input region: `&primitive` for copy, or
-/// `primitive` for dispose. It says nothing about other types in the family.
 #[derive(Debug)]
 pub struct PrimitiveProtection<'g> {
     pub role: PrimitiveRole,
@@ -73,11 +68,9 @@ pub(in crate::analysis) struct PrimitiveCore<'g> {
 }
 
 impl PrimitiveCore<'_> {
-    /// No primitive overlap and no `Overlap` verdict (metering rule 8).
     pub(in crate::analysis::typed) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             protection,
-            // Roles, providers and bridges: facts, not findings.
             copy: _copy,
             dispose: _dispose,
             equality: _equality,
@@ -91,13 +84,10 @@ impl PrimitiveCore<'_> {
 }
 
 impl PrimitiveProtection<'_> {
-    /// No overlap and no `Overlap` verdict. Every field is named, so a new one
-    /// fails to compile until it is decided here (metering rule 8).
     fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             overlaps,
             coverage,
-            // The scope's identity and its required winner: facts.
             role: _role,
             family: _family,
             primitive: _primitive,
@@ -245,7 +235,6 @@ impl<'g> PrimitiveCore<'g> {
     }
 
     pub(super) fn protection_complete(&self, budget: &mut Budget) -> Work<bool> {
-        // check_providers visits each exact (role, primitive) region once.
         budget.step(self.protection.len())?;
         Ok(self.protection.len() == 2 * Primitive::ALL.len()
             && self

@@ -1,4 +1,3 @@
-//! Scalar conversion operations and the independent protected numeric matrix.
 use super::collections::private_bridge;
 use super::core::{export, pinned_module, unconditional_declaration};
 use super::*;
@@ -23,19 +22,15 @@ pub(in crate::analysis) struct ConversionCore<'g> {
 }
 
 impl<'g> ConversionCore<'g> {
-    /// A `ResourceLimit` report publishes no finding (metering rule 8).
     pub(super) fn withhold_findings(&mut self) {
         for family in self.families.values_mut() {
             family.issues.clear();
         }
     }
 
-    /// No registration issue is published. Every field is named, so a new one
-    /// fails to compile until it is decided here (metering rule 8).
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             families,
-            // Roles, providers and registrations: facts, not findings.
             into: _into,
             try_into: _try_into,
             numeric_error: _numeric_error,
@@ -49,8 +44,6 @@ impl<'g> ConversionCore<'g> {
             .all(ConversionFamily::publishes_nothing_at_limit)
     }
 
-    /// The pinned opaque nominal is backed by the linked owned byte buffer.
-    /// Borrowed text/byte views are descriptors, not additional owned buffers.
     pub(in crate::analysis) fn bytes_representation(&self) -> Option<&'g Declaration> {
         self.bytes
     }
@@ -700,7 +693,6 @@ fn unit_error<'g>(
     .then_some(decl))
 }
 
-/// The inherited protection rule for an exact pair, independent of provider and representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConversionProtection {
     RequiredIdentity,
@@ -708,7 +700,6 @@ pub enum ConversionProtection {
     ProhibitedNumeric,
 }
 
-/// A specific linked conversion operation, not a representation or ABI claim.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConversionProvider {
     Identity,
@@ -751,8 +742,6 @@ fn width(primitive: Primitive) -> Option<Width> {
     Some(Width::Integer { bits, signed })
 }
 
-/// The protected infallible policy. A gap prohibits an application registration;
-/// it is not inferred from missing providers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InfallibleNumericContract {
     RequiredProvider,
@@ -790,7 +779,6 @@ impl InfallibleNumericContract {
     }
 }
 
-/// The implemented scalar operation. The Rust result here is not a Rill Result or Err.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NumericConversion {
     destination: Primitive,
@@ -805,7 +793,6 @@ pub enum NumericConversionError {
 
 impl NumericConversion {
     pub fn for_pair(destination: Primitive, source: Primitive) -> Option<Self> {
-        // This table describes operation implementations, not availability of into.
         let numeric = |p| !matches!(p, Primitive::Bool | Primitive::Char | Primitive::String);
         (numeric(destination) && numeric(source)).then_some(Self {
             destination,
@@ -846,8 +833,6 @@ impl NumericConversion {
     }
 }
 
-// The same implemented operation covers every fallible numeric pair. An
-// infallible gap is closed by the explicit contract, not by lack of an operation.
 fn check_numeric_matrix(budget: &mut Budget) -> Work<bool> {
     for to in numeric_primitives() {
         for from in numeric_primitives() {
@@ -869,7 +854,6 @@ fn numeric_primitives() -> impl Iterator<Item = Primitive> {
         .filter(|&p| width(p).is_some())
 }
 
-// The rounding of an integer to f32 must not pass through f64 first.
 macro_rules! to_float {
     ($value:expr, $dest:ty) => {{
         use PrimitiveValue::*;
@@ -932,7 +916,6 @@ fn float_integer(value: f64, bits: u32, signed: bool) -> Result<f64, NumericConv
         return Err(NumericConversionError::NotFinite);
     }
     let truncated = value.trunc();
-    // Powers of two are exact, including 2^128. Max integer endpoints are not.
     let upper = 2.0f64.powi((bits - u32::from(signed)) as i32);
     let lower = if signed { -upper } else { 0.0 };
     if truncated < lower || truncated >= upper {
@@ -1122,5 +1105,29 @@ mod tests {
             convert(Primitive::F32, V::U128(u128::MAX)),
             Ok(V::F32(f32::INFINITY))
         );
+    }
+
+    #[test]
+    fn integer_to_f32_rounds_once_not_through_f64() {
+        let value = (1u64 << 62) + (1 << 38) + 1;
+        let direct = value as f32;
+        assert_ne!(
+            direct,
+            (value as f64) as f32,
+            "the fixture must expose double rounding"
+        );
+        let convert = |to, from: V<'_>| {
+            NumericConversion::for_pair(to, from.primitive())
+                .unwrap()
+                .convert(from)
+                .unwrap()
+        };
+        assert_eq!(convert(Primitive::F32, V::U64(value)), Ok(V::F32(direct)));
+        let signed = -(value as i64);
+        assert_eq!(
+            convert(Primitive::F32, V::I64(signed)),
+            Ok(V::F32(signed as f32))
+        );
+        assert_ne!(signed as f32, (signed as f64) as f32);
     }
 }

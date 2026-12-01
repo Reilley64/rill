@@ -9459,3 +9459,52 @@ fn assert_export_with_option<'g>(
         "missing conditional Option cleanup"
     );
 }
+
+#[test]
+fn a_pipe_that_propagates_forwards_its_wrapper_and_discards_only_the_callers_sibling() {
+    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::Incomplete};
+    typed_each(
+        "propagation::a_pipe_that_propagates_forwards_its_wrapper_and_discards_only_the_callers_sibling",
+        &[(
+            (),
+            "import std::result::{Result, Err as Make};
+            function propagate(message: string, sibling: Result<bool, string>): Result<bool, string> {
+                let _ = message |> Make<i32, string>?;
+                return Result.Ok(true);
+            }",
+        )],
+        |(), typed| {
+            let outcome = result_use_outcome(typed);
+            assert_eq!(outcome.completion, Incomplete);
+            assert_eq!(
+                outcome.discards,
+                [("sibling: Result<bool, string>".into(), ScopeExit)]
+            );
+        },
+    );
+}
+
+#[test]
+fn a_conditional_winner_proves_no_outgoing_residence_and_keeps_the_unrelated_debt() {
+    use compiler::analysis::typed::{ResultDiscardKind::ScopeExit, TypedCompletion::Incomplete};
+    typed_each(
+        "propagation::a_conditional_winner_proves_no_outgoing_residence_and_keeps_the_unrelated_debt",
+        &[(
+            (),
+            "function checked<To, From, E>(value: From, owed: Result<bool, i32>): Result<To, E>
+            where tryInto(To, From, E) { let r = tryInto<To>(value); return r; }",
+        )],
+        |(), typed| {
+            let outcome = result_use_outcome(typed);
+            assert_eq!(outcome.completion, Incomplete);
+            assert_eq!(
+                outcome.discards,
+                [("owed: Result<bool, i32>".into(), ScopeExit)]
+            );
+            assert!(outcome.pending.contains(&(
+                compiler::analysis::typed::ResultUseBlocker::CallBoundary,
+                "tryInto<To>(value)".to_string()
+            )));
+        },
+    );
+}
