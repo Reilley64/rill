@@ -1,4 +1,3 @@
-//! Admission of delivered contracts from the installed capture.
 use super::*;
 use crate::analysis::scalars::BodyOwner;
 use crate::analysis::{
@@ -42,12 +41,10 @@ pub(super) struct InstalledCore<'g> {
 }
 
 impl InstalledCore<'_> {
-    /// No registration issue and no primitive overlap (metering rule 8).
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             primitives,
             conversions,
-            // Pinned role declarations: facts, not findings.
             option: _option,
             option_inspection: _option_inspection,
             result: _result,
