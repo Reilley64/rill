@@ -1,4 +1,3 @@
-//! Implemented scalar operations. These values are not an ABI or a Rill storage layout.
 macro_rules! primitives {
     ($($variant:ident($type:ty) => $name:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -49,12 +48,10 @@ pub enum PrimitiveOperation {
 }
 
 impl PrimitiveOperation {
-    /// Copy the observed UTF-8 extent, without carrying a borrow of its source.
     pub fn copy_text(self, value: &str) -> Option<String> {
         (self == Self::CopyText).then(|| value.to_owned())
     }
 
-    /// Release the owned text. A different operation does not consume it.
     pub fn dispose_text(self, value: String) -> Result<(), String> {
         if self != Self::DisposeText {
             return Err(value);
@@ -100,8 +97,6 @@ fn format_float(value: impl std::fmt::Display + std::fmt::LowerExp, finite: bool
     let scientific = format!("{value:e}");
     let (mantissa, exponent) = scientific.split_once('e').expect("Rust LowerExp output");
     let integral = mantissa.split_once('.').map(|(whole, fraction)| {
-        // Keeping the same shortest significant digits, removing the decimal
-        // point can shorten the spelling (1.2e100 -> 12e99).
         let exponent: i32 = exponent.parse().expect("Rust LowerExp exponent");
         let exponent = exponent - fraction.len() as i32;
         format!("{whole}{fraction}e{exponent}")
