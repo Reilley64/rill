@@ -52,6 +52,8 @@ mod o15_arithmetic;
 mod o16_join_order;
 #[path = "m5/output.rs"]
 mod output;
+#[path = "support/path_pair.rs"]
+mod path_pair;
 #[path = "m5/patterns.rs"]
 mod patterns;
 #[path = "support/pipeline.rs"]

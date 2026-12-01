@@ -1,5 +1,7 @@
 #[path = "support/limit.rs"]
 mod limit;
+#[path = "support/path_pair.rs"]
+mod path_pair;
 mod support;
 
 use compiler::analysis::generics::{GoalBlocker, GoalState, OutputAgreement};
@@ -27,63 +29,67 @@ import std::shared::Shared;
 import std::routine::join;
 ";
 
+fn probe_root(test: &str) -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os("RILL_JOIN_CAP_PROBE_ROOT") {
+        return Some(PathBuf::from(root));
+    }
+    let root =
+        std::env::temp_dir().join(format!("rill-join-cap-probe-{test}-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let _cleanup = Cleanup(root.clone());
+    for dir in [
+        "bin",
+        "lib/rill/std",
+        "app",
+        concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")),
+    ] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
+        .lines()
+        .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
+    {
+        fs::copy(
+            repo.join("stdlib").join(module),
+            root.join("lib/rill/std").join(module),
+        )
+        .unwrap();
+    }
+    let runtime = root.join(concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")));
+    fs::copy(
+        env!("RILL_OWNERSHIP_ARCHIVE"),
+        runtime.join("librill_ownership.rlib"),
+    )
+    .unwrap();
+    fs::copy(
+        repo.join("runtime/error/src/lib.rs"),
+        runtime.join("error.rs"),
+    )
+    .unwrap();
+    let output = support::run_copied_probe(
+        Command::new(root.join("bin/probe"))
+            .args(["--exact", test, "--nocapture"])
+            .env("RILL_JOIN_CAP_PROBE_ROOT", &root)
+            .current_dir(root.join("app")),
+    )
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    None
+}
+
 #[test]
 fn unsupported_result_joins_keep_parent_caps_and_blockers() {
-    let Some(root) = std::env::var_os("RILL_JOIN_CAP_PROBE_ROOT") else {
-        let root = std::env::temp_dir().join(format!("rill-join-cap-probe-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        let _cleanup = Cleanup(root.clone());
-        for dir in [
-            "bin",
-            "lib/rill/std",
-            "app",
-            concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")),
-        ] {
-            fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
-            .lines()
-            .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
-        {
-            fs::copy(
-                repo.join("stdlib").join(module),
-                root.join("lib/rill/std").join(module),
-            )
-            .unwrap();
-        }
-        let runtime = root.join(concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")));
-        fs::copy(
-            env!("RILL_OWNERSHIP_ARCHIVE"),
-            runtime.join("librill_ownership.rlib"),
-        )
-        .unwrap();
-        fs::copy(
-            repo.join("runtime/error/src/lib.rs"),
-            runtime.join("error.rs"),
-        )
-        .unwrap();
-        let output = support::run_copied_probe(
-            Command::new(root.join("bin/probe"))
-                .args([
-                    "--exact",
-                    "unsupported_result_joins_keep_parent_caps_and_blockers",
-                    "--nocapture",
-                ])
-                .env("RILL_JOIN_CAP_PROBE_ROOT", &root)
-                .current_dir(root.join("app")),
-        )
-        .unwrap();
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
+    let Some(root) = probe_root("unsupported_result_joins_keep_parent_caps_and_blockers") else {
         return;
     };
 
-    let entry = PathBuf::from(root).join("app/main.rill");
+    let entry = root.join("app/main.rill");
     let mut failures = Vec::new();
     const BASE: &str = include_str!("../../../tests/installed/typed/main.rill");
     fs::write(
@@ -410,6 +416,41 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_serial_pair_join_pays_for_the_module_path() {
+    let Some(root) = probe_root("a_serial_pair_join_pays_for_the_module_path") else {
+        return;
+    };
+    let entry = root.join("app/main.rill");
+    let growth = path_pair::work_over_a_longer_module_path(
+        &entry,
+        |test_mode| {
+            loader::load_installed(InstalledRequest {
+                entry: entry.clone(),
+                target: env!("RILL_ANALYSIS_TARGET").into(),
+                options: Default::default(),
+                test_mode,
+                limits: Default::default(),
+            })
+            .unwrap()
+        },
+        &path_pair::Route {
+            header: IMPORTS,
+            source: "export function joined(value: Result<bool, i32>): [Result<bool, i32>, bool] {\n    return join([() => value, () => false]);\n}\n",
+            control: "export function joined(value: Result<bool, i32>): bool { return false; }\n",
+            export: "joined",
+        },
+        path_pair::typed_work,
+        path_pair::typed_limit,
+    );
+    for path_pair::Growth { route, control } in growth {
+        assert!(
+            route > control,
+            "the route grows by {route}, an unrelated function by {control}"
+        );
+    }
 }
 
 fn exact_replay(graph: &loader::Graph) -> (AnalysisLimits, TypedReport<'_>) {

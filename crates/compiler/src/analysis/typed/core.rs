@@ -3,6 +3,7 @@ use crate::analysis::scalars::BodyOwner;
 use crate::analysis::{
     Binder, Declaration, DeclarationFacts, DeclarationShape, Payload, Type, TypeTerm,
 };
+use crate::loader::keyed::{DeclarationTable, compare_declarations};
 use crate::loader::{DeclarationKind, Module, Namespace, Target};
 
 mod inventories;
@@ -245,6 +246,16 @@ pub(super) fn check_roles<'g>(
         some: some.declaration,
         none: none.declaration,
     }))
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the debug order check must match the derived order across modules"
+)]
+pub(super) fn in_derived_order<V>(table: &DeclarationTable<'_, V>) -> bool {
+    table
+        .keys()
+        .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
 }
 
 pub(super) fn pinned_module<'g>(

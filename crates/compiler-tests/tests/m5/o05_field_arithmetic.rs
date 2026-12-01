@@ -351,9 +351,9 @@ fn stays_incomplete(test: &str, source: &'static str, graph: Statistics, row: Ro
 }
 
 #[test]
-fn local_descriptor_write_through_another_binding_pays_one_work() {
+fn local_descriptor_write_through_another_binding_stays_incomplete_at_the_parent_caps() {
     stays_incomplete(
-        "o05_field_arithmetic::local_descriptor_write_through_another_binding_pays_one_work",
+        "o05_field_arithmetic::local_descriptor_write_through_another_binding_stays_incomplete_at_the_parent_caps",
         r#"
 type Holder = { x: i32 };
 function viaOther(p: &mut i32): void {
@@ -369,9 +369,9 @@ function viaOther(p: &mut i32): void {
 }
 
 #[test]
-fn local_descriptor_write_through_a_reborrow_pays_one_work() {
+fn local_descriptor_write_through_a_reborrow_stays_incomplete_at_the_parent_caps() {
     stays_incomplete(
-        "o05_field_arithmetic::local_descriptor_write_through_a_reborrow_pays_one_work",
+        "o05_field_arithmetic::local_descriptor_write_through_a_reborrow_stays_incomplete_at_the_parent_caps",
         r#"
 type Holder = { x: i32 };
 function viaReborrow(p: &mut i32): void {
