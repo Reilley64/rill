@@ -467,3 +467,38 @@ fn an_arrow_can_be_bound_and_invoked_without_a_static_callee() {
         assert!(report.body(module, BodyOwner::Startup).unwrap().is_some());
     });
 }
+
+#[test]
+fn a_computed_reference_in_an_arrow_is_not_an_acquisition_path_but_its_source_is_read() {
+    check(
+        "function forward(slot: &bool): &bool { return slot; }
+         function stable(slot: &bool): () => bool { return () => *slot; }
+         function computed(slot: &bool): () => bool { return () => *forward(slot); }",
+        |graph, report| {
+            let module = app(graph);
+            let arrows: Vec<_> = module
+                .syntax
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| n.kind == NodeKind::Arrow)
+                .map(|(node, _)| node)
+                .collect();
+            let [stable, computed] = arrows.as_slice() else {
+                panic!("two arrows")
+            };
+            let stable = report.arrow(module, *stable).unwrap().unwrap();
+            let [capture] = stable.captures.as_slice() else {
+                panic!("one capture")
+            };
+            assert_eq!(capture.path.projections, [PathProjection::Dereference]);
+            let computed = report.arrow(module, *computed).unwrap().unwrap();
+            let [capture] = computed.captures.as_slice() else {
+                panic!("one capture")
+            };
+            assert_eq!(capture.site.span.bytes(), b"slot");
+            assert!(capture.path.projections.is_empty());
+            assert_eq!(capture.demand, Some(InvocationMode::ReadOnly));
+        },
+    );
+}
