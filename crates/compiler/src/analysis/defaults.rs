@@ -1,4 +1,3 @@
-//! Elaboration of written nominal defaults in the defining module.
 use super::*;
 
 pub(super) struct ActiveDefault<'g> {
@@ -55,7 +54,6 @@ impl<'g> Analyzer<'g> {
         arguments: &[Option<Type<'g>>],
         depth: usize,
     ) -> Work<Option<Type<'g>>> {
-        // Compare applications, not field definitions or declaration names alone.
         for i in 0..self.active_defaults.len() {
             self.step(1)?;
             if *self.active_defaults[i].binder != *default.binder {

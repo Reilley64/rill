@@ -1414,3 +1414,52 @@ fn conversion_report_publishes_no_finding_list_at_resource_limit() {
         }
     }
 }
+
+#[test]
+fn a_root_binder_pairs_with_a_numeric_primitive_and_with_itself_as_a_protected_pair() {
+    let protected = |source: &str| {
+        let fixture = Fixture::new(source);
+        let graph = fixture.load();
+        let limits = AnalysisLimits::default();
+        let ordinary = analyze_ordinary(&graph, limits);
+        let binding = standard_export(&graph, "into");
+        let Target::Declaration(id) = &binding.target else {
+            panic!("captured family")
+        };
+        let report =
+            analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+        report
+            .family(id)
+            .unwrap()
+            .unwrap()
+            .issues
+            .iter()
+            .filter(|i| i.kind == RegistrationIssueKind::ProtectedNumericPair)
+            .count()
+    };
+    let into = "import std::convert::into; type Local = {};";
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<T>(value: u8): T {{ while (true) {{}} }}"
+        )),
+        1
+    );
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<u8>(value: T): u8 {{ while (true) {{}} }}"
+        )),
+        1
+    );
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<T>(value: T): T {{ while (true) {{}} }}"
+        )),
+        1
+    );
+    assert_eq!(
+        protected(&format!(
+            "{into} implement<T> into<T>(value: Local): T {{ while (true) {{}} }}"
+        )),
+        0
+    );
+}

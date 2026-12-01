@@ -74,9 +74,7 @@ pub enum TypeTerm<'g> {
         result: Type<'g>,
     },
 }
-// The scoped retained-destination handoff recognizes only a caller's
-// exclusive access to a shared bool or string descriptor, not general nested
-// storage. Returns the descriptor type (`&bool` or `&string`).
+// ri-qlh.33
 fn retained_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> {
     if let TypeTerm::Reference {
         mutable: true,
@@ -91,8 +89,7 @@ fn retained_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> 
     }
 }
 
-// The bool descriptor alone: the two-hop route, the Bool gate and the
-// `Option<bool>` handoff stay bool-only.
+// ri-qlh.33
 fn retained_bool_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> {
     retained_contents_type(ty).filter(|contents| {
         matches!(contents.as_ref(), TypeTerm::Reference { referent, .. }
@@ -147,10 +144,7 @@ pub struct Binder<'g> {
 pub struct MemberType<'g> {
     pub declaration: &'g Declaration,
     pub ty: Type<'g>,
-    /// Integrated body typing identified this formal as the direct source of
-    /// an ordinary named string yield. No storage/provider proof is implied.
     pub(in crate::analysis) text_iteration_source: bool,
-    /// The direct consuming loop reached with this whole incoming Option list fresh.
     pub(in crate::analysis) option_iteration_source: Option<NodeId>,
 }
 #[derive(Debug)]
@@ -302,12 +296,9 @@ pub struct PartialFacts<'g> {
     obligations: PathMap<(&'g ModuleKey, usize, Unsupported), Obligation<'g>>,
 }
 impl<'g> PartialFacts<'g> {
-    /// No finding. Every field is named, so a new one fails to compile until it
-    /// is decided here (metering rule 8).
     pub(crate) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             findings,
-            // Declarations, uses and obligations (blockers): facts, not findings.
             declarations: _declarations,
             uses: _uses,
             obligations: _obligations,
@@ -522,7 +513,7 @@ impl<'g> Analyzer<'g> {
         kind: FindingKind,
         binding: &'g Binding,
     ) -> Work<()> {
-        self.reserve(2)?; // Finding plus retained binding provenance.
+        self.reserve(2)?;
         let mut candidates = Vec::new();
         if let Target::Declaration(id) = &binding.target {
             let declaration = self.target_declaration(id)?;
@@ -550,7 +541,7 @@ impl<'g> Analyzer<'g> {
         declaration: &'g Declaration,
         bindings: Vec<&'g Binding>,
     ) -> Work<()> {
-        self.reserve(2)?; // Finding plus canonical declaration candidate.
+        self.reserve(2)?;
         let span = &module.syntax.nodes[node].span;
         self.facts.findings.insert(
             (&module.key, span.start(), kind),
@@ -695,7 +686,7 @@ impl<'g> Analyzer<'g> {
         substitution: Vec<Substitution<'g>>,
         bindings: Vec<&'g Binding>,
     ) -> Work<Type<'g>> {
-        self.reserve(2)?; // One immutable term and one written-use record.
+        self.reserve(2)?;
         let ty = Arc::new(term);
         if !self.active_defaults.is_empty() {
             return Ok(ty);

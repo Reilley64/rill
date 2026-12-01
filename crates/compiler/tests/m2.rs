@@ -1096,3 +1096,58 @@ fn strict_source_and_completion_contract() {
         assert_eq!(error.span.end(), 0);
     }
 }
+
+#[test]
+fn a_failed_lookahead_keeps_the_work_it_spent() {
+    let lookahead = accepted("a < b", EntryPoint::Expression);
+    let direct = accepted("a + b", EntryPoint::Expression);
+    assert_eq!(lookahead.nodes.len(), direct.nodes.len());
+    assert_eq!(lookahead.views.len(), direct.views.len());
+    assert!(lookahead.work > direct.work);
+    let source = snapshot("a < b");
+    let lexed = lex(&source);
+    let exact = ParseLimits {
+        max_work: lookahead.work,
+        ..ParseLimits::default()
+    };
+    assert!(parse(&source, &lexed, EntryPoint::Expression, exact).is_ok());
+    let short = ParseLimits {
+        max_work: lookahead.work - 1,
+        ..exact
+    };
+    assert_eq!(
+        parse(&source, &lexed, EntryPoint::Expression, short)
+            .unwrap_err()
+            .kind,
+        FailureKind::ResourceLimit
+    );
+}
+
+#[test]
+fn an_equals_residue_never_commits_an_instantiation_before_an_assignment() {
+    let has_type_arguments = |syntax: &Syntax| {
+        syntax
+            .nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::TypeArguments)
+    };
+    let has_kind = |syntax: &Syntax, kind| syntax.nodes.iter().any(|n| n.kind == kind);
+    let spaced = accepted("f<T> = x;", EntryPoint::Module);
+    assert!(has_type_arguments(&spaced));
+    assert!(has_kind(&spaced, NodeKind::Assignment("=")));
+    let greater_equal = accepted("f<T>=x;", EntryPoint::Module);
+    assert!(!has_type_arguments(&greater_equal));
+    assert!(has_kind(&greater_equal, NodeKind::Binary(">=")));
+    let shift_assign = accepted("f<Box<T>>=x;", EntryPoint::Module);
+    assert!(!has_type_arguments(&shift_assign));
+    assert!(has_kind(&shift_assign, NodeKind::Assignment(">>=")));
+}
+
+#[test]
+fn a_malformed_arrow_body_is_reported_at_the_body_not_retried_as_grouping() {
+    for (text, body) in [("(x) => )", 7), ("(x) => (", 8), ("(x) => 1 +", 10)] {
+        let error = rejected(text, EntryPoint::Expression);
+        assert!(matches!(error.kind, FailureKind::Syntax { .. }), "{text}");
+        assert!(error.span.start() >= body, "{text}: {}", error.span.start());
+    }
+}

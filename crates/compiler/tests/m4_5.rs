@@ -776,3 +776,53 @@ fn resource_limit_publishes_no_finding_list() {
         }
     }
 }
+
+#[test]
+fn a_metadata_obligation_does_not_block_input_selection() {
+    use compiler::analysis::Unsupported;
+    use compiler::analysis::ordinary::{
+        HypotheticalOutcome, InputContract::Established, select_inputs,
+    };
+    let f = Fixture::new(
+        "enum E { Left, Right }
+         type Box<T> = { value: T };
+         function f<A, R = Box>(x: A): R;
+         implement<T> f(x: T): bool { return true; }",
+    );
+    let graph = f.load();
+    let body = &graph.implementations()[0];
+    let limits = AnalysisLimits::default();
+    let report = analyze_ordinary(&graph, limits);
+    let family = report.family(&body.family).unwrap().unwrap();
+    let metadata = report
+        .header_metadata(&family.header.declaration.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        metadata
+            .type_metadata()
+            .obligations()
+            .map(|o| o.reason)
+            .collect::<Vec<_>>(),
+        [Unsupported::NeedsTypeArguments]
+    );
+    assert!(
+        report
+            .type_facts()
+            .obligations()
+            .all(|o| o.reason != Unsupported::NeedsTypeArguments)
+    );
+    let selected = select_inputs(
+        &report,
+        &body.family,
+        &[Established(variant_type(&graph, "Left"))],
+        &[],
+        limits,
+    )
+    .unwrap();
+    assert_eq!(selected.blocker, None);
+    assert_eq!(
+        selected.outcome,
+        Some(HypotheticalOutcome::Winner(&body.declaration))
+    );
+}
