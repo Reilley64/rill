@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes the run in progress, so only pull
+# request runs are cancelled. Every other run has a group of its own and runs to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Explicit homes keep nested mise commands on the same Rustup provider.
 env:
   CARGO_HOME: ${{ github.workspace }}/target/ci/cargo

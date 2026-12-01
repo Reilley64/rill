@@ -469,6 +469,34 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertIn("workflow_dispatch", workflow["on"])
 
 
+class ConcurrencyTests(unittest.TestCase):
+    def test_a_newer_push_to_a_pull_request_cancels_its_run_and_nothing_else_is_cancelled(self):
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            with self.subTest(workflow=name):
+                concurrency = workflow["concurrency"]
+                self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
+                group = concurrency["group"]
+                self.assertIn("github.workflow", group)
+                self.assertIn("github.event_name == 'pull_request'", group)
+                self.assertIn("github.event.pull_request.number", group)
+                self.assertIn("github.run_id", group)
+
+    def test_a_run_that_is_not_a_pull_request_run_has_a_group_of_its_own(self):
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            with self.subTest(workflow=name):
+                group = workflow["concurrency"]["group"]
+                condition, _, alternative = group.partition(" && ")[2].partition(" || ")
+                self.assertTrue(condition.startswith("format('pr-{0}', github.event.pull_request.number)"), group)
+                self.assertEqual(alternative.rstrip(" }"), "format('run-{0}', github.run_id)")
+
+    def test_the_two_workflows_never_share_a_group(self):
+        groups = [yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)["concurrency"]["group"]
+                  for name in ["check.yml", "native.yml"]]
+        self.assertTrue(all(group.startswith("${{ github.workflow }}-") for group in groups))
+
+
 class NativeAcceptanceTests(unittest.TestCase):
     BUILD_STEP = "Build: Stage the prototypes installation"
     TEST_STEP = "Test: Run the prototype acceptance through the staged rill"
