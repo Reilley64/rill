@@ -2900,10 +2900,7 @@ struct Build<'a, 'g, 'b> {
     /// call is admitted only outside loops (ri-2s0.6).
     in_loop: bool,
     scalar_copy_read: Option<NodeId>,
-    copied_origins: BTreeSet<NodeId>,
-    /// This body lends a local descriptor to a declared shared frame, so
-    /// one-capture formations record their origin for it.
-    declared_shared_frame: bool,
+    callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,
     dispose: Option<&'g DeclarationId>,
     proved_variant_cleanup: Vec<Type<'g>>,
