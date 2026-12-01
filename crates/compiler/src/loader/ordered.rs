@@ -1,14 +1,14 @@
-use super::keyed::{Order, Ordered};
+use super::keyed::{Order, Ordered, Seal};
 use super::{RouteEdge, Target};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
 
 impl Order for Target {
-    fn order(&self, other: &Self) -> Ordering {
+    fn order(&self, other: &Self, seal: Seal) -> Ordering {
         match (self, other) {
-            (Self::Module(a), Self::Module(b)) => a.order(b),
-            (Self::Declaration(a), Self::Declaration(b)) => a.order(b),
+            (Self::Module(a), Self::Module(b)) => a.order(b, seal),
+            (Self::Declaration(a), Self::Declaration(b)) => a.order(b, seal),
             (Self::Module(_), Self::Declaration(_)) => Ordering::Less,
             (Self::Declaration(_), Self::Module(_)) => Ordering::Greater,
         }
@@ -16,18 +16,18 @@ impl Order for Target {
 }
 
 impl Order for RouteEdge {
-    fn order(&self, other: &Self) -> Ordering {
+    fn order(&self, other: &Self, seal: Seal) -> Ordering {
         self.module
-            .order(&other.module)
+            .order(&other.module, seal)
             .then_with(|| self.name.cmp(&other.name))
-            .then_with(|| self.target.order(&other.target))
+            .then_with(|| self.target.order(&other.target, seal))
     }
 }
 
 impl<T: Order> Order for Option<T> {
-    fn order(&self, other: &Self) -> Ordering {
+    fn order(&self, other: &Self, seal: Seal) -> Ordering {
         match (self, other) {
-            (Some(a), Some(b)) => a.order(b),
+            (Some(a), Some(b)) => a.order(b, seal),
             (None, None) => Ordering::Equal,
             (None, Some(_)) => Ordering::Less,
             (Some(_), None) => Ordering::Greater,
@@ -36,7 +36,7 @@ impl<T: Order> Order for Option<T> {
 }
 
 pub(super) fn sort_by_order<K: Order>(items: &mut [K]) {
-    items.sort_by(|a, b| a.order(b));
+    items.sort_by(|a, b| a.order(b, Seal));
 }
 
 #[derive(Clone, Debug)]

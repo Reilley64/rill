@@ -7,17 +7,20 @@ use std::ops::Index;
 mod order {
     use std::cmp::Ordering;
 
+    #[derive(Clone, Copy)]
+    pub struct Seal;
+
     pub trait Order {
-        fn order(&self, other: &Self) -> Ordering;
+        fn order(&self, other: &Self, seal: Seal) -> Ordering;
     }
 }
-pub(in crate::loader) use order::Order;
+pub(in crate::loader) use order::{Order, Seal};
 
 pub(in crate::loader) struct Ordered<K>(pub(in crate::loader) K);
 
 impl<K: Order> PartialEq for Ordered<K> {
     fn eq(&self, other: &Self) -> bool {
-        self.0.order(&other.0) == Ordering::Equal
+        self.0.order(&other.0, Seal) == Ordering::Equal
     }
 }
 
@@ -31,7 +34,7 @@ impl<K: Order> PartialOrd for Ordered<K> {
 
 impl<K: Order> Ord for Ordered<K> {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.0.order(&other.0)
+        self.0.order(&other.0, Seal)
     }
 }
 
@@ -48,7 +51,7 @@ impl<K: fmt::Debug> fmt::Debug for Ordered<K> {
 }
 
 impl Order for ModuleKey {
-    fn order(&self, other: &Self) -> Ordering {
+    fn order(&self, other: &Self, _seal: Seal) -> Ordering {
         self.origin
             .cmp(&other.origin)
             .then_with(|| self.path.cmp(&other.path))
@@ -56,10 +59,10 @@ impl Order for ModuleKey {
 }
 
 impl Order for DeclarationId {
-    fn order(&self, other: &Self) -> Ordering {
+    fn order(&self, other: &Self, seal: Seal) -> Ordering {
         self.context
             .cmp(&other.context)
-            .then_with(|| self.module.order(&other.module))
+            .then_with(|| self.module.order(&other.module, seal))
             .then_with(|| self.start.cmp(&other.start))
             .then_with(|| self.kind.cmp(&other.kind))
             .then_with(|| self.ordinal.cmp(&other.ordinal))
@@ -67,21 +70,23 @@ impl Order for DeclarationId {
 }
 
 impl<T: Order + ?Sized> Order for &T {
-    fn order(&self, other: &Self) -> Ordering {
-        (**self).order(other)
+    fn order(&self, other: &Self, seal: Seal) -> Ordering {
+        (**self).order(other, seal)
     }
 }
 
 impl<T: Order, X: Ord> Order for (T, X) {
-    fn order(&self, other: &Self) -> Ordering {
-        self.0.order(&other.0).then_with(|| self.1.cmp(&other.1))
+    fn order(&self, other: &Self, seal: Seal) -> Ordering {
+        self.0
+            .order(&other.0, seal)
+            .then_with(|| self.1.cmp(&other.1))
     }
 }
 
 impl<T: Order, X: Ord, Y: Ord> Order for (T, X, Y) {
-    fn order(&self, other: &Self) -> Ordering {
+    fn order(&self, other: &Self, seal: Seal) -> Ordering {
         self.0
-            .order(&other.0)
+            .order(&other.0, seal)
             .then_with(|| (&self.1, &self.2).cmp(&(&other.1, &other.2)))
     }
 }
@@ -125,7 +130,7 @@ impl<T: PathKey, X: Ord, Y: Ord> PathKey for (T, X, Y) {
 }
 
 pub(crate) fn compare_declarations(a: &DeclarationId, b: &DeclarationId) -> Ordering {
-    a.order(b)
+    a.order(b, Seal)
 }
 
 pub(crate) fn probes(len: usize) -> usize {
@@ -152,7 +157,7 @@ pub(crate) fn module_position(
 ) -> Result<Option<usize>, ()> {
     charge(key, modules.len(), meter)?;
     Ok(modules
-        .binary_search_by(|module| module.key.order(key))
+        .binary_search_by(|module| module.key.order(key, Seal))
         .ok())
 }
 
