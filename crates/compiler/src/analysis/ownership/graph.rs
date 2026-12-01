@@ -1066,8 +1066,32 @@ pub(super) fn admits_generic_body<'g>(
     typed: &TypedReport<'g>,
     header: &DeclarationFacts<'g>,
 ) -> bool {
+    fn mentions_parameter(ty: &TypeTerm<'_>) -> bool {
+        match ty {
+            TypeTerm::Parameter { .. } => true,
+            TypeTerm::Primitive(_) => false,
+            TypeTerm::Reference { referent, .. } => mentions_parameter(referent),
+            TypeTerm::Nominal { arguments, .. } => {
+                arguments.iter().any(|ty| mentions_parameter(ty))
+            }
+            TypeTerm::Variant { parent, .. } => mentions_parameter(parent),
+            TypeTerm::Tuple(elements) => elements.iter().any(|ty| mentions_parameter(ty)),
+            TypeTerm::Callable {
+                parameters, result, ..
+            } => parameters.iter().any(|ty| mentions_parameter(ty)) || mentions_parameter(result),
+        }
+    }
+    fn symbolic(ty: &TypeTerm<'_>) -> bool {
+        match ty {
+            TypeTerm::Parameter { .. } => true,
+            TypeTerm::Reference { referent, .. } => symbolic(referent),
+            other => !mentions_parameter(other),
+        }
+    }
     header.binders.is_empty()
         || header.declaration.id.module.origin == Origin::Application
+            && matches!(&header.shape, DeclarationShape::Function { parameters, result }
+                if symbolic(result) && parameters.iter().all(|parameter| symbolic(&parameter.ty)))
             && typed
                 .inventory()
                 .headers()
