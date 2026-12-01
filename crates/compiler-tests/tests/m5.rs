@@ -28,6 +28,10 @@ mod field_routes;
 mod fresh_result_storage;
 #[path = "m5/generic_calls.rs"]
 mod generic_calls;
+#[path = "m5/get_match.rs"]
+mod get_match;
+#[path = "m5/get_match_siblings.rs"]
+mod get_match_siblings;
 #[path = "m5/graph.rs"]
 mod graph;
 #[path = "m5/guards.rs"]

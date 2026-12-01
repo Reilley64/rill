@@ -113,7 +113,7 @@ pub(super) fn transfer<'a, 'g>(
     Ok(match action {
         Action::None | Action::BudgetBackedge { .. } => Operation::None,
         Action::Init(_) => values::init(frame, step, state, budget)?,
-        Action::BorrowStatic(_) => values::borrow_static(frame, step, state)?,
+        Action::BorrowStatic { .. } => values::borrow_static(frame, step, state)?,
         Action::CommitList { .. } => lists::commit_list(frame, step, state, budget)?,
         Action::OpenOwnedList { .. } => lists::open_owned_list(frame, step, state, budget)?,
         Action::AdvanceOwnedList { .. } => lists::advance_owned_list(frame, step, state, budget)?,

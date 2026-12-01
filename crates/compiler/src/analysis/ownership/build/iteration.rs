@@ -544,6 +544,34 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         })
     }
 
+    pub(super) fn text_list_literal(&self, written: NodeId, ty: &Type<'g>) -> bool {
+        let nodes = &self.module.syntax.nodes;
+        let node = self.written_root(written);
+        nodes[node].kind == NodeKind::Bracket
+            && self.types.is_list_text(ty)
+            && self.value(node).is_ok_and(|facts| {
+                facts.access == Access::Owned
+                    && facts.ty == *ty
+                    && matches!(&facts.data, Some(DataExpression::List { elements, .. })
+                    if !elements.is_empty()
+                        && elements.as_slice() == nodes[node].children.as_slice()
+                        && elements.iter().all(|&element| {
+                            nodes[element].kind == NodeKind::Literal
+                                && self.value(element).is_ok_and(|value| owns_text(&value.ty))
+                        }))
+            })
+    }
+
+    pub(super) fn admit_text_list_owner(&mut self, node: NodeId) -> ResultOf<()> {
+        if self.disposals.text_list.is_none() {
+            self.disposals.text_list = Some(TextListDisposal {
+                list: self.types.list_disposal(node, self.budget)?,
+                element: self.text_element_disposal(node)?,
+            });
+        }
+        Ok(())
+    }
+
     pub(super) fn text_element_disposal(
         &mut self,
         node: NodeId,

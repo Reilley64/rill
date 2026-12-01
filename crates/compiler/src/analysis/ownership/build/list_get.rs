@@ -136,3 +136,82 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         )
     }
 }
+
+impl<'a, 'g> Build<'a, 'g, '_> {
+    pub(super) fn list_lookup_callee(&self, call: &CallFacts<'g>) -> Option<&'g DeclarationId> {
+        let typed = self.types.typed;
+        if call.pipe_input.is_some()
+            || !call.defaults.is_empty()
+            || call.scoped_join.is_some()
+            || call.list_arrows.is_some()
+        {
+            return None;
+        }
+        if let Some(bridge) = typed.list_lookup_bridge()
+            && bridge.id == *call.callee
+        {
+            return Some(&bridge.id);
+        }
+        typed.collection_protection().find_map(|scope| {
+            let arguments = match scope.operation {
+                CollectionOperation::Get => 2,
+                CollectionOperation::First => 1,
+                _ => return None,
+            };
+            if scope.family.id != *call.callee || call.arguments.len() != arguments {
+                return None;
+            }
+            scope.winner()
+        })
+    }
+
+    pub(super) fn call_list_lookup(
+        &mut self,
+        node: NodeId,
+        call: &CallFacts<'g>,
+        callee: &'g DeclarationId,
+        into: Slot,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let pending = || Stop::Pending(node);
+        let first = *call.arguments.first().ok_or_else(pending)?;
+        let list_borrow = |ty: &Type<'g>| {
+            matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
+                if self.types.is_list(referent))
+        };
+        if !matches!(call.arguments.len(), 1 | 2)
+            || !self.value(first).is_ok_and(|value| list_borrow(&value.ty))
+            || call.arguments.get(1).is_some_and(|&index| {
+                !self
+                    .value(index)
+                    .is_ok_and(|value| scalar::scalar(&value.ty) == Some(Primitive::U64))
+            })
+        {
+            return Err(pending());
+        }
+        self.budget.reserve(call.arguments.len() + 1)?;
+        let mut args = Vec::with_capacity(call.arguments.len());
+        for &argument in &call.arguments {
+            self.budget.step(1)?;
+            let ty = self.value(argument)?.ty.clone();
+            args.push(self.slot(argument, &ty)?);
+        }
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
+            callee,
+            forwarding_prefix: None,
+            args,
+            into: Some(into),
+            result: CallResult::RetainsInputs,
+            destination: None,
+        });
+        let mut next = self.emit(node, Action::Call(index), Edges::Next(next))?;
+        for (position, &argument) in call.arguments.iter().enumerate().rev() {
+            self.budget.step(1)?;
+            let slot = self.program.calls[index].args[position];
+            next = self.expression(argument, Some(slot), next, depth + 1)?;
+        }
+        Ok(next)
+    }
+}

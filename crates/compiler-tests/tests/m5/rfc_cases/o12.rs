@@ -79,7 +79,7 @@ fn sequence(mir: &Mir<'_>) -> Vec<String> {
                 holder,
                 exclusive: false,
             } => events.push(format!("borrow {} -> {}", place(source), place(holder))),
-            Operation::BorrowStatic { holder } => {
+            Operation::BorrowStatic { holder, .. } => {
                 events.push(format!("borrow static -> {}", place(holder)))
             }
             Operation::BindBorrowedMember {

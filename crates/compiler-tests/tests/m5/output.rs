@@ -76,7 +76,7 @@ pub(super) fn sequence(report: &GraphReport<'_>, mir: &Mir<'_>) -> Vec<String> {
                 events.push(format!("write-line {}", text(place)))
             }
             Operation::Panic { message } => events.push(format!("panic {}", text(message))),
-            Operation::BorrowStatic { holder } => {
+            Operation::BorrowStatic { holder, .. } => {
                 events.push(format!("borrow-static in {}", text(holder)))
             }
             Operation::Reborrow { parent, holder, .. } => {

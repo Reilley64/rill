@@ -530,7 +530,7 @@ fn operation<'g>(
         Operation::Initialize(place) => {
             (plain(place) && facts.string_literal(site, budget)?).then_some(Shape::InitializeText)
         }
-        Operation::BorrowStatic { holder } => plain(holder).then_some(Shape::BorrowStaticText),
+        Operation::BorrowStatic { holder, .. } => plain(holder).then_some(Shape::BorrowStaticText),
         Operation::Borrow {
             source,
             holder,

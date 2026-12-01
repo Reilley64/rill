@@ -211,7 +211,7 @@ fn liveness(
             | Action::EndScope(_)
             | Action::CheckRetained => use_one(None, None),
             Action::CheckScopedReferenceResults { entries, .. } => (entries.map(Some), None),
-            Action::Init(slot) | Action::BorrowStatic(slot) | Action::End(slot) => {
+            Action::Init(slot) | Action::BorrowStatic { into: slot, .. } | Action::End(slot) => {
                 use_one(None, Some(slot))
             }
             Action::CommitList { into, .. } => use_one(None, Some(into)),

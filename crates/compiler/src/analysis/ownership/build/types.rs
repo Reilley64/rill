@@ -35,6 +35,12 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
                 && matches!(arguments.as_slice(), [element] if self.is_shared_record_reference(element)))
     }
 
+    pub(super) fn is_list(&self, ty: &Type<'g>) -> bool {
+        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
+            if self.typed.list_role().is_some_and(|list| std::ptr::eq(*declaration, &list.declaration.id))
+                && arguments.len() == 1)
+    }
+
     pub(super) fn is_list_text(&self, ty: &Type<'g>) -> bool {
         matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
             if self.typed.list_role().is_some_and(|list| std::ptr::eq(*declaration, &list.declaration.id))
@@ -188,7 +194,10 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
             TypeTerm::Reference {
                 mutable: false,
                 referent,
-            } if owns_text(referent) || self.is_shared_record_reference(payload) => {
+            } if owns_text(referent)
+                || self.is_shared_record_reference(payload)
+                || matches!(referent.as_ref(), TypeTerm::Parameter { .. }) =>
+            {
                 OptionPayload::Reference {
                     ty: payload,
                     exclusive: false,

@@ -165,19 +165,22 @@ pub(super) fn assert_limits(
         assert_eq!(finding.related.span, expected.related.span);
     }
     for short in [
-        AnalysisLimits {
+        (work > 0).then(|| AnalysisLimits {
             max_work: work - 1,
             ..limits
-        },
-        AnalysisLimits {
+        }),
+        (entries > 0).then(|| AnalysisLimits {
             max_entries: entries - 1,
             ..limits
-        },
-        AnalysisLimits {
+        }),
+        (max_depth > 0).then(|| AnalysisLimits {
             max_depth: max_depth - 1,
             ..limits
-        },
-    ] {
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    {
         let result = lower_root(receipt, module, owner, short).unwrap();
         crate::limit::assert_body_limit(&result);
         assert!(

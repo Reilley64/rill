@@ -7,7 +7,7 @@ use crate::analysis::{
         data::DataExpression,
         generics::{GoalJudgment, GoalState},
     },
-    typed::{Primitive, PrimitiveCoverage, PrimitiveOperation, PrimitiveRole},
+    typed::{CollectionOperation, Primitive, PrimitiveCoverage, PrimitiveOperation, PrimitiveRole},
 };
 use crate::loader::Origin;
 
@@ -18,7 +18,7 @@ pub(super) fn standard_module(module: &Module) -> bool {
     module.key.origin == Origin::Standard
         && matches!(
             module.key.path.as_str(),
-            "core.rill" | "compare.rill" | "output.rill"
+            "core.rill" | "compare.rill" | "output.rill" | "collection.rill"
         )
 }
 
@@ -94,6 +94,13 @@ impl<'a, 'g> TargetIndex<'a, 'g> {
         } else {
             let dispose = typed.dispose_role().ok_or(Stop::Pending(site))?;
             self.index_family(typed, module, &dispose.id, site, budget)?;
+            if !self.implementations.contains_key(&id.start) {
+                let lookup = typed
+                    .collection_protection()
+                    .find(|scope| scope.winner() == Some(id))
+                    .ok_or(Stop::Pending(site))?;
+                self.index_family(typed, module, &lookup.family.id, site, budget)?;
+            }
             *self
                 .implementations
                 .get(&id.start)
@@ -192,7 +199,7 @@ pub(super) fn implementation_frame<'g>(
         || declaration.scope.is_some()
         || !std::ptr::eq(implementation.header.declaration, declaration)
         || implementation.compatibility != Compatibility::Compatible
-        || !implementation.header.binders.is_empty()
+        || (!implementation.header.binders.is_empty() && module.key.path != "collection.rill")
         || !std::ptr::eq(body.site.module, &module.key)
         || body.site.node != source.body_node
         || body.flow.pending
@@ -212,6 +219,9 @@ pub(super) fn implementation_frame<'g>(
     }
     if module.key.path == "output.rill" {
         return output_frame(typed, implementation, body, budget);
+    }
+    if module.key.path == "collection.rill" {
+        return collection_frame(typed, implementation, body, budget);
     }
     if body.flow.diverges {
         return Err(pending);
@@ -271,6 +281,62 @@ pub(super) fn implementation_frame<'g>(
         return Err(pending);
     }
     Ok(frame)
+}
+
+fn collection_frame<'g>(
+    typed: &TypedReport<'g>,
+    implementation: &ImplementationFacts<'g>,
+    body: &BodyFacts<'g>,
+    budget: &mut Budget,
+) -> ResultOf<Frame> {
+    let declaration = implementation.header.declaration;
+    let pending = Stop::Pending(declaration.node);
+    let DeclarationShape::Function { parameters, result } = &implementation.header.shape else {
+        return Err(pending);
+    };
+    budget.step(1)?;
+    let arguments = typed
+        .collection_protection()
+        .find_map(|scope| {
+            (scope.winner() == Some(&declaration.id)).then_some(match scope.operation {
+                CollectionOperation::Get => Some(2),
+                CollectionOperation::First => Some(1),
+                _ => None,
+            })
+        })
+        .flatten()
+        .ok_or(pending)?;
+    let list_borrow = |ty: &Type<'_>| {
+        matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
+            if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, .. }
+                if typed.list_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))))
+    };
+    if parameters.len() != arguments
+        || !list_borrow(&parameters[0].ty)
+        || parameters
+            .get(1)
+            .is_some_and(|index| scalar(&index.ty) != Some(Primitive::U64))
+        || !typed.option_role().is_some_and(|role| {
+            matches!(result.as_ref(), TypeTerm::Nominal { declaration, .. }
+                if std::ptr::eq(*declaration, &role.declaration.id))
+        })
+        || !body.flow.returns
+        || body.flow.normal
+        || body.flow.diverges
+        || body.result.as_ref() != Some(result)
+    {
+        return Err(Stop::Pending(declaration.node));
+    }
+    let headers = typed.inventory().headers();
+    if !headers
+        .get(&declaration.id)
+        .is_some_and(|metadata| metadata.defaults.is_empty() && metadata.requirements.is_empty())
+    {
+        return Err(Stop::Pending(declaration.node));
+    }
+    Ok(Frame::PlainImplementation {
+        body: implementation.source.body_node,
+    })
 }
 
 fn output_frame<'g>(

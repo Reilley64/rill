@@ -1143,6 +1143,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return self.call_list_element_reference(node, lookup, into, next);
         }
+        if checked_carrier.is_none()
+            && let Some(into) = into.filter(|&slot| {
+                self.program.slots[slot].reference_option == Some(ReferenceOption::Shared)
+            })
+            && let Some(callee) = self.list_lookup_callee(call)
+        {
+            return self.call_list_lookup(node, call, callee, into, next, depth);
+        }
         let generic_callee = Self::generic_callee(call).filter(|&callee| {
             checked_carrier.is_none()
                 && call.pipe_input.is_none()
