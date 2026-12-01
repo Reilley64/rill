@@ -2,7 +2,11 @@ use super::*;
 use crate::analysis::ownership::Frame as LoweringFrame;
 
 mod borrows;
+mod callables;
 mod carriers;
+mod cleanup;
+mod disposal;
+mod exits;
 mod lists;
 mod scalars;
 mod through;
@@ -81,16 +85,10 @@ pub(super) fn transfer<'a, 'g>(
         slots,
         calls,
         live,
-        cleanups,
         list_arrow_pairs,
-        copied_origins,
-        declared_shared_frame,
         callable_frame,
         active,
         unsupported_cleanup,
-        disposer,
-        cleanup_context,
-        remainder,
         ..
     } = *frame;
     let Step {
@@ -100,7 +98,6 @@ pub(super) fn transfer<'a, 'g>(
         edges,
         action,
     } = step;
-    let dispose = disposer.dispose;
     let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     if callable_frame.is_some() {
@@ -748,467 +745,20 @@ pub(super) fn transfer<'a, 'g>(
                 slots,
             }
         }
-        Action::FormClosure {
-            capture,
-            second,
-            into,
-            mode,
-            cell_addend,
-            layout,
-            local_exclusive,
-        } => {
-            let first = initialized(&state[capture], node)?;
-            let loans = if let Some(second) = second {
-                initialized(&state[second], node)?;
-                let mut loans = BTreeSet::new();
-                for slot in [capture, second] {
-                    include_loans(&mut loans, state, slots[slot].storage(slot), budget)?;
-                }
-                loan_set(loans, budget)?
-            } else {
-                first.loans.clone()
-            };
-            let drop_of = |slot: Slot| {
-                (slots[slot].cleanup == StorageCleanup::Drop).then_some(slots[slot].node)
-            };
-            let track_single =
-                if second.is_none() && cell_addend.is_none() && !copied_origins.is_empty() {
-                    budget.step(1)?;
-                    copied_origins.contains(&node)
-                } else {
-                    false
-                };
-            let callable_owner = if local_exclusive {
-                let transport = if let (Some(layout), Some(second)) = (layout, second) {
-                    budget.step(1)?;
-                    (matches!(
-                        first.loans.as_ref(),
-                        [Loan {
-                            exclusive: true,
-                            kind: LoanKind::Backing,
-                            ..
-                        }]
-                    ) && initialized(&state[second], node)?.loans.is_empty())
-                    .then_some(layout)
-                } else {
-                    None
-                };
-                Some(CallableOwner::LocalExclusive(transport))
-            } else if track_single {
-                Some(CallableOwner::LocalCapture(node))
-            } else {
-                layout.map(CallableOwner::Pair)
-            };
-            state[into] = State::Initialized(Held {
-                loans,
-                capture_drops: [drop_of(capture), second.and_then(drop_of)],
-                callable_owner,
-                pair_origin: (second.is_some() && !local_exclusive).then_some((node, mode)),
-                single_body: match cell_addend {
-                    Some(addend) => Some(Box::new(SingleBody::MutableCell(MutableCell {
-                        origin: node,
-                        field: slots[capture].node,
-                        addend,
-                    }))),
-                    None => (declared_shared_frame
-                        && second.is_none()
-                        && !local_exclusive
-                        && mode == InvocationMode::ReadOnly)
-                        .then(|| Box::new(SingleBody::Scalar(node))),
-                },
-                ..Held::default()
-            });
-            state[capture] = State::Vacant;
-            let closure = local(into).root;
-            if let Some(second) = second {
-                state[second] = State::Vacant;
-                Operation::FormClosurePair {
-                    closure,
-                    captures: [local(capture).root, local(second).root],
-                    mode,
-                }
-            } else {
-                Operation::FormClosure {
-                    closure,
-                    capture: local(capture).root,
-                    mode,
-                }
-            }
+        Action::FormClosure { .. } => callables::form_closure(frame, step, state, budget)?,
+        Action::CopyClosure { .. } => callables::copy_closure(frame, step, state, facts, budget)?,
+        Action::InvokeMutableI32Cell { .. } => {
+            callables::invoke_mutable_i32_cell(frame, step, state, budget)?
         }
-        Action::CopyClosure { from, into } => {
-            use crate::analysis::{
-                scalars::{data::DataExpression, generics::CaptureCopyAction},
-                typed::PrimitiveOperation,
-            };
-            budget.step(facts.nodes().len().checked_ilog2().unwrap_or(0) as usize + 1)?;
-            let Some(NodeFactKind::Expression(value)) = facts.nodes().get(&node).map(|f| &f.kind)
-            else {
-                return Err(Stop::Pending(node));
-            };
-            let Some(DataExpression::CallableCopy(selection)) = &value.data else {
-                return Err(Stop::Pending(node));
-            };
-            let source = initialized(&state[from], node)?;
-            let origin = match source.callable_owner {
-                Some(CallableOwner::LocalCapture(origin)) => Some(origin),
-                Some(CallableOwner::Pair(_)) => source.pair_origin.map(|(origin, _)| origin),
-                _ => None,
-            };
-            if origin != Some(selection.origin.node)
-                || !source.loans.is_empty()
-                || matches!(&state[into], State::Initialized(_))
-            {
-                return Err(Stop::Pending(node));
-            }
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                from,
-                (node, Conflict::Access),
-                Access::Observe,
-                budget,
-            )?;
-            let mut drops = [None; 2];
-            let fields = selection.captures.len();
-            if fields == 0 || fields > drops.len() {
-                return Err(Stop::Pending(node));
-            }
-            budget.step(fields)?;
-            budget.reserve(fields)?;
-            let mut captures = Vec::with_capacity(fields);
-            for (drop, capture) in drops.iter_mut().zip(&selection.captures) {
-                let field = capture.site;
-                let effect = match capture.action {
-                    CaptureCopyAction::Scalar(p) => CaptureCopyEffect::Scalar {
-                        field,
-                        implementation: &p.implementation.id,
-                        primitive: p.primitive,
-                    },
-                    CaptureCopyAction::Text { copy, dispose } => {
-                        let (Some(copy), Some(dispose)) = (copy.binding, dispose.binding) else {
-                            return Err(Stop::Pending(node));
-                        };
-                        if copy.operation != PrimitiveOperation::CopyText
-                            || dispose.operation != PrimitiveOperation::DisposeText
-                        {
-                            return Err(Stop::Pending(node));
-                        }
-                        *drop = Some(field.node);
-                        CaptureCopyEffect::Text {
-                            field,
-                            copy: copy.operation,
-                            dispose: dispose.operation,
-                        }
-                    }
-                };
-                captures.push(effect);
-            }
-            if source.capture_drops != drops {
-                return Err(Stop::Pending(node));
-            }
-            state[into] = State::Initialized(Held {
-                capture_drops: drops,
-                callable_owner: source.callable_owner,
-                pair_origin: source.pair_origin,
-                ..Held::default()
-            });
-            Operation::CopyClosure {
-                from: local(from),
-                into: local(into),
-                origin: selection.origin,
-                captures,
-            }
+        Action::InvokeClosurePair { .. } => {
+            callables::invoke_closure_pair(frame, step, state, facts, budget)?
         }
-        Action::InvokeMutableI32Cell { receiver, into } => {
-            let Some(SingleBody::MutableCell(cell)) = initialized(&state[receiver], node)?
-                .single_body
-                .as_deref()
-                .copied()
-            else {
-                return Err(Stop::Pending(node));
-            };
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                receiver,
-                (node, Conflict::Access),
-                Access::Exclusive,
-                budget,
-            )?;
-            state[into] = State::Initialized(empty.clone());
-            Operation::InvokeMutableI32Cell {
-                receiver: local(receiver),
-                origin: site_at(module, cell.origin),
-                field: site_at(module, cell.field),
-                addend: cell.addend,
-                into: local(into),
-            }
+        Action::InvokeDeclaredShared { .. } => {
+            callables::invoke_declared_shared(frame, step, state, budget)?
         }
-        Action::InvokeClosurePair {
-            receiver,
-            into,
-            call,
-        } => {
-            let descriptor = initialized(&state[receiver], node)?;
-            let owner = if descriptor.pair_origin.is_some() {
-                receiver
-            } else if matches!(call, PairCall::ReadOnly { .. })
-                && descriptor.callable_owner.is_none()
-                && !descriptor.loans.is_empty()
-            {
-                budget.step(facts.nodes().len().checked_ilog2().unwrap_or(0) as usize + 1)?;
-                let invocation = facts
-                    .nodes()
-                    .get(&node)
-                    .and_then(|fact| fact.callable.as_ref()?.invocation.as_deref())
-                    .ok_or(Stop::Pending(node))?;
-                if invocation.access != crate::analysis::scalars::data::Access::ReadOnly {
-                    return Err(Stop::Pending(node));
-                }
-                shared_pair_owner(descriptor, node, budget)?
-            } else {
-                return Err(Stop::Pending(node));
-            };
-            let held = initialized(&state[owner], node)?;
-            let (origin, mode) = held.pair_origin.ok_or(Stop::Pending(node))?;
-            if matches!(call, PairCall::DeclaredOnce { .. }) && origin != slots[receiver].node {
-                return Err(Stop::Pending(node));
-            }
-            let (kind, access) = if let PairCall::ReadOnly { typed_origin } = call {
-                if mode != InvocationMode::ReadOnly
-                    || typed_origin.is_some_and(|expected| origin != expected)
-                    || held.capture_drops != [None, None]
-                {
-                    return Err(Stop::Pending(node));
-                }
-                (Conflict::Access, Access::Observe)
-            } else {
-                (Conflict::Release, Access::Exclusive)
-            };
-            let loans = held.loans.clone();
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                receiver,
-                (node, kind),
-                access,
-                budget,
-            )?;
-            if owner != receiver {
-                conflict(
-                    slots,
-                    state,
-                    &live[pc],
-                    owner,
-                    (node, Conflict::Access),
-                    Access::Observe,
-                    budget,
-                )?;
-            }
-            let storage = slots[into].storage(into);
-            budget.step(storage.len())?;
-            state[storage].fill(State::Initialized(empty.clone()));
-            state[into] = State::Initialized(Held {
-                loans,
-                ..Held::default()
-            });
-            match call {
-                PairCall::ReadOnly { .. } => Operation::InvokeReadOnlyClosurePair {
-                    receiver: local(owner),
-                    origin: site_at(module, origin),
-                    into: local(into),
-                },
-                PairCall::Once => {
-                    state[receiver] = State::Moved(node);
-                    retire_loans(slots, state, &[receiver], budget)?;
-                    Operation::InvokeClosurePair {
-                        receiver: local(receiver),
-                        origin: site_at(module, origin),
-                        into: local(into),
-                    }
-                }
-                PairCall::DeclaredOnce {
-                    callee,
-                    formal,
-                    invocation,
-                } => {
-                    state[receiver] = State::Moved(node);
-                    retire_loans(slots, state, &[receiver], budget)?;
-                    Operation::InvokeDeclaredOnce {
-                        callee,
-                        formal: site_at(module, formal),
-                        invocation: site_at(module, invocation),
-                        argument: local(receiver),
-                        origin: site_at(module, origin),
-                        into: local(into),
-                    }
-                }
-            }
-        }
-        Action::InvokeDeclaredShared {
-            argument,
-            into,
-            callee,
-            formal,
-            invocation,
-        } => {
-            let descriptor = initialized(&state[argument], node)?;
-            if descriptor.callable_owner.is_some()
-                || descriptor.pair_origin.is_some()
-                || descriptor.single_body.is_some()
-            {
-                return Err(Stop::Pending(node));
-            }
-            let owner = shared_pair_owner(descriptor, node, budget)?;
-            let held = initialized(&state[owner], node)?;
-            let Some(SingleBody::Scalar(origin)) = held.single_body.as_deref().copied() else {
-                return Err(Stop::Pending(node));
-            };
-            if held.capture_drops != [None, None] || !held.loans.is_empty() {
-                return Err(Stop::Pending(node));
-            }
-            for slot in [argument, owner] {
-                conflict(
-                    slots,
-                    state,
-                    &live[pc],
-                    slot,
-                    (node, Conflict::Access),
-                    Access::Observe,
-                    budget,
-                )?;
-            }
-            state[into] = State::Initialized(empty.clone());
-            state[argument] = State::Moved(node);
-            retire_loans(slots, state, &[argument], budget)?;
-            Operation::InvokeDeclaredShared {
-                callee,
-                formal: site_at(module, formal),
-                invocation: site_at(module, invocation),
-                argument: local(argument),
-                receiver: local(owner),
-                origin: site_at(module, origin),
-                into: local(into),
-            }
-        }
-        Action::Dispose {
-            operand: slot,
-            target,
-        } => {
-            require_initialized(slots, state, slot, node, budget)?;
-            forbid_custom_partial(slots, state, slot, node)?;
-            forbid_active_escape(&state[slot], node)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                slot,
-                (node, Conflict::Release),
-                Access::Exclusive,
-                budget,
-            )?;
-            let implementation = owed_disposer(slots[slot], &state[slot]);
-            let storage = slots[slot].storage(slot);
-            budget.step(storage.len())?;
-            state[storage].fill(State::Moved(node));
-            retire_loans(slots, state, &[slot], budget)?;
-            if let Some(implementation) = implementation {
-                budget.reserve(1)?;
-                Operation::Cleanup(vec![Cleanup::InvokeDisposer {
-                    operand: local(slot),
-                    implementation,
-                }])
-            } else if let Some(release) = slots[slot].guard_release() {
-                budget.reserve(1)?;
-                Operation::Cleanup(vec![release.cleanup(local(slot))])
-            } else if let StorageCleanup::DisposeListI32(disposal) = slots[slot].cleanup {
-                budget.reserve(1)?;
-                Operation::Cleanup(vec![disposal.cleanup(local(slot))])
-            } else if let StorageCleanup::DisposeListText(disposal) = slots[slot].cleanup {
-                budget.reserve(1)?;
-                Operation::Cleanup(vec![Cleanup::DisposeListText {
-                    operand: local(slot),
-                    implementation: disposal.list.implementation,
-                    bridge: disposal.list.bridge,
-                    element: disposal.element,
-                }])
-            } else if let WrittenDisposal::Text(element) = target {
-                Operation::DisposeText {
-                    operand: local(slot),
-                    element,
-                }
-            } else if let WrittenDisposal::Scalar(implementation) = target {
-                Operation::CallScalarDispose {
-                    implementation,
-                    operand: local(slot),
-                }
-            } else if let WrittenDisposal::Descriptor = target {
-                Operation::EndDescriptor {
-                    operand: local(slot),
-                }
-            } else {
-                Operation::Dispose {
-                    callee: dispose.ok_or(Stop::Pending(node))?,
-                    operand: local(slot),
-                }
-            }
-        }
-        Action::Displace { target, .. } => {
-            let owner = slots[target].owner;
-            if owner != target {
-                budget.step(1)?;
-                if !matches!(state[owner], State::Initialized(_)) {
-                    return Err(Stop::Pending(node));
-                }
-            }
-            if slots[target].needs_boundary_cleanup() {
-                if disposal_origin(&state[target]).is_some() {
-                    return Err(Stop::Pending(node));
-                }
-                Operation::Cleanup(cleanup_boundary(
-                    cleanup_context,
-                    slots,
-                    state,
-                    &[target],
-                    &live[pc],
-                    (node, Boundary::Replacement),
-                    budget,
-                )?)
-            } else {
-                conflict(
-                    slots,
-                    state,
-                    &live[pc],
-                    target,
-                    (node, Conflict::Release),
-                    Access::Exclusive,
-                    budget,
-                )?;
-                let displaced = std::mem::replace(&mut state[target], State::Vacant);
-                retire_loans(slots, state, &[target], budget)?;
-                cleanup_operation(cleanup_context, slots[target], displaced, node, budget)?
-            }
-        }
-        Action::Install { target, incoming } => {
-            require_initialized(slots, state, incoming, node, budget)?;
-            if slots[target].members != slots[incoming].members {
-                return Err(Stop::Pending(node));
-            }
-            member_replacement_overlap(slots, state, target, incoming, node, budget)?;
-            let storage = slots[target].storage(target);
-            budget.step(storage.len())?;
-            for member in storage {
-                state[member] =
-                    std::mem::replace(&mut state[incoming + (member - target)], State::Vacant);
-            }
-            Operation::Install {
-                target: local(target),
-                incoming: local(incoming),
-            }
-        }
+        Action::Dispose { .. } => disposal::dispose(frame, step, state, budget)?,
+        Action::Displace { .. } => disposal::displace(frame, step, state, budget)?,
+        Action::Install { .. } => disposal::install(frame, step, state, budget)?,
         Action::ReadListI32 { .. } => lists::read_list_i32(frame, step, state, budget)?,
         Action::LookupListElement { .. } => lists::lookup_list_element(frame, step, state, budget)?,
         Action::EqualI32Literal { .. } => scalars::equal_i32_literal(frame, step, state, budget)?,
@@ -1228,109 +778,12 @@ pub(super) fn transfer<'a, 'g>(
             through::install_through_two_hop(frame, step, state, budget)?
         }
         Action::CheckRetained => through::check_retained_action(frame, step, state, budget)?,
-        Action::CheckCallableReturn(slot)
-        | Action::Export(slot)
-        | Action::StageScopedValue(slot) => {
-            require_initialized(slots, state, slot, node, budget)?;
-            let owner = initialized(&state[slot], node)?.callable_owner;
-            forbid_active_escape(&state[slot], node)?;
-            let mut escape: Option<Loan> = None;
-            visit_loans(state, slots[slot].storage(slot), budget, |loan, _| {
-                if loan.kind.borrows_local_storage()
-                    && escape.is_none_or(|old| loan.kind < old.kind)
-                {
-                    escape = Some(loan);
-                }
-                Ok(())
-            })?;
-            if let Some(loan) = escape {
-                return Err(Stop::Rejected {
-                    site: node,
-                    related: if callable_frame.is_some()
-                        || matches!(owner, Some(CallableOwner::Returned(_)))
-                        || slots[loan.source].projection.is_some()
-                        || loan.kind == LoanKind::ElementSlot
-                    {
-                        loan.site
-                    } else {
-                        slots[loan.source].node
-                    },
-                    kind: Conflict::Escape,
-                });
-            }
-            if let Some(CallableFrame { layout, output }) = callable_frame {
-                if slot != output || owner != Some(CallableOwner::Formal(layout)) {
-                    return Err(Stop::Pending(node));
-                }
-                if matches!(action, Action::CheckCallableReturn(_)) {
-                    return Ok(Operation::None);
-                }
-                effects.callable_exported = true;
-            } else if matches!(
-                owner,
-                Some(CallableOwner::LocalExclusive(_) | CallableOwner::Returned(_))
-            ) {
-                return Err(Stop::Pending(node));
-            }
-            let operation = if matches!(action, Action::StageScopedValue(_)) {
-                budget.step(1)?;
-                let held = initialized(&state[slot], node)?;
-                if slots[slot].members != 0
-                    || slots[slot].custom_disposer.is_some()
-                    || !held.loans.is_empty()
-                    || owner.is_some()
-                    || !matches!(
-                        slots[slot].cleanup,
-                        StorageCleanup::End | StorageCleanup::FreshBoolResult(_)
-                    )
-                {
-                    return Err(Stop::Pending(node));
-                }
-                Operation::StageScopedValue {
-                    from: local(slot),
-                    retirement: cleanup_of(cleanup_context, slots[slot], held, node, budget)?,
-                }
-            } else {
-                Operation::Export(local(slot))
-            };
-            let region = slots[slot].storage(slot);
-            budget.step(region.len())?;
-            state[region].fill(State::Vacant);
-            operation
+        Action::CheckCallableReturn(_) | Action::Export(_) | Action::StageScopedValue(_) => {
+            exits::exit(frame, step, state, effects, budget)?
         }
-        Action::Cleanup(index) | Action::EndScope(index) => Operation::Cleanup(cleanup_boundary(
-            cleanup_context,
-            slots,
-            state,
-            &cleanups[index],
-            &live[pc],
-            (
-                node,
-                Boundary::End {
-                    lexical: matches!(action, Action::EndScope(_)),
-                    remainder,
-                },
-            ),
-            budget,
-        )?),
-        Action::End(slot) => {
-            if matches!(state[slot], State::Initialized(_)) {
-                conflict(
-                    slots,
-                    state,
-                    &live[pc],
-                    slot,
-                    (node, Conflict::Release),
-                    Access::EndScope,
-                    budget,
-                )?;
-                let ended = std::mem::replace(&mut state[slot], State::Vacant);
-                retire_loans(slots, state, &[slot], budget)?;
-                cleanup_operation(cleanup_context, slots[slot], ended, node, budget)?
-            } else {
-                state[slot] = State::Vacant;
-                Operation::None
-            }
+        Action::Cleanup(_) | Action::EndScope(_) => {
+            cleanup::cleanup_scope(frame, step, state, budget)?
         }
+        Action::End(_) => cleanup::end(frame, step, state, budget)?,
     })
 }
