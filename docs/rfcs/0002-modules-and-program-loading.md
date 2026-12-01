@@ -208,7 +208,7 @@ Missing imports or source bindings have meaning R0400. Inaccessible bindings hav
 
 ### Proposed M3 resolution procedure
 
-The owner approved the M3 checkpoint (ri-1fk, comment 6939478619) at `a41e7cc955e67329d6dc3a8a69de667e0af204ac`. Approval covers O1 through O7, the test seams and implementation slices. This section supplies that scoped M3 contract. Earlier approvals and full RFC status remain unchanged. The [implementation checkpoint](../implementation-plan.md#m3-design-checkpoint) records the review boundary. The [acceptance record](../../crates/compiler-tests/tests/m3-acceptance.md) distinguishes implemented resolution assertions from later checks.
+The owner approved the M3 checkpoint (ri-1fk, comment 6939478619) at `a41e7cc955e67329d6dc3a8a69de667e0af204ac`. Approval covers O1 through O7, the test seams and implementation slices. This section supplies that scoped M3 contract. Earlier approvals and full RFC status remain unchanged. The [implementation checkpoint](../implementation-plan.md#m3-design-checkpoint) records the review boundary.
 
 #### Identities and declaration records
 
@@ -607,7 +607,7 @@ The confirmed byte ordering avoids locale and discovery differences. The project
 
 ## Implementation implications
 
-The workspace now implements scoped M3 resolution and declaration collection in crates/compiler. The [acceptance record](../../crates/compiler-tests/tests/m3-acceptance.md) identifies real loader tests and host limits. No typed graph, body checker or runtime follows from those results. [Development status](../development.md) records the separate infrastructure and product gates.
+The workspace now implements scoped M3 resolution and declaration collection in crates/compiler. No typed graph, body checker or runtime follows from those results. [Development status](../development.md) records the separate infrastructure and product gates.
 
 A resolver needs separate origin, module, declaration, binding and source-snapshot identities. Alias lookup must preserve the declaration owner. Export lookup must not turn metadata access into source permission.
 
@@ -623,7 +623,7 @@ The 2026-11-17 file-level snapshot proposal adds cases X1 through X4. All remain
 
 ### Actual evidence
 
-The table below preserves pre-M3 evidence at the stated drafting revisions. The [M3 acceptance record](../../crates/compiler-tests/tests/m3-acceptance.md) reports newer scoped resolution observations. Its metadata-only assertions do not establish later typed or runtime outcomes.
+The table below preserves pre-M3 evidence at the stated drafting revisions.
 
 | Artifact / revision | Evidence label | Rule exercised | Checker / environment | Expected / observed result | Limits |
 | --- | --- | --- | --- | --- | --- |
@@ -662,7 +662,7 @@ Draft RFCs [0004](0004-functions-overloads-and-generic-requirements.md) and [000
 
 ### Implementation/validation gates
 
-M3 supplies scoped resolution and real filesystem tests on the recorded local macOS AArch64 host. The [hosted record](../../crates/compiler-tests/tests/m3-acceptance.md#hosted-publication-evidence) adds passing resolver tests on four Linux/macOS runner profiles. Native/runtime acceptance still fails as unavailable. The M3 checks do not establish the typed checker, persistent source cache or runtime. Structural text checks cannot replace those gates. ri-48g retains formalization.
+M3 supplies scoped resolution and real filesystem tests on the recorded local macOS AArch64 host. Resolver tests also passed on four Linux/macOS runner profiles. Native/runtime acceptance still fails as unavailable. The M3 checks do not establish the typed checker, persistent source cache or runtime. Structural text checks cannot replace those gates. ri-48g retains formalization.
 
 ### Future/out-of-scope work
 

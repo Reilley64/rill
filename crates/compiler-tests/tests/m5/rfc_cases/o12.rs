@@ -237,10 +237,6 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
     );
 }
 
-/// Metering rule 11, the ticket's mandated flip (ri-2s0.8): the O12 caps at
-/// which `within`, `stored` and `literal` were `Incomplete`, and the
-/// whole-graph cap, now give `ResourceLimit`. The O12 row holds the new caps
-/// and `m5-acceptance/ri-2s0.8.md` the reason.
 #[test]
 fn incomplete_borrowed_temporary_caps_now_give_resource_limit() {
     installed(

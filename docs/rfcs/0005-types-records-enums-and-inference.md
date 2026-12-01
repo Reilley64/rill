@@ -399,7 +399,7 @@ enum Choice<T> { Empty, Value(T) }
 type Node = { tag: Choice<Node>.Empty };
 ```
 
-The approved rule rejects Node's inline cycle, R0406. A selected-payload representation could instead make this Empty field finite. This case was NotChecked at checkpoint creation. The [M4.2 acceptance record](../../crates/compiler-tests/tests/m4-2-acceptance.md) records later checking.
+The approved rule rejects Node's inline cycle, R0406. A selected-payload representation could instead make this Empty field finite. This case was NotChecked at checkpoint creation.
 
 #### Containment graph and cycle witnesses
 

@@ -2,7 +2,6 @@
 //! local record, and `*name += literal` through a local `&mut record.field`.
 //! The O5 row itself is in `rfc_cases`; this file pins the unsupported
 //! siblings at their parent caps and the supported controls.
-//! See `m5-acceptance/ri-fmsk.md`.
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};

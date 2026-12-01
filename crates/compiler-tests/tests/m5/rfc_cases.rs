@@ -1,11 +1,5 @@
 //! RFC 0007 cases O1 to O24, each asserting the outcome the compiler gives today.
 //!
-//! Complete modules in the RFC (O1 to O6, O15) are used verbatim, as is O8's
-//! extension of O2 and the approved O16 source. The RFC states the other cases
-//! in prose; their modules here are written for that prose and are marked in
-//! `m5-status.md`. A row that changes outcome is a deliberate change: edit the
-//! expectation and its row in the status table in the same commit.
-//!
 //! Every source is loaded in both installed modes. A source with a typed
 //! receipt pins its targeted query and ordinary graph root per root and the
 //! whole-graph verdict. A source without one pins the typed completion and
@@ -2806,10 +2800,6 @@ fn o07_overlapping_reference_fields_reject_r0201() {
     );
 }
 
-/// Metering rule 11 (ri-pfxi's mandated flip): admitting the `&mut` member
-/// moved the O7 caps, so the caps before it, `overlap` 2,233/88/1 and the
-/// graph 187,028/4,183/5 (both `Incomplete` at `holder`), now give
-/// `ResourceLimit`. `m5-acceptance/ri-pfxi.md` holds the reason.
 #[test]
 fn o07_pre_admission_caps_now_give_resource_limit() {
     installed(
@@ -3332,10 +3322,6 @@ fn o15_counter_body_and_its_expectation_check() {
     run("rfc_cases::o15_counter_body_and_its_expectation_check", O15);
 }
 
-/// Metering rule 11: A2 (ri-785.1) charges the reads of `first` and `second`
-/// with `charge_key`, so the pre-A2 counter caps (2,504/329/6 targeted,
-/// 187,485/4,297/6 graph) now give `ResourceLimit`. The row above holds the new
-/// caps and the ledger section in `m5-acceptance.md` the reason.
 #[test]
 fn o15_pre_charge_counter_caps_now_give_resource_limit() {
     installed(
@@ -3672,11 +3658,6 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
     );
 }
 
-/// Metering rule 11, ticket's mandated flip (ri-kdi): admitting a reference
-/// member in a record with a custom disposer moves O19 from `Incomplete` at
-/// `holder` (2,250/93/1 targeted, 187,190/4,193/5 graph) to `Checked`. The
-/// old caps now give `ResourceLimit`; the row above holds the new caps and
-/// `m5-acceptance/ri-kdi.md` the reason.
 #[test]
 fn o19_pre_admission_caps_now_give_resource_limit() {
     installed(
@@ -3994,12 +3975,6 @@ fn call_field_equality_reserves_its_scratch() {
     );
 }
 
-/// Metering rule 11, mandated charges (ri-px1.11.4, ST-3 and ST-8): a scalar
-/// field read through a named `&Record` and the insert of a `List<&Record>`
-/// parameter probe `locals` through `charge_key`, and an equality with a
-/// projected call result reserves its scratch. The roots below moved; each
-/// parent cap (`eabe14ad`) now gives `ResourceLimit`, in both modes.
-/// `m5-acceptance/ri-px1.11.4.md` holds old, new and reason.
 #[test]
 fn o_rows_pre_charge_caps_now_give_resource_limit() {
     installed(

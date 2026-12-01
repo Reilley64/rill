@@ -643,8 +643,6 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
 
 #[test]
 fn string_on_break_keeps_its_cap() {
-    // Measured at 057c5005, before the record lane. Row C5 of the gap
-    // analysis cites 2,547/312/6, the ledger's figure at 7c145d3b.
     probe(
         "iteration::record::string_on_break_keeps_its_cap",
         super::text::SOURCE,

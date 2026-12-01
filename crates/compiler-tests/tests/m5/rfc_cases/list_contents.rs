@@ -1873,14 +1873,6 @@ fn r1_view_stored_on_two_branches_reports_the_first_branch_call() {
     );
 }
 
-/// Metering rules 7 and 11 (third case, ruling of 2026-11-24 on review
-/// ci-o92c F1), ticket ri-i0kj. `Held::local_store` is part of the state, so
-/// two branches that store the same view at different calls stay two states
-/// until a strong update retires them. `Checked` programs pay for that: the
-/// split roots below cost more than at the parent (`d85303bd`) and the control,
-/// which has no split, costs the same. Each root is pinned exact and one short
-/// and each parent cap now gives `ResourceLimit`, in both modes. The old and
-/// new numbers are in `m5-acceptance/ri-i0kj.md`.
 #[test]
 fn r1_split_stores_that_repair_cost_more_and_their_parent_caps_give_resource_limit() {
     installed(
@@ -2524,10 +2516,6 @@ fn list_reference_parameter_charges_its_insert() {
     );
 }
 
-/// Metering rule 11, mandated charge (ri-px1.11.4, ST-3): the field read
-/// `source.id` after the call probes `locals` through `charge_key`, so the
-/// roots below moved. Each parent cap (`eabe14ad`) now gives `ResourceLimit`,
-/// in both modes. `m5-acceptance/ri-px1.11.4.md` holds old, new and reason.
 #[test]
 fn list_roots_pre_charge_caps_now_give_resource_limit() {
     installed(
