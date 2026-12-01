@@ -802,10 +802,6 @@ const EXPECTED_SEQUENCE: [&str; 13] = [
     "end view; end second; end second; end second; end first; end first; end first",
 ];
 
-/// Metering rule 11, mandated charge (ri-px1.11.4, ST-3): a scalar field read
-/// through a named `&Record` probes `locals` through `charge_key`, so the
-/// roots below moved. Each parent cap (`eabe14ad`) now gives `ResourceLimit`,
-/// in both modes. `m5-acceptance/ri-px1.11.4.md` holds old, new and reason.
 #[test]
 fn record_roots_pre_charge_caps_now_give_resource_limit() {
     installed(

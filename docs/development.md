@@ -162,6 +162,6 @@ mise exec -- python tools/stage_typed_installation.py "$work/prefix"
   ./prefix/bin/m4_8_installed "$repo/tests/installed/typed/main.rill")
 ```
 
-The staging script takes the executable, runner and ownership archive from one locked Cargo build. It copies the listed first-party sources and runtime inputs into a new prefix. The runner loads and analyzes the entry in both modes. It exits 0 only when both modes issue a typed receipt. The [M4.8 verification record](../crates/compiler/tests/m4-8-acceptance.md) records the installed outcomes separately from the scaffold checks. Neither check runs Rill or validates an ABI.
+The staging script takes the executable, runner and ownership archive from one locked Cargo build. It copies the listed first-party sources and runtime inputs into a new prefix. The runner loads and analyzes the entry in both modes. It exits 0 only when both modes issue a typed receipt. Neither check runs Rill or validates an ABI.
 
 For language and library rules, use the [contract index](README.md#contracts) rather than this guide. Production/formal backend acceptance remains ri-48g; standards-based language server support is tracked separately in ri-bv2. The scaffold does not establish either result or change existing evidence.

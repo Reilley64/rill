@@ -1,7 +1,5 @@
 //! The graph root inventory of the 17- and 18-source installed captures.
 //!
-//! The ledger section "Graph root inventory at the integration tip" quotes these counts. The
-//! 17-source capture is `tests/installed/typed`; the 18-source capture adds `std::routine::join`.
 //! Each root's outcome is asserted by name, so a ticket that flips one root changes one row.
 use super::*;
 use std::collections::BTreeMap;

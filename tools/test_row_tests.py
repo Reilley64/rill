@@ -3,6 +3,7 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import doctor
 import row_tests
@@ -83,6 +84,10 @@ class RowTestsTests(unittest.TestCase):
         (self.root / "matrix.md").write_text("| Row |\n| --- |\n")
         with self.assertRaises(SystemExit):
             run("check", str(self.root / "matrix.md"), str(self.tests))
+
+    def test_check_passes_with_no_matrix_registered(self):
+        with mock.patch.object(row_tests, "MATRICES", ()):
+            self.assertEqual(run("check"), (0, "", ""))
 
     def test_map_prints_one_line_per_row(self):
         self.write("m5.rs", "#[test]\nfn o01_first() {}\n")
