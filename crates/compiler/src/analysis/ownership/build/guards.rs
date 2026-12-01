@@ -1,7 +1,14 @@
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum GuardCarrier {
+    Option,
+    Result,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct AdmittedGuard<'a, 'g> {
+    carrier: GuardCarrier,
     pub(super) pattern: NodeId,
     pub(super) binder: Option<&'a PatternBinder<'g>>,
     pub(super) operand: NodeId,
@@ -35,12 +42,28 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             _ => return None,
         };
+        let ty = &self.value(operand).ok()?.ty;
+        let carrier = if self.types.admitted_option(ty).is_some_and(|(_, payload)| {
+            matches!(payload, OptionPayload::Bool | OptionPayload::Text(_))
+        }) {
+            GuardCarrier::Option
+        } else if self
+            .types
+            .scalar_result_role(ty)
+            .is_some_and(|(_, variant)| variant.is_none())
+            || self
+                .types
+                .text_error_result_role(ty)
+                .is_some_and(|(_, success)| !owns_text(success))
+        {
+            GuardCarrier::Result
+        } else {
+            return None;
+        };
         let diverges = self
             .fact(&failure)
             .is_some_and(|fact| !fact.flow.normal && !fact.flow.pending)
-            && self.failure_ends_path(failure);
-        let ty = &self.value(operand).ok()?.ty;
-        let (_, payload) = self.types.admitted_option(ty)?;
+            && self.failure_ends_path(failure, carrier);
         let root = self.written_root(operand);
         let source = self.value(root).ok()?;
         let named_or_called = match nodes[root].kind {
@@ -54,27 +77,27 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 .is_some_and(|call| call.pipe_input.is_none()),
             _ => false,
         };
-        (diverges
-            && named_or_called
-            && matches!(payload, OptionPayload::Bool | OptionPayload::Text(_)))
-        .then_some(AdmittedGuard {
+        (diverges && named_or_called).then_some(AdmittedGuard {
+            carrier,
             pattern,
             binder,
             operand,
             failure,
         })
     }
-    fn failure_ends_path(&self, block: NodeId) -> bool {
+
+    fn failure_ends_path(&self, block: NodeId, carrier: GuardCarrier) -> bool {
         let nodes = &self.module.syntax.nodes;
         if nodes[block].kind != NodeKind::Block {
             return false;
         }
         for &statement in &nodes[block].children {
             let admitted = match (nodes[statement].kind, nodes[statement].children[..].len()) {
-                (NodeKind::Break | NodeKind::Continue, _) => true,
-                (NodeKind::Return, 0) => true,
+                (NodeKind::Break | NodeKind::Continue, _) => carrier == GuardCarrier::Option,
+                (NodeKind::Return, 0) => carrier == GuardCarrier::Option,
                 (NodeKind::Return, 1) => {
-                    self.body != self.module.syntax.root
+                    carrier == GuardCarrier::Option
+                        && self.body != self.module.syntax.root
                         && self.plain_value(nodes[statement].children[0])
                 }
                 (NodeKind::ExpressionStatement, 1) => {
@@ -173,6 +196,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             None => None,
         };
         let (source, source_depth) = self.ungroup_expression_at(operand, depth + 2)?;
+        if guard.carrier == GuardCarrier::Result {
+            return self.guard_result(
+                guard,
+                into,
+                (source, source_depth),
+                (next, exits),
+                (node, depth),
+            );
+        }
         let facts = self.value(source)?;
         let carrier = &self.value(operand)?.ty;
         let (role, payload) = self
@@ -274,5 +306,57 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             ),
             _ => self.expression(source, Some(scratch), split, source_depth),
         }
+    }
+
+    fn guard_result(
+        &mut self,
+        guard: AdmittedGuard<'a, 'g>,
+        into: Option<Slot>,
+        (source, source_depth): (NodeId, usize),
+        (next, exits): (Pc, Exits),
+        (node, depth): (NodeId, usize),
+    ) -> ResultOf<Pc> {
+        let carrier = &self.value(guard.operand)?.ty;
+        let role = self
+            .types
+            .scalar_result_role(carrier)
+            .map(|(role, _)| role)
+            .or_else(|| {
+                self.types
+                    .text_error_result_role(carrier)
+                    .map(|(role, _)| role)
+            })
+            .ok_or(Stop::Pending(node))?;
+        let scratch = self.slot(source, carrier)?;
+        let end = self.emit(
+            node,
+            Action::None,
+            if self.body == self.module.syntax.root {
+                Edges::FinishStartup
+            } else {
+                Edges::End
+            },
+        )?;
+        let outer = std::mem::replace(&mut self.in_failure, true);
+        let no = self.statement(guard.failure, end, exits, depth + 1);
+        self.in_failure = outer;
+        let no = no?;
+        let yes = self.emit(
+            node,
+            Action::TakeResultSuccess {
+                operand: scratch,
+                into,
+            },
+            Edges::Next(next),
+        )?;
+        let split = self.emit(
+            node,
+            Action::TestVariant {
+                operand: scratch,
+                success: &role.ok.id,
+            },
+            Edges::Branch { yes, no },
+        )?;
+        self.expression(source, Some(scratch), split, source_depth)
     }
 }

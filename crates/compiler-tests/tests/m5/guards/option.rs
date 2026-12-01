@@ -1,16 +1,16 @@
 use super::*;
 use compiler::analysis::ownership::GraphCompletion;
 
-struct Row {
-    name: &'static str,
-    source: &'static str,
-    root: &'static str,
-    trace: &'static [&'static str],
-    targeted: Triple,
-    graph: Triple,
+pub(super) struct Row {
+    pub(super) name: &'static str,
+    pub(super) source: &'static str,
+    pub(super) root: &'static str,
+    pub(super) trace: &'static [&'static str],
+    pub(super) targeted: Triple,
+    pub(super) graph: Triple,
 }
 
-fn check(rows: &'static [Row], test: &str) {
+pub(super) fn check(rows: &'static [Row], test: &str) {
     let sources: Vec<&str> = rows.iter().map(|row| row.source).collect();
     programs(test, &sources, |index, graph, receipt| {
         let row = &rows[index];

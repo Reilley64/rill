@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 
 #[path = "guards/option.rs"]
 mod option;
+#[path = "guards/result.rs"]
+mod result;
 
 pub(super) type Triple = (usize, usize, usize);
 
@@ -71,6 +73,11 @@ fn operation(report: &GraphReport<'_>, operation: &Operation<'_>) -> String {
         Operation::TakeOptionPayload { operand, into } => {
             format!("take {} into {}", text(operand), text(into))
         }
+        Operation::TakeResultSuccess { operand, into } => format!(
+            "take success {} into {}",
+            text(operand),
+            into.as_ref().map_or("nothing".to_owned(), text)
+        ),
         Operation::CopyOptionPayload { operand, into } => {
             format!("copy payload {} into {}", text(operand), text(into))
         }
