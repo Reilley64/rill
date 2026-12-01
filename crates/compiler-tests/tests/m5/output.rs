@@ -549,12 +549,6 @@ fn output_rill_loads_only_when_a_program_imports_log_or_panic() {
                         loads,
                         "{source:?} test_mode {test_mode}"
                     );
-                    let standard = graph
-                        .modules()
-                        .iter()
-                        .filter(|m| m.key.origin == Origin::Standard)
-                        .count();
-                    assert_eq!(standard, 17 + usize::from(loads), "{source:?}");
                 }
             }
         },
@@ -576,36 +570,35 @@ fn importing_log_adds_exactly_the_declarations_of_output_rill() {
     );
 }
 
-const APPEND_IMPORTS: &str = "import std::log;\nimport std::string::append::append;\n";
+const APPEND_IMPORTS: &str = "import std::log;\nimport std::string::append;\n";
 const APPEND_HELLO: &str = "let mut s = \"Hello \";\nappend(&mut s, &\"Ada\");\nlog(&s);\n";
 
-fn loads_append(graph: &loader::Graph) -> bool {
+fn loads_string(graph: &loader::Graph) -> bool {
     graph
         .modules()
         .iter()
-        .any(|m| m.key.origin == Origin::Standard && m.key.path == loader::APPEND_MODULE)
+        .any(|m| m.key.origin == Origin::Standard && m.key.path == "string.rill")
 }
 
 #[test]
-fn append_rill_loads_only_when_a_program_imports_it() {
-    const CASES: [(&str, bool, bool); 8] = [
+fn string_rill_holds_append_and_loads_only_when_a_program_imports_it() {
+    const CASES: [(&str, bool, bool); 7] = [
         ("", false, false),
         ("import std::{Result};\n", false, false),
-        ("import std::string::Utf8Error;\n", false, false),
+        ("import std::string::Utf8Error;\n", true, false),
         ("import std::log;\n", false, true),
         ("import std::{log, panic};\n", false, true),
         ("import std::string::append;\n", true, false),
-        ("import std::string::append::append;\n", true, false),
         (
-            "import std::log;\nimport std::string::append::append;\n",
+            "import std::log;\nimport std::string::append;\n",
             true,
             true,
         ),
     ];
     installed(
-        "output::append_rill_loads_only_when_a_program_imports_it",
+        "output::string_rill_holds_append_and_loads_only_when_a_program_imports_it",
         |request| {
-            for (source, appends, outputs) in CASES {
+            for (source, strings, outputs) in CASES {
                 fs::write(&request.entry, source).unwrap();
                 for test_mode in [false, true] {
                     let request = InstalledRequest {
@@ -614,24 +607,14 @@ fn append_rill_loads_only_when_a_program_imports_it() {
                     };
                     let graph = loader::load_installed(request).unwrap();
                     assert_eq!(
-                        loads_append(&graph),
-                        appends,
+                        loads_string(&graph),
+                        strings,
                         "{source:?} test_mode {test_mode}"
                     );
                     assert_eq!(
                         loads_output(&graph),
                         outputs,
                         "{source:?} test_mode {test_mode}"
-                    );
-                    let standard = graph
-                        .modules()
-                        .iter()
-                        .filter(|m| m.key.origin == Origin::Standard)
-                        .count();
-                    assert_eq!(
-                        standard,
-                        17 + usize::from(appends) + usize::from(outputs),
-                        "{source:?}"
                     );
                 }
             }
@@ -645,7 +628,7 @@ fn append_root<'a, 'g>(report: &'a GraphReport<'g>, prefix: &str) -> &'a RootRep
         .iter()
         .find(|root| {
             root.site().module.origin == Origin::Standard
-                && root.site().module.path == loader::APPEND_MODULE
+                && root.site().module.path == "string.rill"
                 && root.site().span.bytes().starts_with(prefix.as_bytes())
         })
         .unwrap()

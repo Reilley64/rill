@@ -46,7 +46,7 @@ impl<'g> CallbackEntry<'g> {
         };
         // Limit this proof procedure to the admitted container modules and this
         // signature shape. Neither identity nor signature proves the summary.
-        let container = [Some(core.result), core.option]
+        let container = [core.result, core.option]
             .into_iter()
             .flatten()
             .find(|role| {

@@ -1062,7 +1062,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         if checked_carrier.is_none()
             && call.callee.module.origin == Origin::Standard
-            && call.callee.module.path == crate::loader::APPEND_MODULE
+            && call.callee.module.path == "string.rill"
         {
             return self.call_append(node, facts, call, into, next, depth);
         }

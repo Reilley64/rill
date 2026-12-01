@@ -117,6 +117,7 @@ pub(super) struct Report<'g> {
     pub(super) overlaps: Vec<OwnershipOverlap<'g>>,
     pub(super) representations: Vec<NativeRepresentation<'g>>,
     validated_owners: usize,
+    loaded_owners: usize,
 }
 
 impl OwnershipProtection<'_> {
@@ -144,6 +145,7 @@ impl Report<'_> {
             // The storage contract and a validation count: facts, not findings.
             representations: _representations,
             validated_owners: _validated_owners,
+            loaded_owners: _loaded_owners,
         } = self;
         overlaps.is_empty()
             && protection
@@ -152,18 +154,18 @@ impl Report<'_> {
     }
 
     pub(super) fn roles_complete(&self) -> bool {
-        self.validated_owners == OWNERS.len()
+        self.validated_owners == self.loaded_owners
     }
 
     pub(super) fn representations_complete(&self) -> bool {
-        self.representations.len() == OWNERS.len()
+        self.representations.len() == self.loaded_owners
     }
 
     pub(super) fn providers_complete(&self, budget: &mut Budget) -> Work<bool> {
         budget.step(self.protection.len())?;
         // A validated owner emits two rules; prohibited copy is not a
         // provider obligation and does not stand in for a required action.
-        Ok(self.protection.len() == 2 * OWNERS.len()
+        Ok(self.protection.len() == 2 * self.loaded_owners
             && self.protection.iter().all(|scope| match scope.rule {
                 OwnershipRule::Required(_) => scope.provider.is_some(),
                 OwnershipRule::ProhibitedCopy => scope.provider.is_none(),
@@ -172,7 +174,7 @@ impl Report<'_> {
 
     pub(super) fn protection_complete(&self, budget: &mut Budget) -> Work<bool> {
         budget.step(self.protection.len())?;
-        Ok(self.protection.len() == 2 * OWNERS.len()
+        Ok(self.protection.len() == 2 * self.loaded_owners
             && self
                 .protection
                 .iter()
@@ -241,6 +243,7 @@ pub(super) fn check<'g>(
             if path != module.key.path {
                 continue;
             }
+            report.loaded_owners += 1;
             let Some(owner) = export(graph, module, Namespace::TypeModule, name, budget)? else {
                 continue;
             };

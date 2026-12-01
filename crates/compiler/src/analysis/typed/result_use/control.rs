@@ -410,7 +410,7 @@ impl<'a, 'g> Check<'a, 'g> {
         let TypeTerm::Nominal { declaration, .. } = ty.as_ref() else {
             return None;
         };
-        [Some(self.core.result), self.core.option]
+        [self.core.result, self.core.option]
             .into_iter()
             .flatten()
             .find(|role| role.declaration == *declaration)

@@ -40,6 +40,8 @@ mod legacy_caps;
 mod legacy_mir;
 #[path = "support/limit.rs"]
 mod limit;
+#[path = "m5/load_on_use.rs"]
+mod load_on_use;
 #[path = "m5/o05_field_arithmetic.rs"]
 mod o05_field_arithmetic;
 #[path = "m5/o15_arithmetic.rs"]
@@ -977,7 +979,6 @@ fn installed(test: &str, check: impl FnOnce(InstalledRequest)) {
     for name in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
         .lines()
         .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
-        .chain(include_str!("../../../tests/installed/typed/append-sources.txt").lines())
     {
         fs::create_dir_all(stdlib.join(name).parent().unwrap()).unwrap();
         fs::copy(repo.join("stdlib").join(name), stdlib.join(name)).unwrap();

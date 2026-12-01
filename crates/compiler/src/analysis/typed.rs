@@ -220,7 +220,7 @@ impl<'g> TypedReport<'g> {
         self.core.primitives.bridges.len()
     }
 
-    /// Whether `bridge` is the private `appendBytes` binding of the pinned append module.
+    /// Whether `bridge` is the private `appendBytes` binding of the pinned string module.
     pub fn append_bridge(&self, bridge: &crate::loader::DeclarationId) -> bool {
         self.core.primitives.bridges.get(bridge) == Some(&PrimitiveOperation::AppendText)
     }
@@ -483,25 +483,23 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     {
         completion = ScalarFailureKind::ResourceLimit;
     }
-    let result_use = if let Some(role) = core.result
-        && completion != ScalarFailureKind::ResourceLimit
-    {
+    let result_use = if completion != ScalarFailureKind::ResourceLimit {
         let mut report = ResultUseReport::default();
         if result_use::check(
             &inventory,
             &bodies,
             result_use::Inputs {
-                result: result_use::Container {
+                result: core.result.map(|role| result_use::Container {
                     declaration: &role.declaration.id,
                     success: &role.ok.id,
                     failure: &role.err.id,
-                },
+                }),
                 option: core.option.map(|option| result_use::Container {
                     declaration: &option.declaration.id,
                     success: &option.some.id,
                     failure: &option.none.id,
                 }),
-                opaque_cause: Some(&role.cause.id),
+                opaque_cause: core.result.map(|role| &role.cause.id),
                 owned_bytes: core
                     .conversions
                     .bytes_representation()
@@ -560,9 +558,14 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     {
         completion = ScalarFailureKind::ResourceLimit;
     }
-    let representation_complete = core.result.is_some_and(|r| r.representation.is_some())
-        && core.conversions.bytes_representation().is_some()
-        && collections.representations().count() == 4
+    let present = core::Present::of(graph, &mut budget).unwrap_or_else(|()| {
+        completion = ScalarFailureKind::ResourceLimit;
+        core::Present::default()
+    });
+    let representation_complete = (!present.result
+        || core.result.is_some_and(|r| r.representation.is_some()))
+        && (!present.convert || core.conversions.bytes_representation().is_some())
+        && collections.representations_complete(&present)
         && ownership.representations_complete();
     let core_blockers = [
         (

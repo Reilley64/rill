@@ -58,8 +58,11 @@ impl InstalledCore<'_> {
     }
 }
 
-/// Check the full installed role inventory without validating provider availability.
-/// A partial capture still retains all individually validated roles.
+/// Check the installed role inventory of the loaded modules. A role is
+/// required when its pinned module is in the graph; an absent module has no
+/// role to validate. A present module validates exactly as before.
+/// Provider availability is not validated here. A partial capture still
+/// retains all individually validated roles.
 pub(super) fn roles_complete(
     inventory: &OrdinaryAnalysis<'_>,
     core: &InstalledCore<'_>,
@@ -68,64 +71,99 @@ pub(super) fn roles_complete(
     budget: &mut Budget,
 ) -> Work<bool> {
     let graph = inventory.graph();
-    let (Some(option), Some(result), Some(list), Some(copy), Some(dispose)) = (
-        core.option,
-        core.result,
-        collections.list,
-        core.primitives.copy,
-        core.primitives.dispose,
-    ) else {
+    let (Some(copy), Some(dispose)) = (core.primitives.copy, core.primitives.dispose) else {
         return Ok(false);
     };
-    let Some(constructor) = result.constructor else {
-        return Ok(false);
-    };
-    if core.show.is_none()
-        || core.primitives.equality.is_none()
-        || result.display.is_none()
-        || result.origin.is_none()
-        || result.observe_cause.is_none()
-        || !core.conversions.roles_complete()
-        || !ownership.roles_complete()
-        || collections.protection.iter().any(Option::is_none)
-    {
-        return Ok(false);
-    }
     if !inventories::pinned_scope(graph, budget)? {
         return Ok(false);
     }
-    let facade = pinned_module(graph, "std.rill", budget)?.unwrap();
+    let present = Present::of(graph, budget)?;
+    if present.option && core.option.is_none()
+        || present.collection && collections.list.is_none()
+        || present.format && core.show.is_none()
+        || present.compare && core.primitives.equality.is_none()
+        || present.result && core.result.is_none()
+        || present.convert && !core.conversions.roles_complete()
+        || !ownership.roles_complete()
+        || collections.protection_missing(&present)
+    {
+        return Ok(false);
+    }
+    let result = core.result;
+    if let Some(result) = result
+        && (result.constructor.is_none()
+            || result.display.is_none()
+            || result.origin.is_none()
+            || result.observe_cause.is_none())
+    {
+        return Ok(false);
+    }
+    let Some(facade) = pinned_module(graph, "std.rill", budget)? else {
+        return Ok(true);
+    };
     use Namespace::{TypeModule, ValueFunction};
-    for (name, ns, expected) in [
-        ("copy", ValueFunction, copy),
-        ("dispose", ValueFunction, dispose),
-        ("List", TypeModule, list.declaration),
-        ("Option", TypeModule, option.declaration),
-        ("Result", TypeModule, result.declaration),
-        ("Err", TypeModule, result.wrapper),
-        ("Err", ValueFunction, constructor),
-        ("Error", TypeModule, result.default_error),
-    ] {
-        let mut seen = false;
+    let expected = [
+        Some(("copy", ValueFunction, copy)),
+        Some(("dispose", ValueFunction, dispose)),
+        collections
+            .list
+            .map(|list| ("List", TypeModule, list.declaration)),
+        core.option
+            .map(|option| ("Option", TypeModule, option.declaration)),
+        result.map(|result| ("Result", TypeModule, result.declaration)),
+        result.map(|result| ("Err", TypeModule, result.wrapper)),
+        result.and_then(|result| Some(("Err", ValueFunction, result.constructor?))),
+        result.map(|result| ("Error", TypeModule, result.default_error)),
+    ];
+    for (name, ns, expected) in expected.into_iter().flatten() {
         for binding in graph.bindings() {
             budget.step(1)?;
             if binding.module == facade.key
                 && binding.name == name
                 && binding.namespace == ns
                 && binding.public
+                && !matches!(&binding.target, Target::Declaration(id) if *id == expected.id)
             {
-                if seen || !matches!(&binding.target, Target::Declaration(id) if *id == expected.id)
-                {
-                    return Ok(false);
-                }
-                seen = true;
+                return Ok(false);
             }
-        }
-        if !seen {
-            return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// The pinned standard modules a program loads, read once from the graph.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Present {
+    pub option: bool,
+    pub result: bool,
+    pub collection: bool,
+    pub iter: bool,
+    pub format: bool,
+    pub compare: bool,
+    pub convert: bool,
+}
+
+impl Present {
+    pub(super) fn of(graph: &Graph, budget: &mut Budget) -> Work<Self> {
+        budget.step(graph.modules().len())?;
+        let mut present = Self::default();
+        for module in graph.modules() {
+            if !graph.is_pinned_standard_source(module) {
+                continue;
+            }
+            match module.key.path.as_str() {
+                "option.rill" => present.option = true,
+                "result.rill" => present.result = true,
+                "collection.rill" => present.collection = true,
+                "iter.rill" => present.iter = true,
+                "format.rill" => present.format = true,
+                "compare.rill" => present.compare = true,
+                "convert.rill" => present.convert = true,
+                _ => (),
+            }
+        }
+        Ok(present)
+    }
 }
 
 pub(super) fn export<'g>(

@@ -12,7 +12,10 @@ pub(super) struct FreshPlan<'g> {
 impl<'a, 'g> Check<'a, 'g> {
     fn bool_i32_result(&self, ty: &Type<'g>) -> bool {
         matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
-            if *declaration == self.core.result.declaration
+            if self
+                .core
+                .result
+                .is_some_and(|result| *declaration == result.declaration)
                 && matches!(arguments.as_slice(), [ok, err]
                     if primitive(ok, "bool") && primitive(err, "i32")))
     }
@@ -101,6 +104,9 @@ impl<'a, 'g> Check<'a, 'g> {
             return Ok(None);
         }
         let (variant, capture) = if returns_result {
+            let Some(result) = self.core.result else {
+                return Ok(None);
+            };
             if !arrow.captures.is_empty() {
                 return Ok(None);
             }
@@ -109,20 +115,20 @@ impl<'a, 'g> Check<'a, 'g> {
                     if ok.base.is_none()
                         && ok.fields.is_empty()
                         && matches!(ok.ty.as_ref(), TypeTerm::Variant { parent, declaration }
-                            if *declaration == self.core.result.success && self.bool_i32_result(parent)) =>
+                            if *declaration == result.success && self.bool_i32_result(parent)) =>
                 {
                     let [payload] = ok.arguments.as_slice() else {
                         return Ok(None);
                     };
-                    (*payload, "bool", self.core.result.success)
+                    (*payload, "bool", result.success)
                 }
                 Some(DataExpression::ErrorConstruction(err))
                     if err.operation == crate::analysis::typed::ErrorOperation::Construct
                         && err.retained.is_none()
                         && self.bool_i32_result(&err.result)
-                        && err.failure == self.core.result.failure =>
+                        && err.failure == result.failure =>
                 {
-                    (err.value, "i32", self.core.result.failure)
+                    (err.value, "i32", result.failure)
                 }
                 _ => return Ok(None),
             };

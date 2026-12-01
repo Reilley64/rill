@@ -124,21 +124,55 @@ const OPERATIONS: [(CollectionOperation, &str, &str); 13] = {
 };
 
 impl<'g> CollectionCore<'g> {
-    pub(super) fn providers_complete(&self, budget: &mut Budget) -> Work<bool> {
-        budget.step(self.protection.len())?;
-        // Construction and projection are linked directly, outside ordinary families.
-        Ok(self.list_operations_artifact().is_some()
-            && self
-                .protection
-                .iter()
-                .all(|scope| scope.is_some_and(|scope| scope.provider.is_some())))
+    /// The operations whose pinned module is in the graph.
+    fn required<'a>(
+        &'a self,
+        present: &'a core::Present,
+    ) -> impl Iterator<Item = &'a Option<CollectionProtection<'g>>> + 'a {
+        use CollectionOperation::*;
+        OPERATIONS
+            .iter()
+            .zip(&self.protection)
+            .filter(move |((operation, _, _), _)| match operation {
+                Get | First | CopyList | DisposeList => present.collection,
+                Iterate(_) | Next(_) | DisposeIterator(_) => present.iter,
+            })
+            .map(|(_, scope)| scope)
     }
 
-    pub(super) fn protection_complete(&self, budget: &mut Budget) -> Work<bool> {
+    pub(super) fn protection_missing(&self, present: &core::Present) -> bool {
+        self.required(present).any(Option::is_none)
+    }
+
+    /// The owned storage shapes of the loaded collection modules.
+    pub(super) fn representations_complete(&self, present: &core::Present) -> bool {
+        self.representations().count()
+            == usize::from(present.collection) + 3 * usize::from(present.iter)
+    }
+
+    pub(super) fn providers_complete(
+        &self,
+        present: &core::Present,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        budget.step(self.protection.len())?;
+        // Construction and projection are linked directly, outside ordinary families.
+        Ok(
+            (!present.collection || self.list_operations_artifact().is_some())
+                && self
+                    .required(present)
+                    .all(|scope| scope.is_some_and(|scope| scope.provider.is_some())),
+        )
+    }
+
+    pub(super) fn protection_complete(
+        &self,
+        present: &core::Present,
+        budget: &mut Budget,
+    ) -> Work<bool> {
         budget.step(self.protection.len())?;
         Ok(self
-            .protection
-            .iter()
+            .required(present)
             .all(|scope| scope.is_some_and(|scope| scope.coverage != OwnershipCoverage::Pending)))
     }
 

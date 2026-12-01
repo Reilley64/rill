@@ -89,24 +89,20 @@ pub(in crate::analysis::typed) fn check_inventories(
             .result
             .is_some_and(|r| r.constructor.is_some() && !r.constructor_protected);
     if pinned_scope(inventory.graph(), budget)? {
-        status.providers = providers_complete(inventory, core, collections, ownership, budget)?;
+        let present = Present::of(inventory.graph(), budget)?;
+        status.providers =
+            providers_complete(inventory, core, collections, ownership, &present, budget)?;
         // Enumeration can finish with a violation. Keep it distinct from
         // a missing provider or an unresolved overlapping input region.
-        status.protection = protection_complete(inventory, core, collections, ownership, budget)?;
+        status.protection =
+            protection_complete(inventory, core, collections, ownership, &present, budget)?;
     }
     Ok(())
 }
 
 pub(super) fn pinned_scope(graph: &Graph, budget: &mut Budget) -> Work<bool> {
-    let Some(keys) = graph.installed_source_keys() else {
-        return Ok(false);
-    };
-    for key in keys {
-        if pinned_module(graph, key, budget)?.is_none() {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    budget.step(1)?;
+    Ok(graph.installed_source_keys().is_some())
 }
 
 fn providers_complete(
@@ -114,31 +110,35 @@ fn providers_complete(
     core: &InstalledCore<'_>,
     collections: &CollectionCore<'_>,
     ownership: &ownership::Report<'_>,
+    present: &Present,
     budget: &mut Budget,
 ) -> Work<bool> {
-    let Some(result) = core.result else {
+    if present.result && core.result.is_none() {
         return Ok(false);
-    };
-    Ok(core.option_inspection.is_some()
-        && core.result_inspection.is_some()
-        && result.providers.is_some_and(|p| {
-            p.renderers.iter().all(Option::is_some) && p.observers.iter().all(Option::is_some)
+    }
+    Ok((!present.option || core.option_inspection.is_some())
+        && (!present.result || core.result_inspection.is_some())
+        && core.result.is_none_or(|result| {
+            result.providers.is_some_and(|p| {
+                p.renderers.iter().all(Option::is_some) && p.observers.iter().all(Option::is_some)
+            })
         })
-        && core.primitives.providers_complete(budget)?
-        && collections.providers_complete(budget)?
+        && core.primitives.providers_complete(present, budget)?
+        && collections.providers_complete(present, budget)?
         && ownership.providers_complete(budget)?
-        && core.conversions.providers_complete(budget)?
-        && written_providers(inventory, core, result, budget)?)
+        && (!present.convert || core.conversions.providers_complete(budget)?)
+        && written_providers(inventory, core, present, budget)?)
 }
 
 fn written_providers(
     inventory: &OrdinaryAnalysis<'_>,
     core: &InstalledCore<'_>,
-    result: ResultRole<'_>,
+    present: &Present,
     budget: &mut Budget,
 ) -> Work<bool> {
     // Closed operations and private bridge declarations are validated by their
     // owners above. These named operations are supplied by pinned Rill bodies.
+    // A module that is not in the graph supplies none.
     for (key, names) in [
         (
             "option.rill",
@@ -161,7 +161,7 @@ fn written_providers(
         ("error.rill", &["error", "formatLocation", "formatCause"]),
     ] {
         let Some(module) = pinned_module(inventory.graph(), key, budget)? else {
-            return Ok(false);
+            continue;
         };
         for name in names {
             let Some(decl) = export(
@@ -185,9 +185,11 @@ fn written_providers(
     }
     // Counts refer only to the exact pinned source bodies for each canonical
     // family. Client registrations cannot substitute for a missing body.
-    for (family, sources) in [
+    let result = core.result;
+    for (family, required, sources) in [
         (
             core.show,
+            present.format,
             [
                 ("format.rill", Primitive::ALL.len() + 2),
                 ("result.rill", 1),
@@ -197,6 +199,7 @@ fn written_providers(
         ),
         (
             core.primitives.equality,
+            present.compare,
             &[
                 ("compare.rill", Primitive::ALL.len() - 1),
                 ("number.rill", 2),
@@ -204,7 +207,8 @@ fn written_providers(
             ],
         ),
         (
-            result.display,
+            result.and_then(|result| result.display),
+            present.result,
             &[
                 ("error.rill", Primitive::ALL.len() + 1),
                 ("number.rill", 2),
@@ -212,18 +216,26 @@ fn written_providers(
                 ("string.rill", 1),
             ],
         ),
-        (result.origin, &[("result.rill", 1), ("error.rill", 1)]),
         (
-            result.observe_cause,
+            result.and_then(|result| result.origin),
+            present.result,
+            &[("result.rill", 1), ("error.rill", 1)],
+        ),
+        (
+            result.and_then(|result| result.observe_cause),
+            present.result,
             &[("result.rill", 1), ("error.rill", 1)],
         ),
     ] {
         let Some(family) = family.and_then(|family| inventory.captured_family(&family.id)) else {
-            return Ok(false);
+            if required {
+                return Ok(false);
+            }
+            continue;
         };
         for &(key, required) in sources {
             let Some(module) = pinned_module(inventory.graph(), key, budget)? else {
-                return Ok(false);
+                continue;
             };
             let mut found = 0;
             for body in &family.implementations {
@@ -262,18 +274,22 @@ fn protection_complete(
     core: &InstalledCore<'_>,
     collections: &CollectionCore<'_>,
     ownership: &ownership::Report<'_>,
+    present: &Present,
     budget: &mut Budget,
 ) -> Work<bool> {
-    let Some(result) = core.result else {
+    if present.result
+        && !core.result.is_some_and(|result| {
+            result.constructor.is_some()
+                && result.providers.is_some()
+                && result.display_protection.is_some()
+        })
+    {
         return Ok(false);
-    };
-    if !(result.constructor.is_some()
-        && result.providers.is_some()
-        && result.display_protection.is_some()
-        && core.primitives.protection_complete(budget)?
-        && collections.protection_complete(budget)?
+    }
+    if !(core.primitives.protection_complete(budget)?
+        && collections.protection_complete(present, budget)?
         && ownership.protection_complete(budget)?
-        && core.conversions.protection_complete(budget)?)
+        && (!present.convert || core.conversions.protection_complete(budget)?))
     {
         return Ok(false);
     }
@@ -281,14 +297,20 @@ fn protection_complete(
     // or the ordinary error observers. Resolve their captured families before
     // closing that scoped absence. This does not clear any other family or
     // replace ordinary selection and evidence checking at a call.
-    for family in [
-        core.show,
-        core.primitives.equality,
-        result.origin,
-        result.observe_cause,
+    for (family, required) in [
+        (core.show, present.format),
+        (core.primitives.equality, present.compare),
+        (core.result.and_then(|result| result.origin), present.result),
+        (
+            core.result.and_then(|result| result.observe_cause),
+            present.result,
+        ),
     ] {
         let Some(family) = family else {
-            return Ok(false);
+            if required {
+                return Ok(false);
+            }
+            continue;
         };
         if source::admitted_family(inventory, &family.id, budget)?.is_err() {
             return Ok(false);

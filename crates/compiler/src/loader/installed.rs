@@ -1,14 +1,10 @@
 //! Capture the first-party installation without taking authority from a request.
-use super::collect::Import;
 use super::*;
 use std::path::Path;
 
 mod collection;
 pub use collection::CollectionArtifact;
 pub(super) use collection::CollectionLinks;
-
-// ri-qlh.26
-pub const APPEND_MODULE: &str = "string/append.rill";
 
 const TARGET: &str = env!("RILL_ANALYSIS_TARGET");
 
@@ -154,9 +150,6 @@ impl InstalledProfile {
         if path == "output.rill" {
             return Some(include_bytes!("../../../../stdlib/output.rill"));
         }
-        if path == APPEND_MODULE {
-            return Some(include_bytes!("../../../../stdlib/string/append.rill"));
-        }
         if path == "env.rill" {
             return Some(include_bytes!("../../../../stdlib/env.rill"));
         }
@@ -193,23 +186,6 @@ impl InstalledProfile {
             ],
         }
     }
-}
-
-// ri-qlh.26
-pub(super) const ON_DEMAND: &[(&str, &str, &[&str])] = &[("std.rill", "output", &["log", "panic"])];
-
-pub(super) fn demands(import: &Import) -> bool {
-    let named = |name: &str, module: &str, names: &[&str]| name == module || names.contains(&name);
-    import.path.first().is_some_and(|s| s == "std")
-        && ON_DEMAND
-            .iter()
-            .any(|&(_, module, names)| match import.path.get(1) {
-                Some(name) => named(name, module, names),
-                None => import
-                    .items
-                    .as_ref()
-                    .is_none_or(|items| items.iter().any(|item| named(&item.name, module, names))),
-            })
 }
 
 pub(super) struct MetadataEdge {

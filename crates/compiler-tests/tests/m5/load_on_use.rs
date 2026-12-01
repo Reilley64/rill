@@ -1,0 +1,297 @@
+use super::*;
+use compiler::analysis::Statistics;
+use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
+use compiler::analysis::typed::TypedCompletion;
+
+fn standard_paths(graph: &loader::Graph) -> Vec<&str> {
+    let mut paths: Vec<_> = graph
+        .modules()
+        .iter()
+        .filter(|m| m.key.origin == Origin::Standard)
+        .map(|m| m.key.path.as_str())
+        .collect();
+    paths.sort_unstable();
+    paths
+}
+
+fn modes(request: &InstalledRequest) -> [InstalledRequest; 2] {
+    [false, true].map(|test_mode| InstalledRequest {
+        test_mode,
+        ..request.clone()
+    })
+}
+
+fn limits((max_work, max_entries, max_depth): (usize, usize, usize)) -> AnalysisLimits {
+    AnalysisLimits {
+        max_work,
+        max_entries,
+        max_depth,
+    }
+}
+
+fn statistics((work, entries, max_depth): (usize, usize, usize)) -> Statistics {
+    Statistics {
+        work,
+        entries,
+        max_depth,
+    }
+}
+
+fn shorts((work, entries, depth): (usize, usize, usize)) -> [(usize, usize, usize); 3] {
+    [
+        (work - 1, entries, depth),
+        (work, entries - 1, depth),
+        (work, entries, depth - 1),
+    ]
+}
+
+/// Pins the typed and the whole-graph statistics of a loaded program exactly,
+/// and one short on each axis gives `ResourceLimit`.
+#[track_caller]
+fn assert_pinned(
+    graph: &loader::Graph,
+    typed: (usize, usize, usize),
+    ownership: (usize, usize, usize),
+    context: &str,
+) {
+    let report = analyze_typed(graph, limits(typed));
+    assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
+    crate::limit::assert_stats(report.statistics(), statistics(typed), context);
+    for short in shorts(typed) {
+        crate::limit::assert_typed_limit(&analyze_typed(graph, limits(short)));
+    }
+    let receipt = report.receipt().expect("typed receipt");
+    let report = analyze_ownership(&receipt, limits(ownership));
+    assert_eq!(
+        report.completion(),
+        GraphCompletion::Incomplete,
+        "{context}"
+    );
+    crate::limit::assert_stats(report.statistics(), statistics(ownership), context);
+    for short in shorts(ownership) {
+        crate::limit::assert_graph_limit(&analyze_ownership(&receipt, limits(short)));
+    }
+}
+
+#[test]
+fn an_empty_program_loads_core_rill_alone_and_pins_its_statistics() {
+    installed(
+        "load_on_use::an_empty_program_loads_core_rill_alone_and_pins_its_statistics",
+        |request| {
+            fs::write(&request.entry, "").unwrap();
+            for request in modes(&request) {
+                let context = format!("test_mode {}", request.test_mode);
+                let graph = loader::load_installed(request).unwrap();
+                assert_eq!(standard_paths(&graph), ["core.rill"], "{context}");
+                assert_pinned(&graph, (29129, 4937, 6), (12941, 1501, 3), &context);
+            }
+        },
+    );
+}
+
+fn sets(test: &str, cases: &[(&str, &[&str])]) {
+    installed(test, |request| {
+        for (source, expected) in cases {
+            fs::write(&request.entry, source).unwrap();
+            for request in modes(&request) {
+                let context = format!("{source:?} test_mode {}", request.test_mode);
+                let graph = loader::load_installed(request).expect(&context);
+                let mut expected = expected.to_vec();
+                expected.sort_unstable();
+                assert_eq!(standard_paths(&graph), expected, "{context}");
+            }
+        }
+    });
+}
+
+#[test]
+fn importing_option_loads_option_rill_and_nothing_it_does_not_need() {
+    sets(
+        "load_on_use::importing_option_loads_option_rill_and_nothing_it_does_not_need",
+        &[
+            (
+                "import std::option::Option;\n",
+                &["core.rill", "option.rill", "std.rill"],
+            ),
+            (
+                "import std::{Option};\n",
+                &["core.rill", "option.rill", "std.rill"],
+            ),
+            (
+                "import std::option;\n",
+                &["core.rill", "option.rill", "std.rill"],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn the_facade_loads_the_targets_of_the_names_a_program_uses() {
+    const CORE: &str = "core.rill";
+    const STD: &str = "std.rill";
+    sets(
+        "load_on_use::the_facade_loads_the_targets_of_the_names_a_program_uses",
+        &[
+            ("", &[CORE]),
+            ("import std::{copy, dispose};\n", &[CORE, STD]),
+            (
+                "import std::{List};\n",
+                &[CORE, "collection.rill", "option.rill", STD],
+            ),
+            (
+                "import std::{Result};\n",
+                &[
+                    CORE,
+                    "error.rill",
+                    "format.rill",
+                    "option.rill",
+                    "result.rill",
+                    STD,
+                ],
+            ),
+            (
+                "import std::{Error};\n",
+                &[
+                    CORE,
+                    "error.rill",
+                    "format.rill",
+                    "option.rill",
+                    "result.rill",
+                    STD,
+                ],
+            ),
+            ("import std::log;\n", &[CORE, "output.rill", STD]),
+            ("import std::panic;\n", &[CORE, "output.rill", STD]),
+            ("import std::{log, panic};\n", &[CORE, "output.rill", STD]),
+            ("import std::output::log;\n", &[CORE, "output.rill", STD]),
+            (
+                "import std;\n",
+                &[
+                    CORE,
+                    "collection.rill",
+                    "error.rill",
+                    "format.rill",
+                    "option.rill",
+                    "output.rill",
+                    "result.rill",
+                    STD,
+                ],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn each_compiler_need_loads_its_module_and_the_modules_it_depends_on() {
+    const CORE: &str = "core.rill";
+    sets(
+        "load_on_use::each_compiler_need_loads_its_module_and_the_modules_it_depends_on",
+        &[
+            (
+                "function f(): i32 { let a = g()?; return a; }\n",
+                &[CORE, "option.rill"],
+            ),
+            (
+                "function f(): i32 { let a = g() ? h(); return a; }\n",
+                &[CORE, "option.rill"],
+            ),
+            (
+                "function f(): i32 { let a = 1i32 |> g?; return a; }\n",
+                &[CORE, "option.rill"],
+            ),
+            (
+                "function f(): i32 { let a = [1i32]; return 1i32; }\n",
+                &[CORE, "collection.rill", "option.rill"],
+            ),
+            (
+                "function f(xs: i32): i32 { return xs[0u64]; }\n",
+                &[CORE, "collection.rill", "option.rill"],
+            ),
+            (
+                "function f(xs: i32): void { for (let x of xs) { } }\n",
+                &[CORE, "collection.rill", "iter.rill", "option.rill"],
+            ),
+            (
+                "function f(): string { return `${1i32}`; }\n",
+                &[CORE, "format.rill"],
+            ),
+            (
+                "import std::convert::into;\n",
+                &[
+                    CORE,
+                    "bytes.rill",
+                    "char.rill",
+                    "collection.rill",
+                    "compare.rill",
+                    "convert.rill",
+                    "error.rill",
+                    "format.rill",
+                    "number.rill",
+                    "option.rill",
+                    "result.rill",
+                    "std.rill",
+                    "string.rill",
+                ],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_standard_module_that_nothing_uses_moves_no_pin() {
+    const SOURCES: [&str; 3] = [
+        "",
+        "import std::log;\nlog(\"hello\");\n",
+        "import std::option::Option;\nfunction keep(value: Option<i32>): Option<i32> { return value; }\n",
+    ];
+    installed(
+        "load_on_use::a_standard_module_that_nothing_uses_moves_no_pin",
+        |request| {
+            let standard = request
+                .entry
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("lib/rill/std");
+            let measure = |request: &InstalledRequest| {
+                let graph = loader::load_installed(request.clone()).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let receipt = typed.receipt().expect("typed receipt");
+                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                (
+                    standard_paths(&graph)
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>(),
+                    graph.declaration_count(),
+                    typed.statistics(),
+                    report.statistics(),
+                )
+            };
+            let mut before = Vec::new();
+            for source in SOURCES {
+                fs::write(&request.entry, source).unwrap();
+                for request in modes(&request) {
+                    before.push(measure(&request));
+                }
+            }
+            fs::write(
+                standard.join("unused.rill"),
+                "export function spare(): i32 { return 1i32; }\n",
+            )
+            .unwrap();
+            let mut after = Vec::new();
+            for source in SOURCES {
+                fs::write(&request.entry, source).unwrap();
+                for request in modes(&request) {
+                    after.push(measure(&request));
+                }
+            }
+            assert_eq!(after, before);
+            fs::write(&request.entry, "import std::unused::spare;\n").unwrap();
+            let graph = loader::load_installed(request).unwrap();
+            assert!(standard_paths(&graph).contains(&"unused.rill"));
+        },
+    );
+}
