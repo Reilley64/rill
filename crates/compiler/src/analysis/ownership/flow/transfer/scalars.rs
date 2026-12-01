@@ -1,0 +1,152 @@
+use super::*;
+
+pub(super) fn equal_i32_literal<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::EqualI32Literal {
+        from,
+        literal,
+        into,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    budget.step(1)?;
+    require_initialized(slots, state, from, node, budget)?;
+    if !matches!(state[into], State::Vacant) {
+        return Err(Stop::Pending(node));
+    }
+    state[from] = State::Vacant;
+    state[into] = State::Initialized(empty.clone());
+    Ok(Operation::EqualI32Literal {
+        from: local(from),
+        literal,
+        into: local(into),
+    })
+}
+
+pub(super) fn checked_i32_arithmetic<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame {
+        module,
+        slots,
+        live,
+        ..
+    } = *frame;
+    let Step {
+        pc, node, action, ..
+    } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let (Action::CheckedI32Multiply { left, into, .. } | Action::CheckedI32Add { left, into, .. }) =
+        action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    let right = match action {
+        Action::CheckedI32Add { right, .. } => Some(right),
+        _ => None,
+    };
+    for operand in std::iter::once(left).chain(right) {
+        require_initialized(slots, state, operand, node, budget)?;
+        conflict(
+            slots,
+            state,
+            &live[pc],
+            operand,
+            (node, Conflict::Access),
+            Access::Observe,
+            budget,
+        )?;
+    }
+    budget.step(1)?;
+    if !matches!(state[into], State::Vacant) {
+        return Err(Stop::Pending(node));
+    }
+    state[into] = State::Initialized(empty.clone());
+    Ok(match action {
+        Action::CheckedI32Multiply { literal, .. } => Operation::CheckedI32Multiply {
+            left: local(left),
+            literal,
+            into: local(into),
+        },
+        Action::CheckedI32Add { right, .. } => Operation::CheckedI32Add {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        _ => unreachable!(),
+    })
+}
+
+pub(super) fn equal_i32<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::EqualI32 { left, right, into } = action else {
+        unreachable!("dispatched on this action")
+    };
+    require_initialized(slots, state, left, node, budget)?;
+    require_initialized(slots, state, right, node, budget)?;
+    if !matches!(state[into], State::Vacant) {
+        return Err(Stop::Pending(node));
+    }
+    state[left] = State::Vacant;
+    state[right] = State::Vacant;
+    state[into] = State::Initialized(empty.clone());
+    Ok(Operation::EqualI32 {
+        left: local(left),
+        right: local(right),
+        into: local(into),
+    })
+}
+
+pub(super) fn format_i32_template<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::FormatI32Template { first, count, into } = action else {
+        unreachable!("dispatched on this action")
+    };
+    budget.step(count)?;
+    budget.reserve(count)?;
+    let mut holes = Vec::with_capacity(count);
+    for scratch in first..first + count {
+        require_initialized(slots, state, scratch, node, budget)?;
+        holes.push(local(scratch));
+    }
+    if !matches!(state[into], State::Vacant) {
+        return Err(Stop::Pending(node));
+    }
+    for scratch in &mut state[first..first + count] {
+        *scratch = State::Vacant;
+    }
+    state[into] = State::Initialized(empty.clone());
+    Ok(Operation::FormatI32Template {
+        holes,
+        into: local(into),
+    })
+}

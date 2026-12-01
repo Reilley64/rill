@@ -2,6 +2,9 @@ use super::*;
 use crate::analysis::ownership::Frame as LoweringFrame;
 
 mod borrows;
+mod carriers;
+mod lists;
+mod scalars;
 mod through;
 mod values;
 
@@ -80,7 +83,6 @@ pub(super) fn transfer<'a, 'g>(
         live,
         cleanups,
         list_arrow_pairs,
-        incoming_list_arrow,
         copied_origins,
         declared_shared_frame,
         callable_frame,
@@ -127,176 +129,9 @@ pub(super) fn transfer<'a, 'g>(
         Action::None | Action::BudgetBackedge { .. } => Operation::None,
         Action::Init(_) => values::init(frame, step, state, budget)?,
         Action::BorrowStatic(_) => values::borrow_static(frame, step, state)?,
-        Action::CommitList {
-            first,
-            count,
-            into,
-            backing,
-            provider,
-        } => {
-            if matches!(state[into], State::Initialized(_)) {
-                return Err(Stop::Pending(node));
-            }
-            let width = slots[first].storage(first).len();
-            let scalars = matches!(slots[into].cleanup, StorageCleanup::DisposeListI32(_));
-            budget.step(count * width)?;
-            budget.reserve(count)?;
-            let mut elements = Vec::with_capacity(count);
-            for (index, stage) in state[first..first + count * width]
-                .chunks_mut(width)
-                .enumerate()
-            {
-                for slot in stage.iter_mut() {
-                    initialized(slot, node)?;
-                    *slot = if scalars {
-                        State::Vacant
-                    } else {
-                        State::Moved(node)
-                    };
-                }
-                elements.push(local(first + index * width));
-            }
-            state[into] = State::Initialized(empty.clone());
-            if scalars {
-                Operation::CommitListI32 {
-                    elements,
-                    into: local(into),
-                    backing,
-                    provider,
-                }
-            } else if width == 1 {
-                Operation::CommitListText {
-                    elements,
-                    into: local(into),
-                    backing,
-                    provider,
-                }
-            } else {
-                Operation::CommitListRecordText {
-                    elements,
-                    into: local(into),
-                    backing,
-                    provider,
-                }
-            }
-        }
-        Action::OpenOwnedList {
-            source,
-            cursor,
-            backing,
-            source_backing,
-            provider,
-        } => {
-            require_initialized(slots, state, source, node, budget)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                source,
-                (node, Conflict::Release),
-                Access::Exclusive,
-                budget,
-            )?;
-            state[source] = State::Moved(node);
-            retire_loans(slots, state, &[source], budget)?;
-            state[cursor] = State::Initialized(empty.clone());
-            if matches!(
-                slots[cursor].cleanup,
-                StorageCleanup::DisposeOwnedListIterRecordText(_)
-            ) {
-                Operation::OpenOwnedListRecordText {
-                    source: local(source),
-                    cursor: local(cursor),
-                    source_backing: source_backing.ok_or(Stop::Pending(node))?,
-                    cursor_backing: backing,
-                    provider,
-                }
-            } else if matches!(
-                slots[cursor].cleanup,
-                StorageCleanup::DisposeOwnedListIterOptionText(_)
-            ) {
-                Operation::OpenOwnedListOptionText {
-                    source: local(source),
-                    cursor: local(cursor),
-                    source_backing: source_backing.ok_or(Stop::Pending(node))?,
-                    cursor_backing: backing,
-                    provider,
-                }
-            } else if let Some(source_backing) = source_backing {
-                Operation::OpenOwnedListText {
-                    source: local(source),
-                    cursor: local(cursor),
-                    source_backing,
-                    cursor_backing: backing,
-                    provider,
-                }
-            } else {
-                Operation::OpenOwnedListI32 {
-                    source: local(source),
-                    cursor: local(cursor),
-                    backing,
-                    provider,
-                }
-            }
-        }
-        Action::AdvanceOwnedList {
-            cursor,
-            into,
-            some,
-            none,
-            provider,
-        } => {
-            require_initialized(slots, state, cursor, node, budget)?;
-            if let Some(slot) = into {
-                let region = slots[slot].storage(slot);
-                budget.step(region.len() - 1)?;
-                if !state[region].iter().all(|s| matches!(s, State::Vacant)) {
-                    return Err(Stop::Pending(node));
-                }
-            }
-            if matches!(
-                slots[cursor].cleanup,
-                StorageCleanup::DisposeOwnedListIterRecordText(_)
-            ) {
-                Operation::AdvanceOwnedListRecordText {
-                    cursor: local(cursor),
-                    into: local(into.ok_or(Stop::Pending(node))?),
-                    some,
-                    none,
-                    provider,
-                }
-            } else if matches!(
-                slots[cursor].cleanup,
-                StorageCleanup::DisposeOwnedListIterOptionText(_)
-            ) {
-                Operation::AdvanceOwnedListOptionText {
-                    cursor: local(cursor),
-                    into: local(into.ok_or(Stop::Pending(node))?),
-                    some,
-                    none,
-                    provider,
-                }
-            } else if matches!(
-                slots[cursor].cleanup,
-                StorageCleanup::DisposeOwnedListIterText(_)
-            ) {
-                Operation::AdvanceOwnedListText {
-                    cursor: local(cursor),
-                    into: local(into.ok_or(Stop::Pending(node))?),
-                    some,
-                    none,
-                    provider,
-                }
-            } else {
-                Operation::AdvanceOwnedListI32 {
-                    cursor: local(cursor),
-                    into: into.map(local),
-                    some,
-                    none,
-                    provider,
-                }
-            }
-        }
+        Action::CommitList { .. } => lists::commit_list(frame, step, state, budget)?,
+        Action::OpenOwnedList { .. } => lists::open_owned_list(frame, step, state, budget)?,
+        Action::AdvanceOwnedList { .. } => lists::advance_owned_list(frame, step, state, budget)?,
         Action::Read { .. } | Action::Move { .. } => {
             values::read_or_move(frame, step, state, budget)?
         }
@@ -305,173 +140,21 @@ pub(super) fn transfer<'a, 'g>(
             values::check_nested_field_base(frame, step, state, budget)?
         }
         Action::UnloweredRebuildRead(_) => values::unlowered_rebuild_read(step, state, budget)?,
-        Action::TestVariant { operand, success } => {
-            initialized(&state[operand], node)?;
-            Operation::TestVariant {
-                operand: local(operand),
-                success,
-            }
+        Action::TestVariant { .. } => carriers::test_variant(frame, step, state)?,
+        Action::CopyOptionPayload { .. } => carriers::copy_option_payload(frame, step, state)?,
+        Action::TakeOptionPayload { .. } => carriers::take_option_payload(frame, step, state)?,
+        Action::EndEmptyOption(_) => carriers::end_empty_option(frame, step, state)?,
+        Action::ConstructVariant { .. } => carriers::construct_variant(frame, step, state)?,
+        Action::ConstructResultError { .. } => {
+            carriers::construct_result_error(frame, step, state, effects)?
         }
-        Action::CopyOptionPayload { operand, into } => {
-            initialized(&state[operand], node)?;
-            state[into] = State::Initialized(empty.clone());
-            Operation::CopyOptionPayload {
-                operand: local(operand),
-                into: local(into),
-            }
+        Action::TakeResultSuccess { .. } => carriers::take_result_success(frame, step, state)?,
+        Action::ForwardResultFailure { .. } => {
+            carriers::forward_result_failure(frame, step, state)?
         }
-        Action::TakeOptionPayload { operand, into } => {
-            initialized(&state[operand], node)?;
-            let value = std::mem::replace(&mut state[operand], State::Vacant);
-            state[into] = if matches!(
-                slots[operand].reference_option,
-                Some(ReferenceOption::Shared | ReferenceOption::Exclusive)
-            ) {
-                value
-            } else {
-                State::Initialized(empty.clone())
-            };
-            Operation::TakeOptionPayload {
-                operand: local(operand),
-                into: local(into),
-            }
-        }
-        Action::EndEmptyOption(operand) => {
-            initialized(&state[operand], node)?;
-            state[operand] = State::Vacant;
-            Operation::EndEmptyOption(local(operand))
-        }
-        Action::ConstructVariant {
-            variant,
-            payload,
-            into,
-            fresh_result_ok,
-        } => {
-            state[into] = if let Some(payload) = payload {
-                initialized(&state[payload], node)?;
-                let value = std::mem::replace(&mut state[payload], State::Vacant);
-                if matches!(
-                    slots[into].reference_option,
-                    Some(ReferenceOption::Shared | ReferenceOption::Exclusive)
-                ) {
-                    value
-                } else {
-                    State::Initialized(empty.clone())
-                }
-            } else {
-                State::Initialized(empty.clone())
-            };
-            if fresh_result_ok && let State::Initialized(held) = &mut state[into] {
-                held.origin = ValueOrigin::FreshResultOk;
-            }
-            Operation::ConstructVariant {
-                variant,
-                payload: payload.map(local),
-                into: local(into),
-            }
-        }
-        Action::ConstructResultError {
-            constructor,
-            variant,
-            wrapper,
-            payload,
-            into,
-            fresh_storage,
-        } => {
-            initialized(&state[payload], node)?;
-            state[into] = std::mem::replace(&mut state[payload], State::Vacant);
-            if let Some(storage) = fresh_storage
-                && let State::Initialized(held) = &mut state[into]
-            {
-                held.origin = ValueOrigin::FreshResultErr(node);
-                effects.fresh_result_storage = Some(storage);
-            }
-            Operation::ConstructResultError {
-                constructor,
-                variant,
-                wrapper,
-                payload: local(payload),
-                into: local(into),
-            }
-        }
-        Action::TakeResultSuccess { operand, into } => {
-            initialized(&state[operand], node)?;
-            state[operand] = State::Vacant;
-            if let Some(into) = into {
-                state[into] = State::Initialized(empty.clone());
-            }
-            Operation::TakeResultSuccess {
-                operand: local(operand),
-                into: into.map(local),
-            }
-        }
-        Action::ForwardResultFailure {
-            operand,
-            into,
-            variant,
-            wrapper,
-        } => {
-            initialized(&state[operand], node)?;
-            state[into] = std::mem::replace(&mut state[operand], State::Vacant);
-            if let State::Initialized(held) = &mut state[into] {
-                held.origin = ValueOrigin::Untracked;
-            }
-            Operation::ForwardResultFailure {
-                operand: local(operand),
-                into: local(into),
-                variant,
-                wrapper,
-            }
-        }
-        Action::DropResultFailure {
-            operand,
-            variant,
-            wrapper,
-            storage_source,
-        } => {
-            initialized(&state[operand], node)?;
-            state[operand] = State::Vacant;
-            Operation::DropResultFailure {
-                operand: local(operand),
-                variant,
-                wrapper,
-                storage_source,
-            }
-        }
-        Action::WrapResultFailure {
-            operand,
-            payload,
-            into,
-            variant,
-            wrapper,
-            origin,
-            cause_display,
-        } => {
-            initialized(&state[operand], node)?;
-            initialized(&state[payload], node)?;
-            state[into] = std::mem::replace(&mut state[operand], State::Vacant);
-            if let State::Initialized(held) = &mut state[into] {
-                held.origin = ValueOrigin::Untracked;
-            }
-            state[payload] = State::Vacant;
-            Operation::WrapResultFailure {
-                operand: local(operand),
-                payload: local(payload),
-                into: local(into),
-                variant,
-                wrapper,
-                origin,
-                cause_display,
-            }
-        }
-        Action::ForbiddenBorrowedMove(slot) => {
-            initialized(&state[slot], node)?;
-            return Err(Stop::Rejected {
-                site: node,
-                related: slots[slot].node,
-                kind: Conflict::ForbiddenMove,
-            });
-        }
+        Action::DropResultFailure { .. } => carriers::drop_result_failure(frame, step, state)?,
+        Action::WrapResultFailure { .. } => carriers::wrap_result_failure(frame, step, state)?,
+        Action::ForbiddenBorrowedMove(_) => carriers::forbidden_borrowed_move(frame, step, state)?,
         Action::Borrow { .. } => borrows::borrow(frame, step, state, budget)?,
         Action::Reborrow { .. } => borrows::reborrow(frame, step, state, budget)?,
         Action::Dereference { .. } => borrows::dereference(frame, step, state, budget)?,
@@ -1526,227 +1209,15 @@ pub(super) fn transfer<'a, 'g>(
                 incoming: local(incoming),
             }
         }
-        Action::ReadListI32 {
-            view,
-            index,
-            into,
-            owner,
-            representation,
-            provider,
-        } => {
-            budget.step(1)?;
-            let held = initialized(&state[view], node)?;
-            let [
-                Loan {
-                    source: backing,
-                    exclusive,
-                    kind: LoanKind::Backing,
-                    ..
-                },
-            ] = held.loans.as_ref()
-            else {
-                return Err(Stop::Pending(node));
-            };
-            let (backing, exclusive) = (*backing, *exclusive);
-            if exclusive
-                && incoming_list_arrow
-                    != Some(IncomingListArrow {
-                        view,
-                        backing,
-                        exclusive: true,
-                    })
-            {
-                return Err(Stop::Pending(node));
-            }
-            require_initialized(slots, state, backing, node, budget)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                view,
-                (node, Conflict::Access),
-                Access::Observe,
-                budget,
-            )?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                backing,
-                (node, Conflict::Access),
-                if exclusive {
-                    Access::ThroughExclusive(view)
-                } else {
-                    Access::Observe
-                },
-                budget,
-            )?;
-            if let Some(into) = into {
-                state[into] = State::Initialized(empty.clone());
-            }
-            Operation::ReadListI32 {
-                view: local(view),
-                backing: local(backing),
-                exclusive,
-                index,
-                into: into.map(local),
-                owner,
-                representation,
-                provider,
-            }
+        Action::ReadListI32 { .. } => lists::read_list_i32(frame, step, state, budget)?,
+        Action::LookupListElement { .. } => lists::lookup_list_element(frame, step, state, budget)?,
+        Action::EqualI32Literal { .. } => scalars::equal_i32_literal(frame, step, state, budget)?,
+        Action::CheckedI32Multiply { .. } | Action::CheckedI32Add { .. } => {
+            scalars::checked_i32_arithmetic(frame, step, state, budget)?
         }
-        Action::LookupListElement {
-            list,
-            index,
-            into,
-            lookup,
-        } => {
-            require_initialized(slots, state, list, node, budget)?;
-            conflict(
-                slots,
-                state,
-                &live[pc],
-                list,
-                (node, Conflict::Access),
-                Access::Observe,
-                budget,
-            )?;
-            if let ElementIndex::Local(key) = index {
-                require_initialized(slots, state, key, node, budget)?;
-            }
-            let mut loans = BTreeSet::new();
-            insert_loan(
-                &mut loans,
-                Loan {
-                    source: list,
-                    site: node,
-                    exclusive: false,
-                    kind: LoanKind::ElementSlot,
-                },
-                budget,
-            )?;
-            visit_loans(
-                state,
-                slots[list].storage(list),
-                budget,
-                |loan: Loan, budget: &mut Budget| {
-                    insert_loan(
-                        &mut loans,
-                        Loan {
-                            kind: if loan.kind.borrows_local_storage() {
-                                LoanKind::Contents
-                            } else {
-                                loan.kind
-                            },
-                            ..loan
-                        },
-                        budget,
-                    )
-                },
-            )?;
-            state[into] = State::Initialized(Held {
-                loans: loan_set(loans, budget)?,
-                ..Held::default()
-            });
-            Operation::LookupListElement {
-                list: local(list),
-                index: match index {
-                    ElementIndex::Literal(literal) => ElementIndex::Literal(literal),
-                    ElementIndex::Local(key) => ElementIndex::Local(local(key)),
-                },
-                into: local(into),
-                lookup,
-            }
-        }
-        Action::EqualI32Literal {
-            from,
-            literal,
-            into,
-        } => {
-            budget.step(1)?;
-            require_initialized(slots, state, from, node, budget)?;
-            if !matches!(state[into], State::Vacant) {
-                return Err(Stop::Pending(node));
-            }
-            state[from] = State::Vacant;
-            state[into] = State::Initialized(empty.clone());
-            Operation::EqualI32Literal {
-                from: local(from),
-                literal,
-                into: local(into),
-            }
-        }
-        Action::CheckedI32Multiply { left, into, .. }
-        | Action::CheckedI32Add { left, into, .. } => {
-            let right = match action {
-                Action::CheckedI32Add { right, .. } => Some(right),
-                _ => None,
-            };
-            for operand in std::iter::once(left).chain(right) {
-                require_initialized(slots, state, operand, node, budget)?;
-                conflict(
-                    slots,
-                    state,
-                    &live[pc],
-                    operand,
-                    (node, Conflict::Access),
-                    Access::Observe,
-                    budget,
-                )?;
-            }
-            budget.step(1)?;
-            if !matches!(state[into], State::Vacant) {
-                return Err(Stop::Pending(node));
-            }
-            state[into] = State::Initialized(empty.clone());
-            match action {
-                Action::CheckedI32Multiply { literal, .. } => Operation::CheckedI32Multiply {
-                    left: local(left),
-                    literal,
-                    into: local(into),
-                },
-                Action::CheckedI32Add { right, .. } => Operation::CheckedI32Add {
-                    left: local(left),
-                    right: local(right),
-                    into: local(into),
-                },
-                _ => unreachable!(),
-            }
-        }
-        Action::EqualI32 { left, right, into } => {
-            require_initialized(slots, state, left, node, budget)?;
-            require_initialized(slots, state, right, node, budget)?;
-            if !matches!(state[into], State::Vacant) {
-                return Err(Stop::Pending(node));
-            }
-            state[left] = State::Vacant;
-            state[right] = State::Vacant;
-            state[into] = State::Initialized(empty.clone());
-            Operation::EqualI32 {
-                left: local(left),
-                right: local(right),
-                into: local(into),
-            }
-        }
-        Action::FormatI32Template { first, count, into } => {
-            budget.step(count)?;
-            budget.reserve(count)?;
-            let mut holes = Vec::with_capacity(count);
-            for scratch in first..first + count {
-                require_initialized(slots, state, scratch, node, budget)?;
-                holes.push(local(scratch));
-            }
-            if !matches!(state[into], State::Vacant) {
-                return Err(Stop::Pending(node));
-            }
-            for scratch in &mut state[first..first + count] {
-                *scratch = State::Vacant;
-            }
-            state[into] = State::Initialized(empty.clone());
-            Operation::FormatI32Template {
-                holes,
-                into: local(into),
-            }
+        Action::EqualI32 { .. } => scalars::equal_i32(frame, step, state, budget)?,
+        Action::FormatI32Template { .. } => {
+            scalars::format_i32_template(frame, step, state, budget)?
         }
         Action::CopyThrough { .. } => through::copy_through(frame, step, state, budget)?,
         Action::InstallThrough { .. } => through::install_through(frame, step, state, budget)?,
