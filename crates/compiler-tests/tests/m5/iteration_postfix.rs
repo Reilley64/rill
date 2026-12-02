@@ -314,7 +314,7 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
             assert_pre_equality_graph_cap(receipt, (191_179, 4_263, 4));
             let graph_stats = Statistics {
                 work: 196_079,
-                entries: 5_217,
+                entries: 5_107,
                 max_depth: 5,
             };
             let (exact, short) = limits(graph_stats);

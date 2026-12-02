@@ -433,7 +433,7 @@ fn unproved_list_sources_keep_their_old_caps() {
             assert_pre_equality_graph_cap(receipt, (192_283, 4593, 4));
             let stats = Statistics {
                 work: 197_190,
-                entries: 5547,
+                entries: 5435,
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);

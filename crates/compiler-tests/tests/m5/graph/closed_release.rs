@@ -347,8 +347,8 @@ fn implicit_guard_release_closes_the_ordinary_root() {
                 "",
             );
             let exact = AnalysisLimits {
-                max_work: 190145,
-                max_entries: 4947,
+                max_work: 190506,
+                max_entries: 5008,
                 max_depth: 5,
             };
             crate::limit::assert_stats(
@@ -408,7 +408,7 @@ fn two_guard_parameters_release_in_reverse_and_close_the_root() {
             ("release", "a: LockGuard<i32>"),
         ],
         (1_961, 45, 1),
-        (190_387, 4_962, 5),
+        (190_387, 4_855, 5),
     );
 }
 
@@ -424,7 +424,7 @@ fn two_guard_fields_release_in_reverse_and_close_the_root() {
             ("end", "value: Pair"),
         ],
         (2_321, 105, 1),
-        (190_817, 5_022, 5),
+        (190_817, 4_915, 5),
     );
 }
 
@@ -555,7 +555,7 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                 report.statistics(),
                 Statistics {
                     work: 190_587,
-                    entries: 4_933,
+                    entries: 4_825,
                     max_depth: 5,
                 },
                 "",
@@ -642,8 +642,8 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
                 "",
             );
             let exact = AnalysisLimits {
-                max_work: 190341,
-                max_entries: 4992,
+                max_work: 190702,
+                max_entries: 5053,
                 max_depth: 5,
             };
             crate::limit::assert_stats(

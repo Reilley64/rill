@@ -4448,7 +4448,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (192_618, 5_220, 6),
+                (192_979, 5_281, 6),
                 "",
             );
             let exact = AnalysisLimits {
@@ -4562,7 +4562,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
             let used = graph.statistics();
             crate::limit::assert_triple(
                 (used.work, used.entries, used.max_depth),
-                (199_894, 6_345, 6),
+                (200_255, 6_406, 6),
                 "",
             );
             let exact = AnalysisLimits {

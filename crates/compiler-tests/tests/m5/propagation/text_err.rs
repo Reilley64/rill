@@ -254,7 +254,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 24
         "function probe(input: Result<bool, string>, tail: string): Result<bool, string> { let flag = input?; return Result.Ok(flag); }",
         Outcome::Checked,
         stats(3_550, 522, 4),
-        stats(192_357, 5_437, 5),
+        stats(192_357, 5_330, 5),
         (187_456, 4_483, 4),
     ),
     (

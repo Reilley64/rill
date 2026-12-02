@@ -23,7 +23,7 @@ function writeWhileMemberLive(): i32 {
 }
 "#,
     typed_stats: (454025, 58781, 12),
-    graph: (GraphCompletion::SourceRejected, (209749, 8498, 6)),
+    graph: (GraphCompletion::SourceRejected, (210110, 8559, 6)),
     roots: &[
         Root {
             name: "p1WriteAfterCopy",
@@ -102,7 +102,7 @@ function returnTheRecord(): Own2 {
 }
 "#,
     typed_stats: (444009, 57038, 12),
-    graph: (GraphCompletion::SourceRejected, (199936, 6683, 5)),
+    graph: (GraphCompletion::SourceRejected, (200297, 6744, 5)),
     roots: &[
         Root {
             name: "p3ReturnTheCopy",
@@ -161,7 +161,7 @@ function p13MoveWhileBorrowed(): i32 {
 }
 "#,
     typed_stats: (444762, 57182, 12),
-    graph: (GraphCompletion::SourceRejected, (199251, 6518, 5)),
+    graph: (GraphCompletion::SourceRejected, (199612, 6579, 5)),
     roots: &[
         Root {
             name: "p11MoveIntoCall",
@@ -230,7 +230,7 @@ function deadLoanBeforeCopy(): i32 {
 }
 "#,
     typed_stats: (455537, 58549, 12),
-    graph: (GraphCompletion::Incomplete, (210142, 8543, 5)),
+    graph: (GraphCompletion::Incomplete, (210503, 8604, 5)),
     roots: &[
         Root {
             name: "p7CopyIntoLet",
@@ -384,7 +384,7 @@ function p14MoveAfterLoanDied(): i32 {
 }
 "#,
     typed_stats: (438757, 56256, 12),
-    graph: (GraphCompletion::Incomplete, (193740, 5615, 5)),
+    graph: (GraphCompletion::Incomplete, (194101, 5676, 5)),
     roots: &[Root {
         name: "p14MoveAfterLoanDied",
         want: Want::Checked,
@@ -433,7 +433,7 @@ function p16StoreIntoBox(): Box1 {
 }
 "#,
     typed_stats: (447885, 57385, 12),
-    graph: (GraphCompletion::Incomplete, (199582, 5874, 5)),
+    graph: (GraphCompletion::Incomplete, (199943, 5935, 5)),
     roots: &[
         Root {
             name: "p4ReturnThroughPass",
@@ -519,7 +519,7 @@ function ownMutMember(): i32 {
 }
 "#,
     typed_stats: (469555, 60415, 12),
-    graph: (GraphCompletion::SourceRejected, (218195, 9685, 5)),
+    graph: (GraphCompletion::SourceRejected, (218556, 9746, 5)),
     roots: &[
         Root {
             name: "replaceOwn",
@@ -712,7 +712,7 @@ function moveMatchWrapper(): i32 {
 }
 "#,
     typed_stats: (482400, 63152, 12),
-    graph: (GraphCompletion::Incomplete, (221292, 6936, 5)),
+    graph: (GraphCompletion::Incomplete, (221653, 6997, 5)),
     roots: &[
         Root {
             name: "moveStructField",

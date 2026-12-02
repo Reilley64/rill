@@ -3098,7 +3098,7 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
             assert_pre_equality_graph_cap(receipt, (282_035, 49_331, 8));
             let graph_cost = Statistics {
                 work: 286_946,
-                entries: 50_285,
+                entries: 50_173,
                 max_depth: 8,
             };
             let (exact, graph_short) = budget_caps(graph_cost);

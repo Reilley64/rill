@@ -46,7 +46,7 @@ function overlapReversed(): i32 {
 }
 "#,
     typed_stats: (439651, 56391, 12),
-    graph: (GraphCompletion::SourceRejected, (193108, 5295, 5)),
+    graph: (GraphCompletion::SourceRejected, (193469, 5356, 5)),
     roots: &[
         Root {
             name: "overlapConstruct",
@@ -121,7 +121,7 @@ function looped(flag: bool): i32 {
 }
 "#,
     typed_stats: (450167, 58039, 12),
-    graph: (GraphCompletion::SourceRejected, (201464, 6544, 6)),
+    graph: (GraphCompletion::SourceRejected, (201825, 6605, 6)),
     roots: &[
         Root {
             name: "overlapNoUse",
@@ -289,7 +289,7 @@ function reborrowSharedKept(): i32 {
 }
 "#,
     typed_stats: (471054, 61051, 12),
-    graph: (GraphCompletion::SourceRejected, (219659, 9434, 6)),
+    graph: (GraphCompletion::SourceRejected, (220020, 9495, 6)),
     roots: &[
         Root {
             name: "reborrowDirect",
@@ -409,7 +409,7 @@ function takeAfterReborrow(): i32 {
 }
 "#,
     typed_stats: (438812, 56297, 12),
-    graph: (GraphCompletion::SourceRejected, (193819, 5528, 5)),
+    graph: (GraphCompletion::SourceRejected, (194180, 5589, 5)),
     roots: &[
         Root {
             name: "take",
@@ -510,7 +510,7 @@ function storeSharedFromShared(): i32 {
 }
 "#,
     typed_stats: (460235, 60625, 12),
-    graph: (GraphCompletion::SourceRejected, (217226, 9895, 5)),
+    graph: (GraphCompletion::SourceRejected, (217587, 9956, 5)),
     roots: &[
         Root {
             name: "storeFromBuilt",
@@ -598,7 +598,7 @@ function storePickedFirst(): i32 {
 }
 "#,
     typed_stats: (439621, 56426, 12),
-    graph: (GraphCompletion::SourceRejected, (193835, 5527, 6)),
+    graph: (GraphCompletion::SourceRejected, (194196, 5588, 6)),
     roots: &[
         Root {
             name: "pickFirst",
@@ -709,7 +709,7 @@ function dupParam(p: &mut i32): i32 {
 }
 "#,
     typed_stats: (443466, 56693, 12),
-    graph: (GraphCompletion::SourceRejected, (196353, 5810, 7)),
+    graph: (GraphCompletion::SourceRejected, (196714, 5871, 7)),
     roots: &[
         Root {
             name: "refFirst",
@@ -884,7 +884,7 @@ function reborrowed(): i32 {
 }
 "#,
     typed_stats: (481192, 63127, 12),
-    graph: (GraphCompletion::SourceRejected, (232613, 12358, 7)),
+    graph: (GraphCompletion::SourceRejected, (232974, 12419, 7)),
     roots: &[
         Root {
             name: "disjoint",
@@ -1048,7 +1048,7 @@ function guarded(): i32 {
 }
 "#,
     typed_stats: (447964, 56991, 12),
-    graph: (GraphCompletion::Incomplete, (195330, 5264, 5)),
+    graph: (GraphCompletion::Incomplete, (195701, 5327, 5)),
     roots: &[
         Root {
             name: "boolMember",

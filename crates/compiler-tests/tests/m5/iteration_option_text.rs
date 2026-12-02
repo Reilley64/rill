@@ -415,7 +415,7 @@ const REVIEW_COUNTEREXAMPLES: [(
         },
         Statistics {
             work: 190_867,
-            entries: 4_934,
+            entries: 4_827,
             max_depth: 5,
         },
         (185_969, 3_980, 3),

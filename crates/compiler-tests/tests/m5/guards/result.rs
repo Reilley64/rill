@@ -32,7 +32,7 @@ function run(): i32 {
             "return",
         ],
         targeted: (9001, 798, 6),
-        graph: (202054, 6010, 6),
+        graph: (202419, 6071, 6),
     },
     Row {
         name: "bool_fn",
@@ -63,7 +63,7 @@ function run(): bool {
             "return",
         ],
         targeted: (9001, 798, 6),
-        graph: (202058, 6012, 6),
+        graph: (202423, 6073, 6),
     },
     Row {
         name: "bool_mod",
@@ -89,7 +89,7 @@ guard let value = make(true) else { panic("no"); }
             "finish startup",
         ],
         targeted: (8822, 724, 6),
-        graph: (201540, 5930, 6),
+        graph: (201905, 5991, 6),
     },
     Row {
         name: "text_err_fn",
@@ -120,7 +120,7 @@ function run(): bool {
             "return",
         ],
         targeted: (9001, 798, 6),
-        graph: (202054, 6010, 6),
+        graph: (202419, 6071, 6),
     },
     Row {
         name: "text_err_mod",
@@ -146,7 +146,7 @@ guard let value = make(true) else { panic("no"); }
             "finish startup",
         ],
         targeted: (8822, 724, 6),
-        graph: (201540, 5930, 6),
+        graph: (201905, 5991, 6),
     },
     Row {
         name: "group_fn",
@@ -177,7 +177,7 @@ function run(): bool {
             "return",
         ],
         targeted: (9013, 802, 8),
-        graph: (202184, 6014, 8),
+        graph: (202549, 6075, 8),
     },
     Row {
         name: "group_mod",
@@ -203,7 +203,7 @@ guard let value = ((make(true))) else { panic("no"); }
             "finish startup",
         ],
         targeted: (8834, 728, 8),
-        graph: (201666, 5932, 8),
+        graph: (202031, 5993, 8),
     },
     Row {
         name: "nested_scope",
@@ -233,7 +233,7 @@ function run(): void {
             "return",
         ],
         targeted: (8889, 737, 7),
-        graph: (201889, 5952, 7),
+        graph: (202254, 6013, 7),
     },
     Row {
         name: "in_loop",
@@ -265,7 +265,7 @@ function run(): void {
             "return",
         ],
         targeted: (8978, 790, 8),
-        graph: (202092, 6003, 8),
+        graph: (202457, 6064, 8),
     },
     Row {
         name: "dead_after_panic",
@@ -285,7 +285,7 @@ function run(): void {
             "return",
         ],
         targeted: (4296, 103, 4),
-        graph: (200474, 5614, 6),
+        graph: (200839, 5675, 6),
     },
 ];
 
@@ -315,7 +315,7 @@ function run(): void {
             "return",
         ],
         targeted: (8797, 685, 6),
-        graph: (201682, 5902, 6),
+        graph: (202047, 5963, 6),
     },
     Row {
         name: "param_fn",
@@ -345,7 +345,7 @@ function run(input: Result<bool, i32>): bool {
             "return",
         ],
         targeted: (5747, 495, 6),
-        graph: (200172, 5724, 6),
+        graph: (200537, 5785, 6),
     },
     Row {
         name: "never_user",
@@ -377,7 +377,7 @@ function run(): bool {
             "return",
         ],
         targeted: (11153, 902, 6),
-        graph: (202818, 6086, 6),
+        graph: (203183, 6147, 6),
     },
     Row {
         name: "else_prefix",
@@ -408,7 +408,7 @@ function run(): void {
             "return",
         ],
         targeted: (9222, 846, 7),
-        graph: (202340, 6060, 7),
+        graph: (202705, 6121, 7),
     },
 ];
 
