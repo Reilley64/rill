@@ -270,6 +270,8 @@ def log_columns(job):
         return ""
     if "error" in found:
         return f"log unavailable ({found['error']})"
+    if job["state"] == "ok" and found["caps"] == "-" and job["workflow"] == SCAFFOLD:
+        return "log incomplete: a green job whose log lacks the cap tests (GitHub served a truncated log)"
     columns = f"passed {found['passed']} FAILED {found['failed']} panicked {found['panicked']}"
     if job["workflow"] == SCAFFOLD:
         return f"{columns} caps {found['caps']} digest {found['digest']} comments {found['comments']} docs {found['docs']}"

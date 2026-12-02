@@ -234,6 +234,15 @@ class CiHeadTest(unittest.TestCase):
         self.assertEqual(len(fake.log_fetches), first)
         self.assertTrue((ci_head.CACHE / SHA / "job-1000.log").exists())
 
+    def test_a_green_scaffold_job_whose_log_lacks_the_cap_tests_is_flagged_incomplete(self):
+        runs, attempts, logs = self.green_head()
+        logs[1000] = line("Test and scan: Check the LLVM-free scaffold", "test result: ok. 3 passed; 0 failed")
+        self.install(FakeGithub(runs, attempts, logs))
+        lines, _ = self.report()
+        flagged = next(text for text in lines if text.startswith("scaffold ubuntu-24.04 "))
+        self.assertIn("log incomplete", flagged)
+        self.assertNotIn("passed 3", flagged)
+
     def test_a_missing_log_is_reported_and_not_cached(self):
         runs, attempts, logs = self.green_head()
         del logs[1000]
