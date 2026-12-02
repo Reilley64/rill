@@ -56,6 +56,11 @@ depends = ["doctor"]
 env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
 run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"]
 
+[tasks."ci:head"]
+description = "Print one line per job of both CI workflows for a commit (default: the current branch head on origin) and a verdict line (mise run ci:head -- <sha> [--compare <sha>])"
+depends = ["doctor"]
+run = "python tools/ci_head.py"
+
 [tasks."repin:report"]
 description = "Run every compiler test in its own process, two at a time, and write each moved pin and each failure that is not a pin to target/repin/report.json (mise run repin:report -- --bin m5 --filter <text> --jobs <n>)"
 depends = ["doctor"]
