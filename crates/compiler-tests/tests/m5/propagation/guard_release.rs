@@ -283,7 +283,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     }
                     assert_eq!(releases, 1, "{name} {which}");
                 }
-                crate::limit::assert_triple(stats(local.statistics()), *cap, format!("{name}"));
+                crate::limit::assert_triple(stats(local.statistics()), *cap, name);
                 let exact = limits(cap.0, cap.1, cap.2);
                 let at_cap = lower(name, exact);
                 assert_eq!(at_cap.completion(), Completion::Checked, "{name}");
@@ -311,7 +311,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 let root = find_root(&graph, module, decl(name).node);
                 assert_eq!(root.completion(), Completion::Incomplete, "{name}");
                 assert!(root.mir().is_none());
-                crate::limit::assert_triple(stats(local.statistics()), cap, format!("{name}"));
+                crate::limit::assert_triple(stats(local.statistics()), cap, name);
                 let exact = limits(cap.0, cap.1, cap.2);
                 let at_cap = lower(name, exact);
                 assert_eq!(at_cap.completion(), Completion::Incomplete, "{name}");

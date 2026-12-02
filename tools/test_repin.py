@@ -90,6 +90,9 @@ def scenario_script(path, scenario):
             report.write("".join(line + "\\n" for line in test.get("lines", [])))
         if "stdout" in test:
             print(test["stdout"], end="")
+        if test.get("tmpdir_file"):
+            with open(test["tmpdir_file"], "w") as out:
+                out.write(os.environ["TMPDIR"])
         if test.get("hang"):
             time.sleep(test["hang"])
         if test.get("kill_once") and not os.path.exists(test["kill_once"]):
@@ -162,6 +165,13 @@ class ReportTests(Fixture):
         runs = {run["test"]: (run["status"], run["attempts"]) for run in report["runs"]}
         self.assertEqual(runs, {"flaky": ("ok", ["SIGKILL", "ok"]), "doomed": ("signal", ["SIGKILL"] * 3)})
         self.assertEqual([failure["test"] for failure in report["failures"]], ["doomed"])
+
+    def test_each_binary_runs_with_its_own_scratch_directory_under_the_report_directory(self):
+        script = self.root / "probe"
+        scenario_script(script, {"one": {"tmpdir_file": str(self.root / "seen")}})
+        repin.run_all([("m5", str(script), str(self.root))], self.root / "out", {**self.env, "TMPDIR": "/var/folders/huge"}, 1, 30)
+        self.assertEqual((self.root / "seen").read_text(), str(self.root / "out/tmp/m5"))
+        self.assertTrue((self.root / "out/tmp/m5").is_dir())
 
     def test_the_filter_selects_tests_by_name(self):
         script = self.root / "probe"

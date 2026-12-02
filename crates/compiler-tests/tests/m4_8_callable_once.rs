@@ -51,8 +51,7 @@ fn probe_root(test: &str) -> Option<PathBuf> {
     if let Some(root) = std::env::var_os("RILL_M4_ONCE_TEST_PREFIX") {
         return Some(PathBuf::from(root));
     }
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-m4-once-{test}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("rill-m4-once-{test}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(root.clone());
     let std = root.join("lib/rill/std");

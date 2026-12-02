@@ -417,7 +417,7 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
                 };
                 let (limit, short) = budget_caps(stats);
                 let target = lower_body(receipt, module, &d.id, limit).unwrap();
-                crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
+                crate::limit::assert_stats(target.statistics(), stats, name);
                 for cap in short {
                     let limited = lower_body(receipt, module, &d.id, cap).unwrap();
                     crate::limit::assert_body_limit(&limited);
@@ -628,7 +628,7 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
                     };
                     let (limit, short) = budget_caps(stats);
                     let target = lower_body(&receipt, module, &d.id, limit).unwrap();
-                    crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
+                    crate::limit::assert_stats(target.statistics(), stats, name);
                     assert_eq!(target.completion(), expected, "{name}");
                     assert!(target.findings().is_empty());
                     for cap in short {

@@ -47,12 +47,14 @@ run = "cargo test --locked -p compiler -p compiler-tests --no-default-features"
 [tasks."test:m5"]
 description = "Run the M5 ownership test binary without LLVM, two test threads; pass a test filter after -- (mise run test:m5 -- <filter>)"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --test-threads=2"
+env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
+run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --test-threads=2"]
 
 [tasks."test:m5:caps"]
 description = "Replay the published fixed work/entries/depth caps (m5::legacy_caps) without LLVM"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"
+env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
+run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"]
 
 [tasks."repin:report"]
 description = "Run every compiler test in its own process, two at a time, and write each moved pin and each failure that is not a pin to target/repin/report.json (mise run repin:report -- --bin m5 --filter <text> --jobs <n>)"

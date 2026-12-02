@@ -32,8 +32,7 @@ fn installed_primitive_providers() {
         }
         return;
     }
-    let prefix = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-m48-primitives-{}", std::process::id()));
+    let prefix = std::env::temp_dir().join(format!("rill-m48-primitives-{}", std::process::id()));
     fs::create_dir(&prefix).unwrap();
     let _cleanup = Cleanup(&prefix);
     for dir in ["bin", "lib/rill/std", "app"] {

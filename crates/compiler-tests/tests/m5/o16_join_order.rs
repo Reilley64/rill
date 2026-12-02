@@ -956,11 +956,7 @@ fn joined_order_and_its_expectation_check_with_ordered_mir() {
                 ["joinedOrder()"],
                 "{context}"
             );
-            crate::limit::assert_stats(
-                whole.statistics(),
-                stats((228747, 26016, 10)),
-                format!("{context}"),
-            );
+            crate::limit::assert_stats(whole.statistics(), stats((228747, 26016, 10)), context);
             assert_eq!(whole.completion(), GraphCompletion::Incomplete);
         },
     );

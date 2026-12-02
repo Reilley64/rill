@@ -325,7 +325,7 @@ expect seven() == 7i32 && true;
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Incomplete, "{root}");
-                crate::limit::assert_stats(target.statistics(), stats, format!("{root}"));
+                crate::limit::assert_stats(target.statistics(), stats, root);
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
@@ -731,7 +731,7 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Incomplete, "{name}");
-                crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
+                crate::limit::assert_stats(target.statistics(), stats, name);
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
@@ -794,7 +794,7 @@ function arrowUninvoked(first: i32, second: i32): i32 {
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Incomplete, "{name}");
-                crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
+                crate::limit::assert_stats(target.statistics(), stats, name);
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),

@@ -447,7 +447,7 @@ fn relay_caller_keeps_caps(
         let (stats, exact, short) = pinned(target);
         let report = lower_body(receipt, module, &caller.id, exact).unwrap();
         assert_eq!(report.completion(), expected, "{name}");
-        crate::limit::assert_stats(report.statistics(), stats, format!("{name}"));
+        crate::limit::assert_stats(report.statistics(), stats, name);
         assert!(report.findings().is_empty());
         assert_eq!(report.mir().is_some(), checked, "{name}");
         if name == "callerExclusive" {
@@ -468,7 +468,7 @@ fn relay_caller_keeps_caps(
         let (stats, exact, short) = pinned(graph);
         let report = analyze_ownership(receipt, exact);
         assert_eq!(report.completion(), GraphCompletion::Incomplete, "{name}");
-        crate::limit::assert_stats(report.statistics(), stats, format!("{name}"));
+        crate::limit::assert_stats(report.statistics(), stats, name);
         let root = report
             .roots()
             .iter()

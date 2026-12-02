@@ -137,7 +137,7 @@ function textBind(): void { let view = &named(); }
 
 #[test]
 fn the_summary_table_reserves_exactly_one_entry_per_declaration() {
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+    let root = std::env::temp_dir().join(format!(
         "rill-m5-declaration_ordinal-summary-{}",
         std::process::id()
     ));

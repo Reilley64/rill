@@ -194,8 +194,7 @@ fn installed_ownership_requires_the_built_archive() {
         return;
     }
 
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-m48-ownership-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("rill-m48-ownership-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(&root);
     for path in [

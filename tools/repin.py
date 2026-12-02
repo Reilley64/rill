@@ -186,13 +186,15 @@ def run_all(binaries, out_dir, env, jobs, timeout, name_filter=None):
     work = []
     for binary, executable, directory in binaries:
         names = [name for name in tests_of(executable, directory, env) if not name_filter or name_filter in name]
-        work += [(binary, executable, directory, name) for name in names]
+        scratch = out_dir / "tmp" / sanitize(binary)
+        scratch.mkdir(parents=True, exist_ok=True)
+        work += [(binary, executable, directory, name, {**env, "TMPDIR": str(scratch)}) for name in names]
     results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         futures = {}
-        for binary, executable, directory, name in work:
+        for binary, executable, directory, name, child_env in work:
             report_file = out_dir / "runs" / sanitize(binary) / (sanitize(name) + ".tsv")
-            future = pool.submit(run_test, executable, name, directory, env, report_file, timeout)
+            future = pool.submit(run_test, executable, name, directory, child_env, report_file, timeout)
             futures[future] = binary
         for future in concurrent.futures.as_completed(futures):
             results.append({"bin": futures[future], **future.result()})

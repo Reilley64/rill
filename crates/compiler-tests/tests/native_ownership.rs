@@ -4,8 +4,8 @@ use std::{fs, process::Command};
 #[test]
 fn delivered_native_ownership_actions() {
     let artifact = env!("RILL_OWNERSHIP_ARCHIVE");
-    let directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-native-ownership-{}", std::process::id()));
+    let directory =
+        std::env::temp_dir().join(format!("rill-native-ownership-{}", std::process::id()));
     fs::create_dir(&directory).unwrap();
     let _cleanup = Cleanup(&directory);
     let executable = directory.join("ownership-tests");

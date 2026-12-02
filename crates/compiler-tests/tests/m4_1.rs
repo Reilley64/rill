@@ -11,7 +11,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Fixture(PathBuf);
 impl Fixture {
     fn new(source: &str) -> Self {
-        let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        let root = std::env::temp_dir().join(format!(
             "rill-m4-1-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

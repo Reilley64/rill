@@ -39,8 +39,7 @@ fn installed_option_uses_pinned_sources_in_both_modes() {
         return;
     }
 
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-m48-installed-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("rill-m48-installed-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(root.clone());
     for path in ["bin", "lib/rill/std", "app"] {

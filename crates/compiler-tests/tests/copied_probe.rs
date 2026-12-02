@@ -49,8 +49,6 @@ fn a_child_that_exits_nonzero_is_reported_with_its_code_and_output() {
 #[test]
 #[should_panic(expected = "failed with exit code 101")]
 fn a_failing_copied_child_stops_the_test_with_its_exit_code() {
-    let staged = Staged(
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("copied-probe-{}", std::process::id())),
-    );
+    let staged = Staged(std::env::temp_dir().join(format!("copied-probe-{}", std::process::id())));
     let _ = run_copied_probe(Command::new(&staged.0).arg("--no-such-flag"));
 }

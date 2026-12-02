@@ -438,11 +438,7 @@ fn installed_guard_release_on_budget_delivery() {
                 ("moved", (2342, 223, 4)),
             ] {
                 let measured = lower(name, AnalysisLimits::default()).statistics();
-                crate::limit::assert_triple(
-                    stats(measured),
-                    (work, entries, depth),
-                    format!("{name}"),
-                );
+                crate::limit::assert_triple(stats(measured), (work, entries, depth), name);
                 let exact = limits(work, entries, depth);
                 assert!(
                     lower(name, exact).mir().unwrap().cancellation().is_some(),

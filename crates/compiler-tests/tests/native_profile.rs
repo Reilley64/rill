@@ -69,8 +69,8 @@ fn installed(test: &str, check: impl FnOnce(&Path, &Path)) {
         check(&root.join("app"), &root);
         return;
     }
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-native-profile-{test}-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("rill-native-profile-{test}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(&root);
     let runtime = root.join("lib/rill/runtime").join(HOST);

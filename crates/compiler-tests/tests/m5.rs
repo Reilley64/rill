@@ -1037,8 +1037,7 @@ fn installed(test: &str, check: impl FnOnce(InstalledRequest)) {
         });
         return;
     }
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-m5-{test}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("rill-m5-{test}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(&root);
     let runtime = root.join("lib/rill/runtime").join(target);

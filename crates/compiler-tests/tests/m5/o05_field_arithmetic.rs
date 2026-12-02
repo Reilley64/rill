@@ -158,7 +158,7 @@ fn check_incomplete_rows<'g>(
         let (exact, short) = caps(stats);
         let target = query(exact);
         assert_eq!(target.completion(), Completion::Incomplete, "{name}");
-        crate::limit::assert_stats(target.statistics(), stats, format!("{name}"));
+        crate::limit::assert_stats(target.statistics(), stats, name);
         assert!(target.mir().is_none() && target.findings().is_empty());
         assert_eq!(
             target.blocked_at().unwrap().span.bytes(),

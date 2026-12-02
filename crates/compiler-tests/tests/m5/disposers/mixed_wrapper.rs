@@ -189,7 +189,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
-                crate::limit::assert_stats(target.statistics(), pinned, format!("{name}"));
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 let mut expected = implicit.clone();
                 expected[0].1 = format!("view: &Plain -> {value}");
                 expected[1].1 = value.into();
@@ -312,7 +312,7 @@ fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
                 let id = &named(module, name).id;
                 let query = |limits| lower_body(receipt, module, id, limits).unwrap();
                 let target = query(AnalysisLimits::default());
-                crate::limit::assert_stats(target.statistics(), pinned, format!("{name}"));
+                crate::limit::assert_stats(target.statistics(), pinned, name);
                 assert!(target.findings().is_empty());
                 let root = graph_root(&graph, module, name);
                 match blocked {

@@ -481,7 +481,7 @@ fn string_error_cases_keep_their_outcomes_at_exact_caps() {
                 let (exact, short) = limits(targeted);
                 let target = run(exact);
                 assert_eq!(target.completion(), expected, "{source}");
-                crate::limit::assert_stats(target.statistics(), targeted, format!("{source}"));
+                crate::limit::assert_stats(target.statistics(), targeted, source);
                 assert_eq!(target.mir().is_some(), expected == Completion::Checked);
                 for cap in short {
                     let limited = run(cap);
@@ -490,7 +490,7 @@ fn string_error_cases_keep_their_outcomes_at_exact_caps() {
                 assert_pre_equality_graph_cap(receipt, pre_equality);
                 let (exact, short) = limits(whole);
                 let graph = analyze_ownership(receipt, exact);
-                crate::limit::assert_stats(graph.statistics(), whole, format!("{source}"));
+                crate::limit::assert_stats(graph.statistics(), whole, source);
                 let root = graph
                     .roots()
                     .iter()

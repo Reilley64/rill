@@ -38,8 +38,7 @@ fn installed_conversions() {
         }
         return;
     }
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("rill-m48-conversions-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("rill-m48-conversions-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _cleanup = Cleanup(root.clone());
     for dir in ["bin", "lib/rill/std", "app"] {
