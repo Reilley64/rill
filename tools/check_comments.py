@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_DIRECTORIES = ["crates", "runtime", "tools"]
+RUST_FILES = "*.rs"
 MESSAGE = (
     "Remove the comment. If it explains a workaround, fix the root cause; "
     "if it states a rule, write a test or a type; if it records a decision, "
@@ -299,7 +299,7 @@ def git(root, *args):
 
 
 def rust_sources(paths):
-    return [p for p in paths if p.endswith(".rs") and p.split("/", 1)[0] in SOURCE_DIRECTORIES]
+    return [p for p in paths if p.endswith(".rs")]
 
 
 def merge_base(root, base):
@@ -317,7 +317,7 @@ def added_lines(root, base):
     """Map each Rust source to the set of lines the working tree adds or changes against `base`."""
     changed = {}
     path = None
-    diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, "--", *SOURCE_DIRECTORIES)
+    diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, "--", RUST_FILES)
     for line in diff.splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
@@ -325,7 +325,7 @@ def added_lines(root, base):
             hunk = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
             first, count = int(hunk[1]), int(hunk[2] if hunk[2] is not None else 1)
             changed.setdefault(path, set()).update(range(first, first + count))
-    untracked = git(root, "ls-files", "--others", "--exclude-standard", "--", *SOURCE_DIRECTORIES).splitlines()
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "--", RUST_FILES).splitlines()
     for path in untracked:
         changed[path] = None
     return {p: lines for p, lines in changed.items() if rust_sources([p])}
@@ -339,7 +339,7 @@ def main(argv=None, root=ROOT):
     root = Path(root)
 
     if options.tree:
-        listed = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--", *SOURCE_DIRECTORIES)
+        listed = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--", RUST_FILES)
         targets = {path: None for path in rust_sources(listed.splitlines())}
         scope = "every comment"
     else:

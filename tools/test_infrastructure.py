@@ -350,12 +350,12 @@ class CommentCheckRunTests(unittest.TestCase):
     def test_an_uncommitted_and_an_untracked_file_are_read(self):
         self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {} // edit\n")
         self.write("runtime/new.rs", "// fresh\n")
-        self.write("docs/note.rs", "// outside the source directories\n")
+        self.write("docs/note.rs", "// outside crates, runtime and tools\n")
         code, _, err = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("crates/a/src/lib.rs:2: // edit", err)
         self.assertIn("runtime/new.rs:1: // fresh", err)
-        self.assertNotIn("docs/note.rs", err)
+        self.assertIn("docs/note.rs:1: // outside crates, runtime and tools", err)
 
     def test_a_dispatched_run_diffs_against_the_merge_base_with_origin_main(self):
         self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// first\n")
@@ -456,6 +456,36 @@ class CommentCheckRunTests(unittest.TestCase):
         code, out, _ = self.run_check("--tree")
         self.assertEqual(code, 0)
         self.assertIn("every comment", out)
+
+    def test_tree_mode_reads_a_rust_file_outside_crates_runtime_and_tools(self):
+        self.write("tests/installed/runner.rs", "//! Narration.\nfn main() {}\n")
+        self.write("build.rs", "fn main() {}\n// narration\n")
+        code, _, err = self.run_check("--tree")
+        self.assertEqual(code, 1)
+        self.assertIn("tests/installed/runner.rs:1: //! Narration.", err)
+        self.assertIn("build.rs:2: // narration", err)
+        self.write("tests/installed/runner.rs", "fn main() {}\n")
+        self.write("build.rs", "fn main() {}\n")
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
+        code, out, _ = self.run_check("--tree")
+        self.assertEqual(code, 0)
+        self.assertIn("3 Rust file(s)", out)
+
+    def test_tree_mode_reads_only_rust_files_outside_the_old_directories(self):
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
+        self.write("stdlib/a.rill", "// a note\n")
+        self.write("scripts/a.py", "# a note\n")
+        self.write(".github/workflows/a.yml", "# a note\n")
+        code, out, _ = self.run_check("--tree")
+        self.assertEqual(code, 0)
+        self.assertIn("1 Rust file(s)", out)
+
+    def test_a_comment_added_in_a_rust_file_outside_the_old_directories_fails(self):
+        self.write("tests/installed/runner.rs", "fn main() {}\n// added\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("tests/installed/runner.rs:2: // added", err)
 
     def test_inner_docs_are_a_contract_only_on_a_public_module(self):
         self.write("crates/a/src/lib.rs", "pub mod open;\nmod shut;\n")
@@ -735,10 +765,11 @@ class ScaffoldScopeTests(unittest.TestCase):
         self.assertNotIn("if", job)
         self.assertEqual(len(matrix_entries("check.yml", "push")), 4)
 
-    def test_every_directory_the_comment_check_reads_is_a_code_path(self):
-        for directory in check_comments.SOURCE_DIRECTORIES:
-            with self.subTest(directory=directory):
-                self.assertEqual(self.scope("pull_request", f"{directory}/deep/a.rs"), "code=true")
+    def test_a_rust_file_outside_the_code_paths_is_still_checked_for_comments(self):
+        self.assertEqual(self.scope("pull_request", "docs/deep/a.rs"), "code=false")
+        [docs] = [step for step in self.steps() if step["name"] == self.DOCS]
+        self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
+        self.assertIn("mise run check:comments", docs["run"])
 
 
 class NativeAcceptanceTests(unittest.TestCase):

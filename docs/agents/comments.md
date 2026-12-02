@@ -1,6 +1,6 @@
 # Comments in Rust code
 
-Policy for `//` and `/* */` comments in Rust sources under `crates/`, `runtime/` and `tools/`. A comment cannot be checked; a test, a type or a diagnostic can. Agents copy what they read, so a comment that excuses a workaround breeds more workarounds.
+Policy for `//` and `/* */` comments in every tracked Rust source (`.rs`) in the repository. The policy is Rust-only: `.rill`, YAML and other text are outside it. A comment cannot be checked; a test, a type or a diagnostic can. Agents copy what they read, so a comment that excuses a workaround breeds more workarounds.
 
 ## Policy
 

@@ -1,4 +1,3 @@
-//! Installed typed-analysis acceptance runner. Not a Rill product command.
 use compiler::analysis::{AnalysisLimits, typed::analyze_typed};
 use compiler::loader::{self, InstalledRequest, Limits};
 use std::{env, path::PathBuf, process::ExitCode};
