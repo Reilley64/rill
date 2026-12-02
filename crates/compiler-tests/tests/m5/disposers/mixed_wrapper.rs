@@ -265,7 +265,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 if matches!(edge.contract, DependencyContract::ActiveDisposer)));
 
             assert_pre_equality_graph_cap(receipt, (198_204, 5_550, 5));
-            let pinned = stats(200_309, 5_842, 5);
+            let pinned = stats(203_090, 6_516, 5);
             crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             let (exact, short) = caps(pinned);

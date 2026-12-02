@@ -30,12 +30,13 @@ pub(super) fn borrow_static<'a, 'g>(
     let Step { action, .. } = step;
     let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
-    let Action::BorrowStatic(slot) = action else {
+    let Action::BorrowStatic { into, literal } = action else {
         unreachable!("dispatched on this action")
     };
-    state[slot] = State::Initialized(empty.clone());
+    state[into] = State::Initialized(empty.clone());
     Ok(Operation::BorrowStatic {
-        holder: local(slot),
+        holder: local(into),
+        literal: site_at(module, literal),
     })
 }
 

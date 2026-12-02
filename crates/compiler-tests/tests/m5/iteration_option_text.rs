@@ -307,8 +307,8 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
             }
             assert_pre_equality_graph_cap(receipt, (189_508, 4_050, 3));
             let stats = Statistics {
-                work: 191_685,
-                entries: 4_342,
+                work: 194_406,
+                entries: 5_004,
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);
@@ -414,8 +414,8 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 0,
         },
         Statistics {
-            work: 188_146,
-            entries: 4_272,
+            work: 190_867,
+            entries: 4_934,
             max_depth: 5,
         },
         (185_969, 3_980, 3),
@@ -429,8 +429,8 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 0,
         },
         Statistics {
-            work: 188_337,
-            entries: 4_276,
+            work: 191_058,
+            entries: 4_938,
             max_depth: 5,
         },
         (186_160, 3_984, 3),
@@ -445,8 +445,8 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 0,
         },
         Statistics {
-            work: 188_399,
-            entries: 4_277,
+            work: 191_120,
+            entries: 4_939,
             max_depth: 5,
         },
         (186_222, 3_985, 3),
@@ -460,8 +460,8 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 5,
         },
         Statistics {
-            work: 191_258,
-            entries: 4_975,
+            work: 193_979,
+            entries: 5_637,
             max_depth: 5,
         },
         (189_076, 4_683, 5),
@@ -475,8 +475,8 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 5,
         },
         Statistics {
-            work: 189_836,
-            entries: 4_728,
+            work: 192_557,
+            entries: 5_390,
             max_depth: 5,
         },
         (187_654, 4_436, 5),

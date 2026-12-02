@@ -34,8 +34,9 @@ mod interpolation;
 mod iteration;
 mod list_arrows;
 mod list_get;
-mod list_i32_literal;
+mod list_literal;
 mod list_source;
+mod match_expression;
 mod option_calls;
 mod patterns;
 mod program;
@@ -2273,7 +2274,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         // ri-qlh.40
                         return Err(Stop::Pending(value));
                     }
-                    let lookup = self.list_element_lookup(facts).is_some();
+                    let lookup = self.list_element_lookup(facts).is_some()
+                        || facts.call.as_deref().is_some_and(|call| {
+                            self.types.reference_option(&facts.ty)
+                                && self.list_lookup_callee(call).is_some()
+                        });
                     if !lookup && facts.call.is_some() && self.types.reference_option(&facts.ty) {
                         // ri-qlh.40
                         return Err(Stop::Pending(value));
@@ -3211,7 +3216,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     && matches!(source.kind, NodeKind::Literal | NodeKind::Template)
                     && self.static_string_view(facts, operand)?
                 {
-                    Action::BorrowStatic(into)
+                    Action::BorrowStatic {
+                        into,
+                        literal: operand,
+                    }
                 } else {
                     let operand_facts = self.value(operand)?;
                     if !exclusive
@@ -3296,8 +3304,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let descriptor = self.bool_deref_descriptor_slot(node, path)?;
                 Action::CopyThrough { descriptor, into }
             }
+            NodeKind::Match => {
+                return self.match_expression(node, facts, into, next, depth + 1);
+            }
             NodeKind::Bracket if matches!(facts.data, Some(DataExpression::List { .. })) => {
-                return self.list_i32_literal(node, facts, into, next, depth);
+                return self.list_literal(node, facts, into, next, depth);
             }
             NodeKind::Bracket => {
                 let into = into.ok_or(Stop::Pending(node))?;

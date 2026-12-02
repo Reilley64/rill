@@ -102,7 +102,7 @@ fn render(graph: &loader::Graph, ty: &compiler::analysis::TypeTerm<'_>) -> Strin
     }
 }
 
-fn instances(
+pub(super) fn instances(
     graph: &loader::Graph,
     report: &GraphReport<'_>,
     root: &RootReport<'_>,

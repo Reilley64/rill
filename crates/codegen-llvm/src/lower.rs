@@ -348,12 +348,8 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let value = self.owned_literal(&bytes)?;
                 values.insert(slot(place, site)?, value);
             }
-            Operation::BorrowStatic { holder } => {
-                let literal = match syntax::node(module, site.node)?.children.as_slice() {
-                    [literal] => self.facts.literal(module, *literal)?,
-                    _ => None,
-                };
-                let bytes = literal.ok_or_else(|| {
+            Operation::BorrowStatic { holder, literal } => {
+                let bytes = self.facts.literal(module, literal.node)?.ok_or_else(|| {
                     BackendError::unsupported(
                         site,
                         "a static view of something but a string literal",

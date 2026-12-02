@@ -588,7 +588,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             if let Some(ty) = receiving[i].clone() {
                 if i == 1
                     && inputs[0].is_none()
-                    && self.pending_list_reference_receiver(inference, call.fact.arguments[0])
+                    && self.pending_list_reference_receiver(inference, call.fact.arguments[0])?
                 {
                     continue;
                 }
@@ -813,27 +813,33 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(false)
     }
 
-    fn pending_list_reference_receiver(&self, inference: &Inference<'g>, argument: NodeId) -> bool {
+    fn pending_list_reference_receiver(
+        &mut self,
+        inference: &Inference<'g>,
+        argument: NodeId,
+    ) -> Work<bool> {
         let nodes = &inference.module.syntax.nodes;
         let borrow = &nodes[argument];
-        let Some(&operand) = borrow.children.first() else {
-            return false;
+        let Some(&written) = borrow.children.first() else {
+            return Ok(false);
         };
-        borrow.kind == NodeKind::Prefix("&")
-            && nodes[operand].kind == NodeKind::ValueReference
-            && inference.slots[&argument].ty.is_none()
+        if borrow.kind != NodeKind::Prefix("&")
+            || !matches!(
+                nodes[written].kind,
+                NodeKind::ValueReference | NodeKind::Group
+            )
+            || inference.slots[&argument].ty.is_some()
+        {
+            return Ok(false);
+        }
+        let operand = self.source_leaf(inference.module, written)?;
+        Ok(nodes[operand].kind == NodeKind::ValueReference
             && inference.slots[&operand]
                 .ty
                 .as_ref()
                 .zip(self.collections.list)
                 .and_then(|(ty, list)| list.element(ty))
-                .is_some_and(|element| {
-                    matches!(element.as_ref(), TypeTerm::Reference { mutable: false, referent }
-                        if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, arguments }
-                            if declaration.kind == DeclarationKind::Record
-                                && declaration.module.origin == crate::loader::Origin::Application
-                                && arguments.is_empty()))
-                })
+                .is_some())
     }
 
     fn native_call(

@@ -62,6 +62,9 @@ pub enum DependencyContract<'g> {
     ListI32Disposal {
         bridge: &'g DeclarationId,
     },
+    ListLookup {
+        bridge: &'g DeclarationId,
+    },
     ListI32Iteration {
         operation: CollectionOperation,
         bridge: &'g DeclarationId,
@@ -625,6 +628,7 @@ fn analyze<'g>(
     }
 
     let dispose = typed.dispose_role().map(|role| &role.id);
+    let lookup = typed.list_lookup_bridge().map(|bridge| &bridge.id);
     let mut reverse_edges = 0usize;
     let mut findings = FindingIndex::new();
     let mut cache = QueryCache::default();
@@ -662,7 +666,7 @@ fn analyze<'g>(
             }) => {
                 let mut displaced_body = None;
                 let mut post_install_leaf = None;
-                visit_dependencies(&mir, budget, |block, edge, budget| {
+                visit_dependencies_with(&mir, lookup, budget, |block, edge, budget| {
                     budget.reserve(1)?;
                     if matches!(
                         edge.contract,
@@ -673,6 +677,7 @@ fn analyze<'g>(
                             | DependencyContract::SynchronousListArrows { .. }
                             | DependencyContract::ScopedJoin { .. }
                             | DependencyContract::ListI32Disposal { .. }
+                            | DependencyContract::ListLookup { .. }
                             | DependencyContract::ListI32Iteration { .. }
                             | DependencyContract::ListTextCollection { .. }
                             | DependencyContract::ListTextElementDisposal { .. }
@@ -1035,9 +1040,23 @@ pub(super) fn admits_generic_body<'g>(
             other => !mentions_parameter(other),
         }
     }
+    let bare = |ty: &TypeTerm<'_>| matches!(ty, TypeTerm::Parameter { .. });
+    let borrowed_list = |ty: &TypeTerm<'_>| {
+        matches!(ty, TypeTerm::Reference { mutable: false, referent }
+            if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, arguments }
+                if typed.list_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
+                    && matches!(arguments.as_slice(), [element] if bare(element))))
+    };
+    let borrowed_option = |ty: &TypeTerm<'_>| {
+        matches!(ty, TypeTerm::Nominal { declaration, arguments }
+            if typed.option_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
+                && matches!(arguments.as_slice(), [payload]
+                    if matches!(payload.as_ref(), TypeTerm::Reference { mutable: false, referent } if bare(referent))))
+    };
     header.binders.is_empty()
         || matches!(&header.shape, DeclarationShape::Function { parameters, result }
-                if symbolic(result) && parameters.iter().all(|parameter| symbolic(&parameter.ty)))
+                if (symbolic(result) || borrowed_option(result))
+                    && parameters.iter().all(|parameter| symbolic(&parameter.ty) || borrowed_list(&parameter.ty)))
             && typed
                 .inventory()
                 .headers()
@@ -1137,6 +1156,15 @@ fn lower_indexed<'a, 'g>(
 pub(super) fn visit_dependencies<'g>(
     mir: &Mir<'g>,
     budget: &mut Budget,
+    visit: impl FnMut(usize, Dependency<'g>, &mut Budget) -> ResultOf<()>,
+) -> ResultOf<()> {
+    visit_dependencies_with(mir, None, budget, visit)
+}
+
+pub(super) fn visit_dependencies_with<'g>(
+    mir: &Mir<'g>,
+    lookup: Option<&'g DeclarationId>,
+    budget: &mut Budget,
     mut visit: impl FnMut(usize, Dependency<'g>, &mut Budget) -> ResultOf<()>,
 ) -> ResultOf<()> {
     use crate::analysis::typed::ListTraversal::Owned;
@@ -1155,6 +1183,9 @@ pub(super) fn visit_dependencies<'g>(
             )
         };
         match block.operation {
+            Operation::Call(callee) if lookup == Some(callee) => {
+                emit(callee, ListLookup { bridge: callee }, budget)?
+            }
             Operation::Call(callee)
             | Operation::CallBorrowingRecord { callee, .. }
             | Operation::CallIntoTemporary { callee, .. } => emit(callee, OrdinaryCall, budget)?,

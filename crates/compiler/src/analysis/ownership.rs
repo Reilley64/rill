@@ -630,6 +630,7 @@ pub enum Operation<'g> {
     /// nothing ends with the holder, and the descriptor carries no loan.
     BorrowStatic {
         holder: Place<'g>,
+        literal: Site<'g>,
     },
     CopyReferent {
         from: Place<'g>,
@@ -1359,13 +1360,14 @@ fn checked_graph<'g>(
     rejected_forwarding_calls: &mut Option<[Site<'g>; 2]>,
     budget: &mut Budget,
 ) -> Result<Mir<'g>, (&'g Module, Stop)> {
+    let lookup = typed.list_lookup_bridge().map(|bridge| &bridge.id);
     let mut scalar_module = None;
     let mut reached = |mir: &Mir<'g>,
                        pending: &mut VecDeque<(&'g Module, &'g DeclarationId, bool)>,
                        seen: &mut keyed::PathMap<&'g DeclarationId, Option<Site<'g>>>,
                        budget: &mut Budget|
      -> ResultOf<()> {
-        graph::visit_dependencies(mir, budget, |_, edge, budget| {
+        graph::visit_dependencies_with(mir, lookup, budget, |_, edge, budget| {
             let is_disposer = match edge.contract {
                 DependencyContract::OrdinaryCall => false,
                 DependencyContract::ActiveDisposer => true,
@@ -1378,6 +1380,7 @@ fn checked_graph<'g>(
                 | DependencyContract::BuiltinDispose
                 | DependencyContract::ProtectedRelease { .. }
                 | DependencyContract::ListI32Disposal { .. }
+                | DependencyContract::ListLookup { .. }
                 | DependencyContract::ListI32Iteration { .. }
                 | DependencyContract::ListTextCollection { .. }
                 | DependencyContract::ListTextElementDisposal { .. }
@@ -1952,7 +1955,11 @@ fn lower_implementation<'a, 'g>(
         .iter()
         .find(|body| std::ptr::eq(body.source, source))
         .ok_or(Stop::Pending(site))?;
-    let body = concrete_implementation_body(implementation)?;
+    let body = if standard && module.key.path == "collection.rill" {
+        implementation.source.body_node
+    } else {
+        concrete_implementation_body(implementation)?
+    };
     let facts = typed
         .bodies()
         .checked_body(module, BodyOwner::Declaration(&declaration.id), budget)?
@@ -2460,7 +2467,10 @@ enum Action<'g> {
         forwarding_possible: bool,
     },
     Init(Slot),
-    BorrowStatic(Slot),
+    BorrowStatic {
+        into: Slot,
+        literal: NodeId,
+    },
     CommitList {
         first: Slot,
         count: usize,

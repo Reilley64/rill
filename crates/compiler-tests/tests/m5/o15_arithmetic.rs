@@ -147,7 +147,7 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
                 receipt,
                 caps(statistics(187543, 4297, 6)).0,
             ));
-            let graph_stats = statistics(189850, 4654, 6);
+            let graph_stats = statistics(192571, 5316, 6);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -280,7 +280,7 @@ expect seven() == 7i32 && true;
         |_, module, receipt| {
             let before = statistics(190397, 4219, 3);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(before).0));
-            let graph_stats = statistics(192578, 4511, 5);
+            let graph_stats = statistics(195299, 5173, 5);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -362,7 +362,7 @@ expect 7i32 == seven();
         |_, module, receipt| {
             let before = statistics(188285, 4095, 3);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(before).0));
-            let graph_stats = statistics(191639, 4882, 8);
+            let graph_stats = statistics(194360, 5544, 8);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -698,7 +698,7 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 receipt,
                 caps(statistics(191033, 4151, 5)).0,
             ));
-            let graph_stats = statistics(193222, 4443, 5);
+            let graph_stats = statistics(195943, 5105, 5);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -770,7 +770,7 @@ function arrowUninvoked(first: i32, second: i32): i32 {
                 receipt,
                 caps(statistics(186809, 4039, 4)).0,
             ));
-            let graph_stats = statistics(188992, 4331, 5);
+            let graph_stats = statistics(191713, 4993, 5);
             let (exact, short) = caps(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);

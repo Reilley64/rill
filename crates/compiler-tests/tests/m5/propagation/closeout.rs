@@ -110,7 +110,7 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                 max_depth: s.max_depth,
             };
             assert_pre_equality_graph_cap(receipt, (203_035, 7_345, 6));
-            crate::limit::assert_triple((s.work, s.entries, s.max_depth), (205_225, 7_637, 6), "");
+            crate::limit::assert_triple((s.work, s.entries, s.max_depth), (207_946, 8_299, 6), "");
             let again = analyze_ownership(receipt, exact);
             assert_eq!(again.completion(), GraphCompletion::Incomplete);
             for short in [

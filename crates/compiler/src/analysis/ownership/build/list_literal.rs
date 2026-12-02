@@ -1,7 +1,7 @@
 use super::*;
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    pub(super) fn list_i32_literal(
+    pub(super) fn list_literal(
         &mut self,
         node: NodeId,
         facts: &ExpressionFacts<'g>,
@@ -19,15 +19,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         };
         let nodes = &self.module.syntax.nodes;
         let into = into.ok_or_else(pending)?;
+        let text = self.types.is_list_text(&facts.ty) && self.body == self.module.syntax.root;
         // ri-qlh.41
         if facts.access != Access::Owned
-            || facts.expected.as_ref() != Some(&facts.ty)
+            || (facts.expected.as_ref() != Some(&facts.ty) && !text)
             || elements.is_empty()
             || elements.as_slice() != nodes[node].children.as_slice()
             || elements
                 .iter()
                 .any(|&element| nodes[element].kind != NodeKind::Literal)
-            || !self.types.is_list_i32(&facts.ty)
+            || !(self.types.is_list_i32(&facts.ty) || text)
             || !self
                 .types
                 .typed
@@ -58,7 +59,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let mut stages = Vec::with_capacity(elements.len());
         for &element in elements {
             let ty = &self.normal_value(element)?.ty;
-            if scalar::scalar(ty) != Some(Primitive::I32) {
+            if scalar::scalar(ty) != Some(Primitive::I32) && !owns_text(ty) {
                 return Err(pending());
             }
             stages.push(self.slot(element, ty)?);

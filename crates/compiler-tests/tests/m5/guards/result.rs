@@ -32,7 +32,7 @@ function run(): i32 {
             "return",
         ],
         targeted: (9001, 798, 6),
-        graph: (199309, 5348, 6),
+        graph: (202054, 6010, 6),
     },
     Row {
         name: "bool_fn",
@@ -63,7 +63,7 @@ function run(): bool {
             "return",
         ],
         targeted: (9001, 798, 6),
-        graph: (199313, 5350, 6),
+        graph: (202058, 6012, 6),
     },
     Row {
         name: "bool_mod",
@@ -89,7 +89,7 @@ guard let value = make(true) else { panic("no"); }
             "finish startup",
         ],
         targeted: (8822, 724, 6),
-        graph: (198795, 5268, 6),
+        graph: (201540, 5930, 6),
     },
     Row {
         name: "text_err_fn",
@@ -120,7 +120,7 @@ function run(): bool {
             "return",
         ],
         targeted: (9001, 798, 6),
-        graph: (199309, 5348, 6),
+        graph: (202054, 6010, 6),
     },
     Row {
         name: "text_err_mod",
@@ -146,7 +146,7 @@ guard let value = make(true) else { panic("no"); }
             "finish startup",
         ],
         targeted: (8822, 724, 6),
-        graph: (198795, 5268, 6),
+        graph: (201540, 5930, 6),
     },
     Row {
         name: "group_fn",
@@ -177,7 +177,7 @@ function run(): bool {
             "return",
         ],
         targeted: (9013, 802, 8),
-        graph: (199439, 5352, 8),
+        graph: (202184, 6014, 8),
     },
     Row {
         name: "group_mod",
@@ -203,7 +203,7 @@ guard let value = ((make(true))) else { panic("no"); }
             "finish startup",
         ],
         targeted: (8834, 728, 8),
-        graph: (198921, 5270, 8),
+        graph: (201666, 5932, 8),
     },
     Row {
         name: "nested_scope",
@@ -233,7 +233,7 @@ function run(): void {
             "return",
         ],
         targeted: (8889, 737, 7),
-        graph: (199144, 5290, 7),
+        graph: (201889, 5952, 7),
     },
     Row {
         name: "in_loop",
@@ -265,7 +265,7 @@ function run(): void {
             "return",
         ],
         targeted: (8978, 790, 8),
-        graph: (199347, 5341, 8),
+        graph: (202092, 6003, 8),
     },
     Row {
         name: "dead_after_panic",
@@ -285,7 +285,7 @@ function run(): void {
             "return",
         ],
         targeted: (4296, 103, 4),
-        graph: (197729, 4952, 6),
+        graph: (200474, 5614, 6),
     },
 ];
 
@@ -315,7 +315,7 @@ function run(): void {
             "return",
         ],
         targeted: (8797, 685, 6),
-        graph: (198937, 5240, 6),
+        graph: (201682, 5902, 6),
     },
     Row {
         name: "param_fn",
@@ -345,7 +345,7 @@ function run(input: Result<bool, i32>): bool {
             "return",
         ],
         targeted: (5747, 495, 6),
-        graph: (197427, 5062, 6),
+        graph: (200172, 5724, 6),
     },
     Row {
         name: "never_user",
@@ -377,7 +377,7 @@ function run(): bool {
             "return",
         ],
         targeted: (11153, 902, 6),
-        graph: (200073, 5424, 6),
+        graph: (202818, 6086, 6),
     },
     Row {
         name: "else_prefix",
@@ -408,7 +408,7 @@ function run(): void {
             "return",
         ],
         targeted: (9222, 846, 7),
-        graph: (199595, 5398, 7),
+        graph: (202340, 6060, 7),
     },
 ];
 
@@ -460,7 +460,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { return; }"#,
         targeted: (1888, 20, 2),
-        parent: (189596, 4554, 5),
+        parent: (192317, 5216, 5),
     },
     Sibling {
         name: "a break failure block",
@@ -475,7 +475,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { break; }"#,
         targeted: (1898, 24, 4),
-        parent: (189786, 4558, 5),
+        parent: (192507, 5220, 5),
     },
     Sibling {
         name: "a continue failure block",
@@ -490,7 +490,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { continue; }"#,
         targeted: (1898, 24, 4),
-        parent: (189786, 4558, 5),
+        parent: (192507, 5220, 5),
     },
     Sibling {
         name: "an error binding",
@@ -504,7 +504,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else (failure) { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (197456, 4917, 6),
+        parent: (200201, 5579, 6),
     },
     Sibling {
         name: "a Result<string, i32>",
@@ -518,7 +518,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (197323, 4845, 6),
+        parent: (200068, 5507, 6),
     },
     Sibling {
         name: "a Result<string, string>",
@@ -532,7 +532,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (197321, 4845, 6),
+        parent: (200066, 5507, 6),
     },
     Sibling {
         name: "a Result<i32, string>",
@@ -546,7 +546,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (196209, 4648, 6),
+        parent: (198954, 5310, 6),
     },
     Sibling {
         name: "a Result<List<string>, i32>",
@@ -560,7 +560,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1938, 24, 2),
-        parent: (196333, 4650, 6),
+        parent: (199078, 5312, 6),
     },
     Sibling {
         name: "a user error type",
@@ -575,7 +575,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1936, 23, 2),
-        parent: (196275, 4649, 6),
+        parent: (199020, 5311, 6),
     },
     Sibling {
         name: "the two guards of the acceptance program",
@@ -588,7 +588,7 @@ guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF
         root: "startup",
         blocked: r#"guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF-8"); }"#,
         targeted: (1970, 23, 2),
-        parent: (198329, 4686, 6),
+        parent: (201074, 5348, 6),
     },
 ];
 

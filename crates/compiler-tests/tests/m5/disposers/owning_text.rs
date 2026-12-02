@@ -294,7 +294,7 @@ fn outer_disposer_runs_once_then_drops_the_remaining_text_fields() {
                 max_depth: 5,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
-            let pinned = stats(200_864, 6_121, 5);
+            let pinned = stats(203_765, 6_819, 5);
             crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);
@@ -689,7 +689,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 b"dispose(value.child.text)"
             );
 
-            let pinned = stats(219_299, 8_617, 5);
+            let pinned = stats(222_380, 9_351, 5);
             crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);
@@ -750,7 +750,7 @@ fn written_field_disposal_siblings_keep_their_parent_caps() {
                 assert!(matches!(active.dependencies(), [edge]
                     if edge.contract == DependencyContract::BuiltinDispose));
             }
-            let pinned = stats(195_252, 5_415, 5);
+            let pinned = stats(198_093, 6_101, 5);
             crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             let (exact, short) = caps(pinned);

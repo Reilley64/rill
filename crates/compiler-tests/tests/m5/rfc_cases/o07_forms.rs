@@ -139,7 +139,7 @@ function withTextOverlap(): i32 {
 }
 "#,
     typed_stats: (440309, 56496, 12),
-    graph: (GraphCompletion::SourceRejected, (191291, 4932, 5)),
+    graph: (GraphCompletion::SourceRejected, (194012, 5594, 5)),
     roots: &[
         Root {
             name: "withText",
@@ -219,7 +219,7 @@ function writeOwnerWhileLive(): i32 {
 }
 "#,
     typed_stats: (450042, 57685, 12),
-    graph: (GraphCompletion::SourceRejected, (201205, 6519, 5)),
+    graph: (GraphCompletion::SourceRejected, (203926, 7181, 5)),
     roots: &[
         Root {
             name: "readFirst",
@@ -349,7 +349,7 @@ function makeLocalBound(q: &i32): Holder {
 }
 "#,
     typed_stats: (442471, 56758, 12),
-    graph: (GraphCompletion::SourceRejected, (193597, 5119, 5)),
+    graph: (GraphCompletion::SourceRejected, (196318, 5781, 5)),
     roots: &[
         Root {
             name: "make",
@@ -442,7 +442,7 @@ function nestedLiteral(): i32 {
 }
 "#,
     typed_stats: (446791, 57467, 12),
-    graph: (GraphCompletion::Incomplete, (194105, 4675, 5)),
+    graph: (GraphCompletion::Incomplete, (196826, 5337, 5)),
     roots: &[
         Root {
             name: "refToShared",
@@ -595,7 +595,7 @@ function localReferent(): i32 {
 }
 "#,
     typed_stats: (453357, 58846, 12),
-    graph: (GraphCompletion::SourceRejected, (206247, 7929, 6)),
+    graph: (GraphCompletion::SourceRejected, (208968, 8591, 6)),
     roots: &[
         Root {
             name: "replaceMember",
@@ -749,7 +749,7 @@ function recordUpdateOverlap(): i32 {
 }
 "#,
     typed_stats: (443276, 57156, 12),
-    graph: (GraphCompletion::Incomplete, (194810, 5379, 6)),
+    graph: (GraphCompletion::Incomplete, (197531, 6041, 6)),
     roots: &[
         Root {
             name: "exclusiveOverlap",
