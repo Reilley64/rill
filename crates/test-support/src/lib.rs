@@ -1,14 +1,19 @@
 use std::{
     fs,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Write},
     path::Path,
     process::{Child, Command, Output, Stdio},
     sync::{Mutex, MutexGuard},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
+#[cfg(unix)]
+use std::os::unix::process::ExitStatusExt;
+
 const BUSY_ATTEMPTS: u32 = 5;
+const SIGKILL: i32 = 9;
+const KILLED_AT_LAUNCH: Duration = Duration::from_secs(1);
 
 static LAUNCH: Mutex<()> = Mutex::new(());
 
@@ -68,8 +73,44 @@ pub fn spawn_staged(command: &mut Command) -> io::Result<Child> {
 }
 
 /// Run `command` to completion and collect its output. See [`spawn_staged`].
+///
+/// A child that dies by `SIGKILL` in under one second with no standard output
+/// and no standard error was killed by the host at launch, not by its own
+/// work: it is run once more, after one line on standard error that names the
+/// calling test, the signal and the elapsed time of the first attempt. Any
+/// other result is returned at once, and there is never a second retry.
 pub fn run_staged(command: &mut Command) -> io::Result<Output> {
+    let started = Instant::now();
+    let output = spawn_staged(command)?.wait_with_output()?;
+    let elapsed = started.elapsed();
+    if !killed_at_launch(&output, elapsed) {
+        return Ok(output);
+    }
+    let thread = thread::current();
+    let _ = writeln!(
+        io::stderr(),
+        "rill-test-support: {}: child {} killed by signal {SIGKILL} after {elapsed:?} with no output; running it once more",
+        thread.name().unwrap_or("unnamed thread"),
+        Path::new(command.get_program()).display()
+    );
     spawn_staged(command)?.wait_with_output()
+}
+
+#[cfg(unix)]
+fn killed_by_sigkill(output: &Output) -> bool {
+    output.status.signal() == Some(SIGKILL)
+}
+
+#[cfg(not(unix))]
+fn killed_by_sigkill(_: &Output) -> bool {
+    false
+}
+
+fn killed_at_launch(output: &Output, elapsed: Duration) -> bool {
+    killed_by_sigkill(output)
+        && elapsed < KILLED_AT_LAUNCH
+        && output.stdout.is_empty()
+        && output.stderr.is_empty()
 }
 
 #[cfg(test)]
@@ -128,5 +169,75 @@ mod tests {
             thread.join().unwrap();
         }
         let _ = fs::remove_dir_all(&root);
+    }
+
+    fn attempts(root: &Path, script: &str) -> (Output, usize) {
+        let counter = root.join("attempts");
+        let output = run_staged(
+            Command::new("sh")
+                .arg("-c")
+                .arg(format!("echo >> \"$0\"; {script}"))
+                .arg(&counter),
+        )
+        .unwrap();
+        let count = fs::read_to_string(counter).unwrap().lines().count();
+        (output, count)
+    }
+
+    #[test]
+    fn a_fast_silent_sigkill_is_run_once_more_and_never_twice() {
+        let root = scratch("kill-fast");
+        let (output, count) = attempts(&root, "kill -9 $$");
+        assert_eq!(output.status.signal(), Some(SIGKILL));
+        assert_eq!(count, 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_fast_silent_sigkill_that_the_retry_survives_returns_the_second_run() {
+        let root = scratch("kill-once");
+        let (output, count) = attempts(
+            &root,
+            "if [ \"$(wc -l < \"$0\")\" -lt 2 ]; then kill -9 $$; fi; echo done",
+        );
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "done\n");
+        assert_eq!(count, 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_slow_sigkill_is_not_run_again() {
+        let root = scratch("kill-slow");
+        let (output, count) = attempts(
+            &root,
+            "perl -e 'select(undef, undef, undef, 1.2)'; kill -9 $$",
+        );
+        assert_eq!(output.status.signal(), Some(SIGKILL));
+        assert_eq!(count, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_sigkill_with_output_is_not_run_again() {
+        for script in ["echo out; kill -9 $$", "echo err >&2; kill -9 $$"] {
+            let root = scratch("kill-output");
+            let (output, count) = attempts(&root, script);
+            assert_eq!(output.status.signal(), Some(SIGKILL));
+            assert_eq!(count, 1, "{script}");
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn another_signal_and_a_nonzero_exit_are_not_run_again() {
+        for (script, signal, code) in [("kill -11 $$", Some(11), None), ("exit 3", None, Some(3))] {
+            let root = scratch("other");
+            let (output, count) = attempts(&root, script);
+            assert_eq!(output.status.signal(), signal, "{script}");
+            assert_eq!(output.status.code(), code, "{script}");
+            assert_eq!(count, 1, "{script}");
+            let _ = fs::remove_dir_all(&root);
+        }
     }
 }
