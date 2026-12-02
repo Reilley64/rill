@@ -98,7 +98,7 @@ depends = ["doctor"]
 run = ["python tools/check_docs.py", "python tools/row_tests.py check", "git diff --check"]
 
 [tasks."check:comments"]
-description = "Refuse every Rust comment in the tree that is outside the keep list"
+description = "Refuse every Rust and stdlib Rill comment in the tree that is outside the keep list"
 depends = ["doctor"]
 run = "python tools/check_comments.py --tree"
 

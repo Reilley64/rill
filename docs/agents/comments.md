@@ -1,6 +1,6 @@
-# Comments in Rust code
+# Comments in Rust and Rill code
 
-Policy for `//` and `/* */` comments in every tracked Rust source (`.rs`) in the repository. The policy is Rust-only: `.rill`, YAML and other text are outside it. A comment cannot be checked; a test, a type or a diagnostic can. Agents copy what they read, so a comment that excuses a workaround breeds more workarounds.
+Policy for `//` and `/* */` comments in every tracked Rust source (`.rs`) in the repository and in every Rill source under `stdlib/` (`stdlib/**/*.rill`). [Rill sources](#rill-sources) lists what is in scope and what is not. A comment cannot be checked; a test, a type or a diagnostic can. Agents copy what they read, so a comment that excuses a workaround breeds more workarounds.
 
 ## Policy
 
@@ -17,6 +17,21 @@ Nothing else is kept. In particular these are not forms 1 to 4 and go:
 - A lint suppression's justification written as a comment. A `reason` argument on the attribute is not a comment; see [Lint reasons](#lint-reasons).
 - A `TODO`, `FIXME` or `NOTE`, a banner, narration, and commented-out code.
 - A link with prose around it.
+
+## Rill sources
+
+`stdlib/**/*.rill` is executable source that agents copy from, so the policy's forms apply to its `//` and `/* */` comments. Rill comments are lexed as `crates/compiler/src/lexer.rs` lexes them: a line comment runs to the end of the line, and a block comment nests. A `//` inside a string, character, raw string or template text is not a comment.
+
+Two of the four forms exist for Rill: form 1, a license header at the top of the file, and form 4, a comment that is only a link. Rill has no doc-comment or SAFETY form (forms 2 and 3), so `///` and `//!` are plain comments there and go.
+
+Outside the policy, by path:
+
+- `prototypes/**/*.rill`: design examples for readers.
+- `.rill` test fixtures: `crates/compiler-tests/tests/**`, `tests/**`.
+- Rill quoted inside a Rust string, including a Rust test.
+- Workflow YAML (`.github/workflows/*.yml`): [.github/AGENTS.md](../../.github/AGENTS.md) governs its comments, and nothing lints them.
+
+`tools/check_comments.py` reads `stdlib/**/*.rill` in `--tree` and diff mode. A narration comment in a `stdlib/` file fails; a link-only comment passes; a comment in any path above is not read.
 
 ## Lint reasons
 

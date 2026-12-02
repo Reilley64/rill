@@ -1,7 +1,8 @@
-"""Refuse Rust comments outside the keep list in docs/agents/comments.md.
+"""Refuse Rust and standard-library Rill comments outside the keep list in docs/agents/comments.md.
 
 By default the check reads the comments added or changed against the merge base.
-`--tree` reads every comment in the tracked and untracked Rust sources instead.
+`--tree` reads every comment in the tracked and untracked sources instead.
+The sources are every `.rs` file and every `.rill` file under `stdlib/`.
 The base is `--base`, else `origin/$GITHUB_BASE_REF` on a pull request, else `origin/main`.
 That covers a pull request run and a dispatched run on a branch with no pull request.
 The checkout needs the full history of the base (`fetch-depth: 0`).
@@ -16,6 +17,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST_FILES = "*.rs"
+RILL_FILES = "stdlib/*.rill"
 MESSAGE = (
     "Remove the comment. If it explains a workaround, fix the root cause; "
     "if it states a rule, write a test or a type; if it records a decision, "
@@ -24,6 +26,7 @@ MESSAGE = (
 
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 RAW_OPEN = re.compile(r'(#*)"')
+IDENT_OR_NUMBER = re.compile(r"\w+")
 BEAD = r"(?:ri|ci)-(?:[a-z0-9]{3}|(?=[a-z]*\d)[a-z0-9]{4,8})(?:\.\d+)*"
 DOCUMENT = r"docs/(?:rfcs|adr)/[\w./-]+(?:#[\w-]+)?"
 LINK_ONLY = re.compile(f"(?:{BEAD}|{DOCUMENT})")
@@ -268,6 +271,111 @@ def check_source(source, inner_public=False, changed=None, api=True):
     return sorted(found)
 
 
+def scan_rill(source):
+    """Return the comments of Rill source, found the way crates/compiler/src/lexer.rs lexes it.
+
+    A line comment starts with `//` and ends before the next line ending. A block comment starts with `/*`, nests and
+    ends at the matching `*/`. A `//` or `/*` inside a string, character, raw string or template text is not a comment;
+    a template hole (`${ .. }`) holds code, so a comment there is one.
+    """
+    n = len(source)
+    comments = []
+    frames = []
+    i = 0
+    while i < n:
+        char = source[i]
+        if frames and frames[-1] == "template":
+            if char == "`":
+                frames.pop()
+            elif source.startswith("${", i):
+                frames.append(0)
+                i += 1
+            elif char == "\\":
+                i += 1
+            i += 1
+        elif source.startswith("//", i):
+            j = i
+            while j < n and source[j] not in "\r\n":
+                j += 1
+            comments.append(Comment(i, j, source[i:j], ()))
+            i = j
+        elif source.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if source.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif source.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            comments.append(Comment(i, j, source[i:j], ()))
+            i = j
+        elif char in "\"'":
+            j = i + 1
+            while j < n and source[j] not in (char, "\r", "\n"):
+                j += 2 if source[j] == "\\" else 1
+            i = j + 1 if j < n and source[j] == char else j
+        elif char == "`":
+            frames.append("template")
+            i += 1
+        elif IDENT_OR_NUMBER.match(source, i):
+            word = IDENT_OR_NUMBER.match(source, i)
+            opening = RAW_OPEN.match(source, word.end()) if word[0] == "r" else None
+            if opening:
+                closing = '"' + opening[1]
+                j = source.find(closing, opening.end())
+                i = n if j < 0 else j + len(closing)
+            else:
+                i = word.end()
+        else:
+            if frames and char == "{":
+                frames[-1] += 1
+            elif frames and char == "}":
+                if frames[-1]:
+                    frames[-1] -= 1
+                else:
+                    frames.pop()
+            i += 1
+    return comments
+
+
+def check_rill_source(source, changed=None):
+    """Return (line, text) for each Rill comment outside the keep list that touches a changed line (any line when None).
+
+    Rill has two forms: a license header at the top of the file and a comment that is only a link. It has no doc-comment
+    or SAFETY form, so `///` and `//!` are plain comments.
+    """
+    comments = scan_rill(source)
+    starts = [0] + [m.end() for m in re.finditer("\n", source)]
+
+    def line_of(offset):
+        return bisect.bisect_right(starts, offset)
+
+    groups = []
+    previous_line = None
+    for comment in comments:
+        full_line = not source[source_line_start(source, comment.start):comment.start].strip()
+        line = comment.text.startswith("//") and full_line
+        if line and previous_line == line_of(comment.start) - 1:
+            groups[-1].append(comment)
+        else:
+            groups.append([comment])
+        previous_line = line_of(comment.end) if line else None
+
+    found = []
+    for group in groups:
+        first = group[0]
+        if not source[:first.start].strip() and LICENSE.match(first.body):
+            continue
+        for comment in group:
+            if LINK_ONLY.fullmatch(comment.body):
+                continue
+            first_line, last_line = line_of(comment.start), line_of(max(comment.end - 1, comment.start))
+            if changed is None or any(line in changed for line in range(first_line, last_line + 1)):
+                found.append((first_line, comment.text.splitlines()[0]))
+    return sorted(found)
+
+
 def is_public_module(root, relative):
     path = root / relative
     if path.name == "lib.rs":
@@ -298,8 +406,12 @@ def git(root, *args):
     return result.stdout
 
 
-def rust_sources(paths):
-    return [p for p in paths if p.endswith(".rs")]
+def is_rill(path):
+    return path.startswith("stdlib/") and path.endswith(".rill")
+
+
+def checked_sources(paths):
+    return [p for p in paths if p.endswith(".rs") or is_rill(p)]
 
 
 def merge_base(root, base):
@@ -314,10 +426,10 @@ def merge_base(root, base):
 
 
 def added_lines(root, base):
-    """Map each Rust source to the set of lines the working tree adds or changes against `base`."""
+    """Map each checked source to the set of lines the working tree adds or changes against `base`."""
     changed = {}
     path = None
-    diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, "--", RUST_FILES)
+    diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, "--", RUST_FILES, RILL_FILES)
     for line in diff.splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
@@ -325,10 +437,10 @@ def added_lines(root, base):
             hunk = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
             first, count = int(hunk[1]), int(hunk[2] if hunk[2] is not None else 1)
             changed.setdefault(path, set()).update(range(first, first + count))
-    untracked = git(root, "ls-files", "--others", "--exclude-standard", "--", RUST_FILES).splitlines()
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "--", RUST_FILES, RILL_FILES).splitlines()
     for path in untracked:
         changed[path] = None
-    return {p: lines for p, lines in changed.items() if rust_sources([p])}
+    return {p: lines for p, lines in changed.items() if checked_sources([p])}
 
 
 def main(argv=None, root=ROOT):
@@ -339,8 +451,8 @@ def main(argv=None, root=ROOT):
     root = Path(root)
 
     if options.tree:
-        listed = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--", RUST_FILES)
-        targets = {path: None for path in rust_sources(listed.splitlines())}
+        listed = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--", RUST_FILES, RILL_FILES)
+        targets = {path: None for path in checked_sources(listed.splitlines())}
         scope = "every comment"
     else:
         base = merge_base(root, options.base)
@@ -353,6 +465,9 @@ def main(argv=None, root=ROOT):
         if not file.is_file():
             continue
         source = file.read_text(errors="replace")
+        if is_rill(path):
+            problems += [f"{path}:{line}: {text}" for line, text in check_rill_source(source, changed)]
+            continue
         inner = ("//!" in source or "/*!" in source) and is_public_module(root, path)
         api = is_callable_by_other_crates(root, path)
         problems += [f"{path}:{line}: {text}" for line, text in check_source(source, inner, changed, api)]
@@ -360,7 +475,8 @@ def main(argv=None, root=ROOT):
         print("\n".join(problems), file=sys.stderr)
         print(f"\ncheck_comments: {len(problems)} comment(s) outside the keep list.\n{MESSAGE}", file=sys.stderr)
         return 1
-    print(f"check_comments: {scope} in {len(targets)} Rust file(s): all in the keep list")
+    rill = len([path for path in targets if is_rill(path)])
+    print(f"check_comments: {scope} in {len(targets) - rill} Rust file(s) and {rill} Rill file(s): all in the keep list")
     return 0
 
 
