@@ -752,6 +752,12 @@ fn cleanup_of<'g>(
         }),
         StorageCleanup::ReleaseGuard(release) => Ok(release.cleanup(place)),
         StorageCleanup::DisposeListI32(disposal) => Ok(disposal.cleanup(place)),
+        StorageCleanup::DisposeList(disposal) => Ok(Cleanup::DisposeList {
+            operand: place,
+            implementation: disposal.list.implementation,
+            bridge: disposal.list.bridge,
+            element: disposal.element,
+        }),
         StorageCleanup::DisposeOwnedListIterI32(disposal) => Ok(Cleanup::DisposeOwnedListIterI32 {
             cursor: place,
             implementation: disposal.implementation,
@@ -852,6 +858,7 @@ fn cleanup_operation<'g>(
         cleanup @ (Cleanup::DropFreshResultError { .. }
         | Cleanup::DropOptionPayload { .. }
         | Cleanup::DisposeListI32 { .. }
+        | Cleanup::DisposeList { .. }
         | Cleanup::DisposeOwnedListIterI32 { .. }
         | Cleanup::DisposeListText { .. }
         | Cleanup::DisposeOwnedListIterText { .. }
