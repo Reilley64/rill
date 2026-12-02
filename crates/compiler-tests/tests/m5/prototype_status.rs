@@ -17,7 +17,7 @@ const STRING_APPEND_GROWTH: &str =
     include_str!("../../../../tests/prototypes/string-append-growth.rill");
 const HEADER: &str = "# Prototype status: one row per program and installed load mode, regenerated through the public pipeline by prototype_status::committed_table_matches_the_pipeline (`mise run status:prototypes`).\n\
 # Columns: program, mode (run, test), load (ok, or the first failure as kind:code:message:source text), typed (typed completion, - without one), then the application roots of the ownership graph by completion (checked counts roots with MIR; - without a receipt).\n\
-# Then runs (ok when the acceptance test passes the program through the real rill binary on every platform, - otherwise; carried through from this file and held equal to the acceptance test's passing set by `mise run test:prototypes`) and slice (the slice or bucket from prototype-slices.tsv, with the missing feature for buckets D and E).\n\
+# Then runs (ok when the acceptance test passes the program in that mode through the real rill binary on every platform, - otherwise; carried through from this file and held equal to the acceptance test's passing set by `mise run test:prototypes`) and slice (the slice or bucket from prototype-slices.tsv, with the missing feature for buckets D and E).\n\
 program\tmode\tload\ttyped\tchecked\tincomplete\tsource_rejected\tresource_limit\truns\tslice\n";
 
 struct Program {
@@ -168,7 +168,6 @@ fn complete(computed: &str, committed: &str, slices: &str) -> Result<String, Str
         mappings.insert(program, (slice, missing));
     }
     let mut carried = BTreeMap::new();
-    let mut modes: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for fields in data_rows(committed) {
         let runs = fields.get(8).copied().unwrap_or("-");
         if !matches!(runs, "ok" | "-") {
@@ -178,12 +177,6 @@ fn complete(computed: &str, committed: &str, slices: &str) -> Result<String, Str
             ));
         }
         carried.insert((fields[0], fields[1]), runs);
-        modes.entry(fields[0]).or_default().insert(runs);
-    }
-    if let Some((program, _)) = modes.iter().find(|(_, runs)| runs.len() > 1) {
-        return Err(format!(
-            "{program} reads ok in one mode row but not the other"
-        ));
     }
     let mut table = HEADER.to_owned();
     let mut placed = BTreeSet::new();
@@ -336,9 +329,9 @@ fn committed(runs: [&str; 2]) -> String {
 
 #[test]
 fn the_runs_value_is_carried_through_and_the_slice_is_joined() {
-    let table = complete(LOADED, &committed(["ok", "ok"]), MAPPED).unwrap();
+    let table = complete(LOADED, &committed(["ok", "-"]), MAPPED).unwrap();
     assert!(table.ends_with(
-        "alpha\trun\tok\tChecked\t1\t0\t0\t0\tok\t1\nalpha\ttest\tok\tChecked\t1\t0\t0\t0\tok\t1\n"
+        "alpha\trun\tok\tChecked\t1\t0\t0\t0\tok\t1\nalpha\ttest\tok\tChecked\t1\t0\t0\t0\t-\t1\n"
     ));
     let table = complete(LOADED, "", MAPPED).unwrap();
     assert!(table.contains("\t0\t-\t1\n"));
@@ -376,10 +369,4 @@ fn a_runs_value_other_than_ok_or_dash_fails() {
             format!("alpha run: runs reads {value:?}, not ok or -")
         );
     }
-}
-
-#[test]
-fn a_program_reading_ok_in_one_mode_row_only_fails() {
-    let error = complete(LOADED, &committed(["ok", "-"]), MAPPED).unwrap_err();
-    assert_eq!(error, "alpha reads ok in one mode row but not the other");
 }

@@ -1,15 +1,15 @@
 # Prototype status: one row per program and installed load mode, regenerated through the public pipeline by prototype_status::committed_table_matches_the_pipeline (`mise run status:prototypes`).
 # Columns: program, mode (run, test), load (ok, or the first failure as kind:code:message:source text), typed (typed completion, - without one), then the application roots of the ownership graph by completion (checked counts roots with MIR; - without a receipt).
-# Then runs (ok when the acceptance test passes the program through the real rill binary on every platform, - otherwise; carried through from this file and held equal to the acceptance test's passing set by `mise run test:prototypes`) and slice (the slice or bucket from prototype-slices.tsv, with the missing feature for buckets D and E).
+# Then runs (ok when the acceptance test passes the program in that mode through the real rill binary on every platform, - otherwise; carried through from this file and held equal to the acceptance test's passing set by `mise run test:prototypes`) and slice (the slice or bucket from prototype-slices.tsv, with the missing feature for buckets D and E).
 program	mode	load	typed	checked	incomplete	source_rejected	resource_limit	runs	slice
 hello-world	run	ok	Checked	1	0	0	0	ok	1
-hello-world	test	ok	Checked	1	0	0	0	ok	1
+hello-world	test	ok	Checked	1	0	0	0	-	1
 string-append	run	ok	Checked	1	0	0	0	ok	1
-string-append	test	ok	Checked	1	0	0	0	ok	1
+string-append	test	ok	Checked	1	0	0	0	-	1
 string-append-growth	run	ok	Checked	1	0	0	0	ok	1
-string-append-growth	test	ok	Checked	1	0	0	0	ok	1
-prototypes/01-basics.rill	run	ok	Checked	4	5	0	0	-	?
-prototypes/01-basics.rill	test	ok	Checked	4	5	0	0	-	?
+string-append-growth	test	ok	Checked	1	0	0	0	-	1
+prototypes/01-basics.rill	run	ok	Checked	4	5	0	0	-	B
+prototypes/01-basics.rill	test	ok	Checked	4	5	0	0	-	B
 prototypes/02-caused-by-errors.rill	run	ok	Incomplete	-	-	-	-	-	5
 prototypes/02-caused-by-errors.rill	test	ok	Incomplete	-	-	-	-	-	5
 prototypes/03-overloads.rill	run	SourceRejected:R0400:import has no public target:map	-	-	-	-	-	-	4
@@ -50,16 +50,16 @@ prototypes/19-clocks-cancellation.rill	run	SourceRejected:R0400:import has no pu
 prototypes/19-clocks-cancellation.rill	test	SourceRejected:R0400:import has no public target:SignedDuration	-	-	-	-	-	-	D: needs an OS source
 prototypes/20-stacks-recursion.rill	run	SourceRejected:R0400:import has no public target:spawnWithStack	-	-	-	-	-	-	7
 prototypes/20-stacks-recursion.rill	test	SourceRejected:R0400:import has no public target:spawnWithStack	-	-	-	-	-	-	7
-prototypes/21-diagnostics/empty.rill	run	ok	Checked	2	0	0	0	-	?
-prototypes/21-diagnostics/empty.rill	test	ok	Checked	2	0	0	0	-	?
-prototypes/21-diagnostics/expect-failures.rill	run	ok	Checked	3	3	0	0	-	?
-prototypes/21-diagnostics/expect-failures.rill	test	ok	Checked	3	3	0	0	-	?
-prototypes/21-diagnostics/locations.rill	run	ok	Checked	2	1	0	0	-	?
-prototypes/21-diagnostics/locations.rill	test	ok	Checked	2	1	0	0	-	?
-prototypes/21-diagnostics/valid.rill	run	ok	Incomplete	-	-	-	-	-	?
-prototypes/21-diagnostics/valid.rill	test	ok	Incomplete	-	-	-	-	-	?
-prototypes/21-diagnostics/warning.rill	run	ok	Checked	2	0	0	0	-	?
-prototypes/21-diagnostics/warning.rill	test	ok	Checked	2	0	0	0	-	?
+prototypes/21-diagnostics/empty.rill	run	ok	Checked	2	0	0	0	-	A
+prototypes/21-diagnostics/empty.rill	test	ok	Checked	2	0	0	0	-	A
+prototypes/21-diagnostics/expect-failures.rill	run	ok	Checked	3	3	0	0	-	B
+prototypes/21-diagnostics/expect-failures.rill	test	ok	Checked	3	3	0	0	-	B
+prototypes/21-diagnostics/locations.rill	run	ok	Checked	2	1	0	0	-	A
+prototypes/21-diagnostics/locations.rill	test	ok	Checked	2	1	0	0	-	A
+prototypes/21-diagnostics/valid.rill	run	ok	Incomplete	-	-	-	-	-	A
+prototypes/21-diagnostics/valid.rill	test	ok	Incomplete	-	-	-	-	-	A
+prototypes/21-diagnostics/warning.rill	run	ok	Checked	2	0	0	0	-	A
+prototypes/21-diagnostics/warning.rill	test	ok	Checked	2	0	0	0	-	A
 prototypes/22-networking.rill	run	SourceRejected:R0400:import has no public target:import std::hash::hash;	-	-	-	-	-	-	E: touches a gated bridge
 prototypes/22-networking.rill	test	SourceRejected:R0400:import has no public target:import std::hash::hash;	-	-	-	-	-	-	E: touches a gated bridge
 prototypes/23-tls/values.rill	run	SourceRejected:R0400:import has no public target:import std::hash::hash;	-	-	-	-	-	-	E: touches a gated bridge

@@ -224,29 +224,30 @@ const PASSING: [(&str, &str, &str, &[u8]); 3] = [
     ),
 ];
 
-fn runs_ok(table: &str) -> BTreeSet<String> {
+fn runs_ok(table: &str) -> BTreeSet<(String, String)> {
     let mut rows = table.lines().filter(|line| !line.starts_with('#'));
     let header: Vec<&str> = rows.next().expect("a header row").split('\t').collect();
-    let runs = header
-        .iter()
-        .position(|column| *column == "runs")
-        .expect("a runs column");
+    let column = |name: &str| {
+        header
+            .iter()
+            .position(|candidate| *candidate == name)
+            .unwrap_or_else(|| panic!("a {name} column"))
+    };
+    let (mode, runs) = (column("mode"), column("runs"));
     rows.map(|row| row.split('\t').collect::<Vec<_>>())
         .filter(|fields| fields[runs] == "ok")
-        .map(|fields| fields[0].to_owned())
+        .map(|fields| (fields[0].to_owned(), fields[mode].to_owned()))
         .collect()
 }
 
-fn runs_mismatch(passed: &BTreeSet<String>, table: &str) -> Vec<String> {
+fn runs_mismatch(passed: &BTreeSet<(String, String)>, table: &str) -> Vec<String> {
     let marked = runs_ok(table);
     passed
         .difference(&marked)
-        .map(|program| format!("{program} passes but its row does not read ok"))
-        .chain(
-            marked.difference(passed).map(|program| {
-                format!("{program} reads ok but the acceptance test does not pass it")
-            }),
-        )
+        .map(|(program, mode)| format!("{program} {mode} passes but its row does not read ok"))
+        .chain(marked.difference(passed).map(|(program, mode)| {
+            format!("{program} {mode} reads ok but the acceptance test does not pass it")
+        }))
         .collect()
 }
 
@@ -258,37 +259,49 @@ fn the_programs_it_passes_are_the_programs_the_status_table_marks_ok() {
         let entry = workspace.entry(file, source);
         let output = workspace.rill(&["run", &entry]);
         if output.status.code() == Some(0) && output.stdout == stdout && output.stderr.is_empty() {
-            passed.insert(name.to_owned());
+            passed.insert((name.to_owned(), "run".to_owned()));
         }
     }
     assert_eq!(runs_mismatch(&passed, STATUS), Vec::<String>::new());
     workspace.assert_no_scratch();
 }
 
-const FIXTURE: &str = "# header\nprogram\tmode\truns\tslice\nalpha\trun\tok\t1\nalpha\ttest\tok\t1\nbeta\trun\t-\t2\nbeta\ttest\t-\t2\n";
+const FIXTURE: &str = "# header\nprogram\tmode\truns\tslice\nalpha\trun\tok\t1\nalpha\ttest\t-\t1\nbeta\trun\t-\t2\nbeta\ttest\t-\t2\n";
+
+fn pairs<const N: usize>(rows: [(&str, &str); N]) -> BTreeSet<(String, String)> {
+    rows.map(|(program, mode)| (program.to_owned(), mode.to_owned()))
+        .into()
+}
 
 #[test]
 fn a_status_row_reading_ok_that_the_acceptance_test_does_not_pass_fails_it() {
-    let passed = BTreeSet::new();
     assert_eq!(
-        runs_mismatch(&passed, FIXTURE),
-        ["alpha reads ok but the acceptance test does not pass it"]
+        runs_mismatch(&BTreeSet::new(), FIXTURE),
+        ["alpha run reads ok but the acceptance test does not pass it"]
     );
 }
 
 #[test]
 fn a_program_the_acceptance_test_passes_that_reads_dash_fails_it() {
-    let passed = BTreeSet::from(["alpha".to_owned(), "beta".to_owned()]);
+    let passed = pairs([("alpha", "run"), ("beta", "run")]);
     assert_eq!(
         runs_mismatch(&passed, FIXTURE),
-        ["beta passes but its row does not read ok"]
+        ["beta run passes but its row does not read ok"]
+    );
+}
+
+#[test]
+fn a_mode_the_acceptance_test_does_not_pass_reads_dash_even_when_the_other_mode_passes() {
+    let passed = pairs([("alpha", "run"), ("alpha", "test")]);
+    assert_eq!(
+        runs_mismatch(&passed, FIXTURE),
+        ["alpha test passes but its row does not read ok"]
     );
 }
 
 #[test]
 fn the_passing_set_equal_to_the_ok_rows_is_no_mismatch() {
-    let passed = BTreeSet::from(["alpha".to_owned()]);
-    assert!(runs_mismatch(&passed, FIXTURE).is_empty());
+    assert!(runs_mismatch(&pairs([("alpha", "run")]), FIXTURE).is_empty());
 }
 
 #[test]
