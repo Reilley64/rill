@@ -1221,9 +1221,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.program.slots[root].exclusive_member |= exclusive_member;
             let cleanup = if owns_text(ty) || self.types.is_bytes(ty) {
                 StorageCleanup::Drop
-            } else if reference_member || matches!(ty.as_ref(), TypeTerm::Primitive(_)) {
-                StorageCleanup::End
-            } else if matches!(projection, Projection::Field(_)) && self.types.unit_enum(ty) {
+            } else if reference_member
+                || matches!(ty.as_ref(), TypeTerm::Primitive(_))
+                || matches!(projection, Projection::Field(_)) && self.types.unit_enum(ty)
+            {
                 StorageCleanup::End
             } else if matches!(projection, Projection::Field(_)) && self.types.is_bytes_list(ty) {
                 StorageCleanup::DisposeList(self.types.bytes_list_disposal(
