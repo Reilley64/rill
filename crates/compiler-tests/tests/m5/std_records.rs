@@ -1,6 +1,7 @@
 use super::guards::{Triple, assert_graph_caps, assert_targeted_caps, programs, root, trace};
 use super::*;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
+use compiler::analysis::typed::TypedCompletion;
 
 const INPUTS: &str = "import std::env::{Inputs};\n";
 const ENV_ERROR: &str = "import std::env::{EnvError};\n";
@@ -581,6 +582,27 @@ fn unsupported_siblings_keep_their_parent_caps() {
                 row.name
             );
             crate::limit::assert_graph_limit(&parent);
+        },
+    );
+}
+
+#[test]
+fn a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership() {
+    installed(
+        "std_records::a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership",
+        |request| {
+            let source = "import std::core::dispose as release;\nenum Shape { Round, Flat }\nimplement release(value: Shape): void {}\ntype Holder = { shape: Shape; }\nfunction g(value: Holder): void {}";
+            fs::write(&request.entry, format!("{}\n{source}", super::IMPORTS)).unwrap();
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+                assert!(typed.receipt().is_none());
+            }
         },
     );
 }
