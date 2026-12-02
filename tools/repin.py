@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "compiler-tests"
 CHILD_TIMEOUT = 900
 SIGNAL_RETRIES = 2
+PROGRESS_EVERY = 50
 FAMILIES = ("typed", "graph", "body", "root", "limit", "unknown")
 NUMBER = r"\d[\d_]*"
 OLD_CAP = re.compile(r"(?i)(?<![a-z0-9])(?:old|parent|pre_equality_graph)(?![a-z0-9])")
@@ -181,7 +182,7 @@ def run_test(executable, name, cwd, env, report_file, timeout):
     return {**result, "attempts": attempts}
 
 
-def run_all(binaries, out_dir, env, jobs, timeout, name_filter=None):
+def run_all(binaries, out_dir, env, jobs, timeout, name_filter=None, progress=None):
     """Run each test of each binary alone, `jobs` at a time. `binaries` holds (name, executable, directory)."""
     work = []
     for binary, executable, directory in binaries:
@@ -198,6 +199,8 @@ def run_all(binaries, out_dir, env, jobs, timeout, name_filter=None):
             futures[future] = binary
         for future in concurrent.futures.as_completed(futures):
             results.append({"bin": futures[future], **future.result()})
+            if progress and len(results) % PROGRESS_EVERY == 0:
+                progress(len(results), len(futures))
     return sorted(results, key=lambda result: (result["bin"], result["test"]))
 
 
@@ -527,7 +530,9 @@ def run_pass(args, root):
         for stale in (out_dir / "runs").glob("**/*.tsv"):
             stale.unlink()
     started = time.monotonic()
-    results = run_all(binaries, out_dir, env, args.jobs, args.timeout, args.filter)
+    results = run_all(
+        binaries, out_dir, env, args.jobs, args.timeout, args.filter,
+        lambda done, total: print(f"repin: {done} of {total} tests run", file=sys.stderr, flush=True))
     return out_dir, make_report(root, results, started, args.jobs)
 
 

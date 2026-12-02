@@ -173,6 +173,13 @@ class ReportTests(Fixture):
         self.assertEqual((self.root / "seen").read_text(), str(self.root / "out/tmp/m5"))
         self.assertTrue((self.root / "out/tmp/m5").is_dir())
 
+    def test_progress_is_reported_every_fifty_tests_so_a_long_run_is_not_silent(self):
+        script = self.root / "probe"
+        scenario_script(script, {f"t{index:03}": {} for index in range(120)})
+        seen = []
+        repin.run_all([("m5", str(script), str(self.root))], self.root / "out", self.env, 4, 30, None, lambda done, total: seen.append((done, total)))
+        self.assertEqual(seen, [(50, 120), (100, 120)])
+
     def test_the_filter_selects_tests_by_name(self):
         script = self.root / "probe"
         scenario_script(script, {"one": {}, "two": {}})
