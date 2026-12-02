@@ -175,6 +175,7 @@ A new proved root may re-pin whole-graph expectations, and only those.
 - `legacy_mir` re-blesses only the `standard` aggregate rows. Every application, disposer and graph digest row is byte-identical, and the commit states how many rows it re-blessed. A row that differs stops the ticket.
 - A non-flipping row may advance to a later blocker with its outcome unchanged, the new blocker asserted by site and the old cap giving `ResourceLimit` (chief on `ri-qlh.22.11`, 2026-12-02).
 - A row that reaches `ResourceLimit` only because the whole graph grew is re-pinned by hand with its outcome, blocker site and MIR restored at the new cap, and its old cap giving `ResourceLimit`. The commit lists the old and new triples; a row that does not return to its outcome stops the ticket (chief on `ri-qlh.22.36`, Q0, 2026-12-02).
+- **Note (2026-12-02, chief of staff, `ri-qlh.22.36`):** the line "No targeted depth rises" has one exception: a targeted depth may rise only for a root that advances to a later blocker or becomes `Checked` through a mandated rule. The commit names the root, which is pinned exact and one short, its old triple is asserted `ResourceLimit`, and whole-graph depth follows D2 (b). Example: the standard root `error.rill` function `error`, 2,070/218/2 to 2,431/279/4 (`m5::std_records::the_standard_error_root_is_the_one_root_whose_cost_moves`).
 
 ### An unsupported targeted route (owner decision D3 (b), narrowly, 2026-11-22)
 
