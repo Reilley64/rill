@@ -292,10 +292,11 @@ fn check_receipt<'g>(
     }
     macro_rules! check_stats {
         ($measured:expr, $pinned:expr, $($message:tt)+) => {
-            if crate::limit::reporting() {
-                crate::limit::assert_stats($measured, $pinned, format!($($message)+));
+            let pinned = $pinned;
+            if crate::limit::reporting() && pinned.work != 0 {
+                crate::limit::assert_stats($measured, pinned, format!($($message)+));
             } else {
-                check_eq!($measured, $pinned, $($message)+);
+                check_eq!($measured, pinned, $($message)+);
             }
         };
     }
