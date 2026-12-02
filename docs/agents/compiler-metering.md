@@ -167,6 +167,15 @@ A new proved root may re-pin whole-graph expectations, and only those.
 - **Check:** the historical totals stay in the commit message.
 - **Example:** `d647a5a8` (canonical disposal of named scalar operands) adds 14 scalar `dispose` roots. The negative replacement graph moves to 203,358 / 8,126 / 3 and its two targeted budgets stay.
 
+**Standing ruling (2026-11-25, chief of staff, `ri-qlh.22.7` Q3 and Q4; amended 2026-12-02, `ri-qlh.22.11` and `ri-qlh.22.36`).** A new standard-library root that a ticket mandates may move whole-graph depth and the `legacy_mir` `standard` aggregate rows, because the aggregate digests every standard root together. Applied by `ri-qlh.26` (the std additions its ticket mandates), `ri-qlh.22.11` (`get` and `first` as proved roots, D2 (b)) and `ri-qlh.22.36`. Conditions:
+
+- One re-pin commit, containing nothing else.
+- Per new root, the commit gives the work and entries it adds, and names the root that sets any new depth. A test pins that root's own targeted triple.
+- No targeted depth rises. No outcome or blocker moves, with the two exceptions below.
+- `legacy_mir` re-blesses only the `standard` aggregate rows. Every application, disposer and graph digest row is byte-identical, and the commit states how many rows it re-blessed. A row that differs stops the ticket.
+- A non-flipping row may advance to a later blocker with its outcome unchanged, the new blocker asserted by site and the old cap giving `ResourceLimit` (chief on `ri-qlh.22.11`, 2026-12-02).
+- A row that reaches `ResourceLimit` only because the whole graph grew is re-pinned by hand with its outcome, blocker site and MIR restored at the new cap, and its old cap giving `ResourceLimit`. The commit lists the old and new triples; a row that does not return to its outcome stops the ticket (chief on `ri-qlh.22.36`, Q0, 2026-12-02).
+
 ### An unsupported targeted route (owner decision D3 (b), narrowly, 2026-11-22)
 
 A correctness fix may move the cap of an unsupported targeted route when the blocker site moves for a stated reason: the old number measured a path that skipped a check that the fix adds.
