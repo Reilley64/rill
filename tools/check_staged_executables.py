@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_DIRECTORIES = ["crates", "runtime", "tools"]
+RUST_FILES = "*.rs"
 HELPER_DIRECTORY = "crates/test-support/"
 EXECUTABLE = re.compile(r"current_exe\b|CARGO_BIN_EXE_")
 BINDING = re.compile(r"\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=;]+)?=([^;]*)", re.S)
@@ -52,9 +52,9 @@ def check_source(source):
 
 def rust_sources(root):
     listed = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", *SOURCE_DIRECTORIES],
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", RUST_FILES],
         cwd=root, text=True, capture_output=True, check=True).stdout.splitlines()
-    return [path for path in listed if path.endswith(".rs") and not path.startswith(HELPER_DIRECTORY)]
+    return [path for path in listed if not path.startswith(HELPER_DIRECTORY)]
 
 
 def main(argv=None, root=ROOT):
