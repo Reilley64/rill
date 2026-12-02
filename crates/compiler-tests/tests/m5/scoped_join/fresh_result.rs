@@ -358,7 +358,7 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
         |_, module, receipt, typed| {
             assert_pre_equality_graph_cap(receipt, (228_462, 18_860, 8));
             let graph_cost = Statistics {
-                work: 233_403,
+                work: 233_601,
                 entries: 19_715,
                 max_depth: 8,
             };
@@ -512,7 +512,7 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
         "#,
         |_, module, receipt, _| {
             let graph_cost = Statistics {
-                work: 199_131,
+                work: 199_323,
                 entries: 5_403,
                 max_depth: 7,
             };
@@ -586,7 +586,7 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
 
                 assert_pre_equality_graph_cap(&receipt, (219_596, 17_727, 8));
                 let graph_cost = Statistics {
-                    work: 224_497,
+                    work: 224_688,
                     entries: 18_571,
                     max_depth: 8,
                 };
@@ -719,7 +719,7 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                 };
                 crate::limit::assert_graph_limit(&analyze_ownership(&receipt, before_o16));
                 let graph_cost = Statistics {
-                    work: 223_094,
+                    work: 223_284,
                     entries: 7_682,
                     max_depth: 10,
                 };

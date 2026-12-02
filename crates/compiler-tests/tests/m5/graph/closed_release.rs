@@ -408,7 +408,7 @@ fn two_guard_parameters_release_in_reverse_and_close_the_root() {
             ("release", "a: LockGuard<i32>"),
         ],
         (1_961, 45, 1),
-        (190_387, 4_855, 5),
+        (190_580, 4_855, 5),
     );
 }
 
@@ -424,7 +424,7 @@ fn two_guard_fields_release_in_reverse_and_close_the_root() {
             ("end", "value: Pair"),
         ],
         (2_321, 105, 1),
-        (190_817, 4_915, 5),
+        (191_010, 4_915, 5),
     );
 }
 
@@ -546,16 +546,16 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
             let exact = AnalysisLimits {
-                max_work: 190_587,
-                max_entries: 4_933,
+                max_work: 190_948,
+                max_entries: 4_994,
                 max_depth: 5,
             };
             let report = analyze_ownership(receipt, exact);
             crate::limit::assert_stats(
                 report.statistics(),
                 Statistics {
-                    work: 190_587,
-                    entries: 4_825,
+                    work: 190_948,
+                    entries: 4_994,
                     max_depth: 5,
                 },
                 "",

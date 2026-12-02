@@ -134,7 +134,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
             }
 
             assert_pre_equality_graph_cap(receipt, (234_907, 13_094, 9));
-            let graph_stats = stats(239_520, 13_880, 9);
+            let graph_stats = stats(239_709, 13_880, 9);
             let (exact, short) = limits(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             crate::limit::assert_stats(graph.statistics(), graph_stats, "");

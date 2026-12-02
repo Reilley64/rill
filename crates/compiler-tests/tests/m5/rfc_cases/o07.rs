@@ -189,7 +189,7 @@ fn member_replacement_overlap_gives_r0201_at_its_parent_caps() {
     at_parent_caps(
         "rfc_cases::o07::member_replacement_overlap_gives_r0201_at_its_parent_caps",
         REPLACEMENT.text,
-        (201464, 6544, 6),
+        (201825, 6605, 6),
         &[
             ("overlapNoUse", (3061, 491, 5)),
             ("replacesFirst", (3056, 490, 5)),

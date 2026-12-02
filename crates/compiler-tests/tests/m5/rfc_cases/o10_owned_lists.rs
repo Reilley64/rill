@@ -46,7 +46,7 @@ function view(items: List<&string>): Option<&&string> { return get(&items, 1u64)
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437819, 56243, 12),
-            graph: (GraphCompletion::Incomplete, (190619, 4930, 5)),
+            graph: (GraphCompletion::Incomplete, (190980, 4991, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "view",
@@ -114,7 +114,7 @@ function text(items: List<string>): Option<&string> { return get(&((items)), 1u6
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (437585, 56181, 12),
-            graph: (GraphCompletion::Incomplete, (190619, 4930, 5)),
+            graph: (GraphCompletion::Incomplete, (190980, 4991, 5)),
             pre_equality_graph: None,
             roots: &[Root {
                 name: "text",

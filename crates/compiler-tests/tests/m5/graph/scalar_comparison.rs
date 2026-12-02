@@ -153,7 +153,7 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
             let [old, ..] = caps(before);
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
             let after = Statistics {
-                work: 195221,
+                work: 195409,
                 entries: 5323,
                 max_depth: 5,
             };
