@@ -813,6 +813,19 @@ fn assert_pre_equality_graph_cap(
     crate::limit::assert_graph_limit(&report);
 }
 
+fn assert_old_graph_cap(
+    receipt: &TypedReceipt<'_, '_>,
+    (work, entries, depth): (usize, usize, usize),
+) {
+    let old = AnalysisLimits {
+        max_work: work,
+        max_entries: entries,
+        max_depth: depth,
+    };
+    let report = compiler::analysis::ownership::analyze_ownership(receipt, old);
+    crate::limit::assert_graph_limit(&report);
+}
+
 fn assert_whole_cleanup(
     receipt: &TypedReceipt<'_, '_>,
     module: &loader::Module,

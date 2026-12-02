@@ -124,45 +124,82 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
 
 #[test]
 fn pre_equality_graph_caps_give_resource_limit() {
-    installed(
+    graph_caps_give_resource_limit(
         "legacy_caps::pre_equality_graph_caps_give_resource_limit",
-        |request| {
-            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
-            let app = request.entry.parent().unwrap();
-            let mut failures = Vec::new();
-            for (fixture, (max_work, max_entries, max_depth)) in PRE_EQUALITY_GRAPH {
-                for stale in fs::read_dir(app).unwrap() {
-                    fs::remove_file(stale.unwrap().path()).unwrap();
-                }
-                for file in fs::read_dir(fixtures.join(fixture)).unwrap() {
-                    let file = file.unwrap();
-                    fs::copy(file.path(), app.join(file.file_name())).unwrap();
-                }
-                for test_mode in [false, true] {
-                    let graph = loader::load_installed(InstalledRequest {
-                        test_mode,
-                        ..request.clone()
-                    })
-                    .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
-                    let receipt = typed.receipt().unwrap();
-                    let old = AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth,
-                    };
-                    let report = analyze_ownership(&receipt, old);
-                    let flaws = crate::limit::graph_limit_flaws(&report);
-                    if !flaws.is_empty() {
-                        failures.push(format!(
-                            "{fixture} test_mode={test_mode}: {flaws:?} at {old:?}"
-                        ));
-                    }
+        &PRE_EQUALITY_GRAPH,
+    );
+}
+
+const PRE_STD_RECORDS_GRAPH: [(&str, (usize, usize, usize)); 22] = [
+    ("alias", (249470, 27592, 10)),
+    ("competing", (220487, 7203, 10)),
+    ("d1-mixed-wrapper", (203090, 6516, 5)),
+    ("d3-implicit-guard", (190145, 4947, 5)),
+    ("disjoint-dead", (254424, 33834, 10)),
+    ("disjoint-live", (218135, 6556, 10)),
+    ("escape", (215364, 6148, 10)),
+    ("fixed-list", (196691, 5821, 6)),
+    ("fixed-replacement", (208629, 9092, 5)),
+    ("foreign-rc", (198192, 6153, 6)),
+    ("fwcap-grouped", (195111, 5798, 7)),
+    ("fwcap-literal", (194979, 5796, 6)),
+    ("fwcap-outer-guard", (195227, 5830, 7)),
+    ("fwcap-unrelated", (190993, 5080, 5)),
+    ("grouped", (238984, 21383, 11)),
+    ("release-after", (242243, 22151, 7)),
+    ("release-live", (241409, 21869, 7)),
+    ("result-order", (246103, 26804, 11)),
+    ("retaining-rc", (251336, 15488, 11)),
+    ("safe-rc", (204492, 7899, 11)),
+    ("shared", (249470, 27592, 10)),
+    ("slot-escape-good", (238606, 21377, 7)),
+];
+
+#[test]
+fn graph_caps_before_std_records_give_resource_limit() {
+    graph_caps_give_resource_limit(
+        "legacy_caps::graph_caps_before_std_records_give_resource_limit",
+        &PRE_STD_RECORDS_GRAPH,
+    );
+}
+
+fn graph_caps_give_resource_limit(test: &str, caps: &[(&str, (usize, usize, usize))]) {
+    installed(test, |request| {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
+        let app = request.entry.parent().unwrap();
+        let mut failures = Vec::new();
+        for &(fixture, (max_work, max_entries, max_depth)) in caps {
+            for stale in fs::read_dir(app).unwrap() {
+                fs::remove_file(stale.unwrap().path()).unwrap();
+            }
+            for file in fs::read_dir(fixtures.join(fixture)).unwrap() {
+                let file = file.unwrap();
+                fs::copy(file.path(), app.join(file.file_name())).unwrap();
+            }
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let receipt = typed.receipt().unwrap();
+                let old = AnalysisLimits {
+                    max_work,
+                    max_entries,
+                    max_depth,
+                };
+                let report = analyze_ownership(&receipt, old);
+                let flaws = crate::limit::graph_limit_flaws(&report);
+                if !flaws.is_empty() {
+                    failures.push(format!(
+                        "{fixture} test_mode={test_mode}: {flaws:?} at {old:?}"
+                    ));
                 }
             }
-            assert!(failures.is_empty(), "{failures:#?}");
-        },
-    );
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
 }
 
 // ci-uaa1

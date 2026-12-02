@@ -25,12 +25,13 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
                 max_depth,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(191781, 4867, 6)));
-            let graph = analyze_ownership(receipt, limits(196691, 5821, 6));
+            crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(196691, 5821, 6)));
+            let graph = analyze_ownership(receipt, limits(197052, 5882, 6));
             crate::limit::assert_stats(
                 graph.statistics(),
                 compiler::analysis::Statistics {
-                    work: 196691,
-                    entries: 5821,
+                    work: 197052,
+                    entries: 5882,
                     max_depth: 6,
                 },
                 "",
@@ -449,7 +450,8 @@ fn installed_guard_release_on_budget_delivery() {
                     crate::limit::assert_body_limit(&short);
                 }
             }
-            let (work, entries, depth) = (193400, 5455, 5);
+            crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(193400, 5455, 5)));
+            let (work, entries, depth) = (193761, 5516, 5);
             crate::limit::assert_triple(stats(graph.statistics()), (work, entries, depth), "");
             let exact = limits(work, entries, depth);
             let exact_graph = analyze_ownership(receipt, exact);
@@ -504,7 +506,8 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
                     },
                 ]
             };
-            let graph_exact = limits(195089, 5433, 6);
+            crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(195089, 5433, 6)));
+            let graph_exact = limits(195450, 5494, 6);
             let graph = analyze_ownership(receipt, graph_exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             for cap in shorts(graph_exact) {
@@ -578,9 +581,17 @@ fn guard_returned_after_a_loop_keeps_its_parent_caps() {
                     },
                 ]
             };
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 190_602,
+                    max_entries: 4_940,
+                    max_depth: 5,
+                },
+            ));
             let graph_exact = AnalysisLimits {
-                max_work: 190_602,
-                max_entries: 4_940,
+                max_work: 190_963,
+                max_entries: 5_001,
                 max_depth: 5,
             };
             let graph = analyze_ownership(receipt, graph_exact);

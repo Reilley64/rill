@@ -1,6 +1,7 @@
 use super::guards::{Triple, assert_graph_caps, assert_targeted_caps, programs, root, trace};
 use super::*;
-use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
+use compiler::analysis::ownership::{GraphCompletion, analyze_ownership, lower_root};
+use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::TypedCompletion;
 
 const INPUTS: &str = "import std::env::{Inputs};\n";
@@ -602,6 +603,53 @@ fn a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership() {
                 let typed = analyze_typed(&graph, AnalysisLimits::default());
                 assert_eq!(typed.completion(), TypedCompletion::Incomplete);
                 assert!(typed.receipt().is_none());
+            }
+        },
+    );
+}
+
+#[test]
+fn the_standard_error_root_is_the_one_root_whose_cost_moves() {
+    installed(
+        "std_records::the_standard_error_root_is_the_one_root_whose_cost_moves",
+        |request| {
+            fs::write(&request.entry, format!("{}\n", super::IMPORTS)).unwrap();
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let receipt = typed.receipt().unwrap();
+                let module = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Standard && m.key.path == "error.rill")
+                    .unwrap();
+                let declaration = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some("error"))
+                    .unwrap();
+                let owner = BodyOwner::Declaration(&declaration.id);
+                let report =
+                    lower_root(&receipt, module, owner, AnalysisLimits::default()).unwrap();
+                assert_eq!(report.completion(), Completion::Incomplete);
+                assert_eq!(report.blocked_at().unwrap().span.bytes(), b"message");
+                super::roots::assert_limits(&receipt, module, owner, &report, (2431, 279, 4));
+                let parent = lower_root(
+                    &receipt,
+                    module,
+                    owner,
+                    AnalysisLimits {
+                        max_work: 2070,
+                        max_entries: 218,
+                        max_depth: 2,
+                    },
+                )
+                .unwrap();
+                crate::limit::assert_body_limit(&parent);
             }
         },
     );

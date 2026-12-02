@@ -346,9 +346,17 @@ fn implicit_guard_release_closes_the_ordinary_root() {
                 },
                 "",
             );
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 190145,
+                    max_entries: 4947,
+                    max_depth: 5,
+                },
+            ));
             let exact = AnalysisLimits {
-                max_work: 190145,
-                max_entries: 4947,
+                max_work: 190506,
+                max_entries: 5008,
                 max_depth: 5,
             };
             crate::limit::assert_stats(
@@ -408,6 +416,7 @@ fn two_guard_parameters_release_in_reverse_and_close_the_root() {
             ("release", "a: LockGuard<i32>"),
         ],
         (1_961, 45, 1),
+        (190_748, 5_023, 5),
         (190_387, 4_962, 5),
     );
 }
@@ -424,6 +433,7 @@ fn two_guard_fields_release_in_reverse_and_close_the_root() {
             ("end", "value: Pair"),
         ],
         (2_321, 105, 1),
+        (191_178, 5_083, 5),
         (190_817, 5_022, 5),
     );
 }
@@ -435,8 +445,10 @@ fn assert_two_releases(
     expected: &[(&str, &str)],
     (work, entries, max_depth): (usize, usize, usize),
     (graph_work, graph_entries, graph_depth): (usize, usize, usize),
+    old: (usize, usize, usize),
 ) {
     probe(test, source, |_, module, receipt| {
+        assert_old_graph_cap(receipt, old);
         let expected: Vec<_> = expected.iter().map(|(k, p)| (*k, p.to_string())).collect();
         let short = |exact: AnalysisLimits| {
             [
@@ -545,17 +557,25 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                 max_depth: 3,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 190_587,
+                    max_entries: 4_933,
+                    max_depth: 5,
+                },
+            ));
             let exact = AnalysisLimits {
-                max_work: 190_587,
-                max_entries: 4_933,
+                max_work: 190_948,
+                max_entries: 4_994,
                 max_depth: 5,
             };
             let report = analyze_ownership(receipt, exact);
             crate::limit::assert_stats(
                 report.statistics(),
                 Statistics {
-                    work: 190_587,
-                    entries: 4_933,
+                    work: 190_948,
+                    entries: 4_994,
                     max_depth: 5,
                 },
                 "",
@@ -642,8 +662,8 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
                 "",
             );
             let exact = AnalysisLimits {
-                max_work: 190341,
-                max_entries: 4992,
+                max_work: 190702,
+                max_entries: 5053,
                 max_depth: 5,
             };
             crate::limit::assert_stats(

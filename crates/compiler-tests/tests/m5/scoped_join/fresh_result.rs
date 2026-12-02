@@ -357,9 +357,10 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
         "#,
         |_, module, receipt, typed| {
             assert_pre_equality_graph_cap(receipt, (228_462, 18_860, 8));
+            assert_old_graph_cap(receipt, (233_403, 19_826, 8));
             let graph_cost = Statistics {
-                work: 233_403,
-                entries: 19_826,
+                work: 233_775,
+                entries: 19_889,
                 max_depth: 8,
             };
             let (limit, short) = budget_caps(graph_cost);
@@ -511,9 +512,10 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
             }
         "#,
         |_, module, receipt, _| {
+            assert_old_graph_cap(receipt, (199_131, 5_512, 7));
             let graph_cost = Statistics {
-                work: 199_131,
-                entries: 5_512,
+                work: 199_493,
+                entries: 5_573,
                 max_depth: 7,
             };
             let (limit, short) = budget_caps(graph_cost);
@@ -585,9 +587,10 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
                 let receipt = typed.receipt().unwrap();
 
                 assert_pre_equality_graph_cap(&receipt, (219_596, 17_727, 8));
+                assert_old_graph_cap(&receipt, (224_497, 18_681, 8));
                 let graph_cost = Statistics {
-                    work: 224_497,
-                    entries: 18_681,
+                    work: 224_859,
+                    entries: 18_742,
                     max_depth: 8,
                 };
                 let (limit, short) = budget_caps(graph_cost);
@@ -718,9 +721,10 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                     max_depth: 10,
                 };
                 crate::limit::assert_graph_limit(&analyze_ownership(&receipt, before_o16));
+                assert_old_graph_cap(&receipt, (223_111, 7_811, 10));
                 let graph_cost = Statistics {
-                    work: 223_111,
-                    entries: 7_811,
+                    work: 223_474,
+                    entries: 7_872,
                     max_depth: 10,
                 };
                 let (limit, short) = budget_caps(graph_cost);
