@@ -14,9 +14,20 @@ Write no new comment unless it is one of these four forms. The list is closed: a
 Nothing else is kept. In particular these are not forms 1 to 4 and go:
 
 - A note on behavior forced by a dependency, platform or protocol.
-- A lint suppression's justification.
+- A lint suppression's justification written as a comment. A `reason` argument on the attribute is not a comment; see [Lint reasons](#lint-reasons).
 - A `TODO`, `FIXME` or `NOTE`, a banner, narration, and commented-out code.
 - A link with prose around it.
+
+## Lint reasons
+
+A concise `reason = "..."` argument on a narrow `#[expect(..)]` or `#[allow(..)]` attribute is attribute metadata, not a comment, and the closed list does not apply to it. The chief of staff ruled so as D5 in the comment of 2026-12-01 19:33 on `ri-qlh.18`, after the review on `ri-qlh.18.16`, and the strings that ruling approved stay.
+
+- Narrow: the attribute sits on the smallest item or statement the lint fires on.
+- Concise: one clause saying why that lint is silenced there. A `reason` may not carry unrelated prose: no history, no TODO, no explanation of a workaround, no link with prose around it.
+- A free-form `//` or `/* */` justification beside a suppression is not allowed, with or without a `reason`.
+- Doc text goes in `///` or `//!` on a public contract. `#[doc = "..."]` is refused whatever it says; `#[doc(hidden)]` carries no prose and passes. `tools/check_comments.py` enforces this.
+
+The check cannot judge whether a `reason` is concise or related; the reviewer does.
 
 ## Instead of a comment
 

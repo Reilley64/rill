@@ -241,6 +241,39 @@ class CommentCheckSourceTests(unittest.TestCase):
         )
         self.assertEqual(self.refused(source), [])
 
+    def test_doc_text_written_as_an_attribute_is_refused(self):
+        cases = {
+            "outer": '#[doc = "Adds one."]\npub fn f() {}\n',
+            "inner": '#![doc = "The crate."]\npub fn f() {}\n',
+            "raw string": '#[doc = r#"Adds one."#]\npub fn f() {}\n',
+            "spaced": '# [ doc="Adds one." ]\npub fn f() {}\n',
+            "inside cfg_attr": '#[cfg_attr(all(), doc = "Adds one.")]\npub fn f() {}\n',
+            "on a private item": '#[doc = "Adds one."]\nfn f() {}\n',
+        }
+        for name, source in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(len(check_comments.check_source(source, inner_public=True)), 1, source)
+        self.assertEqual(check_comments.check_source('fn f() {}\n#[doc = "narration"]\nfn g() {}\n'),
+                         [(2, '#[doc = "narration"]')])
+
+    def test_doc_attributes_without_prose_pass(self):
+        cases = {
+            "hidden": "#[doc(hidden)]\npub fn f() {}\n",
+            "hidden with other attributes": "#[inline]\n#[doc(hidden)]\npub fn f() {}\n",
+            "included file": '#[doc = include_str!("../README.md")]\npub fn f() {}\n',
+            "in a string literal": 'fn f() -> &\'static str {\n    "#[doc = \\"x\\"]"\n}\n',
+            "a binding named doc": 'fn f() {\n    let doc = "x";\n}\n',
+            "in a comment form that is kept": "// ri-abc4\npub fn f() {}\n",
+        }
+        for name, source in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.refused(source), [], source)
+
+    def test_a_doc_attribute_is_reported_only_when_it_touches_a_changed_line(self):
+        source = '#[doc = "old"]\nfn f() {}\n#[doc = "new"]\nfn g() {}\n'
+        self.assertEqual(check_comments.check_source(source, changed={3}), [(3, '#[doc = "new"]')])
+        self.assertEqual(check_comments.check_source(source, changed=set()), [])
+
     def test_block_comments_nest(self):
         self.assertEqual(len(self.refused("/* outer /* inner */ still outer */\nfn f() {}\n")), 1)
         self.assertEqual(self.refused("fn f() {}\n/* a /* b */ // c */ fn g() {}\n// ri-abc\n"), ["/* a /* b */ // c */"])

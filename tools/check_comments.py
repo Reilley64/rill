@@ -37,6 +37,8 @@ PUBLIC_ENUM = re.compile(ATTRIBUTES + r"pub\s+enum\b")
 PUBLIC_MODULE = re.compile(ATTRIBUTES + r"pub\s+mod\b")
 VARIANT = re.compile(ATTRIBUTES + r"[A-Za-z_][A-Za-z0-9_]*")
 FUNCTION = re.compile(r"\bfn\s+[A-Za-z_]")
+ATTRIBUTE_OPEN = re.compile(r"#\s*!?\s*\[")
+DOC_PROSE = re.compile(r'\bdoc\s*=\s*(?:r#*)?"')
 
 
 class Comment:
@@ -184,6 +186,24 @@ def is_doc_contract(comment, code, inner_public):
     return bool(PUBLIC_ITEM.match(code, skip_attributes(code, comment.end)))
 
 
+def doc_attributes(code):
+    """Return the (start, end) offsets of each attribute that writes doc text as a string literal, as in `#[doc = "text"]`.
+
+    `#[doc(hidden)]` and `#[doc = include_str!(..)]` carry no prose and are not returned.
+    """
+    spans = []
+    for opening in ATTRIBUTE_OPEN.finditer(code):
+        depth, end = 0, opening.end() - 1
+        while end < len(code):
+            depth += {"[": 1, "]": -1}.get(code[end], 0)
+            end += 1
+            if depth == 0:
+                break
+        if DOC_PROSE.search(code, opening.end(), end):
+            spans.append((opening.start(), end))
+    return spans
+
+
 def is_safety(group, code):
     if not group[0].body.startswith("SAFETY:"):
         return False
@@ -241,7 +261,11 @@ def check_source(source, inner_public=False, changed=None, api=True):
             first, last = line_of(comment.start), line_of(max(comment.end - 1, comment.start))
             if changed is None or any(line in changed for line in range(first, last + 1)):
                 found.append((first, comment.text.splitlines()[0]))
-    return found
+    for start, end in doc_attributes(code):
+        first, last = line_of(start), line_of(end - 1)
+        if changed is None or any(line in changed for line in range(first, last + 1)):
+            found.append((first, source[start:end].splitlines()[0]))
+    return sorted(found)
 
 
 def is_public_module(root, relative):
