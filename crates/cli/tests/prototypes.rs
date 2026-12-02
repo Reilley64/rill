@@ -19,6 +19,7 @@ const APPEND: &str = include_str!("../../../tests/prototypes/string-append.rill"
 const APPEND_OUTPUT: &[u8] = b"Hello Ada\n";
 const APPEND_GROWTH: &str = include_str!("../../../tests/prototypes/string-append-growth.rill");
 const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
+const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
 const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
 
 struct Workspace {
@@ -210,6 +211,84 @@ fn assert_appended(output: &Output, expected: &[u8], checked: bool) {
     assert_eq!(output.stdout, expected);
     let report = if checked { "live allocations: 0\n" } else { "" };
     assert_eq!(stderr(output), report);
+}
+
+const PASSING: [(&str, &str, &str, &[u8]); 3] = [
+    ("hello-world", "hello-world.rill", HELLO, HELLO_OUTPUT),
+    ("string-append", "string-append.rill", APPEND, APPEND_OUTPUT),
+    (
+        "string-append-growth",
+        "string-append-growth.rill",
+        APPEND_GROWTH,
+        APPEND_GROWTH_OUTPUT,
+    ),
+];
+
+fn runs_ok(table: &str) -> BTreeSet<String> {
+    let mut rows = table.lines().filter(|line| !line.starts_with('#'));
+    let header: Vec<&str> = rows.next().expect("a header row").split('\t').collect();
+    let runs = header
+        .iter()
+        .position(|column| *column == "runs")
+        .expect("a runs column");
+    rows.map(|row| row.split('\t').collect::<Vec<_>>())
+        .filter(|fields| fields[runs] == "ok")
+        .map(|fields| fields[0].to_owned())
+        .collect()
+}
+
+fn runs_mismatch(passed: &BTreeSet<String>, table: &str) -> Vec<String> {
+    let marked = runs_ok(table);
+    passed
+        .difference(&marked)
+        .map(|program| format!("{program} passes but its row does not read ok"))
+        .chain(
+            marked.difference(passed).map(|program| {
+                format!("{program} reads ok but the acceptance test does not pass it")
+            }),
+        )
+        .collect()
+}
+
+#[test]
+fn the_programs_it_passes_are_the_programs_the_status_table_marks_ok() {
+    let workspace = Workspace::new("status");
+    let mut passed = BTreeSet::new();
+    for (name, file, source, stdout) in PASSING {
+        let entry = workspace.entry(file, source);
+        let output = workspace.rill(&["run", &entry]);
+        if output.status.code() == Some(0) && output.stdout == stdout && output.stderr.is_empty() {
+            passed.insert(name.to_owned());
+        }
+    }
+    assert_eq!(runs_mismatch(&passed, STATUS), Vec::<String>::new());
+    workspace.assert_no_scratch();
+}
+
+const FIXTURE: &str = "# header\nprogram\tmode\truns\tslice\nalpha\trun\tok\t1\nalpha\ttest\tok\t1\nbeta\trun\t-\t2\nbeta\ttest\t-\t2\n";
+
+#[test]
+fn a_status_row_reading_ok_that_the_acceptance_test_does_not_pass_fails_it() {
+    let passed = BTreeSet::new();
+    assert_eq!(
+        runs_mismatch(&passed, FIXTURE),
+        ["alpha reads ok but the acceptance test does not pass it"]
+    );
+}
+
+#[test]
+fn a_program_the_acceptance_test_passes_that_reads_dash_fails_it() {
+    let passed = BTreeSet::from(["alpha".to_owned(), "beta".to_owned()]);
+    assert_eq!(
+        runs_mismatch(&passed, FIXTURE),
+        ["beta passes but its row does not read ok"]
+    );
+}
+
+#[test]
+fn the_passing_set_equal_to_the_ok_rows_is_no_mismatch() {
+    let passed = BTreeSet::from(["alpha".to_owned()]);
+    assert!(runs_mismatch(&passed, FIXTURE).is_empty());
 }
 
 #[test]

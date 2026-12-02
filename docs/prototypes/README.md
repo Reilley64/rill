@@ -14,7 +14,7 @@ Groups 02, 08, 09, 10, 14 and 16 use the canonical interface: `tryInto<N>(&text)
 
 ## Entry files
 
-The [prototype status table](../../crates/compiler-tests/tests/m5/prototype-status.tsv) loads one entry per program: hello-world; each top-level `prototypes/*.rill`; and, in each directory, every top-level `.rill` file that no other top-level `.rill` file of the directory imports (`rejections/` holds no top-level file). The entry of 07-modules and of 10-batch-report is `main.rill`. The entries of 16-sql-codecs are `control.rill` and `main.rill`. The entries of 21-diagnostics are `empty.rill`, `expect-failures.rill`, `locations.rill`, `valid.rill` and `warning.rill`. The entry of 23-tls is `values.rill`. Regenerate the table with `mise run status:prototypes`.
+The [prototype status table](../../crates/compiler-tests/tests/m5/prototype-status.tsv) loads one entry per program: hello-world; each top-level `prototypes/*.rill`; and, in each directory, every top-level `.rill` file that no other top-level `.rill` file of the directory imports (`rejections/` holds no top-level file). The entry of 07-modules and of 10-batch-report is `main.rill`. The entries of 16-sql-codecs are `control.rill` and `main.rill`. The entries of 21-diagnostics are `empty.rill`, `expect-failures.rill`, `locations.rill`, `valid.rill` and `warning.rill`. The entry of 23-tls is `values.rill`. Regenerate the table with `mise run status:prototypes`, which keeps each `runs` value and joins `slice` from [prototype-slices.tsv](../../crates/compiler-tests/tests/m5/prototype-slices.tsv); `runs` reads `ok` only for a program that `mise run test:prototypes` builds, runs and passes.
 
 ## Numbering
 
