@@ -21,6 +21,39 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
                 && matches!(arguments.as_slice(), [element] if scalar::scalar(element) == Some(Primitive::I32)))
     }
 
+    pub(super) fn is_bytes(&self, ty: &Type<'g>) -> bool {
+        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, arguments }
+            if arguments.is_empty()
+                && self.typed.bytes_role().is_some_and(|bytes| std::ptr::eq(*declaration, &bytes.id)))
+    }
+
+    pub(super) fn is_bytes_list(&self, ty: &Type<'g>) -> bool {
+        matches!(ty.as_ref(), TypeTerm::Nominal { arguments, .. }
+            if self.is_list(ty) && matches!(arguments.as_slice(), [element] if self.is_bytes(element)))
+    }
+
+    pub(super) fn unit_enum(&self, ty: &Type<'g>) -> bool {
+        let TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } = ty.as_ref()
+        else {
+            return false;
+        };
+        if declaration.kind != DeclarationKind::Enum || !arguments.is_empty() {
+            return false;
+        }
+        let Some(facts) = self.typed.inventory().type_facts().declarations.get(declaration) else {
+            return false;
+        };
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return false;
+        };
+        facts.binders.is_empty()
+            && !variants.is_empty()
+            && variants.iter().all(|v| matches!(v.payload, Payload::Unit))
+    }
+
     pub(super) fn is_shared_record_reference(&self, ty: &Type<'g>) -> bool {
         matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
             if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, arguments }
@@ -80,6 +113,27 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
             }
         }
         Err(pending())
+    }
+
+    pub(super) fn bytes_list_disposal(
+        &self,
+        node: NodeId,
+        ty: &Type<'g>,
+        budget: &mut Budget,
+    ) -> ResultOf<ElementListDisposal<'g>> {
+        let TypeTerm::Nominal { arguments, .. } = ty.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
+        let [element] = arguments.as_slice() else {
+            return Err(Stop::Pending(node));
+        };
+        let TypeTerm::Nominal { declaration, .. } = element.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
+        Ok(ElementListDisposal {
+            list: self.list_disposal(node, budget)?,
+            element: ElementDisposal::Owner(declaration),
+        })
     }
 
     pub(super) fn guard_release(
@@ -367,6 +421,16 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
     }
 
     pub(super) fn record_fields(&self, ty: &TypeTerm<'g>) -> Option<&'a [MemberType<'g>]> {
+        let TypeTerm::Nominal { declaration, .. } = ty else {
+            return None;
+        };
+        if declaration.module.origin != Origin::Application {
+            return None;
+        }
+        self.owned_record_fields(ty)
+    }
+
+    pub(super) fn owned_record_fields(&self, ty: &TypeTerm<'g>) -> Option<&'a [MemberType<'g>]> {
         let TypeTerm::Nominal {
             declaration,
             arguments,
@@ -374,7 +438,7 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
         else {
             return None;
         };
-        if declaration.module.origin != Origin::Application || !arguments.is_empty() {
+        if !arguments.is_empty() {
             return None;
         }
         let inventory = self.typed.inventory();

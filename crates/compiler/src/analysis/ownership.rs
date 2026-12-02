@@ -1064,6 +1064,14 @@ pub enum Cleanup<'g> {
         implementation: &'g DeclarationId,
         bridge: &'g DeclarationId,
     },
+    /// Consume a whole canonical List whose elements each have ownership that can
+    /// dispose, releasing the elements in reverse order through `element`.
+    DisposeList {
+        operand: Place<'g>,
+        implementation: &'g DeclarationId,
+        bridge: &'g DeclarationId,
+        element: ElementDisposal<'g>,
+    },
     /// Retire only the remaining backing. The checked i32 element disposer
     /// has no effect, including when `next` has already observed exhaustion.
     DisposeOwnedListIterI32 {
@@ -1120,6 +1128,13 @@ pub enum Cleanup<'g> {
         from: Place<'g>,
         into: Place<'g>,
     },
+}
+
+/// What disposes one element of a `Cleanup::DisposeList`. `Owner` is an opaque
+/// runtime-backed owner of the named type, dropped once per element.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ElementDisposal<'g> {
+    Owner(&'g DeclarationId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1380,6 +1395,7 @@ fn checked_graph<'g>(
                 | DependencyContract::BuiltinDispose
                 | DependencyContract::ProtectedRelease { .. }
                 | DependencyContract::ListI32Disposal { .. }
+                | DependencyContract::ListElementDisposal { .. }
                 | DependencyContract::ListLookup { .. }
                 | DependencyContract::ListI32Iteration { .. }
                 | DependencyContract::ListTextCollection { .. }
@@ -2324,6 +2340,7 @@ enum StorageCleanup<'g> {
     FreshBoolResult(FreshResultStorage<'g>),
     ReleaseGuard(GuardRelease<'g>),
     DisposeListI32(ListDisposal<'g>),
+    DisposeList(ElementListDisposal<'g>),
     DisposeOwnedListIterI32(ListDisposal<'g>),
     DisposeListText(TextListDisposal<'g>),
     DisposeOwnedListIterText(TextListDisposal<'g>),
@@ -2342,6 +2359,12 @@ struct FreshResultStorage<'g> {
     wrapper: &'g DeclarationId,
     payload: &'g crate::loader::Intrinsic,
     storage_source: &'g std::path::Path,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ElementListDisposal<'g> {
+    list: ListDisposal<'g>,
+    element: ElementDisposal<'g>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2390,6 +2413,7 @@ impl<'g> Local<'g> {
                 self.cleanup,
                 StorageCleanup::ReleaseGuard(_)
                     | StorageCleanup::DisposeListI32(_)
+                    | StorageCleanup::DisposeList(_)
                     | StorageCleanup::DisposeOwnedListIterI32(_)
                     | StorageCleanup::DisposeListText(_)
                     | StorageCleanup::DisposeOwnedListIterText(_)

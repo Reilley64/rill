@@ -660,6 +660,7 @@ fn cleanup(action: &Cleanup<'_>) -> Option<Shape> {
         | Cleanup::InvokeDisposer { .. }
         | Cleanup::ReleaseGuard { .. }
         | Cleanup::DisposeListI32 { .. }
+        | Cleanup::DisposeList { .. }
         | Cleanup::DisposeOwnedListIterI32 { .. }
         | Cleanup::DisposeListText { .. }
         | Cleanup::DisposeOwnedListIterText { .. }

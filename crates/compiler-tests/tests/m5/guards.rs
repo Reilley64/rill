@@ -81,6 +81,7 @@ fn operation(report: &GraphReport<'_>, operation: &Operation<'_>) -> String {
         Operation::CopyOptionPayload { operand, into } => {
             format!("copy payload {} into {}", text(operand), text(into))
         }
+        Operation::Drop(place) => format!("drop {}", text(place)),
         Operation::EndEmptyOption(place) => format!("end empty {}", text(place)),
         Operation::Export(place) => format!("export {}", text(place)),
         Operation::ConstructVariant { payload, into, .. } => format!(
@@ -96,6 +97,9 @@ fn operation(report: &GraphReport<'_>, operation: &Operation<'_>) -> String {
                     Obligation::Drop(place) => format!("drop {}", text(place)),
                     Obligation::DropOptionPayload { operand, .. } => {
                         format!("drop payload {}", text(operand))
+                    }
+                    Obligation::DisposeList { operand, .. } => {
+                        format!("dispose list {}", text(operand))
                     }
                     other => panic!("unexpected cleanup {:.80}", format!("{other:?}")),
                 })

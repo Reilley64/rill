@@ -903,6 +903,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     self.disposals.text_list.ok_or(Stop::Pending(node))?,
                 ),
             ),
+            TypeTerm::Nominal { .. } if self.types.is_bytes(ty) => (true, StorageCleanup::Drop),
+            TypeTerm::Nominal { .. } if self.types.is_bytes_list(ty) => (
+                true,
+                StorageCleanup::DisposeList(self.types.bytes_list_disposal(
+                    node,
+                    ty,
+                    self.budget,
+                )?),
+            ),
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
                 if let Some((role, payload)) = self.types.admitted_option(ty) =>
             {
@@ -975,7 +984,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } => {
-                let fields = self.types.record_fields(ty).ok_or(Stop::Pending(node))?;
+                let fields = self
+                    .types
+                    .owned_record_fields(ty)
+                    .ok_or(Stop::Pending(node))?;
                 let disposer = self.types.outer_disposer(node, ty, self.budget)?;
                 return self.aggregate(
                     node,
@@ -1207,10 +1219,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let reference_member = shared_primitive_reference(ty) || exclusive_member;
             observed |= reference_member;
             self.program.slots[root].exclusive_member |= exclusive_member;
-            let cleanup = if owns_text(ty) {
+            let cleanup = if owns_text(ty) || self.types.is_bytes(ty) {
                 StorageCleanup::Drop
             } else if reference_member || matches!(ty.as_ref(), TypeTerm::Primitive(_)) {
                 StorageCleanup::End
+            } else if matches!(projection, Projection::Field(_)) && self.types.unit_enum(ty) {
+                StorageCleanup::End
+            } else if matches!(projection, Projection::Field(_)) && self.types.is_bytes_list(ty) {
+                StorageCleanup::DisposeList(self.types.bytes_list_disposal(
+                    node,
+                    ty,
+                    self.budget,
+                )?)
             } else if matches!(projection, Projection::Field(_))
                 && let Some(release) = self.types.guard_release(ty, self.budget)?
             {
@@ -2197,7 +2217,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 if self.program.slots[target].reference_option.is_some()
                     || matches!(
                         self.program.slots[target].cleanup,
-                        StorageCleanup::DisposeListI32(_) | StorageCleanup::DisposeListText(_)
+                        StorageCleanup::DisposeListI32(_)
+                            | StorageCleanup::DisposeList(_)
+                            | StorageCleanup::DisposeListText(_)
                     )
                     || self.program.slots[target].projection.is_some()
                         && self.program.slots[target].guard_release().is_some()
