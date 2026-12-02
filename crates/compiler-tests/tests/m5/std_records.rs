@@ -52,8 +52,8 @@ const HELD: [Row; 22] = [
             "1: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2310, 94, 1),
+        graph: (193152, 5130, 5),
     },
     Row {
         name: "inputs_local",
@@ -67,8 +67,8 @@ const HELD: [Row; 22] = [
             "3: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2792, 211, 3),
+        graph: (193755, 5247, 5),
     },
     Row {
         name: "inputs_moved",
@@ -83,8 +83,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (5190, 335, 5),
+        graph: (194729, 5366, 5),
     },
     Row {
         name: "inputs_grouped",
@@ -99,8 +99,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (5198, 337, 6),
+        graph: (194795, 5367, 6),
     },
     Row {
         name: "env_error_param",
@@ -112,8 +112,8 @@ const HELD: [Row; 22] = [
             "1: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2299, 94, 1),
+        graph: (193140, 5129, 5),
     },
     Row {
         name: "env_error_local",
@@ -127,8 +127,8 @@ const HELD: [Row; 22] = [
             "3: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2776, 212, 3),
+        graph: (193738, 5247, 5),
     },
     Row {
         name: "env_error_moved",
@@ -143,8 +143,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (5162, 336, 5),
+        graph: (194700, 5366, 5),
     },
     Row {
         name: "env_error_grouped",
@@ -159,8 +159,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (5170, 338, 6),
+        graph: (194766, 5367, 6),
     },
     Row {
         name: "listed_param",
@@ -172,8 +172,8 @@ const HELD: [Row; 22] = [
             "1: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2285, 96, 1),
+        graph: (190916, 5073, 5),
     },
     Row {
         name: "listed_local",
@@ -187,8 +187,8 @@ const HELD: [Row; 22] = [
             "3: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2767, 213, 3),
+        graph: (191519, 5190, 5),
     },
     Row {
         name: "listed_moved",
@@ -203,8 +203,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (5140, 339, 5),
+        graph: (192494, 5309, 5),
     },
     Row {
         name: "listed_grouped",
@@ -219,21 +219,17 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (5148, 341, 6),
+        graph: (192560, 5310, 6),
     },
     Row {
         name: "bytes_param",
         imports: BYTES,
         body: "function g(value: Bytes): void {}",
         root: "g",
-        trace: &[
-            "0: cleanup [drop value: Bytes]",
-            "1: none",
-            "return",
-        ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        trace: &["0: cleanup [drop value: Bytes]", "1: none", "return"],
+        targeted: (1920, 37, 1),
+        graph: (190426, 5013, 5),
     },
     Row {
         name: "bytes_local",
@@ -247,8 +243,8 @@ const HELD: [Row; 22] = [
             "3: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2019, 86, 3),
+        graph: (190647, 5062, 5),
     },
     Row {
         name: "bytes_moved",
@@ -263,8 +259,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (3974, 131, 5),
+        graph: (191228, 5110, 5),
     },
     Row {
         name: "bytes_grouped",
@@ -279,8 +275,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (3982, 133, 6),
+        graph: (191294, 5111, 6),
     },
     Row {
         name: "list_bytes_param",
@@ -292,8 +288,8 @@ const HELD: [Row; 22] = [
             "1: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (1915, 31, 1),
+        graph: (190482, 5008, 5),
     },
     Row {
         name: "list_bytes_local",
@@ -307,8 +303,8 @@ const HELD: [Row; 22] = [
             "3: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2013, 76, 3),
+        graph: (190701, 5053, 5),
     },
     Row {
         name: "list_bytes_moved",
@@ -323,8 +319,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (4015, 135, 5),
+        graph: (191365, 5105, 5),
     },
     Row {
         name: "list_bytes_grouped",
@@ -339,8 +335,8 @@ const HELD: [Row; 22] = [
             "4: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (4023, 137, 6),
+        graph: (191431, 5106, 6),
     },
     Row {
         name: "env_error_copied",
@@ -358,8 +354,8 @@ const HELD: [Row; 22] = [
             "7: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (5797, 519, 5),
+        graph: (195602, 5547, 5),
     },
     Row {
         name: "never_field",
@@ -371,8 +367,8 @@ const HELD: [Row; 22] = [
             "1: none",
             "return",
         ],
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2272, 95, 1),
+        graph: (190840, 5071, 5),
     },
 ];
 
@@ -393,19 +389,19 @@ const REJECTIONS: [Rejection; 3] = [
         name: "inputs",
         imports: INPUTS,
         type_name: "Inputs",
-        targeted: (0, 0, 0),
+        targeted: (3298, 338, 5),
     },
     Rejection {
         name: "bytes",
         imports: BYTES,
         type_name: "Bytes",
-        targeted: (0, 0, 0),
+        targeted: (2104, 131, 5),
     },
     Rejection {
         name: "list_bytes",
         imports: LIST_BYTES,
         type_name: "List<Bytes>",
-        targeted: (0, 0, 0),
+        targeted: (2141, 133, 5),
     },
 ];
 
@@ -440,7 +436,12 @@ fn a_moved_owner_is_unavailable_to_a_second_use() {
                 .unwrap()
                 .id;
             let report = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
-            assert_eq!(report.completion(), Completion::SourceRejected, "{}", row.name);
+            assert_eq!(
+                report.completion(),
+                Completion::SourceRejected,
+                "{}",
+                row.name
+            );
             assert!(report.mir().is_none() && report.blocked_at().is_none());
             let [finding] = report.findings() else {
                 panic!("{}: {:?}", row.name, report.findings())
@@ -470,78 +471,78 @@ const SIBLINGS: [Sibling; 11] = [
         name: "option_field",
         source: "type Slotless = { value: Option<i32>; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2221, 66, 1),
+        graph: (190488, 4981, 5),
     },
     Sibling {
         name: "payload_enum_field",
         source: "enum Shape { Round(i32), Flat } type Slotless = { value: Shape; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2213, 66, 1),
+        graph: (190485, 4981, 5),
     },
     Sibling {
         name: "uninhabited_enum_field",
         source: "enum Never {} type Slotless = { value: Never; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2211, 65, 1),
+        graph: (190421, 4980, 5),
     },
     Sibling {
         name: "bytes_shaped_record",
         source: "enum Storage {} type Lookalike = { storage: Storage; } function g(value: Lookalike): void {}",
         blocker: "value: Lookalike",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2211, 65, 1),
+        graph: (190421, 4980, 5),
     },
     Sibling {
         name: "bare_enum",
         source: "enum Shape { Round, Flat } function g(value: Shape): void {}",
         blocker: "value: Shape",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (1855, 5, 0),
+        graph: (190003, 4920, 5),
     },
     Sibling {
         name: "i32_list_field",
         source: "type Slotless = { values: List<i32>; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2221, 66, 1),
+        graph: (190488, 4981, 5),
     },
     Sibling {
         name: "text_list_field",
         source: "type Slotless = { values: List<string>; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2213, 66, 1),
+        graph: (190480, 4981, 5),
     },
     Sibling {
         name: "record_list_field",
         source: "type Point = { x: i32; } type Slotless = { values: List<Point>; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (2215, 67, 1),
+        graph: (190546, 4982, 5),
     },
     Sibling {
         name: "record_list",
         source: "type Point = { x: i32; } function g(values: List<Point>): void {}",
         blocker: "values: List<Point>",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (1859, 7, 0),
+        graph: (190126, 4922, 5),
     },
     Sibling {
         name: "list_of_bytes_lists",
         source: "import std::bytes::{Bytes}; function g(values: List<List<Bytes>>): void {}",
         blocker: "values: List<List<Bytes>>",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (1859, 7, 0),
+        graph: (190123, 4922, 5),
     },
     Sibling {
         name: "option_list",
         source: "import std::bytes::{Bytes}; function g(values: List<Option<Bytes>>): void {}",
         blocker: "values: List<Option<Bytes>>",
-        targeted: (0, 0, 0),
-        graph: (0, 0, 0),
+        targeted: (1859, 7, 0),
+        graph: (190123, 4922, 5),
     },
 ];
 
@@ -573,7 +574,12 @@ fn unsupported_siblings_keep_their_parent_caps() {
                     max_depth: depth,
                 },
             );
-            assert_eq!(parent.completion(), GraphCompletion::ResourceLimit, "{}", row.name);
+            assert_eq!(
+                parent.completion(),
+                GraphCompletion::ResourceLimit,
+                "{}",
+                row.name
+            );
             crate::limit::assert_graph_limit(&parent);
         },
     );

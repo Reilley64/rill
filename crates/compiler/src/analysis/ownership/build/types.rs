@@ -43,7 +43,13 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
         if declaration.kind != DeclarationKind::Enum || !arguments.is_empty() {
             return false;
         }
-        let Some(facts) = self.typed.inventory().type_facts().declarations.get(declaration) else {
+        let Some(facts) = self
+            .typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(declaration)
+        else {
             return false;
         };
         let DeclarationShape::Enum { variants } = &facts.shape else {
