@@ -36,7 +36,7 @@ use std::path::Path;
 ///
 /// The compilable-program rule decides what the backend lowers: it admits
 /// only the shapes `compiler::analysis::compilable::capability::Shape` lists,
-/// and `tests/coverage.rs` lowers every one. A shape the backend refuses
+/// and the backend lowers every one. A shape the backend refuses
 /// anyway is a backend bug, returned as [`BackendError::Internal`], which the
 /// driver reports as an internal tool failure (status 3), never as R0605.
 pub fn emit_object(

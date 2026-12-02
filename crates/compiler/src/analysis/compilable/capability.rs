@@ -4,20 +4,8 @@
 //! anything else is not compilable yet: the rule reports it as R0605 at the
 //! first unadmitted construct, from `check`, `build` and `run` alike. The
 //! backend keeps its own refusals only as internal errors, because a program
-//! that passes the rule never reaches one; `tests/coverage.rs` in
-//! `codegen-llvm` lowers one program per shape listed here.
-//!
-//! To admit a shape, lower it in the backend first, add its variant to
-//! [`Shape`] and to [`Shape::ALL`], make the classifiers below admit it, and
-//! add its program to the coverage table. To narrow, remove it from all
-//! four. A panic ends its block: the backend lowers nothing after it, so the
-//! walk does not read what follows. The classifiers match every `Operation`, `Terminator` and `Cleanup`
-//! variant with no wildcard, so a new MIR variant fails to compile until it is
-//! decided here.
-//!
-//! This is analysis work and is metered under
-//! `docs/agents/compiler-metering.md`: every probe is charged and every
-//! allocation reserves first.
+//! that passes the rule never reaches one. A panic ends its block: the backend
+//! lowers nothing after it, so the walk does not read what follows.
 use super::{CheckedBody, Node};
 use crate::analysis::declarations::Budget;
 use crate::analysis::ownership::{Block, Cleanup, Operation, Place, Terminator};

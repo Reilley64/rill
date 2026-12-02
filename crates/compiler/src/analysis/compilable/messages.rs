@@ -1,6 +1,6 @@
 //! The text a driver prints for each kind of finding the rule reports. Every
 //! kind has its own message, so no user-facing text is built from `Debug`
-//! output; a new kind fails to compile until it is given one.
+//! output.
 use crate::analysis::scalars::ScalarFindingKind;
 use crate::analysis::typed::{CoreBlocker, PublicInterfaceKind, ResultDiscardKind};
 

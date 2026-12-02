@@ -1,4 +1,4 @@
-//! M4.1 explicit declaration types. A receipt is not a checked program.
+//! Explicit declaration types. A receipt is not a checked program.
 use crate::loader::keyed::{
     DeclarationTable, Meter, ModuleSlot, ModuleTables, PathMap, compare_declarations, module_slot,
 };

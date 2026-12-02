@@ -88,9 +88,7 @@ impl<'g> Report<'g> {
         &self.findings
     }
     /// Whether the report publishes no finding, no verdict that cites one and
-    /// no MIR (metering rule 8). Every field is named, so adding one fails to
-    /// compile until it is decided here. Test support for
-    /// `tests/support/limit.rs`.
+    /// no MIR (metering rule 8).
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
