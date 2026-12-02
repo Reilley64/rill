@@ -326,9 +326,17 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                     &receipt,
                     limits((before.work + 1856, before.entries + 158, 5)),
                 ));
+                crate::limit::assert_graph_limit(&analyze_ownership(
+                    &receipt,
+                    limits((before.work + 1856 + 2721, before.entries + 158 + 662, 5)),
+                ));
                 crate::limit::assert_stats(
                     report.statistics(),
-                    statistics((before.work + 1856 + 2721, before.entries + 158 + 662, 5)),
+                    statistics((
+                        before.work + 1856 + 2721 + 361,
+                        before.entries + 158 + 662 + 61,
+                        5,
+                    )),
                     &context,
                 );
                 assert_eq!(report.roots().len(), 167, "{context}");
@@ -379,9 +387,13 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                     &receipt,
                     limits((before.work, before.entries, before.max_depth)),
                 ));
+                crate::limit::assert_graph_limit(&analyze_ownership(
+                    &receipt,
+                    limits((before.work + 2721, before.entries + 662, 5)),
+                ));
                 crate::limit::assert_stats(
                     report.statistics(),
-                    statistics((before.work + 2721, before.entries + 662, 5)),
+                    statistics((before.work + 2721 + 361, before.entries + 662 + 61, 5)),
                     &context,
                 );
                 assert_eq!(report.roots().len(), 167, "{context}");

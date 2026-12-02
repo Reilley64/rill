@@ -646,8 +646,8 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, pre_equality));
             let graph_cap = AnalysisLimits {
-                max_work: 251697,
-                max_entries: 15549,
+                max_work: 251707,
+                max_entries: 15551,
                 max_depth: 11,
             };
             let graph = analyze_ownership(receipt, graph_cap);
@@ -655,7 +655,7 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
             let stats = graph.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (251697, 15549, 11)
+                (251707, 15551, 11)
             );
             assert_graph_one_short(receipt, graph_cap);
             let outer = root(&graph, b"function infeasibleOuter");
@@ -823,7 +823,7 @@ function ordinaryOuter(enter: bool): void { onlyScalar(enter); return; let _ = f
             let graph = analyze_ownership(
                 receipt,
                 AnalysisLimits {
-                    max_work: 202653,
+                    max_work: 202654,
                     max_entries: 6116,
                     max_depth: 6,
                 },
@@ -832,12 +832,12 @@ function ordinaryOuter(enter: bool): void { onlyScalar(enter); return; let _ = f
             let stats = graph.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (202653, 6116, 6)
+                (202654, 6116, 6)
             );
             assert_graph_one_short(
                 receipt,
                 AnalysisLimits {
-                    max_work: 202653,
+                    max_work: 202654,
                     max_entries: 6116,
                     max_depth: 6,
                 },

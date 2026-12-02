@@ -660,6 +660,7 @@ struct Sibling {
     blocked: &'static str,
     targeted: Triple,
     parent: Triple,
+    old: Triple,
 }
 
 const SIBLINGS: [Sibling; 9] = [
@@ -673,7 +674,8 @@ function run(flag: bool): void {
 "#,
         blocked: r#"guard flag else { panic("no"); }"#,
         targeted: (1919, 17, 2),
-        parent: (198127, 5293, 6),
+        parent: (198492, 5354, 6),
+        old: (198127, 5293, 6),
     },
     Sibling {
         name: "an Option<i32> payload",
@@ -686,7 +688,8 @@ function run(): void {
 "#,
         blocked: r#"guard let value = first(true) else { panic("no"); }"#,
         targeted: (1932, 21, 2),
-        parent: (198892, 5309, 6),
+        parent: (199257, 5370, 6),
+        old: (198892, 5309, 6),
     },
     Sibling {
         name: "an Option<&string> payload",
@@ -698,7 +701,8 @@ function run(input: Option<&string>): void {
 "#,
         blocked: r#"guard let value = input else { panic("no"); }"#,
         targeted: (3040, 219, 4),
-        parent: (199489, 5495, 6),
+        parent: (199854, 5556, 6),
+        old: (199489, 5495, 6),
     },
     Sibling {
         name: "an annotated binder",
@@ -711,7 +715,8 @@ function run(): void {
 "#,
         blocked: r#"guard let value: bool = first(true) else { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (200188, 5573, 6),
+        parent: (200553, 5634, 6),
+        old: (200188, 5573, 6),
     },
     Sibling {
         name: "a binding before the panic in the else block",
@@ -724,7 +729,8 @@ function run(): void {
 "#,
         blocked: r#"guard let value = first(true) else { let note = "x"; panic("no"); }"#,
         targeted: (1936, 23, 2),
-        parent: (200251, 5574, 6),
+        parent: (200616, 5635, 6),
+        old: (200251, 5574, 6),
     },
     Sibling {
         name: "a never call with a computed argument",
@@ -739,7 +745,8 @@ function run(): void {
 "#,
         blocked: r#"guard let value = first(true) else { fail(describe()); }"#,
         targeted: (1956, 33, 2),
-        parent: (201482, 5688, 6),
+        parent: (201847, 5749, 6),
+        old: (201482, 5688, 6),
     },
     Sibling {
         name: "an if statement in the else block",
@@ -752,7 +759,8 @@ function run(flag: bool): void {
 "#,
         blocked: r#"guard let value = first(true) else { if (flag) { panic("a"); } else { panic("b"); } }"#,
         targeted: (1955, 35, 2),
-        parent: (200630, 5586, 6),
+        parent: (200995, 5647, 6),
+        old: (200630, 5586, 6),
     },
     Sibling {
         name: "a never call outside a guard",
@@ -765,7 +773,8 @@ function run(): void {
 "#,
         blocked: "fail()",
         targeted: (1922, 14, 3),
-        parent: (198545, 5330, 6),
+        parent: (198910, 5391, 6),
+        old: (198545, 5330, 6),
     },
     Sibling {
         name: "a never call with an argument outside a guard",
@@ -778,7 +787,8 @@ function run(): void {
 "#,
         blocked: r#"fail("x")"#,
         targeted: (1928, 16, 3),
-        parent: (198723, 5359, 6),
+        parent: (199088, 5420, 6),
+        old: (198723, 5359, 6),
     },
 ];
 
@@ -808,6 +818,7 @@ fn guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blockers() {
             assert!(run.mir().is_none(), "{}", sibling.name);
             assert_targeted_caps(receipt, graph, "run", sibling.targeted);
             assert_graph_caps(receipt, &report, sibling.parent, sibling.name);
+            assert_old_graph_cap(receipt, sibling.old);
         },
     );
 }

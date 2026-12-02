@@ -211,7 +211,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
         Outcome::Checked,
         stats(4_634, 715, 4),
-        stats(193_634, 5_523, 5),
+        stats(193_802, 5_691, 5),
         (188_540, 4_676, 4),
     ),
     (

@@ -446,6 +446,7 @@ struct Sibling {
     blocked: &'static str,
     targeted: Triple,
     parent: Triple,
+    old: Triple,
 }
 
 const SIBLINGS: [Sibling; 10] = [
@@ -460,7 +461,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { return; }"#,
         targeted: (1888, 20, 2),
-        parent: (192317, 5216, 5),
+        parent: (192678, 5277, 5),
+        old: (192317, 5216, 5),
     },
     Sibling {
         name: "a break failure block",
@@ -475,7 +477,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { break; }"#,
         targeted: (1898, 24, 4),
-        parent: (192507, 5220, 5),
+        parent: (192868, 5281, 5),
+        old: (192507, 5220, 5),
     },
     Sibling {
         name: "a continue failure block",
@@ -490,7 +493,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { continue; }"#,
         targeted: (1898, 24, 4),
-        parent: (192507, 5220, 5),
+        parent: (192868, 5281, 5),
+        old: (192507, 5220, 5),
     },
     Sibling {
         name: "an error binding",
@@ -504,7 +508,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else (failure) { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (200201, 5579, 6),
+        parent: (200566, 5640, 6),
+        old: (200201, 5579, 6),
     },
     Sibling {
         name: "a Result<string, i32>",
@@ -518,7 +523,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (200068, 5507, 6),
+        parent: (200433, 5568, 6),
+        old: (200068, 5507, 6),
     },
     Sibling {
         name: "a Result<string, string>",
@@ -532,7 +538,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (200066, 5507, 6),
+        parent: (200431, 5568, 6),
+        old: (200066, 5507, 6),
     },
     Sibling {
         name: "a Result<i32, string>",
@@ -546,7 +553,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (198954, 5310, 6),
+        parent: (199319, 5371, 6),
+        old: (198954, 5310, 6),
     },
     Sibling {
         name: "a Result<List<string>, i32>",
@@ -560,7 +568,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1938, 24, 2),
-        parent: (199078, 5312, 6),
+        parent: (199443, 5373, 6),
+        old: (199078, 5312, 6),
     },
     Sibling {
         name: "a user error type",
@@ -575,7 +584,8 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1936, 23, 2),
-        parent: (199020, 5311, 6),
+        parent: (199385, 5372, 6),
+        old: (199020, 5311, 6),
     },
     Sibling {
         name: "the two guards of the acceptance program",
@@ -588,7 +598,8 @@ guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF
         root: "startup",
         blocked: r#"guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF-8"); }"#,
         targeted: (1970, 23, 2),
-        parent: (201074, 5348, 6),
+        parent: (201439, 5409, 6),
+        old: (201074, 5348, 6),
     },
 ];
 
@@ -623,6 +634,7 @@ fn result_guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blocke
             assert!(blocked.mir().is_none(), "{}", sibling.name);
             assert_targeted_caps(receipt, graph, sibling.root, sibling.targeted);
             assert_graph_caps(receipt, &report, sibling.parent, sibling.name);
+            assert_old_graph_cap(receipt, sibling.old);
         },
     );
 }

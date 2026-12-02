@@ -432,8 +432,8 @@ fn unproved_list_sources_keep_their_old_caps() {
         |_, module, receipt| {
             assert_pre_equality_graph_cap(receipt, (192_283, 4593, 4));
             let stats = Statistics {
-                work: 197_378,
-                entries: 5435,
+                work: 197_551,
+                entries: 5608,
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);

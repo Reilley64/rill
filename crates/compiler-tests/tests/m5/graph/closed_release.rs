@@ -408,7 +408,7 @@ fn two_guard_parameters_release_in_reverse_and_close_the_root() {
             ("release", "a: LockGuard<i32>"),
         ],
         (1_961, 45, 1),
-        (190_580, 4_855, 5),
+        (190_748, 5_023, 5),
     );
 }
 
@@ -424,7 +424,7 @@ fn two_guard_fields_release_in_reverse_and_close_the_root() {
             ("end", "value: Pair"),
         ],
         (2_321, 105, 1),
-        (191_010, 4_915, 5),
+        (191_178, 5_083, 5),
     );
 }
 
