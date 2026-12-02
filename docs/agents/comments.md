@@ -36,3 +36,10 @@ The check cannot judge whether a `reason` is concise or related; the reviewer do
 - A decision: record it in a bead, RFC or ADR, and link it with form 4.
 
 Code that needs a comment to excuse it is a defect, not a documented limitation. Fix the code.
+
+## Reviewing
+
+`mise run check:comments` decides form, not substance. A reviewer makes these two checks on every diff that touches a comment or a bead link:
+
+1. A surviving doc comment is a contract a caller can rely on, not narration on a `pub` item. The check reads `pub` and cannot tell whether a caller outside the crate sees the item, so ask of each doc comment: what may a caller rely on? Refuse one that describes how the item is built, which test calls it or how a future edit is caught.
+2. Moving a workaround's prose to a bead link is not a fix. A bead linked for an unresolved behavior gap stays open until its root cause is fixed through that bead. Re-running a test that pins `Incomplete` does not close it. Refuse a change that reports the gap as resolved because its comment became a link.
