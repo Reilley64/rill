@@ -764,6 +764,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
 }
 "#,
         |_, module, receipt, typed| {
+            assert_old_graph_cap(receipt, (198_126, 5_775, 5));
             let graph_stats = stats(198_487, 5_836, 5);
             let graph = analyze_ownership(receipt, exact(graph_stats));
             crate::limit::assert_stats(graph.statistics(), graph_stats, "");

@@ -206,13 +206,21 @@ const fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
 }
 
 #[allow(clippy::type_complexity)]
-const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19] = [
+const CASES: [(
+    &str,
+    Outcome,
+    Statistics,
+    Statistics,
+    (usize, usize, usize),
+    (usize, usize, usize),
+); 19] = [
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
         Outcome::Checked,
         stats(4_634, 715, 4),
         stats(193_802, 5_691, 5),
         (188_540, 4_676, 4),
+        (193_441, 5_630, 5),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = ((input))?; return Result.Ok(true); }",
@@ -220,6 +228,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_642, 717, 5),
         stats(193_930, 5_693, 5),
         (188_668, 4_678, 5),
+        (193_569, 5_632, 5),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let value = (input?); return Result.Ok(true); }",
@@ -227,6 +236,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_637, 716, 4),
         stats(193_865, 5_692, 5),
         (188_603, 4_677, 4),
+        (193_504, 5_631, 5),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let held = input; let value = held?; return Result.Ok(true); }",
@@ -234,6 +244,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_764, 779, 4),
         stats(194_053, 5_755, 5),
         (188_790, 4_740, 4),
+        (193_692, 5_694, 5),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { let _ = input?; return Result.Ok(true); }",
@@ -241,6 +252,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_582, 687, 4),
         stats(193_689, 5_663, 5),
         (188_428, 4_648, 4),
+        (193_328, 5_602, 5),
     ),
     (
         "function probe(input: Result<string, i32>, tail: string): Result<bool, i32> { input?; return Result.Ok(true); }",
@@ -248,6 +260,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_584, 688, 4),
         stats(193_751, 5_664, 5),
         (188_490, 4_649, 4),
+        (193_390, 5_603, 5),
     ),
     (
         "function probe(input: Result<string, i32>.Err, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
@@ -255,6 +268,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_328, 548, 3),
         stats(193_496, 5_524, 5),
         (188_234, 4_509, 3),
+        (193_135, 5_463, 5),
     ),
     (
         "function probe(input: Result<string, i32>.Ok, tail: string): Result<bool, i32> { let value = input?; return Result.Ok(true); }",
@@ -262,6 +276,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_428, 602, 4),
         stats(193_596, 5_578, 5),
         (188_334, 4_563, 4),
+        (193_235, 5_517, 5),
     ),
     (
         "function probe(input: Result<string, i32>, flag: bool): Result<bool, i32> { if (flag) { let value = input?; } else { let other = input?; } return Result.Ok(true); }",
@@ -269,6 +284,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(5_501, 1_186, 5),
         stats(195_090, 6_162, 5),
         (189_827, 5_147, 5),
+        (194_729, 6_101, 5),
     ),
     (
         "function probe(input: Result<string, i32>, flag: bool): Result<bool, i32> { while (true) { let value = input?; break; } return Result.Ok(true); }",
@@ -276,6 +292,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_761, 791, 5),
         stats(194_169, 5_767, 5),
         (188_907, 4_752, 5),
+        (193_808, 5_706, 5),
     ),
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let _ = &input; let value = input?; return Result.Ok(true); }",
@@ -283,6 +300,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_718, 758, 4),
         stats(193_945, 5_734, 5),
         (188_684, 4_719, 4),
+        (193_584, 5_673, 5),
     ),
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let value = input?; let moved = value; let again = value; return Result.Ok(true); }",
@@ -294,6 +312,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_561, 682, 4),
         stats(193_912, 5_659, 5),
         (188_649, 4_644, 4),
+        (193_551, 5_598, 5),
     ),
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let value = input?; let other = input?; return Result.Ok(true); }",
@@ -305,6 +324,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_550, 680, 4),
         stats(193_840, 5_657, 5),
         (188_578, 4_642, 4),
+        (193_479, 5_596, 5),
     ),
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let view = &input; let value = input?; let _ = view; return Result.Ok(true); }",
@@ -316,6 +336,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_387, 572, 4),
         stats(193_737, 5_549, 5),
         (188_475, 4_534, 4),
+        (193_376, 5_488, 5),
     ),
     (
         "function probe(input: Result<string, i32>): Result<bool, i32> { let value = input ? 7i32; return Result.Ok(true); }",
@@ -323,6 +344,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_103, 426, 4),
         stats(193_270, 5_402, 5),
         (188_009, 4_387, 4),
+        (192_909, 5_341, 5),
     ),
     (
         "function take(value: string): bool { dispose(value); return true; }\nfunction probe(input: Result<string, i32>): Result<bool, i32> { let bit = take(input?); return Result.Ok(bit); }",
@@ -330,6 +352,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(4_145, 442, 4),
         stats(195_113, 5_530, 5),
         (189_842, 4_515, 4),
+        (194_752, 5_469, 5),
     ),
     (
         "function probe(input: Result<string, i32>): Result<string, i32> { let value = input?; return Result.Ok(value); }",
@@ -337,6 +360,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(2_997, 227, 3),
         stats(192_104, 5_203, 5),
         (186_843, 4_188, 3),
+        (191_743, 5_142, 5),
     ),
     (
         "function probe(text: string): Result<bool, i32> { let value = Result<string, i32>.Ok(text)?; return Result.Ok(true); }",
@@ -344,6 +368,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(3_007, 231, 4),
         stats(192_174, 5_207, 5),
         (186_913, 4_192, 4),
+        (191_813, 5_146, 5),
     ),
     (
         "function make(text: string): Result<string, i32> { return Result.Ok(text); }\nfunction probe(text: string): Result<bool, i32> { let value = make(text)?; return Result.Ok(true); }",
@@ -351,6 +376,7 @@ const CASES: [(&str, Outcome, Statistics, Statistics, (usize, usize, usize)); 19
         stats(3_021, 238, 4),
         stats(193_862, 5_423, 5),
         (188_600, 4_408, 4),
+        (193_501, 5_362, 5),
     ),
 ];
 
@@ -388,7 +414,7 @@ fn limits(s: Statistics) -> (AnalysisLimits, Vec<AnalysisLimits>) {
 
 #[test]
 fn owning_text_result_cases_keep_their_outcomes_at_exact_caps() {
-    for (source, outcome, targeted, whole, pre_equality) in CASES {
+    for (source, outcome, targeted, whole, pre_equality, old) in CASES {
         probe(
             "propagation::result_text::owning_text_result_cases_keep_their_outcomes_at_exact_caps",
             source,
@@ -414,6 +440,7 @@ fn owning_text_result_cases_keep_their_outcomes_at_exact_caps() {
                     crate::limit::assert_body_limit(&limited);
                 }
                 assert_pre_equality_graph_cap(receipt, pre_equality);
+                assert_old_graph_cap(receipt, old);
                 let (exact, short) = limits(whole);
                 let graph = analyze_ownership(receipt, exact);
                 crate::limit::assert_stats(graph.statistics(), whole, source);

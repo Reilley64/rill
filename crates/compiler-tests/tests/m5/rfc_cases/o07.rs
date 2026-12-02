@@ -197,7 +197,7 @@ fn member_replacement_overlap_gives_r0201_at_its_parent_caps() {
             ("sharedFirst", (3056, 490, 5)),
             ("looped", (3679, 789, 6)),
         ],
-        Parent::Rejects("R0201"),
+        Parent::Rejects("R0201", (201464, 6544, 6)),
     );
 }
 
@@ -629,7 +629,7 @@ fn member_replacement_pins_a_call_result_that_carries_every_argument_loan() {
 
 pub(super) enum Parent {
     Exceeds,
-    Rejects(&'static str),
+    Rejects(&'static str, Triple),
 }
 
 pub(super) fn at_parent_caps(
@@ -659,8 +659,10 @@ pub(super) fn at_parent_caps(
             let whole = analyze_ownership(&receipt, old);
             match parent {
                 Parent::Exceeds => crate::limit::assert_graph_limit(&whole),
-                Parent::Rejects(_) => {
-                    assert_eq!(whole.completion(), GraphCompletion::SourceRejected)
+                Parent::Rejects(_, previous) => {
+                    assert_eq!(whole.completion(), GraphCompletion::SourceRejected);
+                    let (previous, _) = limits(statistics(previous));
+                    crate::limit::assert_graph_limit(&analyze_ownership(&receipt, previous));
                 }
             }
             for &(name, caps) in roots {
@@ -675,7 +677,7 @@ pub(super) fn at_parent_caps(
                 let report = lower_body(&receipt, module, &declaration.id, old).unwrap();
                 match parent {
                     Parent::Exceeds => crate::limit::assert_body_limit(&report),
-                    Parent::Rejects(code) => {
+                    Parent::Rejects(code, _) => {
                         assert_eq!(report.completion(), Completion::SourceRejected, "{name}");
                         assert!(report.mir().is_none() && report.blocked_at().is_none());
                         let codes: Vec<_> = report.findings().iter().map(|f| f.code()).collect();

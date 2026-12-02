@@ -346,6 +346,14 @@ fn implicit_guard_release_closes_the_ordinary_root() {
                 },
                 "",
             );
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 190145,
+                    max_entries: 4947,
+                    max_depth: 5,
+                },
+            ));
             let exact = AnalysisLimits {
                 max_work: 190506,
                 max_entries: 5008,
@@ -409,6 +417,7 @@ fn two_guard_parameters_release_in_reverse_and_close_the_root() {
         ],
         (1_961, 45, 1),
         (190_748, 5_023, 5),
+        (190_387, 4_962, 5),
     );
 }
 
@@ -425,6 +434,7 @@ fn two_guard_fields_release_in_reverse_and_close_the_root() {
         ],
         (2_321, 105, 1),
         (191_178, 5_083, 5),
+        (190_817, 5_022, 5),
     );
 }
 
@@ -435,8 +445,10 @@ fn assert_two_releases(
     expected: &[(&str, &str)],
     (work, entries, max_depth): (usize, usize, usize),
     (graph_work, graph_entries, graph_depth): (usize, usize, usize),
+    old: (usize, usize, usize),
 ) {
     probe(test, source, |_, module, receipt| {
+        assert_old_graph_cap(receipt, old);
         let expected: Vec<_> = expected.iter().map(|(k, p)| (*k, p.to_string())).collect();
         let short = |exact: AnalysisLimits| {
             [
@@ -545,6 +557,14 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                 max_depth: 3,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 190_587,
+                    max_entries: 4_933,
+                    max_depth: 5,
+                },
+            ));
             let exact = AnalysisLimits {
                 max_work: 190_948,
                 max_entries: 4_994,

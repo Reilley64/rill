@@ -312,6 +312,7 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
             }
 
             assert_pre_equality_graph_cap(receipt, (191_179, 4_263, 4));
+            assert_old_graph_cap(receipt, (196_079, 5_217, 5));
             let graph_stats = Statistics {
                 work: 196_440,
                 entries: 5_278,
@@ -387,6 +388,7 @@ function siblingPostfix(xs: List<string>, unrelated: List<string>, gate: Option<
 "#,
         |_, module, receipt| {
             assert_pre_equality_graph_cap(receipt, (187_799, 4_016, 3));
+            assert_old_graph_cap(receipt, (192_697, 4_970, 5));
             let graph_stats = Statistics {
                 work: 193_058,
                 entries: 5_031,

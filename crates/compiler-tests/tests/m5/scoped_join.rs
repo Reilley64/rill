@@ -3096,6 +3096,7 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
         "#,
         |request, module, receipt, typed| {
             assert_pre_equality_graph_cap(receipt, (282_035, 49_331, 8));
+            assert_old_graph_cap(receipt, (286_946, 50_285, 8));
             let graph_cost = Statistics {
                 work: 287_308,
                 entries: 50_346,

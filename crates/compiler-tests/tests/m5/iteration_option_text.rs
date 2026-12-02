@@ -306,6 +306,7 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 crate::limit::assert_typed_limit(&analyze_typed(&capture, cap));
             }
             assert_pre_equality_graph_cap(receipt, (189_508, 4_050, 3));
+            assert_old_graph_cap(receipt, (194_406, 5_004, 5));
             let stats = Statistics {
                 work: 194_767,
                 entries: 5_065,
@@ -404,6 +405,7 @@ const REVIEW_COUNTEREXAMPLES: [(
     Statistics,
     Statistics,
     (usize, usize, usize),
+    (usize, usize, usize),
 ); 5] = [
     (
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let _ = &item; break; } return Option.Some(true); }",
@@ -419,6 +421,7 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 5,
         },
         (185_969, 3_980, 3),
+        (190_867, 4_934, 5),
     ),
     (
         "function probe(xs: List<Option<string>>, spare: List<string>): Option<bool> { for (let item of xs) { let text = item?; break; } return Option.Some(true); }",
@@ -434,6 +437,7 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 5,
         },
         (186_160, 3_984, 3),
+        (191_058, 4_938, 5),
     ),
     // ri-qlh.41
     (
@@ -450,6 +454,7 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 5,
         },
         (186_222, 3_985, 3),
+        (191_120, 4_939, 5),
     ),
     (
         "function probe(xs: List<Option<string>>): Option<bool> { for (let item of xs) { let s = \"owned\"; let moved = s; let again = s; break; } return Option.Some(true); }",
@@ -465,6 +470,7 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 5,
         },
         (189_076, 4_683, 5),
+        (193_979, 5_637, 5),
     ),
     (
         "function probe(xs: List<Option<string>>): void { for (let item of xs) { let s = \"owned\"; let moved = s; let again = s; break; } }",
@@ -480,12 +486,13 @@ const REVIEW_COUNTEREXAMPLES: [(
             max_depth: 5,
         },
         (187_654, 4_436, 5),
+        (192_557, 5_390, 5),
     ),
 ];
 
 #[test]
 fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
-    for (source, second_read, targeted, whole, pre_equality) in REVIEW_COUNTEREXAMPLES {
+    for (source, second_read, targeted, whole, pre_equality, old) in REVIEW_COUNTEREXAMPLES {
         probe(
             "iteration::option_text::review_counterexamples_keep_their_outcomes_at_exact_caps",
             source,
@@ -511,6 +518,7 @@ fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
                     crate::limit::assert_body_limit(&limited);
                 }
                 assert_pre_equality_graph_cap(receipt, pre_equality);
+                assert_old_graph_cap(receipt, old);
                 let (exact, short) = limits(whole);
                 let graph = analyze_ownership(receipt, exact);
                 crate::limit::assert_stats(graph.statistics(), whole, source);
