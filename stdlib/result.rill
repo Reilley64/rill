@@ -14,8 +14,6 @@ export function Ok<T, E = Error>(value: T): Result<T, E> {
     return Result.Ok(value);
 }
 
-// The compiler binds this closed operation to owned error storage.
-// The second value, when supplied, is an owned Err<C>, not an overload.
 export function Err<T, E>(value: E): Result<T, E>;
 
 function renderError<E>(value: &Err<E>): string where display(E);

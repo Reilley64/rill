@@ -53,6 +53,15 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("crates/x/tests/a.rs:1", err)
 
+    def test_a_raw_copy_in_a_tracked_rust_file_outside_the_source_directories_fails(self):
+        code, err = self.run_in({"tests/installed/a.rs": "fs::copy(std::env::current_exe().unwrap(), &p);\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("tests/installed/a.rs:1", err)
+
+    def test_a_raw_copy_in_a_file_that_is_not_rust_is_not_read(self):
+        code, _ = self.run_in({"docs/a.md": "fs::copy(std::env::current_exe().unwrap(), &p);\n"})
+        self.assertEqual(code, 0)
+
     def test_the_helper_crate_may_copy(self):
         code, _ = self.run_in({"crates/test-support/src/lib.rs": "fs::copy(from, to);\nfs::copy(std::env::current_exe()?, to);\n"})
         self.assertEqual(code, 0)

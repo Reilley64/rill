@@ -1,4 +1,3 @@
-// Primitive renderers call privately bound compiler operations.
 export function show<T>(value: &T): string;
 
 function renderBool(value: &bool): string;

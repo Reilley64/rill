@@ -285,6 +285,53 @@ class CommentCheckSourceTests(unittest.TestCase):
         self.assertEqual(check_comments.check_source(source, changed=set()), [])
 
 
+class CommentCheckRillSourceTests(unittest.TestCase):
+    def refused(self, source, **kwargs):
+        return [text for _, text in check_comments.check_rill_source(source, **kwargs)]
+
+    def test_narration_in_every_comment_position_is_refused(self):
+        source = "// a note\nexport function f(): void; // trailing\n/* block */\n/*\n multi\n*/\n/// not a doc form\n//! not a doc form\n"
+        self.assertEqual(len(self.refused(source)), 6)
+        self.assertEqual(check_comments.check_rill_source("export function f(): void;\n// note\n"), [(2, "// note")])
+
+    def test_link_only_comments_pass(self):
+        for body in ["ri-qlh.68", "ci-7yus", "docs/rfcs/0002-modules-and-program-loading.md#x", "docs/adr/0001-a.md"]:
+            with self.subTest(body=body):
+                self.assertEqual(self.refused(f"// {body}\nexport function f(): void;\n"), [])
+                self.assertEqual(self.refused(f"/* {body} */\nexport function f(): void;\n"), [])
+
+    def test_a_link_with_prose_around_it_is_refused(self):
+        self.assertEqual(len(self.refused("// see ri-qlh.68 for why\n// ri-qlh.68 explains it\n")), 2)
+
+    def test_a_license_header_passes_only_at_the_top_of_the_file(self):
+        header = "// Copyright 2026 The Rill Authors.\n// SPDX-License-Identifier: MIT\n"
+        self.assertEqual(self.refused(header + "export function f(): void;\n"), [])
+        self.assertEqual(len(self.refused("export function f(): void;\n" + header)), 2)
+
+    def test_comment_markers_inside_literals_are_not_comments(self):
+        source = (
+            'let a = "// not";\n'
+            'let b = "quote \\" // still text";\n'
+            'let c = r#"/* not "# ;\n'
+            "let d = '/';\n"
+            'let e = `// text ${value} /* text`;\n'
+        )
+        self.assertEqual(self.refused(source), [])
+
+    def test_a_comment_inside_a_template_hole_is_a_comment(self):
+        self.assertEqual(self.refused("let a = `x ${ y /* note */ } z`;\n"), ["/* note */"])
+        self.assertEqual(self.refused("let a = `x ${ y // note\n} z`;\n"), ["// note"])
+
+    def test_block_comments_nest(self):
+        source = "/* outer /* inner */ still outer */\nexport function f(): void;\n"
+        self.assertEqual(check_comments.check_rill_source(source), [(1, "/* outer /* inner */ still outer */")])
+
+    def test_only_comments_on_changed_lines_are_reported(self):
+        source = "// old\nexport function f(): void;\n// new\n"
+        self.assertEqual(check_comments.check_rill_source(source, changed={3}), [(3, "// new")])
+        self.assertEqual(check_comments.check_rill_source(source, changed=set()), [])
+
+
 class CommentCheckRunTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -471,14 +518,51 @@ class CommentCheckRunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("3 Rust file(s)", out)
 
-    def test_tree_mode_reads_only_rust_files_outside_the_old_directories(self):
+    def test_tree_mode_reads_only_rust_and_standard_library_rill_files(self):
         self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
-        self.write("stdlib/a.rill", "// a note\n")
+        self.write("prototypes/a.rill", "// a note\n")
+        self.write("crates/a/tests/fixtures/a.rill", "// a note\n")
         self.write("scripts/a.py", "# a note\n")
         self.write(".github/workflows/a.yml", "# a note\n")
         code, out, _ = self.run_check("--tree")
         self.assertEqual(code, 0)
-        self.assertIn("1 Rust file(s)", out)
+        self.assertIn("1 Rust file(s) and 0 Rill file(s)", out)
+
+    def test_tree_mode_reads_every_standard_library_rill_file(self):
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
+        self.write("stdlib/a.rill", "// narration\nexport function f(): void;\n")
+        self.write("stdlib/nested/b.rill", "export function g(): void;\n// narration\n")
+        self.write("stdlib/c.rill", "// ri-qlh.68\nexport function h(): void;\n")
+        self.write("prototypes/a.rill", "// design example\n")
+        code, _, err = self.run_check("--tree")
+        self.assertEqual(code, 1)
+        self.assertIn("stdlib/a.rill:1: // narration", err)
+        self.assertIn("stdlib/nested/b.rill:2: // narration", err)
+        self.assertNotIn("stdlib/c.rill", err)
+        self.assertNotIn("prototypes", err)
+        self.write("stdlib/a.rill", "export function f(): void;\n")
+        self.write("stdlib/nested/b.rill", "export function g(): void;\n")
+        code, out, _ = self.run_check("--tree")
+        self.assertEqual(code, 0)
+        self.assertIn("1 Rust file(s) and 3 Rill file(s)", out)
+
+    def test_a_comment_added_in_a_standard_library_rill_file_fails_and_a_link_passes(self):
+        self.write("stdlib/a.rill", "export function f(): void;\n// ri-qlh.68\n")
+        self.write("prototypes/a.rill", "// design example\n")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+        self.write("stdlib/a.rill", "export function f(): void;\n// ri-qlh.68\n// narration\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("stdlib/a.rill:3: // narration", err)
+        self.assertNotIn("prototypes", err)
+
+    def test_an_untracked_standard_library_rill_file_is_read_in_diff_mode(self):
+        self.write("stdlib/new.rill", "// narration\n")
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("stdlib/new.rill:1: // narration", err)
 
     def test_a_comment_added_in_a_rust_file_outside_the_old_directories_fails(self):
         self.write("tests/installed/runner.rs", "fn main() {}\n// added\n")

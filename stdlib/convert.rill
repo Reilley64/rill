@@ -2,12 +2,10 @@ import std::result::Result;
 import std::number::ParseError;
 import std::char::ScalarError;
 
-// Protected identity and numeric providers are compiler operations.
 export function into<To, From>(value: From): To;
 export function tryInto<To, From, E>(value: From): Result<To, E>;
 export import convert::{into as from, tryInto as tryFrom};
 
-// Primitive-only pairs are registered at their family owner.
 function codePoint(input: char): u32;
 implement into<u32>(input: char): u32 {
     return codePoint(input);
@@ -18,7 +16,6 @@ implement tryInto<char>(input: u32): Result<char, ScalarError> {
     return unicodeScalar(input);
 }
 
-// Each registration is bound to its own linked strict-decimal operation.
 function parseI8(text: &string): Result<i8, ParseError>;
 implement tryInto<i8>(text: &string): Result<i8, ParseError> {
     return parseI8(text);

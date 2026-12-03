@@ -1,4 +1,3 @@
-// The private field denies source construction; it is not native layout evidence.
 enum NativeStorage {}
 export type LockGuard<T> = { private storage: NativeStorage; }
 

@@ -19,7 +19,7 @@ Before editing or reviewing any workflow under `.github/`, also follow [.github/
 
 ### Comments
 
-Before writing or reviewing a comment in Rust code, follow [docs/agents/comments.md](docs/agents/comments.md).
+Before writing or reviewing a comment in Rust code or in `stdlib/**/*.rill`, follow [docs/agents/comments.md](docs/agents/comments.md).
 
 ### Owner policies
 
