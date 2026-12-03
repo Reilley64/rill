@@ -713,3 +713,61 @@ fn a_generic_function_instantiated_with_a_parameter_type_the_backend_does_not_lo
         },
     );
 }
+
+const HELLO: &str = "import std::{log, panic};
+import std::env::{inputs, args};
+import std::collection::{get as at};
+import std::string::append;
+import std::option::Option;
+
+guard let snapshot = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+guard let arguments = args(&snapshot) else {
+  panic(\"an argument is not valid UTF-8\");
+}
+
+let name = match (at(&arguments, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &\"world\",
+};
+
+let mut greeting = \"Hello \";
+append(&mut greeting, name);
+log(&greeting);
+";
+
+#[test]
+fn the_acceptance_program_is_not_compilable_at_the_list_disposal_edge_of_its_startup() {
+    check(
+        "compilable::the_acceptance_program_is_not_compilable_at_the_list_disposal_edge_of_its_startup",
+        HELLO,
+        "",
+        |graph, typed, report| {
+            assert_eq!(typed.completion(), TypedCompletion::Checked);
+            assert_eq!(report.completion(), GraphCompletion::Incomplete);
+            let startup = report
+                .roots()
+                .iter()
+                .find(|root| {
+                    root.owner() == BodyOwner::Startup && root.site().module.path == "main.rill"
+                })
+                .unwrap();
+            assert_eq!(startup.completion(), Completion::Checked);
+            let edge = startup
+                .dependencies()
+                .iter()
+                .find(|edge| compiler::analysis::compilable::unfollowed_edge(edge).is_some())
+                .unwrap();
+            assert!(matches!(
+                edge.contract,
+                DependencyContract::ListTextCollection { .. }
+            ));
+            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
+                panic!("expected Incomplete")
+            };
+            assert_eq!(site.module.path, "main.rill");
+            assert_eq!(site.span.bytes(), b"log(&greeting);");
+        },
+    );
+}
