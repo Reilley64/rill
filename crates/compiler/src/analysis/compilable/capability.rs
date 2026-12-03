@@ -457,14 +457,15 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
+    /// Whether a dropped place is a string, or one whose type no fact names: a
+    /// parameter, whose signature the rule has already admitted.
     fn place_is_string(&self, site: Site<'g>, budget: &mut Budget) -> Work<bool> {
-        let text = |expression: Option<&crate::analysis::scalars::ExpressionFacts<'g>>| {
-            expression.is_some_and(|expression| {
-                matches!(expression.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string")
-            })
+        let kind = |ty: &Type<'g>| match ty.as_ref() {
+            TypeTerm::Primitive(p) => Some(p.name() == "string"),
+            _ => Some(false),
         };
-        if text(self.expression(site, budget)?) {
-            return Ok(true);
+        if let Some(expression) = self.expression(site, budget)? {
+            return Ok(kind(&expression.ty) == Some(true));
         }
         let Some(module) = self.graph.modules().iter().find(|m| m.key == *site.module) else {
             return Ok(false);
@@ -486,10 +487,10 @@ impl<'a, 'g> Facts<'a, 'g> {
             return Ok(false);
         };
         Ok(match self.nodes[at].get(&parent).map(|fact| &fact.kind) {
-            Some(NodeFactKind::Binding(binding)) => binding.ty.as_ref().is_some_and(
-                |ty| matches!(ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string"),
-            ),
-            _ => false,
+            Some(NodeFactKind::Binding(binding)) => {
+                binding.ty.as_ref().is_some_and(|ty| kind(ty) == Some(true))
+            }
+            _ => true,
         })
     }
 

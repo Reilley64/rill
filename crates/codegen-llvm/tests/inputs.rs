@@ -1,31 +1,9 @@
 mod support;
 
+use support::HELLO;
+
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-
-const HELLO: &str = "import std::{log, panic};
-import std::env::{inputs, args};
-import std::collection::{get as at};
-import std::string::append;
-import std::option::Option;
-
-guard let snapshot = inputs() else {
-  panic(\"startup inputs are unavailable\");
-}
-guard let arguments = args(&snapshot) else {
-  panic(\"an argument is not valid UTF-8\");
-}
-
-let name = match (at(&arguments, 1u64)) {
-  Option.Some(given) => given,
-  Option.None => &\"world\",
-};
-
-let mut greeting = \"Hello \";
-append(&mut greeting, name);
-log(&greeting);
-";
-
 fn built(test: &str, source: &str) -> Option<support::Built> {
     let built = support::emit(test, source)?;
     assert_eq!(built.error, None);
