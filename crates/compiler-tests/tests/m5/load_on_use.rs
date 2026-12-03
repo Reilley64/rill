@@ -168,7 +168,6 @@ fn a_named_import_loads_only_the_targets_it_names() {
     );
 }
 
-// ri-qlh.59
 #[test]
 fn a_whole_facade_import_loads_every_re_export_target() {
     const CORE: &str = "core.rill";
@@ -447,7 +446,6 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
     );
 }
 
-// ri-qlh.58
 #[test]
 fn a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed() {
     installed(

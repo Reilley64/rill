@@ -1,4 +1,3 @@
-// ri-qlh.35
 use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{

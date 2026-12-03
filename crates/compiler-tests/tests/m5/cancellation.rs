@@ -402,7 +402,6 @@ fn installed_guard_release_on_budget_delivery() {
                 );
             }
 
-            // ri-qlh.35
             let moved = lower("moved", AnalysisLimits::default());
             let moved_mir = moved.mir().unwrap();
             let moved_proof = moved_mir.cancellation().unwrap();

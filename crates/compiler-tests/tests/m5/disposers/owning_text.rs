@@ -648,7 +648,6 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 .unwrap();
             assert!(twice.related.span.start() < twice.site.span.start());
 
-            // ri-qlh.36
             for (name, pinned, graph_blocker) in [
                 ("explicit", stats(3_003, 287, 3), "value"),
                 ("canonical", stats(3_003, 287, 3), "value"),
@@ -704,7 +703,6 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
     );
 }
 
-// ri-qlh.36
 #[test]
 fn written_field_disposal_siblings_keep_their_parent_caps() {
     probe(

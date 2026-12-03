@@ -90,7 +90,6 @@ pub use pairs::{ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot};
 pub struct ResultUseReport<'g> {
     discards: Vec<ResultDiscard<'g>>,
     pending: Vec<PendingResultUse<'g>>,
-    // ri-qlh.48
     pair_calls: BTreeMap<usize, pairs::CheckedTransfer<'g>>,
     consumed_receivers: BTreeSet<usize>,
     routine_bound: bool,

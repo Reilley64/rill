@@ -138,7 +138,6 @@ fn custom_record_rebuild() {
                 b"Escape { ...value, text: \"new\" }"
             );
 
-            // ri-qlh.36
             let repair = lower("repair");
             assert_eq!(repair.completion(), Completion::Incomplete);
             assert!(repair.findings().is_empty() && repair.mir().is_none());

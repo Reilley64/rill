@@ -438,7 +438,6 @@ fn a_record_holding_a_sibling_reborrow_rejects_at_the_replacement_before_it_is_t
     );
 }
 
-// ri-qlh.12
 const OVER_REJECTION: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -583,7 +582,6 @@ fn member_replacement_pins_an_over_rejection_of_sound_stores_from_another_record
     );
 }
 
-// ri-qlh.12
 const CALL_RESULT_CARRIES_EVERY_LOAN: Case = Case {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };
@@ -760,7 +758,6 @@ fn construction_twins_the_review_found_unpinned() {
     );
 }
 
-// ri-qlh.44
 const LOANS: Case = Case {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -1019,7 +1016,6 @@ fn staged_loans_conflict_unless_the_owners_are_distinct() {
     );
 }
 
-// ri-qlh.44
 const SIBLINGS: Case = Case {
     text: r#"
 import std::core::dispose as release;

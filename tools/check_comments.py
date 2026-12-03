@@ -21,15 +21,17 @@ RILL_FILES = "stdlib/*.rill"
 MESSAGE = (
     "Remove the comment. If it explains a workaround, fix the root cause; "
     "if it states a rule, write a test or a type; if it records a decision, "
-    "link the bead, RFC or ADR. The keep list is docs/agents/comments.md."
+    "link the RFC or ADR. Code never names a bead: the bead names the site. "
+    "The keep list is docs/agents/comments.md."
 )
 
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 RAW_OPEN = re.compile(r'(#*)"')
 IDENT_OR_NUMBER = re.compile(r"\w+")
-BEAD = r"(?:ri|ci)-(?:[a-z0-9]{3}|(?=[a-z]*\d)[a-z0-9]{4,8})(?:\.\d+)*"
+BEAD = r"\b(?:ri|ci)-(?:[a-z0-9]{3}|(?=[a-z]*\d)[a-z0-9]{4,8})(?![A-Za-z0-9])(?:\.\d+)*"
 DOCUMENT = r"docs/(?:rfcs|adr)/[\w./-]+(?:#[\w-]+)?"
-LINK_ONLY = re.compile(f"(?:{BEAD}|{DOCUMENT})")
+LINK_ONLY = re.compile(DOCUMENT)
+BEAD_ID = re.compile(BEAD)
 LICENSE = re.compile(r"(?:spdx-license-identifier:|copyright\b|licen[sc]ed\b|license\b)", re.IGNORECASE)
 UNSAFE_USE = re.compile(r"^[^;]*?\bunsafe\s*(?:\{|impl\b|extern\b)")
 SAFETY_PROSE = re.compile(r"(?:TODO|FIXME|NOTE|HACK|XXX)\b|[A-Z]{2,}:")
@@ -69,6 +71,11 @@ class Comment:
         if self.text.startswith("//"):
             return self.text[2:].strip()
         return self.text[2:-2].strip()
+
+
+def names_bead(comment):
+    """True when the comment text names a bead id outside an RFC or ADR path."""
+    return bool(BEAD_ID.search(re.sub(DOCUMENT, "", comment.text)))
 
 
 def blank(text):
@@ -256,10 +263,10 @@ def check_source(source, inner_public=False, changed=None, api=True):
 
     found = []
     for group in groups_of(comments, code, line_of):
-        if is_safety(group, code) or is_license(group, code):
-            continue
+        kept = is_safety(group, code) or is_license(group, code)
         for comment in group:
-            if (api and is_doc_contract(comment, code, inner_public)) or LINK_ONLY.fullmatch(comment.body):
+            if not names_bead(comment) and (
+                    kept or (api and is_doc_contract(comment, code, inner_public)) or LINK_ONLY.fullmatch(comment.body)):
                 continue
             first, last = line_of(comment.start), line_of(max(comment.end - 1, comment.start))
             if changed is None or any(line in changed for line in range(first, last + 1)):
@@ -342,7 +349,7 @@ def scan_rill(source):
 def check_rill_source(source, changed=None):
     """Return (line, text) for each Rill comment outside the keep list that touches a changed line (any line when None).
 
-    Rill has two forms: a license header at the top of the file and a comment that is only a link. It has no doc-comment
+    Rill has two forms: a license header at the top of the file and a comment that is only an RFC or ADR path. It has no doc-comment
     or SAFETY form, so `///` and `//!` are plain comments.
     """
     comments = scan_rill(source)
@@ -365,10 +372,9 @@ def check_rill_source(source, changed=None):
     found = []
     for group in groups:
         first = group[0]
-        if not source[:first.start].strip() and LICENSE.match(first.body):
-            continue
+        licensed = not source[:first.start].strip() and LICENSE.match(first.body)
         for comment in group:
-            if LINK_ONLY.fullmatch(comment.body):
+            if not names_bead(comment) and (licensed or LINK_ONLY.fullmatch(comment.body)):
                 continue
             first_line, last_line = line_of(comment.start), line_of(max(comment.end - 1, comment.start))
             if changed is None or any(line in changed for line in range(first_line, last_line + 1)):

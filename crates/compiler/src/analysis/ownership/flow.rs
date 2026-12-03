@@ -1287,7 +1287,6 @@ fn check_retained(
             });
         }
     }
-    // ri-qlh.42
     if let Some(site) = unhandled_restriction {
         return Err(Stop::Pending(site));
     }

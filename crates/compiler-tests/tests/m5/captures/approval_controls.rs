@@ -78,7 +78,6 @@ fn assert_pinned(test: &str, pin: &Pin) {
     });
 }
 
-// ri-qlh.49
 #[test]
 fn fresh_wrapper_copy_is_incomplete_not_rejected() {
     const TEST: &str = "captures::approval_controls::fresh_wrapper_copy_is_incomplete_not_rejected";

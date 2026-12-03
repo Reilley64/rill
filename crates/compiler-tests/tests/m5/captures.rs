@@ -3357,7 +3357,6 @@ fn mutable_cell_receiver_checks() {
                 Operation::Move { from, into: Some(into) } if from.root.node == *source && into.root.node == destination
             )));
 
-            // ri-qlh.49
             for (name, site) in [
                 ("lostOrigin", b"job()".as_slice()),
                 ("onceInterface", b"other()"),
