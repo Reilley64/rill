@@ -8,10 +8,12 @@
 //! lowers nothing after it, so the walk does not read what follows.
 use super::{CheckedBody, Node};
 use crate::analysis::declarations::Budget;
-use crate::analysis::ownership::{Block, Cleanup, Operation, Place, Terminator};
+use crate::analysis::ownership::{
+    Block, Cleanup, ElementDisposal, Operation, Place, Projection, Terminator,
+};
 use crate::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, NodeFacts, Site};
 use crate::analysis::typed::TypedReport;
-use crate::analysis::{DeclarationFacts, DeclarationShape, Type, TypeTerm};
+use crate::analysis::{DeclarationFacts, DeclarationShape, Payload, Type, TypeTerm};
 use crate::loader::{DeclarationId, DeclarationKind, Graph, ModuleKey, keyed};
 use crate::parser::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,12 +62,32 @@ pub enum Shape {
     EndStorage,
     /// A cleanup action that drops an owned string.
     DropText,
+    /// A block that continues at one of two blocks, by the variant of an enum.
+    Branch,
+    /// Initialize a place with an unsigned 64-bit integer literal.
+    InitializeInteger,
+    /// Test which variant an enum holds.
+    TestVariant,
+    /// Move the payload of an enum's first variant into a place.
+    TakePayload,
+    /// Move a value into the function's result.
+    Export,
+    /// A cleanup action that drops a whole list of owned strings.
+    DisposeListText,
+    /// A cleanup action that drops a whole list of `Bytes`.
+    DisposeListBytes,
     /// A parameter of type `string`.
     TextParameter,
     /// A parameter of type `&string`.
     TextViewParameter,
     /// A parameter of type `&mut string`.
     ExclusiveTextParameter,
+    /// A parameter that is a reference to something but a string.
+    ReferenceParameter,
+    /// A parameter of an integer type.
+    ScalarParameter,
+    /// A result that is a record or an enum.
+    AggregateResult,
     /// A result of type `void`.
     VoidResult,
     /// A result of type `never`.
@@ -95,9 +117,19 @@ impl Shape {
         Shape::Cleanup,
         Shape::EndStorage,
         Shape::DropText,
+        Shape::Branch,
+        Shape::InitializeInteger,
+        Shape::TestVariant,
+        Shape::TakePayload,
+        Shape::Export,
+        Shape::DisposeListText,
+        Shape::DisposeListBytes,
         Shape::TextParameter,
         Shape::TextViewParameter,
         Shape::ExclusiveTextParameter,
+        Shape::ReferenceParameter,
+        Shape::ScalarParameter,
+        Shape::AggregateResult,
         Shape::VoidResult,
         Shape::NeverResult,
     ];
@@ -204,6 +236,278 @@ impl<'a, 'g> Facts<'a, 'g> {
             .is_some_and(|call| call.pipe_input.is_none() && call.defaults.is_empty()))
     }
 
+    fn integer_literal(&self, site: Site<'g>, budget: &mut Budget) -> Work<bool> {
+        Ok(self.expression(site, budget)?.is_some_and(|expression| {
+            matches!(expression.ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "u64")
+                && expression.literal.is_some_and(|literal| {
+                    matches!(
+                        literal.value,
+                        LiteralValue::Integer {
+                            negative: false,
+                            magnitude
+                        } if u64::try_from(magnitude).is_ok()
+                    )
+                })
+        }))
+    }
+
+    fn is_bridge(&self, id: &DeclarationId) -> bool {
+        self.typed.env_bridge(id).is_some()
+            || self
+                .typed
+                .list_lookup_bridge()
+                .is_some_and(|bridge| bridge.id == *id)
+    }
+
+    fn argument_type(
+        &self,
+        module: &ModuleKey,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<Option<Type<'g>>> {
+        budget.step(self.modules.len().max(1))?;
+        let Some(at) = self.modules.iter().position(|known| **known == *module) else {
+            return Ok(None);
+        };
+        budget.step(self.nodes[at].len().max(1).ilog2() as usize + 1)?;
+        Ok(match self.nodes[at].get(&node).map(|fact| &fact.kind) {
+            Some(NodeFactKind::Expression(expression)) => Some(expression.ty.clone()),
+            _ => None,
+        })
+    }
+
+    fn derive(
+        &self,
+        callee: &DeclarationId,
+        call: &crate::analysis::scalars::CallFacts<'g>,
+        module: &ModuleKey,
+        instance: &[Type<'g>],
+        budget: &mut Budget,
+    ) -> Work<Option<Vec<Type<'g>>>> {
+        let Some(header) = self.header(callee, budget)? else {
+            return Ok(None);
+        };
+        let DeclarationShape::Function { parameters, .. } = &header.shape else {
+            return Ok(None);
+        };
+        if parameters.len() != call.arguments.len() {
+            return Ok(None);
+        }
+        let mut found: Vec<Option<Type<'g>>> = vec![None; header.binders.len()];
+        for (parameter, &argument) in parameters.iter().zip(&call.arguments) {
+            budget.step(1)?;
+            let Some(actual) = self.argument_type(module, argument, budget)? else {
+                return Ok(None);
+            };
+            let Some(actual) = resolve(&actual, instance) else {
+                return Ok(None);
+            };
+            if !unify(&parameter.ty, &actual, &mut found) {
+                return Ok(None);
+            }
+        }
+        Ok(found
+            .into_iter()
+            .map(|argument| argument.filter(lowered_argument))
+            .collect())
+    }
+
+    fn is_bytes(&self, ty: &Type<'g>) -> bool {
+        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. }
+            if self.typed.bytes_role().is_some_and(|role| role.id == **declaration))
+    }
+
+    fn is_text(&self, ty: &Type<'g>) -> bool {
+        matches!(ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string") || self.is_bytes(ty)
+    }
+
+    fn list_element(&self, ty: &Type<'g>) -> Option<Type<'g>> {
+        let role = self.typed.list_role()?;
+        match ty.as_ref() {
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } if **declaration == role.declaration.id => match arguments.as_slice() {
+                [element] => Some(element.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn laid_out(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
+        budget.step(1)?;
+        if depth > 16 {
+            return Ok(false);
+        }
+        Ok(match ty.as_ref() {
+            TypeTerm::Primitive(p) => matches!(
+                p.name(),
+                "string"
+                    | "void"
+                    | "never"
+                    | "bool"
+                    | "char"
+                    | "i8"
+                    | "u8"
+                    | "i16"
+                    | "u16"
+                    | "i32"
+                    | "u32"
+                    | "i64"
+                    | "u64"
+            ),
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } => self.is_text(referent) || self.laid_out(referent, depth + 1, budget)?,
+            TypeTerm::Reference {
+                mutable: true,
+                referent,
+            } => matches!(referent.as_ref(), TypeTerm::Primitive(p) if p.name() == "string"),
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } => {
+                if let Some(element) = self.list_element(ty) {
+                    return Ok(self.is_text(&element));
+                }
+                if self.is_bytes(ty) {
+                    return Ok(true);
+                }
+                let Some(facts) = self
+                    .typed
+                    .inventory()
+                    .type_facts()
+                    .declarations
+                    .get(declaration)
+                else {
+                    return Ok(false);
+                };
+                let mut members: Vec<Type<'g>> = Vec::new();
+                match &facts.shape {
+                    DeclarationShape::Record { fields } => {
+                        members.extend(fields.iter().map(|field| field.ty.clone()));
+                    }
+                    DeclarationShape::Enum { variants } => {
+                        for variant in variants {
+                            match &variant.payload {
+                                Payload::Unit => {}
+                                Payload::Tuple(types) => members.extend(types.iter().cloned()),
+                                Payload::Record(fields) => {
+                                    members.extend(fields.iter().map(|field| field.ty.clone()));
+                                }
+                            }
+                        }
+                    }
+                    DeclarationShape::Function { .. } => return Ok(false),
+                }
+                for member in &members {
+                    budget.step(1)?;
+                    let Some(member) = resolve(member, arguments) else {
+                        return Ok(false);
+                    };
+                    if !self.laid_out(&member, depth + 1, budget)? {
+                        return Ok(false);
+                    }
+                }
+                true
+            }
+            TypeTerm::Tuple(_)
+            | TypeTerm::Parameter { .. }
+            | TypeTerm::Variant { .. }
+            | TypeTerm::Callable { .. } => false,
+        })
+    }
+
+    fn other_parameter(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<Option<Shape>> {
+        Ok(match ty.as_ref() {
+            TypeTerm::Primitive(p)
+                if matches!(
+                    p.name(),
+                    "bool" | "char" | "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64"
+                ) =>
+            {
+                Some(Shape::ScalarParameter)
+            }
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
+                && !self.is_text(referent)
+                && self.laid_out(ty, 0, budget)? =>
+            {
+                Some(Shape::ReferenceParameter)
+            }
+            _ => None,
+        })
+    }
+
+    fn other_result(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<Option<Shape>> {
+        Ok(match ty.as_ref() {
+            TypeTerm::Nominal { .. }
+                if !self.is_text(ty)
+                    && self.list_element(ty).is_none()
+                    && self.laid_out(ty, 0, budget)? =>
+            {
+                Some(Shape::AggregateResult)
+            }
+            _ => None,
+        })
+    }
+
+    fn place_is_string(
+        &self,
+        site: Site<'g>,
+        owner: Option<&DeclarationId>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let kind = |ty: &Type<'g>| match ty.as_ref() {
+            TypeTerm::Primitive(p) => Some(p.name() == "string"),
+            TypeTerm::Parameter { .. } => Some(true),
+            _ => Some(false),
+        };
+        if let Some(expression) = self.expression(site, budget)? {
+            return Ok(kind(&expression.ty) == Some(true));
+        }
+        let Some(module) = self.graph.modules().iter().find(|m| m.key == *site.module) else {
+            return Ok(false);
+        };
+        budget.step(module.syntax.nodes.len())?;
+        let Some(parent) = module
+            .syntax
+            .nodes
+            .iter()
+            .position(|node| node.children.contains(&site.node))
+        else {
+            return Ok(false);
+        };
+        let Some(at) = self
+            .modules
+            .iter()
+            .position(|known| std::ptr::eq(*known, site.module))
+        else {
+            return Ok(false);
+        };
+        if let Some(NodeFactKind::Binding(binding)) =
+            self.nodes[at].get(&parent).map(|fact| &fact.kind)
+        {
+            return Ok(binding.ty.as_ref().is_some_and(|ty| kind(ty) == Some(true)));
+        }
+        let Some(owner) = owner else {
+            return Ok(false);
+        };
+        let Some(header) = self.header(owner, budget)? else {
+            return Ok(false);
+        };
+        let DeclarationShape::Function { parameters, .. } = &header.shape else {
+            return Ok(false);
+        };
+        Ok(parameters.iter().any(|parameter| {
+            parameter.declaration.node == site.node && kind(&parameter.ty) == Some(true)
+        }))
+    }
+
     fn header(
         &self,
         id: &DeclarationId,
@@ -242,13 +546,15 @@ impl<'a, 'g> Facts<'a, 'g> {
         };
         if !facts.binders.is_empty() {
             shapes.generic = true;
-            return Ok(id.kind == DeclarationKind::Function
-                && self
-                    .typed
-                    .inventory()
-                    .headers()
-                    .get(id)
-                    .is_some_and(|header| header.requirements.is_empty()));
+            return Ok(matches!(
+                id.kind,
+                DeclarationKind::Function | DeclarationKind::Implementation
+            ) && self
+                .typed
+                .inventory()
+                .headers()
+                .get(id)
+                .is_some_and(|header| header.requirements.is_empty()));
         }
         for parameter in parameters {
             budget.step(1)?;
@@ -266,7 +572,10 @@ impl<'a, 'g> Facts<'a, 'g> {
                 } if matches!(referent.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "string") => {
                     Shape::ExclusiveTextParameter
                 }
-                _ => return Ok(false),
+                _ => match self.other_parameter(&parameter.ty, budget)? {
+                    Some(shape) => shape,
+                    None => return Ok(false),
+                },
             };
             shapes.note(shape, budget)?;
         }
@@ -274,7 +583,10 @@ impl<'a, 'g> Facts<'a, 'g> {
         let shape = match result.as_ref() {
             TypeTerm::Primitive(ty) if ty.name() == "void" => Shape::VoidResult,
             TypeTerm::Primitive(ty) if ty.name() == "never" => Shape::NeverResult,
-            _ => return Ok(false),
+            _ => match self.other_result(result, budget)? {
+                Some(shape) => shape,
+                None => return Ok(false),
+            },
         };
         shapes.note(shape, budget)?;
         Ok(true)
@@ -305,7 +617,15 @@ impl<'a, 'g> Facts<'a, 'g> {
                 }) if matches!(referent.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "string") => {
                     Shape::TextViewParameter
                 }
-                _ => return Ok(false),
+                _ => {
+                    let Some(resolved) = resolve(&parameter.ty, arguments) else {
+                        return Ok(false);
+                    };
+                    match self.other_parameter(&resolved, budget)? {
+                        Some(shape) => shape,
+                        None => return Ok(false),
+                    }
+                }
             };
             shapes.note(shape, budget)?;
         }
@@ -313,7 +633,15 @@ impl<'a, 'g> Facts<'a, 'g> {
         let shape = match resolve(result, arguments).as_deref() {
             Some(TypeTerm::Primitive(ty)) if ty.name() == "void" => Shape::VoidResult,
             Some(TypeTerm::Primitive(ty)) if ty.name() == "never" => Shape::NeverResult,
-            _ => return Ok(false),
+            _ => {
+                let Some(resolved) = resolve(result, arguments) else {
+                    return Ok(false);
+                };
+                match self.other_result(&resolved, budget)? {
+                    Some(shape) => shape,
+                    None => return Ok(false),
+                }
+            }
         };
         shapes.note(shape, budget)?;
         Ok(true)
@@ -355,35 +683,44 @@ pub(super) fn first_unadmitted<'g>(
     let mir = body.mir();
     budget.reserve(mir.blocks.len())?;
     let mut seen = vec![false; mir.blocks.len()];
-    let mut at = mir.entry;
-    loop {
+    let mut pending = vec![mir.entry];
+    while let Some(at) = pending.pop() {
         budget.step(1)?;
         let Some(block) = mir.blocks.get(at) else {
             return Ok(Some(body.site()));
         };
         if std::mem::replace(&mut seen[at], true) {
-            return Ok(Some(block.site));
+            continue;
         }
-        if !operation(block, facts, shapes, budget)? {
+        let owner = match body.owner() {
+            BodyOwner::Declaration(id) => Some(id),
+            BodyOwner::Startup => None,
+        };
+        if !operation(block, owner, facts, shapes, budget)? {
             return Ok(Some(block.site));
         }
         if matches!(block.operation, Operation::Panic { .. }) {
-            return Ok(None);
+            continue;
         }
-        let (next, shape) = match block.terminator {
-            Terminator::Goto(next) => (Some(next), Shape::Goto),
-            Terminator::Return => (None, Shape::Return),
-            Terminator::FinishStartup => (None, Shape::FinishStartup),
-            Terminator::Branch { .. } | Terminator::FinishExpectation => {
-                return Ok(Some(block.site));
+        match block.terminator {
+            Terminator::Goto(next) => {
+                shapes.note(Shape::Goto, budget)?;
+                pending.push(next);
             }
-        };
-        shapes.note(shape, budget)?;
-        match next {
-            Some(next) => at = next,
-            None => return Ok(None),
+            Terminator::Return => shapes.note(Shape::Return, budget)?,
+            Terminator::FinishStartup => shapes.note(Shape::FinishStartup, budget)?,
+            Terminator::Branch { yes, no } => {
+                if !matches!(block.operation, Operation::TestVariant { .. }) {
+                    return Ok(Some(block.site));
+                }
+                shapes.note(Shape::Branch, budget)?;
+                pending.push(no);
+                pending.push(yes);
+            }
+            Terminator::FinishExpectation => return Ok(Some(block.site)),
         }
     }
+    Ok(None)
 }
 
 fn lowered_argument(ty: &Type<'_>) -> bool {
@@ -455,29 +792,45 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
             else {
                 return Ok(Some(block.site));
             };
+            if facts.is_bridge(callee) {
+                continue;
+            }
             let published = if call.callee == *callee {
-                &call.substitution
+                Some(&call.substitution)
             } else {
                 match &call.selection {
                     Some(selection) if selection.implementation == *callee => {
-                        &selection.substitution
+                        Some(&selection.substitution)
                     }
-                    _ => return Ok(Some(block.site)),
+                    _ => None,
                 }
             };
-            budget.step(published.len())?;
-            let mut arguments: Vec<Option<Type<'g>>> = vec![None; published.len()];
-            for entry in published {
-                let Some(argument) = resolve(&entry.argument, &instance)
-                    .filter(lowered_argument)
-                    .filter(|_| entry.position < arguments.len())
-                else {
-                    return Ok(Some(block.site));
-                };
-                arguments[entry.position] = Some(argument);
-            }
-            let Some(arguments) = arguments.into_iter().collect::<Option<Vec<_>>>() else {
-                return Ok(Some(block.site));
+            let arguments: Vec<Type<'g>> = match published {
+                Some(published) => {
+                    budget.step(published.len())?;
+                    let mut arguments: Vec<Option<Type<'g>>> = vec![None; published.len()];
+                    for entry in published {
+                        let Some(argument) = resolve(&entry.argument, &instance)
+                            .filter(lowered_argument)
+                            .filter(|_| entry.position < arguments.len())
+                        else {
+                            return Ok(Some(block.site));
+                        };
+                        arguments[entry.position] = Some(argument);
+                    }
+                    let Some(arguments) = arguments.into_iter().collect::<Option<Vec<_>>>() else {
+                        return Ok(Some(block.site));
+                    };
+                    arguments
+                }
+                None => {
+                    let Some(arguments) =
+                        facts.derive(callee, call, block.site.module, &instance, budget)?
+                    else {
+                        return Ok(Some(block.site));
+                    };
+                    arguments
+                }
             };
             let Some(&target) = index.get(callee, budget)? else {
                 return Ok(Some(block.site));
@@ -502,12 +855,55 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
     Ok(None)
 }
 
+fn unify<'g>(term: &Type<'g>, actual: &Type<'g>, found: &mut [Option<Type<'g>>]) -> bool {
+    match (term.as_ref(), actual.as_ref()) {
+        (TypeTerm::Parameter { position, .. }, _) => match found.get_mut(*position) {
+            Some(Some(known)) => known == actual,
+            Some(slot) => {
+                *slot = Some(actual.clone());
+                true
+            }
+            None => false,
+        },
+        (TypeTerm::Primitive(left), TypeTerm::Primitive(right)) => left == right,
+        (
+            TypeTerm::Reference {
+                mutable: left_mutable,
+                referent: left,
+            },
+            TypeTerm::Reference {
+                mutable: right_mutable,
+                referent: right,
+            },
+        ) => left_mutable == right_mutable && unify(left, right, found),
+        (
+            TypeTerm::Nominal {
+                declaration: left_declaration,
+                arguments: left,
+            },
+            TypeTerm::Nominal {
+                declaration: right_declaration,
+                arguments: right,
+            },
+        ) => {
+            left_declaration == right_declaration
+                && left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| unify(left, right, found))
+        }
+        _ => false,
+    }
+}
+
 fn plain(place: &Place<'_>) -> bool {
     place.projection.is_none()
 }
 
 fn operation<'g>(
     block: &Block<'g>,
+    owner: Option<&DeclarationId>,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
     budget: &mut Budget,
@@ -516,8 +912,24 @@ fn operation<'g>(
     let shape = match &block.operation {
         Operation::None => Some(Shape::Nothing),
         Operation::Initialize(place) => {
-            (plain(place) && facts.string_literal(site, budget)?).then_some(Shape::InitializeText)
+            if !plain(place) {
+                None
+            } else if facts.string_literal(site, budget)? {
+                Some(Shape::InitializeText)
+            } else {
+                facts
+                    .integer_literal(site, budget)?
+                    .then_some(Shape::InitializeInteger)
+            }
         }
+        Operation::TestVariant { operand, .. } => plain(operand).then_some(Shape::TestVariant),
+        Operation::TakeOptionPayload { operand, into } => {
+            (plain(operand) && plain(into)).then_some(Shape::TakePayload)
+        }
+        Operation::TakeResultSuccess { operand, into } => {
+            (plain(operand) && into.as_ref().is_none_or(plain)).then_some(Shape::TakePayload)
+        }
+        Operation::Export(place) => plain(place).then_some(Shape::Export),
         Operation::BorrowStatic { holder, .. } => plain(holder).then_some(Shape::BorrowStaticText),
         Operation::Borrow {
             source,
@@ -551,7 +963,7 @@ fn operation<'g>(
         Operation::Cleanup(actions) => {
             for action in actions {
                 budget.step(1)?;
-                let Some(shape) = cleanup(action) else {
+                let Some(shape) = cleanup(action, owner, facts, budget)? else {
                     return Ok(false);
                 };
                 shapes.note(shape, budget)?;
@@ -608,13 +1020,10 @@ fn operation<'g>(
         | Operation::CallRetainingPair { .. }
         | Operation::CallRetainingWithBool { .. }
         | Operation::CallRetainingWithOptionBool { .. }
-        | Operation::TestVariant { .. }
         | Operation::CopyOptionPayload { .. }
-        | Operation::TakeOptionPayload { .. }
         | Operation::EndEmptyOption(_)
         | Operation::ConstructVariant { .. }
         | Operation::ConstructResultError { .. }
-        | Operation::TakeResultSuccess { .. }
         | Operation::ForwardResultFailure { .. }
         | Operation::DropResultFailure { .. }
         | Operation::WrapResultFailure { .. }
@@ -624,7 +1033,6 @@ fn operation<'g>(
         | Operation::CopyThrough { .. }
         | Operation::InstallThrough { .. }
         | Operation::InstallThroughTwoHop { .. }
-        | Operation::Export(_)
         | Operation::Drop(_)
         | Operation::DropCapture { .. } => None,
     };
@@ -637,10 +1045,34 @@ fn operation<'g>(
     }
 }
 
-fn cleanup(action: &Cleanup<'_>) -> Option<Shape> {
-    match action {
+fn cleanup<'g>(
+    action: &Cleanup<'g>,
+    owner: Option<&DeclarationId>,
+    facts: &Facts<'_, 'g>,
+    budget: &mut Budget,
+) -> Work<Option<Shape>> {
+    Ok(match action {
         Cleanup::EndStorage(_) => Some(Shape::EndStorage),
-        Cleanup::Drop(place) => plain(place).then_some(Shape::DropText),
+        Cleanup::Drop(place) => (plain(place)
+            && facts.place_is_string(place.root, owner, budget)?)
+        .then_some(Shape::DropText),
+        Cleanup::DisposeListText { operand, .. } => {
+            plain(operand).then_some(Shape::DisposeListText)
+        }
+        Cleanup::DisposeList {
+            operand,
+            element: ElementDisposal::Owner(owner),
+            ..
+        } => (operand.projection.is_none()
+            || matches!(operand.projection, Some(Projection::Field(_))))
+        .then_some(())
+        .filter(|()| {
+            facts
+                .typed
+                .bytes_role()
+                .is_some_and(|role| role.id == **owner)
+        })
+        .map(|()| Shape::DisposeListBytes),
         Cleanup::DropFreshResultError { .. }
         | Cleanup::DropOptionPayload { .. }
         | Cleanup::DropCapture { .. }
@@ -648,14 +1080,12 @@ fn cleanup(action: &Cleanup<'_>) -> Option<Shape> {
         | Cleanup::InvokeDisposer { .. }
         | Cleanup::ReleaseGuard { .. }
         | Cleanup::DisposeListI32 { .. }
-        | Cleanup::DisposeList { .. }
         | Cleanup::DisposeOwnedListIterI32 { .. }
-        | Cleanup::DisposeListText { .. }
         | Cleanup::DisposeOwnedListIterText { .. }
         | Cleanup::DropYieldedOptionText { .. }
         | Cleanup::DisposeListOptionText { .. }
         | Cleanup::DisposeOwnedListIterOptionText { .. }
         | Cleanup::DisposeOwnedListIterRecordText { .. }
         | Cleanup::DeferDisposerFields { .. } => None,
-    }
+    })
 }

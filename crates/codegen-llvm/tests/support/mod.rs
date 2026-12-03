@@ -2,11 +2,36 @@ use compiler::analysis::AnalysisLimits;
 use compiler::analysis::compilable::{Compilability, ProgramAnalysis};
 use compiler::analysis::typed::analyze_typed;
 use compiler::loader::{self, InstalledRequest};
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
+
+#[allow(dead_code)]
+pub const HELLO: &str = "import std::{log, panic};
+import std::env::{inputs, args};
+import std::collection::{get as at};
+import std::string::append;
+import std::option::Option;
+
+guard let snapshot = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+guard let arguments = args(&snapshot) else {
+  panic(\"an argument is not valid UTF-8\");
+}
+
+let name = match (at(&arguments, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &\"world\",
+};
+
+let mut greeting = \"Hello \";
+append(&mut greeting, name);
+log(&greeting);
+";
 
 pub const TARGET: &str = env!("RILL_HOST_TARGET");
 const PROBE_ROOT: &str = "RILL_PROBE_ROOT";
@@ -70,20 +95,35 @@ pub struct Built {
     pub shapes: Vec<String>,
 }
 
+#[allow(dead_code)]
 impl Built {
     pub fn object(&self) -> PathBuf {
         self.installation.object()
     }
 
     pub fn run(&self) -> Output {
-        let executable = self.installation.root().join("app/program");
-        let link = link(&self.object(), &executable).expect("host cc");
+        self.run_with(&[], false)
+    }
+
+    pub fn run_checking(&self, arguments: &[OsString]) -> Output {
+        self.run_with(arguments, true)
+    }
+
+    fn run_with(&self, arguments: &[OsString], checking: bool) -> Output {
+        let name = if checking {
+            "app/checking"
+        } else {
+            "app/program"
+        };
+        let executable = self.installation.root().join(name);
+        let link = link(&self.object(), &executable, checking).expect("host cc");
         assert!(
             link.status.success(),
             "cc failed: {}",
             String::from_utf8_lossy(&link.stderr)
         );
         Command::new(&executable)
+            .args(arguments)
             .env_clear()
             .stdin(Stdio::null())
             .output()
@@ -178,21 +218,32 @@ fn run_in_installation(test: &str, source: &str) -> (Installation, Output) {
     (installation, output)
 }
 
-fn runtime_archive() -> &'static Path {
-    static ARCHIVE: OnceLock<PathBuf> = OnceLock::new();
-    ARCHIVE.get_or_init(|| {
+fn runtime_archive(checking: bool) -> &'static Path {
+    static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
+    static CHECKING: OnceLock<PathBuf> = OnceLock::new();
+    let cell = if checking { &CHECKING } else { &PRODUCT };
+    cell.get_or_init(|| {
         let executable = std::env::current_exe().expect("test executable path");
         let profile_directory = executable
             .parent()
             .and_then(Path::parent)
             .expect("profile directory above deps");
         let target_directory = profile_directory.parent().expect("target directory");
+        let directory = if checking {
+            target_directory.join("checking-runtime")
+        } else {
+            target_directory.to_path_buf()
+        };
         let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
         build
             .args(["build", "--locked", "-p", "rill-runtime", "--target-dir"])
-            .arg(target_directory)
+            .arg(&directory)
             .current_dir(env!("CARGO_MANIFEST_DIR"));
-        match profile_directory.file_name().and_then(|name| name.to_str()) {
+        if checking {
+            build.args(["--features", "checking"]);
+        }
+        let profile = profile_directory.file_name().and_then(|name| name.to_str());
+        match profile {
             Some("debug") => {}
             Some(name) => {
                 build.args(["--profile", name]);
@@ -201,18 +252,20 @@ fn runtime_archive() -> &'static Path {
         }
         let status = build.status().expect("cargo build of the runtime");
         assert!(status.success(), "cargo build of the runtime failed");
-        let archive = profile_directory.join("librill_runtime.a");
+        let archive = directory
+            .join(profile.expect("profile directory has a name"))
+            .join("librill_runtime.a");
         assert!(archive.exists(), "{} was not built", archive.display());
         archive
     })
 }
 
-fn link(object: &Path, executable: &Path) -> io::Result<Output> {
+fn link(object: &Path, executable: &Path, checking: bool) -> io::Result<Output> {
     Command::new("cc")
         .arg("-o")
         .arg(executable)
         .arg(object)
-        .arg(runtime_archive())
+        .arg(runtime_archive(checking))
         .args(NATIVE_LIBS)
         .output()
 }

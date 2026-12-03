@@ -6,7 +6,7 @@ use compiler::analysis::compilable::{
     compilable_program,
 };
 use compiler::analysis::ownership::{
-    DependencyContract, GraphCompletion, GraphReport, analyze_ownership,
+    DependencyContract, ElementDisposal, GraphCompletion, GraphReport, analyze_ownership,
 };
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::{TypedCompletion, TypedReport};
@@ -593,7 +593,6 @@ fn an_edge_the_walk_does_not_follow_blocks_at_its_site() {
                 DependencyContract::ListI32Disposal { bridge },
                 DependencyContract::ListI32Iteration { operation, bridge },
                 DependencyContract::ListTextCollection { operation, bridge },
-                DependencyContract::ListTextElementDisposal { bridge },
                 DependencyContract::ListOptionTextCollection { operation, bridge },
                 DependencyContract::OptionTextElementDisposal {
                     some: bridge,
@@ -625,6 +624,16 @@ fn an_edge_the_walk_does_not_follow_blocks_at_its_site() {
                 assert_eq!(site.span.bytes(), real.site.span.bytes(), "{contract:?}");
             }
             for contract in [
+                DependencyContract::ListTextCollection {
+                    operation: CollectionOperation::DisposeList,
+                    bridge,
+                },
+                DependencyContract::ListTextElementDisposal { bridge },
+                DependencyContract::ListElementDisposal {
+                    bridge,
+                    element: ElementDisposal::Owner(bridge),
+                },
+                DependencyContract::ListLookup { bridge },
                 DependencyContract::OrdinaryCall,
                 DependencyContract::DeclaredSignature,
                 DependencyContract::DeclaredOnceInvocation {
@@ -738,36 +747,69 @@ log(&greeting);
 ";
 
 #[test]
-fn the_acceptance_program_is_not_compilable_at_the_list_disposal_edge_of_its_startup() {
+fn the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_uses() {
+    use compiler::analysis::compilable::capability::Shape;
+    let main = format!("{}\n{HELLO}", super::IMPORTS);
+    fixture_with_main(
+        "compilable::the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_uses",
+        &main,
+        &[""],
+        |_, _, graph, receipt, typed| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let program = compilable(rule(graph, typed, &report));
+            assert_eq!(program.startup().site().module.path, "main.rill");
+            let functions: Vec<_> = program
+                .functions()
+                .iter()
+                .map(|body| (body.site().module.path.clone(), starts(body)))
+                .collect();
+            assert_eq!(
+                functions,
+                [
+                    ("env.rill".to_owned(), "function inputs".to_owned()),
+                    ("output.rill".to_owned(), "implement panic".to_owned()),
+                    ("env.rill".to_owned(), "function args".to_owned()),
+                    (
+                        "collection.rill".to_owned(),
+                        "implement<T> get<&List<T>, u64, &T>".to_owned()
+                    ),
+                    ("string.rill".to_owned(), "function append".to_owned()),
+                    ("output.rill".to_owned(), "implement log".to_owned()),
+                ]
+            );
+            for shape in [
+                Shape::Branch,
+                Shape::InitializeInteger,
+                Shape::TestVariant,
+                Shape::TakePayload,
+                Shape::Export,
+                Shape::DisposeListText,
+                Shape::DisposeListBytes,
+                Shape::ReferenceParameter,
+                Shape::ScalarParameter,
+                Shape::AggregateResult,
+                Shape::GenericCall,
+            ] {
+                assert!(program.shapes().contains(&shape), "{shape:?}");
+            }
+        },
+    );
+}
+
+#[test]
+fn the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_a_text_drop() {
+    use compiler::analysis::compilable::capability::Shape;
+    let program = "import std::panic;\nimport std::env::inputs;\nguard let snapshot = inputs() else { panic(\"a\"); }\n";
     check(
-        "compilable::the_acceptance_program_is_not_compilable_at_the_list_disposal_edge_of_its_startup",
-        HELLO,
+        "compilable::the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_a_text_drop",
+        program,
         "",
         |graph, typed, report| {
-            assert_eq!(typed.completion(), TypedCompletion::Checked);
-            assert_eq!(report.completion(), GraphCompletion::Incomplete);
-            let startup = report
-                .roots()
-                .iter()
-                .find(|root| {
-                    root.owner() == BodyOwner::Startup && root.site().module.path == "main.rill"
-                })
-                .unwrap();
-            assert_eq!(startup.completion(), Completion::Checked);
-            let edge = startup
-                .dependencies()
-                .iter()
-                .find(|edge| compiler::analysis::compilable::unfollowed_edge(edge).is_some())
-                .unwrap();
-            assert!(matches!(
-                edge.contract,
-                DependencyContract::ListTextCollection { .. }
-            ));
-            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
-                panic!("expected Incomplete")
-            };
-            assert_eq!(site.module.path, "main.rill");
-            assert_eq!(site.span.bytes(), b"log(&greeting);");
+            let program = compilable(rule(graph, typed, report));
+            let shapes = program.shapes();
+            assert!(shapes.contains(&Shape::DisposeListBytes));
+            assert!(!shapes.contains(&Shape::DropText));
+            assert!(!shapes.contains(&Shape::DisposeListText));
         },
     );
 }

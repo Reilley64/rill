@@ -79,6 +79,24 @@ fn programs() -> Vec<Program> {
             covers: &[Shape::GenericCall],
         },
         Program {
+            test: "the_acceptance_program_lowers_every_construct_it_uses",
+            source: support::HELLO.to_string(),
+            status: 0,
+            stderr: "",
+            covers: &[
+                Shape::Branch,
+                Shape::InitializeInteger,
+                Shape::TestVariant,
+                Shape::TakePayload,
+                Shape::Export,
+                Shape::DisposeListText,
+                Shape::DisposeListBytes,
+                Shape::ReferenceParameter,
+                Shape::ScalarParameter,
+                Shape::AggregateResult,
+            ],
+        },
+        Program {
             test: "a_panic_ends_the_program_with_status_101",
             source: format!("{PANIC}panic(\"x\");\n"),
             status: 101,
@@ -149,6 +167,11 @@ fn a_generic_function_is_lowered_once_per_type_argument() {
     };
     assert_eq!(symbols(b".function<string>"), 2, "keep and relay at string");
     assert_eq!(symbols(b".function<&string>"), 1, "keep at a view");
+}
+
+#[test]
+fn the_acceptance_program_lowers_every_construct_it_uses() {
+    lowers("the_acceptance_program_lowers_every_construct_it_uses");
 }
 
 #[test]
