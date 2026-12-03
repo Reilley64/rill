@@ -82,6 +82,8 @@ mod roots;
 mod scoped_jobs;
 #[path = "m5/scoped_join.rs"]
 mod scoped_join;
+#[path = "m5/std_boundaries.rs"]
+mod std_boundaries;
 mod support;
 #[path = "m5/tuples.rs"]
 mod tuples;

@@ -59,9 +59,9 @@ pub(super) fn assert_standard_bodies(
         }
     }
     checked_lines.sort_unstable();
-    assert_eq!(checked_lines, (8..=21).collect::<Vec<_>>());
+    assert_eq!(checked_lines, (7..=20).collect::<Vec<_>>());
     dispose_lines.sort_unstable();
-    assert_eq!(dispose_lines, (25..=38).collect::<Vec<_>>());
+    assert_eq!(dispose_lines, (23..=36).collect::<Vec<_>>());
     for provider in typed
         .ownership_protection()
         .iter()

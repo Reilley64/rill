@@ -4,10 +4,8 @@ export import std::result::{value, intoValue, formatError};
 
 export type Error = { private message: string };
 
-// Owned source metadata. Only compiler-generated construction can supply it.
 export type SourceLocation = { private file: string; private byteOffset: u64 };
 
-// There is no inline source constructor for the runtime's sealed storage.
 export type Cause = { private storage: never };
 
 export function error(message: string): Error {
