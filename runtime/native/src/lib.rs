@@ -9,8 +9,9 @@ mod entry_stack;
 #[cfg(feature = "checking")]
 mod stack_region;
 
+use rill_collection::List;
 use std::alloc::{self, Layout};
-use std::ffi::{CStr, c_char, c_int};
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::fs::File;
 use std::io::Write;
 use std::mem::ManuallyDrop;
@@ -296,4 +297,89 @@ pub unsafe extern "C" fn rill_rt_write_line(ptr: *const u8, len: usize) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rill_rt_panic(ptr: *const u8, len: usize) -> ! {
     panic_exit(bytes(ptr, len))
+}
+
+#[repr(C, align(8))]
+struct Slot([usize; 3]);
+
+fn text_slot(bytes: &[u8]) -> Slot {
+    if bytes.is_empty() {
+        return Slot([std::ptr::without_provenance_mut::<u8>(1) as usize, 0, 0]);
+    }
+    let pointer = rill_rt_allocate(bytes.len(), 1);
+    // SAFETY: `pointer` is a fresh block of `bytes.len()` bytes, so the ranges do not overlap.
+    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), pointer, bytes.len()) };
+    Slot([pointer as usize, bytes.len(), bytes.len()])
+}
+
+fn slot_bytes(slot: &Slot) -> &[u8] {
+    bytes(slot.0[0] as *const u8, slot.0[1])
+}
+
+/// The `Bytes` of every captured argument in a new list of 24-byte slots, argument zero first,
+/// each allocated with `rill_rt_allocate`. Returns the list's handle, owned by the caller.
+#[unsafe(no_mangle)]
+pub extern "C" fn rill_rt_inputs_capture() -> *mut c_void {
+    let list = List::from_elements(
+        captured()
+            .arguments
+            .iter()
+            .map(|argument| text_slot(argument)),
+    );
+    Box::into_raw(Box::new(list)).cast()
+}
+
+/// Copies each `Bytes` of `inputs` as text into a new list of 24-byte slots, in order, and
+/// returns its handle, owned by the caller. When an element is not valid UTF-8 it writes 2 to
+/// `error`, which is the `InvalidUtf8` variant's index, allocates nothing and returns null.
+///
+/// # Safety
+///
+/// `inputs` is a handle from `rill_rt_inputs_capture`, and `error` is valid for one write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rill_rt_args_decode(inputs: *const c_void, error: *mut u8) -> *mut c_void {
+    // SAFETY: the caller passes a live handle that holds 24-byte slots.
+    let list = unsafe { &*inputs.cast::<List<Slot>>() };
+    if list
+        .iter()
+        .any(|slot| std::str::from_utf8(slot_bytes(slot)).is_err())
+    {
+        // SAFETY: the caller passes a writable `error`.
+        unsafe { *error = 2 };
+        return std::ptr::null_mut();
+    }
+    let decoded = List::from_elements(list.iter().map(|slot| text_slot(slot_bytes(slot))));
+    Box::into_raw(Box::new(decoded)).cast()
+}
+
+/// The 24-byte slot at `index`, or null when `index` is past the last element.
+///
+/// # Safety
+///
+/// `list` is a live handle that holds 24-byte slots.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rill_rt_list_w24_get(list: *const c_void, index: u64) -> *const u8 {
+    // SAFETY: the caller passes a live handle that holds 24-byte slots.
+    let list = unsafe { &*list.cast::<List<Slot>>() };
+    list.get(index)
+        .map_or(std::ptr::null(), |slot| std::ptr::from_ref(slot).cast())
+}
+
+/// Calls `drop` once per element, last to first, then frees the elements' backing and the handle.
+///
+/// # Safety
+///
+/// `list` is a live handle that holds 24-byte slots and is not used again; `drop` accepts a
+/// pointer to one slot.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rill_rt_list_w24_dispose(
+    list: *mut c_void,
+    drop: unsafe extern "C" fn(*mut u8),
+) {
+    // SAFETY: the caller passes a live handle from this library that it never uses again.
+    let list = unsafe { Box::from_raw(list.cast::<List<Slot>>()) };
+    list.dispose_with(|mut slot| {
+        // SAFETY: `drop` accepts a pointer to one slot, which stays valid for the call.
+        unsafe { drop(std::ptr::from_mut(&mut slot).cast()) }
+    });
 }

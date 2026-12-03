@@ -25,6 +25,10 @@ size_t rill_rt_arg_count(void);
 const uint8_t *rill_rt_arg(size_t index, size_t *len);
 size_t rill_rt_env_count(void);
 const uint8_t *rill_rt_env(size_t index, size_t *len);
+void *rill_rt_inputs_capture(void);
+void *rill_rt_args_decode(const void *inputs, uint8_t *error);
+const uint8_t *rill_rt_list_w24_get(const void *list, uint64_t index);
+void rill_rt_list_w24_dispose(void *list, void (*drop)(uint8_t *slot));
 
 #define LINE(text) rill_rt_write_line((const uint8_t *)(text), strlen(text))
 
@@ -48,8 +52,43 @@ static int mode_is(const char *name) {
     return len == strlen(name) && memcmp(arg, name, len) == 0;
 }
 
+static void drop_slot(uint8_t *slot) {
+    const uint8_t *pointer = *(const uint8_t **)slot;
+    size_t length = ((size_t *)slot)[1];
+    size_t capacity = ((size_t *)slot)[2];
+    rill_rt_write_line(pointer, length);
+    if (capacity != 0) {
+        rill_rt_release((uint8_t *)pointer, capacity, 1);
+    }
+}
+
+static void print_list(const char *label, const void *list) {
+    LINE(label);
+    for (uint64_t index = 0;; index++) {
+        const uint8_t *slot = rill_rt_list_w24_get(list, index);
+        if (slot == NULL) {
+            break;
+        }
+        rill_rt_write_line(*(const uint8_t **)slot, ((const size_t *)slot)[1]);
+    }
+}
+
 void rill_startup(void) {
-    if (mode_is("write")) {
+    if (mode_is("lists")) {
+        void *inputs = rill_rt_inputs_capture();
+        print_list("inputs", inputs);
+        uint8_t error = 0;
+        void *decoded = rill_rt_args_decode(inputs, &error);
+        if (decoded == NULL) {
+            LINE(error == 2 ? "invalid utf-8" : "other error");
+        } else {
+            print_list("decoded", decoded);
+            LINE("dispose decoded");
+            rill_rt_list_w24_dispose(decoded, drop_slot);
+        }
+        LINE("dispose inputs");
+        rill_rt_list_w24_dispose(inputs, drop_slot);
+    } else if (mode_is("write")) {
         LINE("hello world");
     } else if (mode_is("panic")) {
         LINE("before");
@@ -374,6 +413,32 @@ fn the_checking_allocator_reports_after_the_panic_line() {
         b"panic: something went wrong\nlive allocations: 0\n"
     );
     assert_eq!(output.status.code(), Some(101));
+}
+
+#[test]
+fn the_argument_list_is_captured_decoded_read_and_disposed_last_to_first() {
+    let output = run_checking(vec!["lists".into(), "b".into(), "c".into()]);
+    let program = checking_executable().display().to_string();
+    let expected = format!(
+        "inputs\n{program}\nlists\nb\nc\ndecoded\n{program}\nlists\nb\nc\n\
+         dispose decoded\nc\nb\nlists\n{program}\ndispose inputs\nc\nb\nlists\n{program}\ncleanup\n"
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn an_argument_that_is_not_utf8_gives_a_null_list_and_the_invalid_utf8_index() {
+    use std::os::unix::ffi::OsStringExt;
+    let output = run_checking(vec!["lists".into(), OsString::from_vec(vec![0x66, 0xff])]);
+    let program = checking_executable().display().to_string();
+    let mut expected = format!("inputs\n{program}\nlists\n").into_bytes();
+    expected.extend_from_slice(b"f\xff\ninvalid utf-8\ndispose inputs\nf\xff\nlists\n");
+    expected.extend_from_slice(format!("{program}\ncleanup\n").as_bytes());
+    assert_eq!(output.stdout, expected);
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
 }
 
 fn defined_symbols(archive: &Path) -> String {

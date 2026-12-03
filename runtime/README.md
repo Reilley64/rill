@@ -19,6 +19,10 @@ This directory owns target-runtime support, including future compiler-required n
 | `_Noreturn void rill_rt_panic(const uint8_t *ptr, size_t len)` | runtime | Writes exactly `panic: <message>\n` to file descriptor 2 and ends the process with status 101 through `_exit`: no cleanup runs and nothing is buffered. |
 | `size_t rill_rt_arg_count(void)`, `const uint8_t *rill_rt_arg(size_t index, size_t *len)` | runtime | The captured arguments, argument zero first, unvalidated and not NUL-terminated. An index out of range panics with `index out of range`. |
 | `size_t rill_rt_env_count(void)`, `const uint8_t *rill_rt_env(size_t index, size_t *len)` | runtime | The captured `NAME=value` entries, with the same rules. |
+| `void *rill_rt_inputs_capture(void)` | runtime | A new list of 24-byte slots, one `Bytes` per captured argument (pointer, length, capacity), argument zero first, each allocated with `rill_rt_allocate` and empty ones dangling with capacity 0. Returns the list's handle, which the caller owns. |
+| `void *rill_rt_args_decode(const void *inputs, uint8_t *error)` | runtime | Copies each slot of an `inputs` list as text into a new list of 24-byte slots, in order, and returns its handle. An element that is not UTF-8 writes 2 to `error` and gives null with nothing allocated. |
+| `const uint8_t *rill_rt_list_w24_get(const void *list, uint64_t index)` | runtime | The slot of a 24-byte list at `index`, or null past the end. |
+| `void rill_rt_list_w24_dispose(void *list, void (*drop)(uint8_t *slot))` | runtime | Calls `drop` once per slot, last to first, then frees the list's backing and its handle. |
 
 `SIGPIPE` is ignored so that a write to a closed pipe fails and panics instead of ending the process by signal.
 
