@@ -1169,7 +1169,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         }
         let family_store = checked_carrier.is_none() && !call.substitution.is_empty() && !generic;
-        if !(family_store || generic || Self::direct_application_call(call))
+        let result_call = self.result_call == Some(node) && Self::forwardable_call(call);
+        if !(family_store || generic || result_call || Self::direct_application_call(call))
             || into.is_some_and(|slot| self.program.slots[slot].contains_guard())
         {
             return Err(Stop::Pending(node));
@@ -1302,7 +1303,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !self.types.direct_call_type(&ty)
                 && !symbolic(&ty)
                 && !tuple_or_leaf_admitted
-                && !(record_destination && shared_record_reference(&ty))
+                && !((record_destination || result_call) && shared_record_reference(&ty))
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {
                     return Err(Stop::Pending(arg));

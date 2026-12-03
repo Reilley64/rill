@@ -29,6 +29,7 @@ mod callables;
 mod calls;
 mod guards;
 pub(super) use callables::CallableEvidence;
+pub(super) use guards::AdmittedGuard;
 mod i32_arithmetic;
 mod interpolation;
 mod iteration;
@@ -528,6 +529,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             delivery: ForwardingDelivery::default(),
             in_loop: false,
             in_failure: false,
+            result_call: None,
+            admitted_results: BTreeMap::new(),
             scalar_copy_read: None,
             callable_evidence: CallableEvidence::default(),
             consumed_receiver: None,
@@ -1013,6 +1016,27 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.allocate_slot(node, moves, cleanup, reference_option)
     }
 
+    fn forwarded_result_slot(&mut self, value: NodeId, ty: &Type<'g>) -> ResultOf<Option<Slot>> {
+        let Some(role) = self.types.forwarded_result_role(ty) else {
+            return Ok(None);
+        };
+        let mut inner = value;
+        while self.module.syntax.nodes[inner].kind == NodeKind::Group {
+            inner = self.module.syntax.nodes[inner].children[0];
+        }
+        let Some(call) = self.value(inner)?.call.as_deref() else {
+            return Ok(None);
+        };
+        if !Self::forwardable_call(call) {
+            return Ok(None);
+        }
+        self.ungroup(value)?;
+        self.types
+            .prove_no_variant_disposer(value, ty, [role.ok, role.err], self.budget)?;
+        self.allocate_slot(value, true, StorageCleanup::Unlowered, None)
+            .map(Some)
+    }
+
     fn allocate_slot(
         &mut self,
         node: NodeId,
@@ -1111,6 +1135,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && call.callee.kind == DeclarationKind::Function
             && !call.substitution.is_empty())
         .then_some(call.callee)
+    }
+
+    fn forwardable_call(call: &crate::analysis::scalars::CallFacts<'g>) -> bool {
+        matches!(
+            call.callee.kind,
+            DeclarationKind::Function | DeclarationKind::Family
+        ) && call.substitution.is_empty()
+            && call.selection.is_none()
     }
 
     fn direct_application_call(call: &crate::analysis::scalars::CallFacts<'g>) -> bool {
@@ -1904,7 +1936,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let initializer = *statement.children.last().unwrap();
                 self.declare_binding(child, initializer, &mut locals, depth + 2)?;
                 initializer
-            } else if let Some(guard) = self.admitted_guard(child) {
+            } else if let Some(guard) = self.admitted_guard(child)? {
                 self.declare_guard_binder(guard, &mut locals)?;
                 child
             } else {
@@ -2304,6 +2336,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     }
                     let ty = facts.ty.clone();
                     let tuple_source = self.nested_tuple_transfer_source(value, result)?;
+                    let mut forwarded = false;
                     let output = if let Some(from) = tuple_source {
                         self.clone_region(from, value)?
                     } else if let Some(slot) = self.nested_transfer_slot(value, value, result)? {
@@ -2314,6 +2347,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         && self.fact(&value).is_none_or(|fact| fact.flow.returns)
                     {
                         return Err(Stop::Pending(value));
+                    } else if let Some(slot) = self.forwarded_result_slot(value, &ty)? {
+                        forwarded = true;
+                        slot
                     } else if lookup {
                         self.list_element_option_slot(value, &ty)?
                     } else {
@@ -2344,7 +2380,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     } else {
                         export
                     };
-                    self.stage_named_transfer(value, output, finish, temporary, depth + 1)
+                    let outer = self.result_call;
+                    self.result_call = forwarded.then_some(projected);
+                    let staged =
+                        self.stage_named_transfer(value, output, finish, temporary, depth + 1);
+                    self.result_call = outer;
+                    staged
                 } else {
                     Ok(returning)
                 }

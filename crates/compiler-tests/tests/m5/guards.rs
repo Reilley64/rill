@@ -6,6 +6,8 @@ use compiler::analysis::ownership::{
 use compiler::analysis::scalars::BodyOwner;
 use std::collections::BTreeMap;
 
+#[path = "guards/env_carriers.rs"]
+mod env_carriers;
 #[path = "guards/option.rs"]
 mod option;
 #[path = "guards/result.rs"]

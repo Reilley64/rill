@@ -1407,6 +1407,9 @@ fn checked_graph<'g>(
                 | DependencyContract::FreshResultErrorDisposal { .. }
                 | DependencyContract::RetainedErrorDisplay => return Ok(()),
             };
+            if graph::closed_bridge(typed, &edge, budget)? {
+                return Ok(());
+            }
             let callee = edge.declaration;
             if seen.contains_key(callee, budget)? {
                 return Ok(());
@@ -2849,6 +2852,8 @@ struct Build<'a, 'g, 'b> {
     delivery: build::ForwardingDelivery<'g>,
     in_loop: bool,
     in_failure: bool,
+    result_call: Option<NodeId>,
+    admitted_results: BTreeMap<NodeId, Option<build::AdmittedGuard<'a, 'g>>>,
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,

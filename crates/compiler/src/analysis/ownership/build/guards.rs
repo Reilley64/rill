@@ -7,8 +7,9 @@ pub(super) enum GuardCarrier {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct AdmittedGuard<'a, 'g> {
+pub(in crate::analysis::ownership) struct AdmittedGuard<'a, 'g> {
     carrier: GuardCarrier,
+    result: Option<&'a ResultRole<'g>>,
     pub(super) pattern: NodeId,
     pub(super) binder: Option<&'a PatternBinder<'g>>,
     pub(super) operand: NodeId,
@@ -16,7 +17,31 @@ pub(super) struct AdmittedGuard<'a, 'g> {
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    pub(super) fn admitted_guard(&self, node: NodeId) -> Option<AdmittedGuard<'a, 'g>> {
+    pub(super) fn admitted_guard(
+        &mut self,
+        node: NodeId,
+    ) -> ResultOf<Option<AdmittedGuard<'a, 'g>>> {
+        let Some((guard, success)) = self.guard_shape(node) else {
+            return Ok(None);
+        };
+        let Some(success) = success.filter(|success| self.types.guard_payload_is_record(success))
+        else {
+            return Ok(Some(guard));
+        };
+        self.budget.step(1)?;
+        if let Some(admitted) = self.admitted_results.get(&node) {
+            return Ok(*admitted);
+        }
+        let admitted = self
+            .types
+            .guard_payload_owned(&success, self.budget)?
+            .then_some(guard);
+        self.budget.reserve(1)?;
+        self.admitted_results.insert(node, admitted);
+        Ok(admitted)
+    }
+
+    fn guard_shape(&self, node: NodeId) -> Option<(AdmittedGuard<'a, 'g>, Option<Type<'g>>)> {
         let nodes = &self.module.syntax.nodes;
         let syntax = &nodes[node];
         let [binding, failure] = syntax.children[..] else {
@@ -43,19 +68,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             _ => return None,
         };
         let ty = &self.value(operand).ok()?.ty;
+        let mut result = None;
         let carrier = if self.types.admitted_option(ty).is_some_and(|(_, payload)| {
             matches!(payload, OptionPayload::Bool | OptionPayload::Text(_))
         }) {
             GuardCarrier::Option
-        } else if self
-            .types
-            .scalar_result_role(ty)
-            .is_some_and(|(_, variant)| variant.is_none())
-            || self
-                .types
-                .text_error_result_role(ty)
-                .is_some_and(|(_, success)| !owns_text(success))
+        } else if let Some((role, success)) = self.types.guard_result_role(ty)
+            && (self.body == self.module.syntax.root || !self.types.is_list_text(success))
         {
+            result = Some((role, success.clone()));
             GuardCarrier::Result
         } else {
             return None;
@@ -77,13 +98,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 .is_some_and(|call| call.pipe_input.is_none()),
             _ => false,
         };
-        (diverges && named_or_called).then_some(AdmittedGuard {
+        if !(diverges && named_or_called) {
+            return None;
+        }
+        let (result, success) = match result {
+            Some((role, success)) => (Some(role), Some(success)),
+            None => (None, None),
+        };
+        let guard = AdmittedGuard {
             carrier,
+            result,
             pattern,
             binder,
             operand,
             failure,
-        })
+        };
+        Some((guard, success))
     }
 
     fn failure_ends_path(&self, block: NodeId, carrier: GuardCarrier) -> bool {
@@ -164,6 +194,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         locals: &mut Vec<Slot>,
     ) -> ResultOf<()> {
         if let Some(binder) = guard.binder {
+            if self.body == self.module.syntax.root && self.types.is_list_text(&binder.ty) {
+                self.admit_text_list_owner(guard.pattern)?;
+            }
             let local = self.local(binder.declaration, guard.pattern, &binder.ty)?;
             self.budget.reserve(1)?;
             locals.push(local);
@@ -178,7 +211,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         exits: Exits,
         depth: usize,
     ) -> ResultOf<Pc> {
-        let guard = self.admitted_guard(node).ok_or(Stop::Pending(node))?;
+        let guard = self.admitted_guard(node)?.ok_or(Stop::Pending(node))?;
         let AdmittedGuard {
             binder,
             operand,
@@ -317,17 +350,19 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         (node, depth): (NodeId, usize),
     ) -> ResultOf<Pc> {
         let carrier = &self.value(guard.operand)?.ty;
-        let role = self
-            .types
-            .scalar_result_role(carrier)
-            .map(|(role, _)| role)
-            .or_else(|| {
-                self.types
-                    .text_error_result_role(carrier)
-                    .map(|(role, _)| role)
-            })
-            .ok_or(Stop::Pending(node))?;
-        let scratch = self.slot(source, carrier)?;
+        let role = guard.result.ok_or(Stop::Pending(node))?;
+        let scratch = if self.types.scalar_result_role(carrier).is_some() {
+            self.slot(source, carrier)?
+        } else {
+            self.types.prove_no_variant_disposer(
+                source,
+                carrier,
+                [role.ok, role.err],
+                self.budget,
+            )?;
+            // ri-qlh.39
+            self.allocate_slot(source, true, StorageCleanup::Unlowered, None)?
+        };
         let end = self.emit(
             node,
             Action::None,
@@ -357,6 +392,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             },
             Edges::Branch { yes, no },
         )?;
-        self.expression(source, Some(scratch), split, source_depth)
+        let outer = self.result_call.replace(source);
+        let lowered = self.expression(source, Some(scratch), split, source_depth);
+        self.result_call = outer;
+        lowered
     }
 }

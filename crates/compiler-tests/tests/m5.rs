@@ -24,6 +24,8 @@ mod disposers;
 mod env;
 #[path = "m5/field_routes.rs"]
 mod field_routes;
+#[path = "m5/forwarded_results.rs"]
+mod forwarded_results;
 #[path = "m5/fresh_result_storage.rs"]
 mod fresh_result_storage;
 #[path = "m5/generic_calls.rs"]

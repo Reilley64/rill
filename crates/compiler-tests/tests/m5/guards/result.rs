@@ -1,6 +1,7 @@
 use super::option::{Row, check};
 use super::*;
-use compiler::analysis::ownership::GraphCompletion;
+use compiler::analysis::ownership::{GraphCompletion, lower_root};
+use compiler::analysis::scalars::BodyOwner;
 
 const ROWS: [Row; 10] = [
     Row {
@@ -447,9 +448,10 @@ struct Sibling {
     targeted: Triple,
     parent: Triple,
     old: Triple,
+    old_targeted: Option<Triple>,
 }
 
-const SIBLINGS: [Sibling; 10] = [
+const SIBLINGS: [Sibling; 9] = [
     Sibling {
         name: "a return failure block",
         source: r#"
@@ -463,6 +465,7 @@ function run(): void {
         targeted: (1888, 20, 2),
         parent: (192678, 5277, 5),
         old: (192317, 5216, 5),
+        old_targeted: None,
     },
     Sibling {
         name: "a break failure block",
@@ -479,6 +482,7 @@ function run(): void {
         targeted: (1898, 24, 4),
         parent: (192868, 5281, 5),
         old: (192507, 5220, 5),
+        old_targeted: None,
     },
     Sibling {
         name: "a continue failure block",
@@ -495,6 +499,7 @@ function run(): void {
         targeted: (1898, 24, 4),
         parent: (192868, 5281, 5),
         old: (192507, 5220, 5),
+        old_targeted: None,
     },
     Sibling {
         name: "an error binding",
@@ -510,7 +515,9 @@ function run(): void {
         targeted: (1934, 22, 2),
         parent: (200566, 5640, 6),
         old: (200201, 5579, 6),
+        old_targeted: None,
     },
+    // ri-qlh.76
     Sibling {
         name: "a Result<string, i32>",
         source: r#"
@@ -521,11 +528,13 @@ function run(): void {
 }
 "#,
         root: "run",
-        blocked: r#"guard let value = make(true) else { panic("no"); }"#,
-        targeted: (1934, 22, 2),
-        parent: (200433, 5568, 6),
-        old: (200068, 5507, 6),
+        blocked: r#"Result.Ok("a")"#,
+        targeted: (6588, 616, 6),
+        parent: (202054, 5938, 6),
+        old: (200433, 5568, 6),
+        old_targeted: Some((1934, 22, 2)),
     },
+    // ri-qlh.76
     Sibling {
         name: "a Result<string, string>",
         source: r#"
@@ -536,11 +545,13 @@ function run(): void {
 }
 "#,
         root: "run",
-        blocked: r#"guard let value = make(true) else { panic("no"); }"#,
-        targeted: (1934, 22, 2),
-        parent: (200431, 5568, 6),
-        old: (200066, 5507, 6),
+        blocked: r#"Result.Ok("a")"#,
+        targeted: (6586, 616, 6),
+        parent: (202052, 5938, 6),
+        old: (200431, 5568, 6),
+        old_targeted: Some((1934, 22, 2)),
     },
+    // ri-qlh.76
     Sibling {
         name: "a Result<i32, string>",
         source: r#"
@@ -551,13 +562,14 @@ function run(): void {
 }
 "#,
         root: "run",
-        blocked: r#"guard let value = make(true) else { panic("no"); }"#,
-        targeted: (1934, 22, 2),
-        parent: (199319, 5371, 6),
-        old: (198954, 5310, 6),
+        blocked: r#"Result.Ok(1i32)"#,
+        targeted: (5474, 419, 6),
+        parent: (200940, 5741, 6),
+        old: (199319, 5371, 6),
+        old_targeted: Some((1934, 22, 2)),
     },
     Sibling {
-        name: "a Result<List<string>, i32>",
+        name: "a Result<List<string>, i32> (ri-mavmt)",
         source: r#"
 import std::panic;
 function make(flag: bool): Result<List<string>, i32> { return Result.Ok(["a"]); }
@@ -570,7 +582,9 @@ function run(): void {
         targeted: (1938, 24, 2),
         parent: (199443, 5373, 6),
         old: (199078, 5312, 6),
+        old_targeted: None,
     },
+    // ri-qlh.76
     Sibling {
         name: "a user error type",
         source: r#"
@@ -582,24 +596,11 @@ function run(): void {
 }
 "#,
         root: "run",
-        blocked: r#"guard let value = make(true) else { panic("no"); }"#,
-        targeted: (1936, 23, 2),
-        parent: (199385, 5372, 6),
-        old: (199020, 5311, 6),
-    },
-    Sibling {
-        name: "the two guards of the acceptance program",
-        source: r#"
-import std::{log, panic};
-import std::env::{inputs, args};
-guard let snapshot = inputs() else { panic("startup inputs are unavailable"); }
-guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF-8"); }
-"#,
-        root: "startup",
-        blocked: r#"guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF-8"); }"#,
-        targeted: (1970, 23, 2),
-        parent: (201439, 5409, 6),
-        old: (201074, 5348, 6),
+        blocked: r#"Result.Ok(true)"#,
+        targeted: (5478, 421, 6),
+        parent: (201006, 5742, 6),
+        old: (199385, 5372, 6),
+        old_targeted: Some((1936, 23, 2)),
     },
 ];
 
@@ -635,6 +636,29 @@ fn result_guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blocke
             assert_targeted_caps(receipt, graph, sibling.root, sibling.targeted);
             assert_graph_caps(receipt, &report, sibling.parent, sibling.name);
             assert_old_graph_cap(receipt, sibling.old);
+            if let Some((work, entries, max_depth)) = sibling.old_targeted {
+                let module = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                    .unwrap();
+                let declaration = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(sibling.root))
+                    .unwrap();
+                let owner = BodyOwner::Declaration(&declaration.id);
+                let old = AnalysisLimits {
+                    max_work: work,
+                    max_entries: entries,
+                    max_depth,
+                };
+                let old = lower_root(receipt, module, owner, old).unwrap();
+                crate::limit::assert_body_limit(&old);
+                let targeted =
+                    lower_root(receipt, module, owner, AnalysisLimits::default()).unwrap();
+                assert!(targeted.mir().is_none(), "{}", sibling.name);
+            }
         },
     );
 }
