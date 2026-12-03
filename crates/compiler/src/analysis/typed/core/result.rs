@@ -107,7 +107,6 @@ pub struct ResultRole<'g> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct DisplayProtection<'g> {
-    // ri-qlh.50
     pub family: &'g Declaration,
 }
 

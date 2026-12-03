@@ -202,7 +202,6 @@ fn graph_caps_give_resource_limit(test: &str, caps: &[(&str, (usize, usize, usiz
     });
 }
 
-// ci-uaa1
 type BaseMatrixCap = (&'static str, Option<&'static str>, (usize, usize, usize));
 
 const BASE_MATRIX: [BaseMatrixCap; 7] = [

@@ -20,7 +20,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let nodes = &self.module.syntax.nodes;
         let into = into.ok_or_else(pending)?;
         let text = self.types.is_list_text(&facts.ty) && self.body == self.module.syntax.root;
-        // ri-qlh.41
         if facts.access != Access::Owned
             || (facts.expected.as_ref() != Some(&facts.ty) && !text)
             || elements.is_empty()

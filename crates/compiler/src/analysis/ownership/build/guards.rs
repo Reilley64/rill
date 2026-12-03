@@ -360,7 +360,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 [role.ok, role.err],
                 self.budget,
             )?;
-            // ri-qlh.39
             self.allocate_slot(source, true, StorageCleanup::Unlowered, None)?
         };
         let end = self.emit(

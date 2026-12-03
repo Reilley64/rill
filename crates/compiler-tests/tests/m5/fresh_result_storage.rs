@@ -646,7 +646,6 @@ fn a_result_from_an_unchecked_source_gets_no_local_retirement_in_ownership() {
         ),
     ];
     for (name, blocked, source) in &cases {
-        // ri-qlh.61
         probe_report(
             "fresh_result_storage::a_result_from_an_unchecked_source_gets_no_local_retirement_in_ownership",
             source,

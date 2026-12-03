@@ -528,7 +528,6 @@ fn assert_two_releases(
     });
 }
 
-// ri-qlh.35
 #[test]
 fn implicit_guard_siblings_keep_their_parent_caps() {
     probe(
@@ -640,7 +639,6 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
     );
 }
 
-// ri-qlh.35
 #[test]
 fn implicit_guard_binding_release_keeps_its_parent_caps() {
     probe(

@@ -97,7 +97,6 @@ pub(super) fn check<'g>(
     Ok(parameters)
 }
 
-// ri-qlh.48
 pub(super) fn release_blocker(action: NativeOwnershipAction) -> Option<ResultUseBlocker> {
     use NativeOwnershipAction::*;
     match action {

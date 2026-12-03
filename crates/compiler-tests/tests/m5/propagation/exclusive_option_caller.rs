@@ -472,7 +472,6 @@ function dead(): Option<bool> {
     }
 }
 
-// ri-qlh.42
 #[test]
 fn write_through_a_relayed_view_has_no_typed_receipt() {
     let source = format!(

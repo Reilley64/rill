@@ -75,7 +75,6 @@ pub enum TypeTerm<'g> {
         result: Type<'g>,
     },
 }
-// ri-qlh.33
 fn retained_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> {
     if let TypeTerm::Reference {
         mutable: true,
@@ -90,7 +89,6 @@ fn retained_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> 
     }
 }
 
-// ri-qlh.33
 fn retained_bool_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> {
     retained_contents_type(ty).filter(|contents| {
         matches!(contents.as_ref(), TypeTerm::Reference { referent, .. }

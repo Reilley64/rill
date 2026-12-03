@@ -327,7 +327,6 @@ fn record_parameter_pins_its_sequences_and_the_source_use_twins() {
     );
 }
 
-// ri-qlh.44
 const RETURNING: Form = Form {
     text: r#"
 type Holder = { first: &mut i32; second: &i32 };
@@ -406,7 +405,6 @@ fn returning_function_pins_its_sequence_its_caller_and_the_local_twins() {
     );
 }
 
-// ri-qlh.44
 const NESTED: Form = Form {
     text: r#"
 type DeepShared = { top: &&i32 };
@@ -488,7 +486,6 @@ fn nested_reference_shapes_stay_incomplete() {
     );
 }
 
-// ri-qlh.44
 #[test]
 fn tuple_with_an_exclusive_element_stays_typed_incomplete() {
     installed(
@@ -721,7 +718,6 @@ function localReferent(): i32 {
     ],
 };
 
-// ri-qlh.44
 const MEMBER_REPLACEMENT_SIBLINGS: Form = Form {
     text: r#"
 type Pair = { x: &mut i32; y: &mut i32 };

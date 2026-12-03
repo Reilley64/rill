@@ -136,7 +136,6 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
     );
 }
 
-// ri-qlh.37
 #[test]
 fn other_compare_bodies_keep_their_pre_equality_caps() {
     fixture(

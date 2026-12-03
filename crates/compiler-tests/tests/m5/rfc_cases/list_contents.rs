@@ -691,7 +691,6 @@ const ENUM_PIPED_PAIR: &str = list_parameter_text!(
 
 const R0202_LOCAL: (&str, &str, &str) = ("R0202", "retain(dst, &user)", "&user");
 
-// ri-qlh.45
 #[test]
 fn r1_known_conservative_rejection_of_a_callee_that_stores_nothing() {
     installed(
@@ -772,7 +771,6 @@ fn direct_list_destination_checks_parameters_and_rejects_locals() {
     );
 }
 
-// ri-qlh.33
 #[test]
 fn family_list_destination_forms() {
     installed(
@@ -1584,7 +1582,6 @@ fn r1_loop_body_local_source_retained_into_dst_rejects() {
     );
 }
 
-// ri-qlh.45
 #[test]
 fn r1_stored_source_outlives_the_call_loan() {
     installed(
@@ -1933,7 +1930,6 @@ fn r1_the_storing_call_is_a_premise_of_the_state() {
     );
 }
 
-// ri-qlh.45
 #[test]
 fn r1_owned_parameter_and_temporary_sources_do_not_escape() {
     installed(
@@ -2075,7 +2071,6 @@ fn r1_lone_destination_keeps_a_stored_local_rejected() {
     );
 }
 
-// ri-qlh.45
 #[test]
 fn r1_caller_provided_exclusive_source_stops_typed() {
     installed(

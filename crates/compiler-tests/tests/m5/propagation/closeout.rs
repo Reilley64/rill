@@ -1,4 +1,3 @@
-// ri-ink
 use super::*;
 use compiler::analysis::ownership::{GraphCompletion, analyze_ownership};
 

@@ -188,7 +188,6 @@ pub(super) fn implementation_frame<'g>(
     budget: &mut Budget,
 ) -> ResultOf<Frame> {
     let pending = Stop::Pending(declaration.node);
-    // ri-qlh.37
     if module.key.path == "compare.rill" && !i32_equality_header(module, declaration) {
         return Err(pending);
     }

@@ -439,7 +439,6 @@ const REVIEW_COUNTEREXAMPLES: [(
         (186_160, 3_984, 3),
         (191_058, 4_938, 5),
     ),
-    // ri-qlh.41
     (
         "function probe(xs: List<Option<string>>, spare: List<bool>): Option<bool> { for (let item of xs) { let text = item?; let _ = &text; } return Option.Some(true); }",
         None,

@@ -463,7 +463,6 @@ function p16StoreIntoBox(): Box1 {
     sequences: &[],
 };
 
-// ri-qlh.13
 #[test]
 fn calls_returning_a_reference_bearing_record_stop_incomplete_and_are_unanalysed() {
     check(
@@ -838,7 +837,6 @@ function moveMatchWrapper(): i32 {
     sequences: &[],
 };
 
-// ri-qlh.15
 #[test]
 fn other_whole_value_paths_of_a_self_borrowing_record_stay_incomplete() {
     check(
@@ -911,7 +909,6 @@ function q2StoreIntoCallerReference(): i32 {
     stats: (436340, 55660, 12),
 };
 
-// ri-qlh.13
 #[test]
 fn a_callee_storing_a_copys_reference_into_caller_storage_stops_typed_incomplete() {
     check_typed_incomplete(
@@ -948,7 +945,6 @@ function disposePlain(): i32 {
     stats: (433251, 55194, 12),
 };
 
-// ri-qlh.14
 #[test]
 fn dispose_of_a_record_has_no_typed_receipt() {
     check_typed_incomplete(
@@ -972,7 +968,6 @@ function captured(): i32 {
     stats: (433720, 55447, 12),
 };
 
-// ri-qlh.15
 #[test]
 fn an_arrow_capturing_a_self_borrowing_record_stays_typed_incomplete() {
     check_typed_incomplete(

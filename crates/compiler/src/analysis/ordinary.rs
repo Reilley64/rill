@@ -764,7 +764,6 @@ pub(super) fn analyze_typed_inventory(
     analyze_ordinary_types(graph, limits, Statistics::default(), true, true)
 }
 
-// ri-qlh.34
 pub(super) fn extend_nominal_types<'g>(
     input: &OrdinaryAnalysis<'g>,
     budget: &mut Budget,

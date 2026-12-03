@@ -621,7 +621,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     }
                 }
                 if !inference.ordinary_tuples.contains(&leaf) {
-                    // ri-qlh.19
                     let proven_context = matches!(inputs.as_slice(), [Some(source), None]
                         if i == 1 && self.collections.scope(call.fact.callee, &[Some(source), Some(&ty)])
                             .and_then(|scope| scope.winner()).is_some());
