@@ -391,6 +391,24 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
         .then_some((role, success))
     }
 
+    pub(super) fn forwarded_result_role(&self, ty: &TypeTerm<'g>) -> Option<&'a ResultRole<'g>> {
+        let role = self.typed.result_role()?;
+        let TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } = ty
+        else {
+            return None;
+        };
+        (role.representation.is_some()
+            && *declaration == &role.declaration.id
+            && arguments.len() == 2
+            && self.scalar_result_role(ty).is_none()
+            && self.text_result_role(ty).is_none()
+            && self.text_error_result_role(ty).is_none())
+        .then_some(role)
+    }
+
     pub(super) fn prove_no_variant_disposer(
         &mut self,
         node: NodeId,

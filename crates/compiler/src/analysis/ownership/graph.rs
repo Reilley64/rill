@@ -700,7 +700,8 @@ fn analyze<'g>(
                         index >= report.source_roots,
                         family_count,
                         budget,
-                    )? {
+                    )? || closed_bridge(typed, &edge, budget)?
+                    {
                         report.bodies[index].dependencies.push(edge);
                         return Ok(());
                     }
@@ -1154,6 +1155,20 @@ fn lower_indexed<'a, 'g>(
         _ => return Err(pending()),
     };
     lower(typed, module, header, frame, collect_trace, nodes, lowering)
+}
+
+pub(super) fn closed_bridge<'g>(
+    typed: &TypedReport<'g>,
+    edge: &Dependency<'g>,
+    budget: &mut Budget,
+) -> ResultOf<bool> {
+    if edge.contract != DependencyContract::OrdinaryCall
+        || edge.declaration.kind != DeclarationKind::Family
+    {
+        return Ok(false);
+    }
+    charge_key(&edge.declaration.module, 1, budget)?;
+    Ok(typed.env_bridge(edge.declaration).is_some())
 }
 
 pub(super) fn visit_dependencies<'g>(
