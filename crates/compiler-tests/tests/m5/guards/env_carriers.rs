@@ -310,6 +310,7 @@ const SIBLINGS: [Sibling; 10] = [
         targeted: (1961, 23, 2),
         graph: (203743, 5927, 6),
     },
+    // ri-qlh.39
     Sibling {
         name: "a return failure block over Result<Inputs, EnvError>",
         body: "function run(): void {\n  guard let snapshot = inputs() else { return; }\n}",
@@ -318,6 +319,7 @@ const SIBLINGS: [Sibling; 10] = [
         targeted: (1942, 11, 2),
         graph: (203363, 5915, 6),
     },
+    // ri-qlh.39
     Sibling {
         name: "a break failure block over Result<Inputs, EnvError>",
         body: "function run(): void {\n  while (true) { guard let snapshot = inputs() else { break; } }\n}",
@@ -326,6 +328,7 @@ const SIBLINGS: [Sibling; 10] = [
         targeted: (1952, 15, 4),
         graph: (203553, 5919, 6),
     },
+    // ri-qlh.39
     Sibling {
         name: "a continue failure block over Result<Inputs, EnvError>",
         body: "function run(): void {\n  while (true) { guard let snapshot = inputs() else { continue; } }\n}",

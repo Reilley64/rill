@@ -517,6 +517,7 @@ function run(): void {
         old: (200201, 5579, 6),
         old_targeted: None,
     },
+    // ri-qlh.76
     Sibling {
         name: "a Result<string, i32>",
         source: r#"
@@ -533,6 +534,7 @@ function run(): void {
         old: (200433, 5568, 6),
         old_targeted: Some((1934, 22, 2)),
     },
+    // ri-qlh.76
     Sibling {
         name: "a Result<string, string>",
         source: r#"
@@ -549,6 +551,7 @@ function run(): void {
         old: (200431, 5568, 6),
         old_targeted: Some((1934, 22, 2)),
     },
+    // ri-qlh.76
     Sibling {
         name: "a Result<i32, string>",
         source: r#"
@@ -581,6 +584,7 @@ function run(): void {
         old: (199078, 5312, 6),
         old_targeted: None,
     },
+    // ri-qlh.76
     Sibling {
         name: "a user error type",
         source: r#"
