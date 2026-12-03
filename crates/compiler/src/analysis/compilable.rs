@@ -13,11 +13,11 @@ use super::declarations::Budget;
 use super::{
     AnalysisLimits, Statistics,
     ownership::{
-        Completion, Dependency, DependencyContract, Finding, GraphCompletion, GraphReport, Mir,
-        RootReport, analyze_ownership,
+        Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
+        GraphReport, Mir, RootReport, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
-    typed::{CoreBlocker, TypedCompletion, TypedReport},
+    typed::{CollectionOperation, CoreBlocker, TypedCompletion, TypedReport},
 };
 use crate::loader::{DeclarationId, Graph, Origin, keyed::PathMap};
 use capability::{Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance};
@@ -281,6 +281,7 @@ enum Node {
 enum Follow {
     Disposer,
     Body,
+    Lowered,
 }
 
 fn follow<'g>(dependency: &Dependency<'g>) -> Result<Follow, Site<'g>> {
@@ -291,16 +292,20 @@ fn follow<'g>(dependency: &Dependency<'g>) -> Result<Follow, Site<'g>> {
         | DependencyContract::DeclaredSignature
         | DependencyContract::DeclaredOnceInvocation { .. }
         | DependencyContract::DeclaredSharedInvocation { .. } => Ok(Follow::Body),
+        DependencyContract::ListTextCollection {
+            operation: CollectionOperation::DisposeList,
+            ..
+        }
+        | DependencyContract::ListTextElementDisposal { .. }
+        | DependencyContract::ListElementDisposal { .. }
+        | DependencyContract::ListLookup { .. } => Ok(Follow::Lowered),
         DependencyContract::SynchronousListArrows { .. }
         | DependencyContract::ScopedJoin { .. }
         | DependencyContract::BuiltinDispose
         | DependencyContract::ProtectedRelease { .. }
         | DependencyContract::ListI32Disposal { .. }
-        | DependencyContract::ListElementDisposal { .. }
-        | DependencyContract::ListLookup { .. }
         | DependencyContract::ListI32Iteration { .. }
         | DependencyContract::ListTextCollection { .. }
-        | DependencyContract::ListTextElementDisposal { .. }
         | DependencyContract::ListOptionTextCollection { .. }
         | DependencyContract::OptionTextElementDisposal { .. }
         | DependencyContract::ListRecordTextCollection { .. }
@@ -422,6 +427,19 @@ fn decide<'r, 'g>(
                 Err(site) => {
                     return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
                 }
+                Ok(Follow::Lowered) => {
+                    if let DependencyContract::ListElementDisposal {
+                        element: ElementDisposal::Owner(owner),
+                        ..
+                    } = dependency.contract
+                        && typed.bytes_role().map(|role| &role.id) != Some(owner)
+                    {
+                        return Ok(Compilability::Blocked(Blocker::Incomplete {
+                            site: dependency.site,
+                        }));
+                    }
+                    continue;
+                }
                 Ok(Follow::Disposer) => disposers
                     .get(dependency.declaration, budget)?
                     .map(|&at| Node::Disposer(at)),
@@ -430,6 +448,9 @@ fn decide<'r, 'g>(
                     .map(|&at| Node::Source(at)),
             };
             let Some(next) = next else {
+                if typed.env_bridge(dependency.declaration).is_some() {
+                    continue;
+                }
                 return Ok(Compilability::Blocked(Blocker::Incomplete {
                     site: dependency.site,
                 }));

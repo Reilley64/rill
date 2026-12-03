@@ -1,5 +1,5 @@
 use crate::error::BackendError;
-use crate::facts::{Bridge, Facts, Signature, callee_substitution};
+use crate::facts::{Bridge, Facts, Signature};
 use crate::mono::{self, Instance};
 use crate::syntax;
 use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
@@ -121,7 +121,8 @@ fn callees(
                 ));
             }
             let module = syntax::module(graph, block.site.module)?;
-            let substitution = callee_substitution(
+            let substitution = facts.substitution(
+                module,
                 facts.call(module, block.site.node)?,
                 id,
                 &instance.substitution,
@@ -766,7 +767,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let Some(into) = into else {
             return Ok(());
         };
-        let into = self.place(frame, into, site)?;
         let Repr::Enum { variants, .. } = &operand.layout.repr else {
             return Err(BackendError::unsupported(site, "a payload of a non-enum"));
         };
@@ -774,6 +774,19 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .first()
             .and_then(|variant| variant.payload.first())
             .ok_or_else(|| BackendError::internal("a success variant with no payload"))?;
+        if into.projection.is_none() && !frame.slots.contains_key(&into.root.node) {
+            let layout = self.layout(&member.ty)?;
+            let ptr = self.alloca(frame, &layout)?;
+            frame.slots.insert(
+                into.root.node,
+                Slot {
+                    ptr,
+                    ty: member.ty.clone(),
+                    layout,
+                },
+            );
+        }
+        let into = self.place(frame, into, site)?;
         let from = self.offset(operand.ptr, member.offset)?;
         self.copy_bytes(into.ptr, from, into.layout.size)
     }
@@ -824,7 +837,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
         let callee = Instance {
             body: Body::Declaration(Declared(id.clone())),
-            substitution: callee_substitution(call, id, &frame.substitution, site)?,
+            substitution: self
+                .facts
+                .substitution(module, call, id, &frame.substitution, site)?,
         };
         let (function, signature) = self
             .functions

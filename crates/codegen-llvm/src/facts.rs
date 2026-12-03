@@ -3,7 +3,7 @@ use crate::syntax;
 use crate::types::{Layout, Member, Passing, Repr, Type, Variant};
 use compiler::analysis::scalars::{CallFacts, LiteralEvidence, LiteralValue, NodeFactKind, Site};
 use compiler::analysis::typed::{PrimitiveOperation, TypedReport};
-use compiler::analysis::{DeclarationFacts, DeclarationShape, Payload, Substitution};
+use compiler::analysis::{DeclarationFacts, DeclarationShape, Payload, Substitution, TypeTerm};
 use compiler::lexer::TokenKind;
 use compiler::loader::{DeclarationId, DeclarationKind, DeclarationOrdinal, Graph, Module};
 use compiler::parser::NodeId;
@@ -83,6 +83,47 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     pub fn is_bytes(&self, ty: &Type) -> bool {
         matches!(ty, Type::Nominal { declaration, .. } if Some(declaration.ordinal) == self.bytes)
+    }
+
+    pub fn substitution(
+        &self,
+        module: &Module,
+        call: &CallFacts<'_>,
+        callee: &DeclarationId,
+        caller: &[Type],
+        site: Site<'_>,
+    ) -> Result<Vec<Type>, BackendError> {
+        let named = call.callee == callee
+            || call
+                .selection
+                .as_ref()
+                .is_some_and(|selection| selection.implementation == callee);
+        if named {
+            return callee_substitution(call, callee, caller, site);
+        }
+        let facts = self
+            .shapes
+            .get(&callee.ordinal)
+            .ok_or_else(|| BackendError::internal("a callee without a published signature"))?;
+        let DeclarationShape::Function { parameters, .. } = &facts.shape else {
+            return Err(BackendError::internal("a callee that is not a function"));
+        };
+        let mut found: Vec<Option<Type>> = vec![None; facts.binders.len()];
+        for (parameter, &argument) in parameters.iter().zip(&call.arguments) {
+            let actual = self.node_type(module, argument, caller)?;
+            if !unify(&parameter.ty, &actual, &mut found) {
+                return Err(BackendError::unsupported(
+                    site,
+                    "a call whose arguments do not match the callee's parameters",
+                ));
+            }
+        }
+        found
+            .into_iter()
+            .map(|argument| {
+                argument.ok_or_else(|| BackendError::internal("a type argument no parameter fixes"))
+            })
+            .collect()
     }
 
     pub fn is_text(&self, ty: &Type) -> bool {
@@ -265,15 +306,24 @@ impl<'a, 'g> Facts<'a, 'g> {
             .nodes
             .iter()
             .position(|candidate| candidate.children.contains(&node));
-        for at in std::iter::once(node).chain(parent) {
-            let facts = self
-                .typed
-                .bodies()
-                .node(module, at)
-                .map_err(|_| BackendError::internal("a node the typed report does not cover"))?;
+        let children = module
+            .syntax
+            .nodes
+            .get(node)
+            .map(|node| node.children.clone())
+            .unwrap_or_default();
+        for at in std::iter::once(node).chain(children).chain(parent) {
+            let facts =
+                self.typed.bodies().node(module, at).map_err(|_| {
+                    BackendError::internal("a node the typed report does not cover")
+                })?;
             let term = facts.and_then(|facts| match &facts.kind {
                 NodeFactKind::Expression(expression) => Some(&expression.ty),
                 NodeFactKind::Binding(binding) => binding.ty.as_ref(),
+                NodeFactKind::Pattern(pattern) => match pattern.binders.as_slice() {
+                    [binder] => Some(&binder.ty),
+                    _ => None,
+                },
                 _ => None,
             });
             if let Some(ty) = term.and_then(|term| Type::resolve(term, substitution)) {
@@ -404,6 +454,45 @@ impl<'a, 'g> Facts<'a, 'g> {
             NodeFactKind::Expression(expression) => Some(expression),
             _ => None,
         }))
+    }
+}
+
+fn unify(term: &TypeTerm<'_>, actual: &Type, found: &mut [Option<Type>]) -> bool {
+    match (term, actual) {
+        (TypeTerm::Parameter { position, .. }, _) => match found.get_mut(*position) {
+            Some(Some(known)) => known == actual,
+            Some(slot) => {
+                *slot = Some(actual.clone());
+                true
+            }
+            None => false,
+        },
+        (TypeTerm::Primitive(intrinsic), Type::Primitive(name)) => intrinsic.name() == *name,
+        (
+            TypeTerm::Reference { mutable, referent },
+            Type::Reference {
+                mutable: actual_mutable,
+                referent: actual,
+            },
+        ) => mutable == actual_mutable && unify(referent, actual, found),
+        (
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            },
+            Type::Nominal {
+                declaration: actual_declaration,
+                arguments: actuals,
+            },
+        ) => {
+            declaration.ordinal == actual_declaration.ordinal
+                && arguments.len() == actuals.len()
+                && arguments
+                    .iter()
+                    .zip(actuals)
+                    .all(|(argument, actual)| unify(argument, actual, found))
+        }
+        _ => false,
     }
 }
 
