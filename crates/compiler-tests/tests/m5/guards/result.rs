@@ -598,8 +598,8 @@ guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF
         root: "startup",
         blocked: r#"guard let arguments = args(&snapshot) else { panic("an argument is not valid UTF-8"); }"#,
         targeted: (1970, 23, 2),
-        parent: (201439, 5409, 6),
-        old: (201074, 5348, 6),
+        parent: (203899, 5917, 6),
+        old: (201439, 5409, 6),
     },
 ];
 

@@ -213,7 +213,7 @@ const SIBLINGS: [Sibling; 5] = [
         root: "run",
         blocked: "held",
         targeted: (1893, 8, 1),
-        graph: (192915, 5043, 5),
+        graph: (195351, 5551, 5),
     },
     Sibling {
         name: "a held bridge result returned",
@@ -221,7 +221,7 @@ const SIBLINGS: [Sibling; 5] = [
         root: "run",
         blocked: "held",
         targeted: (1899, 11, 1),
-        graph: (193101, 5046, 5),
+        graph: (195537, 5554, 5),
     },
     Sibling {
         name: "a Result parameter returned",
@@ -229,7 +229,7 @@ const SIBLINGS: [Sibling; 5] = [
         root: "run",
         blocked: "value: Result<Inputs, EnvError>",
         targeted: (1897, 11, 0),
-        graph: (193099, 5046, 5),
+        graph: (195535, 5554, 5),
     },
     Sibling {
         name: "a selected family call forwarded",
@@ -237,7 +237,7 @@ const SIBLINGS: [Sibling; 5] = [
         root: "run",
         blocked: "tryInto<i32>(text)",
         targeted: (1911, 19, 2),
-        graph: (193233, 5054, 5),
+        graph: (195669, 5562, 5),
     },
     Sibling {
         name: "a bridge result held at startup",
@@ -245,7 +245,7 @@ const SIBLINGS: [Sibling; 5] = [
         root: "startup",
         blocked: "held",
         targeted: (1894, 7, 1),
-        graph: (192646, 5032, 5),
+        graph: (195082, 5540, 5),
     },
 ];
 

@@ -55,7 +55,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (2310, 94, 1),
-        graph: (193152, 5130, 5),
+        graph: (195588, 5638, 5),
     },
     Row {
         name: "inputs_local",
@@ -70,7 +70,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (2792, 211, 3),
-        graph: (193755, 5247, 5),
+        graph: (196191, 5755, 5),
     },
     Row {
         name: "inputs_moved",
@@ -86,7 +86,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (5190, 335, 5),
-        graph: (194729, 5366, 5),
+        graph: (197165, 5874, 5),
     },
     Row {
         name: "inputs_grouped",
@@ -102,7 +102,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (5198, 337, 6),
-        graph: (194795, 5367, 6),
+        graph: (197231, 5875, 6),
     },
     Row {
         name: "env_error_param",
@@ -115,7 +115,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (2299, 94, 1),
-        graph: (193140, 5129, 5),
+        graph: (195576, 5637, 5),
     },
     Row {
         name: "env_error_local",
@@ -130,7 +130,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (2776, 212, 3),
-        graph: (193738, 5247, 5),
+        graph: (196174, 5755, 5),
     },
     Row {
         name: "env_error_moved",
@@ -146,7 +146,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (5162, 336, 5),
-        graph: (194700, 5366, 5),
+        graph: (197136, 5874, 5),
     },
     Row {
         name: "env_error_grouped",
@@ -162,7 +162,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (5170, 338, 6),
-        graph: (194766, 5367, 6),
+        graph: (197202, 5875, 6),
     },
     Row {
         name: "listed_param",
@@ -357,7 +357,7 @@ const HELD: [Row; 22] = [
             "return",
         ],
         targeted: (5797, 519, 5),
-        graph: (195602, 5547, 5),
+        graph: (198038, 6055, 5),
     },
     Row {
         name: "never_field",
