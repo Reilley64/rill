@@ -120,7 +120,6 @@ class CommentCheckSourceTests(unittest.TestCase):
             "SAFETY on an unsafe block": "fn f() {\n    // SAFETY: the pointer is live.\n    unsafe { g() };\n}\n",
             "SAFETY on a let": "fn f() {\n    // SAFETY: held.\n    let x = unsafe { g() };\n}\n",
             "multi-line SAFETY on an unsafe impl": "// SAFETY: the cell is\n// only read here.\nunsafe impl Send for S {}\n",
-            "bead link": "fn f() {}\n// ri-qlh.18.6\n// ci-snb8\n// ri-abcd12\n",
             "RFC link": "// docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md\nfn f() {}\n",
             "RFC link with anchor": "// docs/rfcs/0007-ownership.md#cleanup\nfn f() {}\n",
             "ADR link": "fn f() {} // docs/adr/0001-record.md\n",
@@ -141,6 +140,7 @@ class CommentCheckSourceTests(unittest.TestCase):
             "bead link with prose": "// see ri-qlh.18.6 for why\nfn f() {}\n",
             "RFC link with prose": "// docs/rfcs/0007-ownership.md says so\nfn f() {}\n",
             "bead id followed by prose": "// ri-qlh is why\nfn f() {}\n",
+            "bead link": "fn f() {}\n// ri-qlh.18.6\n",
         }
         for name, source in cases.items():
             with self.subTest(case=name):
@@ -149,7 +149,7 @@ class CommentCheckSourceTests(unittest.TestCase):
     def test_a_doc_comment_is_not_a_contract_where_no_other_crate_can_call_the_item(self):
         self.assertEqual(self.refused("/// Adds one.\npub fn f() {}\n", api=False), ["/// Adds one."])
         self.assertEqual(self.refused("//! The crate.\npub fn f() {}\n", inner_public=True, api=False), ["//! The crate."])
-        self.assertEqual(self.refused("// SAFETY: held.\nunsafe impl Send for S {}\n// ri-abc4\n", api=False), [])
+        self.assertEqual(self.refused("// SAFETY: held.\nunsafe impl Send for S {}\n// docs/adr/0001-record.md\n", api=False), [])
 
     def test_a_license_is_a_header_that_begins_with_a_license_marker(self):
         for source in [
@@ -167,13 +167,30 @@ class CommentCheckSourceTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(self.refused(source), [], source)
 
-    def test_a_bead_link_has_the_shape_of_a_tracker_id(self):
-        for word in ["ri-todo", "ci-hack", "ri-because", "ri-todo.1"]:
-            with self.subTest(word=word):
-                self.assertTrue(self.refused(f"// {word}\nfn f() {{}}\n"), word)
-        for word in ["ri-qlh", "ri-ink", "ri-qlh.18.6", "ci-uaa1", "ri-e9t8", "ri-j60.3"]:
-            with self.subTest(word=word):
-                self.assertEqual(self.refused(f"// {word}\nfn f() {{}}\n"), [], word)
+    def test_a_comment_naming_a_bead_is_refused_in_every_position(self):
+        for word in ["ri-qlh", "ri-ink", "ri-33m", "ri-de4wl", "ri-qlh.18.6", "ri-qlh.12", "ci-uaa1", "ri-e9t8", "ri-j60.3"]:
+            for name, source in {
+                "line": f"fn f() {{}}\n// {word}\n",
+                "trailing": f"fn f() {{}} // {word}\n",
+                "block": f"/* {word} */\nfn f() {{}}\n",
+                "doc line": f"/// The exact {word} retaining call.\npub fn f() {{}}\n",
+                "inner doc": f"//! The crate, {word}.\npub fn f() {{}}\n",
+                "SAFETY": f"fn f() {{\n    // SAFETY: held, {word}.\n    unsafe {{ g() }};\n}}\n",
+                "license": f"// Copyright 2026 Rill, {word}\nfn f() {{}}\n",
+            }.items():
+                with self.subTest(word=word, position=name):
+                    self.assertTrue(self.refused(source, inner_public=True), source)
+
+    def test_a_bead_id_outside_a_comment_or_inside_a_document_path_is_not_refused(self):
+        for name, source in {
+            "string literal": 'fn f() -> &\'static str {\n    "ri-qlh.12"\n}\n',
+            "raw string literal": 'fn f() {\n    let s = r#"// ri-33m"#;\n}\n',
+            "RFC path": "// docs/rfcs/0003-ci-foo-bar.md\nfn f() {}\n",
+            "ADR path with anchor": "// docs/adr/0001-ri-abc4.md#ri-abc4\nfn f() {}\n",
+            "lookalike word": "/// A semi-colon, the pri-vate name.\npub fn f() {}\n",
+        }.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.refused(source), [], source)
 
     def test_a_safety_group_keeps_only_its_justification(self):
         refused = {
@@ -263,7 +280,7 @@ class CommentCheckSourceTests(unittest.TestCase):
             "included file": '#[doc = include_str!("../README.md")]\npub fn f() {}\n',
             "in a string literal": 'fn f() -> &\'static str {\n    "#[doc = \\"x\\"]"\n}\n',
             "a binding named doc": 'fn f() {\n    let doc = "x";\n}\n',
-            "in a comment form that is kept": "// ri-abc4\npub fn f() {}\n",
+            "in a comment form that is kept": "// docs/adr/0001-a.md\npub fn f() {}\n",
         }
         for name, source in cases.items():
             with self.subTest(case=name):
@@ -276,7 +293,7 @@ class CommentCheckSourceTests(unittest.TestCase):
 
     def test_block_comments_nest(self):
         self.assertEqual(len(self.refused("/* outer /* inner */ still outer */\nfn f() {}\n")), 1)
-        self.assertEqual(self.refused("fn f() {}\n/* a /* b */ // c */ fn g() {}\n// ri-abc\n"), ["/* a /* b */ // c */"])
+        self.assertEqual(self.refused("fn f() {}\n/* a /* b */ // c */ fn g() {}\n// docs/adr/0001-a.md\n"), ["/* a /* b */ // c */"])
 
     def test_only_comments_touching_changed_lines_are_reported(self):
         source = "// old\nfn f() {}\n// new\n/*\nspan\n*/\n"
@@ -295,10 +312,19 @@ class CommentCheckRillSourceTests(unittest.TestCase):
         self.assertEqual(check_comments.check_rill_source("export function f(): void;\n// note\n"), [(2, "// note")])
 
     def test_link_only_comments_pass(self):
-        for body in ["ri-qlh.68", "ci-7yus", "docs/rfcs/0002-modules-and-program-loading.md#x", "docs/adr/0001-a.md"]:
+        for body in ["docs/rfcs/0002-modules-and-program-loading.md#x", "docs/adr/0001-a.md"]:
             with self.subTest(body=body):
                 self.assertEqual(self.refused(f"// {body}\nexport function f(): void;\n"), [])
                 self.assertEqual(self.refused(f"/* {body} */\nexport function f(): void;\n"), [])
+
+    def test_a_comment_naming_a_bead_is_refused(self):
+        for body in ["ri-qlh.68", "ci-7yus", "ri-33m", "ri-de4wl"]:
+            with self.subTest(body=body):
+                self.assertEqual(self.refused(f"// {body}\nexport function f(): void;\n"), [f"// {body}"])
+                self.assertEqual(self.refused(f"/* {body} */\nexport function f(): void;\n"), [f"/* {body} */"])
+        self.assertEqual(self.refused("// Copyright 2026 Rill, ri-33m\nexport function f(): void;\n"),
+                         ["// Copyright 2026 Rill, ri-33m"])
+        self.assertEqual(self.refused('export const s = "// ri-33m";\n// docs/rfcs/0003-ci-foo.md\n'), [])
 
     def test_a_link_with_prose_around_it_is_refused(self):
         self.assertEqual(len(self.refused("// see ri-qlh.68 for why\n// ri-qlh.68 explains it\n")), 2)
@@ -375,7 +401,7 @@ class CommentCheckRunTests(unittest.TestCase):
         self.assertNotIn("old comment", err)
         self.assertIn("Remove the comment. If it explains a workaround, fix the root cause; "
                       "if it states a rule, write a test or a type; "
-                      "if it records a decision, link the bead, RFC or ADR.", err)
+                      "if it records a decision, link the RFC or ADR.", err)
 
     def test_a_moved_file_keeps_its_old_comments_and_a_comment_added_in_it_fails(self):
         self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n")
@@ -390,9 +416,21 @@ class CommentCheckRunTests(unittest.TestCase):
         self.assertNotIn("old comment", err)
 
     def test_added_keep_list_forms_pass(self):
-        self.write("crates/a/src/lib.rs", "// old comment\n/// Adds.\npub fn f() {}\n// ri-abc4\nfn g() {}\n")
+        self.write("crates/a/src/lib.rs", "// old comment\n/// Adds.\npub fn f() {}\n// docs/rfcs/0003-ci-foo.md\nfn g() {}\n")
         self.commit()
         self.assertEqual(self.run_check()[0], 0)
+
+    def test_an_added_bead_link_fails_and_the_tree_check_names_it(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// ri-qlh.12\nfn g() {}\n/// A doc, ri-33m.\npub fn h() {}\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/a/src/lib.rs:3: // ri-qlh.12", err)
+        self.assertIn("crates/a/src/lib.rs:5: /// A doc, ri-33m.", err)
+        self.assertIn("Code never names a bead", err)
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n// docs/rfcs/0003-ci-foo.md\nfn g() {}\n")
+        self.commit()
+        self.assertEqual(self.run_check("--tree")[0], 0)
 
     def test_an_uncommitted_and_an_untracked_file_are_read(self):
         self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {} // edit\n")
@@ -532,7 +570,7 @@ class CommentCheckRunTests(unittest.TestCase):
         self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
         self.write("stdlib/a.rill", "// narration\nexport function f(): void;\n")
         self.write("stdlib/nested/b.rill", "export function g(): void;\n// narration\n")
-        self.write("stdlib/c.rill", "// ri-qlh.68\nexport function h(): void;\n")
+        self.write("stdlib/c.rill", "// docs/adr/0001-a.md\nexport function h(): void;\n")
         self.write("prototypes/a.rill", "// design example\n")
         code, _, err = self.run_check("--tree")
         self.assertEqual(code, 1)
@@ -547,11 +585,11 @@ class CommentCheckRunTests(unittest.TestCase):
         self.assertIn("1 Rust file(s) and 3 Rill file(s)", out)
 
     def test_a_comment_added_in_a_standard_library_rill_file_fails_and_a_link_passes(self):
-        self.write("stdlib/a.rill", "export function f(): void;\n// ri-qlh.68\n")
+        self.write("stdlib/a.rill", "export function f(): void;\n// docs/adr/0001-a.md\n")
         self.write("prototypes/a.rill", "// design example\n")
         self.commit()
         self.assertEqual(self.run_check()[0], 0)
-        self.write("stdlib/a.rill", "export function f(): void;\n// ri-qlh.68\n// narration\n")
+        self.write("stdlib/a.rill", "export function f(): void;\n// docs/adr/0001-a.md\n// narration\n")
         self.commit()
         code, _, err = self.run_check()
         self.assertEqual(code, 1)
