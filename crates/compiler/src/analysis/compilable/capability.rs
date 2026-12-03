@@ -456,9 +456,15 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
-    fn place_is_string(&self, site: Site<'g>, budget: &mut Budget) -> Work<bool> {
+    fn place_is_string(
+        &self,
+        site: Site<'g>,
+        owner: Option<&DeclarationId>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
         let kind = |ty: &Type<'g>| match ty.as_ref() {
             TypeTerm::Primitive(p) => Some(p.name() == "string"),
+            TypeTerm::Parameter { .. } => Some(true),
             _ => Some(false),
         };
         if let Some(expression) = self.expression(site, budget)? {
@@ -483,12 +489,23 @@ impl<'a, 'g> Facts<'a, 'g> {
         else {
             return Ok(false);
         };
-        Ok(match self.nodes[at].get(&parent).map(|fact| &fact.kind) {
-            Some(NodeFactKind::Binding(binding)) => {
-                binding.ty.as_ref().is_some_and(|ty| kind(ty) == Some(true))
-            }
-            _ => true,
-        })
+        if let Some(NodeFactKind::Binding(binding)) =
+            self.nodes[at].get(&parent).map(|fact| &fact.kind)
+        {
+            return Ok(binding.ty.as_ref().is_some_and(|ty| kind(ty) == Some(true)));
+        }
+        let Some(owner) = owner else {
+            return Ok(false);
+        };
+        let Some(header) = self.header(owner, budget)? else {
+            return Ok(false);
+        };
+        let DeclarationShape::Function { parameters, .. } = &header.shape else {
+            return Ok(false);
+        };
+        Ok(parameters.iter().any(|parameter| {
+            parameter.declaration.node == site.node && kind(&parameter.ty) == Some(true)
+        }))
     }
 
     fn header(
@@ -675,7 +692,11 @@ pub(super) fn first_unadmitted<'g>(
         if std::mem::replace(&mut seen[at], true) {
             continue;
         }
-        if !operation(block, facts, shapes, budget)? {
+        let owner = match body.owner() {
+            BodyOwner::Declaration(id) => Some(id),
+            BodyOwner::Startup => None,
+        };
+        if !operation(block, owner, facts, shapes, budget)? {
             return Ok(Some(block.site));
         }
         if matches!(block.operation, Operation::Panic { .. }) {
@@ -882,6 +903,7 @@ fn plain(place: &Place<'_>) -> bool {
 
 fn operation<'g>(
     block: &Block<'g>,
+    owner: Option<&DeclarationId>,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
     budget: &mut Budget,
@@ -941,7 +963,7 @@ fn operation<'g>(
         Operation::Cleanup(actions) => {
             for action in actions {
                 budget.step(1)?;
-                let Some(shape) = cleanup(action, facts, budget)? else {
+                let Some(shape) = cleanup(action, owner, facts, budget)? else {
                     return Ok(false);
                 };
                 shapes.note(shape, budget)?;
@@ -1025,14 +1047,15 @@ fn operation<'g>(
 
 fn cleanup<'g>(
     action: &Cleanup<'g>,
+    owner: Option<&DeclarationId>,
     facts: &Facts<'_, 'g>,
     budget: &mut Budget,
 ) -> Work<Option<Shape>> {
     Ok(match action {
         Cleanup::EndStorage(_) => Some(Shape::EndStorage),
-        Cleanup::Drop(place) => {
-            (plain(place) && facts.place_is_string(place.root, budget)?).then_some(Shape::DropText)
-        }
+        Cleanup::Drop(place) => (plain(place)
+            && facts.place_is_string(place.root, owner, budget)?)
+        .then_some(Shape::DropText),
         Cleanup::DisposeListText { operand, .. } => {
             plain(operand).then_some(Shape::DisposeListText)
         }

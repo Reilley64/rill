@@ -78,9 +78,9 @@ fn the_startup_inputs_and_its_text_arguments_are_dropped_at_scope_end_with_nothi
 }
 
 #[test]
-fn a_bytes_drop_lowers_to_the_bytes_glue_and_no_text_list_glue() {
+fn a_bytes_drop_lowers_to_the_bytes_glue_and_no_text_glue() {
     let Some(built) = built(
-        "a_bytes_drop_lowers_to_the_bytes_glue_and_no_text_list_glue",
+        "a_bytes_drop_lowers_to_the_bytes_glue_and_no_text_glue",
         "import std::panic;\nimport std::env::inputs;\n\nguard let snapshot = inputs() else {\n  panic(\"a\");\n}\n",
     ) else {
         return;
@@ -89,6 +89,7 @@ fn a_bytes_drop_lowers_to_the_bytes_glue_and_no_text_list_glue() {
     let has = |needle: &[u8]| object.windows(needle.len()).any(|window| window == needle);
     assert!(has(b"rill.drop.list<bytes>"));
     assert!(has(b"rill.drop.bytes"));
+    assert!(!has(b"rill.drop.string"));
     assert!(!has(b"rill.drop.list<string>"));
     let output = built.run_checking(&[OsString::from("Ada")]);
     assert_eq!(output.stderr, b"live allocations: 0\n");

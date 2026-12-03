@@ -795,3 +795,21 @@ fn the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_use
         },
     );
 }
+
+#[test]
+fn the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_a_text_drop() {
+    use compiler::analysis::compilable::capability::Shape;
+    let program = "import std::panic;\nimport std::env::inputs;\nguard let snapshot = inputs() else { panic(\"a\"); }\n";
+    check(
+        "compilable::the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_a_text_drop",
+        program,
+        "",
+        |graph, typed, report| {
+            let program = compilable(rule(graph, typed, report));
+            let shapes = program.shapes();
+            assert!(shapes.contains(&Shape::DisposeListBytes));
+            assert!(!shapes.contains(&Shape::DropText));
+            assert!(!shapes.contains(&Shape::DisposeListText));
+        },
+    );
+}

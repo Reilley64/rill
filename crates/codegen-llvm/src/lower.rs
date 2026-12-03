@@ -84,6 +84,9 @@ fn reachable<'r, 'g>(
             .get(at)
             .ok_or_else(|| BackendError::internal("a block that is not in the body"))?;
         order.push((at, block));
+        if matches!(block.operation, Operation::Panic { .. }) {
+            continue;
+        }
         match block.terminator {
             Terminator::Goto(next) => pending.push(next),
             Terminator::Branch { yes, no } => {
