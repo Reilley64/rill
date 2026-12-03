@@ -33,7 +33,7 @@ fn record_view_reads_check() {
                     Case {
                         text: READS,
                         typed_stats: (447359, 57014, 12),
-                        graph: (GraphCompletion::Incomplete, (197928, 6059, 5)),
+                        graph: (GraphCompletion::Incomplete, (198289, 6120, 5)),
                         roots: &[
                             checked("viaParam", (2120, 137, 3)),
                             checked("second", (2120, 137, 3)),
@@ -76,7 +76,7 @@ fn unsupported_record_reads_pin_current_caps_and_blockers() {
                         Case {
                             text: READ_SIBLINGS,
                             typed_stats: (441588, 56327, 12),
-                            graph: (GraphCompletion::Incomplete, (192830, 5061, 5)),
+                            graph: (GraphCompletion::Incomplete, (193191, 5122, 5)),
                             roots: &[
                                 incomplete("exclusive", "view.x", (1933, 45, 3)),
                                 incomplete("sum", "view.x + view.y", (1932, 45, 3)),
@@ -89,7 +89,7 @@ fn unsupported_record_reads_pin_current_caps_and_blockers() {
                         Case {
                             text: NAMED_READS,
                             typed_stats: (437664, 55973, 12),
-                            graph: (GraphCompletion::SourceRejected, (191149, 5041, 5)),
+                            graph: (GraphCompletion::SourceRejected, (191510, 5102, 5)),
                             roots: &[
                                 Root {
                                     name: "text",
@@ -231,7 +231,7 @@ fn stored_source_loans_reach_the_caller_view() {
                     Case {
                         text: FORMS,
                         typed_stats: (462081, 60022, 12),
-                        graph: (GraphCompletion::SourceRejected, (218612, 10353, 8)),
+                        graph: (GraphCompletion::SourceRejected, (218973, 10414, 8)),
                         roots: &[
                             checked("remember", (2558, 339, 3)),
                             checked("grouped", (6658, 1199, 7)),
@@ -293,7 +293,7 @@ fn callee_stores_of_locals_escape_and_of_parameters_do_not() {
                     Case {
                         text: POISON,
                         typed_stats: (446402, 57192, 12),
-                        graph: (GraphCompletion::SourceRejected, (199437, 6407, 6)),
+                        graph: (GraphCompletion::SourceRejected, (199798, 6468, 6)),
                         roots: &[
                             checked("remember", (2300, 210, 3)),
                             rejected(
@@ -368,7 +368,7 @@ fn empty_body_and_family_calls_with_record_contents() {
                         Case {
                             text: EMPTY_BODY,
                             typed_stats: (442227, 56863, 12),
-                            graph: (GraphCompletion::SourceRejected, (197527, 6378, 8)),
+                            graph: (GraphCompletion::SourceRejected, (197888, 6439, 8)),
                             roots: &[
                                 checked("remember", (2140, 138, 1)),
                                 checked("selected", (5931, 845, 6)),
@@ -386,7 +386,7 @@ fn empty_body_and_family_calls_with_record_contents() {
                         Case {
                             text: FAMILY,
                             typed_stats: (441723, 56883, 12),
-                            graph: (GraphCompletion::Incomplete, (194023, 5102, 5)),
+                            graph: (GraphCompletion::Incomplete, (194385, 5163, 5)),
                             roots: &[incomplete(
                                 "selected",
                                 "remember(&mut view, &second)",
@@ -598,7 +598,7 @@ fn forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes() {
                         Case {
                             text: FORWARD_NAMED,
                             typed_stats: (444974, 56701, 12),
-                            graph: (GraphCompletion::Incomplete, (195657, 5087, 5)),
+                            graph: (GraphCompletion::Incomplete, (196020, 5148, 5)),
                             roots: &[
                                 checked("touch", (2010, 83, 1)),
                                 checked("touchTwo", (2054, 101, 1)),
@@ -610,7 +610,7 @@ fn forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes() {
                         Case {
                             text: FORWARD_NAMED_PIPE,
                             typed_stats: (444983, 56705, 12),
-                            graph: (GraphCompletion::Incomplete, (195657, 5084, 5)),
+                            graph: (GraphCompletion::Incomplete, (196020, 5145, 5)),
                             roots: &[
                                 checked("touch", (2010, 83, 1)),
                                 checked("touchTwo", (2054, 101, 1)),
@@ -622,7 +622,7 @@ fn forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes() {
                         Case {
                             text: FORWARD_NESTED,
                             typed_stats: (446029, 56771, 12),
-                            graph: (GraphCompletion::Incomplete, (195723, 5088, 5)),
+                            graph: (GraphCompletion::Incomplete, (196086, 5149, 5)),
                             roots: &[
                                 checked("touch", (2012, 84, 1)),
                                 checked("touchTwo", (2056, 102, 1)),
@@ -634,7 +634,7 @@ fn forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes() {
                         Case {
                             text: FORWARD_ENUM,
                             typed_stats: (444680, 56698, 12),
-                            graph: (GraphCompletion::Incomplete, (195533, 5085, 5)),
+                            graph: (GraphCompletion::Incomplete, (195896, 5146, 5)),
                             roots: &[
                                 checked("touch", (2006, 81, 1)),
                                 checked("touchTwo", (2050, 99, 1)),

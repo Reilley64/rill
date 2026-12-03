@@ -296,6 +296,7 @@ fn follow<'g>(dependency: &Dependency<'g>) -> Result<Follow, Site<'g>> {
         | DependencyContract::BuiltinDispose
         | DependencyContract::ProtectedRelease { .. }
         | DependencyContract::ListI32Disposal { .. }
+        | DependencyContract::ListElementDisposal { .. }
         | DependencyContract::ListLookup { .. }
         | DependencyContract::ListI32Iteration { .. }
         | DependencyContract::ListTextCollection { .. }

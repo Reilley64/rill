@@ -402,7 +402,7 @@ fn relay_caller_keeps_caps(
     call: &str,
     expected: Completion,
     target: (usize, usize, usize),
-    graph: [(usize, usize, usize); 2],
+    graph: [(usize, usize, usize); 3],
 ) {
     let payload = if name == "callerExclusive" {
         "&mut bool"
@@ -463,7 +463,8 @@ fn relay_caller_keeps_caps(
             crate::limit::assert_body_limit(&limited);
         }
 
-        let [graph, pre_equality] = graph;
+        let [graph, parent, pre_equality] = graph;
+        crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(pre_equality).1));
         let (stats, exact, short) = pinned(graph);
         let report = analyze_ownership(receipt, exact);
@@ -560,31 +561,31 @@ fn unsupported_option_relay_siblings_keep_parent_caps() {
             "callerNonmonomorphic",
             "generic(input)",
             (3117, 284, 4),
-            [(200598, 6746, 5), (195691, 5792, 4)],
+            [(200959, 6807, 5), (200598, 6746, 5), (195691, 5792, 4)],
         ),
         (
             "callerComputed",
             "relay(((relay(input))))",
             (3125, 288, 4),
-            [(200846, 6750, 5), (195939, 5796, 4)],
+            [(201207, 6811, 5), (200846, 6750, 5), (195939, 5796, 4)],
         ),
         (
             "callerPipe",
             "input |> relay(_)",
             (3114, 283, 4),
-            [(200535, 6745, 5), (195629, 5791, 4)],
+            [(200896, 6806, 5), (200535, 6745, 5), (195629, 5791, 4)],
         ),
         (
             "callerGroupPipe",
             "(input |> relay(_))",
             (3120, 285, 4),
-            [(200661, 6747, 5), (195754, 5793, 4)],
+            [(201022, 6808, 5), (200661, 6747, 5), (195754, 5793, 4)],
         ),
         (
             "callerMultiple",
             "choose(input, input)",
             (3119, 285, 4),
-            [(200660, 6747, 5), (195753, 5793, 4)],
+            [(201021, 6808, 5), (200660, 6747, 5), (195753, 5793, 4)],
         ),
     ] {
         relay_caller_keeps_caps(test, name, call, Completion::Incomplete, target, graph);
@@ -599,19 +600,19 @@ fn admitted_option_relay_callers_keep_their_caps() {
             "callerDirect",
             "relay(input)",
             (9124, 1677, 4),
-            [(202983, 7578, 5), (198554, 6624, 4)],
+            [(203344, 7639, 5), (202983, 7578, 5), (198554, 6624, 4)],
         ),
         (
             "callerGroup",
             "((relay(((input)))))",
             (9144, 1685, 8),
-            [(203235, 7582, 8), (198806, 6628, 8)],
+            [(203596, 7643, 8), (203235, 7582, 8), (198806, 6628, 8)],
         ),
         (
             "callerExclusive",
             "relayExclusive(input)",
             (9074, 1677, 4),
-            [(202950, 7578, 5), (198521, 6624, 4)],
+            [(203311, 7639, 5), (202950, 7578, 5), (198521, 6624, 4)],
         ),
     ] {
         relay_caller_keeps_caps(test, name, call, Completion::Checked, target, graph);
@@ -667,16 +668,16 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
              let view = carrier?;\n        return Option.Some(view);\n    }}\n    let view = relayLocal(input)?;\n    return Option.Some(view);\n}}\n"
         );
         let shared = payload == "&string";
-        for (source, name, site, target, graph) in [
+        for (source, name, site, target, (graph, parent)) in [
             (
                 &exported,
                 "callerExport",
                 "relayExport(input)?",
                 (3143, 297, 4),
                 if shared {
-                    (203_226, 7_261, 5)
+                    ((203_587, 7_322, 5), (203_226, 7_261, 5))
                 } else {
-                    (203_209, 7_261, 5)
+                    ((203_570, 7_322, 5), (203_209, 7_261, 5))
                 },
             ),
             (
@@ -685,9 +686,9 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
                 "relayLocal(input)?",
                 (3146, 298, 4),
                 if shared {
-                    (203_288, 7_262, 5)
+                    ((203_649, 7_323, 5), (203_288, 7_262, 5))
                 } else {
-                    (203_271, 7_262, 5)
+                    ((203_632, 7_323, 5), (203_271, 7_262, 5))
                 },
             ),
         ] {
@@ -736,6 +737,7 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
                     let limited = lower_body(receipt, module, &caller.id, cap).unwrap();
                     crate::limit::assert_body_limit(&limited);
                 }
+                crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
                 let (stats, exact, short) = pinned(graph);
                 let report = analyze_ownership(receipt, exact);
                 assert_eq!(

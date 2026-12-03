@@ -347,7 +347,8 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 crate::limit::assert_body_limit(&limited);
             }
 
-            let cap = (210348, 8135, 5);
+            assert_old_graph_cap(receipt, (210348, 8135, 5));
+            let cap = (210709, 8196, 5);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             crate::limit::assert_triple(stats(graph.statistics()), cap, "");
             let exact = limits(cap.0, cap.1, cap.2);
