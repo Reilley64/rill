@@ -51,3 +51,60 @@ fn a_non_utf8_argument_ends_the_acceptance_program_through_its_guard_with_no_cle
     );
     assert_eq!(output.status.code(), Some(101));
 }
+
+const HOLD: &str = "import std::panic;
+import std::env::{inputs, args};
+
+guard let snapshot = inputs() else {
+  panic(\"a\");
+}
+guard let arguments = args(&snapshot) else {
+  panic(\"b\");
+}
+";
+
+#[test]
+fn the_startup_inputs_and_its_text_arguments_are_dropped_at_scope_end_with_nothing_live() {
+    let Some(built) = built(
+        "the_startup_inputs_and_its_text_arguments_are_dropped_at_scope_end_with_nothing_live",
+        HOLD,
+    ) else {
+        return;
+    };
+    let output = built.run_checking(&[OsString::from("Ada"), OsString::from("")]);
+    assert_eq!(output.stdout, b"");
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn a_bytes_drop_lowers_to_the_bytes_glue_and_no_text_list_glue() {
+    let Some(built) = built(
+        "a_bytes_drop_lowers_to_the_bytes_glue_and_no_text_list_glue",
+        "import std::panic;\nimport std::env::inputs;\n\nguard let snapshot = inputs() else {\n  panic(\"a\");\n}\n",
+    ) else {
+        return;
+    };
+    let object = std::fs::read(built.object()).unwrap();
+    let has = |needle: &[u8]| object.windows(needle.len()).any(|window| window == needle);
+    assert!(has(b"rill.drop.list<bytes>"));
+    assert!(has(b"rill.drop.bytes"));
+    assert!(!has(b"rill.drop.list<string>"));
+    let output = built.run_checking(&[OsString::from("Ada")]);
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn a_result_crosses_a_user_function_through_the_callers_result_pointer() {
+    let Some(built) = built(
+        "a_result_crosses_a_user_function_through_the_callers_result_pointer",
+        "import std::{List, Result, log, panic};\nimport std::env::{inputs, args, Inputs, EnvError};\nimport std::collection::{get as at};\nimport std::option::Option;\n\nfunction arguments(source: &Inputs): Result<List<string>, EnvError> {\n  return args(source);\n}\n\nguard let snapshot = inputs() else {\n  panic(\"a\");\n}\nguard let list = arguments(&snapshot) else {\n  panic(\"b\");\n}\nlet name = match (at(&list, 0u64)) {\n  Option.Some(first) => first,\n  Option.None => &\"none\",\n};\nlog(name);\n",
+    ) else {
+        return;
+    };
+    let output = built.run_checking(&[]);
+    assert!(output.stdout.ends_with(b"/program\n") || output.stdout.ends_with(b"/checking\n"));
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
