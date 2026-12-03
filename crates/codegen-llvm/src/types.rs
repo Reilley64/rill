@@ -1,5 +1,5 @@
 use compiler::analysis::TypeTerm;
-use compiler::loader::{DeclarationId, DeclarationKind, Origin};
+use compiler::loader::{DeclarationId, DeclarationKind, DeclarationOrdinal, Origin};
 use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Deref;
@@ -49,11 +49,60 @@ pub(crate) enum Type {
     Tuple(Vec<Type>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Shape {
-    Owned,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Member {
+    pub offset: u64,
+    pub ty: Type,
+    pub declaration: Option<DeclarationOrdinal>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Variant {
+    pub declaration: DeclarationOrdinal,
+    pub payload: Vec<Member>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Repr {
+    Unit,
+    Int(u32),
+    Text,
     View,
-    Exclusive,
+    Pointer,
+    Record(Vec<Member>),
+    Enum {
+        tag_bits: u32,
+        variants: Vec<Variant>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Layout {
+    pub repr: Repr,
+    pub size: u64,
+    pub align: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Passing {
+    Text,
+    View,
+    Pointer,
+    Scalar(u32),
+    Storage,
+}
+
+impl Layout {
+    pub fn passing(&self) -> Option<Passing> {
+        match self.repr {
+            Repr::Unit => None,
+            Repr::Int(bits) => Some(Passing::Scalar(bits)),
+            Repr::Text => Some(Passing::Text),
+            Repr::View => Some(Passing::View),
+            Repr::Pointer => Some(Passing::Pointer),
+            Repr::Record(_) | Repr::Enum { .. } => Some(Passing::Storage),
+        }
+    }
 }
 
 impl Type {
@@ -85,21 +134,6 @@ impl Type {
             .iter()
             .map(|term| Type::resolve(term, substitution))
             .collect()
-    }
-
-    pub fn shape(&self) -> Option<Shape> {
-        match self {
-            Type::Primitive("string") => Some(Shape::Owned),
-            Type::Reference {
-                mutable: false,
-                referent,
-            } if **referent == Type::Primitive("string") => Some(Shape::View),
-            Type::Reference {
-                mutable: true,
-                referent,
-            } if **referent == Type::Primitive("string") => Some(Shape::Exclusive),
-            _ => None,
-        }
     }
 }
 
@@ -178,41 +212,6 @@ fn list(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_string_is_owned_and_a_shared_reference_to_one_is_a_view() {
-        let string = Type::Primitive("string");
-        let view = Type::Reference {
-            mutable: false,
-            referent: Box::new(string.clone()),
-        };
-        assert_eq!(string.shape(), Some(Shape::Owned));
-        assert_eq!(view.shape(), Some(Shape::View));
-        let exclusive = Type::Reference {
-            mutable: true,
-            referent: Box::new(string.clone()),
-        };
-        assert_eq!(exclusive.shape(), Some(Shape::Exclusive));
-    }
-
-    #[test]
-    fn every_other_type_has_no_shape() {
-        let string = Box::new(Type::Primitive("string"));
-        for ty in [
-            Type::Primitive("i32"),
-            Type::Reference {
-                mutable: true,
-                referent: Box::new(Type::Primitive("i32")),
-            },
-            Type::Reference {
-                mutable: false,
-                referent: Box::new(Type::Primitive("bool")),
-            },
-            Type::Tuple(vec![*string]),
-        ] {
-            assert_eq!(ty.shape(), None, "{ty}");
-        }
-    }
 
     #[test]
     fn types_render_without_debug_output() {

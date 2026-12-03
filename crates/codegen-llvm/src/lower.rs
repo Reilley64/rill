@@ -1,32 +1,34 @@
 use crate::error::BackendError;
-use crate::facts::{Facts, Signature, callee_substitution};
+use crate::facts::{Bridge, Facts, Signature, callee_substitution};
 use crate::mono::{self, Instance};
 use crate::syntax;
-use crate::types::{Declared, Shape, Type, kind_tag, origin_tag};
+use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
 use compiler::analysis::compilable::{CheckedBody, CompilableProgram};
-use compiler::analysis::ownership::{Block, Cleanup, Operation, Place, Terminator};
+use compiler::analysis::ownership::{Block, Cleanup, Operation, Place, Projection, Terminator};
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::TypedReport;
 use compiler::loader::{DeclarationId, Graph, Module};
 use compiler::parser::{NodeId, NodeKind};
 use inkwell::attributes::{Attribute, AttributeLoc};
+use inkwell::basic_block::BasicBlock;
 use inkwell::builder::{Builder, BuilderError};
 use inkwell::context::Context;
 use inkwell::module::{Linkage, Module as LlvmModule};
 use inkwell::targets::{
     CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine,
 };
-use inkwell::types::{BasicMetadataTypeEnum, IntType, PointerType, StructType};
+use inkwell::types::{
+    AnyType, ArrayType, BasicMetadataTypeEnum, FunctionType, IntType, PointerType, StructType,
+};
 use inkwell::values::{
     BasicMetadataValueEnum, FunctionValue, GlobalValue, IntValue, PointerValue, ValueKind,
 };
 use inkwell::{AddressSpace, IntPredicate, OptimizationLevel};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const STARTUP: &str = "rill_startup";
 const STARTUP_CLEANUP: &str = "rill_startup_cleanup";
-const RELEASE_STRING: &str = "rill.string.release";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Body {
@@ -34,26 +36,21 @@ enum Body {
     Declaration(Declared),
 }
 
-#[derive(Clone, Copy)]
-enum Value<'ctx> {
-    Owned {
-        pointer: PointerValue<'ctx>,
-        length: IntValue<'ctx>,
-        capacity: IntValue<'ctx>,
-    },
-    View {
-        pointer: PointerValue<'ctx>,
-        length: IntValue<'ctx>,
-    },
-    Cell {
-        cell: PointerValue<'ctx>,
-    },
-    Exclusive {
-        cell: PointerValue<'ctx>,
-    },
+#[derive(Clone)]
+struct Slot<'ctx> {
+    ptr: PointerValue<'ctx>,
+    ty: Type,
+    layout: Layout,
 }
 
-type Values<'ctx> = BTreeMap<NodeId, Value<'ctx>>;
+struct Frame<'ctx> {
+    function: FunctionValue<'ctx>,
+    entry: BasicBlock<'ctx>,
+    slots: BTreeMap<NodeId, Slot<'ctx>>,
+    substitution: Vec<Type>,
+    result: Option<PointerValue<'ctx>>,
+    condition: Option<IntValue<'ctx>>,
+}
 
 enum Flow {
     Continue,
@@ -71,31 +68,35 @@ fn body_key(body: &CheckedBody<'_, '_>) -> Body {
     }
 }
 
-fn straight_line<'r, 'g>(body: &CheckedBody<'r, 'g>) -> Result<Vec<&'r Block<'g>>, BackendError> {
+fn reachable<'r, 'g>(
+    body: &CheckedBody<'r, 'g>,
+) -> Result<Vec<(usize, &'r Block<'g>)>, BackendError> {
     let mir = body.mir();
-    let mut seen = vec![false; mir.blocks.len()];
+    let mut seen = BTreeSet::new();
     let mut order = Vec::new();
-    let mut at = mir.entry;
-    loop {
+    let mut pending = vec![mir.entry];
+    while let Some(at) = pending.pop() {
+        if !seen.insert(at) {
+            continue;
+        }
         let block = mir
             .blocks
             .get(at)
             .ok_or_else(|| BackendError::internal("a block that is not in the body"))?;
-        if std::mem::replace(&mut seen[at], true) {
-            return Err(BackendError::unsupported(block.site, "a loop"));
-        }
-        order.push(block);
+        order.push((at, block));
         match block.terminator {
-            Terminator::Goto(next) => at = next,
-            Terminator::Return | Terminator::FinishStartup => return Ok(order),
-            Terminator::Branch { .. } => {
-                return Err(BackendError::unsupported(block.site, "a branch"));
+            Terminator::Goto(next) => pending.push(next),
+            Terminator::Branch { yes, no } => {
+                pending.push(no);
+                pending.push(yes);
             }
+            Terminator::Return | Terminator::FinishStartup => {}
             Terminator::FinishExpectation => {
                 return Err(BackendError::unsupported(block.site, "an expectation"));
             }
         }
     }
+    Ok(order)
 }
 
 fn callees(
@@ -108,8 +109,11 @@ fn callees(
         .get(&instance.body)
         .ok_or_else(|| BackendError::internal("a reached body the program does not carry"))?;
     let mut callees = Vec::new();
-    for block in straight_line(body)? {
+    for (_, block) in reachable(body)? {
         if let Operation::Call(id) = &block.operation {
+            if facts.bridge(id).is_some() {
+                continue;
+            }
             let callee = Body::Declaration(Declared(DeclarationId::clone(id)));
             if !bodies.contains_key(&callee) {
                 return Err(BackendError::internal(
@@ -241,6 +245,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 None,
                 Signature {
                     parameters: Vec::new(),
+                    result: None,
                     never: false,
                 },
             ),
@@ -251,13 +256,22 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             ),
         };
         let mut parameters: Vec<BasicMetadataTypeEnum<'ctx>> = Vec::new();
-        for parameter in &signature.parameters {
+        if signature.result.is_some() {
             parameters.push(self.pointer.into());
-            if parameter.shape != Shape::Exclusive {
-                parameters.push(self.word.into());
-            }
-            if parameter.shape == Shape::Owned {
-                parameters.push(self.word.into());
+        }
+        for parameter in &signature.parameters {
+            match parameter.passing {
+                Passing::Text => {
+                    parameters.push(self.pointer.into());
+                    parameters.push(self.word.into());
+                    parameters.push(self.word.into());
+                }
+                Passing::View => {
+                    parameters.push(self.pointer.into());
+                    parameters.push(self.word.into());
+                }
+                Passing::Pointer | Passing::Storage => parameters.push(self.pointer.into()),
+                Passing::Scalar(bits) => parameters.push(self.int(bits).into()),
             }
         }
         let function = self.module.add_function(
@@ -265,9 +279,59 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             self.context.void_type().fn_type(&parameters, false),
             linkage,
         );
+        if let Some(result) = &signature.result {
+            let layout = self.layout(result)?;
+            function.add_attribute(AttributeLoc::Param(0), self.sret(&layout));
+        }
         self.functions
             .insert(instance.clone(), (function, signature));
         Ok(())
+    }
+
+    fn int(&self, bits: u32) -> IntType<'ctx> {
+        match bits {
+            8 => self.context.i8_type(),
+            16 => self.context.i16_type(),
+            32 => self.context.i32_type(),
+            _ => self.word,
+        }
+    }
+
+    fn layout(&self, ty: &Type) -> Result<Layout, BackendError> {
+        self.facts
+            .layout(ty)
+            .ok_or_else(|| BackendError::internal(format!("a type {ty} with no layout")))
+    }
+
+    fn storage(&self, layout: &Layout) -> ArrayType<'ctx> {
+        let (element, count) = match layout.align {
+            8.. => (self.context.i64_type(), layout.size.div_ceil(8)),
+            4 => (self.context.i32_type(), layout.size / 4),
+            2 => (self.context.i16_type(), layout.size / 2),
+            _ => (self.context.i8_type(), layout.size),
+        };
+        element.array_type(u32::try_from(count).unwrap_or(u32::MAX))
+    }
+
+    fn sret(&self, layout: &Layout) -> Attribute {
+        self.context.create_type_attribute(
+            Attribute::get_named_enum_kind_id("sret"),
+            self.storage(layout).as_any_type_enum(),
+        )
+    }
+
+    fn alloca(
+        &self,
+        frame: &Frame<'ctx>,
+        layout: &Layout,
+    ) -> Result<PointerValue<'ctx>, BackendError> {
+        let resume = self.builder.get_insert_block();
+        self.builder.position_at_end(frame.entry);
+        let pointer = emit(self.builder.build_alloca(self.storage(layout), "slot"));
+        if let Some(resume) = resume {
+            self.builder.position_at_end(resume);
+        }
+        pointer
     }
 
     fn lower(
@@ -280,42 +344,111 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .get(instance)
             .cloned()
             .ok_or_else(|| BackendError::internal("an instance that was never declared"))?;
-        self.builder
-            .position_at_end(self.context.append_basic_block(function, "entry"));
-        let mut values = Values::new();
+        let entry = self.context.append_basic_block(function, "entry");
+        self.builder.position_at_end(entry);
+        let mut frame = Frame {
+            function,
+            entry,
+            slots: BTreeMap::new(),
+            substitution: instance.substitution.clone(),
+            result: None,
+            condition: None,
+        };
         let mut raw = function.get_param_iter();
         let mut next = || {
             raw.next()
                 .ok_or_else(|| BackendError::internal("a missing parameter word"))
         };
+        if signature.result.is_some() {
+            frame.result = Some(next()?.into_pointer_value());
+        }
         for parameter in &signature.parameters {
-            let pointer = next()?.into_pointer_value();
-            if parameter.shape == Shape::Exclusive {
-                values.insert(parameter.node, Value::Exclusive { cell: pointer });
+            let layout = self.layout(&parameter.ty)?;
+            let ptr = if parameter.passing == Passing::Storage {
+                next()?.into_pointer_value()
+            } else {
+                let ptr = self.alloca(&frame, &layout)?;
+                match parameter.passing {
+                    Passing::Text => {
+                        for index in 0..3 {
+                            emit(self.builder.build_store(self.field(ptr, index)?, next()?))?;
+                        }
+                    }
+                    Passing::View => {
+                        for index in 0..2 {
+                            emit(self.builder.build_store(self.field(ptr, index)?, next()?))?;
+                        }
+                    }
+                    _ => {
+                        emit(self.builder.build_store(ptr, next()?))?;
+                    }
+                }
+                ptr
+            };
+            frame.slots.insert(
+                parameter.node,
+                Slot {
+                    ptr,
+                    ty: parameter.ty.clone(),
+                    layout,
+                },
+            );
+        }
+        let order = reachable(body)?;
+        let blocks: BTreeMap<usize, BasicBlock<'ctx>> = order
+            .iter()
+            .map(|(at, _)| {
+                (
+                    *at,
+                    self.context
+                        .append_basic_block(function, &format!("mir.{at}")),
+                )
+            })
+            .collect();
+        let first = blocks
+            .get(&body.mir().entry)
+            .copied()
+            .ok_or_else(|| BackendError::internal("a body without its entry block"))?;
+        for (at, block) in &order {
+            let Some(&current) = blocks.get(at) else {
+                return Err(BackendError::internal("a block without a label"));
+            };
+            self.builder.position_at_end(current);
+            frame.condition = None;
+            if let Flow::Diverged = self.operation(&mut frame, block)? {
                 continue;
             }
-            let length = next()?.into_int_value();
-            let value = match parameter.shape {
-                Shape::Owned => Value::Owned {
-                    pointer,
-                    length,
-                    capacity: next()?.into_int_value(),
-                },
-                Shape::View => Value::View { pointer, length },
-                Shape::Exclusive => continue,
+            let target = |at: usize| {
+                blocks
+                    .get(&at)
+                    .copied()
+                    .ok_or_else(|| BackendError::internal("a jump to an unreached block"))
             };
-            values.insert(parameter.node, value);
-        }
-        for block in straight_line(body)? {
-            if let Flow::Diverged = self.operation(block, &mut values, &instance.substitution)? {
-                return Ok(());
+            match block.terminator {
+                Terminator::Goto(next) => {
+                    emit(self.builder.build_unconditional_branch(target(next)?))?;
+                }
+                Terminator::Branch { yes, no } => {
+                    let condition = frame
+                        .condition
+                        .take()
+                        .ok_or_else(|| BackendError::internal("a branch with no test"))?;
+                    emit(self.builder.build_conditional_branch(
+                        condition,
+                        target(yes)?,
+                        target(no)?,
+                    ))?;
+                }
+                Terminator::Return | Terminator::FinishStartup => {
+                    emit(self.builder.build_return(None))?;
+                }
+                Terminator::FinishExpectation => {
+                    return Err(BackendError::unsupported(block.site, "an expectation"));
+                }
             }
         }
-        if signature.never {
-            emit(self.builder.build_unreachable())?;
-        } else {
-            emit(self.builder.build_return(None))?;
-        }
+        self.builder.position_at_end(entry);
+        emit(self.builder.build_unconditional_branch(first))?;
         Ok(())
     }
 
@@ -331,22 +464,130 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         Ok(())
     }
 
+    fn slot(
+        &self,
+        frame: &mut Frame<'ctx>,
+        module: &Module,
+        node: NodeId,
+    ) -> Result<Slot<'ctx>, BackendError> {
+        if let Some(slot) = frame.slots.get(&node) {
+            return Ok(slot.clone());
+        }
+        let ty = self.facts.node_type(module, node, &frame.substitution)?;
+        let layout = self.layout(&ty)?;
+        let ptr = self.alloca(frame, &layout)?;
+        let slot = Slot { ptr, ty, layout };
+        frame.slots.insert(node, slot.clone());
+        Ok(slot)
+    }
+
+    fn place(
+        &self,
+        frame: &mut Frame<'ctx>,
+        place: &Place<'_>,
+        site: Site<'_>,
+    ) -> Result<Slot<'ctx>, BackendError> {
+        let module = syntax::module(self.graph, place.root.module)?;
+        let root = self.slot(frame, module, place.root.node)?;
+        match place.projection {
+            None => Ok(root),
+            Some(Projection::Field(field)) => {
+                let Repr::Record(members) = &root.layout.repr else {
+                    return Err(BackendError::unsupported(site, "a field of a non-record"));
+                };
+                let member = members
+                    .iter()
+                    .find(|member| member.declaration == Some(field.id.ordinal))
+                    .ok_or_else(|| BackendError::internal("a field the record does not have"))?;
+                Ok(Slot {
+                    ptr: self.offset(root.ptr, member.offset)?,
+                    layout: self.layout(&member.ty)?,
+                    ty: member.ty.clone(),
+                })
+            }
+            Some(_) => Err(BackendError::unsupported(site, "a projected place")),
+        }
+    }
+
+    fn argument_slot(
+        &self,
+        frame: &Frame<'ctx>,
+        module: &Module,
+        argument: NodeId,
+    ) -> Result<Slot<'ctx>, BackendError> {
+        let mut at = argument;
+        loop {
+            if let Some(slot) = frame.slots.get(&at) {
+                return Ok(slot.clone());
+            }
+            let node = syntax::node(module, at)?;
+            match (node.kind, node.children.as_slice()) {
+                (NodeKind::Group, [inner]) => at = *inner,
+                _ => return Err(BackendError::internal("an argument no operation staged")),
+            }
+        }
+    }
+
+    fn offset(
+        &self,
+        pointer: PointerValue<'ctx>,
+        bytes: u64,
+    ) -> Result<PointerValue<'ctx>, BackendError> {
+        if bytes == 0 {
+            return Ok(pointer);
+        }
+        // SAFETY: every offset comes from a layout of the storage `pointer` addresses.
+        unsafe {
+            emit(self.builder.build_gep(
+                self.context.i8_type(),
+                pointer,
+                &[self.word.const_int(bytes, false)],
+                "member",
+            ))
+        }
+    }
+
     fn operation(
         &mut self,
+        frame: &mut Frame<'ctx>,
         block: &Block<'_>,
-        values: &mut Values<'ctx>,
-        caller: &[Type],
     ) -> Result<Flow, BackendError> {
         let site = block.site;
         let module = syntax::module(self.graph, site.module)?;
         match &block.operation {
             Operation::None => {}
             Operation::Initialize(place) => {
-                let bytes = self.facts.literal(module, site.node)?.ok_or_else(|| {
-                    BackendError::unsupported(site, "an initialization other than a string literal")
-                })?;
-                let value = self.owned_literal(&bytes)?;
-                values.insert(slot(place, site)?, value);
+                let slot = self.place(frame, place, site)?;
+                match slot.layout.repr {
+                    Repr::Text => {
+                        let bytes = self.facts.literal(module, site.node)?.ok_or_else(|| {
+                            BackendError::unsupported(
+                                site,
+                                "an initialization other than a string literal",
+                            )
+                        })?;
+                        self.store_owned_literal(slot.ptr, &bytes)?;
+                    }
+                    Repr::Int(bits) => {
+                        let value = self.facts.integer(module, site.node)?.ok_or_else(|| {
+                            BackendError::unsupported(
+                                site,
+                                "an initialization other than an integer literal",
+                            )
+                        })?;
+                        let ty = self.int(bits);
+                        emit(
+                            self.builder
+                                .build_store(slot.ptr, ty.const_int(value, false)),
+                        )?;
+                    }
+                    _ => {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "an initialization of this type",
+                        ));
+                    }
+                }
             }
             Operation::BorrowStatic { holder, literal } => {
                 let bytes = self.facts.literal(module, literal.node)?.ok_or_else(|| {
@@ -355,64 +596,80 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         "a static view of something but a string literal",
                     )
                 })?;
+                let holder = self.place(frame, holder, site)?;
                 let pointer = self.literal(&bytes);
                 let length = self.word.const_int(bytes.len() as u64, false);
-                values.insert(slot(holder, site)?, Value::View { pointer, length });
+                emit(
+                    self.builder
+                        .build_store(self.field(holder.ptr, 0)?, pointer),
+                )?;
+                emit(self.builder.build_store(self.field(holder.ptr, 1)?, length))?;
             }
             Operation::Borrow {
                 source,
                 holder,
-                exclusive: false,
-            }
-            | Operation::Reborrow {
-                parent: source,
-                holder,
-                exclusive: false,
+                exclusive,
             } => {
-                let (pointer, length) = self.view_of(values, source, site)?;
-                values.insert(slot(holder, site)?, Value::View { pointer, length });
-            }
-            Operation::Borrow {
-                source,
-                holder,
-                exclusive: true,
-            } => {
-                let cell = self.cell_of(values, source, site)?;
-                values.insert(slot(holder, site)?, Value::Exclusive { cell });
+                let source = self.place(frame, source, site)?;
+                let holder = self.place(frame, holder, site)?;
+                match (exclusive, &holder.layout.repr) {
+                    (false, Repr::View) => {
+                        let pointer = self.load_pointer(self.field(source.ptr, 0)?)?;
+                        let length = self.load_word(self.field(source.ptr, 1)?)?;
+                        emit(
+                            self.builder
+                                .build_store(self.field(holder.ptr, 0)?, pointer),
+                        )?;
+                        emit(self.builder.build_store(self.field(holder.ptr, 1)?, length))?;
+                    }
+                    (_, Repr::Pointer) => {
+                        emit(self.builder.build_store(holder.ptr, source.ptr))?;
+                    }
+                    _ => return Err(BackendError::unsupported(site, "a borrow of this type")),
+                }
             }
             Operation::Reborrow {
                 parent,
                 holder,
                 exclusive: true,
             } => {
-                let cell = self.cell_of(values, parent, site)?;
-                values.insert(slot(holder, site)?, Value::Exclusive { cell });
+                let parent = self.place(frame, parent, site)?;
+                let holder = self.place(frame, holder, site)?;
+                let cell = self.load_pointer(parent.ptr)?;
+                emit(self.builder.build_store(holder.ptr, cell))?;
             }
             Operation::AppendText { target, text } => {
-                let cell = self.cell_of(values, target, site)?;
-                let (pointer, length) = self.view_of(values, text, site)?;
+                let target = self.place(frame, target, site)?;
+                let text = self.place(frame, text, site)?;
+                let cell = self.load_pointer(target.ptr)?;
+                let pointer = self.load_pointer(self.field(text.ptr, 0)?)?;
+                let length = self.load_word(self.field(text.ptr, 1)?)?;
                 self.append_text(cell, pointer, length)?;
             }
             Operation::Copy {
                 from,
                 into: Some(into),
             } => {
-                let value = self.read(values, from, site)?;
-                if !matches!(value, Value::View { .. }) {
+                let from = self.place(frame, from, site)?;
+                let into = self.place(frame, into, site)?;
+                if matches!(into.layout.repr, Repr::Text) {
                     return Err(BackendError::unsupported(site, "a copy of an owned string"));
                 }
-                values.insert(slot(into, site)?, value);
+                self.copy_bytes(into.ptr, from.ptr, into.layout.size)?;
             }
             Operation::Move {
                 from,
                 into: Some(into),
             } => {
-                let value = self.read(values, from, site)?;
-                values.insert(slot(into, site)?, value);
+                let from = self.place(frame, from, site)?;
+                let into = self.place(frame, into, site)?;
+                self.copy_bytes(into.ptr, from.ptr, into.layout.size)?;
             }
-            Operation::Call(id) => self.call(block, module, id, caller, values)?,
+            Operation::Call(id) => return self.call(frame, block, id),
             Operation::WriteLine { text } => {
-                let (pointer, length) = self.view_of(values, text, site)?;
+                let text = self.place(frame, text, site)?;
+                let pointer = self.load_pointer(self.field(text.ptr, 0)?)?;
+                let length = self.load_word(self.field(text.ptr, 1)?)?;
                 self.call_runtime(
                     "rill_rt_write_line",
                     self.context
@@ -422,7 +679,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 )?;
             }
             Operation::Panic { message } => {
-                let (pointer, length) = self.view_of(values, message, site)?;
+                let message = self.place(frame, message, site)?;
+                let pointer = self.load_pointer(self.field(message.ptr, 0)?)?;
+                let length = self.load_word(self.field(message.ptr, 1)?)?;
                 let function = self.runtime(
                     "rill_rt_panic",
                     self.context
@@ -441,17 +700,50 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 emit(self.builder.build_unreachable())?;
                 return Ok(Flow::Diverged);
             }
-            Operation::Drop(place) => self.drop_value(self.read(values, place, site)?, site)?,
+            Operation::Drop(place) => self.drop_place(frame, place, site)?,
             Operation::Cleanup(actions) => {
                 for action in actions {
                     match action {
                         Cleanup::EndStorage(_) => {}
-                        Cleanup::Drop(place) => {
-                            self.drop_value(self.read(values, place, site)?, site)?;
+                        Cleanup::Drop(place)
+                        | Cleanup::DisposeListText { operand: place, .. }
+                        | Cleanup::DisposeList { operand: place, .. } => {
+                            self.drop_place(frame, place, site)?;
                         }
                         _ => return Err(BackendError::unsupported(site, "this cleanup action")),
                     }
                 }
+            }
+            Operation::TestVariant { operand, success } => {
+                let operand = self.place(frame, operand, site)?;
+                let Repr::Enum { variants, .. } = &operand.layout.repr else {
+                    return Err(BackendError::unsupported(site, "a test of a non-enum"));
+                };
+                let index = variants
+                    .iter()
+                    .position(|variant| variant.declaration == success.ordinal)
+                    .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
+                let tag = self.load_tag(&operand)?;
+                let expected = tag.get_type().const_int(index as u64, false);
+                frame.condition = Some(emit(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    tag,
+                    expected,
+                    "variant",
+                ))?);
+            }
+            Operation::TakeOptionPayload { operand, into } => {
+                self.take_payload(frame, operand, Some(into), site)?;
+            }
+            Operation::TakeResultSuccess { operand, into } => {
+                self.take_payload(frame, operand, into.as_ref(), site)?;
+            }
+            Operation::Export(place) => {
+                let from = self.place(frame, place, site)?;
+                let into = frame.result.ok_or_else(|| {
+                    BackendError::internal("an export from a body with no result")
+                })?;
+                self.copy_bytes(into, from.ptr, from.layout.size)?;
             }
             _ => {
                 return Err(BackendError::unsupported(
@@ -463,19 +755,76 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         Ok(Flow::Continue)
     }
 
+    fn take_payload(
+        &self,
+        frame: &mut Frame<'ctx>,
+        operand: &Place<'_>,
+        into: Option<&Place<'_>>,
+        site: Site<'_>,
+    ) -> Result<(), BackendError> {
+        let operand = self.place(frame, operand, site)?;
+        let Some(into) = into else {
+            return Ok(());
+        };
+        let into = self.place(frame, into, site)?;
+        let Repr::Enum { variants, .. } = &operand.layout.repr else {
+            return Err(BackendError::unsupported(site, "a payload of a non-enum"));
+        };
+        let member = variants
+            .first()
+            .and_then(|variant| variant.payload.first())
+            .ok_or_else(|| BackendError::internal("a success variant with no payload"))?;
+        let from = self.offset(operand.ptr, member.offset)?;
+        self.copy_bytes(into.ptr, from, into.layout.size)
+    }
+
+    fn load_tag(&self, slot: &Slot<'ctx>) -> Result<IntValue<'ctx>, BackendError> {
+        let Repr::Enum { tag_bits, .. } = slot.layout.repr else {
+            return Err(BackendError::internal("a tag of a non-enum"));
+        };
+        let ty = self.int(tag_bits);
+        Ok(emit(self.builder.build_load(ty, slot.ptr, "tag"))?.into_int_value())
+    }
+
+    fn store_tag(&self, ptr: PointerValue<'ctx>, index: u64) -> Result<(), BackendError> {
+        emit(
+            self.builder
+                .build_store(ptr, self.context.i8_type().const_int(index, false)),
+        )?;
+        Ok(())
+    }
+
+    fn copy_bytes(
+        &self,
+        into: PointerValue<'ctx>,
+        from: PointerValue<'ctx>,
+        size: u64,
+    ) -> Result<(), BackendError> {
+        if size > 0 {
+            emit(
+                self.builder
+                    .build_memcpy(into, 1, from, 1, self.word.const_int(size, false)),
+            )?;
+        }
+        Ok(())
+    }
+
     fn call(
         &mut self,
+        frame: &mut Frame<'ctx>,
         block: &Block<'_>,
-        module: &Module,
         id: &DeclarationId,
-        caller: &[Type],
-        values: &Values<'ctx>,
-    ) -> Result<(), BackendError> {
+    ) -> Result<Flow, BackendError> {
         let site = block.site;
+        let module = syntax::module(self.graph, site.module)?;
         let call = self.facts.call(module, site.node)?;
+        if let Some(bridge) = self.facts.bridge(id) {
+            self.bridge(frame, block, module, call, bridge)?;
+            return Ok(Flow::Continue);
+        }
         let callee = Instance {
             body: Body::Declaration(Declared(id.clone())),
-            substitution: callee_substitution(call, id, caller, site)?,
+            substitution: callee_substitution(call, id, &frame.substitution, site)?,
         };
         let (function, signature) = self
             .functions
@@ -489,39 +838,416 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             ));
         }
         let mut words: Vec<BasicMetadataValueEnum<'ctx>> = Vec::new();
-        for (&argument, parameter) in call.arguments.iter().zip(&signature.parameters) {
-            let value = argument_value(module, values, argument)?;
-            if let (Shape::Exclusive, Value::Exclusive { cell }) = (parameter.shape, value) {
-                words.push(cell.into());
-                continue;
+        let mut result = None;
+        if let Some(ty) = &signature.result {
+            let slot = self.slot(frame, module, site.node)?;
+            if slot.ty != *ty {
+                return Err(BackendError::unsupported(
+                    site,
+                    "a call whose result slot has another type than its callee's result",
+                ));
             }
-            match (parameter.shape, self.loaded(value)?) {
-                (
-                    Shape::Owned,
-                    Value::Owned {
-                        pointer,
-                        length,
-                        capacity,
-                    },
-                ) => {
-                    words.push(pointer.into());
-                    words.push(length.into());
-                    words.push(capacity.into());
+            words.push(slot.ptr.into());
+            result = Some(slot.layout);
+        }
+        for (&argument, parameter) in call.arguments.iter().zip(&signature.parameters) {
+            let slot = self.argument_slot(frame, module, argument)?;
+            if slot.ty != parameter.ty {
+                return Err(BackendError::unsupported(
+                    site,
+                    "an argument of another type than its parameter",
+                ));
+            }
+            match parameter.passing {
+                Passing::Text => {
+                    words.push(self.load_pointer(self.field(slot.ptr, 0)?)?.into());
+                    words.push(self.load_word(self.field(slot.ptr, 1)?)?.into());
+                    words.push(self.load_word(self.field(slot.ptr, 2)?)?.into());
                 }
-                (Shape::View, Value::View { pointer, length }) => {
-                    words.push(pointer.into());
-                    words.push(length.into());
+                Passing::View => {
+                    words.push(self.load_pointer(self.field(slot.ptr, 0)?)?.into());
+                    words.push(self.load_word(self.field(slot.ptr, 1)?)?.into());
                 }
-                _ => {
-                    return Err(BackendError::unsupported(
-                        site,
-                        "an argument of another kind than its parameter",
-                    ));
+                Passing::Pointer => words.push(self.load_pointer(slot.ptr)?.into()),
+                Passing::Storage => words.push(slot.ptr.into()),
+                Passing::Scalar(bits) => {
+                    let ty = self.int(bits);
+                    words.push(emit(self.builder.build_load(ty, slot.ptr, "scalar"))?.into());
                 }
             }
         }
-        emit(self.builder.build_call(function, &words, ""))?;
+        let called = emit(self.builder.build_call(function, &words, ""))?;
+        if let Some(layout) = result {
+            called.add_attribute(AttributeLoc::Param(0), self.sret(&layout));
+        }
+        if signature.never {
+            emit(self.builder.build_unreachable())?;
+            return Ok(Flow::Diverged);
+        }
+        Ok(Flow::Continue)
+    }
+
+    fn bridge(
+        &mut self,
+        frame: &mut Frame<'ctx>,
+        block: &Block<'_>,
+        module: &Module,
+        call: &compiler::analysis::scalars::CallFacts<'_>,
+        bridge: Bridge,
+    ) -> Result<(), BackendError> {
+        let site = block.site;
+        let result = self.slot(frame, module, site.node)?;
+        match bridge {
+            Bridge::CaptureInputs => {
+                let handle = self.call_pointer(
+                    "rill_rt_inputs_capture",
+                    self.pointer.fn_type(&[], false),
+                    &[],
+                )?;
+                let failed = emit(self.builder.build_is_null(handle, "failed"))?;
+                let kind = self.context.i8_type().const_zero();
+                self.finish_result(frame, &result, handle, failed, kind, site)
+            }
+            Bridge::DecodeArguments => {
+                let [argument] = call.arguments.as_slice() else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "decoding with another arity",
+                    ));
+                };
+                let argument = self.argument_slot(frame, module, *argument)?;
+                let Type::Reference { referent, .. } = &argument.ty else {
+                    return Err(BackendError::unsupported(site, "decoding a non-reference"));
+                };
+                let Repr::Record(members) = self.layout(referent)?.repr else {
+                    return Err(BackendError::unsupported(site, "decoding a non-record"));
+                };
+                let [member] = members.as_slice() else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "decoding a record with fields",
+                    ));
+                };
+                let inputs = self.load_pointer(argument.ptr)?;
+                let handle = self.load_pointer(self.offset(inputs, member.offset)?)?;
+                let error = self.alloca(
+                    frame,
+                    &Layout {
+                        repr: Repr::Int(8),
+                        size: 1,
+                        align: 1,
+                    },
+                )?;
+                emit(
+                    self.builder
+                        .build_store(error, self.context.i8_type().const_zero()),
+                )?;
+                let decoded = self.call_pointer(
+                    "rill_rt_args_decode",
+                    self.pointer
+                        .fn_type(&[self.pointer.into(), self.pointer.into()], false),
+                    &[handle.into(), error.into()],
+                )?;
+                let failed = emit(self.builder.build_is_null(decoded, "failed"))?;
+                let kind = emit(
+                    self.builder
+                        .build_load(self.context.i8_type(), error, "kind"),
+                )?
+                .into_int_value();
+                self.finish_result(frame, &result, decoded, failed, kind, site)
+            }
+            Bridge::ListLookup => {
+                let [list, index] = call.arguments.as_slice() else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a lookup with another arity",
+                    ));
+                };
+                let list = self.argument_slot(frame, module, *list)?;
+                let index = self.argument_slot(frame, module, *index)?;
+                let Type::Reference { referent, .. } = &list.ty else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a lookup of a non-reference",
+                    ));
+                };
+                if !self
+                    .facts
+                    .is_list(referent)
+                    .is_some_and(|element| self.facts.is_text(element))
+                {
+                    return Err(BackendError::unsupported(site, "a lookup in this list"));
+                }
+                let Repr::Enum { variants, .. } = &result.layout.repr else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a lookup with another result",
+                    ));
+                };
+                let some = variants
+                    .first()
+                    .and_then(|variant| variant.payload.first())
+                    .ok_or_else(|| BackendError::internal("a Some with no payload"))?;
+                let held = self.load_pointer(list.ptr)?;
+                let handle = self.load_pointer(held)?;
+                let index = emit(self.builder.build_load(self.word, index.ptr, "index"))?;
+                let element = self.call_pointer(
+                    "rill_rt_list_w24_get",
+                    self.pointer
+                        .fn_type(&[self.pointer.into(), self.word.into()], false),
+                    &[handle.into(), index.into()],
+                )?;
+                let missing = emit(self.builder.build_is_null(element, "missing"))?;
+                let found = self
+                    .context
+                    .append_basic_block(frame.function, "lookup.some");
+                let none = self
+                    .context
+                    .append_basic_block(frame.function, "lookup.none");
+                let done = self
+                    .context
+                    .append_basic_block(frame.function, "lookup.done");
+                emit(self.builder.build_conditional_branch(missing, none, found))?;
+                self.builder.position_at_end(found);
+                self.store_tag(result.ptr, 0)?;
+                self.copy_bytes(self.offset(result.ptr, some.offset)?, element, 16)?;
+                emit(self.builder.build_unconditional_branch(done))?;
+                self.builder.position_at_end(none);
+                self.store_tag(result.ptr, 1)?;
+                emit(self.builder.build_unconditional_branch(done))?;
+                self.builder.position_at_end(done);
+                Ok(())
+            }
+        }
+    }
+
+    fn finish_result(
+        &mut self,
+        frame: &Frame<'ctx>,
+        result: &Slot<'ctx>,
+        handle: PointerValue<'ctx>,
+        failed: IntValue<'ctx>,
+        kind: IntValue<'ctx>,
+        site: Site<'_>,
+    ) -> Result<(), BackendError> {
+        let Repr::Enum { variants, .. } = &result.layout.repr else {
+            return Err(BackendError::unsupported(
+                site,
+                "a result that is not an enum",
+            ));
+        };
+        let ([ok], [err]) = (
+            variants.get(..1).unwrap_or_default(),
+            variants.get(1..2).unwrap_or_default(),
+        ) else {
+            return Err(BackendError::unsupported(
+                site,
+                "a result with other variants",
+            ));
+        };
+        let (Some(success), Some(failure)) = (ok.payload.first(), err.payload.first()) else {
+            return Err(BackendError::unsupported(
+                site,
+                "a result variant with no payload",
+            ));
+        };
+        let held = match self.layout(&success.ty)?.repr {
+            Repr::Pointer => success.offset,
+            Repr::Record(members) => match members.as_slice() {
+                [only] => success.offset + only.offset,
+                _ => {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a payload with many fields",
+                    ));
+                }
+            },
+            _ => {
+                return Err(BackendError::unsupported(
+                    site,
+                    "a payload that is no handle",
+                ));
+            }
+        };
+        let succeeded = self.context.append_basic_block(frame.function, "result.ok");
+        let failed_block = self
+            .context
+            .append_basic_block(frame.function, "result.err");
+        let done = self
+            .context
+            .append_basic_block(frame.function, "result.done");
+        emit(
+            self.builder
+                .build_conditional_branch(failed, failed_block, succeeded),
+        )?;
+        self.builder.position_at_end(succeeded);
+        self.store_tag(result.ptr, 0)?;
+        emit(
+            self.builder
+                .build_store(self.offset(result.ptr, held)?, handle),
+        )?;
+        emit(self.builder.build_unconditional_branch(done))?;
+        self.builder.position_at_end(failed_block);
+        self.store_tag(result.ptr, 1)?;
+        self.build_error(
+            self.offset(result.ptr, failure.offset)?,
+            &failure.ty,
+            kind,
+            site,
+        )?;
+        emit(self.builder.build_unconditional_branch(done))?;
+        self.builder.position_at_end(done);
         Ok(())
+    }
+
+    fn build_error(
+        &mut self,
+        at: PointerValue<'ctx>,
+        ty: &Type,
+        kind: IntValue<'ctx>,
+        site: Site<'_>,
+    ) -> Result<(), BackendError> {
+        let wrapper = self.layout(ty)?;
+        let Repr::Record(members) = &wrapper.repr else {
+            return Err(BackendError::unsupported(
+                site,
+                "an error that is not a record",
+            ));
+        };
+        let [payload, location, retained] = members.as_slice() else {
+            return Err(BackendError::unsupported(
+                site,
+                "an error with other fields",
+            ));
+        };
+        emit(self.builder.build_memset(
+            at,
+            1,
+            self.context.i8_type().const_zero(),
+            self.word.const_int(wrapper.size, false),
+        ))?;
+        let (Repr::Record(payload_members), Repr::Record(location_members)) = (
+            self.layout(&payload.ty)?.repr,
+            self.layout(&location.ty)?.repr,
+        ) else {
+            return Err(BackendError::unsupported(site, "an error with other parts"));
+        };
+        let (Some(code), Some(file)) = (payload_members.first(), location_members.first()) else {
+            return Err(BackendError::unsupported(site, "an error with empty parts"));
+        };
+        emit(
+            self.builder
+                .build_store(self.offset(at, payload.offset + code.offset)?, kind),
+        )?;
+        let empty = self.literal(&[]);
+        emit(
+            self.builder
+                .build_store(self.offset(at, location.offset + file.offset)?, empty),
+        )?;
+        let Repr::Enum { variants, .. } = self.layout(&retained.ty)?.repr else {
+            return Err(BackendError::unsupported(
+                site,
+                "an error with another cause",
+            ));
+        };
+        let none = variants.len().saturating_sub(1) as u64;
+        self.store_tag(self.offset(at, retained.offset)?, none)
+    }
+
+    fn drop_place(
+        &mut self,
+        frame: &mut Frame<'ctx>,
+        place: &Place<'_>,
+        site: Site<'_>,
+    ) -> Result<(), BackendError> {
+        let slot = self.place(frame, place, site)?;
+        if let Some(glue) = self.drop_glue(&slot.ty, site)? {
+            emit(self.builder.build_call(glue, &[slot.ptr.into()], ""))?;
+        }
+        Ok(())
+    }
+
+    fn drop_glue(
+        &mut self,
+        ty: &Type,
+        site: Site<'_>,
+    ) -> Result<Option<FunctionValue<'ctx>>, BackendError> {
+        let name = if let Some(element) = self.facts.is_list(ty) {
+            if !self.facts.is_text(element) {
+                return Err(BackendError::unsupported(site, "a drop of this list"));
+            }
+            format!("rill.drop.list<{}>", self.facts.glue_name(element))
+        } else if self.facts.is_text(ty) {
+            format!("rill.drop.{}", self.facts.glue_name(ty))
+        } else {
+            return match self.layout(ty)?.repr {
+                Repr::Unit | Repr::Int(_) | Repr::View | Repr::Pointer => Ok(None),
+                _ => Err(BackendError::unsupported(site, "a drop of this value")),
+            };
+        };
+        if let Some(function) = self.module.get_function(&name) {
+            return Ok(Some(function));
+        }
+        let resume = self.builder.get_insert_block();
+        let function = self.module.add_function(
+            &name,
+            self.context
+                .void_type()
+                .fn_type(&[self.pointer.into()], false),
+            Some(Linkage::Internal),
+        );
+        let entry = self.context.append_basic_block(function, "entry");
+        self.builder.position_at_end(entry);
+        let at = function
+            .get_nth_param(0)
+            .map(|parameter| parameter.into_pointer_value())
+            .ok_or_else(|| BackendError::internal("a drop glue lost its parameter"))?;
+        if let Some(element) = self.facts.is_list(ty).cloned() {
+            let glue = self
+                .drop_glue(&element, site)?
+                .ok_or_else(|| BackendError::internal("a list element with no drop glue"))?;
+            let handle = self.load_pointer(at)?;
+            self.call_runtime(
+                "rill_rt_list_w24_dispose",
+                self.context
+                    .void_type()
+                    .fn_type(&[self.pointer.into(), self.pointer.into()], false),
+                &[
+                    handle.into(),
+                    glue.as_global_value().as_pointer_value().into(),
+                ],
+            )?;
+            emit(self.builder.build_return(None))?;
+        } else {
+            let pointer = self.load_pointer(self.field(at, 0)?)?;
+            let capacity = self.load_word(self.field(at, 2)?)?;
+            let release = self.context.append_basic_block(function, "release");
+            let done = self.context.append_basic_block(function, "done");
+            let owns = emit(self.builder.build_int_compare(
+                IntPredicate::NE,
+                capacity,
+                self.word.const_zero(),
+                "owns",
+            ))?;
+            emit(self.builder.build_conditional_branch(owns, release, done))?;
+            self.builder.position_at_end(release);
+            let one = self.word.const_int(1, false);
+            self.call_runtime(
+                "rill_rt_release",
+                self.context.void_type().fn_type(
+                    &[self.pointer.into(), self.word.into(), self.word.into()],
+                    false,
+                ),
+                &[pointer.into(), capacity.into(), one.into()],
+            )?;
+            emit(self.builder.build_unconditional_branch(done))?;
+            self.builder.position_at_end(done);
+            emit(self.builder.build_return(None))?;
+        }
+        if let Some(resume) = resume {
+            self.builder.position_at_end(resume);
+        }
+        Ok(Some(function))
     }
 
     fn cell_type(&self) -> StructType<'ctx> {
@@ -550,76 +1276,18 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         Ok(emit(self.builder.build_load(self.word, at, "word"))?.into_int_value())
     }
 
-    fn loaded(&self, value: Value<'ctx>) -> Result<Value<'ctx>, BackendError> {
-        let (Value::Cell { cell } | Value::Exclusive { cell }) = value else {
-            return Ok(value);
-        };
-        Ok(Value::Owned {
-            pointer: self.load_pointer(self.field(cell, 0)?)?,
-            length: self.load_word(self.field(cell, 1)?)?,
-            capacity: self.load_word(self.field(cell, 2)?)?,
-        })
-    }
-
-    fn read(
+    fn call_pointer(
         &self,
-        values: &Values<'ctx>,
-        place: &Place<'_>,
-        site: Site<'_>,
-    ) -> Result<Value<'ctx>, BackendError> {
-        let value = values
-            .get(&slot(place, site)?)
-            .copied()
-            .ok_or_else(|| BackendError::internal("a place read before it was initialized"))?;
-        self.loaded(value)
-    }
-
-    fn view_of(
-        &self,
-        values: &Values<'ctx>,
-        place: &Place<'_>,
-        site: Site<'_>,
-    ) -> Result<(PointerValue<'ctx>, IntValue<'ctx>), BackendError> {
-        match self.read(values, place, site)? {
-            Value::Owned {
-                pointer, length, ..
-            }
-            | Value::View { pointer, length } => Ok((pointer, length)),
-            Value::Cell { .. } | Value::Exclusive { .. } => {
-                Err(BackendError::internal("a cell that was not loaded"))
-            }
-        }
-    }
-
-    fn cell_of(
-        &self,
-        values: &mut Values<'ctx>,
-        place: &Place<'_>,
-        site: Site<'_>,
+        name: &str,
+        ty: FunctionType<'ctx>,
+        arguments: &[BasicMetadataValueEnum<'ctx>],
     ) -> Result<PointerValue<'ctx>, BackendError> {
-        let at = slot(place, site)?;
-        let value = values
-            .get(&at)
-            .copied()
-            .ok_or_else(|| BackendError::internal("a place borrowed before it was initialized"))?;
-        match value {
-            Value::Cell { cell } | Value::Exclusive { cell } => Ok(cell),
-            Value::Owned {
-                pointer,
-                length,
-                capacity,
-            } => {
-                let cell = emit(self.builder.build_alloca(self.cell_type(), "string"))?;
-                emit(self.builder.build_store(self.field(cell, 0)?, pointer))?;
-                emit(self.builder.build_store(self.field(cell, 1)?, length))?;
-                emit(self.builder.build_store(self.field(cell, 2)?, capacity))?;
-                values.insert(at, Value::Cell { cell });
-                Ok(cell)
+        let function = self.runtime(name, ty);
+        match emit(self.builder.build_call(function, arguments, name))?.try_as_basic_value() {
+            ValueKind::Basic(value) => Ok(value.into_pointer_value()),
+            ValueKind::Instruction(_) => {
+                Err(BackendError::internal("a runtime call returned no pointer"))
             }
-            Value::View { .. } => Err(BackendError::unsupported(
-                site,
-                "an exclusive borrow of a view",
-            )),
         }
     }
 
@@ -744,131 +1412,29 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         global.as_pointer_value()
     }
 
-    fn owned_literal(&mut self, bytes: &[u8]) -> Result<Value<'ctx>, BackendError> {
+    fn store_owned_literal(
+        &mut self,
+        at: PointerValue<'ctx>,
+        bytes: &[u8],
+    ) -> Result<(), BackendError> {
         let length = self.word.const_int(bytes.len() as u64, false);
-        if bytes.is_empty() {
-            return Ok(Value::Owned {
-                pointer: self.literal(bytes),
-                length,
-                capacity: self.word.const_zero(),
-            });
-        }
-        let source = self.literal(bytes);
-        let allocate = self.runtime(
-            "rill_rt_allocate",
-            self.pointer
-                .fn_type(&[self.word.into(), self.word.into()], false),
-        );
-        let one = self.word.const_int(1, false);
-        let pointer = match emit(self.builder.build_call(
-            allocate,
-            &[length.into(), one.into()],
-            "owned",
-        ))?
-        .try_as_basic_value()
-        {
-            ValueKind::Basic(value) => value.into_pointer_value(),
-            ValueKind::Instruction(_) => {
-                return Err(BackendError::internal("the allocator returned no pointer"));
-            }
+        let (pointer, capacity) = if bytes.is_empty() {
+            (self.literal(bytes), self.word.const_zero())
+        } else {
+            let source = self.literal(bytes);
+            let one = self.word.const_int(1, false);
+            let pointer = self.call_pointer(
+                "rill_rt_allocate",
+                self.pointer
+                    .fn_type(&[self.word.into(), self.word.into()], false),
+                &[length.into(), one.into()],
+            )?;
+            emit(self.builder.build_memcpy(pointer, 1, source, 1, length))?;
+            (pointer, length)
         };
-        emit(self.builder.build_memcpy(pointer, 1, source, 1, length))?;
-        Ok(Value::Owned {
-            pointer,
-            length,
-            capacity: length,
-        })
-    }
-
-    fn drop_value(&self, value: Value<'ctx>, site: Site<'_>) -> Result<(), BackendError> {
-        let Value::Owned {
-            pointer, capacity, ..
-        } = value
-        else {
-            return match value {
-                Value::View { .. } => Ok(()),
-                _ => Err(BackendError::unsupported(site, "a drop of this value")),
-            };
-        };
-        let release = self.release_helper()?;
-        emit(
-            self.builder
-                .build_call(release, &[pointer.into(), capacity.into()], ""),
-        )?;
+        emit(self.builder.build_store(self.field(at, 0)?, pointer))?;
+        emit(self.builder.build_store(self.field(at, 1)?, length))?;
+        emit(self.builder.build_store(self.field(at, 2)?, capacity))?;
         Ok(())
-    }
-
-    fn release_helper(&self) -> Result<FunctionValue<'ctx>, BackendError> {
-        if let Some(function) = self.module.get_function(RELEASE_STRING) {
-            return Ok(function);
-        }
-        let resume = self.builder.get_insert_block();
-        let function = self.module.add_function(
-            RELEASE_STRING,
-            self.context
-                .void_type()
-                .fn_type(&[self.pointer.into(), self.word.into()], false),
-            Some(Linkage::Internal),
-        );
-        let entry = self.context.append_basic_block(function, "entry");
-        let release = self.context.append_basic_block(function, "release");
-        let done = self.context.append_basic_block(function, "done");
-        self.builder.position_at_end(entry);
-        let pointer = function.get_nth_param(0).map(|p| p.into_pointer_value());
-        let capacity = function.get_nth_param(1).map(|p| p.into_int_value());
-        let (Some(pointer), Some(capacity)) = (pointer, capacity) else {
-            return Err(BackendError::internal(
-                "the release helper lost a parameter",
-            ));
-        };
-        let owns = emit(self.builder.build_int_compare(
-            IntPredicate::NE,
-            capacity,
-            self.word.const_zero(),
-            "owns",
-        ))?;
-        emit(self.builder.build_conditional_branch(owns, release, done))?;
-        self.builder.position_at_end(release);
-        let one = self.word.const_int(1, false);
-        self.call_runtime(
-            "rill_rt_release",
-            self.context.void_type().fn_type(
-                &[self.pointer.into(), self.word.into(), self.word.into()],
-                false,
-            ),
-            &[pointer.into(), capacity.into(), one.into()],
-        )?;
-        emit(self.builder.build_unconditional_branch(done))?;
-        self.builder.position_at_end(done);
-        emit(self.builder.build_return(None))?;
-        if let Some(resume) = resume {
-            self.builder.position_at_end(resume);
-        }
-        Ok(function)
-    }
-}
-
-fn slot(place: &Place<'_>, site: Site<'_>) -> Result<NodeId, BackendError> {
-    match place.projection {
-        None => Ok(place.root.node),
-        Some(_) => Err(BackendError::unsupported(site, "a projected place")),
-    }
-}
-
-fn argument_value<'ctx>(
-    module: &Module,
-    values: &Values<'ctx>,
-    argument: NodeId,
-) -> Result<Value<'ctx>, BackendError> {
-    let mut at = argument;
-    loop {
-        if let Some(value) = values.get(&at) {
-            return Ok(*value);
-        }
-        let node = syntax::node(module, at)?;
-        match (node.kind, node.children.as_slice()) {
-            (NodeKind::Group, [inner]) => at = *inner,
-            _ => return Err(BackendError::internal("an argument no operation staged")),
-        }
     }
 }

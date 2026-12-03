@@ -1,9 +1,9 @@
 use crate::error::BackendError;
 use crate::syntax;
-use crate::types::{Shape, Type};
+use crate::types::{Layout, Member, Passing, Repr, Type, Variant};
 use compiler::analysis::scalars::{CallFacts, LiteralEvidence, LiteralValue, NodeFactKind, Site};
-use compiler::analysis::typed::TypedReport;
-use compiler::analysis::{DeclarationFacts, DeclarationShape, Substitution};
+use compiler::analysis::typed::{PrimitiveOperation, TypedReport};
+use compiler::analysis::{DeclarationFacts, DeclarationShape, Payload, Substitution};
 use compiler::lexer::TokenKind;
 use compiler::loader::{DeclarationId, DeclarationKind, DeclarationOrdinal, Graph, Module};
 use compiler::parser::NodeId;
@@ -12,19 +12,30 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug)]
 pub(crate) struct Parameter {
     pub node: NodeId,
-    pub shape: Shape,
+    pub ty: Type,
+    pub passing: Passing,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Signature {
     pub parameters: Vec<Parameter>,
+    pub result: Option<Type>,
     pub never: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Bridge {
+    CaptureInputs,
+    DecodeArguments,
+    ListLookup,
 }
 
 pub(crate) struct Facts<'a, 'g> {
     graph: &'a Graph,
     typed: &'a TypedReport<'g>,
     shapes: BTreeMap<DeclarationOrdinal, &'a DeclarationFacts<'g>>,
+    list: Option<DeclarationOrdinal>,
+    bytes: Option<DeclarationOrdinal>,
 }
 
 impl<'a, 'g> Facts<'a, 'g> {
@@ -53,7 +64,230 @@ impl<'a, 'g> Facts<'a, 'g> {
             graph,
             typed,
             shapes,
+            list: typed.list_role().map(|role| role.declaration.id.ordinal),
+            bytes: typed.bytes_role().map(|role| role.id.ordinal),
         }
+    }
+
+    pub fn bridge(&self, id: &DeclarationId) -> Option<Bridge> {
+        match self.typed.env_bridge(id) {
+            Some(PrimitiveOperation::CaptureInputs) => return Some(Bridge::CaptureInputs),
+            Some(PrimitiveOperation::DecodeArguments) => return Some(Bridge::DecodeArguments),
+            _ => {}
+        }
+        self.typed
+            .list_lookup_bridge()
+            .filter(|bridge| bridge.id.ordinal == id.ordinal)
+            .map(|_| Bridge::ListLookup)
+    }
+
+    pub fn is_bytes(&self, ty: &Type) -> bool {
+        matches!(ty, Type::Nominal { declaration, .. } if Some(declaration.ordinal) == self.bytes)
+    }
+
+    pub fn is_text(&self, ty: &Type) -> bool {
+        *ty == Type::Primitive("string") || self.is_bytes(ty)
+    }
+
+    pub fn glue_name(&self, ty: &Type) -> String {
+        match ty {
+            Type::Primitive("string") => "string".into(),
+            _ if self.is_bytes(ty) => "bytes".into(),
+            other => other.to_string(),
+        }
+    }
+
+    pub fn is_list<'t>(&self, ty: &'t Type) -> Option<&'t Type> {
+        match ty {
+            Type::Nominal {
+                declaration,
+                arguments,
+            } if Some(declaration.ordinal) == self.list => arguments.first(),
+            _ => None,
+        }
+    }
+
+    pub fn layout(&self, ty: &Type) -> Option<Layout> {
+        let scalar = |bits: u32| {
+            let size = u64::from(bits / 8);
+            Some(Layout {
+                repr: Repr::Int(bits),
+                size,
+                align: size,
+            })
+        };
+        let word = |repr: Repr, size: u64| {
+            Some(Layout {
+                repr,
+                size,
+                align: 8,
+            })
+        };
+        match ty {
+            Type::Primitive("string") => word(Repr::Text, 24),
+            Type::Primitive("void" | "never") => Some(Layout {
+                repr: Repr::Unit,
+                size: 0,
+                align: 1,
+            }),
+            Type::Primitive("bool" | "i8" | "u8") => scalar(8),
+            Type::Primitive("i16" | "u16") => scalar(16),
+            Type::Primitive("char" | "i32" | "u32") => scalar(32),
+            Type::Primitive("i64" | "u64") => scalar(64),
+            Type::Primitive(_) | Type::Tuple(_) => None,
+            Type::Reference {
+                mutable: false,
+                referent,
+            } if self.is_text(referent) => word(Repr::View, 16),
+            Type::Reference { .. } => word(Repr::Pointer, 8),
+            Type::Nominal { declaration, .. } if Some(declaration.ordinal) == self.list => {
+                word(Repr::Pointer, 8)
+            }
+            Type::Nominal { .. } if self.is_bytes(ty) => word(Repr::Text, 24),
+            Type::Nominal {
+                declaration,
+                arguments,
+            } => {
+                let facts = self.shapes.get(&declaration.ordinal)?;
+                match &facts.shape {
+                    DeclarationShape::Record { fields } => {
+                        let members = fields
+                            .iter()
+                            .map(|field| {
+                                Some((
+                                    Type::resolve(&field.ty, arguments)?,
+                                    Some(field.declaration.id.ordinal),
+                                ))
+                            })
+                            .collect::<Option<Vec<_>>>()?;
+                        let (members, size, align) = self.place(members, 0)?;
+                        Some(Layout {
+                            repr: Repr::Record(members),
+                            size,
+                            align,
+                        })
+                    }
+                    DeclarationShape::Enum { variants } => {
+                        let mut payloads = Vec::new();
+                        for variant in variants {
+                            let types = match &variant.payload {
+                                Payload::Unit => Vec::new(),
+                                Payload::Tuple(types) => types
+                                    .iter()
+                                    .map(|ty| Some((Type::resolve(ty, arguments)?, None)))
+                                    .collect::<Option<Vec<_>>>()?,
+                                Payload::Record(fields) => fields
+                                    .iter()
+                                    .map(|field| {
+                                        Some((
+                                            Type::resolve(&field.ty, arguments)?,
+                                            Some(field.declaration.id.ordinal),
+                                        ))
+                                    })
+                                    .collect::<Option<Vec<_>>>()?,
+                            };
+                            payloads.push((variant.declaration.id.ordinal, types));
+                        }
+                        let tag_bits = match payloads.len() {
+                            0..=0xff => 8,
+                            0x100..=0xffff => 16,
+                            _ => 32,
+                        };
+                        let tag_size = u64::from(tag_bits / 8);
+                        let mut payload_align = 1;
+                        let mut laid = Vec::new();
+                        for (declaration, types) in payloads {
+                            let (members, size, align) = self.place(types, 0)?;
+                            payload_align = payload_align.max(align);
+                            laid.push((declaration, members, size));
+                        }
+                        let payload_offset = tag_size.next_multiple_of(payload_align);
+                        let align = payload_align.max(tag_size);
+                        let mut largest = 0;
+                        let variants = laid
+                            .into_iter()
+                            .map(|(declaration, members, size)| {
+                                largest = u64::max(largest, size);
+                                Variant {
+                                    declaration,
+                                    payload: members
+                                        .into_iter()
+                                        .map(|member| Member {
+                                            offset: member.offset + payload_offset,
+                                            ..member
+                                        })
+                                        .collect(),
+                                }
+                            })
+                            .collect();
+                        Some(Layout {
+                            repr: Repr::Enum { tag_bits, variants },
+                            size: (payload_offset + largest).next_multiple_of(align),
+                            align,
+                        })
+                    }
+                    DeclarationShape::Function { .. } => None,
+                }
+            }
+        }
+    }
+
+    fn place(
+        &self,
+        types: Vec<(Type, Option<DeclarationOrdinal>)>,
+        start: u64,
+    ) -> Option<(Vec<Member>, u64, u64)> {
+        let mut offset = start;
+        let mut align = 1;
+        let mut members = Vec::new();
+        for (ty, declaration) in types {
+            let layout = self.layout(&ty)?;
+            offset = offset.next_multiple_of(layout.align);
+            align = align.max(layout.align);
+            members.push(Member {
+                offset,
+                ty,
+                declaration,
+            });
+            offset += layout.size;
+        }
+        Some((members, offset.next_multiple_of(align), align))
+    }
+
+    pub fn node_type(
+        &self,
+        module: &Module,
+        node: NodeId,
+        substitution: &[Type],
+    ) -> Result<Type, BackendError> {
+        let parent = module
+            .syntax
+            .nodes
+            .iter()
+            .position(|candidate| candidate.children.contains(&node));
+        for at in std::iter::once(node).chain(parent) {
+            let facts = self
+                .typed
+                .bodies()
+                .node(module, at)
+                .map_err(|_| BackendError::internal("a node the typed report does not cover"))?;
+            let term = facts.and_then(|facts| match &facts.kind {
+                NodeFactKind::Expression(expression) => Some(&expression.ty),
+                NodeFactKind::Binding(binding) => binding.ty.as_ref(),
+                _ => None,
+            });
+            if let Some(ty) = term.and_then(|term| Type::resolve(term, substitution)) {
+                return Ok(ty);
+            }
+        }
+        Err(BackendError::internal(format!(
+            "a place whose type the typed report omits: {:?}",
+            module
+                .syntax
+                .nodes
+                .get(node)
+                .map(|n| (n.kind, String::from_utf8_lossy(n.span.bytes()).into_owned()))
+        )))
     }
 
     pub fn signature(
@@ -81,17 +315,20 @@ impl<'a, 'g> Facts<'a, 'g> {
         for parameter in parameters {
             let ty = Type::resolve(&parameter.ty, substitution)
                 .ok_or_else(|| unsupported("a parameter whose type has no lowering yet".into()))?;
-            let shape = ty
-                .shape()
+            let passing = self
+                .layout(&ty)
+                .and_then(|layout| layout.passing())
                 .ok_or_else(|| unsupported(format!("a parameter of type {ty}")))?;
             lowered.push(Parameter {
                 node: parameter.declaration.node,
-                shape,
+                ty,
+                passing,
             });
         }
-        let never = match Type::resolve(result, substitution) {
-            Some(Type::Primitive("void")) => false,
-            Some(Type::Primitive("never")) => true,
+        let (result, never) = match Type::resolve(result, substitution) {
+            Some(Type::Primitive("void")) => (None, false),
+            Some(Type::Primitive("never")) => (None, true),
+            Some(other) if self.layout(&other).is_some() => (Some(other), false),
             Some(other) => return Err(unsupported(format!("a result of type {other}"))),
             None => {
                 return Err(unsupported(
@@ -101,7 +338,26 @@ impl<'a, 'g> Facts<'a, 'g> {
         };
         Ok(Signature {
             parameters: lowered,
+            result,
             never,
+        })
+    }
+
+    pub fn integer(&self, module: &Module, node: NodeId) -> Result<Option<u64>, BackendError> {
+        let node = syntax::unwrap_groups(module, node)?;
+        let Some(expression) = self.expression(module, node)? else {
+            return Ok(None);
+        };
+        Ok(match expression.literal {
+            Some(LiteralEvidence {
+                value:
+                    LiteralValue::Integer {
+                        magnitude,
+                        negative: false,
+                    },
+                ..
+            }) => u64::try_from(magnitude).ok(),
+            _ => None,
         })
     }
 
@@ -321,15 +577,19 @@ mod tests {
                     signature
                         .parameters
                         .iter()
-                        .map(|parameter| parameter.shape)
+                        .map(|parameter| parameter.passing)
                         .collect::<Vec<_>>()
                 })
                 .map_err(|error| error.to_string())
         };
-        assert_eq!(shapes(string()), Ok(vec![Shape::Owned]));
-        assert_eq!(shapes(view()), Ok(vec![Shape::View]));
-        let refused = shapes(Type::Primitive("i32")).unwrap_err();
-        assert!(refused.contains("a parameter of type i32"), "{refused}");
+        assert_eq!(shapes(string()), Ok(vec![Passing::Text]));
+        assert_eq!(shapes(view()), Ok(vec![Passing::View]));
+        assert_eq!(
+            shapes(Type::Primitive("u64")),
+            Ok(vec![Passing::Scalar(64)])
+        );
+        let refused = shapes(Type::Primitive("f32")).unwrap_err();
+        assert!(refused.contains("a parameter of type f32"), "{refused}");
         let missing = facts.signature(keep, &[]).unwrap_err().to_string();
         assert!(missing.contains("without its type arguments"), "{missing}");
     }
