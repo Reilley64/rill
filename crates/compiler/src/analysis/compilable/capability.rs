@@ -437,7 +437,10 @@ impl<'a, 'g> Facts<'a, 'g> {
             TypeTerm::Reference {
                 mutable: false,
                 referent,
-            } if !self.is_text(referent) && self.laid_out(ty, 0, budget)? => {
+            } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
+                && !self.is_text(referent)
+                && self.laid_out(ty, 0, budget)? =>
+            {
                 Some(Shape::ReferenceParameter)
             }
             _ => None,
