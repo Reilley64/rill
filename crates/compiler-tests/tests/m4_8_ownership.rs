@@ -1,5 +1,8 @@
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
+mod support;
 
 use compiler::analysis::AnalysisLimits;
 use compiler::analysis::typed::{
@@ -11,8 +14,7 @@ use compiler::loader::{
 };
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 const ARCHIVE: &str = concat!(
     "lib/rill/runtime/",
@@ -22,8 +24,7 @@ const ARCHIVE: &str = concat!(
 
 #[test]
 fn installed_ownership_requires_the_built_archive() {
-    if let Some(root) = std::env::var_os("RILL_OWNERSHIP_PROBE_ROOT") {
-        let root = PathBuf::from(root);
+    if let Some(root) = installed::child_root() {
         let request = InstalledRequest {
             entry: root.join("app/main.rill"),
             target: env!("RILL_ANALYSIS_TARGET").into(),
@@ -194,34 +195,17 @@ fn installed_ownership_requires_the_built_archive() {
         return;
     }
 
-    let root = std::env::temp_dir().join(format!("rill-m48-ownership-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(&root);
-    for path in [
-        "bin",
-        "lib/rill/std",
-        "app",
-        concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")),
-    ] {
-        fs::create_dir_all(root.join(path)).unwrap();
-    }
-    let executable = root.join("bin/m48-ownership-probe");
-    rill_test_support::stage_current_exe(&executable).unwrap();
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-    for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
-        .lines()
-        .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
-    {
-        fs::copy(source.join(module), root.join("lib/rill/std").join(module)).unwrap();
-    }
-    fs::copy(env!("RILL_OWNERSHIP_ARCHIVE"), root.join(ARCHIVE)).unwrap();
-    fs::copy(
-        source.join("../runtime/error/src/lib.rs"),
-        root.join(ARCHIVE).with_file_name("error.rs"),
-    )
-    .unwrap();
-    fs::write(
-        root.join("app/main.rill"),
+    installed::run_in_child(
+        "installed_ownership_requires_the_built_archive",
+        installed::Install {
+            std: include_str!("../../../tests/installed/typed/stdlib-sources.txt")
+                .lines()
+                .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
+                .collect(),
+            error_source: true,
+            archive: true,
+            app: &[(
+                "main.rill",
         "
         import std::shared::Shared as Counted;
         import std::core::copy as duplicate;
@@ -230,24 +214,8 @@ fn installed_ownership_requires_the_built_archive() {
         implement dispose(value: Payload<bool>): void { }
         function blocked(value: &Counted<Payload<bool>>): Counted<Payload<bool>> { return duplicate(value); }
     ",
-    )
-    .unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(executable)
-            .args([
-                "--exact",
-                "installed_ownership_requires_the_built_archive",
-                "--nocapture",
-            ])
-            .env("RILL_OWNERSHIP_PROBE_ROOT", &root)
-            .current_dir(root.join("app")),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+            )],
+        },
     );
 }
 
@@ -2326,11 +2294,4 @@ fn partial_collection(request: &InstalledRequest) {
         TypedCompletion::Incomplete
     );
     limit::assert_typed_limit(&analyze_typed(&graph, first_short));
-}
-
-struct Cleanup<'a>(&'a Path);
-impl Drop for Cleanup<'_> {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.0);
-    }
 }

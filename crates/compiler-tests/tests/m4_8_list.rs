@@ -1,5 +1,8 @@
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
+mod support;
 
 use compiler::analysis::scalars::{
     BodyOwner, NodeFactKind, Place, ScalarFindingKind, ScalarUnsupported,
@@ -9,12 +12,11 @@ use compiler::loader::{
     self, FailureKind, InstalledRequest, Limits, Origin, Prelude, Request, Selector,
 };
 use compiler::parser::NodeKind;
-use std::{fs, path::PathBuf, process::Command};
+use std::fs;
 
 #[test]
 fn installed_list() {
-    if let Some(root) = std::env::var_os("RILL_LIST_PROBE_ROOT") {
-        let root = PathBuf::from(root);
+    if let Some(root) = installed::child_root() {
         let request = InstalledRequest {
             entry: root.join("app/main.rill"),
             target: env!("RILL_ANALYSIS_TARGET").into(),
@@ -603,40 +605,22 @@ fn installed_list() {
         check_authority(&root);
         return;
     }
-    let root = std::env::temp_dir().join(format!("rill-m48-list-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(root.clone());
-    for path in ["bin", "lib/rill/std", "app"] {
-        fs::create_dir_all(root.join(path)).unwrap();
-    }
-    let executable = root.join("bin/list-probe");
-    rill_test_support::stage_current_exe(&executable).unwrap();
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-    for module in ["core.rill", "collection.rill", "option.rill", "iter.rill"] {
-        fs::copy(source.join(module), root.join("lib/rill/std").join(module)).unwrap();
-    }
-    fs::write(
-        root.join("app/main.rill"),
-        "
+    installed::run_in_child(
+        "installed_list",
+        installed::Install {
+            std: vec!["core.rill", "collection.rill", "option.rill", "iter.rill"],
+            error_source: false,
+            archive: false,
+            app: &[(
+                "main.rill",
+                "
         function read(): i32 { let xs = [7i32, 8]; return xs[0]; }
         function borrow(at: u64): void { let xs = [7i32]; let view = &xs; let _ = &view[at]; }
         function assign(at: u64): void { let mut xs = [7i32]; xs[at] = 8; }
         expect [true, false][0];
         ",
-    )
-    .unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(executable)
-            .args(["--exact", "installed_list", "--nocapture"])
-            .env("RILL_LIST_PROBE_ROOT", &root)
-            .current_dir(root.join("app")),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+            )],
+        },
     );
 }
 
@@ -913,7 +897,7 @@ fn check_authority(root: &std::path::Path) {
         ..request.clone()
     })
     .unwrap();
-    let executable = root.join("bin/list-probe").canonicalize().unwrap();
+    let executable = root.join("bin/probe").canonicalize().unwrap();
     let moved = executable.with_extension("saved");
     fs::rename(&executable, &moved).unwrap();
     for graph in [&retained, &test] {
@@ -951,11 +935,4 @@ fn check_authority(root: &std::path::Path) {
             .kind,
         FailureKind::SourceChanged
     );
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }

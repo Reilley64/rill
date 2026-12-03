@@ -3,8 +3,10 @@ use compiler::analysis::{
     typed::{TypedCompletion, analyze_typed},
 };
 use compiler::loader::{self, Graph, InstalledRequest, Limits, Origin};
-use std::{fs, path::PathBuf, process::Command};
+use std::fs;
 
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
 mod support;
@@ -944,10 +946,7 @@ fn installed_with(
 }
 
 fn installed_graphs(test: &str, source: &str, each: impl Fn(&Graph)) {
-    let mut root = std::env::current_exe().unwrap();
-    if root.file_name().unwrap() == "result-use-probe" {
-        root.pop();
-        root.pop();
+    if let Some(root) = installed::child_root() {
         let entry = root.join("app/main.rill");
         fs::write(&entry, source).unwrap();
         for test_mode in [false, true] {
@@ -963,62 +962,23 @@ fn installed_graphs(test: &str, source: &str, each: impl Fn(&Graph)) {
         }
         return;
     }
-    let root = std::env::temp_dir().join(format!("rill-{test}-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(root.clone());
-    for path in [
-        "bin",
-        "app",
-        "lib/rill/std",
-        concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")),
-    ] {
-        fs::create_dir_all(root.join(path)).unwrap();
-    }
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for module in [
-        "core",
-        "option",
-        "result",
-        "error",
-        "format",
-        "collection",
-        "iter",
-    ] {
-        let path = format!("{module}.rill");
-        fs::copy(
-            repo.join("stdlib").join(&path),
-            root.join("lib/rill/std").join(path),
-        )
-        .unwrap();
-    }
-    fs::copy(
-        repo.join("runtime/error/src/lib.rs"),
-        root.join(concat!(
-            "lib/rill/runtime/",
-            env!("RILL_ANALYSIS_TARGET"),
-            "/error.rs"
-        )),
-    )
-    .unwrap();
-    let output = support::run_copied_probe(Command::new(root.join("bin/result-use-probe")).args([
-        "--exact",
+    installed::run_in_child(
         test,
-        "--nocapture",
-    ]))
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        installed::Install {
+            std: vec![
+                "core.rill",
+                "option.rill",
+                "result.rill",
+                "error.rill",
+                "format.rill",
+                "collection.rill",
+                "iter.rill",
+            ],
+            error_source: true,
+            archive: false,
+            app: &[],
+        },
     );
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 #[test]

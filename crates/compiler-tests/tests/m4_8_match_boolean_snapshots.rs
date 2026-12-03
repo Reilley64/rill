@@ -1,5 +1,7 @@
 #[path = "support/form_grid.rs"]
 mod form_grid;
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
 mod support;
@@ -9,7 +11,7 @@ use compiler::analysis::scalars::ScalarFindingKind;
 use compiler::analysis::typed::{ResultUseBlocker, TypedCompletion, TypedReport, analyze_typed};
 use compiler::loader::{InstalledRequest, Origin, load_installed};
 use form_grid::{Axis, Cell};
-use std::{fs, path::PathBuf, process::Command};
+use std::fs;
 
 const IMPORTS: &str = "\
 import std::{List, Result, Err};
@@ -26,49 +28,23 @@ import std::shared::Shared;
 
 #[test]
 fn installed_boolean_matches() {
-    let probe = std::env::current_exe().unwrap();
-    if probe.file_name().unwrap() != "boolean-match-probe" {
-        let root = std::env::temp_dir().join(format!("rill-boolean-match-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        let _cleanup = Cleanup(root.clone());
-        let runtime = root.join(concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")));
-        for directory in ["bin", "app", "lib/rill/std"] {
-            fs::create_dir_all(root.join(directory)).unwrap();
-        }
-        fs::create_dir_all(&runtime).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
-            .lines()
-            .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
-        {
-            fs::copy(
-                repo.join("stdlib").join(module),
-                root.join("lib/rill/std").join(module),
-            )
-            .unwrap();
-        }
-        fs::copy(
-            env!("RILL_OWNERSHIP_ARCHIVE"),
-            runtime.join("librill_ownership.rlib"),
-        )
-        .unwrap();
-        fs::copy(
-            repo.join("runtime/error/src/lib.rs"),
-            runtime.join("error.rs"),
-        )
-        .unwrap();
-        let output = support::run_copied_probe(
-            Command::new(root.join("bin/boolean-match-probe")).current_dir(root.join("app")),
-        )
-        .unwrap();
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
+    let Some(root) = installed::child_root() else {
+        installed::run_in_child(
+            "installed_boolean_matches",
+            installed::Install {
+                std: include_str!("../../../tests/installed/typed/stdlib-sources.txt")
+                    .lines()
+                    .chain(
+                        include_str!("../../../tests/installed/typed/routine-sources.txt").lines(),
+                    )
+                    .collect(),
+                error_source: true,
+                archive: true,
+                app: &[],
+            },
         );
         return;
-    }
+    };
 
     let cases = [
         ("wildcard", "_ => {}", Some((438231, 56717))),
@@ -95,7 +71,7 @@ fn installed_boolean_matches() {
             .collect::<String>();
         let source = format!("\nfunction probe({parameters}): bool {{ {matches}return true; }}\n");
         installed(
-            &probe,
+            &root,
             name,
             &source,
             fixed.map(|(w, e)| (w, e, 12)),
@@ -129,7 +105,7 @@ fn installed_boolean_matches() {
             .collect::<Vec<_>>()
             .join(" ");
         let source = format!("\nfunction probe({parameters}): void {{ {statements} }}\n");
-        installed(&probe, name, &source, Some((fixed.0, fixed.1, 12)), checked);
+        installed(&root, name, &source, Some((fixed.0, fixed.1, 12)), checked);
     }
     for (n, pattern, helper, innermost, fixed) in [
         (11, "_", "", "", Some((438925, 56941, 46))),
@@ -158,7 +134,7 @@ fn installed_boolean_matches() {
         let source =
             format!("\n{helper}function probe({parameters}): bool {{ {body} return true; }}\n");
         installed(
-            &probe,
+            &root,
             "nested unobserved snapshots",
             &source,
             fixed,
@@ -189,7 +165,7 @@ fn installed_boolean_matches() {
             "\nfunction noop(): void {{}}
             function probe(common: bool{parameters}): bool {{ {before} {matches}return true; }}\n"
         );
-        installed(&probe, name, &source, Some(fixed), checked);
+        installed(&root, name, &source, Some(fixed), checked);
     }
 
     let parameters = (0..12).map(|i| format!(", b{i}: bool")).collect::<String>();
@@ -210,7 +186,7 @@ fn installed_boolean_matches() {
         }}\n"
     );
     installed(
-        &probe,
+        &root,
         "equivalent arm-local copy classes",
         &source,
         Some((AnalysisLimits::default().max_work, 62384, 12)),
@@ -226,7 +202,7 @@ fn installed_boolean_matches() {
             "}".repeat(15)
         );
         installed(
-            &probe,
+            &root,
             "written discarded read depth",
             &source,
             None,
@@ -238,7 +214,7 @@ fn installed_boolean_matches() {
     }
 
     installed(
-        &probe,
+        &root,
         "dependent debt",
         "
         function probe(flag: bool): void {
@@ -251,7 +227,7 @@ fn installed_boolean_matches() {
         checked,
     );
     installed(
-        &probe,
+        &root,
         "used match result remains correlated",
         r#"
         function probe(flag: bool): void {
@@ -265,7 +241,7 @@ fn installed_boolean_matches() {
         checked,
     );
     installed(
-        &probe,
+        &root,
         "wildcard arm result remains correlated",
         r#"
         function probe(flag: bool): void {
@@ -400,10 +376,10 @@ fn installed_boolean_matches() {
             ",
         ),
     ] {
-        installed(&probe, name, source, None, checked);
+        installed(&root, name, source, None, checked);
     }
     installed(
-        &probe,
+        &root,
         "unpaid debt",
         "
         function probe(flag: bool): void {
@@ -415,7 +391,7 @@ fn installed_boolean_matches() {
         unpaid,
     );
     installed(
-        &probe,
+        &root,
         "replacement does not acknowledge the old false path",
         "
         function probe(flag: bool): void {
@@ -470,10 +446,10 @@ fn installed_boolean_matches() {
             ",
         ),
     ] {
-        installed(&probe, name, source, None, unpaid);
+        installed(&root, name, source, None, unpaid);
     }
     installed(
-        &probe,
+        &root,
         "snapshot copy and updated source",
         "
         function probe(flag: bool): void {
@@ -491,7 +467,7 @@ fn installed_boolean_matches() {
     );
 
     installed(
-        &probe,
+        &root,
         "guard failure falls through with the same snapshot",
         "
         function probe(flag: bool): void {
@@ -534,7 +510,7 @@ fn installed_boolean_matches() {
             }}
         "
         );
-        installed(&probe, name, &source, None, |report| {
+        installed(&root, name, &source, None, |report| {
             if incomplete {
                 assert_eq!(report.completion(), TypedCompletion::Incomplete);
                 assert!(report.receipt().is_none());
@@ -616,7 +592,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
             checked,
         ),
     ] {
-        installed(&probe, name, source, None, |report| {
+        installed(&root, name, source, None, |report| {
             check(report);
             let stats = report.statistics();
             crate::limit::assert_triple((stats.work, stats.entries, stats.max_depth), exact, name);
@@ -627,7 +603,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         ("pre", PRE, (436691, 56330, 12)),
         ("computed", COMPUTED, (437927, 56563, 12)),
     ] {
-        installed(&probe, name, source, Some(old), checked);
+        installed(&root, name, source, Some(old), checked);
     }
 
     for (name, source, exact) in [
@@ -660,7 +636,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
             (438040, 56600, 12),
         ),
     ] {
-        installed(&probe, name, &source, None, |report| {
+        installed(&root, name, &source, None, |report| {
             checked(report);
             let stats = report.statistics();
             crate::limit::assert_triple((stats.work, stats.entries, stats.max_depth), exact, name);
@@ -675,7 +651,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
             Outcome::Checked | Outcome::Unpaid => cell.parent_still_holds(),
         };
         installed_over_parent(
-            &probe,
+            &root,
             name,
             &cell.source,
             fixed,
@@ -713,7 +689,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         let source = MUTABLE_SOURCE
             .replace("let mut current", "let current")
             .replace("let before = current;", edit);
-        installed_read_only(&probe, name, &source, write, exact);
+        installed_read_only(&root, name, &source, write, exact);
     }
 }
 
@@ -983,29 +959,24 @@ fn unpaid(report: &TypedReport<'_>) {
 }
 
 fn installed(
-    probe: &std::path::Path,
+    root: &std::path::Path,
     name: &str,
     source: &str,
     fixed: Option<(usize, usize, usize)>,
     check: impl Fn(&TypedReport<'_>),
 ) {
-    installed_over_parent(probe, name, source, fixed, None, check);
+    installed_over_parent(root, name, source, fixed, None, check);
 }
 
 fn installed_over_parent(
-    probe: &std::path::Path,
+    root: &std::path::Path,
     name: &str,
     source: &str,
     fixed: Option<(usize, usize, usize)>,
     over_parent: Option<(usize, usize, usize)>,
     check: impl Fn(&TypedReport<'_>),
 ) {
-    let entry = probe
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("app/main.rill");
+    let entry = root.join("app/main.rill");
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
         let graph = load_installed(InstalledRequest {
@@ -1102,18 +1073,13 @@ fn replay_exact(
 }
 
 fn installed_read_only(
-    probe: &std::path::Path,
+    root: &std::path::Path,
     name: &str,
     source: &str,
     write: &[u8],
     exact: (usize, usize, usize),
 ) {
-    let entry = probe
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("app/main.rill");
+    let entry = root.join("app/main.rill");
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
         let graph = load_installed(InstalledRequest {
@@ -1142,12 +1108,5 @@ fn installed_read_only(
         };
         check(&report);
         exact_and_one_short(&graph, &report, name, &check);
-    }
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }

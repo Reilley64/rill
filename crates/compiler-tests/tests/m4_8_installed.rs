@@ -1,5 +1,8 @@
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
+mod support;
 
 use compiler::analysis::scalars::data::DataExpression;
 use compiler::analysis::scalars::{
@@ -14,13 +17,11 @@ use compiler::loader::{
 use compiler::parser::NodeKind;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 #[test]
 fn installed_option_uses_pinned_sources_in_both_modes() {
-    if let Some(root) = std::env::var_os("RILL_INSTALLED_PROBE_ROOT") {
-        let root = PathBuf::from(root);
+    if let Some(root) = installed::child_root() {
         let request = InstalledRequest {
             entry: root.join("app/main.rill"),
             target: env!("RILL_ANALYSIS_TARGET").into(),
@@ -39,21 +40,15 @@ fn installed_option_uses_pinned_sources_in_both_modes() {
         return;
     }
 
-    let root = std::env::temp_dir().join(format!("rill-m48-installed-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(root.clone());
-    for path in ["bin", "lib/rill/std", "app"] {
-        fs::create_dir_all(root.join(path)).unwrap();
-    }
-    let executable = root.join("bin/m48-installed-probe");
-    rill_test_support::stage_current_exe(&executable).unwrap();
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-    for module in ["core.rill", "option.rill"] {
-        fs::copy(source.join(module), root.join("lib/rill/std").join(module)).unwrap();
-    }
-    fs::write(
-        root.join("app/main.rill"),
-        "
+    installed::run_in_child(
+        "installed_option_uses_pinned_sources_in_both_modes",
+        installed::Install {
+            std: vec!["core.rill", "option.rill"],
+            error_source: false,
+            archive: false,
+            app: &[(
+                "main.rill",
+                "
         import std::option::{Option as Maybe, isSome};
         function propagate(x: Maybe<bool>): Maybe<i32> {
             let b = x?;
@@ -63,24 +58,8 @@ fn installed_option_uses_pinned_sources_in_both_modes() {
         function present(): Maybe<i32> { let _ = Maybe<bool>.Some(true)?; return Maybe.None; }
         expect isSome(&Maybe<bool>.Some(true));
     ",
-    )
-    .unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(executable)
-            .args([
-                "--exact",
-                "installed_option_uses_pinned_sources_in_both_modes",
-                "--nocapture",
-            ])
-            .env("RILL_INSTALLED_PROBE_ROOT", &root)
-            .current_dir(root.join("app")),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+            )],
+        },
     );
 }
 
@@ -525,11 +504,4 @@ fn pin_mismatch(root: &Path, request: InstalledRequest) {
             .option_inspection()
             .is_some()
     );
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }

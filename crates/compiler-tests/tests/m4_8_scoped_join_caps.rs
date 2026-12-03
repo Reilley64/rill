@@ -1,3 +1,5 @@
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
 #[path = "support/path_pair.rs"]
@@ -12,7 +14,7 @@ use compiler::analysis::typed::{
 use compiler::analysis::{AnalysisLimits, TypeTerm};
 use compiler::loader::{self, InstalledRequest, Origin};
 use compiler::parser::NodeKind;
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, path::PathBuf};
 
 const IMPORTS: &str = "\
 import std::{List, Result, Err};
@@ -30,55 +32,20 @@ import std::routine::join;
 ";
 
 fn probe_root(test: &str) -> Option<PathBuf> {
-    if let Some(root) = std::env::var_os("RILL_JOIN_CAP_PROBE_ROOT") {
-        return Some(PathBuf::from(root));
+    if let Some(root) = installed::child_root() {
+        return Some(root);
     }
-    let root =
-        std::env::temp_dir().join(format!("rill-join-cap-probe-{test}-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(root.clone());
-    for dir in [
-        "bin",
-        "lib/rill/std",
-        "app",
-        concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")),
-    ] {
-        fs::create_dir_all(root.join(dir)).unwrap();
-    }
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt")
-        .lines()
-        .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
-    {
-        fs::copy(
-            repo.join("stdlib").join(module),
-            root.join("lib/rill/std").join(module),
-        )
-        .unwrap();
-    }
-    let runtime = root.join(concat!("lib/rill/runtime/", env!("RILL_ANALYSIS_TARGET")));
-    fs::copy(
-        env!("RILL_OWNERSHIP_ARCHIVE"),
-        runtime.join("librill_ownership.rlib"),
-    )
-    .unwrap();
-    fs::copy(
-        repo.join("runtime/error/src/lib.rs"),
-        runtime.join("error.rs"),
-    )
-    .unwrap();
-    let output = support::run_copied_probe(
-        Command::new(root.join("bin/probe"))
-            .args(["--exact", test, "--nocapture"])
-            .env("RILL_JOIN_CAP_PROBE_ROOT", &root)
-            .current_dir(root.join("app")),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+    installed::run_in_child(
+        test,
+        installed::Install {
+            std: include_str!("../../../tests/installed/typed/stdlib-sources.txt")
+                .lines()
+                .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
+                .collect(),
+            error_source: true,
+            archive: true,
+            app: &[],
+        },
     );
     None
 }
@@ -477,11 +444,4 @@ fn exact_replay(graph: &loader::Graph) -> (AnalysisLimits, TypedReport<'_>) {
 
 fn primitive(ty: &compiler::analysis::Type<'_>, name: &str) -> bool {
     matches!(ty.as_ref(), TypeTerm::Primitive(p) if p.name() == name)
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }

@@ -1,7 +1,10 @@
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
 #[path = "support/path_pair.rs"]
 mod path_pair;
+mod support;
 
 use compiler::analysis::generics::{GoalState, callables::CaptureForm};
 use compiler::analysis::scalars::{NodeFactKind, ScalarFindingKind, data::Access};
@@ -13,7 +16,6 @@ use compiler::loader::{InstalledRequest, Origin, load_installed};
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 const IMPORTS: &str = "import std::{List, Result, Err};
@@ -34,11 +36,6 @@ const SHARED_WRAPPER: &str =
     "function run<F>(job: &F): bool where callable(F, [], bool) { return job(); }\n";
 const SHARED_CALLER: &str =
     "function caller(flag: bool): bool { let f: () => bool = () => flag; return run(&f); }\n";
-const ARCHIVE: &str = concat!(
-    "lib/rill/runtime/",
-    env!("RILL_ANALYSIS_TARGET"),
-    "/librill_ownership.rlib"
-);
 
 #[test]
 fn private_once_checks_the_actual_shared_pair() {
@@ -48,47 +45,19 @@ fn private_once_checks_the_actual_shared_pair() {
 }
 
 fn probe_root(test: &str) -> Option<PathBuf> {
-    if let Some(root) = std::env::var_os("RILL_M4_ONCE_TEST_PREFIX") {
-        return Some(PathBuf::from(root));
+    if let Some(root) = installed::child_root() {
+        return Some(root);
     }
-    let root = std::env::temp_dir().join(format!("rill-m4-once-{test}-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(root.clone());
-    let std = root.join("lib/rill/std");
-    let archive = root.join(ARCHIVE);
-    for dir in [
-        &root.join("bin"),
-        &root.join("app"),
-        &std,
-        archive.parent().unwrap(),
-    ] {
-        fs::create_dir_all(dir).unwrap();
-    }
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-    for module in include_str!("../../../tests/installed/typed/stdlib-sources.txt").lines() {
-        fs::copy(source.join(module), std.join(module)).unwrap();
-    }
-    fs::copy(env!("RILL_OWNERSHIP_ARCHIVE"), &archive).unwrap();
-    fs::copy(
-        source.join("../runtime/error/src/lib.rs"),
-        archive.with_file_name("error.rs"),
-    )
-    .unwrap();
-    let probe = root.join("bin/probe");
-    rill_test_support::stage_current_exe(&probe).unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(probe)
-            .current_dir(root.join("app"))
-            .env("RILL_M4_ONCE_TEST_PREFIX", &root)
-            .args(["--nocapture", "--exact", test]),
-    )
-    .unwrap();
-    print!("{}", String::from_utf8_lossy(&output.stdout));
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+    installed::run_in_child(
+        test,
+        installed::Install {
+            std: include_str!("../../../tests/installed/typed/stdlib-sources.txt")
+                .lines()
+                .collect(),
+            error_source: true,
+            archive: true,
+            app: &[],
+        },
     );
     None
 }
@@ -729,11 +698,4 @@ fn lent_ownership_is_checked(
     assert_eq!(root.ordinary_completion(), Completion::Checked);
     assert!(target.mir().is_some() && target.findings().is_empty());
     assert!(root.ordinary_mir().is_some());
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }

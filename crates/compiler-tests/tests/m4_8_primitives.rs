@@ -1,5 +1,8 @@
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
+mod support;
 
 use compiler::analysis::scalars::data::DataExpression;
 use compiler::analysis::scalars::generics::{GoalJudgment, GoalState};
@@ -13,15 +16,11 @@ use compiler::loader::{
     load_installed,
 };
 use compiler::parser::NodeKind;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{fs, path::Path};
 
 #[test]
 fn installed_primitive_providers() {
-    if let Some(prefix) = std::env::var_os("RILL_PRIMITIVES_TEST_PREFIX") {
+    if let Some(prefix) = installed::child_root() {
         for test_mode in [false, true] {
             general_show(Path::new(&prefix), test_mode);
             primitive_copy_and_dispose(Path::new(&prefix), test_mode);
@@ -32,38 +31,15 @@ fn installed_primitive_providers() {
         }
         return;
     }
-    let prefix = std::env::temp_dir().join(format!("rill-m48-primitives-{}", std::process::id()));
-    fs::create_dir(&prefix).unwrap();
-    let _cleanup = Cleanup(&prefix);
-    for dir in ["bin", "lib/rill/std", "app"] {
-        fs::create_dir_all(prefix.join(dir)).unwrap();
-    }
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-    for file in ["core.rill", "compare.rill", "format.rill"] {
-        fs::copy(source.join(file), prefix.join("lib/rill/std").join(file)).unwrap();
-    }
-    let executable = prefix.join("bin/primitive-probe");
-    rill_test_support::stage_current_exe(&executable).unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(executable)
-            .args(["--exact", "installed_primitive_providers", "--nocapture"])
-            .env("RILL_PRIMITIVES_TEST_PREFIX", &prefix)
-            .current_dir(prefix.join("app")),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+    installed::run_in_child(
+        "installed_primitive_providers",
+        installed::Install {
+            std: vec!["core.rill", "compare.rill", "format.rill"],
+            error_source: false,
+            archive: false,
+            app: &[],
+        },
     );
-}
-
-struct Cleanup<'a>(&'a Path);
-impl Drop for Cleanup<'_> {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.0);
-    }
 }
 
 fn installed(prefix: &Path, test_mode: bool, source: &str) -> Graph {

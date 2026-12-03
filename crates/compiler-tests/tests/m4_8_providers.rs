@@ -1,3 +1,7 @@
+#[path = "support/installed.rs"]
+mod installed;
+mod support;
+
 use compiler::analysis::conversions::RegistrationIssueKind;
 use compiler::analysis::scalars::data::DataExpression;
 use compiler::analysis::scalars::{BodyOwner, NodeFactKind, ScalarUnsupported};
@@ -9,13 +13,10 @@ use compiler::loader::{
 use compiler::parser::NodeKind;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
-use std::process::Command;
 
 #[test]
 fn installed_formatting_and_conversions() {
-    if let Some(root) = std::env::var_os("RILL_PROVIDER_TEST_ROOT") {
-        let root = PathBuf::from(root);
+    if let Some(root) = installed::child_root() {
         for test_mode in [false, true] {
             let graph = load_installed(InstalledRequest {
                 entry: root.join("app/main.rill"),
@@ -33,53 +34,31 @@ fn installed_formatting_and_conversions() {
         authority_boundaries(&root);
         return;
     }
-    let root = std::env::temp_dir().join(format!("rill-m48-providers-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(root.clone());
-    for dir in ["bin", "lib/rill/std", "app"] {
-        fs::create_dir_all(root.join(dir)).unwrap();
-    }
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-    for file in [
-        "core.rill",
-        "format.rill",
-        "convert.rill",
-        "result.rill",
-        "error.rill",
-        "option.rill",
-        "compare.rill",
-        "number.rill",
-        "char.rill",
-        "bytes.rill",
-        "string.rill",
-        "collection.rill",
-    ] {
-        fs::copy(source.join(file), root.join("lib/rill/std").join(file)).unwrap();
-    }
-    fs::write(
-        root.join("app/main.rill"),
-        r#"function show(flag: &bool): string { return "not canonical"; }
+    installed::run_in_child(
+        "installed_formatting_and_conversions",
+        installed::Install {
+            std: vec![
+                "core.rill",
+                "format.rill",
+                "convert.rill",
+                "result.rill",
+                "error.rill",
+                "option.rill",
+                "compare.rill",
+                "number.rill",
+                "char.rill",
+                "bytes.rill",
+                "string.rill",
+                "collection.rill",
+            ],
+            error_source: false,
+            archive: false,
+            app: &[(
+                "main.rill",
+                r#"function show(flag: &bool): string { return "not canonical"; }
             function render(flag: bool): string { return `flag=${flag} count=${42i32}`; }"#,
-    )
-    .unwrap();
-    let executable = root.join("bin/provider-probe");
-    rill_test_support::stage_current_exe(&executable).unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(executable)
-            .args([
-                "--exact",
-                "installed_formatting_and_conversions",
-                "--nocapture",
-            ])
-            .env("RILL_PROVIDER_TEST_ROOT", &root)
-            .current_dir(root.join("app")),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+            )],
+        },
     );
 }
 
@@ -341,12 +320,5 @@ fn request(root: &std::path::Path, test_mode: bool) -> InstalledRequest {
         options: BTreeMap::new(),
         test_mode,
         limits: Limits::default(),
-    }
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }

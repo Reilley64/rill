@@ -1,5 +1,8 @@
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/limit.rs"]
 mod limit;
+mod support;
 
 use compiler::analysis::conversions::{
     ErrorAgreement, PairBlocker, PairOutcome, RegistrationIssueKind,
@@ -14,17 +17,11 @@ use compiler::analysis::{AnalysisLimits, QueryError, TypeTerm};
 use compiler::loader::{
     Graph, InstalledRequest, Limits, Origin, Prelude, Request, Selector, load, load_installed,
 };
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{collections::BTreeMap, fs, path::Path};
 
 #[test]
 fn installed_conversions() {
-    if let Some(root) = std::env::var_os("RILL_CONVERSION_TEST_ROOT") {
-        let root = PathBuf::from(root);
+    if let Some(root) = installed::child_root() {
         for mode in [false, true] {
             numeric(&root, mode);
             parsing(&root, mode);
@@ -38,48 +35,32 @@ fn installed_conversions() {
         }
         return;
     }
-    let root = std::env::temp_dir().join(format!("rill-m48-conversions-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Cleanup(root.clone());
-    for dir in ["bin", "lib/rill/std", "app"] {
-        fs::create_dir_all(root.join(dir)).unwrap();
-    }
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
-    for file in [
-        "core.rill",
-        "convert.rill",
-        "number.rill",
-        "char.rill",
-        "bytes.rill",
-        "string.rill",
-        "collection.rill",
-        "option.rill",
-        "result.rill",
-        "error.rill",
-        "format.rill",
-        "compare.rill",
-        "std.rill",
-        "channel.rill",
-        "iter.rill",
-        "mutex.rill",
-        "shared.rill",
-    ] {
-        fs::copy(source.join(file), root.join("lib/rill/std").join(file)).unwrap();
-    }
-    let executable = root.join("bin/conversion-probe");
-    rill_test_support::stage_current_exe(&executable).unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(executable)
-            .args(["--exact", "installed_conversions", "--nocapture"])
-            .env("RILL_CONVERSION_TEST_ROOT", &root)
-            .current_dir(root.join("app")),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+    installed::run_in_child(
+        "installed_conversions",
+        installed::Install {
+            std: vec![
+                "core.rill",
+                "convert.rill",
+                "number.rill",
+                "char.rill",
+                "bytes.rill",
+                "string.rill",
+                "collection.rill",
+                "option.rill",
+                "result.rill",
+                "error.rill",
+                "format.rill",
+                "compare.rill",
+                "std.rill",
+                "channel.rill",
+                "iter.rill",
+                "mutex.rill",
+                "shared.rill",
+            ],
+            error_source: false,
+            archive: false,
+            app: &[],
+        },
     );
 }
 
@@ -961,11 +942,4 @@ fn authority(root: &Path, mode: bool) {
             .provider,
         Some(ConversionProvider::Parse(_))
     ));
-}
-
-struct Cleanup(PathBuf);
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
-    }
 }
