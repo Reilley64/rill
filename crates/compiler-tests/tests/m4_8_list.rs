@@ -624,6 +624,56 @@ fn installed_list() {
     );
 }
 
+#[test]
+fn a_competing_disposer_keeps_the_list_disposal_pending() {
+    if let Some(root) = installed::child_root() {
+        use compiler::analysis::typed::{CollectionOperation::*, OwnershipCoverage};
+
+        for test_mode in [false, true] {
+            let graph = loader::load_installed(InstalledRequest {
+                entry: root.join("app/main.rill"),
+                target: env!("RILL_ANALYSIS_TARGET").into(),
+                options: Default::default(),
+                test_mode,
+                limits: Limits::default(),
+            })
+            .unwrap();
+            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let dispose = report
+                .collection_protection()
+                .find(|p| p.operation == DisposeList)
+                .unwrap();
+            assert!(dispose.provider.is_some());
+            assert_eq!(dispose.coverage, OwnershipCoverage::Pending);
+            assert!(report.collection_overlaps().is_empty());
+            let copy = report
+                .collection_protection()
+                .find(|p| p.operation == CopyList)
+                .unwrap();
+            assert_eq!(copy.coverage, OwnershipCoverage::Clear);
+        }
+        return;
+    }
+    installed::run_in_child(
+        "a_competing_disposer_keeps_the_list_disposal_pending",
+        installed::Install {
+            std: vec!["core.rill", "collection.rill", "option.rill", "iter.rill"],
+            error_source: false,
+            archive: false,
+            app: &[(
+                "main.rill",
+                "
+        import std::collection::{List as Items};
+        type Key = { value: i32 };
+        implement dispose(value: Items<Key>): void { while (true) {} }
+        function independent(xs: Items<Key>): void { dispose(xs); }
+        function duplicated(xs: &Items<bool>): Items<bool> { return copy(xs); }
+    ",
+            )],
+        },
+    );
+}
+
 fn check_copy_and_dispose(request: &InstalledRequest) {
     use compiler::analysis::scalars::data::DataExpression;
     use compiler::analysis::typed::{CollectionOperation::*, ListTraversal::*, OwnershipCoverage};

@@ -63,6 +63,54 @@ fn installed_option_uses_pinned_sources_in_both_modes() {
     );
 }
 
+#[test]
+fn a_missing_pinned_module_blocks_the_roles_and_keeps_the_others() {
+    if let Some(root) = installed::child_root() {
+        for test_mode in [false, true] {
+            let graph = loader::load_installed(InstalledRequest {
+                entry: root.join("app/main.rill"),
+                target: env!("RILL_ANALYSIS_TARGET").into(),
+                options: BTreeMap::new(),
+                test_mode,
+                limits: Limits::default(),
+            })
+            .unwrap();
+            let report = analyze_typed(&graph, AnalysisLimits::default());
+            assert!(report.core_blockers().contains(&CoreBlocker::Roles));
+            assert!(report.bytes_role().is_none());
+            assert!(report.list_role().is_some());
+            assert!(report.list_lookup_bridge().is_some());
+            assert!(report.option_role().is_some());
+            assert!(report.result_role().is_some());
+            assert!(report.show_role().is_some());
+            assert!(report.copy_role().is_some());
+            assert!(report.dispose_role().is_some());
+            assert!(report.equality_role().is_some());
+            assert!(report.into_role().is_some());
+            assert!(report.try_into_role().is_some());
+        }
+        return;
+    }
+    installed::run_in_child(
+        "a_missing_pinned_module_blocks_the_roles_and_keeps_the_others",
+        installed::Install {
+            std: include_str!("../../../tests/installed/typed/stdlib-sources.txt")
+                .lines()
+                .filter(|module| *module != "bytes.rill")
+                .collect(),
+            error_source: true,
+            archive: true,
+            app: &[(
+                "main.rill",
+                "
+        import std::convert::into;
+        function widen(c: char): u32 { return into<u32>(c); }
+    ",
+            )],
+        },
+    );
+}
+
 fn installed_option(profile: &InstalledRequest) {
     for test_mode in [false, true] {
         let graph = loader::load_installed(InstalledRequest {

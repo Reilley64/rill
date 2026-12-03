@@ -219,6 +219,52 @@ fn installed_ownership_requires_the_built_archive() {
     );
 }
 
+#[test]
+fn a_disposer_over_a_record_of_its_own_module_is_admitted() {
+    if let Some(root) = installed::child_root() {
+        for test_mode in [false, true] {
+            let graph = loader::load_installed(InstalledRequest {
+                entry: root.join("app/main.rill"),
+                target: env!("RILL_ANALYSIS_TARGET").into(),
+                options: BTreeMap::new(),
+                test_mode,
+                limits: Limits::default(),
+            })
+            .unwrap();
+            let report = analyze_typed(&graph, AnalysisLimits::default());
+            assert_eq!(report.completion(), TypedCompletion::Checked);
+            assert!(report.bodies().findings().is_empty());
+            assert!(
+                report
+                    .bodies()
+                    .obligations()
+                    .iter()
+                    .all(|o| o.site.module.origin != Origin::Application)
+            );
+        }
+        return;
+    }
+    installed::run_in_child(
+        "a_disposer_over_a_record_of_its_own_module_is_admitted",
+        installed::Install {
+            std: include_str!("../../../tests/installed/typed/stdlib-sources.txt")
+                .lines()
+                .chain(include_str!("../../../tests/installed/typed/routine-sources.txt").lines())
+                .collect(),
+            error_source: true,
+            archive: true,
+            app: &[(
+                "main.rill",
+                "
+        type Custom = { value: i32 };
+        implement dispose(value: Custom): void { dispose(value.value); }
+        function release(value: Custom): void { dispose(value); }
+    ",
+            )],
+        },
+    );
+}
+
 fn aggregate_classification(root: &Path, request: &InstalledRequest) {
     use compiler::analysis::scalars::generics::{GoalJudgment, GoalState};
     use compiler::analysis::scalars::{NodeFactKind, ScalarUnsupported};
