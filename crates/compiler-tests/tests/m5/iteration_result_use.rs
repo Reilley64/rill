@@ -667,7 +667,6 @@ fn assert_same_site(
 
 #[test]
 fn unsupported_option_binders_keep_their_published_caps() {
-    // ri-qlh.46
     for (fixture, pattern, work, entries, depth) in [
         ("bare_wild", "_", 432142, 55191, 12),
         ("group_wild", "(( _ ))", 432157, 55193, 12),

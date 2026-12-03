@@ -766,7 +766,6 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
     );
 }
 
-// ri-qlh.43
 #[test]
 fn arrow_body_arithmetic_keeps_its_parent_caps() {
     probe(

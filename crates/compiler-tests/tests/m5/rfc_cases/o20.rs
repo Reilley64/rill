@@ -274,7 +274,6 @@ function render(value: i32): string { return `${value}-${1i32}`; }
     );
 }
 
-// ri-qlh.43
 #[test]
 fn unsupported_holes_keep_their_parent_caps() {
     check(

@@ -972,7 +972,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.types
                     .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
-                // ri-qlh.39
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
@@ -980,7 +979,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.types
                     .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
-                // ri-qlh.39
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } => {
@@ -2294,7 +2292,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     }
                     let facts = self.value(value)?;
                     if self.types.is_list_i32(result) || self.types.is_list_text(result) {
-                        // ri-qlh.40
                         return Err(Stop::Pending(value));
                     }
                     let lookup = self.list_element_lookup(facts).is_some()
@@ -2303,7 +2300,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                                 && self.list_lookup_callee(call).is_some()
                         });
                     if !lookup && facts.call.is_some() && self.types.reference_option(&facts.ty) {
-                        // ri-qlh.40
                         return Err(Stop::Pending(value));
                     }
                     let ty = facts.ty.clone();
@@ -2317,7 +2313,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     } else if self.types.text_error_result_role(&ty).is_some()
                         && self.fact(&value).is_none_or(|fact| fact.flow.returns)
                     {
-                        // ri-qlh.40
                         return Err(Stop::Pending(value));
                     } else if lookup {
                         self.list_element_option_slot(value, &ty)?

@@ -355,7 +355,6 @@ function selected(): i32 {
 }
 "####;
 
-// ri-qlh.33
 #[test]
 fn empty_body_and_family_calls_with_record_contents() {
     installed(

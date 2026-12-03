@@ -1901,7 +1901,6 @@ fn installed_pair_invocation(request: &InstalledRequest) {
             let (limits, expected) = if name == "shared" {
                 (AnalysisLimits::default(), Completion::Checked)
             } else {
-                // ri-qlh.49
                 (
                     AnalysisLimits {
                         max_work: 2488,
@@ -1952,7 +1951,6 @@ fn installed_pair_invocation(request: &InstalledRequest) {
         ("function escaping(input: List<i32>): [&i32, i32] {
             return join([() => { let child = 1i32; return &child; }, () => (&input)[0u64]]);
         }", TypedCompletion::Incomplete, true, None),
-        // ri-qlh.49
         ("function nested(): void {
             let outputs = join([(): [Result<bool, i32>, i32] => [Result.Ok(true), 1i32], () => false]);
         }", TypedCompletion::Incomplete, true,

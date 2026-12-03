@@ -502,7 +502,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     if !self.integrated {
                         return Ok(false);
                     }
-                    // ri-qlh.46
                     None
                 }
             }

@@ -636,7 +636,6 @@ fn the_standard_error_root_is_the_one_root_whose_cost_moves() {
                 let report =
                     lower_root(&receipt, module, owner, AnalysisLimits::default()).unwrap();
                 assert_eq!(report.completion(), Completion::Incomplete);
-                // ri-qlh.79
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), b"message");
                 super::roots::assert_limits(&receipt, module, owner, &report, (2431, 279, 4));
                 let parent = lower_root(

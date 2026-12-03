@@ -3861,7 +3861,6 @@ fn an_unchecked_result_pair_gets_no_pair_layout_in_ownership() {
         ),
     ];
     for (blocked, source) in &cases {
-        // ri-qlh.61
         probe_report(
             "scoped_join::an_unchecked_result_pair_gets_no_pair_layout_in_ownership",
             source,

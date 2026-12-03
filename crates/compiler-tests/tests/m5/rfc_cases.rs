@@ -1112,7 +1112,6 @@ function scalar(users: List<&i32>): Option<&i32> {
     },
 ];
 
-// ri-qlh.47
 const O10_LOOKUP_SIBLINGS: &[Source] = &[Source {
     text: r#"
 import std::collection::{get, first};
@@ -1179,7 +1178,6 @@ function discarded(users: List<&User>): void { get(&users, 0u64); }
     },
 }];
 
-// ri-qlh.47
 const O10_GET_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1305,7 +1303,6 @@ function ordered(input: List<i32>): i32 {
     },
 }];
 
-// ri-qlh.38
 const O11_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -1752,7 +1749,6 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
     },
 }];
 
-// ri-qlh.33
 const O13_SIBLINGS: &[Source] = &[
     Source {
         text: r#"
@@ -2329,7 +2325,6 @@ function childLocal(input: &i32): [&i32, &i32] {
     },
 }];
 
-// ri-qlh.43
 const EXCLUSIVE_WRITES_AT_PARENT: &[Source] = &[
     Source {
         text: r#"
@@ -2397,7 +2392,6 @@ function bump(value: &mut Pair): void { value.x += 1i32; }
     },
 ];
 
-// ri-qlh.43
 const EXCLUSIVE_WRITE_SIBLINGS: &[Source] = &[Source {
     text: r#"
 function control(value: &mut i32): void { *value += 1i32; }
@@ -2483,7 +2477,6 @@ function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
     },
 }];
 
-// ri-qlh.43
 const CALL_FIELD_EQUALITY: &[Source] = &[Source {
     text: r#"
 type Point = { x: i32; y: i32 };
@@ -3179,7 +3172,6 @@ fn o13_pre_retained_string_caps_now_give_resource_limit() {
     );
 }
 
-// ri-qlh.38
 #[test]
 fn o13_unsupported_family_store_siblings_stay_incomplete_at_their_calls() {
     run(
@@ -3630,7 +3622,6 @@ fn o24_scoped_children_keep_caller_sources_and_native_has_no_source_form() {
     );
 }
 
-// ri-qlh.44
 const O19_NEIGHBOURS: &str = r#"
 import std::core::dispose as release;
 type Holder = { view: &string; }

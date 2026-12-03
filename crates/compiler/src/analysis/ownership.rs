@@ -1837,7 +1837,6 @@ fn lower<'a, 'g>(
         }
     }
     if owns_guard {
-        // ri-qlh.35
         build.budget.step(parameters.len())?;
         for parameter in parameters {
             if let TypeTerm::Reference { mutable, referent } = parameter.ty.as_ref()
@@ -1858,7 +1857,6 @@ fn lower<'a, 'g>(
         if build.program.slots[*slot].custom_disposer != Some(&header.declaration.id) {
             return Err(Stop::Pending(entry_site));
         }
-        // ri-qlh.36
         let remainder = if build.bindings.nested_record_values.is_empty() {
             build.slot(body, &parameter.ty)?
         } else {
@@ -1933,7 +1931,6 @@ fn lower_implementation<'a, 'g>(
     let site = declaration.node;
     budget.step(1)?;
     let standard = scalar::standard_module(module);
-    // ri-qlh.37
     if (module.key.origin != Origin::Application && !standard)
         || (standard
             && module.key.path == "compare.rill"
@@ -1951,7 +1948,6 @@ fn lower_implementation<'a, 'g>(
         }
     }
     let source = attachment.ok_or(Stop::Pending(site))?;
-    // ri-qlh.34
     if (!standard && source.family.module.origin != Origin::Application)
         || source.family.kind != DeclarationKind::Family
     {
@@ -2851,7 +2847,6 @@ struct Build<'a, 'g, 'b> {
     disposals: build::Disposals<'g>,
     program: build::Program<'a, 'g>,
     delivery: build::ForwardingDelivery<'g>,
-    // ri-qlh.38
     in_loop: bool,
     in_failure: bool,
     scalar_copy_read: Option<NodeId>,

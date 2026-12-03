@@ -321,7 +321,6 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     crate::limit::assert_body_limit(&limited);
                 }
             }
-            // ri-qlh.35
             let moved = lower("movedLocal", AnalysisLimits::default());
             assert_eq!(moved.completion(), Completion::Checked, "mode={mode}");
             assert_eq!(
