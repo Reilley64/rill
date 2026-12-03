@@ -9,7 +9,9 @@ Write no new comment unless it is one of these four forms. The list is closed: a
 1. A license header.
 2. A doc comment (`///`, `//!`) on a public API contract: what a caller may rely on. A doc comment on a private item, or one that narrates the implementation, is not a contract. Nor is one where no other crate can call the item: in a file under `tests/`, `benches/` or `examples/`, or in a crate with no `src/lib.rs`.
 3. `// SAFETY:` on an `unsafe` block or `unsafe impl`, stating why the invariants hold.
-4. A comment that is only a link to a bead, RFC or ADR that explains what the code cannot express. The whole comment is the link: a bead id, a `docs/rfcs/...` path or a `docs/adr/...` path.
+4. A comment that is only a path to an RFC or ADR in this repository. The whole comment is the path: a `docs/rfcs/...` path or a `docs/adr/...` path.
+
+No comment names a bead id, in any source file this policy covers (every tracked `.rs`; `stdlib/**/*.rill`). Code never links to beads. Commit messages and bead comments may still name beads: they are not code. The bead names the site instead (file, function or test, and what the line marked).
 
 Nothing else is kept. In particular these are not forms 1 to 4 and go:
 
@@ -17,6 +19,7 @@ Nothing else is kept. In particular these are not forms 1 to 4 and go:
 - A lint suppression's justification written as a comment. A `reason` argument on the attribute is not a comment; see [Lint reasons](#lint-reasons).
 - A `TODO`, `FIXME` or `NOTE`, a banner, narration, and commented-out code.
 - A link with prose around it.
+- A bead id, alone or with prose.
 
 ## Rill sources
 
@@ -31,7 +34,7 @@ Outside the policy, by path:
 - Rill quoted inside a Rust string, including a Rust test.
 - Workflow YAML (`.github/workflows/*.yml`): [.github/AGENTS.md](../../.github/AGENTS.md) governs its comments, and nothing lints them.
 
-`tools/check_comments.py` reads `stdlib/**/*.rill` in `--tree` and diff mode. A narration comment in a `stdlib/` file fails; a link-only comment passes; a comment in any path above is not read.
+`tools/check_comments.py` reads `stdlib/**/*.rill` in `--tree` and diff mode. A narration comment in a `stdlib/` file fails; a comment that is only an RFC or ADR path passes; a comment that names a bead id fails; a comment in any path above is not read.
 
 ## Lint reasons
 
@@ -48,13 +51,13 @@ The check cannot judge whether a `reason` is concise or related; the reviewer do
 
 - A workaround: fix the root cause, then delete the workaround.
 - A rule or invariant: write a test or a type that enforces it.
-- A decision: record it in a bead, RFC or ADR, and link it with form 4.
+- A decision: record it in an RFC or ADR and link it with form 4, or record it on a bead that names the site.
 
 Code that needs a comment to excuse it is a defect, not a documented limitation. Fix the code.
 
 ## Reviewing
 
-`mise run check:comments` decides form, not substance. A reviewer makes these two checks on every diff that touches a comment or a bead link:
+`mise run check:comments` decides form, not substance. A reviewer makes these two checks on every diff that touches a comment:
 
 1. A surviving doc comment is a contract a caller can rely on, not narration on a `pub` item. The check reads `pub` and cannot tell whether a caller outside the crate sees the item, so ask of each doc comment: what may a caller rely on? Refuse one that describes how the item is built, which test calls it or how a future edit is caught.
-2. Moving a workaround's prose to a bead link is not a fix. A bead linked for an unresolved behavior gap stays open until its root cause is fixed through that bead. Re-running a test that pins `Incomplete` does not close it. Refuse a change that reports the gap as resolved because its comment became a link.
+2. A comment that names a bead is a finding; the bead names the site instead.
