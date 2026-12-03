@@ -276,8 +276,6 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
-    /// The type arguments of a call whose typed facts name no implementation, read from
-    /// the argument types the implementation's parameters are matched against.
     fn derive(
         &self,
         callee: &DeclarationId,
@@ -337,8 +335,6 @@ impl<'a, 'g> Facts<'a, 'g> {
         }
     }
 
-    /// Whether the backend lays out `ty`: text, integers up to 64 bits, lists of text, references
-    /// to such types and records and enums whose members are all such types.
     fn laid_out(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
         budget.step(1)?;
         if depth > 16 {
@@ -460,8 +456,6 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
-    /// Whether a dropped place is a string, or one whose type no fact names: a
-    /// parameter, whose signature the rule has already admitted.
     fn place_is_string(&self, site: Site<'g>, budget: &mut Budget) -> Work<bool> {
         let kind = |ty: &Type<'g>| match ty.as_ref() {
             TypeTerm::Primitive(p) => Some(p.name() == "string"),
