@@ -391,6 +391,95 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
         .then_some((role, success))
     }
 
+    pub(super) fn guard_result_role<'t>(
+        &self,
+        ty: &'t TypeTerm<'g>,
+    ) -> Option<(&'a ResultRole<'g>, &'t Type<'g>)> {
+        let role = self.typed.result_role()?;
+        let TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } = ty
+        else {
+            return None;
+        };
+        let [success, _] = arguments.as_slice() else {
+            return None;
+        };
+        (role.representation.is_some()
+            && *declaration == &role.declaration.id
+            && self.movable_owner_shape(success))
+        .then_some((role, success))
+    }
+
+    pub(super) fn guard_payload_is_record(&self, success: &Type<'g>) -> bool {
+        matches!(
+            success.as_ref(),
+            TypeTerm::Nominal { declaration, arguments }
+                if declaration.kind == DeclarationKind::Record
+                    && arguments.is_empty()
+                    && !self.is_bytes(success)
+        )
+    }
+
+    pub(super) fn guard_payload_owned(
+        &self,
+        success: &Type<'g>,
+        budget: &mut Budget,
+    ) -> ResultOf<bool> {
+        self.movable_owner(success, budget)
+    }
+
+    fn movable_owner_shape(&self, ty: &Type<'g>) -> bool {
+        match ty.as_ref() {
+            TypeTerm::Primitive(_) => true,
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } => {
+                self.is_list_i32(ty)
+                    || self.is_list_text(ty)
+                    || self.is_bytes(ty)
+                    || self.is_bytes_list(ty)
+                    || declaration.kind == DeclarationKind::Record && arguments.is_empty()
+            }
+            _ => false,
+        }
+    }
+
+    fn movable_owner(&self, ty: &Type<'g>, budget: &mut Budget) -> ResultOf<bool> {
+        let TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } = ty.as_ref()
+        else {
+            return Ok(true);
+        };
+        if declaration.kind != DeclarationKind::Record || !arguments.is_empty() || self.is_bytes(ty)
+        {
+            return Ok(true);
+        }
+        let declarations = &self.typed.inventory().type_facts().declarations;
+        budget.step(1 + declarations.len().max(1).ilog2() as usize)?;
+        graph::charge_key(&declaration.module, 1, budget)?;
+        let Some(fields) = self.owned_record_fields(ty) else {
+            return Ok(false);
+        };
+        for field in fields {
+            budget.step(1)?;
+            let supported = match field.ty.as_ref() {
+                TypeTerm::Nominal { .. } if self.unit_enum(&field.ty) => true,
+                _ => {
+                    self.movable_owner_shape(&field.ty) && self.movable_owner(&field.ty, budget)?
+                }
+            };
+            if !supported {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(super) fn forwarded_result_role(&self, ty: &TypeTerm<'g>) -> Option<&'a ResultRole<'g>> {
         let role = self.typed.result_role()?;
         let TypeTerm::Nominal {

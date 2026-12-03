@@ -29,6 +29,7 @@ mod callables;
 mod calls;
 mod guards;
 pub(super) use callables::CallableEvidence;
+pub(super) use guards::AdmittedGuard;
 mod i32_arithmetic;
 mod interpolation;
 mod iteration;
@@ -529,6 +530,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             in_loop: false,
             in_failure: false,
             result_call: None,
+            admitted_results: BTreeMap::new(),
             scalar_copy_read: None,
             callable_evidence: CallableEvidence::default(),
             consumed_receiver: None,
@@ -1936,7 +1938,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let initializer = *statement.children.last().unwrap();
                 self.declare_binding(child, initializer, &mut locals, depth + 2)?;
                 initializer
-            } else if let Some(guard) = self.admitted_guard(child) {
+            } else if let Some(guard) = self.admitted_guard(child)? {
                 self.declare_guard_binder(guard, &mut locals)?;
                 child
             } else {

@@ -191,7 +191,7 @@ pub(super) fn take_result_success<'a, 'g>(
     initialized(&state[operand], node)?;
     state[operand] = State::Vacant;
     if let Some(into) = into {
-        state[into] = State::Initialized(empty.clone());
+        state[slots[into].storage(into)].fill(State::Initialized(empty.clone()));
     }
     Ok(Operation::TakeResultSuccess {
         operand: local(operand),

@@ -10,7 +10,12 @@ use std::collections::BTreeMap;
 type Triple = (usize, usize, usize);
 
 fn text(place: &Place<'_>) -> String {
-    String::from_utf8_lossy(place.root.span.bytes()).into_owned()
+    let root = String::from_utf8_lossy(place.root.span.bytes()).into_owned();
+    match (place.projection, place.field()) {
+        (None, _) => root,
+        (Some(_), Some(field)) => format!("{root}.{}", field.name.as_deref().unwrap()),
+        (Some(projection), None) => panic!("unexpected projection {projection:?}"),
+    }
 }
 
 fn site_text(site: &compiler::analysis::scalars::Site<'_>) -> String {
@@ -77,6 +82,12 @@ fn operation(graph: &loader::Graph, report: &GraphReport<'_>, operation: &Operat
         Operation::TakeOptionPayload { operand, into } => {
             format!("take {} into {}", text(operand), text(into))
         }
+        Operation::TakeResultSuccess { operand, into } => format!(
+            "take success {} into {}",
+            text(operand),
+            into.as_ref().map_or("nothing".to_owned(), text)
+        ),
+        Operation::Drop(place) => format!("drop {}", text(place)),
         Operation::WriteLine { text: place } => format!("write-line {}", text(place)),
         Operation::AppendText { target, text: from } => {
             format!("append {} to {}", text(from), text(target))
@@ -90,6 +101,9 @@ fn operation(graph: &loader::Graph, report: &GraphReport<'_>, operation: &Operat
                     Obligation::Drop(place) => format!("drop {}", text(place)),
                     Obligation::DisposeListText { operand, .. } => {
                         format!("dispose-list {}", text(operand))
+                    }
+                    Obligation::DisposeList { operand, .. } => {
+                        format!("dispose list {}", text(operand))
                     }
                     other => panic!("unexpected cleanup {:.80}", format!("{other:?}")),
                 })

@@ -2858,6 +2858,7 @@ struct Build<'a, 'g, 'b> {
     in_loop: bool,
     in_failure: bool,
     result_call: Option<NodeId>,
+    admitted_results: BTreeMap<NodeId, Option<build::AdmittedGuard<'a, 'g>>>,
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,
