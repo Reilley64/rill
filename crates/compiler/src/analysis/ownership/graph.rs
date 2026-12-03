@@ -62,6 +62,10 @@ pub enum DependencyContract<'g> {
     ListI32Disposal {
         bridge: &'g DeclarationId,
     },
+    ListElementDisposal {
+        bridge: &'g DeclarationId,
+        element: ElementDisposal<'g>,
+    },
     ListLookup {
         bridge: &'g DeclarationId,
     },
@@ -675,6 +679,7 @@ fn analyze<'g>(
                             | DependencyContract::SynchronousListArrows { .. }
                             | DependencyContract::ScopedJoin { .. }
                             | DependencyContract::ListI32Disposal { .. }
+                            | DependencyContract::ListElementDisposal { .. }
                             | DependencyContract::ListLookup { .. }
                             | DependencyContract::ListI32Iteration { .. }
                             | DependencyContract::ListTextCollection { .. }
@@ -1447,6 +1452,16 @@ pub(super) fn visit_dependencies_with<'g>(
                             bridge,
                             ..
                         } => emit(implementation, ListI32Disposal { bridge }, budget)?,
+                        Cleanup::DisposeList {
+                            implementation,
+                            bridge,
+                            element,
+                            ..
+                        } => emit(
+                            implementation,
+                            ListElementDisposal { bridge, element },
+                            budget,
+                        )?,
                         Cleanup::DisposeOwnedListIterI32 {
                             implementation,
                             bridge,

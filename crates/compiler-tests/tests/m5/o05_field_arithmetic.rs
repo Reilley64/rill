@@ -132,18 +132,26 @@ fn named<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declaration 
 
 type Row = (&'static str, usize, usize, usize, &'static str);
 
-fn keeps_parent_caps(test: &str, source: &'static str, graph_stats: Statistics, rows: &[Row]) {
+fn keeps_parent_caps(
+    test: &str,
+    source: &'static str,
+    parent: Statistics,
+    graph_stats: Statistics,
+    rows: &[Row],
+) {
     probe(test, source, |_, module, receipt| {
-        check_incomplete_rows(module, receipt, graph_stats, rows);
+        check_incomplete_rows(module, receipt, parent, graph_stats, rows);
     });
 }
 
 fn check_incomplete_rows<'g>(
     module: &'g loader::Module,
     receipt: &TypedReceipt<'_, 'g>,
+    parent: Statistics,
     graph_stats: Statistics,
     rows: &[Row],
 ) {
+    crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
     let (exact, short) = caps(graph_stats);
     let graph = analyze_ownership(receipt, exact);
     assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -186,6 +194,7 @@ fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
         "o05_field_arithmetic::unsupported_field_arithmetic_keeps_its_parent_caps_and_sites",
         SIBLINGS,
         statistics(199691, 5590, 5),
+        statistics(200052, 5651, 5),
         &[
             ("nested", 2770, 223, 3, "outer.inner.left + outer.extra"),
             (
@@ -263,6 +272,7 @@ fn unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites() {
         "o05_field_arithmetic::unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites",
         WRITE_SIBLINGS,
         statistics(205722, 5894, 5),
+        statistics(206083, 5955, 5),
         &[
             ("localScalar", 2231, 196, 3, "*view += 1i32;"),
             ("nestedField", 2956, 314, 3, "*view += 1i32;"),
@@ -344,9 +354,15 @@ function separate(): i32 {
 }
 "#;
 
-fn stays_incomplete(test: &str, source: &'static str, graph: Statistics, row: Row) {
+fn stays_incomplete(
+    test: &str,
+    source: &'static str,
+    parent: Statistics,
+    graph: Statistics,
+    row: Row,
+) {
     probe(test, source, |_, module, receipt| {
-        check_incomplete_rows(module, receipt, graph, &[row]);
+        check_incomplete_rows(module, receipt, parent, graph, &[row]);
     });
 }
 
@@ -364,6 +380,7 @@ function viaOther(p: &mut i32): void {
 }
 "#,
         statistics(191325, 5018, 5),
+        statistics(191686, 5079, 5),
         ("viaOther", 2273, 103, 2, "*d += 1i32;"),
     );
 }
@@ -382,6 +399,7 @@ function viaReborrow(p: &mut i32): void {
 }
 "#,
         statistics(191449, 5020, 5),
+        statistics(191810, 5081, 5),
         ("viaReborrow", 2277, 105, 2, "*d += 1i32;"),
     );
 }

@@ -310,6 +310,10 @@ impl<'g> TypedReport<'g> {
         self.collections.list
     }
 
+    pub fn bytes_role(&self) -> Option<&'g super::Declaration> {
+        self.core.conversions.bytes_representation()
+    }
+
     pub fn list_operations_artifact(&self) -> Option<crate::loader::CollectionArtifact<'g>> {
         self.collections.list_operations_artifact()
     }

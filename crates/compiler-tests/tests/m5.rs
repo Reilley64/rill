@@ -82,6 +82,8 @@ mod roots;
 mod scoped_jobs;
 #[path = "m5/scoped_join.rs"]
 mod scoped_join;
+#[path = "m5/std_records.rs"]
+mod std_records;
 mod support;
 #[path = "m5/tuples.rs"]
 mod tuples;
@@ -799,6 +801,19 @@ fn probe_report_with_modules(
 }
 
 fn assert_pre_equality_graph_cap(
+    receipt: &TypedReceipt<'_, '_>,
+    (work, entries, depth): (usize, usize, usize),
+) {
+    let old = AnalysisLimits {
+        max_work: work,
+        max_entries: entries,
+        max_depth: depth,
+    };
+    let report = compiler::analysis::ownership::analyze_ownership(receipt, old);
+    crate::limit::assert_graph_limit(&report);
+}
+
+fn assert_old_graph_cap(
     receipt: &TypedReceipt<'_, '_>,
     (work, entries, depth): (usize, usize, usize),
 ) {

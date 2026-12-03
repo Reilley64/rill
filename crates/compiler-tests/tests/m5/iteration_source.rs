@@ -400,11 +400,12 @@ fn grouped_computed_source_keeps_the_pre_literal_budget() {
                 b"for (let item of (((make(gate?))))) { let _ = &item; break; }"
             );
             assert_pre_equality_graph_cap(receipt, (192469, 4596, 4));
+            assert_old_graph_cap(receipt, (197376, 5550, 5));
             let graph = analyze_ownership(
                 receipt,
                 AnalysisLimits {
-                    max_work: 197376,
-                    max_entries: 5550,
+                    max_work: 197737,
+                    max_entries: 5611,
                     max_depth: 5,
                 },
             );
@@ -431,9 +432,10 @@ fn unproved_list_sources_keep_their_old_caps() {
         CONTROLS,
         |_, module, receipt| {
             assert_pre_equality_graph_cap(receipt, (192_283, 4593, 4));
+            assert_old_graph_cap(receipt, (197_190, 5547, 5));
             let stats = Statistics {
-                work: 197_190,
-                entries: 5547,
+                work: 197_551,
+                entries: 5608,
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);
