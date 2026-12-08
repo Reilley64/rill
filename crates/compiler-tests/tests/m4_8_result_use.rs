@@ -946,19 +946,25 @@ fn installed_with(
 }
 
 fn installed_graphs(test: &str, source: &str, each: impl Fn(&Graph)) {
+    installed_sources(test, &[source], |_, graph| each(graph));
+}
+
+fn installed_sources(test: &str, sources: &[&str], each: impl Fn(usize, &Graph)) {
     if let Some(root) = installed::child_root() {
         let entry = root.join("app/main.rill");
-        fs::write(&entry, source).unwrap();
-        for test_mode in [false, true] {
-            let graph = loader::load_installed(InstalledRequest {
-                entry: entry.clone(),
-                target: env!("RILL_ANALYSIS_TARGET").into(),
-                options: Default::default(),
-                test_mode,
-                limits: Limits::default(),
-            })
-            .unwrap();
-            each(&graph);
+        for (index, source) in sources.iter().enumerate() {
+            fs::write(&entry, source).unwrap();
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    entry: entry.clone(),
+                    target: env!("RILL_ANALYSIS_TARGET").into(),
+                    options: Default::default(),
+                    test_mode,
+                    limits: Limits::default(),
+                })
+                .unwrap();
+                each(index, &graph);
+            }
         }
         return;
     }
@@ -1011,6 +1017,127 @@ fn a_list_loop_whose_body_always_returns_can_still_end_without_a_yield() {
                 .expect("checked body")
                 .flow;
             assert!(flow.normal && flow.returns);
+        },
+    );
+}
+
+const SWAP_HEAD: &str = "import std::result::Result;
+    function make(): Result<bool, bool> { return Result.Ok(true); }
+    function f<T, U>(x: T, y: U, again: bool): void { k(x, y, again); }
+    ";
+const SWAP_K: &str = "function k<A, B>(a: A, b: B, again: bool): void { if (again) { f(b, a, false); } else { let _ = a; } }
+    ";
+
+fn swap_hole() -> String {
+    format!("{SWAP_HEAD}{SWAP_K}function start(): void {{ f(make(), 1i32, true); }}")
+}
+
+fn swap_unrolled() -> String {
+    format!(
+        "{SWAP_HEAD}function k<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
+        function f2<T, U>(x: T, y: U, again: bool): void {{ k2(x, y, again); }}
+        function k2<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
+        function start(): void {{ f(make(), 1i32, true); }}"
+    )
+}
+
+fn discards_and_completion(
+    report: &compiler::analysis::typed::TypedReport<'_>,
+) -> (TypedCompletion, Vec<String>, Vec<String>) {
+    (
+        report.completion(),
+        instances(report),
+        pending_in_application(report),
+    )
+}
+
+#[test]
+fn a_back_call_that_swaps_its_binders_reports_the_result_the_unrolled_form_reports() {
+    installed_sources(
+        "a_back_call_that_swaps_its_binders_reports_the_result_the_unrolled_form_reports",
+        &[&swap_hole(), &swap_unrolled()],
+        |index, graph| {
+            let report = analyze_typed(graph, AnalysisLimits::default());
+            let uses = report.result_use().unwrap();
+            let rendered: Vec<_> = uses
+                .discards()
+                .iter()
+                .filter(|w| w.origin.module.origin == Origin::Application)
+                .map(|w| {
+                    assert_eq!(w.code(), "R0103");
+                    w.origin.span.bytes().escape_ascii().to_string()
+                })
+                .collect();
+            assert_eq!(rendered, ["b: B"]);
+            let (completion, instances, pending) = discards_and_completion(&report);
+            assert_eq!(completion, TypedCompletion::SourceRejected);
+            assert_eq!(pending, Vec::<String>::new());
+            let exit = [
+                "{ if (again) { f(b, a, false); } else { let _ = a; } }",
+                "{ if (again) { f2(b, a, false); } else { let _ = a; } }",
+            ][index];
+            assert_eq!(
+                instances,
+                [format!(
+                    "b: B exit {exit} via f(make(), 1i32, true) with result.rill<bool, bool>, i32"
+                )]
+            );
+        },
+    );
+}
+
+#[test]
+fn a_call_that_reaches_the_generic_body_directly_reports_the_result() {
+    installed_sources(
+        "a_call_that_reaches_the_generic_body_directly_reports_the_result",
+        &[&format!(
+            "{SWAP_HEAD}{SWAP_K}function start(): void {{ k(1i32, make(), false); }}"
+        )],
+        |_, graph| {
+            let report = analyze_typed(graph, AnalysisLimits::default());
+            let (completion, instances, pending) = discards_and_completion(&report);
+            assert_eq!(completion, TypedCompletion::SourceRejected);
+            assert_eq!(pending, Vec::<String>::new());
+            assert_eq!(
+                instances,
+                [
+                    "b: B exit { if (again) { f(b, a, false); } else { let _ = a; } } via k(1i32, make(), false) with i32, result.rill<bool, bool>"
+                ]
+            );
+        },
+    );
+}
+
+#[test]
+fn a_back_call_that_swaps_its_binders_and_acknowledges_both_is_checked() {
+    installed_sources(
+        "a_back_call_that_swaps_its_binders_and_acknowledges_both_is_checked",
+        &[&format!(
+            "{SWAP_HEAD}function k<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f(b, a, false); }} else {{ let _ = a; let _ = b; }} }}
+            function start(): void {{ f(make(), 1i32, true); }}"
+        )],
+        |_, graph| {
+            let report = analyze_typed(graph, AnalysisLimits::default());
+            let (completion, instances, pending) = discards_and_completion(&report);
+            assert_eq!(completion, TypedCompletion::Checked);
+            assert_eq!(instances, Vec::<String>::new());
+            assert_eq!(pending, Vec::<String>::new());
+        },
+    );
+}
+
+#[test]
+fn a_back_call_that_grows_the_type_ends_in_resource_limit() {
+    installed_graphs(
+        "a_back_call_that_grows_the_type_ends_in_resource_limit",
+        "import std::option::Option;
+        function f<T>(x: T, again: bool): void { k(x, again); }
+        function k<A>(a: A, again: bool): void { if (again) { f(Option.Some(a), false); } }
+        function start(): void { f(1i32, true); }",
+        |graph| {
+            let report = analyze_typed(graph, AnalysisLimits::default());
+            assert_eq!(report.completion(), TypedCompletion::ResourceLimit);
+            limit::assert_typed_limit(&report);
         },
     );
 }

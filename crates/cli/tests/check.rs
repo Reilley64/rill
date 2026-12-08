@@ -187,3 +187,28 @@ fn a_binary_outside_an_installation_fails_without_a_pass() {
         stderr(&output)
     );
 }
+
+#[test]
+fn a_result_dropped_through_a_swapping_back_call_exits_one_with_r0103_and_its_exact_report() {
+    let installation = Installation::stage("swap-back-call");
+    let output = installation.check(
+        "import std::result::Result;
+function make(): Result<bool, bool> { return Result.Ok(true); }
+function f<T, U>(x: T, y: U, again: bool): void { k(x, y, again); }
+function k<A, B>(a: A, b: B, again: bool): void { if (again) { f(b, a, false); } else { let _ = a; } }
+function start(): void { f(make(), 1i32, true); }
+",
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
+    let body = "{ if (again) { f(b, a, false); } else { let _ = a; } }";
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "error[R0103]: a Result is discarded when its scope ends\n --> {}:4:50\n  |\n4 | function k<A, B>(a: A, b: B, again: bool): void {body}\n  |                                                  {}\n",
+            entry.display(),
+            "^".repeat(body.len())
+        )
+    );
+}
