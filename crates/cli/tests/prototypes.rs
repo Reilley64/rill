@@ -1439,3 +1439,58 @@ fn a_grouped_call_argument_runs_as_its_ungrouped_control() {
         );
     }
 }
+
+fn call_with_arguments(count: usize) -> (String, String) {
+    let letters = ["a", "b", "c", "d", "e", "f"];
+    let parameters = (0..count)
+        .map(|index| format!("{}: &string", letters[index]))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let arguments = (0..count)
+        .map(|index| format!("&\"{}\"", letters[index]))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let reads = (0..count)
+        .map(|index| format!("log({});\n", letters[index]))
+        .collect::<String>();
+    let direct = (0..count)
+        .map(|index| format!("log(&\"{}\");\n", letters[index]))
+        .collect::<String>();
+    (
+        format!(
+            "import std::log;\nfunction show({parameters}): void {{\n{reads}}}\nshow({arguments});\n"
+        ),
+        format!("import std::log;\n{direct}"),
+    )
+}
+
+fn assert_call_runs_as_its_control(name: &str, count: usize) {
+    let (variant, control) = call_with_arguments(count);
+    let workspace = Workspace::new(name);
+    let control = workspace.entry("control.rill", &control);
+    let variant = workspace.entry("variant.rill", &variant);
+    let expected: Vec<u8> = ["a", "b", "c", "d", "e", "f"][..count]
+        .iter()
+        .flat_map(|letter| format!("{letter}\n").into_bytes())
+        .collect();
+    let flags = ["--check-allocations"];
+    let wanted = run_with(&workspace, &flags, &control, &[]);
+    assert_eq!(wanted.status.code(), Some(0), "{}", stderr(&wanted));
+    assert_eq!(wanted.stdout, expected);
+    assert_eq!(stderr(&wanted), "live allocations: 0\n");
+    let output = run_with(&workspace, &flags, &variant, &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, wanted.stdout, "{}", stderr(&output));
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_call_of_four_arguments_runs_as_its_control() {
+    assert_call_runs_as_its_control("call-places-four", 4);
+}
+
+#[test]
+fn a_call_of_five_arguments_runs_as_its_control() {
+    assert_call_runs_as_its_control("call-places-five", 5);
+}

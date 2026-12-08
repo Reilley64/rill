@@ -410,11 +410,13 @@ pub struct Place<'g> {
     pub projection: Option<Projection<'g>>,
 }
 
-const INLINE_ARGUMENTS: usize = 4;
+/// The most argument places a call holds in the operation itself, with no
+/// charge to the budget.
+pub const INLINE_ARGUMENTS: usize = 4;
 
-/// The places a call reads its arguments from, in argument order. A list of
-/// up to four places is held in the operation itself; a longer list is one
-/// vector.
+/// The places a call reads its arguments from, in argument order. A list of up
+/// to `INLINE_ARGUMENTS` places is held in the operation itself; a longer list
+/// is one vector.
 pub enum CallArguments<'g> {
     Inline {
         len: usize,

@@ -1,6 +1,6 @@
 use super::output::{programs, startup};
 use super::*;
-use compiler::analysis::ownership::{Place, analyze_ownership};
+use compiler::analysis::ownership::{CallArguments, INLINE_ARGUMENTS, Place, analyze_ownership};
 
 const HEAD: &str = "import std::log;
 import std::collection::get as at;
@@ -118,4 +118,52 @@ fn a_call_with_more_than_four_arguments_publishes_every_argument_place() {
             );
         },
     );
+}
+
+#[test]
+fn a_call_holds_its_arguments_inline_up_to_the_inline_limit_and_in_a_vector_past_it() {
+    for (count, inline) in [(INLINE_ARGUMENTS, true), (INLINE_ARGUMENTS + 1, false)] {
+        let parameters = (0..count)
+            .map(|index| format!("p{index}: i32"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let values = (0..count)
+            .map(|index| format!("{index}i32"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let source = format!(
+            "{}\nfunction total({parameters}): i32 {{ return p0; }}\nlet sum = total({values});\n",
+            super::IMPORTS
+        );
+        programs(
+            "call_places::a_call_holds_its_arguments_inline_up_to_the_inline_limit_and_in_a_vector_past_it",
+            &[&source],
+            |_, _, receipt| {
+                let report = analyze_ownership(receipt, AnalysisLimits::default());
+                let root = startup(&report);
+                assert_eq!(root.completion(), Completion::Checked);
+                let mir = root.mir().unwrap();
+                let arguments = straight_blocks(mir, mir.entry)
+                    .into_iter()
+                    .find_map(|block| match &block.operation {
+                        Operation::Call { arguments, .. } if arguments.len() == count => {
+                            Some(arguments)
+                        }
+                        _ => None,
+                    })
+                    .expect("the call");
+                assert_eq!(
+                    matches!(arguments, CallArguments::Inline { .. }),
+                    inline,
+                    "{count} arguments"
+                );
+                assert_eq!(
+                    arguments.iter().map(text).collect::<Vec<_>>(),
+                    (0..count)
+                        .map(|index| format!("{index}i32"))
+                        .collect::<Vec<_>>()
+                );
+            },
+        );
+    }
 }
