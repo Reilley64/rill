@@ -429,7 +429,7 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
     );
 }
 
-fn assert_rule_cost(test: &str, program: &str, work: usize, entries: usize) {
+fn assert_rule_cost(test: &str, program: &str, work: usize, entries: usize, old: (usize, usize)) {
     let main = format!("{}\n{program}", super::IMPORTS);
     fixture_with_main(test, &main, &[""], |_, request, graph, receipt, typed| {
         if request.test_mode {
@@ -458,6 +458,11 @@ fn assert_rule_cost(test: &str, program: &str, work: usize, entries: usize) {
             };
             assert!(statistics.work <= short.max_work && statistics.entries <= short.max_entries);
         }
+        let old = limits(old.0, old.1);
+        let Compilability::Blocked(Blocker::ResourceLimit { statistics }) = decide(old) else {
+            panic!("the old cap must give ResourceLimit: {old:?}")
+        };
+        assert!(statistics.work <= old.max_work && statistics.entries <= old.max_entries);
     });
 }
 
@@ -466,8 +471,9 @@ fn the_rule_meters_a_compilable_program_exactly() {
     assert_rule_cost(
         "compilable::the_rule_meters_a_compilable_program_exactly",
         &format!("{READY}ready(&\"x\");\n"),
-        15370,
+        15375,
         352,
+        (15370, 352),
     );
 }
 
