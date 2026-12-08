@@ -22,6 +22,8 @@ const APPEND_GROWTH: &str = include_str!("../../../tests/prototypes/string-appen
 const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
 const ACCEPTANCE: &str = include_str!("../../../prototypes/00-hello.rill");
 const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
+const TEMPLATE_VIEW: &str = "function ready(text: &string): void {}\nready(&`x`);\n";
+const LITERAL_VIEW: &str = "function ready(text: &string): void {}\nready(&\"x\");\n";
 const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
 
 struct Workspace {
@@ -642,6 +644,56 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
         "true",
     );
     assert!(!workspace.work.join("app/built").exists());
+}
+
+#[test]
+fn a_static_view_of_a_template_is_r0605_from_check_build_and_run_alike() {
+    let workspace = Workspace::new("template-view");
+    let entry = workspace.entry("main.rill", TEMPLATE_VIEW);
+    let identity = workspace.identity(&entry);
+    let before = workspace.files();
+    let call = TEMPLATE_VIEW.lines().nth(1).unwrap();
+    let column = call.find("`x`").unwrap() + 1;
+    for command in ["check", "build", "run"] {
+        assert_unsupported_shape(
+            &workspace.rill(&[command, &entry]),
+            &identity,
+            2,
+            column,
+            call,
+            "`x`",
+        );
+        assert_eq!(workspace.files(), before);
+        workspace.assert_no_scratch();
+    }
+    assert_unsupported_shape(
+        &workspace.rill(&["build", &entry, "-o", "app/built"]),
+        &identity,
+        2,
+        column,
+        call,
+        "`x`",
+    );
+    assert!(!workspace.work.join("app/built").exists());
+}
+
+#[test]
+fn a_static_view_of_a_string_literal_still_builds_and_runs() {
+    let workspace = Workspace::new("literal-view");
+    let entry = workspace.entry("main.rill", LITERAL_VIEW);
+    for command in ["check", "run"] {
+        let output = workspace.rill(&[command, &entry]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+    }
+    let output = workspace.rill(&["build", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let built = workspace.command(&workspace.work.join("main"), &[], None);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    assert!(built.stdout.is_empty(), "{built:?}");
 }
 
 #[test]
