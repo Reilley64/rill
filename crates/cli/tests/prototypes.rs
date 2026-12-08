@@ -1566,3 +1566,58 @@ fn a_call_of_four_arguments_runs_as_its_control() {
 fn a_call_of_five_arguments_runs_as_its_control() {
     assert_call_runs_as_its_control("call-places-five", 5);
 }
+
+const KEPT_IMPORTS: &str = "import std::log;\n";
+
+fn kept_program(binding: &str) -> String {
+    format!("{KEPT_IMPORTS}{binding}\nlog(&s);\n")
+}
+
+fn assert_place_type_program_runs(name: &str, control: &str, variants: &[&str]) {
+    let workspace = Workspace::new(name);
+    let control = workspace.entry("control.rill", control);
+    let flags = ["--check-allocations"];
+    let wanted = run_with(&workspace, &flags, &control, &[]);
+    assert_eq!(wanted.status.code(), Some(0), "{}", stderr(&wanted));
+    assert_eq!(wanted.stdout, b"kept\n");
+    assert_eq!(stderr(&wanted), "live allocations: 0\n");
+    for (index, source) in variants.iter().enumerate() {
+        let entry = workspace.entry(&format!("variant{index}.rill"), source);
+        for command in ["check", "build"] {
+            let output = workspace.rill(&[command, &entry]);
+            assert_eq!(
+                output.status.code(),
+                Some(0),
+                "{command} of {source}: {}",
+                stderr(&output)
+            );
+        }
+        let output = run_with(&workspace, &flags, &entry, &[]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{source}: {}",
+            stderr(&output)
+        );
+        assert_eq!(
+            output.stdout,
+            wanted.stdout,
+            "{source}: {}",
+            stderr(&output)
+        );
+        assert_eq!(stderr(&output), "live allocations: 0\n", "{source}");
+    }
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_grouped_let_binder_of_an_owned_string_runs_as_its_ungrouped_control() {
+    assert_place_type_program_runs(
+        "place-types-let",
+        &kept_program("let s = \"kept\";"),
+        &[
+            &kept_program("let (s) = \"kept\";"),
+            &kept_program("let ((s)) = \"kept\";"),
+        ],
+    );
+}
