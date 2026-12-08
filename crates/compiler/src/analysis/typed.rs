@@ -626,6 +626,59 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     report
 }
 
+pub(in crate::analysis) struct RejectionLists<'a, 'g> {
+    pub graph: &'g Graph,
+    pub body_findings: &'a [super::scalars::ScalarFinding<'g>],
+    pub annotation_findings: &'a super::PartialFacts<'g>,
+    pub public_interface_findings: &'a [PublicInterfaceFinding<'g>],
+    pub result_discards: &'a [ResultDiscard<'g>],
+    pub declaration_issues: &'a [super::ordinary::DeclarationIssue<'g>],
+    pub conversion_families:
+        &'a crate::loader::keyed::DeclarationTable<'g, super::conversions::ConversionFamily<'g>>,
+    pub ownership_overlaps: &'a [OwnershipOverlap<'g>],
+    pub collection_overlaps: &'a [CollectionOverlap<'g>],
+    pub primitive_protection: &'a [PrimitiveProtection<'g>],
+    pub unprotected_result_constructor: Option<&'g super::Declaration>,
+}
+
+impl<'g> TypedReport<'g> {
+    pub(in crate::analysis) fn rejection_lists(&self) -> RejectionLists<'_, 'g> {
+        let Self {
+            inventory,
+            bodies,
+            public_interface_findings,
+            core,
+            ownership,
+            collection_overlaps,
+            result_use,
+            routine: _routine,
+            collections: _collections,
+            completion: _completion,
+            protected_violation: _protected_violation,
+            core_blockers: _core_blockers,
+            statistics: _statistics,
+            not_performed: _not_performed,
+        } = self;
+        RejectionLists {
+            graph: inventory.graph(),
+            body_findings: bodies.findings(),
+            annotation_findings: bodies.annotations(),
+            public_interface_findings,
+            result_discards: result_use.as_ref().map_or(&[], ResultUseReport::discards),
+            declaration_issues: inventory.declaration_issues(),
+            conversion_families: &core.conversions.families,
+            ownership_overlaps: &ownership.overlaps,
+            collection_overlaps,
+            primitive_protection: &core.primitives.protection,
+            unprotected_result_constructor: core
+                .result
+                .as_ref()
+                .filter(|role| !role.constructor_protected)
+                .and_then(|role| role.constructor),
+        }
+    }
+}
+
 impl TypedReport<'_> {
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {

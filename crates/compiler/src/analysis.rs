@@ -257,6 +257,7 @@ pub enum FindingKind {
 #[derive(Clone, Debug)]
 pub struct Finding<'g> {
     pub kind: FindingKind,
+    pub module: &'g ModuleKey,
     pub span: &'g Span,
     pub candidates: Vec<&'g Declaration>,
     pub bindings: Vec<&'g Binding>,
@@ -497,6 +498,7 @@ impl<'g> Analyzer<'g> {
             (&module.key, span.start(), kind),
             Finding {
                 kind,
+                module: &module.key,
                 span,
                 candidates: Vec::new(),
                 bindings: Vec::new(),
@@ -524,6 +526,7 @@ impl<'g> Analyzer<'g> {
             (&module.key, span.start(), kind),
             Finding {
                 kind,
+                module: &module.key,
                 span,
                 candidates,
                 bindings: vec![binding],
@@ -546,6 +549,7 @@ impl<'g> Analyzer<'g> {
             (&module.key, span.start(), kind),
             Finding {
                 kind,
+                module: &module.key,
                 span,
                 candidates: vec![declaration],
                 bindings,
@@ -1021,6 +1025,7 @@ impl<'g> Analyzer<'g> {
                         (&module.key, n.span.start(), FindingKind::AmbiguousVariant),
                         Finding {
                             kind: FindingKind::AmbiguousVariant,
+                            module: &module.key,
                             span: &n.span,
                             candidates,
                             bindings,
