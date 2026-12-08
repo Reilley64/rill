@@ -379,6 +379,11 @@ fn installed_routine_pin_and_origin_are_independent_of_spelling() {
                     FailureKind::InvalidRequest
                 );
                 fs::write(&request.entry, BASE).unwrap();
+                assert_eq!(
+                    loader::load_installed(request.clone()).unwrap_err().kind,
+                    FailureKind::InvalidRequest
+                );
+                fs::remove_file(&pin).unwrap();
                 let graph = loader::load_installed(request.clone()).unwrap();
                 captured_keys(&graph, false);
                 assert!(
@@ -386,7 +391,6 @@ fn installed_routine_pin_and_origin_are_independent_of_spelling() {
                         .receipt()
                         .is_some()
                 );
-                fs::remove_file(&pin).unwrap();
                 fs::write(&request.entry, format!("{BASE}\n{SHARED}")).unwrap();
                 let error = loader::load_installed(request.clone()).unwrap_err();
                 assert_eq!(error.kind, FailureKind::SourceRejected);
