@@ -400,11 +400,9 @@ fn ordinary<'a, 'g>(
                 into: local(into),
             }
         } else {
-            budget.step(call.args.len())?;
-            budget.reserve(call.args.len())?;
             Operation::Call {
                 callee: call.callee,
-                arguments: call.args.iter().copied().map(local).collect(),
+                arguments: CallArguments::new(&call.args, local, budget)?,
                 into: call.into.map(local),
             }
         },
