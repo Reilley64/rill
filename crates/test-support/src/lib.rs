@@ -3,7 +3,10 @@ use std::{
     io::{self, ErrorKind, Write},
     path::Path,
     process::{Child, Command, Output, Stdio},
-    sync::{Mutex, MutexGuard},
+    sync::{
+        Mutex, MutexGuard,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -16,6 +19,7 @@ const SIGKILL: i32 = 9;
 const KILLED_AT_LAUNCH: Duration = Duration::from_secs(1);
 
 static LAUNCH: Mutex<()> = Mutex::new(());
+static RETRIES: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Retry {
@@ -35,7 +39,7 @@ impl Retry {
 
 /// The number of retries [`run_staged`] has made in this process.
 pub fn staged_retries() -> usize {
-    0
+    RETRIES.load(Ordering::SeqCst)
 }
 
 fn launch() -> MutexGuard<'static, ()> {
@@ -98,8 +102,12 @@ pub fn spawn_staged(command: &mut Command) -> io::Result<Child> {
 /// A child that dies by `SIGKILL` in under one second with no standard output
 /// and no standard error was killed by the host at launch, not by its own
 /// work: it is run once more, after one line on standard error that names the
-/// calling test, the signal and the elapsed time of the first attempt. Any
-/// other result is returned at once, and there is never a second retry.
+/// calling test, the program, the signal and the elapsed time of the first
+/// attempt, and [`staged_retries`] counts the retry. Any other result is
+/// returned at once, and there is never a second retry.
+///
+/// When the environment variable `CI` is `true`, a retry makes the calling
+/// test panic once the second attempt has finished.
 pub fn run_staged(command: &mut Command) -> io::Result<Output> {
     run(command, Retry::from_environment())
 }
@@ -110,13 +118,14 @@ fn retry_line(thread: &str, program: &str, elapsed: Duration) -> String {
     )
 }
 
-fn run(command: &mut Command, _retry: Retry) -> io::Result<Output> {
+fn run(command: &mut Command, retry: Retry) -> io::Result<Output> {
     let started = Instant::now();
     let output = spawn_staged(command)?.wait_with_output()?;
     let elapsed = started.elapsed();
     if !killed_at_launch(&output, elapsed) {
         return Ok(output);
     }
+    RETRIES.fetch_add(1, Ordering::SeqCst);
     let thread = thread::current();
     let program = Path::new(command.get_program()).display().to_string();
     let _ = writeln!(
@@ -124,7 +133,13 @@ fn run(command: &mut Command, _retry: Retry) -> io::Result<Output> {
         "{}",
         retry_line(thread.name().unwrap_or("unnamed thread"), &program, elapsed)
     );
-    spawn_staged(command)?.wait_with_output()
+    let second = spawn_staged(command)?.wait_with_output()?;
+    assert!(
+        retry == Retry::Allow,
+        "child {program} was killed by signal {SIGKILL} at launch and run again in CI; the second attempt ended with {:?}",
+        second.status
+    );
+    Ok(second)
 }
 
 #[cfg(unix)]
