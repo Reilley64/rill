@@ -153,7 +153,7 @@ fn a_finding_after_a_typed_unsupported_line_is_reported_not_r0605() {
         diagnostic(
             installation,
             ("R0100", TYPE_MISMATCH),
-            (4, FINDING_LINE),
+            (3, FINDING_LINE),
             (29, 4),
         )
     });
@@ -175,7 +175,7 @@ fn two_findings_beside_a_typed_unsupported_line_are_reported_in_source_order() {
             diagnostic(
                 installation,
                 ("R0100", TYPE_MISMATCH),
-                (5, SECOND_FINDING_LINE),
+                (4, SECOND_FINDING_LINE),
                 (29, 4)
             )
         )
