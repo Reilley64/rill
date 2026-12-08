@@ -1074,6 +1074,52 @@ fn r03_a_moved_value_is_never_disposed_by_startup() {
     assert_eq!(stderr(&output), "live allocations: 0\n");
 }
 
+const WILDCARD_INPUTS: &str = "import std::panic;
+import std::env::{inputs, args};
+
+guard let _ = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+";
+
+const WILDCARD_ARGUMENTS: &str = "import std::panic;
+import std::env::{inputs, args};
+
+guard let snapshot = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+guard let _ = args(&snapshot) else {
+  panic(\"an argument is not valid UTF-8\");
+}
+";
+
+fn assert_runs_with_no_live_allocations(test: &str, name: &str, source: &str) {
+    let workspace = Workspace::new(test);
+    let entry = workspace.entry(name, source);
+    let output = run_with(&workspace, &["--check-allocations"], &entry, &["Ada"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+}
+
+#[test]
+fn a_wildcard_guard_over_inputs_disposes_the_startup_snapshot() {
+    assert_runs_with_no_live_allocations(
+        "wildcard-inputs",
+        "wildcard-inputs.rill",
+        WILDCARD_INPUTS,
+    );
+}
+
+#[test]
+fn a_wildcard_guard_over_args_disposes_the_argument_list() {
+    assert_runs_with_no_live_allocations(
+        "wildcard-arguments",
+        "wildcard-arguments.rill",
+        WILDCARD_ARGUMENTS,
+    );
+}
+
 #[test]
 fn r02c_startup_values_are_cleaned_up_before_a_normal_exit() {
     let workspace = Workspace::new("r02c");

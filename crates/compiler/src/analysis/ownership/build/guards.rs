@@ -375,6 +375,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let no = self.statement(guard.failure, end, exits, depth + 1);
         self.in_failure = outer;
         let no = no?;
+        let (_, success) = self
+            .types
+            .guard_result_role(carrier)
+            .ok_or(Stop::Pending(node))?;
+        let (into, next) = match into {
+            None if !matches!(success.as_ref(), TypeTerm::Primitive(_)) || owns_text(success) => {
+                if self.body == self.module.syntax.root && self.types.is_list_text(success) {
+                    self.admit_text_list_owner(guard.pattern)?;
+                }
+                let payload = self.slot(guard.pattern, success)?;
+                (Some(payload), self.cleanup(node, &[payload], next)?)
+            }
+            into => (into, next),
+        };
         let yes = self.emit(
             node,
             Action::TakeResultSuccess {

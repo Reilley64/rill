@@ -284,6 +284,121 @@ fn grouped_operands_add_depth_and_nothing_else() {
     assert_eq!(grouped.graph.2, bare.graph.2);
 }
 
+const WILDCARD_ROWS: [Row; 4] = [
+    Row {
+        name: "startup_inputs",
+        body: "guard let _ = inputs() else { panic(\"x\"); }\n",
+        root: "startup",
+        trace: &[
+            "0: call function inputs(): Result<Inputs, EnvError>",
+            "1: test inputs()",
+            "yes:",
+            "2: take success inputs() into _",
+            "3: cleanup [dispose list _.arguments; end _]",
+            "4: none",
+            "finish startup",
+            "no:",
+            "5: init \"x\"",
+            "6: call implement panic(message: string): never",
+            "7: none",
+            "finish startup",
+        ],
+        targeted: (9164, 715, 6),
+        graph: (205109, 6307, 6),
+    },
+    Row {
+        name: "startup_args",
+        body: "guard let snapshot = inputs() else { panic(\"x\"); }
+guard let _ = args(&snapshot) else { panic(\"y\"); }
+",
+        root: "startup",
+        trace: &[
+            "0: call function inputs(): Result<Inputs, EnvError>",
+            "1: test inputs()",
+            "yes:",
+            "2: take success inputs() into snapshot",
+            "3: borrow snapshot in &snapshot",
+            "4: call function args(inputs: &Inputs): Result<List<string>, EnvError>",
+            "5: test args(&snapshot)",
+            "yes:",
+            "6: take success args(&snapshot) into _",
+            "7: cleanup [dispose-list _]",
+            "8: cleanup [dispose list snapshot.arguments; end snapshot]",
+            "9: none",
+            "finish startup",
+            "no:",
+            "10: init \"y\"",
+            "11: call implement panic(message: string): never",
+            "12: none",
+            "finish startup",
+            "no:",
+            "13: init \"x\"",
+            "14: call implement panic(message: string): never",
+            "15: none",
+            "finish startup",
+        ],
+        targeted: (11113, 1225, 7),
+        graph: (207735, 6821, 7),
+    },
+    Row {
+        name: "fn_inputs",
+        body: "function run(): void {
+  guard let _ = inputs() else { panic(\"x\"); }
+}
+",
+        root: "run",
+        trace: &[
+            "0: call function inputs(): Result<Inputs, EnvError>",
+            "1: test inputs()",
+            "yes:",
+            "2: take success inputs() into _",
+            "3: cleanup [dispose list _.arguments; end _]",
+            "4: none",
+            "return",
+            "no:",
+            "5: init \"x\"",
+            "6: call implement panic(message: string): never",
+            "7: none",
+            "return",
+        ],
+        targeted: (9209, 717, 6),
+        graph: (205381, 6319, 6),
+    },
+    Row {
+        name: "fn_text_parameter",
+        body: "function run(input: Result<string, i32>): void {
+  guard let _ = input else { panic(\"x\"); }
+}
+",
+        root: "run",
+        trace: &[
+            "0: move input: Result<string, i32> into input",
+            "1: test input",
+            "yes:",
+            "2: take success input into _",
+            "3: cleanup [drop _]",
+            "4: cleanup []",
+            "5: none",
+            "return",
+            "no:",
+            "6: init \"x\"",
+            "7: call implement panic(message: string): never",
+            "8: none",
+            "return",
+        ],
+        targeted: (5678, 424, 6),
+        graph: (205104, 6281, 6),
+    },
+];
+
+#[test]
+fn a_wildcard_guard_disposes_its_discarded_payload_once_where_the_guard_ends() {
+    check(
+        &WILDCARD_ROWS,
+        "guards::env_carriers::a_wildcard_guard_disposes_its_discarded_payload_once_where_the_guard_ends",
+    );
+}
+
 struct Sibling {
     name: &'static str,
     body: &'static str,
