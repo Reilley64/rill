@@ -1233,7 +1233,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return Err(Stop::Pending(node));
             }
         }
-        let mut retains_result = primitive_reference(result);
+        let mut retains_result = primitive_reference(result)
+            || generic && matches!(result.as_ref(), TypeTerm::Reference { mutable: false, .. });
         if matches!(
             result.as_ref(),
             TypeTerm::Nominal { .. } | TypeTerm::Tuple(_)
