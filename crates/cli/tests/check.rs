@@ -52,7 +52,8 @@ const COMMANDS: [&str; 1] = ["check"];
 
 const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
 const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
-const UNSUPPORTED_LINES: &str = "let flag: bool = true;\nlet n: i32 = flag;";
+const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
+const UNSUPPORTED_LINE: &str = "function shift(point: &mut Point): void { point.x += 1; }";
 const TYPE_MISMATCH: &str = "the type of this value is not the type expected here";
 const UNSUPPORTED: &str = "valid source whose shape the compiler cannot compile yet";
 
@@ -72,19 +73,29 @@ fn diagnostic(
 }
 
 fn assert_reports(test: &str, source: &str, expected: impl Fn(&Installation) -> String) {
+    let mut failures = Vec::new();
     for command in COMMANDS {
         let installation = Installation::stage(&format!("{test}-{command}"));
         let output = installation.command(command, source);
-        assert_eq!(
+        let observed = (
             output.status.code(),
-            Some(1),
-            "{command}: {}",
-            stderr(&output)
+            output.stdout.is_empty(),
+            stderr(&output),
+            installation.files(),
         );
-        assert!(output.stdout.is_empty(), "{command}: {output:?}");
-        assert_eq!(stderr(&output), expected(&installation), "{command}");
-        assert_eq!(installation.files(), ["main.rill"], "{command}");
+        let wanted = (
+            Some(1),
+            true,
+            expected(&installation),
+            vec!["main.rill".to_owned()],
+        );
+        if observed != wanted {
+            failures.push(format!(
+                "{command}:\n observed {observed:?}\n expected {wanted:?}"
+            ));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 const READY: &str = "function ready(text: &string): void {}\n";
@@ -124,7 +135,7 @@ fn a_type_error_exits_one_with_its_code_and_span() {
 
 #[test]
 fn a_finding_before_a_typed_unsupported_line_is_reported_not_r0605() {
-    let source = format!("{FINDING_LINE}\n{UNSUPPORTED_LINES}\n");
+    let source = format!("{FINDING_LINE}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
     assert_reports("finding-before", &source, |installation| {
         diagnostic(
             installation,
@@ -137,12 +148,12 @@ fn a_finding_before_a_typed_unsupported_line_is_reported_not_r0605() {
 
 #[test]
 fn a_finding_after_a_typed_unsupported_line_is_reported_not_r0605() {
-    let source = format!("{UNSUPPORTED_LINES}\n{FINDING_LINE}\n");
+    let source = format!("{POINT_LINE}\n{UNSUPPORTED_LINE}\n{FINDING_LINE}\n");
     assert_reports("finding-after", &source, |installation| {
         diagnostic(
             installation,
             ("R0100", TYPE_MISMATCH),
-            (3, FINDING_LINE),
+            (4, FINDING_LINE),
             (29, 4),
         )
     });
@@ -150,7 +161,8 @@ fn a_finding_after_a_typed_unsupported_line_is_reported_not_r0605() {
 
 #[test]
 fn two_findings_beside_a_typed_unsupported_line_are_reported_in_source_order() {
-    let source = format!("{FINDING_LINE}\n{UNSUPPORTED_LINES}\n{SECOND_FINDING_LINE}\n");
+    let source =
+        format!("{FINDING_LINE}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n{SECOND_FINDING_LINE}\n");
     assert_reports("two-findings", &source, |installation| {
         format!(
             "{}{}",
@@ -163,7 +175,7 @@ fn two_findings_beside_a_typed_unsupported_line_are_reported_in_source_order() {
             diagnostic(
                 installation,
                 ("R0100", TYPE_MISMATCH),
-                (4, SECOND_FINDING_LINE),
+                (5, SECOND_FINDING_LINE),
                 (29, 4)
             )
         )
@@ -172,13 +184,13 @@ fn two_findings_beside_a_typed_unsupported_line_are_reported_in_source_order() {
 
 #[test]
 fn a_typed_unsupported_line_with_no_finding_is_reported_as_r0605_at_its_site() {
-    let source = format!("{UNSUPPORTED_LINES}\n");
+    let source = format!("{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
     assert_reports("unsupported-only", &source, |installation| {
         diagnostic(
             installation,
             ("R0605", UNSUPPORTED),
-            (2, "let n: i32 = flag;"),
-            (1, 18),
+            (2, UNSUPPORTED_LINE),
+            (43, 13),
         )
     });
 }
@@ -212,13 +224,19 @@ fn a_syntax_error_exits_one() {
 }
 
 #[test]
-fn a_shape_typed_analysis_cannot_check_exits_one_with_r0605_and_its_span() {
-    let installation = Installation::stage("typed-unsupported");
-    let output = installation.check("let flag: bool = true;\nlet n: i32 = flag;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    let report = stderr(&output);
-    assert!(report.contains("R0605"), "{report}");
-    assert!(report.contains("main.rill:2:1"), "{report}");
+fn a_typed_error_that_typed_analysis_cannot_finish_around_is_reported_not_r0605() {
+    assert_reports(
+        "typed-error-unfinished",
+        "let flag: bool = true;\nlet n: i32 = flag;\n",
+        |installation| {
+            diagnostic(
+                installation,
+                ("R0100", TYPE_MISMATCH),
+                (2, "let n: i32 = flag;"),
+                (14, 4),
+            )
+        },
+    );
 }
 
 #[test]

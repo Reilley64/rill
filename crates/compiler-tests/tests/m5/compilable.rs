@@ -488,7 +488,7 @@ fn a_typed_finding_blocks_as_a_located_typed_rejection() {
 fn a_shape_typed_analysis_cannot_check_blocks_at_its_site() {
     analysis(
         "compilable::a_shape_typed_analysis_cannot_check_blocks_at_its_site",
-        "let flag: bool = true;\nlet n: i32 = flag;\n",
+        "type Point = { x: i32; y: i32 };\nfunction shift(point: &mut Point): void { point.x += 1; }\n",
         AnalysisLimits::default(),
         |typed, result| {
             assert!(typed.receipt().is_none());
@@ -497,8 +497,65 @@ fn a_shape_typed_analysis_cannot_check_blocks_at_its_site() {
                 panic!("expected Incomplete")
             };
             assert_eq!(site.module.path, "main.rill");
-            assert_eq!(site.span.bytes(), b"let n: i32 = flag;");
+            assert_eq!(site.span.bytes(), b"point.x += 1;");
         },
+    );
+}
+
+const SHIFT: &str =
+    "type Point = { x: i32; y: i32 };\nfunction shift(point: &mut Point): void { point.x += 1; }\n";
+
+fn typed_rejection_with_unfinished_typed_analysis(test: &str, program: &str, spans: &[&[u8]]) {
+    analysis(test, program, AnalysisLimits::default(), |typed, result| {
+        assert!(typed.receipt().is_none());
+        assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+        let Blocker::TypedRejected { findings } = blocked(result) else {
+            panic!("expected TypedRejected")
+        };
+        let found: Vec<_> = findings
+            .iter()
+            .map(|finding| (finding.code, finding.site.span.bytes()))
+            .collect();
+        let wanted: Vec<_> = spans.iter().map(|span| (Some("R0100"), *span)).collect();
+        assert_eq!(found, wanted);
+    });
+}
+
+#[test]
+fn a_typed_finding_before_a_shape_typed_analysis_cannot_check_blocks_as_a_typed_rejection() {
+    typed_rejection_with_unfinished_typed_analysis(
+        "compilable::a_typed_finding_before_a_shape_typed_analysis_cannot_check_blocks_as_a_typed_rejection",
+        &format!("function f(): bool {{ return 1i32; }}\n{SHIFT}"),
+        &[b"1i32"],
+    );
+}
+
+#[test]
+fn a_typed_finding_after_a_shape_typed_analysis_cannot_check_blocks_as_a_typed_rejection() {
+    typed_rejection_with_unfinished_typed_analysis(
+        "compilable::a_typed_finding_after_a_shape_typed_analysis_cannot_check_blocks_as_a_typed_rejection",
+        &format!("{SHIFT}function f(): bool {{ return 1i32; }}\n"),
+        &[b"1i32"],
+    );
+}
+
+#[test]
+fn two_typed_findings_around_a_shape_typed_analysis_cannot_check_block_in_source_order() {
+    typed_rejection_with_unfinished_typed_analysis(
+        "compilable::two_typed_findings_around_a_shape_typed_analysis_cannot_check_block_in_source_order",
+        &format!(
+            "function f(): bool {{ return 1i32; }}\n{SHIFT}function g(): bool {{ return 2i32; }}\n"
+        ),
+        &[b"1i32", b"2i32"],
+    );
+}
+
+#[test]
+fn a_mismatched_let_blocks_as_a_typed_rejection_although_typed_analysis_cannot_finish() {
+    typed_rejection_with_unfinished_typed_analysis(
+        "compilable::a_mismatched_let_blocks_as_a_typed_rejection_although_typed_analysis_cannot_finish",
+        "let flag: bool = true;\nlet n: i32 = flag;\n",
+        &[b"flag"],
     );
 }
 
