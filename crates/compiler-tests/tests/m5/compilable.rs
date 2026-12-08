@@ -142,6 +142,75 @@ fn an_unreachable_incomplete_function_does_not_block() {
     );
 }
 
+fn assert_template_view_refused(test: &str, body: &str) {
+    let program = format!("{READY}{body}");
+    check(
+        &format!("compilable::{test}"),
+        &program,
+        "",
+        |graph, typed, report| {
+            assert_eq!(
+                root_of(report, b"function ready").completion(),
+                Completion::Checked
+            );
+            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
+                panic!("expected Incomplete")
+            };
+            assert_eq!(site.module.path, "main.rill");
+            assert_eq!(site.span.bytes(), b"`x`");
+        },
+    );
+}
+
+fn assert_literal_view_admitted(test: &str, body: &str) {
+    let program = format!("{READY}{body}");
+    check(
+        &format!("compilable::{test}"),
+        &program,
+        "",
+        |graph, typed, report| {
+            let program = compilable(rule(graph, typed, report));
+            assert!(
+                program
+                    .shapes()
+                    .contains(&compiler::analysis::compilable::capability::Shape::BorrowStaticText)
+            );
+        },
+    );
+}
+
+#[test]
+fn a_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_static_view_of_a_template_is_refused_at_the_template",
+        "ready(&`x`);\n",
+    );
+}
+
+#[test]
+fn a_bound_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_bound_static_view_of_a_template_is_refused_at_the_template",
+        "let view = &`x`;\nready(view);\n",
+    );
+}
+
+#[test]
+fn a_static_view_of_a_string_literal_is_admitted() {
+    assert_literal_view_admitted(
+        "a_static_view_of_a_string_literal_is_admitted",
+        "ready(&\"x\");\n",
+    );
+}
+
+#[test]
+fn a_bound_static_view_of_a_string_literal_is_admitted() {
+    assert_literal_view_admitted(
+        "a_bound_static_view_of_a_string_literal_is_admitted",
+        "let view = &\"x\";\nready(view);\n",
+    );
+}
+
 #[test]
 fn a_reachable_incomplete_function_blocks_with_its_span() {
     let program = format!("{READY}{MINUS}ready(&\"x\");\nlet n = minus(3i32, 1i32);\n");
@@ -360,7 +429,7 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
     );
 }
 
-fn assert_rule_cost(test: &str, program: &str, work: usize, entries: usize) {
+fn assert_rule_cost(test: &str, program: &str, work: usize, entries: usize, old: (usize, usize)) {
     let main = format!("{}\n{program}", super::IMPORTS);
     fixture_with_main(test, &main, &[""], |_, request, graph, receipt, typed| {
         if request.test_mode {
@@ -389,6 +458,11 @@ fn assert_rule_cost(test: &str, program: &str, work: usize, entries: usize) {
             };
             assert!(statistics.work <= short.max_work && statistics.entries <= short.max_entries);
         }
+        let old = limits(old.0, old.1);
+        let Compilability::Blocked(Blocker::ResourceLimit { statistics }) = decide(old) else {
+            panic!("the old cap must give ResourceLimit: {old:?}")
+        };
+        assert!(statistics.work <= old.max_work && statistics.entries <= old.max_entries);
     });
 }
 
@@ -397,8 +471,9 @@ fn the_rule_meters_a_compilable_program_exactly() {
     assert_rule_cost(
         "compilable::the_rule_meters_a_compilable_program_exactly",
         &format!("{READY}ready(&\"x\");\n"),
-        15370,
+        15375,
         352,
+        (15370, 352),
     );
 }
 
