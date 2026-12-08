@@ -206,7 +206,7 @@ function start(): void { f(make(), 1i32, true); }
     assert_eq!(
         stderr(&output),
         format!(
-            "error[R0103]: a Result is discarded when its scope ends\n --> {}:4:50\n  |\n4 | function k<A, B>(a: A, b: B, again: bool): void {body}\n  |                                                  {}\n",
+            "error[R0103]: a Result is discarded when its scope ends\n --> {}:4:49\n  |\n4 | function k<A, B>(a: A, b: B, again: bool): void {body}\n  |                                                 {}\n",
             entry.display(),
             "^".repeat(body.len())
         )

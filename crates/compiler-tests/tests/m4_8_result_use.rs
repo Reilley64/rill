@@ -1036,6 +1036,15 @@ fn swap_unrolled() -> String {
     format!(
         "{SWAP_HEAD}function k<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
         function f2<T, U>(x: T, y: U, again: bool): void {{ k2(x, y, again); }}
+        function k2<A, B>(a: A, b: B, again: bool): void {{ let _ = a; }}
+        function start(): void {{ f(make(), 1i32, true); }}"
+    )
+}
+
+fn swap_unrolled_with_back_call() -> String {
+    format!(
+        "{SWAP_HEAD}function k<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
+        function f2<T, U>(x: T, y: U, again: bool): void {{ k2(x, y, again); }}
         function k2<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
         function start(): void {{ f(make(), 1i32, true); }}"
     )
@@ -1074,7 +1083,7 @@ fn a_back_call_that_swaps_its_binders_reports_the_result_the_unrolled_form_repor
             assert_eq!(pending, Vec::<String>::new());
             let exit = [
                 "{ if (again) { f(b, a, false); } else { let _ = a; } }",
-                "{ if (again) { f2(b, a, false); } else { let _ = a; } }",
+                "{ let _ = a; }",
             ][index];
             assert_eq!(
                 instances,
@@ -1138,6 +1147,36 @@ fn a_back_call_that_grows_the_type_ends_in_resource_limit() {
             let report = analyze_typed(graph, AnalysisLimits::default());
             assert_eq!(report.completion(), TypedCompletion::ResourceLimit);
             limit::assert_typed_limit(&report);
+        },
+    );
+}
+
+#[test]
+fn an_unrolled_swap_with_its_own_back_call_is_rejected_only_with_raised_limits() {
+    installed_graphs(
+        "an_unrolled_swap_with_its_own_back_call_is_rejected_only_with_raised_limits",
+        &swap_unrolled_with_back_call(),
+        |graph| {
+            let default = analyze_typed(graph, AnalysisLimits::default());
+            assert_eq!(default.completion(), TypedCompletion::ResourceLimit);
+            limit::assert_typed_limit(&default);
+            let raised = analyze_typed(
+                graph,
+                AnalysisLimits {
+                    max_work: 4_000_000,
+                    max_entries: 400_000,
+                    max_depth: 64,
+                },
+            );
+            let (completion, instances, pending) = discards_and_completion(&raised);
+            assert_eq!(completion, TypedCompletion::SourceRejected);
+            assert_eq!(pending, Vec::<String>::new());
+            assert_eq!(
+                instances,
+                [
+                    "b: B exit { if (again) { f2(b, a, false); } else { let _ = a; } } via f(make(), 1i32, true) with result.rill<bool, bool>, i32"
+                ]
+            );
         },
     );
 }
