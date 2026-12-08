@@ -72,6 +72,8 @@ mod propagation;
 mod prototype_status;
 #[path = "m5/records.rs"]
 mod records;
+#[path = "m5/rejection_lists.rs"]
+mod rejection_lists;
 #[path = "m5/repin_report.rs"]
 mod repin_report;
 #[path = "m5/retained.rs"]
