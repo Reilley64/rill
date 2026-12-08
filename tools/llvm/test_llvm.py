@@ -204,6 +204,31 @@ class LLVMTests(unittest.TestCase):
             self.assertTrue((self.root / "src" / directory / "file").is_file())
         self.assertEqual(sorted(path.name for path in (self.root / "src").iterdir()), sorted(release.SOURCE_DIRS))
 
+    def test_release_source_size_is_a_pinned_integer(self):
+        self.assertIsInstance(release.SOURCE_SIZE, int)
+
+    def test_release_build_downloads_the_source_against_a_pinned_size(self):
+        class Response:
+            def __init__(self):
+                self.blocks = [b"truncated", b""]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, size):
+                return self.blocks.pop(0)
+
+        work = self.root / "work"
+        work.mkdir()
+        with patch.object(setup.urllib.request, "urlopen", return_value=Response()), \
+                patch.object(release.subprocess, "run") as run, \
+                self.assertRaisesRegex(ValueError, "compressed size mismatch"):
+            release.build(work, self.root / "prefix", "AArch64")
+        run.assert_not_called()
+
     def test_release_archive_round_trips_through_setup_extract(self):
         tree = self.fixture()
         (tree / common.RECEIPT).unlink()
