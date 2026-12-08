@@ -90,3 +90,32 @@ fn a_let_bound_call_writes_the_place_the_later_copy_reads() {
         "found",
     );
 }
+
+#[test]
+fn a_call_with_more_than_four_arguments_publishes_every_argument_place() {
+    let source = format!(
+        "{}\nfunction total(a: i32, b: i32, c: i32, d: i32, e: i32): i32 {{ return a; }}\nlet sum = total(1i32, 2i32, 3i32, 4i32, 5i32);\n",
+        super::IMPORTS
+    );
+    programs(
+        "call_places::a_call_with_more_than_four_arguments_publishes_every_argument_place",
+        &[&source],
+        |_, _, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let root = startup(&report);
+            assert_eq!(root.completion(), Completion::Checked);
+            let mir = root.mir().unwrap();
+            let arguments = straight_blocks(mir, mir.entry)
+                .into_iter()
+                .find_map(|block| match &block.operation {
+                    Operation::Call { arguments, .. } if arguments.len() == 5 => Some(arguments),
+                    _ => None,
+                })
+                .expect("the five-argument call");
+            assert_eq!(
+                arguments.iter().map(text).collect::<Vec<_>>(),
+                ["1i32", "2i32", "3i32", "4i32", "5i32"]
+            );
+        },
+    );
+}
