@@ -14,6 +14,7 @@ from common import ARTIFACTS, VERSION, backend_for, native_host, require
 
 SOURCE_BASE = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{VERSION}/"
 SOURCE_ARCHIVE = f"llvm-project-{VERSION}.src.tar.xz"
+SOURCE_SIZE = 179220264
 SOURCE_SHA256 = "fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e"
 SOURCE_DIRS = ("llvm", "cmake", "third-party", "libc")
 INSTALL_TARGETS = ("install-llvm-headers", "install-llvm-libraries", "install-llvm-config")
@@ -48,7 +49,7 @@ def extract_source(archive, destination):
 
 def build(work, prefix, backend):
     """Fetch the pinned source and install headers, static libraries and llvm-config into prefix."""
-    setup.download(work / SOURCE_ARCHIVE, SOURCE_ARCHIVE, None, SOURCE_SHA256, base=SOURCE_BASE)
+    setup.download(work / SOURCE_ARCHIVE, SOURCE_ARCHIVE, SOURCE_SIZE, SOURCE_SHA256, base=SOURCE_BASE)
     extract_source(work / SOURCE_ARCHIVE, work / "src")
     (work / SOURCE_ARCHIVE).unlink()
     subprocess.run(["cmake", "-S", work / "src/llvm", "-B", work / "build", "-G", "Ninja",
