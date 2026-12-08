@@ -41,5 +41,6 @@ Start with the [runtime-validation summary](0030-runtime-validation.md). The ear
 - Conversions have [Rust coherence/evidence research](0041-q19-rust-conversion-evidence.md).
 - RFC conventions have [language-process research](0026-language-rfc-formats.md).
 - The [language server tooling contract](../lsp-contracts.md) links the protocol specification.
+- Library design has notes on [what Rill could learn from Effect TypeScript](effect-typescript.md) (checked 2026-11-18) and [foundations for an optional web library](web-library-foundations.md) (2026-11-19; its M5 status lines describe that date).
 
 Check each report's date, pinned revisions and executed-versus-planned evidence before reusing a claim. Standalone/native/model execution is not Rill compiler execution.
