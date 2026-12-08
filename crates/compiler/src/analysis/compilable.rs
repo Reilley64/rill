@@ -56,7 +56,9 @@ pub enum Blocker<'r, 'g> {
     /// Typed analysis rejected the source, so ownership analysis did not run.
     /// `findings` are the located typed findings in source order; it is empty
     /// when the rejection comes from a finding the typed report does not
-    /// locate.
+    /// locate. A typed report that could not finish but published located
+    /// findings blocks here too: a finding is never reported as
+    /// [`UNSUPPORTED_SHAPE`].
     TypedRejected { findings: Vec<TypedFinding<'g>> },
     /// Typed analysis could not finish and published no site to name. Report
     /// it as an incomplete analysis, not as [`UNSUPPORTED_SHAPE`].
@@ -149,10 +151,12 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
 
     /// Decide compilability once for the whole front end. A typed report with
     /// no receipt blocks without reading ownership: `ResourceLimit` as itself,
-    /// `SourceRejected` with its located findings, and `Incomplete` at the
-    /// earliest site the typed report publishes (an unsupported body
-    /// obligation, a pending Result use or a conditional finding). With a
-    /// receipt, the result is [`compilable_program`] on the ownership report.
+    /// `TypedRejected` with its located findings (also when typed analysis
+    /// could not finish, because a finding takes precedence over a site it
+    /// cannot check), and `Incomplete` at the earliest site the typed report
+    /// publishes (an unsupported body obligation, a pending Result use or a
+    /// conditional finding) when there is no finding. With a receipt, the
+    /// result is [`compilable_program`] on the ownership report.
     pub fn compilability(&self) -> Compilability<'_, 'g> {
         match &self.ownership {
             Some(report) => compilable_program(self.graph, self.typed, report, self.limits),
@@ -188,15 +192,21 @@ fn typed_blocker<'r, 'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<B
         TypedCompletion::SourceRejected => Blocker::TypedRejected {
             findings: typed_findings(typed, budget)?,
         },
-        TypedCompletion::Incomplete => match first_blocking_site(typed, budget)? {
-            Some(site) => Blocker::Incomplete { site },
-            None => {
-                budget.reserve(typed.core_blockers().len())?;
-                Blocker::TypedUnlocated {
-                    core_blockers: typed.core_blockers().to_vec(),
+        TypedCompletion::Incomplete => {
+            let findings = typed_findings(typed, budget)?;
+            if !findings.is_empty() {
+                return Ok(Blocker::TypedRejected { findings });
+            }
+            match first_blocking_site(typed, budget)? {
+                Some(site) => Blocker::Incomplete { site },
+                None => {
+                    budget.reserve(typed.core_blockers().len())?;
+                    Blocker::TypedUnlocated {
+                        core_blockers: typed.core_blockers().to_vec(),
+                    }
                 }
             }
-        },
+        }
         TypedCompletion::Checked => unreachable!("a checked typed report grants a receipt"),
     })
 }
