@@ -78,8 +78,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let role = *self.types.typed.option_role().ok_or(Stop::Pending(node))?;
         self.types
             .prove_no_variant_disposer(node, ty, [role.some, role.none], self.budget)?;
-        self.allocate_slot(
-            node,
+        self.allocate_typed_slot(
+            (node, ty),
             false,
             StorageCleanup::End,
             Some(ReferenceOption::Shared),

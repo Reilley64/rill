@@ -636,8 +636,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if self.types.is_list_shared_record_reference(ty) {
             let disposal = self.types.list_disposal(node, self.budget)?;
-            let slot =
-                self.allocate_slot(node, true, StorageCleanup::DisposeListI32(disposal), None)?;
+            let slot = self.allocate_typed_slot(
+                (node, ty),
+                true,
+                StorageCleanup::DisposeListI32(disposal),
+                None,
+            )?;
             self.budget.reserve(1)?;
             self.budget.step(1)?;
             self.bindings.named.insert(&parameter.declaration.id, slot);
@@ -882,6 +886,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     pub(super) fn slot(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Slot> {
+        let slot = self.create_slot(node, ty)?;
+        self.program.record_type(node, ty, self.budget)?;
+        Ok(slot)
+    }
+
+    fn create_slot(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Slot> {
         let mut reference_option = None;
         let (moves, cleanup) = match ty.as_ref() {
             TypeTerm::Primitive(_) if owns_text(ty) => (true, StorageCleanup::Drop),
@@ -1033,8 +1043,20 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.ungroup(value)?;
         self.types
             .prove_no_variant_disposer(value, ty, [role.ok, role.err], self.budget)?;
-        self.allocate_slot(value, true, StorageCleanup::Unlowered, None)
+        self.allocate_typed_slot((value, ty), true, StorageCleanup::Unlowered, None)
             .map(Some)
+    }
+
+    fn allocate_typed_slot(
+        &mut self,
+        (node, ty): (NodeId, &Type<'g>),
+        moves: bool,
+        cleanup: StorageCleanup<'g>,
+        reference_option: Option<ReferenceOption>,
+    ) -> ResultOf<Slot> {
+        let slot = self.allocate_slot(node, moves, cleanup, reference_option)?;
+        self.program.record_type(node, ty, self.budget)?;
+        Ok(slot)
     }
 
     fn allocate_slot(

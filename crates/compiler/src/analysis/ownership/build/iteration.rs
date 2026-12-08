@@ -48,8 +48,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             list: self.types.list_disposal(node, self.budget)?,
             element,
         };
-        let slot = self.allocate_slot(
-            node,
+        let slot = self.allocate_typed_slot(
+            (node, &parameter.ty),
             true,
             StorageCleanup::DisposeListOptionText {
                 disposal,
@@ -143,7 +143,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 &iteration.yielded,
                 depth + 1,
             )?;
-            let slot = self.allocate_slot(staged.literal, true, StorageCleanup::Unlowered, None)?;
+            let slot = self.allocate_typed_slot(
+                (staged.literal, &actual.ty),
+                true,
+                StorageCleanup::Unlowered,
+                None,
+            )?;
             let literal = staged.literal;
             record_source = Some((staged, element));
             (literal, slot, None)
@@ -162,8 +167,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 list: self.types.list_disposal(node, self.budget)?,
                 element,
             };
-            let slot = self.allocate_slot(
-                staged.literal,
+            let slot = self.allocate_typed_slot(
+                (staged.literal, &actual.ty),
                 true,
                 StorageCleanup::DisposeListText(disposal),
                 None,

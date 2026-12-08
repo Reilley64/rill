@@ -2335,6 +2335,7 @@ pub(super) fn run<'a, 'g>(
         mut cleanups,
         body_scope,
         observing_disposers: _,
+        types: slot_types,
     } = program;
     let empty = Held::default();
     let mut known = KnownStates::default();
@@ -2526,6 +2527,7 @@ pub(super) fn run<'a, 'g>(
         mir: Mir {
             entry,
             blocks,
+            slot_types,
             disposer_bodies: keyed::PathMap::new(),
             cancellation: None,
             replacement: None,

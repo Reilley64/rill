@@ -7,7 +7,7 @@ use compiler::analysis::compilable::{CheckedBody, CompilableProgram};
 use compiler::analysis::ownership::{Block, Cleanup, Operation, Place, Projection, Terminator};
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::TypedReport;
-use compiler::loader::{DeclarationId, Graph, Module};
+use compiler::loader::{DeclarationId, Graph};
 use compiler::parser::NodeId;
 use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
@@ -47,8 +47,10 @@ struct Frame<'ctx> {
     function: FunctionValue<'ctx>,
     entry: BasicBlock<'ctx>,
     slots: BTreeMap<NodeId, Slot<'ctx>>,
+    slot_types: BTreeMap<NodeId, Type>,
     substitution: Vec<Type>,
     result: Option<PointerValue<'ctx>>,
+    result_type: Option<Type>,
     condition: Option<IntValue<'ctx>>,
 }
 
@@ -113,7 +115,12 @@ fn callees(
         .ok_or_else(|| BackendError::internal("a reached body the program does not carry"))?;
     let mut callees = Vec::new();
     for (_, block) in reachable(body)? {
-        if let Operation::Call { callee: id, .. } = &block.operation {
+        if let Operation::Call {
+            callee: id,
+            arguments,
+            ..
+        } = &block.operation
+        {
             if facts.bridge(id).is_some() {
                 continue;
             }
@@ -124,11 +131,15 @@ fn callees(
                 ));
             }
             let module = syntax::module(graph, block.site.module)?;
+            let argument_types = arguments
+                .iter()
+                .map(|argument| facts.place_type(body.mir(), argument, &instance.substitution))
+                .collect::<Result<Vec<_>, _>>()?;
             let substitution = facts.substitution(
-                module,
                 facts.call(module, block.site.node)?,
                 id,
                 &instance.substitution,
+                &argument_types,
                 block.site,
             )?;
             callees.push(Instance {
@@ -354,8 +365,16 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             function,
             entry,
             slots: BTreeMap::new(),
+            slot_types: body
+                .mir()
+                .slot_types()
+                .filter_map(|(node, term)| {
+                    Type::resolve(term, &instance.substitution).map(|ty| (node, ty))
+                })
+                .collect(),
             substitution: instance.substitution.clone(),
             result: None,
+            result_type: signature.result.clone(),
             condition: None,
         };
         let mut raw = function.get_param_iter();
@@ -468,16 +487,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         Ok(())
     }
 
-    fn slot(
-        &self,
-        frame: &mut Frame<'ctx>,
-        module: &Module,
-        node: NodeId,
-    ) -> Result<Slot<'ctx>, BackendError> {
+    fn slot(&self, frame: &mut Frame<'ctx>, node: NodeId) -> Result<Slot<'ctx>, BackendError> {
         if let Some(slot) = frame.slots.get(&node) {
             return Ok(slot.clone());
         }
-        let ty = self.facts.node_type(module, node, &frame.substitution)?;
+        let ty =
+            frame.slot_types.get(&node).cloned().ok_or_else(|| {
+                BackendError::internal("a place whose type the MIR does not record")
+            })?;
         let layout = self.layout(&ty)?;
         let ptr = self.alloca(frame, &layout)?;
         let slot = Slot { ptr, ty, layout };
@@ -491,8 +508,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         place: &Place<'_>,
         site: Site<'_>,
     ) -> Result<Slot<'ctx>, BackendError> {
-        let module = syntax::module(self.graph, place.root.module)?;
-        let root = self.slot(frame, module, place.root.node)?;
+        let root = self.slot(frame, place.root.node)?;
         match place.projection {
             None => Ok(root),
             Some(Projection::Field(field)) => {
@@ -637,6 +653,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             } => {
                 let from = self.place(frame, from, site)?;
                 let into = self.place(frame, into, site)?;
+                if from.ty != into.ty {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a copy between places of different types",
+                    ));
+                }
                 if matches!(into.layout.repr, Repr::Text) {
                     return Err(BackendError::unsupported(site, "a copy of an owned string"));
                 }
@@ -648,6 +670,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             } => {
                 let from = self.place(frame, from, site)?;
                 let into = self.place(frame, into, site)?;
+                if from.ty != into.ty {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a move between places of different types",
+                    ));
+                }
                 self.copy_bytes(into.ptr, from.ptr, into.layout.size)?;
             }
             Operation::Call {
@@ -732,6 +760,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let into = frame.result.ok_or_else(|| {
                     BackendError::internal("an export from a body with no result")
                 })?;
+                if frame.result_type.as_ref() != Some(&from.ty) {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "an export of another type than the function's result",
+                    ));
+                }
                 self.copy_bytes(into, from.ptr, from.layout.size)?;
             }
             _ => {
@@ -762,19 +796,13 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .first()
             .and_then(|variant| variant.payload.first())
             .ok_or_else(|| BackendError::internal("a success variant with no payload"))?;
-        if into.projection.is_none() && !frame.slots.contains_key(&into.root.node) {
-            let layout = self.layout(&member.ty)?;
-            let ptr = self.alloca(frame, &layout)?;
-            frame.slots.insert(
-                into.root.node,
-                Slot {
-                    ptr,
-                    ty: member.ty.clone(),
-                    layout,
-                },
-            );
-        }
         let into = self.place(frame, into, site)?;
+        if into.ty != member.ty {
+            return Err(BackendError::unsupported(
+                site,
+                "a payload moved into a place of another type",
+            ));
+        }
         let from = self.offset(operand.ptr, member.offset)?;
         self.copy_bytes(into.ptr, from, into.layout.size)
     }
@@ -825,11 +853,19 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             self.bridge(frame, block, arguments, into, bridge)?;
             return Ok(Flow::Continue);
         }
+        let argument_types = arguments
+            .iter()
+            .map(|argument| self.place(frame, argument, site).map(|slot| slot.ty))
+            .collect::<Result<Vec<_>, _>>()?;
         let callee = Instance {
             body: Body::Declaration(Declared(id.clone())),
-            substitution: self
-                .facts
-                .substitution(module, call, id, &frame.substitution, site)?,
+            substitution: self.facts.substitution(
+                call,
+                id,
+                &frame.substitution,
+                &argument_types,
+                site,
+            )?,
         };
         let (function, signature) = self
             .functions

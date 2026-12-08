@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::btree_map::Entry;
 
 #[derive(Default)]
 pub(in crate::analysis::ownership) struct Program<'a, 'g> {
@@ -9,6 +10,7 @@ pub(in crate::analysis::ownership) struct Program<'a, 'g> {
     pub(in crate::analysis::ownership) cleanups: Vec<Vec<Slot>>,
     pub(in crate::analysis::ownership) body_scope: Option<usize>,
     pub(in crate::analysis::ownership) observing_disposers: Vec<Slot>,
+    pub(in crate::analysis::ownership) types: BTreeMap<NodeId, Type<'g>>,
 }
 
 impl<'g> Program<'_, 'g> {
@@ -25,6 +27,20 @@ impl<'g> Program<'_, 'g> {
         for slot in self.slots[child].storage(child) {
             budget.step(1)?;
             self.slots[slot].owner = root;
+        }
+        Ok(())
+    }
+
+    pub(super) fn record_type(
+        &mut self,
+        node: NodeId,
+        ty: &Type<'g>,
+        budget: &mut Budget,
+    ) -> ResultOf<()> {
+        budget.step(1)?;
+        if let Entry::Vacant(vacant) = self.types.entry(node) {
+            budget.reserve(1)?;
+            vacant.insert(ty.clone());
         }
         Ok(())
     }
@@ -73,6 +89,10 @@ impl<'g> Program<'_, 'g> {
                 owner,
                 ..self.slots[slot]
             });
+        }
+        budget.step(1)?;
+        if let Some(ty) = self.types.get(&self.slots[from].node).cloned() {
+            self.record_type(dest, &ty, budget)?;
         }
         Ok(owner)
     }

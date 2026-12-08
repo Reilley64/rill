@@ -9,7 +9,7 @@
 use super::{CheckedBody, Node};
 use crate::analysis::declarations::Budget;
 use crate::analysis::ownership::{
-    Block, Cleanup, ElementDisposal, Operation, Place, Projection, Terminator,
+    Block, Cleanup, ElementDisposal, Mir, Operation, Place, Projection, Terminator,
 };
 use crate::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, NodeFacts, Site};
 use crate::analysis::typed::TypedReport;
@@ -456,55 +456,12 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
-    fn place_is_string(
-        &self,
-        site: Site<'g>,
-        owner: Option<&DeclarationId>,
-        budget: &mut Budget,
-    ) -> Work<bool> {
-        let kind = |ty: &Type<'g>| match ty.as_ref() {
-            TypeTerm::Primitive(p) => Some(p.name() == "string"),
-            TypeTerm::Parameter { .. } => Some(true),
-            _ => Some(false),
-        };
-        if let Some(expression) = self.expression(site, budget)? {
-            return Ok(kind(&expression.ty) == Some(true));
-        }
-        let Some(module) = self.graph.modules().iter().find(|m| m.key == *site.module) else {
-            return Ok(false);
-        };
-        budget.step(module.syntax.nodes.len())?;
-        let Some(parent) = module
-            .syntax
-            .nodes
-            .iter()
-            .position(|node| node.children.contains(&site.node))
-        else {
-            return Ok(false);
-        };
-        let Some(at) = self
-            .modules
-            .iter()
-            .position(|known| std::ptr::eq(*known, site.module))
-        else {
-            return Ok(false);
-        };
-        if let Some(NodeFactKind::Binding(binding)) =
-            self.nodes[at].get(&parent).map(|fact| &fact.kind)
-        {
-            return Ok(binding.ty.as_ref().is_some_and(|ty| kind(ty) == Some(true)));
-        }
-        let Some(owner) = owner else {
-            return Ok(false);
-        };
-        let Some(header) = self.header(owner, budget)? else {
-            return Ok(false);
-        };
-        let DeclarationShape::Function { parameters, .. } = &header.shape else {
-            return Ok(false);
-        };
-        Ok(parameters.iter().any(|parameter| {
-            parameter.declaration.node == site.node && kind(&parameter.ty) == Some(true)
+    fn place_is_string(&self, mir: &Mir<'g>, node: NodeId, budget: &mut Budget) -> Work<bool> {
+        budget.step(mir.slot_type_count().max(1).ilog2() as usize + 1)?;
+        Ok(mir.slot_type(node).is_some_and(|ty| match ty.as_ref() {
+            TypeTerm::Primitive(p) => p.name() == "string",
+            TypeTerm::Parameter { .. } => true,
+            _ => false,
         }))
     }
 
@@ -692,11 +649,7 @@ pub(super) fn first_unadmitted<'g>(
         if std::mem::replace(&mut seen[at], true) {
             continue;
         }
-        let owner = match body.owner() {
-            BodyOwner::Declaration(id) => Some(id),
-            BodyOwner::Startup => None,
-        };
-        if !operation(block, owner, facts, shapes, budget)? {
+        if !operation(block, mir, facts, shapes, budget)? {
             return Ok(Some(match &block.operation {
                 Operation::BorrowStatic { literal, .. } => *literal,
                 _ => block.site,
@@ -906,7 +859,7 @@ fn plain(place: &Place<'_>) -> bool {
 
 fn operation<'g>(
     block: &Block<'g>,
-    owner: Option<&DeclarationId>,
+    mir: &Mir<'g>,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
     budget: &mut Budget,
@@ -972,7 +925,7 @@ fn operation<'g>(
         Operation::Cleanup(actions) => {
             for action in actions {
                 budget.step(1)?;
-                let Some(shape) = cleanup(action, owner, facts, budget)? else {
+                let Some(shape) = cleanup(action, mir, facts, budget)? else {
                     return Ok(false);
                 };
                 shapes.note(shape, budget)?;
@@ -1056,14 +1009,14 @@ fn operation<'g>(
 
 fn cleanup<'g>(
     action: &Cleanup<'g>,
-    owner: Option<&DeclarationId>,
+    mir: &Mir<'g>,
     facts: &Facts<'_, 'g>,
     budget: &mut Budget,
 ) -> Work<Option<Shape>> {
     Ok(match action {
         Cleanup::EndStorage(_) => Some(Shape::EndStorage),
         Cleanup::Drop(place) => (plain(place)
-            && facts.place_is_string(place.root, owner, budget)?)
+            && facts.place_is_string(mir, place.root.node, budget)?)
         .then_some(Shape::DropText),
         Cleanup::DisposeListText { operand, .. } => {
             plain(operand).then_some(Shape::DisposeListText)

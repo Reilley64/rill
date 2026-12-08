@@ -124,6 +124,7 @@ impl<'g> Report<'g> {
 pub struct Mir<'g> {
     pub entry: usize,
     pub blocks: Vec<Block<'g>>,
+    slot_types: BTreeMap<NodeId, Type<'g>>,
     disposer_bodies: keyed::PathMap<&'g DeclarationId, Mir<'g>>,
     cancellation: Option<Cancellation<'g>>,
     replacement: Option<Box<ReplacementCancellation<'g>>>,
@@ -131,6 +132,23 @@ pub struct Mir<'g> {
 }
 
 impl<'g> Mir<'g> {
+    /// Every node with a recorded slot type, in node order.
+    pub fn slot_types(&self) -> impl Iterator<Item = (NodeId, &Type<'g>)> {
+        self.slot_types.iter().map(|(node, ty)| (*node, ty))
+    }
+
+    /// How many nodes have a recorded slot type.
+    pub fn slot_type_count(&self) -> usize {
+        self.slot_types.len()
+    }
+
+    /// The type of the storage a place rooted at `node` names, as ownership
+    /// recorded it where it created the slot. `None` where ownership recorded
+    /// no type for that node.
+    pub fn slot_type(&self, node: NodeId) -> Option<&Type<'g>> {
+        self.slot_types.get(&node)
+    }
+
     /// On targeted root MIR, look up a reached active disposer. Graph reports
     /// store these frames separately in [`GraphReport::active_disposers`].
     pub fn disposer(&self, implementation: &DeclarationId) -> Option<&Mir<'g>> {
