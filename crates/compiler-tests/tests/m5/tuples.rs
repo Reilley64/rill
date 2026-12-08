@@ -975,7 +975,7 @@ fn fixed_tuple_places_preserve_initialization_and_order() {
             assert!(
                 mir.blocks
                     .iter()
-                    .any(|b| matches!(b.operation, Operation::Call(_)))
+                    .any(|b| matches!(b.operation, Operation::Call { .. }))
             );
 
             let local = lower("forwardLocal");
@@ -992,7 +992,7 @@ fn fixed_tuple_places_preserve_initialization_and_order() {
             assert!(
                 mir.blocks
                     .iter()
-                    .any(|b| matches!(b.operation, Operation::Call(_)))
+                    .any(|b| matches!(b.operation, Operation::Call { .. }))
             );
             assert_eq!(dropped_elements(mir, mir.entry), [2, 0]);
             let output = mir
@@ -1579,7 +1579,7 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
                             op,
                             Operation::Borrow { .. }
                                 | Operation::Reborrow { .. }
-                                | Operation::Call(_)
+                                | Operation::Call { .. }
                                 | Operation::Install { .. }
                         )
                     })
@@ -1590,11 +1590,11 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
                 matches!(route.as_slice(), [
                 Operation::Borrow { source, holder: parent, exclusive: true },
                 Operation::Reborrow { parent: scalar, exclusive: true, .. },
-                Operation::Call(snapshot),
+                Operation::Call { callee: snapshot, .. },
                 Operation::Reborrow { parent: reference, exclusive: true, .. },
-                Operation::Call(project),
+                Operation::Call { callee: project, .. },
                 Operation::Reborrow { parent: view, exclusive: true, .. },
-                Operation::Call(touch),
+                Operation::Call { callee: touch, .. },
                 Operation::Install { target, .. },
             ] if source.projection.is_none() && target.tuple_element() == Some(1)
                 && source.root.node == target.root.node && parent.root.node == scalar.root.node && parent.root.node == reference.root.node
@@ -1649,7 +1649,7 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
                         matches!(route.as_slice(), [
                         Operation::Borrow { source, holder: original, exclusive: true },
                         Operation::Reborrow { parent, holder: staged, exclusive: true },
-                        Operation::Call(callee),
+                        Operation::Call { callee, .. },
                         Operation::Install { target, .. },
                     ] if source.projection.is_none() && source.root.node == target.root.node && target.tuple_element() == Some(1)
                         && original.root.node == parent.root.node && staged.root.span.bytes() == b"&mut *(parent)"
@@ -1662,9 +1662,9 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
                         Operation::Borrow { source, holder: original, exclusive: true },
                         Operation::Reborrow { parent, holder: local, exclusive: true },
                         Operation::Reborrow { parent: child, holder: staged, exclusive: true },
-                        Operation::Call(project),
+                        Operation::Call { callee: project, .. },
                         Operation::Reborrow { parent: view, exclusive: true, .. },
-                        Operation::Call(touch),
+                        Operation::Call { callee: touch, .. },
                         Operation::Install { target, .. },
                     ] if source.projection.is_none() && source.root.node == target.root.node && target.tuple_element() == Some(1)
                         && original.root.node == parent.root.node && local.root.node == child.root.node
@@ -1692,9 +1692,9 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
             assert!(
                 matches!(route.as_slice(), [
                 Operation::Borrow { source, exclusive: true, .. },
-                Operation::Call(project),
+                Operation::Call { callee: project, .. },
                 Operation::Reborrow { parent: view, exclusive: true, .. },
-                Operation::Call(touch),
+                Operation::Call { callee: touch, .. },
                 Operation::Install { target, .. },
             ] if source.projection.is_none() && source.root.node == target.root.node && target.tuple_element() == Some(1)
                 && view.root.span.bytes() == b"view" && **project == declaration("project").id && **touch == declaration("touch").id),
@@ -1885,12 +1885,12 @@ fn direct_nested_exclusive_tuple_calls_keep_the_incoming_restriction() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::Reborrow { .. } | Operation::Call(_) | Operation::Export(_)
+                        Operation::Reborrow { .. } | Operation::Call { .. } | Operation::Export(_)
                     )
                 })
                 .collect();
             assert!(
-                matches!(route.as_slice(), [Operation::Reborrow { parent, holder, exclusive: true }, Operation::Call(callee), Operation::Export(result)]
+                matches!(route.as_slice(), [Operation::Reborrow { parent, holder, exclusive: true }, Operation::Call { callee, .. }, Operation::Export(result)]
                 if parent.root.span.bytes() == b"parent: &mut [[bool, string], [bool, i32]]" && holder.root.span.bytes() == b"(parent)" && *callee == id("project")
                     && parent.projection.is_none() && holder.projection.is_none() && result.projection.is_none()
                     && result.root.span.bytes() == b"project((parent))")
@@ -1905,7 +1905,7 @@ fn direct_nested_exclusive_tuple_calls_keep_the_incoming_restriction() {
                     matches!(
                         op,
                         Operation::Reborrow { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Move { .. }
                             | Operation::Copy { .. }
                             | Operation::Export(_)
@@ -1913,10 +1913,10 @@ fn direct_nested_exclusive_tuple_calls_keep_the_incoming_restriction() {
                 })
                 .collect();
             assert!(matches!(route.as_slice(), [
-                Operation::Reborrow { parent, holder: first, exclusive: true }, Operation::Call(first_call),
-                Operation::Reborrow { parent: second, holder: shared, exclusive: true }, Operation::Call(second_call),
-                Operation::Copy { from: view, .. }, Operation::Call(use_call),
-                Operation::Reborrow { parent: third, holder: last, exclusive: true }, Operation::Call(last_call),
+                Operation::Reborrow { parent, holder: first, exclusive: true }, Operation::Call { callee: first_call, .. },
+                Operation::Reborrow { parent: second, holder: shared, exclusive: true }, Operation::Call { callee: second_call, .. },
+                Operation::Copy { from: view, .. }, Operation::Call { callee: use_call, .. },
+                Operation::Reborrow { parent: third, holder: last, exclusive: true }, Operation::Call { callee: last_call, .. },
                 Operation::Move { from: original, into: Some(moved) },
                 Operation::Copy { from: bit, into: Some(staged) }, Operation::Export(output),
             ] if parent.root.node == second.root.node && parent.root.node == third.root.node && parent.root.node == original.root.node
@@ -1933,12 +1933,14 @@ fn direct_nested_exclusive_tuple_calls_keep_the_incoming_restriction() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::Reborrow { .. } | Operation::Borrow { .. } | Operation::Call(_)
+                        Operation::Reborrow { .. }
+                            | Operation::Borrow { .. }
+                            | Operation::Call { .. }
                     )
                 })
                 .collect();
             assert!(matches!(ops.as_slice(), [
-                Operation::Reborrow { parent, exclusive: true, .. }, Operation::Call(project), Operation::Call(read),
+                Operation::Reborrow { parent, exclusive: true, .. }, Operation::Call { callee: project, .. }, Operation::Call { callee: read, .. },
                 Operation::Borrow { source, exclusive: false, .. },
             ] if parent.root.node == source.root.node && source.projection.is_none() && *project == id("readOnly") && *read == id("useShared")));
             for (name, code, at, cause) in [
@@ -2089,12 +2091,12 @@ fn unary_pipes_reborrow_one_incoming_nested_exclusive_descriptor() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::Reborrow { .. } | Operation::Call(_) | Operation::Export(_)
+                        Operation::Reborrow { .. } | Operation::Call { .. } | Operation::Export(_)
                     )
                 })
                 .collect();
             assert!(
-                matches!(route.as_slice(), [Operation::Reborrow { parent, holder, exclusive: true }, Operation::Call(callee), Operation::Export(output)]
+                matches!(route.as_slice(), [Operation::Reborrow { parent, holder, exclusive: true }, Operation::Call { callee, .. }, Operation::Export(output)]
                 if parent.root.span.bytes() == b"parent: &mut [[bool, string], i32]" && holder.root.span.bytes() == b"(parent)"
                     && parent.projection.is_none() && holder.projection.is_none() && *callee == id("project")
                     && output.root.span.bytes() == b"(parent) |> project(_)")
@@ -2110,17 +2112,17 @@ fn unary_pipes_reborrow_one_incoming_nested_exclusive_descriptor() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::Borrow { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Move { .. }
                             | Operation::Export(_)
                     )
                 })
                 .collect();
             assert!(matches!(route.as_slice(), [
-                Operation::Reborrow { parent, holder: first, exclusive: true }, Operation::Call(before),
-                Operation::Reborrow { parent: second, holder: shared, exclusive: true }, Operation::Call(read_only), Operation::Call(touch),
+                Operation::Reborrow { parent, holder: first, exclusive: true }, Operation::Call { callee: before, .. },
+                Operation::Reborrow { parent: second, holder: shared, exclusive: true }, Operation::Call { callee: read_only, .. }, Operation::Call { callee: touch, .. },
                 Operation::Borrow { source, exclusive: false, .. },
-                Operation::Reborrow { parent: third, holder: last, exclusive: true }, Operation::Call(after),
+                Operation::Reborrow { parent: third, holder: last, exclusive: true }, Operation::Call { callee: after, .. },
                 Operation::Move { from: original, into: Some(moved) }, Operation::Export(result),
             ] if [second, source, third, original].iter().all(|place| place.root.node == parent.root.node && place.projection.is_none())
                 && [parent, first, shared, last].iter().all(|place| place.projection.is_none()) && first.root.span.bytes() == b"parent"
@@ -2326,7 +2328,7 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
                     .filter(|op| {
                         matches!(
                             op,
-                            Operation::Call(_)
+                            Operation::Call { .. }
                                 | Operation::Reborrow { .. }
                                 | Operation::Copy { .. }
                                 | Operation::Export(_)
@@ -2337,7 +2339,7 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
                     first,
                     second,
                     third,
-                    Operation::Call(callee),
+                    Operation::Call { callee, .. },
                     Operation::Export(out),
                 ] = ops.as_slice()
                 else {
@@ -2353,7 +2355,7 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
                     if parent.root.span.bytes() == b"parent: &mut [[bool, string], i32]" && holder.root.span.bytes() == b"(parent)"
                         && parent.projection.is_none() && holder.projection.is_none())
                 );
-                assert!(matches!(mark, Operation::Call(callee) if *callee == id("mark")));
+                assert!(matches!(mark, Operation::Call { callee, .. } if *callee == id("mark")));
                 assert!(
                     matches!(fallback, Operation::Copy { from, into: Some(slot) }
                     if from.root.span.bytes() == b"fallback: &string" && slot.root.span.bytes() == b"fallback")
@@ -2368,11 +2370,11 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
             );
             let ops: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
-                .filter(|op| matches!(op, Operation::Call(_) | Operation::Reborrow { .. }))
+                .filter(|op| matches!(op, Operation::Call { .. } | Operation::Reborrow { .. }))
                 .collect();
             assert!(matches!(ops.as_slice(), [
-                Operation::Reborrow { parent, holder: first, exclusive: true }, Operation::Call(read_bit),
-                Operation::Reborrow { parent: again, holder: second, exclusive: true }, Operation::Call(select),
+                Operation::Reborrow { parent, holder: first, exclusive: true }, Operation::Call { callee: read_bit, .. },
+                Operation::Reborrow { parent: again, holder: second, exclusive: true }, Operation::Call { callee: select, .. },
             ] if parent.root.node == again.root.node && first.root.span.bytes() == b"(parent)"
                 && second.root.span.bytes() == b"parent" && *read_bit == id("readBit") && *select == id("select")));
             let releases = lower("releases", default);
@@ -2386,15 +2388,15 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::Borrow { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Dispose { .. }
                             | Operation::Move { .. }
                     )
                 })
                 .collect();
             assert!(matches!(ops.as_slice(), [
-                Operation::Reborrow { parent, exclusive: true, .. }, Operation::Call(mark_a), Operation::Borrow { source: first, exclusive: false, .. }, Operation::Call(scalar), Operation::Dispose { operand: disposed_first, .. },
-                Operation::Reborrow { parent: again, exclusive: true, .. }, Operation::Call(mark_b), Operation::Borrow { source: fallback, exclusive: false, .. }, Operation::Call(select), Operation::Call(touch),
+                Operation::Reborrow { parent, exclusive: true, .. }, Operation::Call { callee: mark_a, .. }, Operation::Borrow { source: first, exclusive: false, .. }, Operation::Call { callee: scalar, .. }, Operation::Dispose { operand: disposed_first, .. },
+                Operation::Reborrow { parent: again, exclusive: true, .. }, Operation::Call { callee: mark_b, .. }, Operation::Borrow { source: fallback, exclusive: false, .. }, Operation::Call { callee: select, .. }, Operation::Call { callee: touch, .. },
                 Operation::Dispose { operand: disposed_fallback, .. }, Operation::Move { from, .. },
             ] if [again, from].iter().all(|place| place.root.node == parent.root.node) && first.root.node == disposed_first.root.node
                 && fallback.root.node == disposed_fallback.root.node && *mark_a == id("mark") && *mark_b == id("mark")
@@ -2587,7 +2589,9 @@ fn nested_tuple_calls_keep_each_staged_parent_restriction() {
                     .filter(|op| {
                         matches!(
                             op,
-                            Operation::Reborrow { .. } | Operation::Call(_) | Operation::Export(_)
+                            Operation::Reborrow { .. }
+                                | Operation::Call { .. }
+                                | Operation::Export(_)
                         )
                     })
                     .collect();
@@ -2602,7 +2606,7 @@ fn nested_tuple_calls_keep_each_staged_parent_restriction() {
                         holder: other,
                         exclusive: true,
                     },
-                    Operation::Call(callee),
+                    Operation::Call { callee, .. },
                     Operation::Export(output),
                 ] = ops.as_slice()
                 else {
@@ -2634,15 +2638,15 @@ fn nested_tuple_calls_keep_each_staged_parent_restriction() {
                     matches!(
                         op,
                         Operation::Reborrow { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Move { .. }
                             | Operation::Export(_)
                     )
                 })
                 .collect();
             assert!(matches!(ops.as_slice(), [
-                Operation::Reborrow { parent: first, exclusive: true, .. }, Operation::Reborrow { parent: second, exclusive: true, .. }, Operation::Call(scalar),
-                Operation::Reborrow { parent: second_again, exclusive: true, .. }, Operation::Reborrow { parent: first_again, exclusive: true, .. }, Operation::Call(view), Operation::Call(touch),
+                Operation::Reborrow { parent: first, exclusive: true, .. }, Operation::Reborrow { parent: second, exclusive: true, .. }, Operation::Call { callee: scalar, .. },
+                Operation::Reborrow { parent: second_again, exclusive: true, .. }, Operation::Reborrow { parent: first_again, exclusive: true, .. }, Operation::Call { callee: view, .. }, Operation::Call { callee: touch, .. },
                 Operation::Move { from: first_move, .. }, Operation::Move { from: second_move, .. }, Operation::Export(bit),
             ] if first.root.node != second.root.node && first.root.node == first_again.root.node && first.root.node == first_move.root.node
                 && second.root.node == second_again.root.node && second.root.node == second_move.root.node
@@ -2658,13 +2662,13 @@ fn nested_tuple_calls_keep_each_staged_parent_restriction() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::Copy { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Export(_)
                     )
                 })
                 .collect();
             assert!(
-                matches!(ops.as_slice(), [Operation::Reborrow { parent, holder, exclusive: true }, Operation::Copy { from: shared, into: Some(other) }, Operation::Call(callee), Operation::Export(_)]
+                matches!(ops.as_slice(), [Operation::Reborrow { parent, holder, exclusive: true }, Operation::Copy { from: shared, into: Some(other) }, Operation::Call { callee, .. }, Operation::Export(_)]
                 if parent.root.span.bytes() == b"first: &mut [[bool, string], i32]" && holder.root.span.bytes() == b"first"
                     && shared.root.span.bytes() == b"other: &[bool, string]" && other.root.span.bytes() == b"other" && *callee == id("mixed"))
             );
@@ -2830,13 +2834,13 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::Copy { .. } | Operation::Call(_) | Operation::Export(_)
+                        Operation::Copy { .. } | Operation::Call { .. } | Operation::Export(_)
                     )
                 })
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
-                Operation::Copy { from, into: Some(argument) }, Operation::Call(callee), Operation::Export(result),
+                Operation::Copy { from, into: Some(argument) }, Operation::Call { callee, .. }, Operation::Export(result),
             ] if from.root.span.bytes() == b"value: &[[bool, string], bool]" && argument.root.span.bytes() == b"value"
                 && **callee == declaration("nestedView").id && result.root.span.bytes() == b"nestedView(value)"),
                 "{route:?}"
@@ -2885,7 +2889,7 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                 .filter(|block| {
                     matches!(
                         block.operation,
-                        Operation::Call(_) | Operation::Install { .. }
+                        Operation::Call { .. } | Operation::Install { .. }
                     )
                 })
                 .collect();
@@ -2893,7 +2897,7 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                 panic!("expected call and installation before alias cleanup")
             };
             assert!(
-                matches!(called.operation, Operation::Call(callee) if *callee == declaration("nestedView").id)
+                matches!(called.operation, Operation::Call { callee, .. } if *callee == declaration("nestedView").id)
             );
             let Operation::Install { target, incoming } = stored.operation else {
                 panic!("expected installation of the view")
@@ -2921,7 +2925,7 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                 .into_iter()
                 .filter(|op| match op {
                     Operation::Borrow { .. }
-                    | Operation::Call(_)
+                    | Operation::Call { .. }
                     | Operation::Drop(_)
                     | Operation::Install { .. } => true,
                     Operation::Copy { from, .. } => {
@@ -2932,10 +2936,10 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
-                Operation::Borrow { source, exclusive: false, .. }, Operation::Call(snapshot),
+                Operation::Borrow { source, exclusive: false, .. }, Operation::Call { callee: snapshot, .. },
                 Operation::Drop(first), Operation::Install { target: staged, .. },
                 Operation::Borrow { source: original, holder: descriptor, exclusive: false },
-                Operation::Copy { from: alias, .. }, Operation::Call(view), Operation::Copy { from: text, .. },
+                Operation::Copy { from: alias, .. }, Operation::Call { callee: view, .. }, Operation::Copy { from: text, .. },
                 Operation::Drop(second), Operation::Install { target: replaced, .. },
             ] if source.projection.is_none() && original.projection.is_none() && source.root.node == original.root.node
                 && [first, staged, second, replaced].iter().all(|place| place.root.node == source.root.node && place.tuple_element() == Some(1))
@@ -3097,7 +3101,7 @@ fn tuple_calls_with_leaf_arguments_keep_all_possible_backing() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::Copy { .. } | Operation::Call(_) | Operation::Export(_)
+                        Operation::Copy { .. } | Operation::Call { .. } | Operation::Export(_)
                     )
                 })
                 .collect();
@@ -3106,7 +3110,7 @@ fn tuple_calls_with_leaf_arguments_keep_all_possible_backing() {
                 Operation::Copy { from: value, into: Some(first) },
                 Operation::Copy { from: flag, into: Some(second) },
                 Operation::Copy { from: fallback, into: Some(third) },
-                Operation::Call(callee), Operation::Export(result),
+                Operation::Call { callee, .. }, Operation::Export(result),
             ] if value.root.span.bytes() == b"value: &[[bool, string], bool]" && first.root.span.bytes() == b"value"
                 && flag.root.span.bytes() == b"flag: bool" && second.root.span.bytes() == b"flag"
                 && fallback.root.span.bytes() == b"fallback: &string" && third.root.span.bytes() == b"fallback"
@@ -3140,7 +3144,7 @@ fn tuple_calls_with_leaf_arguments_keep_all_possible_backing() {
                 .into_iter()
                 .filter(|op| match op {
                     Operation::Borrow { .. }
-                    | Operation::Call(_)
+                    | Operation::Call { .. }
                     | Operation::Drop(_)
                     | Operation::Install { .. }
                     | Operation::Dispose { .. } => true,
@@ -3152,10 +3156,10 @@ fn tuple_calls_with_leaf_arguments_keep_all_possible_backing() {
                 matches!(route.as_slice(), [
                 Operation::Borrow { source: owner, exclusive: true, .. },
                 Operation::Borrow { source: first_leaf, exclusive: false, .. },
-                Operation::Call(scalar), Operation::Drop(first), Operation::Install { target: staged, .. },
+                Operation::Call { callee: scalar, .. }, Operation::Drop(first), Operation::Install { target: staged, .. },
                 Operation::Borrow { source: same_owner, exclusive: false, .. },
                 Operation::Borrow { source: second_leaf, exclusive: false, .. },
-                Operation::Call(choose), Operation::Copy { from: text, .. },
+                Operation::Call { callee: choose, .. }, Operation::Copy { from: text, .. },
                 Operation::Drop(second), Operation::Install { target: replaced, .. },
                 Operation::Dispose { operand, .. },
             ] if owner.projection.is_none() && same_owner.projection.is_none() && owner.root.node == same_owner.root.node
@@ -3343,7 +3347,7 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
                 .into_iter()
                 .filter(|op| match op {
                     Operation::Borrow { .. }
-                    | Operation::Call(_)
+                    | Operation::Call { .. }
                     | Operation::Drop(_)
                     | Operation::Install { .. } => true,
                     Operation::Copy { from, .. } => from.root.span.bytes() == b"text",
@@ -3353,11 +3357,11 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
             assert!(
                 matches!(route.as_slice(), [
                 Operation::Borrow { source: first, exclusive: true, .. },
-                Operation::Borrow { source: second, exclusive: true, .. }, Operation::Call(snapshot),
+                Operation::Borrow { source: second, exclusive: true, .. }, Operation::Call { callee: snapshot, .. },
                 Operation::Drop(old_first), Operation::Install { target: staged_first, .. },
                 Operation::Drop(old_second), Operation::Install { target: staged_second, .. },
                 Operation::Borrow { source: first_again, exclusive: true, .. },
-                Operation::Borrow { source: second_again, exclusive: true, .. }, Operation::Call(view),
+                Operation::Borrow { source: second_again, exclusive: true, .. }, Operation::Call { callee: view, .. },
                 Operation::Copy { from: text, .. },
                 Operation::Drop(first_staged), Operation::Install { target: replaced_first, .. },
                 Operation::Drop(second_staged), Operation::Install { target: replaced_second, .. },
@@ -3415,14 +3419,14 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::Copy { .. } | Operation::Call(_) | Operation::Export(_)
+                        Operation::Copy { .. } | Operation::Call { .. } | Operation::Export(_)
                     )
                 })
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
                 Operation::Copy { from: first, into: Some(first_arg) }, Operation::Copy { from: second, into: Some(second_arg) },
-                Operation::Copy { from: leaf, into: Some(third_arg) }, Operation::Call(callee), Operation::Export(output),
+                Operation::Copy { from: leaf, into: Some(third_arg) }, Operation::Call { callee, .. }, Operation::Export(output),
             ] if first.root.span.bytes() == b"first: &[[bool, string], bool]" && second.root.span.bytes() == b"second: &[bool, string]"
                 && first_arg.root.span.bytes() == b"first" && second_arg.root.span.bytes() == b"second"
                 && leaf.root.span.bytes() == b"leaf: &string" && third_arg.root.span.bytes() == b"leaf"
@@ -3441,13 +3445,13 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
             let route: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
                 .filter(|op| match op {
-                    Operation::Reborrow { .. } | Operation::Call(_) => true,
+                    Operation::Reborrow { .. } | Operation::Call { .. } => true,
                     Operation::Copy { from, .. } => from.root.span.bytes() == b"text",
                     _ => false,
                 })
                 .collect();
             assert!(
-                matches!(route.as_slice(), [a, b, Operation::Call(snapshot), c, d, Operation::Call(view), Operation::Copy { .. }, e, f, Operation::Call(again)]
+                matches!(route.as_slice(), [a, b, Operation::Call { callee: snapshot, .. }, c, d, Operation::Call { callee: view, .. }, Operation::Copy { .. }, e, f, Operation::Call { callee: again, .. }]
                 if **snapshot == declaration("snapshot").id && **view == declaration("view").id && snapshot == again
                 && [a, c, e].iter().all(|op| matches!(op, Operation::Reborrow { parent, exclusive: true, .. }
                     if parent.root.span.bytes() == b"first: &mut [bool, string]"))
@@ -3565,7 +3569,7 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::Copy { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Export(_)
                     )
                 })
@@ -3574,7 +3578,7 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
                 matches!(route.as_slice(), [
                 Operation::Reborrow { parent, holder, exclusive: true },
                 Operation::Copy { from: first, into: Some(arg) },
-                Operation::Copy { from: flag, into: Some(flag_arg) }, Operation::Call(callee), Operation::Export(output),
+                Operation::Copy { from: flag, into: Some(flag_arg) }, Operation::Call { callee, .. }, Operation::Export(output),
             ] if parent.root.span.bytes() == b"second: &mut [bool, string]" && holder.root.span.bytes() == b"second"
                 && first.root.span.bytes() == b"first: &[bool, string]" && arg.root.span.bytes() == b"first"
                 && flag.root.span.bytes() == b"flag: bool" && flag_arg.root.span.bytes() == b"flag"
@@ -3604,10 +3608,10 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
             let mir = bare.mir().expect("a bare step stages its single argument");
             let calls: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
-                .filter(|op| matches!(op, Operation::Call(_)))
+                .filter(|op| matches!(op, Operation::Call { .. }))
                 .collect();
             assert!(
-                matches!(calls.as_slice(), [Operation::Call(callee)] if **callee == declaration("view").id)
+                matches!(calls.as_slice(), [Operation::Call { callee, .. }] if **callee == declaration("view").id)
             );
             let resumes = check("resumes");
             let mir = resumes
@@ -3619,7 +3623,7 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
                     matches!(
                         op,
                         Operation::Borrow { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Drop(_)
                             | Operation::Install { .. }
                     )
@@ -3628,7 +3632,7 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
             assert!(
                 matches!(route.as_slice(), [
                 Operation::Borrow { source: second, exclusive: true, .. },
-                Operation::Borrow { source: first, exclusive: true, .. }, Operation::Call(snapshot),
+                Operation::Borrow { source: first, exclusive: true, .. }, Operation::Call { callee: snapshot, .. },
                 Operation::Drop(old_first), Operation::Install { target: new_first, .. },
                 Operation::Drop(old_second), Operation::Install { target: new_second, .. },
             ] if first.root.span.bytes() == b"first" && second.root.span.bytes() == b"second"

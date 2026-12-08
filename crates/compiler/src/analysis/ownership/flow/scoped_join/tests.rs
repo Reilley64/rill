@@ -203,7 +203,7 @@ impl<'g> Probe<'g> {
                 }
                 check_bounds(stage);
             }
-            (_, Operation::Call(callee)) if std::ptr::eq(*callee, self.later) => {
+            (_, Operation::Call { callee, .. }) if std::ptr::eq(*callee, self.later) => {
                 let mut context = self.published.take().unwrap();
                 assert!(!context.pending);
                 context.pending = true;

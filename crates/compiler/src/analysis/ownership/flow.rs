@@ -2044,7 +2044,7 @@ impl<'g> ReplacementCandidate<'g> {
                     from,
                     into: Some(into),
                 } if transfer.is_none() && from.field().is_some() && into.projection.is_none() => {}
-                Operation::Call(callee) if checkpoint.is_none() && transfer.is_none() => {
+                Operation::Call { callee, .. } if checkpoint.is_none() && transfer.is_none() => {
                     if !std::ptr::eq(*callee, self.site.callee) {
                         return Ok(None);
                     }
@@ -2177,7 +2177,7 @@ fn replacement_site<'g>(
     let Terminator::Goto(post_install_call) = blocks[installation].terminator else {
         return None;
     };
-    let Operation::Call(callee) = blocks[post_install_call].operation else {
+    let Operation::Call { callee, .. } = blocks[post_install_call].operation else {
         return None;
     };
     Some(ReplacementSite {

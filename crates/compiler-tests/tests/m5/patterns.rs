@@ -799,7 +799,7 @@ fn owned_record_binding_transfers_fields_and_cleans_the_remainder() {
             for _ in 0..mir.blocks.len() {
                 let block = &mir.blocks[pc];
                 match &block.operation {
-                    Operation::Call(callee) => {
+                    Operation::Call { callee, .. } => {
                         assert_eq!(*callee, &declaration("pass").id);
                         scratch = Some(block.site.node);
                         events.push(("initialize", None));
@@ -1290,7 +1290,7 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
             for _ in 0..mir.blocks.len() {
                 let step = &mir.blocks[block];
                 match &step.operation {
-                    Operation::Call(_) => events.push((b"call".as_slice(), None)),
+                    Operation::Call { .. } => events.push((b"call".as_slice(), None)),
                     Operation::Move {
                         from,
                         into: Some(to),
@@ -1582,7 +1582,7 @@ fn fresh_exclusive_tuple_pattern_keeps_the_original_restriction() {
                         Operation::Borrow { .. }
                             | Operation::BindBorrowedMember { .. }
                             | Operation::Reborrow { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Install { .. }
                     )
                 })
@@ -1596,7 +1596,7 @@ fn fresh_exclusive_tuple_pattern_keeps_the_original_restriction() {
                 Operation::Borrow { source, holder, exclusive: true },
                 Operation::BindBorrowedMember { descriptor, projection: Projection::TupleElement(1), into: view, binding: ExclusiveView },
                 Operation::Reborrow { parent, exclusive: true, .. },
-                Operation::Call(callee),
+                Operation::Call { callee, .. },
                 Operation::Install { target, .. },
             ] if source.projection.is_none() && source.root.node == target.root.node && target.tuple_element() == Some(1)
                 && holder.root.node == descriptor.root.node && parent.root.node == view.root.node && **callee == touch.id));
@@ -1783,7 +1783,7 @@ fn explicit_exclusive_tuple_pattern_reborrow_suspends_the_named_parent() {
                         Operation::Borrow { .. }
                             | Operation::Reborrow { .. }
                             | Operation::BindBorrowedMember { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Install { .. }
                     )
                 })
@@ -1798,7 +1798,7 @@ fn explicit_exclusive_tuple_pattern_reborrow_suspends_the_named_parent() {
                 Operation::Reborrow { parent: before, holder: staged, exclusive: true },
                 Operation::BindBorrowedMember { descriptor, projection: Projection::TupleElement(1), into: view, binding: ExclusiveView },
                 Operation::Reborrow { parent: used, exclusive: true, .. },
-                Operation::Call(callee),
+                Operation::Call { callee, .. },
                 Operation::Reborrow { parent: resumed, holder: scalar_stage, exclusive: true },
                 Operation::BindBorrowedMember { descriptor: scalar, projection: Projection::TupleElement(0), binding: CopyScalar, .. },
                 Operation::Install { target, .. },
@@ -2361,7 +2361,7 @@ fn nested_exclusive_patterns_keep_the_incoming_parent_suspended() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::BindBorrowedMember { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Move { .. }
                             | Operation::Copy { .. }
                             | Operation::Export(_)
@@ -2372,7 +2372,7 @@ fn nested_exclusive_patterns_keep_the_incoming_parent_suspended() {
                 Operation::Reborrow { parent, holder, exclusive: true },
                 Operation::BindBorrowedMember { descriptor: view_stage, projection: Projection::NestedTupleElement { outer: 0, inner: 1 }, into: view, binding: ExclusiveView },
                 Operation::Reborrow { parent: passed, exclusive: true, .. },
-                Operation::Call(callee),
+                Operation::Call { callee, .. },
                 Operation::Reborrow { parent: resumed, holder: scalar_stage, exclusive: true },
                 Operation::BindBorrowedMember { descriptor: scalar_a, projection: Projection::NestedTupleElement { outer: 1, inner: 0 }, into: bit, binding: CopyScalar },
                 Operation::BindBorrowedMember { descriptor: scalar_b, projection: Projection::NestedTupleElement { outer: 1, inner: 1 }, binding: CopyScalar, .. },

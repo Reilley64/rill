@@ -70,7 +70,7 @@ fn operation(report: &GraphReport<'_>, operation: &Operation<'_>) -> String {
         } => format!("move {} into {}", text(from), text(into)),
         Operation::Copy { from, into: None } => format!("copy {}", text(from)),
         Operation::Move { from, into: None } => format!("move {}", text(from)),
-        Operation::Call(id) => format!("call {}", declaration(report, id)),
+        Operation::Call { callee: id, .. } => format!("call {}", declaration(report, id)),
         Operation::TestVariant { operand, .. } => format!("test {}", text(operand)),
         Operation::TakeOptionPayload { operand, into } => {
             format!("take {} into {}", text(operand), text(into))

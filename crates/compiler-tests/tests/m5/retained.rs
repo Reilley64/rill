@@ -2143,7 +2143,7 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
                         matches!(source.root.span.bytes(), b"out" | b"marker")
                     }
                     Operation::Reborrow { .. }
-                    | Operation::Call(_)
+                    | Operation::Call { .. }
                     | Operation::CallRetainingWithBool { .. }
                     | Operation::Install { .. }
                     | Operation::Dereference(_) => true,
@@ -2155,7 +2155,7 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
                 Operation::Borrow { source: out, holder: destination_stage, exclusive: true },
                 Operation::Reborrow { parent, holder: source_stage, exclusive: true },
                 Operation::Borrow { source: marker, exclusive: true, .. },
-                Operation::Call(scalar),
+                Operation::Call { callee: scalar, .. },
                 Operation::CallRetainingWithBool { callee, destination: RetainedPlace::Local(destination), arguments, input, second_input: None },
                 Operation::Install { target, .. },
                 Operation::Dereference(view),
@@ -2259,7 +2259,7 @@ fn scalar_stages_do_not_narrow_or_extend_retained_backing() {
                     Operation::Borrow { source, .. } => {
                         matches!(source.root.span.bytes(), b"marker" | b"out")
                     }
-                    Operation::Call(_)
+                    Operation::Call { .. }
                     | Operation::Reborrow { .. }
                     | Operation::CallRetainingWithBool { .. } => true,
                     _ => false,
@@ -2268,7 +2268,7 @@ fn scalar_stages_do_not_narrow_or_extend_retained_backing() {
             assert!(
                 matches!(route.as_slice(), [
                 Operation::Borrow { source: marker, exclusive: true, .. },
-                Operation::Call(scalar),
+                Operation::Call { callee: scalar, .. },
                 Operation::Reborrow { parent: first, holder: first_stage, exclusive: true },
                 Operation::Borrow { source: out, holder: out_stage, exclusive: true },
                 Operation::Reborrow { parent: second, holder: second_stage, exclusive: true },

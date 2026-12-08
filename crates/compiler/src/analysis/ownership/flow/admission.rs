@@ -172,7 +172,7 @@ impl<'a, 'g> Admission<'a, 'g> {
 
     pub(super) fn after(&mut self, action: Action<'_>, operation: &Operation<'g>, block: usize) {
         if self.active
-            && let Operation::Call(id) = operation
+            && let Operation::Call { callee: id, .. } = operation
         {
             self.single_active_call &= self.active_leaf.replace(*id).is_none();
         }

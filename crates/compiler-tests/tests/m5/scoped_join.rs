@@ -2395,7 +2395,7 @@ fn installed_join_does_not_weaken_the_callers_retained_alias() {
                     } else {
                         assert_eq!(owned.completion(), GraphCompletion::Incomplete);
                         for mir in [target.mir().unwrap(), root.mir().unwrap()] {
-                            assert!(mir.blocks.iter().any(|block| matches!(block.operation, Operation::Call(callee) if callee == joined)));
+                            assert!(mir.blocks.iter().any(|block| matches!(block.operation, Operation::Call { callee, .. } if callee == joined)));
                             assert!(
                                 !mir.blocks.iter().any(|block| matches!(
                                     block.operation,

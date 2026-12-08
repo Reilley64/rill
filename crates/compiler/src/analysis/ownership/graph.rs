@@ -1201,10 +1201,10 @@ pub(super) fn visit_dependencies_with<'g>(
             )
         };
         match block.operation {
-            Operation::Call(callee) if lookup == Some(callee) => {
+            Operation::Call { callee, .. } if lookup == Some(callee) => {
                 emit(callee, ListLookup { bridge: callee }, budget)?
             }
-            Operation::Call(callee)
+            Operation::Call { callee, .. }
             | Operation::CallBorrowingRecord { callee, .. }
             | Operation::CallIntoTemporary { callee, .. } => emit(callee, OrdinaryCall, budget)?,
             Operation::CallRetaining { callee, .. }

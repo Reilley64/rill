@@ -383,7 +383,7 @@ fn assert_expectation_call(mir: &Mir<'_>, callee: &Declaration, expression: &[u8
     let calls: Vec<_> = path
         .iter()
         .filter_map(|block| match block.operation {
-            Operation::Call(id) => Some(id),
+            Operation::Call { callee: id, .. } => Some(id),
             _ => None,
         })
         .collect();

@@ -8,7 +8,7 @@ use compiler::analysis::ownership::{Block, Cleanup, Operation, Place, Projection
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::TypedReport;
 use compiler::loader::{DeclarationId, Graph, Module};
-use compiler::parser::{NodeId, NodeKind};
+use compiler::parser::NodeId;
 use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
 use inkwell::builder::{Builder, BuilderError};
@@ -113,7 +113,7 @@ fn callees(
         .ok_or_else(|| BackendError::internal("a reached body the program does not carry"))?;
     let mut callees = Vec::new();
     for (_, block) in reachable(body)? {
-        if let Operation::Call(id) = &block.operation {
+        if let Operation::Call { callee: id, .. } = &block.operation {
             if facts.bridge(id).is_some() {
                 continue;
             }
@@ -513,25 +513,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
     }
 
-    fn argument_slot(
-        &self,
-        frame: &Frame<'ctx>,
-        module: &Module,
-        argument: NodeId,
-    ) -> Result<Slot<'ctx>, BackendError> {
-        let mut at = argument;
-        loop {
-            if let Some(slot) = frame.slots.get(&at) {
-                return Ok(slot.clone());
-            }
-            let node = syntax::node(module, at)?;
-            match (node.kind, node.children.as_slice()) {
-                (NodeKind::Group, [inner]) => at = *inner,
-                _ => return Err(BackendError::internal("an argument no operation staged")),
-            }
-        }
-    }
-
     fn offset(
         &self,
         pointer: PointerValue<'ctx>,
@@ -669,7 +650,11 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let into = self.place(frame, into, site)?;
                 self.copy_bytes(into.ptr, from.ptr, into.layout.size)?;
             }
-            Operation::Call(id) => return self.call(frame, block, id),
+            Operation::Call {
+                callee,
+                arguments,
+                into,
+            } => return self.call(frame, block, callee, arguments, into.as_ref()),
             Operation::WriteLine { text } => {
                 let text = self.place(frame, text, site)?;
                 let pointer = self.load_pointer(self.field(text.ptr, 0)?)?;
@@ -830,12 +815,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         frame: &mut Frame<'ctx>,
         block: &Block<'_>,
         id: &DeclarationId,
+        arguments: &[Place<'_>],
+        into: Option<&Place<'_>>,
     ) -> Result<Flow, BackendError> {
         let site = block.site;
         let module = syntax::module(self.graph, site.module)?;
         let call = self.facts.call(module, site.node)?;
         if let Some(bridge) = self.facts.bridge(id) {
-            self.bridge(frame, block, module, call, bridge)?;
+            self.bridge(frame, block, arguments, into, bridge)?;
             return Ok(Flow::Continue);
         }
         let callee = Instance {
@@ -849,7 +836,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .get(&callee)
             .cloned()
             .ok_or_else(|| BackendError::internal("a callee that was never declared"))?;
-        if call.arguments.len() != signature.parameters.len() {
+        if arguments.len() != signature.parameters.len() {
             return Err(BackendError::unsupported(
                 site,
                 "a call whose arguments do not match its parameters",
@@ -858,7 +845,10 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let mut words: Vec<BasicMetadataValueEnum<'ctx>> = Vec::new();
         let mut result = None;
         if let Some(ty) = &signature.result {
-            let slot = self.slot(frame, module, site.node)?;
+            let into = into.ok_or_else(|| {
+                BackendError::internal("a call with a result and no place for it")
+            })?;
+            let slot = self.place(frame, into, site)?;
             if slot.ty != *ty {
                 return Err(BackendError::unsupported(
                     site,
@@ -868,8 +858,8 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             words.push(slot.ptr.into());
             result = Some(slot.layout);
         }
-        for (&argument, parameter) in call.arguments.iter().zip(&signature.parameters) {
-            let slot = self.argument_slot(frame, module, argument)?;
+        for (argument, parameter) in arguments.iter().zip(&signature.parameters) {
+            let slot = self.place(frame, argument, site)?;
             if slot.ty != parameter.ty {
                 return Err(BackendError::unsupported(
                     site,
@@ -909,12 +899,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         &mut self,
         frame: &mut Frame<'ctx>,
         block: &Block<'_>,
-        module: &Module,
-        call: &compiler::analysis::scalars::CallFacts<'_>,
+        arguments: &[Place<'_>],
+        into: Option<&Place<'_>>,
         bridge: Bridge,
     ) -> Result<(), BackendError> {
         let site = block.site;
-        let result = self.slot(frame, module, site.node)?;
+        let into = into
+            .ok_or_else(|| BackendError::internal("a bridge call with no place for its result"))?;
+        let result = self.place(frame, into, site)?;
         match bridge {
             Bridge::CaptureInputs => {
                 let handle = self.call_pointer(
@@ -927,13 +919,13 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 self.finish_result(frame, &result, handle, failed, kind, site)
             }
             Bridge::DecodeArguments => {
-                let [argument] = call.arguments.as_slice() else {
+                let [argument] = arguments else {
                     return Err(BackendError::unsupported(
                         site,
                         "decoding with another arity",
                     ));
                 };
-                let argument = self.argument_slot(frame, module, *argument)?;
+                let argument = self.place(frame, argument, site)?;
                 let Type::Reference { referent, .. } = &argument.ty else {
                     return Err(BackendError::unsupported(site, "decoding a non-reference"));
                 };
@@ -975,14 +967,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 self.finish_result(frame, &result, decoded, failed, kind, site)
             }
             Bridge::ListLookup => {
-                let [list, index] = call.arguments.as_slice() else {
+                let [list, index] = arguments else {
                     return Err(BackendError::unsupported(
                         site,
                         "a lookup with another arity",
                     ));
                 };
-                let list = self.argument_slot(frame, module, *list)?;
-                let index = self.argument_slot(frame, module, *index)?;
+                let list = self.place(frame, list, site)?;
+                let index = self.place(frame, index, site)?;
                 let Type::Reference { referent, .. } = &list.ty else {
                     return Err(BackendError::unsupported(
                         site,

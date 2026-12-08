@@ -410,6 +410,63 @@ pub struct Place<'g> {
     pub projection: Option<Projection<'g>>,
 }
 
+/// The most argument places a call holds in the operation itself, with no
+/// charge to the budget.
+pub const INLINE_ARGUMENTS: usize = 4;
+
+/// The places a call reads its arguments from, in argument order. A list of up
+/// to `INLINE_ARGUMENTS` places is held in the operation itself; a longer list
+/// is one vector.
+pub enum CallArguments<'g> {
+    Inline {
+        len: usize,
+        places: [Place<'g>; INLINE_ARGUMENTS],
+    },
+    Spilled(Vec<Place<'g>>),
+}
+
+impl<'g> CallArguments<'g> {
+    fn new(
+        slots: &[Slot],
+        local: impl Fn(Slot) -> Place<'g>,
+        budget: &mut Budget,
+    ) -> Result<Self, Stop> {
+        let Some(&first) = slots.first() else {
+            return Ok(Self::Spilled(Vec::new()));
+        };
+        if slots.len() <= INLINE_ARGUMENTS {
+            let mut places = [local(first); INLINE_ARGUMENTS];
+            for (place, &slot) in places.iter_mut().zip(slots) {
+                *place = local(slot);
+            }
+            return Ok(Self::Inline {
+                len: slots.len(),
+                places,
+            });
+        }
+        budget.step(slots.len())?;
+        budget.reserve(slots.len())?;
+        Ok(Self::Spilled(slots.iter().copied().map(local).collect()))
+    }
+}
+
+impl<'g> std::ops::Deref for CallArguments<'g> {
+    type Target = [Place<'g>];
+
+    fn deref(&self) -> &[Place<'g>] {
+        match self {
+            Self::Inline { len, places } => &places[..*len],
+            Self::Spilled(places) => places,
+        }
+    }
+}
+
+impl std::fmt::Debug for CallArguments<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Projection<'g> {
     Field(&'g Declaration),
@@ -672,7 +729,13 @@ pub enum Operation<'g> {
         origin: Site<'g>,
         captures: Vec<CaptureCopyEffect<'g>>,
     },
-    Call(&'g DeclarationId),
+    /// A direct call. Each argument is read from its place and a result
+    /// is written to `into`, whatever syntax the call's node sits in.
+    Call {
+        callee: &'g DeclarationId,
+        arguments: CallArguments<'g>,
+        into: Option<Place<'g>>,
+    },
     /// Write the string a staged shared descriptor refers to, and one
     /// newline, to standard output. The call ends the descriptor only.
     WriteLine {

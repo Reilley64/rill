@@ -1351,3 +1351,218 @@ fn a_non_utf8_argument_makes_args_return_its_error_and_the_program_panics_from_i
     let output = rill_test_support::run_staged(&mut command).expect("run a staged executable");
     assert_panicked(&output, NOT_UTF8);
 }
+
+const CALL_PLACES_IMPORTS: &str = "import std::{log, panic};
+import std::env::{inputs, args, Inputs, EnvError};
+import std::collection::{get as at};
+import std::string::append;
+import std::option::Option;
+";
+
+fn startup(snapshot: &str, arguments: &str) -> String {
+    format!(
+        "{CALL_PLACES_IMPORTS}
+guard let snapshot = {snapshot} else {{ panic(\"a\"); }}
+guard let arguments = {arguments} else {{ panic(\"b\"); }}
+"
+    )
+}
+
+fn pick(lookup: &str) -> String {
+    format!(
+        "let name = match {lookup} {{
+  Option.Some(given) => given,
+  Option.None => &\"world\",
+}};
+"
+    )
+}
+
+fn assert_runs_as_its_control(name: &str, control: &str, variant: &str, greeted: bool) {
+    let workspace = Workspace::new(name);
+    let control = workspace.entry("control.rill", control);
+    let variant = workspace.entry("variant.rill", variant);
+    let (with, without) = if greeted {
+        (&b"Hello Ada\n"[..], &b"Hello world\n"[..])
+    } else {
+        (&b"Ada\n"[..], &b"world\n"[..])
+    };
+    for (arguments, expected) in [(&["Ada"][..], with), (&[][..], without)] {
+        let flags = ["--check-allocations"];
+        let wanted = run_with(&workspace, &flags, &control, arguments);
+        assert_eq!(wanted.status.code(), Some(0), "{}", stderr(&wanted));
+        assert_eq!(wanted.stdout, expected);
+        assert_eq!(stderr(&wanted), "live allocations: 0\n");
+        let output = run_with(&workspace, &flags, &variant, arguments);
+        assert_eq!(
+            output.status.code(),
+            wanted.status.code(),
+            "{}",
+            stderr(&output)
+        );
+        assert_eq!(output.stdout, wanted.stdout, "{}", stderr(&output));
+        assert_eq!(stderr(&output), "live allocations: 0\n");
+    }
+    workspace.assert_no_scratch();
+}
+
+fn printed(lookup: &str) -> String {
+    format!(
+        "{}{}log(name);\n",
+        startup("inputs()", "args(&snapshot)"),
+        pick(lookup)
+    )
+}
+
+#[test]
+fn a_grouped_match_scrutinee_runs_as_its_ungrouped_control() {
+    assert_runs_as_its_control(
+        "call-places-scrutinee",
+        &printed("(at(&arguments, 1u64))"),
+        &printed("((at(&arguments, 1u64)))"),
+        false,
+    );
+}
+
+#[test]
+fn a_let_bound_call_result_that_is_matched_runs_as_its_ungrouped_control() {
+    let bound = format!(
+        "{}let found = at(&arguments, 1u64);\n{}log(name);\n",
+        startup("inputs()", "args(&snapshot)"),
+        pick("(found)")
+    );
+    assert_runs_as_its_control(
+        "call-places-let",
+        &printed("(at(&arguments, 1u64))"),
+        &bound,
+        false,
+    );
+}
+
+#[test]
+fn a_function_returning_a_grouped_call_is_refused_where_its_ungrouped_control_is() {
+    let program = |returned: &str| {
+        format!(
+            "{CALL_PLACES_IMPORTS}
+function decode(source: &Inputs): Result<List<string>, EnvError> {{ return {returned}; }}
+guard let snapshot = inputs() else {{ panic(\"a\"); }}
+guard let arguments = decode(&snapshot) else {{ panic(\"b\"); }}
+{}log(name);
+",
+            pick("(at(&arguments, 1u64))")
+        )
+    };
+    let workspace = Workspace::new("call-places-return");
+    for (name, returned) in [
+        ("control.rill", "args(source)"),
+        ("variant.rill", "(args(source))"),
+    ] {
+        let entry = workspace.entry(name, &program(returned));
+        for command in ["check", "build", "run"] {
+            let output = workspace.rill(&[command, &entry]);
+            assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+            assert!(output.stdout.is_empty(), "{output:?}");
+            assert!(
+                stderr(&output).starts_with(
+                    "error[R0605]: valid source whose shape the compiler cannot compile yet\n"
+                ),
+                "{}",
+                stderr(&output)
+            );
+        }
+    }
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_grouped_guard_operand_runs_as_its_ungrouped_control() {
+    let grouped = format!(
+        "{}{}log(name);\n",
+        startup("(inputs())", "args(&snapshot)"),
+        pick("(at(&arguments, 1u64))")
+    );
+    assert_runs_as_its_control(
+        "call-places-guard",
+        &printed("(at(&arguments, 1u64))"),
+        &grouped,
+        false,
+    );
+}
+
+#[test]
+fn a_grouped_call_argument_runs_as_its_ungrouped_control() {
+    let greeting = |lookup: &str, target: &str, text: &str| {
+        format!(
+            "{}{}let mut greeting = \"Hello \";\nappend({target}, {text});\nlog(&greeting);\n",
+            startup("inputs()", "args(&snapshot)"),
+            pick(lookup)
+        )
+    };
+    let control = greeting("(at(&arguments, 1u64))", "&mut greeting", "name");
+    for (lookup, target, text) in [
+        ("(at(&arguments, (1u64)))", "&mut greeting", "name"),
+        ("(at(&arguments, 1u64))", "&mut greeting", "(name)"),
+    ] {
+        assert_runs_as_its_control(
+            "call-places-argument",
+            &control,
+            &greeting(lookup, target, text),
+            true,
+        );
+    }
+}
+
+fn call_with_arguments(count: usize) -> (String, String) {
+    let letters = ["a", "b", "c", "d", "e", "f"];
+    let parameters = (0..count)
+        .map(|index| format!("{}: &string", letters[index]))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let arguments = (0..count)
+        .map(|index| format!("&\"{}\"", letters[index]))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let reads = (0..count)
+        .map(|index| format!("log({});\n", letters[index]))
+        .collect::<String>();
+    let direct = (0..count)
+        .map(|index| format!("log(&\"{}\");\n", letters[index]))
+        .collect::<String>();
+    (
+        format!(
+            "import std::log;\nfunction show({parameters}): void {{\n{reads}}}\nshow({arguments});\n"
+        ),
+        format!("import std::log;\n{direct}"),
+    )
+}
+
+fn assert_call_runs_as_its_control(name: &str, count: usize) {
+    let (variant, control) = call_with_arguments(count);
+    let workspace = Workspace::new(name);
+    let control = workspace.entry("control.rill", &control);
+    let variant = workspace.entry("variant.rill", &variant);
+    let expected: Vec<u8> = ["a", "b", "c", "d", "e", "f"][..count]
+        .iter()
+        .flat_map(|letter| format!("{letter}\n").into_bytes())
+        .collect();
+    let flags = ["--check-allocations"];
+    let wanted = run_with(&workspace, &flags, &control, &[]);
+    assert_eq!(wanted.status.code(), Some(0), "{}", stderr(&wanted));
+    assert_eq!(wanted.stdout, expected);
+    assert_eq!(stderr(&wanted), "live allocations: 0\n");
+    let output = run_with(&workspace, &flags, &variant, &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, wanted.stdout, "{}", stderr(&output));
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_call_of_four_arguments_runs_as_its_control() {
+    assert_call_runs_as_its_control("call-places-four", 4);
+}
+
+#[test]
+fn a_call_of_five_arguments_runs_as_its_control() {
+    assert_call_runs_as_its_control("call-places-five", 5);
+}

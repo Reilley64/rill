@@ -118,7 +118,7 @@ pub(super) fn instances(
         .unwrap()
         .blocks
         .iter()
-        .filter(|block| matches!(block.operation, Operation::Call(_)))
+        .filter(|block| matches!(block.operation, Operation::Call { .. }))
         .map(|block| {
             let fact = typed
                 .bodies()

@@ -400,7 +400,11 @@ fn ordinary<'a, 'g>(
                 into: local(into),
             }
         } else {
-            Operation::Call(call.callee)
+            Operation::Call {
+                callee: call.callee,
+                arguments: CallArguments::new(&call.args, local, budget)?,
+                into: call.into.map(local),
+            }
         },
     )
 }

@@ -200,7 +200,7 @@ fn effect(block: &Block<'_>, typed: &TypedReport<'_>) -> Option<String> {
             Some(into) => format!("copy {} -> {}", place(from), place(into)),
             None => format!("copy {}", place(from)),
         },
-        Operation::Call(_) => format!("call {site}"),
+        Operation::Call { .. } => format!("call {site}"),
         Operation::Dispose { operand, .. } => format!("dispose {}", place(operand)),
         Operation::TestVariant { operand, success } => {
             format!("test {} for {}", place(operand), variant(*success))
