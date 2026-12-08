@@ -412,3 +412,140 @@ fn unsupported_generic_siblings_keep_their_parent_caps_and_blockers() {
         },
     );
 }
+
+const LOAN_HEAD: &str = "import std::log;
+import std::collection::{first, get as at};
+import std::option::Option;
+function same<T>(value: &T): &T { return value; }
+function identity<T>(value: T): T { return value; }
+function sameList(value: &List<string>): &List<string> { return value; }
+";
+const LOAN_SELECT: &str = "let name = match (at(view, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &\"world\",
+};
+";
+
+type LoanFinding = Option<(&'static str, &'static str, &'static str)>;
+
+const GENERIC_LOANS: [(&str, &str, LoanFinding); 12] = [
+    (
+        "same moved before the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
+        Some(("R0203", "arguments", "&arguments")),
+    ),
+    (
+        "same disposed before the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\ndispose(arguments);\n{SELECT}log(name);\n",
+        Some(("R0203", "dispose(arguments)", "&arguments")),
+    ),
+    (
+        "identity moved before the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
+        Some(("R0203", "arguments", "&arguments")),
+    ),
+    (
+        "identity disposed before the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\ndispose(arguments);\n{SELECT}log(name);\n",
+        Some(("R0203", "dispose(arguments)", "&arguments")),
+    ),
+    (
+        "same moved after the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\n{SELECT}log(name);\nlet moved = arguments;\n",
+        None,
+    ),
+    (
+        "identity disposed after the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\n{SELECT}log(name);\ndispose(arguments);\n",
+        None,
+    ),
+    (
+        "control: a direct borrow moved before the last use",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = &arguments;\nlet moved = arguments;\n{SELECT}log(name);\n",
+        Some(("R0203", "arguments", "&arguments")),
+    ),
+    (
+        "control: a direct borrow disposed before the last use",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = &arguments;\ndispose(arguments);\n{SELECT}log(name);\n",
+        Some(("R0203", "dispose(arguments)", "&arguments")),
+    ),
+    (
+        "control: same with a string moved before the last use",
+        "let word = \"a\";\nlet view = same(&word);\nlet moved = word;\nlog(view);\n",
+        Some(("R0203", "word", "&word")),
+    ),
+    (
+        "control: identity with a string moved before the last use",
+        "let word = \"a\";\nlet view = identity(&word);\nlet moved = word;\nlog(view);\n",
+        Some(("R0203", "word", "&word")),
+    ),
+    (
+        "control: same with a string moved after the last use",
+        "let word = \"a\";\nlet view = same(&word);\nlog(view);\nlet moved = word;\n",
+        None,
+    ),
+    (
+        "control: the non-generic call stays unadmitted",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = sameList(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
+        Some(("", "sameList(&arguments)", "")),
+    ),
+];
+
+// docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
+#[test]
+fn a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument() {
+    let sources: Vec<String> = GENERIC_LOANS
+        .iter()
+        .map(|(_, tail, _)| {
+            format!(
+                "{}\n{LOAN_HEAD}{}",
+                super::IMPORTS,
+                tail.replace("{SELECT}", LOAN_SELECT)
+            )
+        })
+        .collect();
+    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
+    programs(
+        "generic_calls::a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument",
+        &sources,
+        |index, _, receipt| {
+            let (name, _, expected) = GENERIC_LOANS[index];
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let root = startup(&report);
+            let findings: Vec<_> = report
+                .findings()
+                .iter()
+                .map(|finding| {
+                    (
+                        finding.code().to_owned(),
+                        finding.site.span.bytes().escape_ascii().to_string(),
+                        finding.related.span.bytes().escape_ascii().to_string(),
+                    )
+                })
+                .collect();
+            match expected {
+                None => {
+                    assert_eq!(root.completion(), Completion::Checked, "{name}");
+                    assert!(findings.is_empty(), "{name}: {findings:?}");
+                }
+                Some(("", blocker, _)) => {
+                    assert_eq!(root.completion(), Completion::Incomplete, "{name}");
+                    assert_eq!(
+                        root.blocked_at().unwrap().span.bytes(),
+                        blocker.as_bytes(),
+                        "{name}"
+                    );
+                    assert!(findings.is_empty(), "{name}: {findings:?}");
+                }
+                Some((code, site, related)) => {
+                    assert_eq!(root.completion(), Completion::SourceRejected, "{name}");
+                    assert_eq!(
+                        findings,
+                        [(code.to_owned(), site.to_owned(), related.to_owned())],
+                        "{name}"
+                    );
+                }
+            }
+        },
+    );
+}

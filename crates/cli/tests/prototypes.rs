@@ -22,6 +22,9 @@ const APPEND_GROWTH: &str = include_str!("../../../tests/prototypes/string-appen
 const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
 const ACCEPTANCE: &str = include_str!("../../../prototypes/00-hello.rill");
 const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
+const TEMPLATE_VIEW: &str = "function ready(text: &string): void {}\nready(&`x`);\n";
+const LITERAL_VIEW: &str = "function ready(text: &string): void {}\nready(&\"x\");\n";
+const GROUPED_VIEW: &str = "function ready(text: &string): void {}\nready(&(\"x\"));\n";
 const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
 
 struct Workspace {
@@ -645,6 +648,75 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
 }
 
 #[test]
+fn a_static_view_of_a_template_is_r0605_from_check_build_and_run_alike() {
+    let workspace = Workspace::new("template-view");
+    let entry = workspace.entry("main.rill", TEMPLATE_VIEW);
+    let identity = workspace.identity(&entry);
+    let before = workspace.files();
+    let call = TEMPLATE_VIEW.lines().nth(1).unwrap();
+    let column = call.find("`x`").unwrap() + 1;
+    for command in ["check", "build", "run"] {
+        assert_unsupported_shape(
+            &workspace.rill(&[command, &entry]),
+            &identity,
+            2,
+            column,
+            call,
+            "`x`",
+        );
+        assert_eq!(workspace.files(), before);
+        workspace.assert_no_scratch();
+    }
+    assert_unsupported_shape(
+        &workspace.rill(&["build", &entry, "-o", "app/built"]),
+        &identity,
+        2,
+        column,
+        call,
+        "`x`",
+    );
+    assert!(!workspace.work.join("app/built").exists());
+}
+
+#[test]
+fn a_static_view_of_a_string_literal_still_builds_and_runs() {
+    let workspace = Workspace::new("literal-view");
+    let entry = workspace.entry("main.rill", LITERAL_VIEW);
+    for command in ["check", "run"] {
+        let output = workspace.rill(&[command, &entry]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+    }
+    let output = workspace.rill(&["build", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let built = workspace.command(&workspace.work.join("main"), &[], None);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    assert!(built.stdout.is_empty(), "{built:?}");
+}
+
+#[test]
+fn a_grouped_static_view_of_a_string_literal_builds_and_runs_like_check() {
+    let workspace = Workspace::new("grouped-view");
+    let entry = workspace.entry("main.rill", GROUPED_VIEW);
+    for command in ["check", "run"] {
+        let output = workspace.rill(&[command, &entry]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+    }
+    let output = workspace.rill(&["build", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let built = workspace.command(&workspace.work.join("main"), &[], None);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    assert!(built.stdout.is_empty(), "{built:?}");
+}
+
+#[test]
 fn a_missing_cc_exits_one_naming_cc_and_leaves_no_executable() {
     let workspace = Workspace::new("no-cc");
     let entry = workspace.entry("hello-world.rill", HELLO);
@@ -1072,6 +1144,52 @@ fn r03_a_moved_value_is_never_disposed_by_startup() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(output.stdout, b"Hello moved\n");
     assert_eq!(stderr(&output), "live allocations: 0\n");
+}
+
+const WILDCARD_INPUTS: &str = "import std::panic;
+import std::env::{inputs, args};
+
+guard let _ = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+";
+
+const WILDCARD_ARGUMENTS: &str = "import std::panic;
+import std::env::{inputs, args};
+
+guard let snapshot = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+guard let _ = args(&snapshot) else {
+  panic(\"an argument is not valid UTF-8\");
+}
+";
+
+fn assert_runs_with_no_live_allocations(test: &str, name: &str, source: &str) {
+    let workspace = Workspace::new(test);
+    let entry = workspace.entry(name, source);
+    let output = run_with(&workspace, &["--check-allocations"], &entry, &["Ada"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+}
+
+#[test]
+fn a_wildcard_guard_over_inputs_disposes_the_startup_snapshot() {
+    assert_runs_with_no_live_allocations(
+        "wildcard-inputs",
+        "wildcard-inputs.rill",
+        WILDCARD_INPUTS,
+    );
+}
+
+#[test]
+fn a_wildcard_guard_over_args_disposes_the_argument_list() {
+    assert_runs_with_no_live_allocations(
+        "wildcard-arguments",
+        "wildcard-arguments.rill",
+        WILDCARD_ARGUMENTS,
+    );
 }
 
 #[test]
