@@ -479,9 +479,7 @@ impl<'a, 'g> Check<'a, 'g> {
             self.budget.step(1)?;
             if active.target == declaration
                 && active.arguments.len() == arguments.len()
-                && active.arguments.iter().zip(arguments).all(|(a, b)| {
-                    a.binder == b.binder && a.position == b.position && a.argument == b.argument
-                })
+                && self.same_instance(active, arguments)?
             {
                 return Ok(true);
             }
@@ -506,6 +504,154 @@ impl<'a, 'g> Check<'a, 'g> {
         }
         proof.function_body(signature, depth + 1)?;
         Ok(!proof.has_pending)
+    }
+
+    fn same_instance<'t>(
+        &mut self,
+        active: &'t Substitutions<'t, 'g>,
+        arguments: &'t [Substitution<'g>],
+    ) -> Work<bool> {
+        let current = self.substitution;
+        for (a, b) in active.arguments.iter().zip(arguments) {
+            self.budget.step(1)?;
+            if a.binder != b.binder
+                || a.position != b.position
+                || !self.same_resolved(&a.argument, active.outer, &b.argument, current, 0)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn resolve_head<'t>(
+        &mut self,
+        mut ty: &'t Type<'g>,
+        mut frame: Option<&'t Substitutions<'t, 'g>>,
+    ) -> Work<(&'t Type<'g>, Option<&'t Substitutions<'t, 'g>>)> {
+        while let TypeTerm::Parameter {
+            declaration,
+            position,
+        } = ty.as_ref()
+        {
+            let mut scan = frame;
+            let mut bound = None;
+            while let Some(active) = scan {
+                self.budget.step(1)?;
+                if let Some(argument) = active.arguments.get(*position)
+                    && argument.binder == *declaration
+                    && argument.position == *position
+                {
+                    bound = Some((&argument.argument, active.outer));
+                    break;
+                }
+                scan = active.outer;
+            }
+            let Some((next, outer)) = bound else {
+                break;
+            };
+            (ty, frame) = (next, outer);
+        }
+        Ok((ty, frame))
+    }
+
+    fn same_declaration(&mut self, a: &DeclarationId, b: &DeclarationId) -> Work<bool> {
+        keyed::charge_probes(&a.module, 1, self.budget)?;
+        Ok(a == b)
+    }
+
+    fn same_resolved<'t>(
+        &mut self,
+        a: &'t Type<'g>,
+        a_frame: Option<&'t Substitutions<'t, 'g>>,
+        b: &'t Type<'g>,
+        b_frame: Option<&'t Substitutions<'t, 'g>>,
+        depth: usize,
+    ) -> Work<bool> {
+        self.depth(depth)?;
+        let (a, a_frame) = self.resolve_head(a, a_frame)?;
+        let (b, b_frame) = self.resolve_head(b, b_frame)?;
+        match (a.as_ref(), b.as_ref()) {
+            (TypeTerm::Primitive(x), TypeTerm::Primitive(y)) => Ok(x == y),
+            (
+                TypeTerm::Parameter {
+                    declaration: x,
+                    position: i,
+                },
+                TypeTerm::Parameter {
+                    declaration: y,
+                    position: j,
+                },
+            ) => Ok(i == j && self.same_declaration(x, y)?),
+            (
+                TypeTerm::Reference {
+                    mutable: x,
+                    referent: p,
+                },
+                TypeTerm::Reference {
+                    mutable: y,
+                    referent: q,
+                },
+            ) => Ok(x == y && self.same_resolved(p, a_frame, q, b_frame, depth + 1)?),
+            (
+                TypeTerm::Nominal {
+                    declaration: x,
+                    arguments: p,
+                },
+                TypeTerm::Nominal {
+                    declaration: y,
+                    arguments: q,
+                },
+            ) => Ok(self.same_declaration(x, y)? && self.same_all(p, a_frame, q, b_frame, depth)?),
+            (
+                TypeTerm::Variant {
+                    parent: p,
+                    declaration: x,
+                },
+                TypeTerm::Variant {
+                    parent: q,
+                    declaration: y,
+                },
+            ) => Ok(self.same_declaration(x, y)?
+                && self.same_resolved(p, a_frame, q, b_frame, depth + 1)?),
+            (TypeTerm::Tuple(p), TypeTerm::Tuple(q)) => {
+                self.same_all(p, a_frame, q, b_frame, depth)
+            }
+            (
+                TypeTerm::Callable {
+                    mode: x,
+                    parameters: p,
+                    result: r,
+                },
+                TypeTerm::Callable {
+                    mode: y,
+                    parameters: q,
+                    result: s,
+                },
+            ) => Ok(x == y
+                && self.same_all(p, a_frame, q, b_frame, depth)?
+                && self.same_resolved(r, a_frame, s, b_frame, depth + 1)?),
+            _ => Ok(false),
+        }
+    }
+
+    fn same_all<'t>(
+        &mut self,
+        a: &'t [Type<'g>],
+        a_frame: Option<&'t Substitutions<'t, 'g>>,
+        b: &'t [Type<'g>],
+        b_frame: Option<&'t Substitutions<'t, 'g>>,
+        depth: usize,
+    ) -> Work<bool> {
+        if a.len() != b.len() {
+            return Ok(false);
+        }
+        for (x, y) in a.iter().zip(b) {
+            if !self.same_resolved(x, a_frame, y, b_frame, depth + 1)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub(super) fn callable_check(
