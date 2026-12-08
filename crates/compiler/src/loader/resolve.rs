@@ -461,6 +461,7 @@ impl Engine {
                 }
             }
         }
+        self.check_unloaded_sources()?;
         self.capture_error_storage()?;
         let mut archive = None;
         if let Some(prefix) = prefix.filter(|_| self.installed.is_some()) {
@@ -509,17 +510,62 @@ impl Engine {
         Ok((bindings, implementations, prelude, ownership_archive))
     }
 
+    fn check_unloaded_sources(&mut self) -> Result<()> {
+        let Some(profile) = self.installed else {
+            return Ok(());
+        };
+        let root = self.roots[&Origin::Standard].clone();
+        for (name, pinned) in profile.pinned_sources() {
+            self.host.charge(1)?;
+            let loaded = self.modules.contains_key(&ModuleKey {
+                origin: Origin::Standard,
+                path: name.into(),
+            });
+            if loaded {
+                continue;
+            }
+            let Some(probe) = self.host.probe(&root.join(name), Some(&root))? else {
+                continue;
+            };
+            if probe.kind != Kind::File {
+                return Err(filesystem::host_error(
+                    &probe.path,
+                    "source is not a regular file",
+                ));
+            }
+            let bytes = self.host.read(&probe.path, false)?;
+            self.host.charge(bytes.len())?;
+            if bytes != pinned {
+                return Err(self.pin_mismatch(probe.path, &bytes));
+            }
+        }
+        Ok(())
+    }
+
+    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Failure {
+        if let Err(changed) = self.host.replay(
+            self.request.limits,
+            self.modules
+                .values()
+                .map(|m| (m.path.as_path(), m.snapshot.bytes()))
+                .chain(std::iter::once((path.as_path(), bytes))),
+            true,
+        ) {
+            return changed;
+        }
+        let mut error = failure(
+            FailureKind::InvalidRequest,
+            "installed source differs from toolchain pin",
+        );
+        error.path = Some(path);
+        error
+    }
+
     fn capture_error_storage(&mut self) -> Result<()> {
         let Some(profile) = self.installed else {
             return Ok(());
         };
         self.host.charge(1)?;
-        if !self.modules.contains_key(&ModuleKey {
-            origin: Origin::Standard,
-            path: "error.rill".into(),
-        }) {
-            return Ok(());
-        }
         let root = self
             .request
             .standard_root
@@ -848,20 +894,7 @@ impl Engine {
         {
             self.host.charge(bytes.len())?;
             if bytes != pinned {
-                self.host.replay(
-                    self.request.limits,
-                    self.modules
-                        .values()
-                        .map(|m| (m.path.as_path(), m.snapshot.bytes()))
-                        .chain(std::iter::once((path.as_path(), bytes.as_slice()))),
-                    true,
-                )?;
-                let mut error = failure(
-                    FailureKind::InvalidRequest,
-                    "installed source differs from toolchain pin",
-                );
-                error.path = Some(path);
-                return Err(error);
+                return Err(self.pin_mismatch(path, &bytes));
             }
         }
         let identity = path

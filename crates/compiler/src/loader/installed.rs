@@ -151,6 +151,14 @@ impl InstalledProfile {
             .find_map(|&(key, bytes)| (path == key).then_some(bytes))
     }
 
+    pub(super) fn pinned_sources(self) -> impl Iterator<Item = (&'static str, &'static [u8])> {
+        self.sources().iter().copied().chain(
+            ["routine.rill", "output.rill", "env.rill"]
+                .into_iter()
+                .filter_map(move |path| self.source(path).map(|bytes| (path, bytes))),
+        )
+    }
+
     pub(super) fn sources(self) -> &'static [(&'static str, &'static [u8])] {
         macro_rules! pins {
             ($($name:literal),* $(,)?) => {

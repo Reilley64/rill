@@ -89,6 +89,82 @@ fn an_empty_program_loads_core_rill_alone_and_pins_its_statistics() {
     );
 }
 
+#[test]
+fn a_tampered_pinned_source_is_refused_whatever_the_program_imports() {
+    installed(
+        "load_on_use::a_tampered_pinned_source_is_refused_whatever_the_program_imports",
+        |request| {
+            let standard = request
+                .entry
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("lib/rill/std");
+            fs::write(&request.entry, "").unwrap();
+            let names = include_str!("../../../../tests/installed/typed/stdlib-sources.txt")
+                .lines()
+                .chain(
+                    include_str!("../../../../tests/installed/typed/routine-sources.txt").lines(),
+                );
+            for name in names {
+                let path = standard.join(name);
+                let pinned = fs::read(&path).unwrap();
+                fs::write(
+                    &path,
+                    [pinned.as_slice(), b"\nfunction other(): void {}\n"].concat(),
+                )
+                .unwrap();
+                for request in modes(&request) {
+                    let context = format!("{name} test_mode {}", request.test_mode);
+                    let error = loader::load_installed(request).expect_err(&context);
+                    assert_eq!(error.kind, loader::FailureKind::InvalidRequest, "{context}");
+                    assert_eq!(
+                        error.message, "installed source differs from toolchain pin",
+                        "{context}"
+                    );
+                }
+                fs::write(&path, pinned).unwrap();
+            }
+            loader::load_installed(request).unwrap();
+        },
+    );
+}
+
+#[test]
+fn a_tampered_error_storage_is_refused_by_a_program_that_loads_no_error_rill() {
+    installed(
+        "load_on_use::a_tampered_error_storage_is_refused_by_a_program_that_loads_no_error_rill",
+        |request| {
+            let storage = request
+                .entry
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join(concat!(
+                    "lib/rill/runtime/",
+                    env!("RILL_ANALYSIS_TARGET"),
+                    "/error.rs"
+                ));
+            fs::write(&request.entry, "").unwrap();
+            let pinned = fs::read(&storage).unwrap();
+            fs::write(&storage, "// not the pinned implementation\n").unwrap();
+            for request in modes(&request) {
+                let context = format!("test_mode {}", request.test_mode);
+                let error = loader::load_installed(request).expect_err(&context);
+                assert_eq!(error.kind, loader::FailureKind::InvalidRequest, "{context}");
+                assert_eq!(
+                    error.message, "installed error storage differs from toolchain pin",
+                    "{context}"
+                );
+            }
+            fs::write(&storage, pinned).unwrap();
+            loader::load_installed(request).unwrap();
+        },
+    );
+}
+
 fn sets(test: &str, cases: &[(&str, &[&str])]) {
     installed(test, |request| {
         for (source, expected) in cases {

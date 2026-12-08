@@ -118,14 +118,19 @@ fn a_tampered_env_rill_is_rejected_against_the_toolchain_pin() {
             let mut bytes = fs::read(&path).unwrap();
             bytes.extend_from_slice(b"function other(): void {}\n");
             fs::write(&path, bytes).unwrap();
-            fs::write(&request.entry, "").unwrap();
-            loader::load_installed(request.clone()).unwrap();
-            fs::write(&request.entry, IMPORT).unwrap();
-            let error = loader::load_installed(request).unwrap_err();
-            assert!(
-                error.message.contains("differs from toolchain pin"),
-                "{error:?}"
-            );
+            for source in ["", IMPORT] {
+                fs::write(&request.entry, source).unwrap();
+                let error = loader::load_installed(request.clone()).unwrap_err();
+                assert_eq!(
+                    error.kind,
+                    loader::FailureKind::InvalidRequest,
+                    "{source:?}"
+                );
+                assert!(
+                    error.message.contains("differs from toolchain pin"),
+                    "{source:?}: {error:?}"
+                );
+            }
         },
     );
 }
