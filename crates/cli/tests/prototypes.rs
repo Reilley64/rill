@@ -1190,10 +1190,15 @@ let first = match (at(&arguments, 1u64)) {
   Option.None => &\"no argument one\",
 };
 log(first);
+let second = match (at(&arguments, 2u64)) {
+  Option.Some(given) => given,
+  Option.None => &\"no argument two\",
+};
+log(second);
 ";
 
 #[test]
-fn run_logs_argument_zero_as_the_entry_file_then_the_next_argument() {
+fn run_logs_argument_zero_as_the_entry_file_then_the_supplied_arguments_in_order() {
     let workspace = Workspace::new("env-arguments");
     let entry = workspace.entry("arguments.rill", ARGUMENTS_PROGRAM);
     let output = run_with(
@@ -1203,12 +1208,12 @@ fn run_logs_argument_zero_as_the_entry_file_then_the_next_argument() {
         &["Ada", "last"],
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(output.stdout, format!("{entry}\nAda\n").as_bytes());
+    assert_eq!(output.stdout, format!("{entry}\nAda\nlast\n").as_bytes());
     assert_eq!(stderr(&output), "live allocations: 0\n");
     let output = run_with(&workspace, &[], &entry, &[]);
     assert_eq!(
         output.stdout,
-        format!("{entry}\nno argument one\n").as_bytes()
+        format!("{entry}\nno argument one\nno argument two\n").as_bytes()
     );
     assert!(output.stderr.is_empty(), "{}", stderr(&output));
 }
