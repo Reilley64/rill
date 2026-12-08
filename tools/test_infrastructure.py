@@ -920,6 +920,41 @@ class NativeAcceptanceTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.scope("pull_request", "docs/a.md", path), "native=true")
 
+    NATIVE_RUN = re.compile(r"mise run ([\w:-]+)")
+    INCLUDED = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
+
+    def native_inputs(self):
+        """Every repository path the Native steps read: files the tests embed, and tools the mise tasks run."""
+        root = doctor.ROOT
+        paths = set()
+        for source in [*(root / "crates/cli/tests").rglob("*.rs"), *(root / "crates/codegen-llvm").rglob("*.rs")]:
+            for literal in self.INCLUDED.findall(source.read_text()):
+                paths.add((source.parent / literal).resolve().relative_to(root).as_posix())
+        tasks = doctor.tomllib.loads((root / "mise.toml").read_text())["tasks"]
+        pending = [match for step in self.native_steps() for match in self.NATIVE_RUN.findall(step.get("run", ""))]
+        seen = set()
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            task = tasks[name]
+            pending += task.get("depends", [])
+            commands = [task["run"]] if isinstance(task["run"], str) else task["run"]
+            paths.update(path for command in commands for path in re.findall(r"tools/[\w/.-]+\.py", command))
+        return paths
+
+    def test_every_input_the_native_steps_read_is_in_the_pull_request_scope(self):
+        inputs = self.native_inputs()
+        self.assertIn("prototypes/00-hello.rill", inputs)
+        self.assertIn("tools/doctor.py", inputs)
+        for path in sorted(inputs):
+            with self.subTest(path=path):
+                self.assertEqual(self.scope("pull_request", "docs/a.md", path), "native=true")
+
+    def test_a_prototype_change_runs_the_native_steps(self):
+        self.assertEqual(self.scope("pull_request", "prototypes/07-modules/a.rill"), "native=true")
+
     def test_pushes_and_dispatch_always_run_the_heavy_steps(self):
         for event in ["push", "workflow_dispatch"]:
             with self.subTest(event=event):
