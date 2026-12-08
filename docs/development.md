@@ -61,7 +61,7 @@ These are task groups, not alternate Rust compiler profiles. Invoke each task as
 | `test:language` | Language conformance is unavailable; exit nonzero. |
 | `test:stdlib` | Standard-library execution tests are unavailable; exit nonzero. |
 | `build:prototypes` | Build `rill` with the `llvm` feature and stage an installation in `target/prototypes/prefix` (`bin/rill`, `lib/rill/std`, `lib/rill/runtime/<host>`). Needs `LLVM_SYS_231_PREFIX` and `LLVM_SYS_231_STRICT_VERSIONING=1`. |
-| `test:prototypes` | Run `crates/cli/tests/prototypes.rs` through the `rill` that `build:prototypes` staged: `rill run` and `rill build` on `tests/prototypes/hello-world.rill`, `-o`, no leftover executable, R0605 for an unsupported shape. Needs the same environment. |
+| `test:prototypes` | Run `crates/cli/tests/prototypes.rs` through the `rill` that `build:prototypes` staged: `rill run` and `rill build` on `tests/prototypes/hello-world.rill` and on the acceptance program `prototypes/00-hello.rill` (its six cases, the allocation tests named after chart rules R1, R2c, R3 and R8, and the entry-stack test), `-o`, no leftover executable, R0605 for an unsupported shape. Needs the same environment. |
 | `test:runtime` | Runtime acceptance is unavailable; exit nonzero. |
 | `test:lsp-client` | Language server protocol tests are unavailable; exit nonzero. |
 | `verify:release` | Require infrastructure checks, a product build and language, standard-library and runtime suites. Currently fails because product functionality is unavailable. |

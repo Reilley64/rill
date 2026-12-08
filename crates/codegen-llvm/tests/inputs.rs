@@ -109,3 +109,28 @@ fn a_result_crosses_a_user_function_through_the_callers_result_pointer() {
     assert_eq!(output.stderr, b"live allocations: 0\n");
     assert_eq!(output.status.code(), Some(0));
 }
+
+#[test]
+fn the_acceptance_programs_generic_instance_comes_from_the_monomorphization_pass_with_its_type_argument()
+ {
+    let Some(built) = built(
+        "the_acceptance_programs_generic_instance_comes_from_the_monomorphization_pass_with_its_type_argument",
+        HELLO,
+    ) else {
+        return;
+    };
+    let object = std::fs::read(built.object()).unwrap();
+    let symbols = |needle: &[u8]| {
+        object
+            .windows(needle.len())
+            .filter(|window| *window == needle)
+            .count()
+    };
+    assert_eq!(
+        symbols(b"rill.std.collection.rill."),
+        1,
+        "get is the one standard collection body"
+    );
+    assert_eq!(symbols(b".implementation<string>"), 1, "get at string");
+    assert_eq!(symbols(b".implementation<&string>"), 0);
+}

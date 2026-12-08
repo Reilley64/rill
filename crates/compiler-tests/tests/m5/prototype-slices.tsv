@@ -4,6 +4,7 @@ program	slice	missing_feature
 hello-world	1	-
 string-append	1	-
 string-append-growth	1	-
+prototypes/00-hello.rill	1	-
 prototypes/01-basics.rill	B	-
 prototypes/02-caused-by-errors.rill	5	-
 prototypes/03-overloads.rill	4	-

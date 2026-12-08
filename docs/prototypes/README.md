@@ -31,6 +31,7 @@ Keep a group's source and case-note numbers aligned. Update the index, reference
 
 | Source | Purpose and case notes | First source commit |
 | --- | --- | --- |
+| [00-hello.rill](../../prototypes/00-hello.rill) | [The acceptance program of M6 slice 1: arguments, guards, `get` and `match`, run through the real `rill` binary](00-hello.md). | Not yet in main's history. |
 | [01-basics.rill](../../prototypes/01-basics.rill) | Hello world, functions, recursion and independent expectations. The source comments include expectation failures and rejections. | [e8977c3](https://github.com/Reilley64/rill/commit/e8977c3) |
 | [02-caused-by-errors.rill](../../prototypes/02-caused-by-errors.rill) | [Error wrapping, guards and Result pipelines](02-caused-by-errors.md). | [e8977c3](https://github.com/Reilley64/rill/commit/e8977c3) |
 | [03-overloads.rill](../../prototypes/03-overloads.rill) | [Static overloads, specialization and enum payloads](03-overloads.md). | [e8977c3](https://github.com/Reilley64/rill/commit/e8977c3) |

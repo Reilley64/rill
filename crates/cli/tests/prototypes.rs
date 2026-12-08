@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::OnceLock;
@@ -19,6 +20,7 @@ const APPEND: &str = include_str!("../../../tests/prototypes/string-append.rill"
 const APPEND_OUTPUT: &[u8] = b"Hello Ada\n";
 const APPEND_GROWTH: &str = include_str!("../../../tests/prototypes/string-append-growth.rill");
 const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
+const ACCEPTANCE: &str = include_str!("../../../prototypes/00-hello.rill");
 const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
 const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
 
@@ -87,6 +89,32 @@ impl Workspace {
             .env("TMPDIR", &self.temporary);
         if let Some(path) = path {
             command.env("PATH", path);
+        }
+        rill_test_support::run_staged(&mut command).expect("run a staged executable")
+    }
+
+    fn command_with_standard_output(&self, program: &Path, args: &[&str], pipe: bool) -> Output {
+        let mut command = Command::new(program);
+        command
+            .args(args)
+            .current_dir(&self.work)
+            .env("TMPDIR", &self.temporary);
+        // SAFETY: the closure calls only `pipe`, `close` and `dup2`, which are async-signal-safe
+        // and touch no memory of the parent.
+        unsafe {
+            command.pre_exec(move || {
+                if pipe {
+                    let mut ends = [0; 2];
+                    if libc::pipe(ends.as_mut_ptr()) != 0 || libc::dup2(ends[1], 1) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    libc::close(ends[0]);
+                    libc::close(ends[1]);
+                } else {
+                    libc::close(1);
+                }
+                Ok(())
+            });
         }
         rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
@@ -213,7 +241,13 @@ fn assert_appended(output: &Output, expected: &[u8], checked: bool) {
     assert_eq!(stderr(output), report);
 }
 
-const PASSING: [(&str, &str, &str, &[u8]); 3] = [
+const PASSING: [(&str, &str, &str, &[u8]); 4] = [
+    (
+        "prototypes/00-hello.rill",
+        "00-hello.rill",
+        ACCEPTANCE,
+        b"Hello world\n",
+    ),
     ("hello-world", "hello-world.rill", HELLO, HELLO_OUTPUT),
     ("string-append", "string-append.rill", APPEND, APPEND_OUTPUT),
     (
@@ -858,4 +892,339 @@ fn a_built_program_links_exactly_these_dynamic_libraries() {
         dynamic_libraries(&workspace.work.join("app/linked")),
         expected.iter().map(|name| (*name).to_owned()).collect()
     );
+}
+
+const NOT_WRITABLE: &str = "panic: standard output is not writable\n";
+const NOT_UTF8: &str = "panic: an argument is not valid UTF-8\n";
+
+fn non_utf8_argument() -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStringExt;
+    std::ffi::OsString::from_vec(vec![b'f', 0xff])
+}
+
+fn run_with(workspace: &Workspace, flags: &[&str], entry: &str, arguments: &[&str]) -> Output {
+    let mut args = vec!["run"];
+    args.extend(flags);
+    args.push(entry);
+    args.extend(arguments);
+    workspace.rill(&args)
+}
+
+fn live_allocations(output: &Output) -> i64 {
+    let report = stderr(output);
+    let count = report
+        .lines()
+        .last()
+        .and_then(|line| line.strip_prefix("live allocations: "))
+        .unwrap_or_else(|| panic!("{report:?}"));
+    count.parse().unwrap()
+}
+
+#[test]
+fn run_greets_the_name_it_is_given() {
+    let workspace = Workspace::new("hello-name");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let before = workspace.files();
+    let output = run_with(&workspace, &[], &entry, &["Ada"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello Ada\n");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn run_greets_the_world_when_no_name_is_given() {
+    let workspace = Workspace::new("hello-world-default");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let output = run_with(&workspace, &[], &entry, &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello world\n");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn a_non_utf8_argument_panics_from_the_guard_with_status_101() {
+    let workspace = Workspace::new("hello-non-utf8");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let mut command = Command::new(&workspace.rill);
+    command
+        .arg("run")
+        .arg(&entry)
+        .arg(non_utf8_argument())
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary);
+    let output = rill_test_support::run_staged(&mut command).expect("run a staged executable");
+    assert_panicked(&output, NOT_UTF8);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn build_then_run_the_executable_greets_the_name_it_is_given() {
+    let workspace = Workspace::new("hello-build");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let built = workspace.rill(&["build", &entry]);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    assert!(
+        built.stdout.is_empty() && built.stderr.is_empty(),
+        "{built:?}"
+    );
+    let output = workspace.command(&workspace.work.join("00-hello"), &["Ada"], None);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello Ada\n");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn a_built_acceptance_program_with_standard_output_closed_panics_with_status_101() {
+    let workspace = Workspace::new("hello-closed");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let built = workspace.rill(&["build", &entry]);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    let program = workspace.work.join("00-hello");
+    let output = workspace.command_with_standard_output(&program, &["Ada"], false);
+    assert_panicked(&output, NOT_WRITABLE);
+}
+
+#[test]
+fn a_built_acceptance_program_whose_standard_output_reader_has_exited_panics_with_status_101() {
+    let workspace = Workspace::new("hello-built-pipe");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let built = workspace.rill(&["build", &entry]);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    let program = workspace.work.join("00-hello");
+    let output = workspace.command_with_standard_output(&program, &["Ada"], true);
+    assert_panicked(&output, NOT_WRITABLE);
+}
+
+#[test]
+fn run_with_a_standard_output_whose_reader_has_exited_panics_with_status_101() {
+    let workspace = Workspace::new("hello-run-pipe");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let output =
+        workspace.command_with_standard_output(&workspace.rill, &["run", &entry, "Ada"], true);
+    assert_panicked(&output, NOT_WRITABLE);
+    workspace.assert_no_scratch();
+}
+
+const LOOP_SOURCE_LINE: &str = "for (let argument of &arguments) {";
+
+#[test]
+fn a_loop_over_the_arguments_is_an_unsupported_shape_with_no_executable() {
+    let source = format!(
+        "import std::{{log, panic}};\nimport std::env::{{inputs, args}};\n\nguard let snapshot = inputs() else {{\n  panic(\"startup inputs are unavailable\");\n}}\nguard let arguments = args(&snapshot) else {{\n  panic(\"an argument is not valid UTF-8\");\n}}\n\n{LOOP_SOURCE_LINE}\n  log(argument);\n}}\n"
+    );
+    let workspace = Workspace::new("hello-loop");
+    let entry = workspace.entry("each.rill", &source);
+    let before = workspace.files();
+    let identity = workspace.identity(&entry);
+    for command in ["check", "build", "run"] {
+        assert_unsupported_shape(
+            &workspace.rill(&[command, &entry]),
+            &identity,
+            11,
+            1,
+            LOOP_SOURCE_LINE,
+            LOOP_SOURCE_LINE,
+        );
+        assert_eq!(workspace.files(), before);
+        workspace.assert_no_scratch();
+    }
+}
+
+#[test]
+fn r01_a_startup_value_is_disposed_at_most_once() {
+    let workspace = Workspace::new("r01");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let output = run_with(
+        &workspace,
+        &["--check-allocations"],
+        &entry,
+        &["Ada", "again"],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello Ada\n");
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+    assert_eq!(live_allocations(&output), 0);
+}
+
+const MOVES_THE_GREETING: &str = "import std::{log, panic};
+import std::env::{inputs, args};
+import std::string::append;
+
+guard let snapshot = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+guard let arguments = args(&snapshot) else {
+  panic(\"an argument is not valid UTF-8\");
+}
+
+let mut greeting = \"Hello \";
+append(&mut greeting, &\"moved\");
+log(greeting);
+";
+
+#[test]
+fn r03_a_moved_value_is_never_disposed_by_startup() {
+    let workspace = Workspace::new("r03");
+    let entry = workspace.entry("moves.rill", MOVES_THE_GREETING);
+    let output = run_with(&workspace, &["--check-allocations"], &entry, &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello moved\n");
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+}
+
+#[test]
+fn r02c_startup_values_are_cleaned_up_before_a_normal_exit() {
+    let workspace = Workspace::new("r02c");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    for (arguments, stdout) in [
+        (&["Ada"][..], &b"Hello Ada\n"[..]),
+        (&[][..], b"Hello world\n"),
+    ] {
+        let output = run_with(&workspace, &["--check-allocations"], &entry, arguments);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(output.stdout, stdout);
+        assert_eq!(stderr(&output), "live allocations: 0\n");
+    }
+    let built = workspace.rill(&["build", "--check-allocations", &entry, "-o", "app/checked"]);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    let output = workspace.command(&workspace.work.join("app/checked"), &["Ada"], None);
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+}
+
+#[test]
+fn r08_a_panic_disposes_nothing_so_values_stay_live() {
+    let workspace = Workspace::new("r08");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let mut command = Command::new(&workspace.rill);
+    command
+        .args(["run", "--check-allocations"])
+        .arg(&entry)
+        .arg(non_utf8_argument())
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary);
+    let output = rill_test_support::run_staged(&mut command).expect("run a staged executable");
+    assert_eq!(output.status.code(), Some(101), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let report = stderr(&output);
+    assert!(report.starts_with(NOT_UTF8), "{report}");
+    assert!(live_allocations(&output) > 0, "{report}");
+}
+
+const INTERPOSE: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdint.h>
+#include <string.h>
+#include <unistd.h>
+
+void rill_rt_entry_stack_region(uintptr_t *low, uintptr_t *high);
+
+ssize_t write(int fd, const void *buffer, size_t length) {
+    static ssize_t (*real)(int, const void *, size_t);
+    if (!real) real = (ssize_t (*)(int, const void *, size_t))dlsym(RTLD_NEXT, "write");
+    if (fd == 1) {
+        uintptr_t low, high;
+        rill_rt_entry_stack_region(&low, &high);
+        char local;
+        uintptr_t address = (uintptr_t)&local;
+        const char *verdict = low != 0 && address >= low && address < high ? "inside\n" : "outside\n";
+        real(2, verdict, strlen(verdict));
+    }
+    return real(fd, buffer, length);
+}
+"#;
+
+const INTERPOSE_CC: &str = "#!/bin/sh\nexec /usr/bin/cc \"$(dirname \"$0\")/interpose.c\" \"$@\"\n";
+
+#[test]
+fn startups_log_write_runs_inside_the_managed_entry_stack() {
+    let workspace = Workspace::new("entry-stack");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let bin = workspace.work.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let cc = bin.join("cc");
+    fs::write(bin.join("interpose.c"), INTERPOSE).unwrap();
+    fs::write(&cc, INTERPOSE_CC).unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let built = workspace.command(
+        &workspace.rill,
+        &["build", "--check-allocations", &entry, "-o", "app/stack"],
+        Some(&path),
+    );
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    let output = workspace.command(&workspace.work.join("app/stack"), &["Ada"], None);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello Ada\n");
+    let report = stderr(&output);
+    let verdicts = report
+        .strip_suffix("live allocations: 0\n")
+        .unwrap_or_else(|| panic!("{report:?}"));
+    assert!(
+        !verdicts.is_empty(),
+        "the write was not interposed: {report:?}"
+    );
+    assert!(verdicts.lines().all(|line| line == "inside"), "{report:?}");
+}
+
+const ARGUMENTS_PROGRAM: &str = "import std::{log, panic};
+import std::env::{inputs, args};
+import std::collection::{get as at};
+import std::option::Option;
+
+guard let snapshot = inputs() else {
+  panic(\"startup inputs are unavailable\");
+}
+guard let arguments = args(&snapshot) else {
+  panic(\"an argument is not valid UTF-8\");
+}
+
+let zero = match (at(&arguments, 0u64)) {
+  Option.Some(given) => given,
+  Option.None => &\"no argument zero\",
+};
+log(zero);
+let first = match (at(&arguments, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &\"no argument one\",
+};
+log(first);
+";
+
+#[test]
+fn run_logs_argument_zero_as_the_entry_file_then_the_next_argument() {
+    let workspace = Workspace::new("env-arguments");
+    let entry = workspace.entry("arguments.rill", ARGUMENTS_PROGRAM);
+    let output = run_with(
+        &workspace,
+        &["--check-allocations"],
+        &entry,
+        &["Ada", "last"],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, format!("{entry}\nAda\n").as_bytes());
+    assert_eq!(stderr(&output), "live allocations: 0\n");
+    let output = run_with(&workspace, &[], &entry, &[]);
+    assert_eq!(
+        output.stdout,
+        format!("{entry}\nno argument one\n").as_bytes()
+    );
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn a_non_utf8_argument_makes_args_return_its_error_and_the_program_panics_from_its_guard() {
+    let workspace = Workspace::new("env-non-utf8");
+    let entry = workspace.entry("arguments.rill", ARGUMENTS_PROGRAM);
+    let mut command = Command::new(&workspace.rill);
+    command
+        .arg("run")
+        .arg(&entry)
+        .arg("Ada")
+        .arg(non_utf8_argument())
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary);
+    let output = rill_test_support::run_staged(&mut command).expect("run a staged executable");
+    assert_panicked(&output, NOT_UTF8);
 }
