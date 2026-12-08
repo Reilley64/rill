@@ -389,12 +389,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let output = frame.slot(result, output)?;
         frame.budget.reserve(4)?;
         let incoming = frame.program.slots.len();
-        frame.program.slots.push(Local {
-            node: operand,
-            owner: incoming,
-            cleanup: StorageCleanup::End,
-            ..backing
-        });
+        frame.program.push_slot(
+            Local {
+                node: operand,
+                owner: incoming,
+                cleanup: StorageCleanup::End,
+                ..backing
+            },
+            None,
+        );
         frame.contract.incoming_list_arrow = Some(IncomingListArrow {
             view,
             backing: incoming,

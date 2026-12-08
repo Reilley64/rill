@@ -887,7 +887,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
     pub(super) fn slot(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Slot> {
         let slot = self.create_slot(node, ty)?;
-        self.program.record_type(node, ty, self.budget)?;
+        self.program.set_slot_type(slot, ty);
         Ok(slot)
     }
 
@@ -1054,9 +1054,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         cleanup: StorageCleanup<'g>,
         reference_option: Option<ReferenceOption>,
     ) -> ResultOf<Slot> {
-        let slot = self.allocate_slot(node, moves, cleanup, reference_option)?;
-        self.program.record_type(node, ty, self.budget)?;
-        Ok(slot)
+        self.program.allocate_slot(
+            (node, Some(ty.clone())),
+            moves,
+            cleanup,
+            reference_option,
+            self.budget,
+        )
     }
 
     fn allocate_slot(
@@ -1067,7 +1071,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         reference_option: Option<ReferenceOption>,
     ) -> ResultOf<Slot> {
         self.program
-            .allocate_slot(node, moves, cleanup, reference_option, self.budget)
+            .allocate_slot((node, None), moves, cleanup, reference_option, self.budget)
     }
 
     fn primitive_tuple_width(
@@ -1234,21 +1238,24 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     ) -> ResultOf<Slot> {
         self.budget.reserve(1 + members)?;
         let root = self.program.slots.len();
-        self.program.slots.push(Local {
-            node,
-            owner: root,
-            projection: None,
-            members,
-            reference_member: false,
-            has_guard_field: false,
-            custom_disposer,
-            scalar_borrow_temporary: false,
-            exclusive_field_reborrow: false,
-            exclusive_member: false,
-            reference_option: None,
-            moves: custom_disposer.is_some(),
-            cleanup: StorageCleanup::End,
-        });
+        self.program.push_slot(
+            Local {
+                node,
+                owner: root,
+                projection: None,
+                members,
+                reference_member: false,
+                has_guard_field: false,
+                custom_disposer,
+                scalar_borrow_temporary: false,
+                exclusive_field_reborrow: false,
+                exclusive_member: false,
+                reference_option: None,
+                moves: custom_disposer.is_some(),
+                cleanup: StorageCleanup::End,
+            },
+            None,
+        );
         Ok(root)
     }
 
@@ -1294,21 +1301,24 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             let moves = cleanup != StorageCleanup::End || exclusive_member;
             self.program.slots[root].moves |= moves;
-            self.program.slots.push(Local {
-                node,
-                owner: root,
-                projection: Some(projection),
-                members: 0,
-                reference_member,
-                has_guard_field: false,
-                custom_disposer: None,
-                scalar_borrow_temporary: false,
-                exclusive_field_reborrow: false,
-                exclusive_member: false,
-                reference_option: None,
-                moves,
-                cleanup,
-            });
+            self.program.push_slot(
+                Local {
+                    node,
+                    owner: root,
+                    projection: Some(projection),
+                    members: 0,
+                    reference_member,
+                    has_guard_field: false,
+                    custom_disposer: None,
+                    scalar_borrow_temporary: false,
+                    exclusive_field_reborrow: false,
+                    exclusive_member: false,
+                    reference_option: None,
+                    moves,
+                    cleanup,
+                },
+                Some(ty.clone()),
+            );
         }
         if observed && custom_disposer.is_some() {
             self.budget.reserve(1)?;

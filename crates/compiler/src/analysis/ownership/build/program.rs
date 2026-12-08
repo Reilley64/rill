@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::btree_map::Entry;
 
 #[derive(Default)]
 pub(in crate::analysis::ownership) struct Program<'a, 'g> {
@@ -10,7 +9,7 @@ pub(in crate::analysis::ownership) struct Program<'a, 'g> {
     pub(in crate::analysis::ownership) cleanups: Vec<Vec<Slot>>,
     pub(in crate::analysis::ownership) body_scope: Option<usize>,
     pub(in crate::analysis::ownership) observing_disposers: Vec<Slot>,
-    pub(in crate::analysis::ownership) types: BTreeMap<NodeId, Type<'g>>,
+    pub(in crate::analysis::ownership) slot_types: Vec<(NodeId, Option<Type<'g>>)>,
 }
 
 impl<'g> Program<'_, 'g> {
@@ -31,23 +30,20 @@ impl<'g> Program<'_, 'g> {
         Ok(())
     }
 
-    pub(super) fn record_type(
-        &mut self,
-        node: NodeId,
-        ty: &Type<'g>,
-        budget: &mut Budget,
-    ) -> ResultOf<()> {
-        budget.step(1)?;
-        if let Entry::Vacant(vacant) = self.types.entry(node) {
-            budget.reserve(1)?;
-            vacant.insert(ty.clone());
-        }
-        Ok(())
+    pub(super) fn push_slot(&mut self, local: Local<'g>, ty: Option<Type<'g>>) -> Slot {
+        let slot = self.slots.len();
+        self.slot_types.push((local.node, ty));
+        self.slots.push(local);
+        slot
+    }
+
+    pub(super) fn set_slot_type(&mut self, slot: Slot, ty: &Type<'g>) {
+        self.slot_types[slot].1.get_or_insert_with(|| ty.clone());
     }
 
     pub(super) fn allocate_slot(
         &mut self,
-        node: NodeId,
+        (node, ty): (NodeId, Option<Type<'g>>),
         moves: bool,
         cleanup: StorageCleanup<'g>,
         reference_option: Option<ReferenceOption>,
@@ -55,22 +51,24 @@ impl<'g> Program<'_, 'g> {
     ) -> ResultOf<Slot> {
         budget.reserve(1)?;
         let slot = self.slots.len();
-        self.slots.push(Local {
-            node,
-            owner: slot,
-            projection: None,
-            members: 0,
-            reference_member: false,
-            has_guard_field: false,
-            custom_disposer: None,
-            scalar_borrow_temporary: false,
-            exclusive_field_reborrow: false,
-            exclusive_member: false,
-            reference_option,
-            moves,
-            cleanup,
-        });
-        Ok(slot)
+        Ok(self.push_slot(
+            Local {
+                node,
+                owner: slot,
+                projection: None,
+                members: 0,
+                reference_member: false,
+                has_guard_field: false,
+                custom_disposer: None,
+                scalar_borrow_temporary: false,
+                exclusive_field_reborrow: false,
+                exclusive_member: false,
+                reference_option,
+                moves,
+                cleanup,
+            },
+            ty,
+        ))
     }
 
     pub(super) fn clone_region(
@@ -84,15 +82,15 @@ impl<'g> Program<'_, 'g> {
         budget.step(region.len())?;
         budget.reserve(region.len())?;
         for slot in region {
-            self.slots.push(Local {
-                node: dest,
-                owner,
-                ..self.slots[slot]
-            });
-        }
-        budget.step(1)?;
-        if let Some(ty) = self.types.get(&self.slots[from].node).cloned() {
-            self.record_type(dest, &ty, budget)?;
+            let ty = self.slot_types[slot].1.clone();
+            self.push_slot(
+                Local {
+                    node: dest,
+                    owner,
+                    ..self.slots[slot]
+                },
+                ty,
+            );
         }
         Ok(owner)
     }

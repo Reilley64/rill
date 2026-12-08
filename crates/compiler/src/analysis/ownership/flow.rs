@@ -2335,7 +2335,7 @@ pub(super) fn run<'a, 'g>(
         mut cleanups,
         body_scope,
         observing_disposers: _,
-        types: slot_types,
+        slot_types,
     } = program;
     let empty = Held::default();
     let mut known = KnownStates::default();

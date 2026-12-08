@@ -4,7 +4,9 @@ use crate::mono::{self, Instance};
 use crate::syntax;
 use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
 use compiler::analysis::compilable::{CheckedBody, CompilableProgram};
-use compiler::analysis::ownership::{Block, Cleanup, Operation, Place, Projection, Terminator};
+use compiler::analysis::ownership::{
+    Block, Cleanup, Mir, Operation, Place, Projection, Terminator,
+};
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::TypedReport;
 use compiler::loader::{DeclarationId, Graph};
@@ -68,6 +70,19 @@ fn body_key(body: &CheckedBody<'_, '_>) -> Body {
         BodyOwner::Startup => Body::Startup,
         BodyOwner::Declaration(id) => Body::Declaration(Declared(id.clone())),
     }
+}
+
+fn slot_types(mir: &Mir<'_>, substitution: &[Type]) -> BTreeMap<NodeId, Type> {
+    let mut first = BTreeMap::new();
+    for (node, term) in mir.slot_types() {
+        first
+            .entry(node)
+            .or_insert_with(|| term.and_then(|term| Type::resolve(term, substitution)));
+    }
+    first
+        .into_iter()
+        .filter_map(|(node, ty)| ty.map(|ty| (node, ty)))
+        .collect()
 }
 
 fn reachable<'r, 'g>(
@@ -365,13 +380,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             function,
             entry,
             slots: BTreeMap::new(),
-            slot_types: body
-                .mir()
-                .slot_types()
-                .filter_map(|(node, term)| {
-                    Type::resolve(term, &instance.substitution).map(|ty| (node, ty))
-                })
-                .collect(),
+            slot_types: slot_types(body.mir(), &instance.substitution),
             substitution: instance.substitution.clone(),
             result: None,
             result_type: signature.result.clone(),

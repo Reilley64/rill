@@ -457,7 +457,7 @@ impl<'a, 'g> Facts<'a, 'g> {
     }
 
     fn place_is_string(&self, mir: &Mir<'g>, node: NodeId, budget: &mut Budget) -> Work<bool> {
-        budget.step(mir.slot_type_count().max(1).ilog2() as usize + 1)?;
+        budget.step(mir.slot_type_count().max(1))?;
         Ok(mir.slot_type(node).is_some_and(|ty| match ty.as_ref() {
             TypeTerm::Primitive(p) => p.name() == "string",
             TypeTerm::Parameter { .. } => true,
