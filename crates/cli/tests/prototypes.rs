@@ -24,6 +24,7 @@ const ACCEPTANCE: &str = include_str!("../../../prototypes/00-hello.rill");
 const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
 const TEMPLATE_VIEW: &str = "function ready(text: &string): void {}\nready(&`x`);\n";
 const LITERAL_VIEW: &str = "function ready(text: &string): void {}\nready(&\"x\");\n";
+const GROUPED_VIEW: &str = "function ready(text: &string): void {}\nready(&(\"x\"));\n";
 const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
 
 struct Workspace {
@@ -681,6 +682,25 @@ fn a_static_view_of_a_template_is_r0605_from_check_build_and_run_alike() {
 fn a_static_view_of_a_string_literal_still_builds_and_runs() {
     let workspace = Workspace::new("literal-view");
     let entry = workspace.entry("main.rill", LITERAL_VIEW);
+    for command in ["check", "run"] {
+        let output = workspace.rill(&[command, &entry]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+    }
+    let output = workspace.rill(&["build", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let built = workspace.command(&workspace.work.join("main"), &[], None);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    assert!(built.stdout.is_empty(), "{built:?}");
+}
+
+#[test]
+fn a_grouped_static_view_of_a_string_literal_builds_and_runs_like_check() {
+    let workspace = Workspace::new("grouped-view");
+    let entry = workspace.entry("main.rill", GROUPED_VIEW);
     for command in ["check", "run"] {
         let output = workspace.rill(&[command, &entry]);
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
