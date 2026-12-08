@@ -2053,7 +2053,7 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                     matches!(
                         block.operation,
                         Operation::Move { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Cleanup(_)
                             | Operation::Initialize(_)
                     )
@@ -2074,7 +2074,7 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                 matches!(argument.operation, Operation::Move { from, .. } if from.root.span.bytes() == b"parts: [string, string]")
             );
             assert!(
-                matches!(call.operation, Operation::Call(callee) if callee == &module.declarations.iter().find(|decl| decl.name.as_deref() == Some("passParts")).unwrap().id)
+                matches!(call.operation, Operation::Call { callee, .. } if callee == &module.declarations.iter().find(|decl| decl.name.as_deref() == Some("passParts")).unwrap().id)
             );
             assert!(
                 matches!(read.operation, Operation::Move { from, into: Some(to) }
@@ -3023,7 +3023,7 @@ fn interrupted_record_initialization_keeps_unreached_and_unsupported_shapes_sepa
             let calls: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
                 .filter_map(|op| match op {
-                    Operation::Call(callee) => Some(*callee),
+                    Operation::Call { callee, .. } => Some(*callee),
                     _ => None,
                 })
                 .collect();

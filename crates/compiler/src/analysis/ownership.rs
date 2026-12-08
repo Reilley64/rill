@@ -672,7 +672,13 @@ pub enum Operation<'g> {
         origin: Site<'g>,
         captures: Vec<CaptureCopyEffect<'g>>,
     },
-    Call(&'g DeclarationId),
+    /// A direct call. Each argument is read from its place and a result
+    /// is written to `into`, whatever syntax the call's node sits in.
+    Call {
+        callee: &'g DeclarationId,
+        arguments: Vec<Place<'g>>,
+        into: Option<Place<'g>>,
+    },
     /// Write the string a staged shared descriptor refers to, and one
     /// newline, to standard output. The call ends the descriptor only.
     WriteLine {

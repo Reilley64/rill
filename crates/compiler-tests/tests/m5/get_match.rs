@@ -72,7 +72,7 @@ fn operation(graph: &loader::Graph, report: &GraphReport<'_>, operation: &Operat
             from,
             into: Some(into),
         } => format!("move {} into {}", text(from), text(into)),
-        Operation::Call(id) => format!("call {}", declaration(graph, report, id)),
+        Operation::Call { callee: id, .. } => format!("call {}", declaration(graph, report, id)),
         Operation::CommitListText { elements, into, .. } => format!(
             "commit-list {} into {}",
             elements.iter().map(text).collect::<Vec<_>>().join(" "),

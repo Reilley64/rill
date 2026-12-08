@@ -10,6 +10,8 @@ use std::{
     process::Command,
 };
 
+#[path = "m5/call_places.rs"]
+mod call_places;
 #[path = "m5/cancellation.rs"]
 mod cancellation;
 #[path = "m5/captures.rs"]
@@ -560,23 +562,23 @@ fn installed_multi_module_borrow_join_and_early_exit() {
             let (yes, no) = branch_targets(mir);
             assert!(
                 matches!(before.iter().filter_map(|block| match &block.operation {
-                Operation::Borrow { .. } | Operation::Call(_) => Some(&block.operation),
+                Operation::Borrow { .. } | Operation::Call { .. } => Some(&block.operation),
                 _ => None,
-            }).collect::<Vec<_>>().as_slice(), [Operation::Borrow { source, exclusive: false, .. }, Operation::Call(callee)]
+            }).collect::<Vec<_>>().as_slice(), [Operation::Borrow { source, exclusive: false, .. }, Operation::Call { callee, .. }]
                 if source.root.span.bytes() == b"left: string" && *callee == relay)
             );
             let through_yes = straight_blocks(mir, yes);
             let through_no = straight_blocks(mir, no);
             assert!(
                 matches!(through_yes.iter().filter_map(|block| match &block.operation {
-                Operation::Borrow { .. } | Operation::Call(_) | Operation::Install { .. } => Some(&block.operation),
+                Operation::Borrow { .. } | Operation::Call { .. } | Operation::Install { .. } => Some(&block.operation),
                 _ => None,
-            }).collect::<Vec<_>>().as_slice(), [Operation::Borrow { source, exclusive: false, .. }, Operation::Call(callee), Operation::Install { target, .. }]
+            }).collect::<Vec<_>>().as_slice(), [Operation::Borrow { source, exclusive: false, .. }, Operation::Call { callee, .. }, Operation::Install { target, .. }]
                 if source.root.span.bytes() == b"right: string" && *callee == relay && target.root.span.bytes() == b"view")
             );
             assert!(!through_no.iter().any(|block| matches!(
                 block.operation,
-                Operation::Call(_) | Operation::Install { .. }
+                Operation::Call { .. } | Operation::Install { .. }
             )));
             let option = typed.option_role().unwrap();
             for arm in [through_yes, through_no] {
@@ -593,7 +595,11 @@ fn installed_multi_module_borrow_join_and_early_exit() {
                 let drops: &[&[u8]] = &[b"right: string", b"left: string"];
                 propagation::assert_return(&failure, &option.none.id, false, drops);
                 propagation::assert_return(&success, &option.some.id, true, drops);
-                assert!(!failure.iter().any(|op| matches!(op, Operation::Call(_))));
+                assert!(
+                    !failure
+                        .iter()
+                        .any(|op| matches!(op, Operation::Call { .. }))
+                );
                 let route: Vec<_> = success
                     .into_iter()
                     .filter(|op| {
@@ -601,7 +607,7 @@ fn installed_multi_module_borrow_join_and_early_exit() {
                             op,
                             Operation::CopyOptionPayload { .. }
                                 | Operation::Copy { .. }
-                                | Operation::Call(_)
+                                | Operation::Call { .. }
                                 | Operation::ConstructVariant { .. }
                                 | Operation::Export(_)
                         )
@@ -609,7 +615,7 @@ fn installed_multi_module_borrow_join_and_early_exit() {
                     .collect();
                 assert!(matches!(route.as_slice(), [
                     Operation::CopyOptionPayload { operand: taken, into: bit },
-                    Operation::Copy { from: view, into: Some(argument) }, Operation::Call(callee),
+                    Operation::Copy { from: view, into: Some(argument) }, Operation::Call { callee, .. },
                     Operation::Copy { from: returned, into: Some(staged) },
                     Operation::ConstructVariant { variant, payload: Some(payload), into }, Operation::Export(result),
                 ] if taken.root.node == operand.root.node && bit.root.span.bytes() == b"bit"

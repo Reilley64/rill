@@ -176,7 +176,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                 let prefix_calls: Vec<_> = prefix
                     .iter()
                     .filter_map(|b| match b.operation {
-                        Operation::Call(id) => Some((id, b.site.span.bytes())),
+                        Operation::Call { callee: id, .. } => Some((id, b.site.span.bytes())),
                         _ => None,
                     })
                     .collect();
@@ -233,7 +233,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                     .iter()
                     .enumerate()
                     .filter_map(|(i, b)| match b.operation {
-                        Operation::Call(id) => Some((i, id, b.site.span.bytes())),
+                        Operation::Call { callee: id, .. } => Some((i, id, b.site.span.bytes())),
                         _ => None,
                     })
                     .collect();
@@ -267,7 +267,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                 let staged_second = prefix
                     .iter()
                     .position(
-                        |b| matches!(b.operation, Operation::Call(id) if id == &decl("pass").id),
+                        |b| matches!(b.operation, Operation::Call { callee: id, .. } if id == &decl("pass").id),
                     )
                     .unwrap();
                 let staged_first = prefix.iter().position(|b| matches!(b.operation,
@@ -365,7 +365,7 @@ fn interrupted_record_commits_binders_only_on_success() {
             let mir = skipped.mir().unwrap();
             assert!(root("skipMovedSuffix").ordinary_mir().is_some());
             assert!(!mir.blocks.iter().any(|b| b.site.span.bytes() == b"pass(b)"
-                || matches!(b.operation,Operation::Call(id) if id==&decl("event").id)));
+                || matches!(b.operation,Operation::Call { callee: id, .. } if id==&decl("event").id)));
             assert!(mir.blocks.iter().all(|b| match &b.operation {
                 Operation::Initialize(p) => p.projection.is_some() || !p.root.span.bytes().starts_with(b"Pack {"),
                 Operation::Move {into:Some(p),..} | Operation::Copy {into:Some(p),..} => !matches!(p.root.span.bytes(), b"selected" | b"bit"),

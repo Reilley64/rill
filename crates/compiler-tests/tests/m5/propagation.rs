@@ -1064,7 +1064,7 @@ fn option_postfix_returns_through_initialized_cleanup() {
             assert_eq!(
                 mir.blocks
                     .iter()
-                    .filter(|b| matches!(b.operation, Operation::Call(_)))
+                    .filter(|b| matches!(b.operation, Operation::Call { .. }))
                     .count(),
                 1
             );
@@ -1159,7 +1159,7 @@ fn option_pipe_propagates_the_staged_call_output_once() {
                         op,
                         Operation::Move { .. }
                             | Operation::Copy { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::TestVariant { .. }
                     )
                 })
@@ -1168,7 +1168,7 @@ fn option_pipe_propagates_the_staged_call_output_once() {
                 matches!(route.as_slice(), [
                 Operation::Move { from: owner, into: Some(owner_stage) },
                 Operation::Copy { from: input, into: Some(input_stage) },
-                Operation::Call(pass), Operation::TestVariant { operand, success },
+                Operation::Call { callee: pass, .. }, Operation::TestVariant { operand, success },
             ] if owner.root.span.bytes() == b"taken: string" && owner_stage.root.span.bytes() == b"taken"
                 && input.root.span.bytes() == b"input: Option<bool>" && input_stage.root.span.bytes() == b"input"
                 && *pass == &declaration("pass").id && *success == &role.some.id
@@ -1354,7 +1354,7 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
             assert_eq!(*success, &role.ok.id);
             let left = prefix
                 .iter()
-                .find(|b| matches!(b.operation, Operation::Call(_)))
+                .find(|b| matches!(b.operation, Operation::Call { .. }))
                 .unwrap();
             assert_eq!(left.site.span.bytes(), b"left(input)");
             assert_eq!(staged_left.root.node, left.site.node);
@@ -1405,7 +1405,7 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
                     matches!(
                         b.operation,
                         Operation::Move { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::WrapResultFailure { .. }
                             | Operation::Export(_)
                     )
@@ -1494,7 +1494,7 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
             let mut stages = Vec::new();
             for block in straight_blocks(projected, err) {
                 match &block.operation {
-                    Operation::Call(_) => stages.push(("call", block.site.node, None)),
+                    Operation::Call { .. } => stages.push(("call", block.site.node, None)),
                     Operation::Copy {
                         from,
                         into: Some(staged),
@@ -1540,12 +1540,10 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
                 ops.iter()
                     .any(|op| matches!(op, Operation::TakeResultSuccess { into: None, .. }))
             );
-            assert!(
-                !ops.iter().any(|op| matches!(
-                    op,
-                    Operation::Call(_) | Operation::WrapResultFailure { .. }
-                ))
-            );
+            assert!(!ops.iter().any(|op| matches!(
+                op,
+                Operation::Call { .. } | Operation::WrapResultFailure { .. }
+            )));
             assert_return(&ops, &role.ok.id, true, &[]);
 
             let known = lower("knownError");
@@ -1931,13 +1929,13 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                             if from.root.span.bytes().starts_with(b"source:") && stage.root.span.bytes() == b"source")
                         );
                         assert!(
-                            matches!(rhs[1].operation, Operation::Call(callee) if callee == id("carryFailure"))
+                            matches!(rhs[1].operation, Operation::Call { callee, .. } if callee == id("carryFailure"))
                         );
                         rhs[1]
                     }
                     "successfulRhs" => {
                         assert!(
-                            matches!(rhs[0].operation, Operation::Call(callee) if callee == id("carrySuccess"))
+                            matches!(rhs[0].operation, Operation::Call { callee, .. } if callee == id("carrySuccess"))
                         );
                         rhs[0]
                     }
@@ -1947,7 +1945,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                         };
                         assert_eq!(call.site.span.bytes(), b"marker()");
                         assert!(
-                            matches!(call.operation, Operation::Call(callee) if callee == id("marker"))
+                            matches!(call.operation, Operation::Call { callee, .. } if callee == id("marker"))
                         );
                         assert!(
                             matches!(test.operation, Operation::TestVariant { operand, success }
@@ -2197,7 +2195,7 @@ fn fresh_scalar_error_keeps_constructor_origin_through_postfix() {
                     let success = linear(mir, yes);
                     assert!(!success.iter().any(|op| matches!(
                         op,
-                        Operation::Call(_)
+                        Operation::Call { .. }
                             | Operation::ConstructResultError { .. }
                             | Operation::ForwardResultFailure { .. }
                     )));
@@ -2229,7 +2227,7 @@ fn fresh_scalar_error_keeps_constructor_origin_through_postfix() {
                     .filter(|b| {
                         matches!(
                             b.operation,
-                            Operation::Call(_)
+                            Operation::Call { .. }
                                 | Operation::ConstructResultError { .. }
                                 | Operation::TestVariant { .. }
                                 | Operation::ForwardResultFailure { .. }
@@ -2241,7 +2239,7 @@ fn fresh_scalar_error_keeps_constructor_origin_through_postfix() {
                     panic!("{name}: expected a payload call and construction");
                 };
                 let (
-                    Operation::Call(callee),
+                    Operation::Call { callee, .. },
                     Operation::ConstructResultError {
                         constructor,
                         variant,
@@ -2592,7 +2590,7 @@ fn result_pipe_forwards_the_existing_wrapper_after_a_single_call() {
                         matches!(
                             op,
                             Operation::Move { .. }
-                                | Operation::Call(_)
+                                | Operation::Call { .. }
                                 | Operation::TestVariant { .. }
                         )
                     })
@@ -2601,7 +2599,7 @@ fn result_pipe_forwards_the_existing_wrapper_after_a_single_call() {
                     matches!(route.as_slice(), [
                     Operation::Move { from: taken, into: Some(taken_stage) },
                     Operation::Move { from: input, into: Some(input_stage) },
-                    Operation::Call(pass), Operation::TestVariant { operand, success },
+                    Operation::Call { callee: pass, .. }, Operation::TestVariant { operand, success },
                 ] if taken.root.span.bytes() == b"taken: string" && taken_stage.root.span.bytes() == b"taken"
                     && input.root.span.bytes() == b"input: Result<bool, i32>" && input_stage.root.span.bytes() == b"input"
                     && *pass == &declaration("pass").id && *success == &role.ok.id
@@ -2745,7 +2743,7 @@ fn fresh_error_pipe_keeps_the_written_constructor_anchor() {
                 .filter(|b| {
                     matches!(
                         b.operation,
-                        Operation::Call(_)
+                        Operation::Call { .. }
                             | Operation::ConstructResultError { .. }
                             | Operation::ForwardResultFailure { .. }
                             | Operation::Export(_)
@@ -2756,7 +2754,7 @@ fn fresh_error_pipe_keeps_the_written_constructor_anchor() {
                 panic!("expected one call, construction and export: {route:?}")
             };
             assert!(
-                matches!(call.operation, Operation::Call(callee) if callee == &declaration("payload").id)
+                matches!(call.operation, Operation::Call { callee, .. } if callee == &declaration("payload").id)
             );
             assert_eq!(call.site.span.bytes(), b"payload(taken)");
             assert!(
@@ -3142,13 +3140,13 @@ fn an_early_call_argument_exit_cleans_only_the_staged_prefix() {
                 .map(|block| &block.operation)
                 .filter(|op| match op {
                     Operation::Move { from, .. } => from.root.span.bytes() == b"second: string",
-                    Operation::Call(_) | Operation::TestVariant { .. } => true,
+                    Operation::Call { .. } | Operation::TestVariant { .. } => true,
                     _ => false,
                 })
                 .collect();
             assert!(
                 matches!(prefix.as_slice(), [
-                Operation::Call(before), Operation::Move { into: Some(second), .. }, Operation::TestVariant { .. },
+                Operation::Call { callee: before, .. }, Operation::Move { into: Some(second), .. }, Operation::TestVariant { .. },
             ] if *before == &declaration("before").id && second.root.span.bytes() == b"second"),
                 "{prefix:?}"
             );
@@ -3167,14 +3165,14 @@ fn an_early_call_argument_exit_cleans_only_the_staged_prefix() {
                     matches!(
                         op,
                         Operation::CopyOptionPayload { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::Dispose { .. }
                     )
                 })
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
-                Operation::CopyOptionPayload { operand, into }, Operation::Call(after), Operation::Call(consume), Operation::Dispose { operand: remaining, .. },
+                Operation::CopyOptionPayload { operand, into }, Operation::Call { callee: after, .. }, Operation::Call { callee: consume, .. }, Operation::Dispose { operand: remaining, .. },
             ] if operand.root.span.bytes() == b"input" && into.root.span.bytes() == b"input?" && remaining.root.span.bytes() == b"remaining"
                 && *after == &declaration("after").id && *consume == &declaration("consume").id),
                 "{route:?}"
@@ -3343,11 +3341,16 @@ fn wrapping_and_pipe_arguments_use_the_same_early_exit_cleanup() {
             let resume: Vec<_> = ok
                 .iter()
                 .copied()
-                .filter(|op| matches!(op, Operation::TakeResultSuccess { .. } | Operation::Call(_)))
+                .filter(|op| {
+                    matches!(
+                        op,
+                        Operation::TakeResultSuccess { .. } | Operation::Call { .. }
+                    )
+                })
                 .collect();
             assert!(
                 matches!(resume.as_slice(), [
-                Operation::TakeResultSuccess { operand, into: Some(slot) }, Operation::Call(last), Operation::Call(consume),
+                Operation::TakeResultSuccess { operand, into: Some(slot) }, Operation::Call { callee: last, .. }, Operation::Call { callee: consume, .. },
             ] if operand.root.span.bytes() == b"input" && slot.root.span.bytes() == b"(input ? error(message))"
                 && *last == &declaration("lastStage").id && *consume == &declaration("consume").id),
                 "{resume:?}"
@@ -3386,7 +3389,7 @@ fn wrapping_and_pipe_arguments_use_the_same_early_exit_cleanup() {
                         op,
                         Operation::Move { .. }
                             | Operation::Copy { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::TestVariant { .. }
                     )
                 })
@@ -3396,7 +3399,7 @@ fn wrapping_and_pipe_arguments_use_the_same_early_exit_cleanup() {
                 Operation::Move { from: first, into: Some(staged) },
                 Operation::Move { from: taken, into: Some(step_arg) },
                 Operation::Copy { from: input, into: Some(input_arg) },
-                Operation::Call(callee), Operation::TestVariant { .. },
+                Operation::Call { callee, .. }, Operation::TestVariant { .. },
             ] if first.root.span.bytes() == b"first: string" && staged.root.span.bytes() == b"first"
                 && taken.root.span.bytes() == b"taken: string" && step_arg.root.span.bytes() == b"taken"
                 && input.root.span.bytes() == b"input: Option<bool>" && input_arg.root.span.bytes() == b"input"
@@ -3416,11 +3419,16 @@ fn wrapping_and_pipe_arguments_use_the_same_early_exit_cleanup() {
             let resume: Vec<_> = ok
                 .iter()
                 .copied()
-                .filter(|op| matches!(op, Operation::CopyOptionPayload { .. } | Operation::Call(_)))
+                .filter(|op| {
+                    matches!(
+                        op,
+                        Operation::CopyOptionPayload { .. } | Operation::Call { .. }
+                    )
+                })
                 .collect();
             assert!(
                 matches!(resume.as_slice(), [
-                Operation::CopyOptionPayload { operand, into }, Operation::Call(last), Operation::Call(consume),
+                Operation::CopyOptionPayload { operand, into }, Operation::Call { callee: last, .. }, Operation::Call { callee: consume, .. },
             ] if operand.root.span.bytes() == b"taken |> option(input, _)?" && into.root.span.bytes() == b"(taken |> option(input, _)?)"
                 && *last == &declaration("lastStage").id && *consume == &declaration("consume").id),
                 "{resume:?}"
@@ -3711,7 +3719,7 @@ fn single_edge_arguments_do_not_lower_an_unreachable_call_path() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::Call(_)
+                        Operation::Call { .. }
                             | Operation::CopyOptionPayload { .. }
                             | Operation::TestVariant { .. }
                     )
@@ -3719,7 +3727,7 @@ fn single_edge_arguments_do_not_lower_an_unreachable_call_path() {
                 .collect();
             assert!(
                 matches!(stages.as_slice(), [
-                Operation::Call(before), Operation::CopyOptionPayload { operand, into }, Operation::Call(after), Operation::Call(consume),
+                Operation::Call { callee: before, .. }, Operation::CopyOptionPayload { operand, into }, Operation::Call { callee: after, .. }, Operation::Call { callee: consume, .. },
             ] if *before == &declaration("before").id && operand.root.span.bytes() == b"input" && into.root.span.bytes() == b"(input?)"
                 && *after == &declaration("after").id && *consume == &declaration("consume").id),
                 "{stages:?}"
@@ -3893,13 +3901,13 @@ fn two_propagating_arguments_clean_their_own_staged_prefixes() {
                     matches!(
                         op,
                         Operation::CopyOptionPayload { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::TestVariant { .. }
                     )
                 })
                 .collect();
             assert!(
-                matches!(early.as_slice(), [Operation::CopyOptionPayload { operand, into }, Operation::Call(between), Operation::Call(step), Operation::TestVariant { .. }]
+                matches!(early.as_slice(), [Operation::CopyOptionPayload { operand, into }, Operation::Call { callee: between, .. }, Operation::Call { callee: step, .. }, Operation::TestVariant { .. }]
                 if operand.root.span.bytes() == b"left" && into.root.span.bytes() == b"left?" && *between == &declaration("between").id && *step == &declaration("step").id),
                 "{early:?}"
             );
@@ -3907,10 +3915,15 @@ fn two_propagating_arguments_clean_their_own_staged_prefixes() {
             let late: Vec<_> = success
                 .iter()
                 .copied()
-                .filter(|op| matches!(op, Operation::CopyOptionPayload { .. } | Operation::Call(_)))
+                .filter(|op| {
+                    matches!(
+                        op,
+                        Operation::CopyOptionPayload { .. } | Operation::Call { .. }
+                    )
+                })
                 .collect();
             assert!(
-                matches!(late.as_slice(), [Operation::CopyOptionPayload { operand, into }, Operation::Call(after), Operation::Call(consume)]
+                matches!(late.as_slice(), [Operation::CopyOptionPayload { operand, into }, Operation::Call { callee: after, .. }, Operation::Call { callee: consume, .. }]
                 if operand.root.span.bytes() == b"taken |> step(right, _)?" && into.root.span.bytes() == b"(taken |> step(right, _)?)"
                     && *after == &declaration("after").id && *consume == &declaration("consume").id),
                 "{late:?}"
@@ -4530,10 +4543,15 @@ fn propagating_pipe_input_runs_before_written_arguments() {
             let staged: Vec<_> = straight_blocks(mir, yes)
                 .into_iter()
                 .map(|block| &block.operation)
-                .filter(|op| matches!(op, Operation::CopyOptionPayload { .. } | Operation::Call(_)))
+                .filter(|op| {
+                    matches!(
+                        op,
+                        Operation::CopyOptionPayload { .. } | Operation::Call { .. }
+                    )
+                })
                 .collect();
             assert!(
-                matches!(staged.as_slice(), [Operation::CopyOptionPayload { operand, into }, Operation::Call(callee)]
+                matches!(staged.as_slice(), [Operation::CopyOptionPayload { operand, into }, Operation::Call { callee, .. }]
                 if operand.root.span.bytes() == b"relay(input)" && into.root.span.bytes() == b"(relay(input)?)" && *callee == id("stage")),
                 "{staged:?}"
             );
@@ -5068,10 +5086,10 @@ fn scalar_call_statements_preserve_propagating_argument_exits() {
             let staging: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
                 .map(|block| &block.operation)
-                .filter(|op| matches!(op, Operation::Call(_) | Operation::TestVariant { .. }))
+                .filter(|op| matches!(op, Operation::Call { .. } | Operation::TestVariant { .. }))
                 .collect();
             assert!(
-                matches!(staging.as_slice(), [Operation::Call(callee), Operation::TestVariant { operand, .. }]
+                matches!(staging.as_slice(), [Operation::Call { callee, .. }, Operation::TestVariant { operand, .. }]
                 if *callee == id("stage") && operand.root.span.bytes() == b"input"),
                 "{staging:?}"
             );
@@ -5290,12 +5308,12 @@ fn propagating_calls_create_owning_results_only_on_success() {
                         Operation::Cleanup(actions) => actions
                             .iter()
                             .any(|action| matches!(action, Obligation::Drop(_))),
-                        Operation::Call(callee) => *callee != id("stage"),
+                        Operation::Call { callee, .. } => *callee != id("stage"),
                         _ => false,
                     })
                     .collect();
                 assert!(
-                    matches!(relevant.as_slice(), [Operation::Call(text), Operation::Cleanup(actions), Operation::Call(after)]
+                    matches!(relevant.as_slice(), [Operation::Call { callee: text, .. }, Operation::Cleanup(actions), Operation::Call { callee: after, .. }]
                     if *text == id("text") && *after == id("after") && matches!(actions.as_slice(), [Obligation::Drop(place)] if place.root.span.bytes() == output)),
                     "{relevant:?}"
                 );
@@ -5446,7 +5464,7 @@ fn discarded_string_result_is_distinct_from_the_staged_option_payload() {
             let success: Vec<_> = straight_blocks(mir, both)
                 .into_iter()
                 .filter(|block| match &block.operation {
-                    Operation::Call(_) | Operation::Drop(_) => true,
+                    Operation::Call { .. } | Operation::Drop(_) => true,
                     Operation::Move { from, .. } => from.root.span.bytes() == b"keep: string",
                     Operation::Cleanup(actions) => {
                         actions.iter().any(|op| matches!(op, Obligation::Drop(_)))
@@ -5457,7 +5475,9 @@ fn discarded_string_result_is_distinct_from_the_staged_option_payload() {
             let [call, cleanup, stage_keep, after] = success.as_slice() else {
                 panic!("expected call, discard cleanup, and continuation: {success:?}");
             };
-            assert!(matches!(&call.operation, Operation::Call(callee) if *callee == id("text")));
+            assert!(
+                matches!(&call.operation, Operation::Call { callee, .. } if *callee == id("text"))
+            );
             assert_eq!(call.site.span.bytes(), b"text(input?, gate?)");
             assert!(matches!(&cleanup.operation, Operation::Cleanup(actions)
                 if matches!(actions.as_slice(), [Obligation::Drop(place)]
@@ -5466,7 +5486,9 @@ fn discarded_string_result_is_distinct_from_the_staged_option_payload() {
                 matches!(&stage_keep.operation, Operation::Move { into: Some(into), .. }
                 if into.root.span.bytes() == b"keep")
             );
-            assert!(matches!(&after.operation, Operation::Call(callee) if *callee == id("after")));
+            assert!(
+                matches!(&after.operation, Operation::Call { callee, .. } if *callee == id("after"))
+            );
             let Terminator::Goto(suffix) = after.terminator else {
                 panic!("the continuation call must reach the return");
             };
@@ -5618,7 +5640,9 @@ fn option_text_propagation_moves_or_drops_the_owned_payload() {
             );
             let call = success
                 .iter()
-                .position(|op| matches!(op, Operation::Call(callee) if *callee == id("after")))
+                .position(
+                    |op| matches!(op, Operation::Call { callee, .. } if *callee == id("after")),
+                )
                 .unwrap();
             assert!(take < drop && drop < call);
             let present = lower("present", default);
@@ -5634,7 +5658,7 @@ fn option_text_propagation_moves_or_drops_the_owned_payload() {
                 .iter()
                 .copied()
                 .filter(|op| match op {
-                    Operation::TakeOptionPayload { .. } | Operation::Call(_) => true,
+                    Operation::TakeOptionPayload { .. } | Operation::Call { .. } => true,
                     Operation::Cleanup(actions) => actions
                         .iter()
                         .any(|action| matches!(action, Obligation::Drop(_))),
@@ -5642,7 +5666,7 @@ fn option_text_propagation_moves_or_drops_the_owned_payload() {
                 })
                 .collect();
             assert!(
-                matches!(relevant.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call(callee)]
+                matches!(relevant.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call { callee, .. }]
                 if *callee == id("after") && matches!(actions.as_slice(), [Obligation::Drop(place)] if place.root.node == into.root.node)),
                 "{relevant:?}"
             );
@@ -5882,12 +5906,12 @@ fn live_option_text_cleanup_drops_only_the_initialized_carrier_payload() {
                     Operation::Cleanup(actions) => actions
                         .iter()
                         .any(|action| matches!(action, Obligation::DropOptionPayload { .. })),
-                    Operation::Call(_) => true,
+                    Operation::Call { .. } => true,
                     _ => false,
                 })
                 .collect();
             assert!(
-                matches!(actions.as_slice(), [Operation::Move { into: Some(staged), .. }, Operation::Cleanup(cleanup), Operation::Call(callee)]
+                matches!(actions.as_slice(), [Operation::Move { into: Some(staged), .. }, Operation::Cleanup(cleanup), Operation::Call { callee, .. }]
                 if *callee == id("afterDrop") && matches!(cleanup.as_slice(), [Obligation::DropOptionPayload { operand, .. }] if operand.root.node == staged.root.node)),
                 "{actions:?}"
             );
@@ -6018,11 +6042,15 @@ fn fresh_option_text_propagation_stages_the_constructor_once() {
                 if *variant == &option.some.id && into.root.node == operand.root.node && payload.root.span.bytes() == b"relay(owner)")).unwrap();
             let relay = ops
                 .iter()
-                .position(|op| matches!(op, Operation::Call(callee) if *callee == id("relay")))
+                .position(
+                    |op| matches!(op, Operation::Call { callee, .. } if *callee == id("relay")),
+                )
                 .unwrap();
             let after = ops
                 .iter()
-                .position(|op| matches!(op, Operation::Call(callee) if *callee == id("after")))
+                .position(
+                    |op| matches!(op, Operation::Call { callee, .. } if *callee == id("after")),
+                )
                 .unwrap();
             assert!(relay < construction && construction < take && take < after);
             let discarded = lower("discarded", default);
@@ -6041,12 +6069,12 @@ fn fresh_option_text_propagation_stages_the_constructor_once() {
                     Operation::Cleanup(actions) => actions
                         .iter()
                         .any(|action| matches!(action, Obligation::Drop(_))),
-                    Operation::Call(callee) => *callee == id("after"),
+                    Operation::Call { callee, .. } => *callee == id("after"),
                     _ => false,
                 })
                 .collect();
             assert!(
-                matches!(staged.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call(_)]
+                matches!(staged.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call { .. }]
                 if matches!(actions.as_slice(), [Obligation::Drop(payload)] if payload.root.node == into.root.node)),
                 "{staged:?}"
             );
@@ -6189,12 +6217,12 @@ fn option_text_factory_propagation_checks_the_reached_call_once() {
             let prefix: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
                 .map(|block| &block.operation)
-                .filter(|op| matches!(op, Operation::Call(_) | Operation::TestVariant { .. }))
+                .filter(|op| matches!(op, Operation::Call { .. } | Operation::TestVariant { .. }))
                 .collect();
             let [
-                Operation::Call(choose),
-                Operation::Call(stage),
-                Operation::Call(make),
+                Operation::Call { callee: choose, .. },
+                Operation::Call { callee: stage, .. },
+                Operation::Call { callee: make, .. },
                 Operation::TestVariant { operand, .. },
             ] = prefix.as_slice()
             else {
@@ -6241,7 +6269,7 @@ fn option_text_factory_propagation_checks_the_reached_call_once() {
             let ops: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
                 .filter(|op| match op {
-                    Operation::Call(_) | Operation::TakeOptionPayload { .. } => true,
+                    Operation::Call { .. } | Operation::TakeOptionPayload { .. } => true,
                     Operation::Cleanup(actions) => actions
                         .iter()
                         .any(|action| matches!(action, Obligation::Drop(_))),
@@ -6249,7 +6277,7 @@ fn option_text_factory_propagation_checks_the_reached_call_once() {
                 })
                 .collect();
             assert!(
-                matches!(ops.as_slice(), [Operation::Call(factory), Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call(after)]
+                matches!(ops.as_slice(), [Operation::Call { callee: factory, .. }, Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call { callee: after, .. }]
                 if *factory == id("makeSome") && *after == id("after") && matches!(actions.as_slice(), [Obligation::Drop(payload)] if payload.root.node == into.root.node)),
                 "{ops:?}"
             );
@@ -6407,12 +6435,12 @@ fn option_text_pipe_propagation_stages_input_and_transfers_the_returned_owner() 
             let prefix: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
                 .map(|block| &block.operation)
-                .filter(|op| matches!(op, Operation::Call(_) | Operation::TestVariant { .. }))
+                .filter(|op| matches!(op, Operation::Call { .. } | Operation::TestVariant { .. }))
                 .collect();
             let [
-                Operation::Call(stage),
-                Operation::Call(choose),
-                Operation::Call(make),
+                Operation::Call { callee: stage, .. },
+                Operation::Call { callee: choose, .. },
+                Operation::Call { callee: make, .. },
                 Operation::TestVariant { operand, .. },
             ] = prefix.as_slice()
             else {
@@ -6481,11 +6509,11 @@ fn option_text_pipe_propagation_stages_input_and_transfers_the_returned_owner() 
             let success: Vec<_> = linear(mir, yes).into_iter().filter(|op| match op {
                 Operation::TakeOptionPayload { .. } => true,
                 Operation::Cleanup(actions) => actions.iter().any(|action| matches!(action, Obligation::Drop(place) if place.root.span.bytes() == b"(flag?) |> makeSome(stage(owner))?")),
-                Operation::Call(callee) => *callee == id("after"),
+                Operation::Call { callee, .. } => *callee == id("after"),
                 _ => false,
             }).collect();
             assert!(
-                matches!(success.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call(_)]
+                matches!(success.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call { .. }]
                 if matches!(actions.as_slice(), [Obligation::Drop(place)] if place.root.node == into.root.node)),
                 "{success:?}"
             );
@@ -6773,7 +6801,8 @@ fn owning_option_argument_propagation_cleans_only_reached_stages() {
             let prefix_calls: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
                 .filter_map(|block| {
-                    matches!(block.operation, Operation::Call(_)).then_some(block.site.span.bytes())
+                    matches!(block.operation, Operation::Call { .. })
+                        .then_some(block.site.span.bytes())
                 })
                 .collect();
             assert_eq!(
@@ -6902,14 +6931,14 @@ fn owning_option_arguments_before_propagating_steps_have_distinct_exits() {
                     matches!(
                         op,
                         Operation::TakeOptionPayload { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                             | Operation::TestVariant { .. }
                     )
                 })
                 .collect();
             let [
                 Operation::TakeOptionPayload { operand, into },
-                Operation::Call(stage),
+                Operation::Call { callee: stage, .. },
                 Operation::TestVariant { .. },
             ] = prefix.as_slice()
             else {
@@ -7023,12 +7052,12 @@ fn owning_option_arguments_before_propagating_steps_have_distinct_exits() {
                 if output.root.span.bytes() == source && later.root.span.bytes() == b"later: string")
             );
             let order: Vec<_> = linear(mir, step_yes).into_iter().filter(|op| match op {
-                Operation::TakeOptionPayload { .. } | Operation::Call(_) => true,
+                Operation::TakeOptionPayload { .. } | Operation::Call { .. } => true,
                 Operation::Cleanup(actions) => actions.iter().any(|action| matches!(action, Obligation::Drop(place) if place.root.span.bytes() == source)),
                 _ => false,
             }).collect();
             assert!(
-                matches!(order.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call(callee)]
+                matches!(order.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call { callee, .. }]
                 if *callee == id("after") && matches!(actions.as_slice(), [Obligation::Drop(place)] if place.root.node == into.root.node)),
                 "{order:?}"
             );
@@ -7714,7 +7743,8 @@ fn composed_arguments_of_ordinary_pipes_keep_evaluation_order_and_cleanup() {
             let before_test: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
                 .filter_map(|block| {
-                    matches!(block.operation, Operation::Call(_)).then_some(block.site.span.bytes())
+                    matches!(block.operation, Operation::Call { .. })
+                        .then_some(block.site.span.bytes())
                 })
                 .collect();
             assert_eq!(before_test, [b"stage(outer)".as_slice()]);
@@ -8089,12 +8119,12 @@ fn composed_arguments_before_a_propagating_outer_step_keep_all_exit_prefixes() {
                     Operation::Cleanup(actions) => actions
                         .iter()
                         .any(|action| matches!(action, Obligation::Drop(_))),
-                    Operation::Call(callee) => *callee == id("after"),
+                    Operation::Call { callee, .. } => *callee == id("after"),
                     _ => false,
                 })
                 .collect();
             assert!(
-                matches!(success.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call(_)]
+                matches!(success.as_slice(), [Operation::TakeOptionPayload { into, .. }, Operation::Cleanup(actions), Operation::Call { .. }]
                 if into.root.span.bytes() == b"((input?) |> present?) |> outer(stage(between), later?, _)?"
                     && matches!(actions.as_slice(), [Obligation::Drop(place)] if place.root.node == into.root.node)),
                 "{success:?}"
@@ -8650,7 +8680,7 @@ fn discarded_compound_call_cleans_only_the_materialized_success_result() {
 
             let success = straight_blocks(mir, yes);
             let called = success.iter().position(|b| matches!(&b.operation,
-                Operation::Call(callee) if *callee == id("compound") && b.site.node == call.site.node)).unwrap();
+                Operation::Call { callee, .. } if *callee == id("compound") && b.site.node == call.site.node)).unwrap();
             let extracted: Vec<_> = success
                 .iter()
                 .enumerate()
@@ -8668,7 +8698,7 @@ fn discarded_compound_call_cleans_only_the_materialized_success_result() {
                 .iter()
                 .position(|b| {
                     matches!(&b.operation,
-                Operation::Call(callee) if *callee == id("after"))
+                Operation::Call { callee, .. } if *callee == id("after"))
                 })
                 .unwrap();
             let mut drops = Vec::new();
@@ -8761,7 +8791,7 @@ fn named_compound_call_keeps_the_result_until_lexical_exit() {
         ops.iter()
             .enumerate()
             .filter_map(|(index, op)| match op {
-                Operation::Call(callee) | Operation::CallIntoTemporary { callee, .. } => {
+                Operation::Call { callee, .. } | Operation::CallIntoTemporary { callee, .. } => {
                     Some((index, *callee))
                 }
                 _ => None,
@@ -9018,11 +9048,15 @@ fn named_compound_call_checks_only_reached_ownership() {
             let ops = linear(mir, mir.entry);
             let compound = ops
                 .iter()
-                .position(|op| matches!(op, Operation::Call(callee) if *callee == id("compound")))
+                .position(
+                    |op| matches!(op, Operation::Call { callee, .. } if *callee == id("compound")),
+                )
                 .unwrap();
             let after = ops
                 .iter()
-                .position(|op| matches!(op, Operation::Call(callee) if *callee == id("after")))
+                .position(
+                    |op| matches!(op, Operation::Call { callee, .. } if *callee == id("after")),
+                )
                 .unwrap();
             let transfers: Vec<_> = ops
                 .iter()
@@ -9159,10 +9193,12 @@ fn discarded_compound_call_checks_only_reached_ownership() {
             );
             let produced = path
                 .iter()
-                .position(|op| matches!(op, Operation::Call(callee) if *callee == id("compound")))
+                .position(
+                    |op| matches!(op, Operation::Call { callee, .. } if *callee == id("compound")),
+                )
                 .unwrap();
             assert!(
-                matches!(&path[produced + 1..], [Operation::Cleanup(actions), Operation::Call(after), ..]
+                matches!(&path[produced + 1..], [Operation::Cleanup(actions), Operation::Call { callee: after, .. }, ..]
                 if *after == id("after") && matches!(actions.as_slice(), [Obligation::Drop(right), Obligation::Drop(left), Obligation::EndStorage(root)]
                     if root.root.span.bytes() == b"compound(input?)" && root.projection.is_none()
                     && right.root.node == root.root.node && left.root.node == root.root.node
@@ -9325,7 +9361,7 @@ fn calls_on_path<'g, const N: usize>(
     let mut calls = Vec::new();
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
-        if let Operation::Call(callee) = block.operation {
+        if let Operation::Call { callee, .. } = block.operation {
             calls.push(callee);
         }
         match block.terminator {

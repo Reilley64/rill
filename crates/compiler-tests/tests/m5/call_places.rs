@@ -1,0 +1,92 @@
+use super::output::{programs, startup};
+use super::*;
+use compiler::analysis::ownership::{Place, analyze_ownership};
+
+const HEAD: &str = "import std::log;
+import std::collection::get as at;
+import std::string::append;
+import std::option::Option;
+let arguments = [\"Ada\", \"Lin\"];
+";
+const SELECT: &str = "  Option.Some(given) => given,
+  Option.None => &\"world\",
+};
+log(name);
+";
+
+fn text(place: &Place<'_>) -> String {
+    String::from_utf8_lossy(place.root.span.bytes()).into_owned()
+}
+
+fn lookup_call<'a, 'g>(mir: &'a Mir<'g>) -> (&'a [Place<'g>], &'a Place<'g>, Vec<&'a Place<'g>>) {
+    let blocks = straight_blocks(mir, mir.entry);
+    let at = blocks
+        .iter()
+        .position(|block| matches!(&block.operation, Operation::Call { arguments, .. } if arguments.len() == 2))
+        .expect("the lookup call");
+    let Operation::Call {
+        arguments,
+        into: Some(into),
+        ..
+    } = &blocks[at].operation
+    else {
+        panic!("the lookup call has no result place");
+    };
+    let readers = blocks[at + 1..]
+        .iter()
+        .filter_map(|block| match &block.operation {
+            Operation::TestVariant { operand, .. }
+            | Operation::TakeOptionPayload { operand, .. }
+            | Operation::Copy { from: operand, .. } => Some(operand),
+            _ => None,
+        })
+        .collect();
+    (arguments, into, readers)
+}
+
+fn check(test: &str, body: &str, result: &str, first_reader: &str) {
+    let source = format!("{}\n{HEAD}{body}", super::IMPORTS);
+    programs(test, &[&source], |_, _, receipt| {
+        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let root = startup(&report);
+        assert_eq!(root.completion(), Completion::Checked);
+        let (arguments, into, readers) = lookup_call(root.mir().unwrap());
+        assert_eq!(
+            arguments.iter().map(text).collect::<Vec<_>>(),
+            ["&arguments", "1u64"]
+        );
+        assert_eq!(text(into), result);
+        assert_eq!(text(readers[0]), first_reader);
+        assert_eq!(into.root.node, readers[0].root.node);
+    });
+}
+
+#[test]
+fn a_call_in_a_match_scrutinee_writes_the_place_the_test_reads() {
+    check(
+        "call_places::a_call_in_a_match_scrutinee_writes_the_place_the_test_reads",
+        &format!("let name = match (at(&arguments, 1u64)) {{\n{SELECT}"),
+        "at(&arguments, 1u64)",
+        "at(&arguments, 1u64)",
+    );
+}
+
+#[test]
+fn a_call_in_a_grouped_match_scrutinee_writes_the_place_the_test_reads() {
+    check(
+        "call_places::a_call_in_a_grouped_match_scrutinee_writes_the_place_the_test_reads",
+        &format!("let name = match ((at(&arguments, 1u64))) {{\n{SELECT}"),
+        "(at(&arguments, 1u64))",
+        "(at(&arguments, 1u64))",
+    );
+}
+
+#[test]
+fn a_let_bound_call_writes_the_place_the_later_copy_reads() {
+    check(
+        "call_places::a_let_bound_call_writes_the_place_the_later_copy_reads",
+        &format!("let found = at(&arguments, 1u64);\nlet name = match (found) {{\n{SELECT}"),
+        "found",
+        "found",
+    );
+}

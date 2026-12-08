@@ -206,7 +206,7 @@ fn canonical_copy_of_owned_text_uses_the_pinned_effect_and_cleans_both_owners() 
                     block.operation,
                     Operation::InvokeClosurePair { .. }
                         | Operation::InvokeReadOnlyClosurePair { .. }
-                        | Operation::Call(_)
+                        | Operation::Call { .. }
                 )));
                 let drops = path_drops(mir, mir.entry);
                 let pairs: Vec<_> = drops
@@ -2080,7 +2080,7 @@ fn stored_pair_captures_transfer_backing_and_cleanup() {
                         op,
                         Operation::Move { .. }
                             | Operation::FormClosurePair { .. }
-                            | Operation::Call(_)
+                            | Operation::Call { .. }
                     )
                 })
                 .collect();

@@ -71,7 +71,9 @@ pub(super) fn sequence(report: &GraphReport<'_>, mir: &Mir<'_>) -> Vec<String> {
                 text(from),
                 text(into.as_ref().unwrap())
             )),
-            Operation::Call(id) => events.push(format!("call {}", declaration(report, id))),
+            Operation::Call { callee: id, .. } => {
+                events.push(format!("call {}", declaration(report, id)))
+            }
             Operation::WriteLine { text: place } => {
                 events.push(format!("write-line {}", text(place)))
             }

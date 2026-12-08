@@ -6,7 +6,7 @@ impl<'g> CancellationTrace<'_, 'g> {
         mir: &Mir<'g>,
     ) -> Option<(usize, &'g DeclarationId)> {
         let block = self.retaining_call_block()?;
-        let Operation::Call(callee) = mir.blocks[block].operation else {
+        let Operation::Call { callee, .. } = mir.blocks[block].operation else {
             return None;
         };
         let Action::Call(call) = self.code[self.known.blocks[block].pc].action else {

@@ -637,7 +637,7 @@ fn list_backing_cleanup_follows_the_owner_not_the_parameter_slot() {
                 } else {
                     assert!(drops.is_empty());
                     assert!(
-                        matches!(blocks[1].operation, Operation::Call(id) if id.module.path=="helper.rill")
+                        matches!(blocks[1].operation, Operation::Call { callee: id, .. } if id.module.path=="helper.rill")
                     );
                 }
             }

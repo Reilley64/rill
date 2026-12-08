@@ -509,7 +509,7 @@ fn protected_guard_cleanup_follows_the_initialized_owner() {
             assert!(
                 !linear(mir, mir.entry)
                     .iter()
-                    .any(|op| matches!(op, Operation::Call(_)))
+                    .any(|op| matches!(op, Operation::Call { .. }))
             );
             assert!(matches!(path_drops(mir, mir.entry).as_slice(), [
                 Obligation::ReleaseGuard { operand, .. }
@@ -1297,7 +1297,7 @@ fn active_disposer_cleans_only_remaining_fields() {
                 result
                     .blocks
                     .iter()
-                    .any(|b| matches!(b.operation, Operation::Call(_)))
+                    .any(|b| matches!(b.operation, Operation::Call { .. }))
             );
             assert!(
                 matches!(path_drops(result, result.entry).as_slice(), [Obligation::InvokeDisposer { implementation, .. }]

@@ -322,11 +322,11 @@ fn assert_initialized(
         Terminator::Goto(proof.post_install_call)
     );
     let post_install = &mir.blocks[proof.post_install_call];
-    assert!(matches!(post_install.operation, Operation::Call(id) if id == leaf));
+    assert!(matches!(post_install.operation, Operation::Call { callee: id, .. } if id == leaf));
 
     let masked = &proof.deferred;
     let call = &body.blocks[masked.call];
-    assert!(matches!(call.operation, Operation::Call(id) if id == leaf));
+    assert!(matches!(call.operation, Operation::Call { callee: id, .. } if id == leaf));
     assert_ne!(call.site.node, post_install.site.node);
     assert_eq!(call.terminator, Terminator::Goto(masked.resume));
     assert_eq!(masked.operand.root.span.bytes(), b"value: Bag");

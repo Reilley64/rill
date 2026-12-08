@@ -214,7 +214,7 @@ fn installed_selected_delivery_and_unresolved_contexts() {
             assert_eq!(forwarding.site.span.bytes(), b"bad(enter)");
             assert_eq!(report.roots()[forwarding.callee_root].owner(), bad.owner());
             assert!(
-                matches!(block.operation, Operation::Call(callee) if bad.owner() == BodyOwner::Declaration(callee))
+                matches!(block.operation, Operation::Call { callee, .. } if bad.owner() == BodyOwner::Declaration(callee))
             );
             for name in [
                 "maskedCaller",
@@ -978,7 +978,7 @@ fn assert_forwarded_proof(report: &GraphReport<'_>, module: &loader::Module) {
     let block = &mir.blocks[forwarding.call.block];
     let middle = &report.roots()[forwarding.call.callee_root];
     assert!(
-        matches!(block.operation, Operation::Call(callee) if middle.owner() == BodyOwner::Declaration(callee))
+        matches!(block.operation, Operation::Call { callee, .. } if middle.owner() == BodyOwner::Declaration(callee))
     );
     assert_eq!(forwarding.call.site.node, block.site.node);
     assert_eq!(forwarding.call.site.span.bytes(), b"goodWithOwner(enter)");

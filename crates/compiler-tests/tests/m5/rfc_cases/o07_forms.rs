@@ -66,7 +66,7 @@ fn sequence(module: &loader::Module, mir: &Mir<'_>) -> Vec<String> {
             Operation::Install { target, incoming } => {
                 format!("replace {} <- {}", place(target), place(incoming))
             }
-            Operation::Call(callee) => {
+            Operation::Call { callee, .. } => {
                 let callee = module.declarations.iter().find(|d| &d.id == *callee);
                 format!("call {}", callee.unwrap().name.as_deref().unwrap())
             }

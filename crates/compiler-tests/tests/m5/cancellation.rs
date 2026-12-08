@@ -1443,7 +1443,7 @@ function outsideSubset(value: bool): void {
                     assert!(
                         !mir.blocks
                             .iter()
-                            .any(|block| matches!(block.operation, Operation::Call(_)))
+                            .any(|block| matches!(block.operation, Operation::Call { .. }))
                     );
                 }
             }
@@ -1892,7 +1892,7 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                     ) => {
                         assert_eq!(block.site.node, call);
                         assert!(
-                            matches!(&block.operation, Operation::Call(actual) if actual == callee)
+                            matches!(&block.operation, Operation::Call { callee: actual, .. } if actual == callee)
                         );
                         assert_eq!(*callee, &target.id);
                         assert_eq!(

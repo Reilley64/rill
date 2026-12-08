@@ -1059,7 +1059,7 @@ fn borrowed_result_calls_retain_storage_and_all_contained_sources_until_last_use
             let mir = require_mir(&owned, "extractIncoming");
             assert!(owned.findings().is_empty());
             let ops = linear(mir, mir.entry);
-            assert!(ops.iter().any(|op| matches!(op, Operation::Call(callee)
+            assert!(ops.iter().any(|op| matches!(op, Operation::Call { callee, .. }
                 if module.declarations.iter().any(|d| d.name.as_deref() == Some("extract") && d.id == **callee))));
             assert!(!ops.iter().any(|op| matches!(
                 op,
@@ -1389,7 +1389,7 @@ fn carried_field_and_slot_borrow_differ() {
             assert!(
                 mir.blocks
                     .iter()
-                    .any(|block| matches!(block.operation, Operation::Call(_)))
+                    .any(|block| matches!(block.operation, Operation::Call { .. }))
             );
             assert!(
                 path_drops(mir, mir.entry).is_empty(),

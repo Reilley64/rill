@@ -783,7 +783,7 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
         let (_, body) = &bodies[at];
         for block in &body.mir().blocks {
             budget.step(1)?;
-            let Operation::Call(callee) = &block.operation else {
+            let Operation::Call { callee, .. } = &block.operation else {
                 continue;
             };
             let Some(call) = facts
@@ -957,7 +957,7 @@ fn operation<'g>(
             from,
             into: Some(into),
         } => (plain(from) && plain(into)).then_some(Shape::MoveInto),
-        Operation::Call(_) => facts.plain_call(site, budget)?.then_some(Shape::Call),
+        Operation::Call { .. } => facts.plain_call(site, budget)?.then_some(Shape::Call),
         Operation::WriteLine { text } => plain(text).then_some(Shape::WriteLine),
         Operation::Panic { message } => plain(message).then_some(Shape::Panic),
         Operation::Cleanup(actions) => {

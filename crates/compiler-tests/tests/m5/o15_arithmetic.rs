@@ -244,7 +244,7 @@ fn check_expectation(mir: &Mir<'_>, callee: &loader::DeclarationId, call: &str, 
         .filter(|op| !matches!(op, Operation::None))
         .collect::<Vec<_>>();
     let [
-        Operation::Call(called),
+        Operation::Call { callee: called, .. },
         Operation::Initialize(right_value),
         Operation::EqualI32 { left, right, into },
         Operation::Export(exported),
@@ -445,7 +445,7 @@ expect 7i32 == seven();
                         _ => {
                             let [
                                 Operation::Initialize(literal),
-                                Operation::Call(called),
+                                Operation::Call { callee: called, .. },
                                 Operation::EqualI32 { left, right, into },
                                 Operation::Export(exported),
                             ] = equality_effects(mir, Terminator::FinishExpectation).as_slice()
@@ -478,7 +478,7 @@ fn equality_effects<'a, 'g>(mir: &'a Mir<'g>, end: Terminator) -> Vec<&'a Operat
             arithmetic_effect(op)
                 || matches!(
                     op,
-                    Operation::Call(_) | Operation::Initialize(_) | Operation::EqualI32 { .. }
+                    Operation::Call { .. } | Operation::Initialize(_) | Operation::EqualI32 { .. }
                 )
         })
         .collect()
