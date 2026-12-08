@@ -195,6 +195,41 @@ fn a_typed_unsupported_line_with_no_finding_is_reported_as_r0605_at_its_site() {
     });
 }
 
+const STD_IMPORT: &str = "import std::{log, panic};\n";
+const USE_AFTER_MOVE: &str = "let s = \"a\";\nlog(s);\nlog(s);\n";
+const USED_AGAIN: &str = "log(s);";
+
+#[test]
+fn a_use_after_move_that_no_edge_reaches_is_accepted() {
+    let installation = Installation::stage("dead-use-after-move");
+    let output = installation.check(&format!("{STD_IMPORT}panic(\"boom\");\n{USE_AFTER_MOVE}"));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn the_same_use_after_move_on_a_path_that_runs_is_reported_at_its_site() {
+    let source = format!("{STD_IMPORT}{USE_AFTER_MOVE}panic(\"boom\");\n");
+    assert_reports("feasible-use-after-move", &source, |installation| {
+        diagnostic(
+            installation,
+            ("R0200", "value used after it was moved"),
+            (4, USED_AGAIN),
+            (5, 1),
+        )
+    });
+}
+
+#[test]
+fn a_typed_error_that_no_edge_reaches_is_still_reported() {
+    let line = "function f(): i32 { panic(\"boom\"); return true; }";
+    let source = format!("{STD_IMPORT}{line}\n");
+    assert_reports("dead-typed-error", &source, |installation| {
+        diagnostic(installation, ("R0100", TYPE_MISMATCH), (2, line), (43, 4))
+    });
+}
+
 #[test]
 fn a_missing_import_exits_one_with_its_code() {
     let installation = Installation::stage("missing-import");

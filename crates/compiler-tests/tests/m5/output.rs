@@ -704,7 +704,7 @@ const AFTER_PANIC: [(&str, &str, &str, &[&str]); 8] = [
         ],
     ),
     (
-        "dead unsupported",
+        "dead unsupported pipe is not ownership-checked",
         "import std::{log, panic};\npanic(\"boom\");\n\"x\" |> log();\n",
         "",
         &[
@@ -722,7 +722,7 @@ const AFTER_PANIC: [(&str, &str, &str, &[&str]); 8] = [
         ],
     ),
     (
-        "scoped dead unsupported",
+        "scoped dead unsupported pipe is not ownership-checked",
         "import std::{log, panic};\n{ panic(\"boom\"); \"x\" |> log(); }\n",
         "",
         &[
@@ -755,18 +755,26 @@ const AFTER_PANIC: [(&str, &str, &str, &[&str]); 8] = [
 ];
 
 #[test]
-fn code_after_a_panic_grants_nothing_and_the_feasible_control_checks() {
+fn code_after_a_panic_is_not_ownership_checked_and_grants_nothing() {
     let sources: Vec<&str> = AFTER_PANIC.iter().map(|row| row.1).collect();
     programs(
-        "output::code_after_a_panic_grants_nothing_and_the_feasible_control_checks",
+        "output::code_after_a_panic_is_not_ownership_checked_and_grants_nothing",
         &sources,
         |index, _, receipt| {
-            let (name, _, blocker, expected) = AFTER_PANIC[index];
+            let (name, source, blocker, expected) = AFTER_PANIC[index];
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             let root = startup(&report);
             if blocker.is_empty() {
                 assert_eq!(root.completion(), Completion::Checked, "{name}");
+                assert!(report.findings().is_empty(), "{name}");
                 assert_eq!(sequence(&report, root.mir().unwrap()), expected, "{name}");
+                const PANIC: &str = "panic(\"boom\");";
+                if let Some(at) = source.find(PANIC) {
+                    let dead = at + PANIC.len();
+                    for block in &root.mir().unwrap().blocks {
+                        assert!(block.site.span.start() < dead, "{name}: MIR in dead code");
+                    }
+                }
                 return;
             }
             assert_eq!(root.completion(), Completion::Incomplete, "{name}");
