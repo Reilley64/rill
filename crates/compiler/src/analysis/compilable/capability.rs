@@ -697,7 +697,10 @@ pub(super) fn first_unadmitted<'g>(
             BodyOwner::Startup => None,
         };
         if !operation(block, owner, facts, shapes, budget)? {
-            return Ok(Some(block.site));
+            return Ok(Some(match &block.operation {
+                Operation::BorrowStatic { literal, .. } => *literal,
+                _ => block.site,
+            }));
         }
         if matches!(block.operation, Operation::Panic { .. }) {
             continue;
@@ -930,7 +933,13 @@ fn operation<'g>(
             (plain(operand) && into.as_ref().is_none_or(plain)).then_some(Shape::TakePayload)
         }
         Operation::Export(place) => plain(place).then_some(Shape::Export),
-        Operation::BorrowStatic { holder, .. } => plain(holder).then_some(Shape::BorrowStaticText),
+        Operation::BorrowStatic { holder, literal } => {
+            if plain(holder) && facts.string_literal(*literal, budget)? {
+                Some(Shape::BorrowStaticText)
+            } else {
+                None
+            }
+        }
         Operation::Borrow {
             source,
             holder,
