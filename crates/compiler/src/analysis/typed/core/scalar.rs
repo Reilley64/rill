@@ -346,7 +346,7 @@ impl<'g> PrimitiveCore<'g> {
             let module = pinned_module(graph, "format.rill", budget)?.unwrap();
             self.check_providers(inventory, module, show, PrimitiveRole::Show, budget)?;
         }
-        if let Some(module) = pinned_module(graph, "output.rill", budget)? {
+        if let Some(module) = optional_module(graph, OptionalStandard::Output, budget)? {
             for (family, name, operation, result) in [
                 ("log", "writeLine", PrimitiveOperation::WriteLine, "void"),
                 ("panic", "panicText", PrimitiveOperation::Panic, "never"),
@@ -370,7 +370,7 @@ impl<'g> PrimitiveCore<'g> {
                 self.output.push((&family.id, operation));
             }
         }
-        if let Some(module) = pinned_module(graph, "string.rill", budget)?
+        if let Some(module) = optional_module(graph, OptionalStandard::String, budget)?
             && let Some(bridge) = check_append_binding(inventory, module, budget)?
         {
             budget.reserve(1)?;

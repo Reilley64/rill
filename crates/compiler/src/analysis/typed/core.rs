@@ -4,7 +4,7 @@ use crate::analysis::{
     Binder, Declaration, DeclarationFacts, DeclarationShape, Payload, Type, TypeTerm,
 };
 use crate::loader::keyed::{DeclarationTable, compare_declarations};
-use crate::loader::{DeclarationKind, Module, Namespace, Target};
+use crate::loader::{DeclarationKind, Module, Namespace, OptionalStandard, Target};
 
 mod inventories;
 mod result;
@@ -270,6 +270,17 @@ pub(super) fn pinned_module<'g>(
         }
     }
     Ok(None)
+}
+
+pub(super) fn optional_module<'g>(
+    graph: &'g Graph,
+    which: OptionalStandard,
+    budget: &mut Budget,
+) -> Work<Option<&'g Module>> {
+    budget.step(1)?;
+    Ok(graph
+        .optional_standard(which)
+        .filter(|module| graph.is_pinned_standard_source(module)))
 }
 
 fn binder_is(term: &Type<'_>, binder: &Binder<'_>) -> bool {
