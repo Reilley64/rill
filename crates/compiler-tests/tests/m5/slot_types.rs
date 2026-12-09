@@ -2,6 +2,8 @@ use super::output::{programs, startup};
 use super::*;
 use compiler::analysis::TypeTerm;
 use compiler::analysis::ownership::{Place, analyze_ownership};
+use compiler::analysis::scalars::BodyOwner;
+use compiler::parser::NodeId;
 
 const HEAD: &str = "import std::log;
 import std::collection::get as at;
@@ -129,6 +131,147 @@ fn a_move_or_a_copy_reads_and_writes_places_of_one_recorded_type() {
                 }
             }
             assert!(compared > 0);
+        },
+    );
+}
+
+const SITES: &str = r#"
+enum Parcel { Text(string), Empty }
+type Pair = { name: string; flag: bool; }
+type Inner = { text: string; flag: bool; }
+type Outer = { child: Inner; sibling: Inner; rest: string; }
+function variant(input: Parcel.Text): string { let Parcel.Text(text) = input; return text; }
+function tuple(input: [[bool, string], [string, bool], string, string]): [string, bool] {
+    let saved = input;
+    let [_, child, tail, _] = (saved);
+    let after = true;
+    return child;
+}
+function record(incoming: Outer): string {
+    let saved = incoming;
+    let Outer { child: Inner { flag: _ }, sibling: Inner { text: kept } } = saved;
+    let after = true;
+    return kept;
+}
+function copied(input: Pair): string { let saved = input; return saved.name; }
+function cursor(xs: List<i32>): void {
+    for (let item of xs) { let _: i32 = item; }
+}
+function joined(input: List<i32>): [i32, i32] {
+    let numbers = input;
+    let [first, second] = join([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+    dispose(numbers);
+    return [first, second];
+}
+"#;
+
+fn untyped(mir: &Mir<'_>) -> usize {
+    let own = mir.slot_types().filter(|(_, ty)| ty.is_none()).count();
+    let arrows: usize = mir
+        .blocks
+        .iter()
+        .map(|block| match &block.operation {
+            Operation::ScopedJoin(proof) => {
+                proof.frames.iter().map(|frame| untyped(&frame.body)).sum()
+            }
+            Operation::CallListArrows { slots, .. } => {
+                slots.iter().map(|frame| untyped(&frame.body)).sum()
+            }
+            _ => 0,
+        })
+        .sum();
+    own + arrows
+}
+
+#[test]
+fn every_slot_ownership_creates_records_a_type() {
+    let source = format!("{}\nimport std::routine::join;\n{SITES}", super::IMPORTS);
+    programs(
+        "slot_types::every_slot_ownership_creates_records_a_type",
+        &[&source],
+        |_, _, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let mut checked = Vec::new();
+            let mut missing = Vec::new();
+            for root in report.roots() {
+                let text = String::from_utf8_lossy(root.site().span.bytes()).into_owned();
+                let Some(name) = text
+                    .strip_prefix("function ")
+                    .and_then(|rest| rest.split('(').next())
+                else {
+                    continue;
+                };
+                let Some(mir) = root.mir() else {
+                    continue;
+                };
+                checked.push(name.to_owned());
+                missing.push((name.to_owned(), untyped(mir)));
+            }
+            for name in ["variant", "tuple", "record", "copied", "cursor", "joined"] {
+                assert!(
+                    checked.iter().any(|c| c == name),
+                    "{name} has no MIR: {checked:?}"
+                );
+            }
+            missing.retain(|(_, count)| *count != 0);
+            assert_eq!(missing, []);
+        },
+    );
+}
+
+fn shapes(mir: &Mir<'_>, node: NodeId) -> Vec<&'static str> {
+    mir.slot_types()
+        .filter(|(at, _)| *at == node)
+        .map(|(_, ty)| match ty.map(|ty| ty.as_ref()) {
+            None => "untyped",
+            Some(TypeTerm::Nominal { .. }) => "record",
+            Some(TypeTerm::Primitive(ty)) if ty.name() == "string" => "string",
+            Some(TypeTerm::Primitive(ty)) if ty.name() == "bool" => "bool",
+            Some(_) => "other",
+        })
+        .collect()
+}
+
+#[test]
+fn a_node_with_several_slots_reads_the_root_type_and_each_member_its_own() {
+    let source = format!("{}\nimport std::routine::join;\n{SITES}", super::IMPORTS);
+    programs(
+        "slot_types::a_node_with_several_slots_reads_the_root_type_and_each_member_its_own",
+        &[&source],
+        |_, _, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let root = report
+                .roots()
+                .iter()
+                .find(|root| {
+                    String::from_utf8_lossy(root.site().span.bytes())
+                        .starts_with("function record(")
+                })
+                .unwrap();
+            assert_eq!(root.completion(), Completion::Checked);
+            let mir = root.mir().unwrap();
+            let Some(Operation::Move {
+                from,
+                into: Some(into),
+            }) = mir
+                .blocks
+                .iter()
+                .map(|block| &block.operation)
+                .find(|operation| matches!(operation, Operation::Move { into: Some(_), .. }))
+            else {
+                panic!("the move of the record into `saved`")
+            };
+            let region = [
+                "record", "record", "string", "bool", "record", "string", "bool", "string",
+            ];
+            for place in [from, into] {
+                assert_eq!(shapes(mir, place.root.node), region);
+                assert!(matches!(
+                    mir.slot_type(place.root.node).map(|ty| ty.as_ref()),
+                    Some(TypeTerm::Nominal { .. })
+                ));
+            }
+            assert_eq!(mir.slot_type(from.root.node), mir.slot_type(into.root.node));
         },
     );
 }
