@@ -38,7 +38,7 @@
    - Three platforms gate a pull request: `macos-15-intel` is absent from a pull request run, not skipped. Four gate an integration branch and `main`: the push run and a dispatch include `macos-15-intel`, and a red Intel job there leaves the branch red.
    - A cancelled hosted job is no result: rerun it. The exception is a pull request run that a newer push to the same pull request cancelled: the newer run is the result, and no rerun is needed. Runs on `main`, `integration/**` and dispatch are never cancelled that way.
    - A pull request that touches none of a workflow's code paths skips that workflow's build steps and still reports green: `native.yml` skips on no native path, `check.yml` on no code path, and `check.yml` then runs only `check:docs` and `check:comments`. Pushes to `main` and `integration/**` and dispatched runs always run in full.
-   - A test that stages a copy of its own binary or of `CARGO_BIN_EXE_*` and spawns it uses `rill-test-support` (`crates/test-support`): `stage_executable`, `stage_current_exe`, `spawn_staged`, `run_staged`. A raw `fs::copy` of an executable fails `mise run check:staged-executables`.
+   - A test that stages a copy of its own binary or of `CARGO_BIN_EXE_*` and spawns it uses `rill-test-support` (`crates/test-support`): `stage_executable`, `stage_current_exe`, `spawn_staged`, `run_staged`. `stage_executable` clones or copies on macOS and hard-links elsewhere, and a child that the host kills is not run again. A raw `fs::copy`, `fs::hard_link` or `symlink` of an executable fails `mise run check:staged-executables`.
    - `gc bd create --body-file` needs an absolute path.
    - `gc bd ready` hides the children of a blocked parent.
 
