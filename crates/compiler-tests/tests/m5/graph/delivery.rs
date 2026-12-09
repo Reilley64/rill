@@ -442,7 +442,7 @@ fn a_dead_binding_after_return_keeps_the_reached_forwarding_call() {
 }
 
 #[test]
-fn unsupported_forwarders_keep_the_original_frame_budgets() {
+fn unsupported_forwarders_stay_unresolved_at_their_pinned_frame_budgets() {
     let retaining = r#"function outer(enter: bool): void { middle(ARG); }
 function middle(enter: bool): void {
     let prior = false; let input = true; let mut slot = &prior;
@@ -457,7 +457,7 @@ function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
         (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7673,979,7), (195595,5895,7), GraphCompletion::SourceRejected, (190399,4876,7), (195227,5830,7)),
         ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), (4038,162,5), (191354,5141,5), GraphCompletion::Incomplete, (186093,4126,5), (190993,5080,5)),
     ] {
-        probe("graph::delivery::unsupported_forwarders_keep_the_original_frame_budgets", &source, |_, module, receipt| {
+        probe("graph::delivery::unsupported_forwarders_stay_unresolved_at_their_pinned_frame_budgets", &source, |_, module, receipt| {
             let cap = |(max_work,max_entries,max_depth)| AnalysisLimits {max_work,max_entries,max_depth};
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap(pre_equality_graph)));
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap(old_graph)));

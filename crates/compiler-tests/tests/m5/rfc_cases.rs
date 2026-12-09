@@ -3131,9 +3131,9 @@ function scalar(input: i32): i32 {
 }
 
 #[test]
-fn decided_conjunction_left_keeps_its_parent_cap() {
+fn decided_conjunction_left_stays_incomplete_at_the_conjunction() {
     installed(
-        "rfc_cases::decided_conjunction_left_keeps_its_parent_cap",
+        "rfc_cases::decided_conjunction_left_stays_incomplete_at_the_conjunction",
         |request| {
             o12::check_cases(
                 &request,
@@ -3160,9 +3160,9 @@ function decidedLeft(a: i32, b: i32): bool { return id(if (true) stop() else 1i3
 }
 
 #[test]
-fn decided_conjunction_right_keeps_its_parent_cap() {
+fn decided_conjunction_right_stays_incomplete_at_the_conjunction() {
     installed(
-        "rfc_cases::decided_conjunction_right_keeps_its_parent_cap",
+        "rfc_cases::decided_conjunction_right_stays_incomplete_at_the_conjunction",
         |request| {
             o12::check_cases(
                 &request,

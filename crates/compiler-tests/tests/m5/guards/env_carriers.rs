@@ -527,7 +527,7 @@ fn check_siblings(siblings: &'static [Sibling], moved: Moved<'_>, test: &str) {
 }
 
 #[test]
-fn env_guard_siblings_keep_their_parent_caps_and_blockers() {
+fn env_guard_siblings_stay_incomplete_at_their_blockers_at_their_pinned_caps() {
     check_siblings(
         &SIBLINGS,
         &[(
@@ -535,7 +535,7 @@ fn env_guard_siblings_keep_their_parent_caps_and_blockers() {
             (1_952, 15, 4),
             (203_553, 5_919, 6),
         )],
-        "guards::env_carriers::env_guard_siblings_keep_their_parent_caps_and_blockers",
+        "guards::env_carriers::env_guard_siblings_stay_incomplete_at_their_blockers_at_their_pinned_caps",
     );
 }
 
