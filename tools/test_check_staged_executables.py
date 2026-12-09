@@ -74,6 +74,11 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("tests/installed/a.rs:1", err)
 
+    def test_a_raw_hard_link_outside_the_helper_fails_with_its_location(self):
+        code, err = self.run_in({"crates/x/tests/a.rs": "fs::hard_link(std::env::current_exe().unwrap(), &p);\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("crates/x/tests/a.rs:1", err)
+
     def test_a_raw_copy_in_a_file_that_is_not_rust_is_not_read(self):
         code, _ = self.run_in({"docs/a.md": "fs::copy(std::env::current_exe().unwrap(), &p);\n"})
         self.assertEqual(code, 0)
