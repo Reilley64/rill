@@ -1,4 +1,3 @@
-//! Construct the checked List-reading arrow frames before their distinct call actions.
 use super::*;
 use crate::analysis::typed::{PairCall, PairChild, ScopedJoinCall};
 
@@ -10,6 +9,7 @@ pub(super) enum ListArrowUse<'a, 'g> {
 struct ListArrowPlan<'a, 'g> {
     read: NodeId,
     operand: NodeId,
+    operand_type: &'a Type<'g>,
     path: &'a PlacePath<'g>,
     exclusive: bool,
     op: ListI32Read<'a, 'g>,
@@ -42,8 +42,6 @@ pub(in crate::analysis::ownership) enum ArrowBody<'g> {
     Reference(Type<'g>),
 }
 
-/// Called only on the reached call instruction. Reuse the immutable typed
-/// routes and the caller slots to which capture formation bound them.
 pub(in crate::analysis::ownership) fn reached_exclusive_pair<'a, 'g>(
     typed: &'a TypedReport<'g>,
     module: &'g Module,
@@ -131,8 +129,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             _ => return Err(pending),
         };
         if self.module.key.origin != Origin::Application
-            || self.slots[into].members != 2
-            || self.slots[into].custom_disposer.is_some()
+            || self.program.slots[into].members != 2
+            || self.program.slots[into].custom_disposer.is_some()
         {
             return Err(pending);
         }
@@ -147,7 +145,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let right = self.list_arrow_plan(second, tuple_depth + 1, scoped.is_some())?;
         let mut storage = |child: &PairChild<'g>, plan: &ListArrowPlan<'a, 'g>| -> ResultOf<_> {
             let source = self.resolve_place(plan.operand, plan.path)?;
-            let backing = self.slots[source];
+            let backing = self.program.slots[source];
             if !matches!(backing.cleanup, StorageCleanup::DisposeListI32(_))
                 || backing.projection.is_some()
             {
@@ -164,8 +162,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             (right_source, right.exclusive),
         ];
         let action = if left.exclusive || right.exclusive {
-            // The second source may already be borrowed on this path. Even
-            // for distinct roots, no child can start until both captures form.
             if left_source == right_source {
                 Action::OverlappingScopedJoin {
                     receivers: [a, b],
@@ -183,11 +179,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 }
             }
         } else {
-            let a_body = self.list_child(first, left, left_source, self.slots[left_source])?;
-            let b_body = self.list_child(second, right, right_source, self.slots[right_source])?;
+            let a_body =
+                self.list_child(first, left, left_source, self.program.slots[left_source])?;
+            let b_body = self.list_child(
+                second,
+                right,
+                right_source,
+                self.program.slots[right_source],
+            )?;
             self.budget.reserve(3)?;
-            let index = self.list_arrow_pairs.len();
-            self.list_arrow_pairs.push(ListArrowPair {
+            let index = self.program.list_arrow_pairs.len();
+            self.program.list_arrow_pairs.push(ListArrowPair {
                 implementation,
                 body,
                 children: [a_body, b_body],
@@ -208,15 +210,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         };
         let mut next = self.emit(node, action, Edges::Next(next))?;
-        // Lower backwards: both closures form in written argument order before
-        // dispatch or commit. Neither capture copies the List.
         for ((receiver, capture), (source, exclusive)) in [(a, a_capture), (b, b_capture)]
             .into_iter()
             .zip(sources)
             .rev()
         {
             let form = self.emit(
-                self.slots[receiver].node,
+                self.program.slots[receiver].node,
                 Action::FormListArrow {
                     capture,
                     into: receiver,
@@ -229,7 +229,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 Edges::Next(next),
             )?;
             next = self.emit(
-                self.slots[capture].node,
+                self.program.slots[capture].node,
                 Action::Borrow {
                     from: source,
                     into: capture,
@@ -348,6 +348,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         Ok(ListArrowPlan {
             read,
             operand,
+            operand_type: &named.ty,
             path,
             exclusive,
             op: read_op,
@@ -368,6 +369,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let ListArrowPlan {
             read,
             operand,
+            operand_type,
             exclusive,
             op: read_op,
             read_type,
@@ -377,12 +379,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         } = plan;
         let base = read_op.base;
         let view_ty = &read_op.view.ty;
-        // Check the actual expression in a separate frame using a transferred view.
-        // The backing proxy is initialized but is not owned by this frame and
-        // must not join its cleanup list. No second borrow is acquired here.
         let result = comparison.map_or(read, |(node, _)| node);
         let mut frame = Build::with_facts(
-            self.typed,
+            self.types.typed,
             self.module,
             result,
             None,
@@ -392,14 +391,21 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let view = frame.slot(base, view_ty)?;
         let output = frame.slot(result, output)?;
         frame.budget.reserve(4)?;
-        let incoming = frame.slots.len();
-        frame.slots.push(Local {
-            node: operand,
-            owner: incoming,
-            cleanup: StorageCleanup::End,
-            ..backing
+        let incoming = frame.program.slots.len();
+        frame.program.slots.push(
+            Local {
+                node: operand,
+                owner: incoming,
+                cleanup: StorageCleanup::End,
+                ..backing
+            },
+            operand_type.clone(),
+        );
+        frame.contract.incoming_list_arrow = Some(IncomingListArrow {
+            view,
+            backing: incoming,
+            exclusive,
         });
-        frame.incoming_list_arrow = Some((view, incoming, exclusive));
         let end = frame.emit(result, Action::None, Edges::End)?;
         let cleanup = frame.cleanup(result, &[view], end)?;
         let exported = frame.emit(result, Action::Export(output), Edges::Next(cleanup))?;
@@ -423,8 +429,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             read_op.action(view, Some(read_into)),
             Edges::Next(after_read),
         )?;
-        let capture = frame.slots[view].place(self.module);
-        let incoming_backing = frame.slots[incoming].place(self.module);
+        let capture = frame.program.slots[view].place(self.module);
+        let incoming_backing = frame.program.slots[incoming].place(self.module);
         let body = flow::run(frame, entry, vec![view, incoming], None, false, None)?.mir;
         Ok(ListArrow {
             invocation: child.invocation,

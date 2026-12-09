@@ -1,10 +1,9 @@
-//! M4.5 ordinary headers and input facts over an immutable loaded graph.
 use super::declarations::{
-    Budget, CheckFinding, Contract, PreludeContracts, Schema, check_inventory,
+    Budget, CheckFinding, Contract, DeclarationSummaries, FieldClass, PreludeContracts, Schema,
+    check_inventory,
 };
 use super::*;
 use crate::loader::Implementation;
-use std::collections::BTreeSet;
 
 pub(super) mod metadata;
 pub(super) mod patterns;
@@ -122,13 +121,12 @@ pub struct LayoutStep<'g> {
 pub struct OrdinaryAnalysis<'g> {
     graph: &'g Graph,
     lexical: Option<Arc<Lexical<'g>>>,
-    families: BTreeMap<&'g DeclarationId, FamilyFacts<'g>>,
+    families: DeclarationTable<'g, FamilyFacts<'g>>,
     types: PartialFacts<'g>,
+    summaries: DeclarationSummaries,
     declaration_issues: Vec<DeclarationIssue<'g>>,
-    /// Issues a `ResourceLimit` report no longer publishes. `analyze_generics`
-    /// still meters them, so its statistics on this input do not move.
     withheld_issues: Vec<DeclarationIssue<'g>>,
-    unusable: BTreeSet<&'g DeclarationId>,
+    unusable: DeclarationTable<'g, ()>,
     headers: metadata::Headers<'g>,
     statistics: Statistics,
     completion: Completion,
@@ -136,18 +134,13 @@ pub struct OrdinaryAnalysis<'g> {
 }
 
 impl<'g> OrdinaryAnalysis<'g> {
-    /// Whether the analysis publishes no finding (metering rule 8): the type
-    /// facts' findings, the declaration issues and every header's type
-    /// findings. Every field is named, so adding one fails to compile until it
-    /// is decided here. Test support for `tests/support/limit.rs`.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             types,
             declaration_issues,
             headers,
-            // Metered, not published (`withheld_issues`), or facts, identity
-            // and counters.
+            summaries: _summaries,
             graph: _graph,
             lexical: _lexical,
             families: _families,
@@ -164,10 +157,6 @@ impl<'g> OrdinaryAnalysis<'g> {
                 .all(metadata::HeaderMetadata::publishes_nothing_at_limit)
     }
 
-    /// Empties what the analysis publishes and says so: a withheld inventory
-    /// reads `ResourceLimit`, so no consumer takes the emptied findings for a
-    /// complete, clean inventory (`select_inputs`, `analyze_generics`,
-    /// `analyze_conversions` check the completion).
     pub(super) fn withhold_findings(&mut self) {
         self.completion = Completion::ResourceLimit;
         self.types.withhold_findings();
@@ -177,7 +166,6 @@ impl<'g> OrdinaryAnalysis<'g> {
         }
     }
 
-    /// Every issue the analysis found, published or withheld, for metering.
     pub(super) fn metered_issues(&self) -> impl Iterator<Item = &DeclarationIssue<'g>> {
         self.declaration_issues.iter().chain(&self.withheld_issues)
     }
@@ -195,15 +183,23 @@ impl<'g> OrdinaryAnalysis<'g> {
     }
 
     pub(super) fn declaration_unusable(&self, id: &DeclarationId) -> bool {
-        self.unusable.contains(id)
+        self.unusable.contains_key(id)
     }
 
     pub(super) fn headers(&self) -> &metadata::Headers<'g> {
         &self.headers
     }
 
-    pub(super) fn family_probes(&self) -> usize {
-        self.families.len()
+    pub(super) fn field_class(&self, id: &DeclarationId) -> FieldClass {
+        self.summaries.fields(id)
+    }
+
+    pub(super) fn custom_dispose(&self, id: &DeclarationId) -> bool {
+        self.summaries.custom_dispose(id)
+    }
+
+    pub(super) fn every_field_is_never(&self, id: &DeclarationId) -> bool {
+        self.summaries.every_field_is_never(id)
     }
 
     pub(super) fn captured_family(&self, id: &DeclarationId) -> Option<&FamilyFacts<'g>> {
@@ -236,12 +232,6 @@ impl<'g> OrdinaryAnalysis<'g> {
         marks.dedup_by(|a, b| std::ptr::eq(a.0, b.0) && a.1 == b.1);
         for group in marks.chunk_by(|a, b| std::ptr::eq(a.0, b.0)) {
             let (owner, first) = group[0];
-            let width = owner.module.path.len().checked_add(4).ok_or(())?;
-            budget.step(
-                width
-                    .checked_mul(self.types.declarations.len() + 1)
-                    .ok_or(())?,
-            )?;
             let header = self
                 .types
                 .declarations
@@ -250,8 +240,6 @@ impl<'g> OrdinaryAnalysis<'g> {
             let DeclarationShape::Function { parameters, .. } = &mut header.shape else {
                 unreachable!("checked formal")
             };
-            // A partially marked signature would make the first parameter pay
-            // for storage that an unrelated sibling cannot finish checking.
             let TypeTerm::Nominal {
                 declaration: list, ..
             } = parameters[first].ty.as_ref()
@@ -276,12 +264,6 @@ impl<'g> OrdinaryAnalysis<'g> {
         site: NodeId,
         budget: &mut Budget,
     ) -> Work<()> {
-        let width = function.module.path.len().checked_add(4).ok_or(())?;
-        budget.step(
-            width
-                .checked_mul(self.types.declarations.len() + 1)
-                .ok_or(())?,
-        )?;
         let header = self
             .types
             .declarations
@@ -390,7 +372,6 @@ pub(super) fn shape<'a, 'g>(
             Some(result),
         ),
     };
-    // Store a callable result as its own last child, with arity retained in the head.
     (
         head,
         Children {
@@ -427,6 +408,7 @@ fn compatibility<'g>(
     family: &DeclarationFacts<'g>,
     header: &DeclarationFacts<'g>,
     module: &'g Module,
+    module_at: ModuleSlot,
     signature: NodeId,
     budget: &mut Budget,
 ) -> Work<(Compatibility, Option<Vec<Substitution<'g>>>)> {
@@ -460,10 +442,11 @@ fn compatibility<'g>(
         }
         for (&arg, slot) in args.iter().zip(&mut bindings) {
             budget.step(1)?;
-            let Some(use_) =
-                types
-                    .uses
-                    .get(&(&module.key, module.syntax.nodes[arg].span.start(), arg))
+            let Some(use_) = types.uses.get(
+                module_at,
+                &(module.syntax.nodes[arg].span.start(), arg),
+                budget,
+            )?
             else {
                 return Ok((Compatibility::Incomplete, None));
             };
@@ -488,8 +471,6 @@ fn compatibility<'g>(
                 e = bound;
                 flexible_children = false;
             } else {
-                // Family and implementation binders are disjoint; actual terms
-                // contain only rigid implementation binders, so no cycle can enter.
                 *slot = Some(a);
                 continue;
             }
@@ -594,13 +575,19 @@ impl<'g> OrdinaryAnalysis<'g> {
                 schema: Schema::ConsumingDispose,
             },
         };
-        let (result, facts) = check_inventory(self.graph, &self.types, schemas, budget);
+        let (result, mut facts) = check_inventory(self.graph, &self.types, schemas, budget);
+        self.summaries = facts.take_summaries();
+        if self.lexical.is_some() {
+            let count = self.graph.declaration_count();
+            budget.reserve(count)?;
+            self.unusable.size_for(self.graph.id(), count);
+        }
         if self.lexical.is_some() && result.is_ok() {
             for checked in facts.declarations() {
                 budget.step(1)?;
                 if !checked.members_unique {
                     budget.reserve(1)?;
-                    self.unusable.insert(&checked.types.declaration.id);
+                    self.unusable.insert(&checked.types.declaration.id, ());
                 }
             }
         }
@@ -617,7 +604,7 @@ impl<'g> OrdinaryAnalysis<'g> {
                 CheckFinding::PreludeSignature { schema, actual } => {
                     if self.lexical.is_some() {
                         budget.reserve(1)?;
-                        self.unusable.insert(&actual.declaration.id);
+                        self.unusable.insert(&actual.declaration.id, ());
                     }
                     DeclarationIssue::PreludeSignature {
                         schema: *schema,
@@ -628,7 +615,9 @@ impl<'g> OrdinaryAnalysis<'g> {
                     budget.reserve(steps.len())?;
                     if self.lexical.is_some() {
                         budget.reserve(steps.len())?;
-                        self.unusable.extend(steps.iter().map(|step| step.origin));
+                        for step in steps {
+                            self.unusable.insert(step.origin, ());
+                        }
                     }
                     DeclarationIssue::InlineCycle {
                         steps: steps
@@ -648,7 +637,7 @@ impl<'g> OrdinaryAnalysis<'g> {
         for obligation in facts.obligations() {
             if self.lexical.is_some() {
                 budget.reserve(1)?;
-                self.unusable.insert(obligation.declaration);
+                self.unusable.insert(obligation.declaration, ());
             }
             budget.reserve(1)?;
             self.declaration_issues
@@ -662,6 +651,9 @@ impl<'g> OrdinaryAnalysis<'g> {
     }
 
     fn collect(&mut self, budget: &mut Budget) -> Work<()> {
+        let count = self.graph.declaration_count();
+        budget.reserve(count)?;
+        self.families.size_for(self.graph.id(), count);
         for module in self.graph.modules() {
             for declaration in &module.declarations {
                 budget.step(1)?;
@@ -715,6 +707,7 @@ impl<'g> OrdinaryAnalysis<'g> {
                 &family.header,
                 header,
                 module,
+                module_slot(self.graph.modules(), module).expect("a module of the graph"),
                 source.signature_node,
                 budget,
             )?;
@@ -771,8 +764,6 @@ pub(super) fn analyze_typed_inventory(
     analyze_ordinary_types(graph, limits, Statistics::default(), true, true)
 }
 
-// Complete M4.6 nominal type uses on the same immutable graph. This
-// does not take defaults for a family argument or an implementation equation.
 pub(super) fn extend_nominal_types<'g>(
     input: &OrdinaryAnalysis<'g>,
     budget: &mut Budget,
@@ -809,18 +800,19 @@ fn analyze_ordinary_types(
 ) -> OrdinaryAnalysis<'_> {
     let mut analyzer = Analyzer::new(graph, limits, complete_defaults);
     analyzer.statistics = statistics;
-    let mut headers = BTreeMap::new();
+    let mut headers = metadata::Headers::default();
     let elaborated = analyzer
         .analyze_inventory(Some(&mut headers), integrated)
         .is_ok();
     let mut report = OrdinaryAnalysis {
         graph,
-        families: BTreeMap::new(),
+        families: DeclarationTable::new(),
         lexical: analyzer.lexical,
         types: analyzer.facts,
+        summaries: DeclarationSummaries::default(),
         declaration_issues: Vec::new(),
         withheld_issues: Vec::new(),
-        unusable: BTreeSet::new(),
+        unusable: DeclarationTable::new(),
         headers,
         statistics: analyzer.statistics,
         completion: Completion::Incomplete,

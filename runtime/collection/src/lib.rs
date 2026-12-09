@@ -1,4 +1,3 @@
-//! Rust backing for first-party List operations; no Rill ABI.
 use std::ops::{Index, IndexMut};
 
 #[doc(hidden)]
@@ -93,7 +92,6 @@ impl<'a, T> Iterator for ListIter<'a, T> {
 pub struct ListIterMut<'a, T>(std::slice::IterMut<'a, T>);
 
 impl<T> ListIterMut<'_, T> {
-    /// Keep exclusive yields tied to the advance borrow, not the source lifetime.
     pub fn advance(&mut self) -> Option<&mut T> {
         self.0.next()
     }

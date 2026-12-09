@@ -1,4 +1,3 @@
-//! Integrated typed analysis with separately validated first-party contracts.
 use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
@@ -14,6 +13,9 @@ mod numeric;
 mod ownership;
 mod primitive;
 mod result_use;
+mod route;
+#[cfg(test)]
+mod route_stamps;
 pub(in crate::analysis) use collections::CollectionCore;
 pub use collections::{
     CollectionOperation, CollectionOverlap, CollectionProtection, CollectionProvider,
@@ -43,9 +45,10 @@ pub use ownership::{
 pub use primitive::{Primitive, PrimitiveOperation, PrimitiveValue};
 pub(in crate::analysis) use result_use::{PairCall, PairChild};
 pub use result_use::{
-    PendingResultUse, ResultComponent, ResultDiscard, ResultDiscardKind, ResultUseBlocker,
-    ResultUseReport, ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot,
+    PendingResultUse, ResultComponent, ResultDiscard, ResultDiscardKind, ResultInstance,
+    ResultUseBlocker, ResultUseReport, ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot,
 };
+pub(in crate::analysis) use route::ImplementationRoute;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CoreBlocker {
@@ -73,7 +76,6 @@ pub struct TypedReport<'g> {
     result_use: Option<ResultUseReport<'g>>,
 }
 
-/// Evidence of the integrated typed checkpoint for this immutable capture.
 #[derive(Debug)]
 pub struct TypedReceipt<'a, 'g> {
     pub(super) report: &'a TypedReport<'g>,
@@ -92,7 +94,6 @@ impl<'g> TypedReceipt<'_, 'g> {
         self.report.statistics()
     }
 
-    /// Concrete call and Result-use facts, not the ownership judgment.
     pub fn scoped_join(
         &self,
         module: &crate::loader::Module,
@@ -130,7 +131,6 @@ impl<'g> TypedReport<'g> {
         &self.not_performed
     }
 
-    /// The pinned source designation, independent of operation availability.
     pub fn routine_role(&self) -> Option<RoutineRole<'g>> {
         self.routine
     }
@@ -139,28 +139,22 @@ impl<'g> TypedReport<'g> {
         self.core.option.as_ref()
     }
 
-    /// Nominal Result schema, independent of wrapper representation and protection.
     pub fn result_role(&self) -> Option<&ResultRole<'g>> {
         self.core.result.as_ref()
     }
 
-    /// Pinned, delivered Rust storage source for the admitted schema. This is not a
-    /// lowered representation, a native provider binding, or a protection inventory.
     pub fn error_storage_source(&self) -> Option<&'g std::path::Path> {
         Some(self.error_representation()?.storage_source)
     }
 
-    /// Capture-bound storage mapping. This establishes no Rill layout or ABI.
     pub fn error_representation(&self) -> Option<&ErrorRepresentation<'g>> {
         self.core.result.as_ref()?.representation.as_ref()
     }
 
-    /// Bound construction, retention and rendering operations, independent of protection clearance.
     pub fn error_providers(&self) -> Option<&ErrorProviders<'g>> {
         self.core.result.as_ref()?.providers.as_ref()
     }
 
-    /// The validated canonical formatting family, independent of any provider selection.
     pub fn show_role(&self) -> Option<&'g super::Declaration> {
         self.core.show
     }
@@ -177,16 +171,86 @@ impl<'g> TypedReport<'g> {
         self.core.primitives.equality
     }
 
-    /// Pinned implementations and specific compiler operation bindings, not selection or representation.
     pub fn primitive_providers(&self) -> &[PrimitiveProvider<'g>] {
         &self.core.primitives.providers
+    }
+
+    /// The operation that a `log` or `panic` family of the pinned output module stands for.
+    pub fn output_family(
+        &self,
+        family: &crate::loader::DeclarationId,
+    ) -> Option<PrimitiveOperation> {
+        self.core
+            .primitives
+            .output
+            .iter()
+            .find_map(|&(id, operation)| (id == family).then_some(operation))
+    }
+
+    pub(in crate::analysis) fn implementation_route(
+        &self,
+        implementation: &crate::loader::DeclarationId,
+    ) -> Option<ImplementationRoute> {
+        self.inventory.headers().get(implementation)?.route()
+    }
+
+    pub(in crate::analysis) fn output_family_fact(
+        &self,
+        family: &crate::loader::DeclarationId,
+    ) -> Option<PrimitiveOperation> {
+        self.inventory.headers().get(family)?.output()
+    }
+
+    /// The operation of a private `writeLine` or `panicText` binding in the pinned output module.
+    pub fn output_bridge(
+        &self,
+        bridge: &crate::loader::DeclarationId,
+    ) -> Option<PrimitiveOperation> {
+        self.core
+            .primitives
+            .bridges
+            .get(bridge)
+            .copied()
+            .filter(|operation| {
+                matches!(
+                    operation,
+                    PrimitiveOperation::WriteLine | PrimitiveOperation::Panic
+                )
+            })
+    }
+
+    pub(in crate::analysis) fn output_count(&self) -> usize {
+        self.core.primitives.output.len()
+    }
+
+    pub(in crate::analysis) fn bridge_count(&self) -> usize {
+        self.core.primitives.bridges.len()
+    }
+
+    /// Whether `bridge` is the private `appendBytes` binding of the pinned string module.
+    pub fn append_bridge(&self, bridge: &crate::loader::DeclarationId) -> bool {
+        self.core.primitives.bridges.get(bridge) == Some(&PrimitiveOperation::AppendText)
+    }
+
+    /// The operation of a private `captureInputs` or `decodeArguments` binding in the pinned env module.
+    pub fn env_bridge(&self, bridge: &crate::loader::DeclarationId) -> Option<PrimitiveOperation> {
+        self.core
+            .primitives
+            .bridges
+            .get(bridge)
+            .copied()
+            .filter(|operation| {
+                matches!(
+                    operation,
+                    PrimitiveOperation::CaptureInputs | PrimitiveOperation::DecodeArguments
+                )
+            })
     }
 
     pub fn primitive_protection(&self) -> &[PrimitiveProtection<'g>] {
         &self.core.primitives.protection
     }
 
-    /// The validated canonical infallible conversion family.
     pub fn into_role(&self) -> Option<&'g super::Declaration> {
         self.core.conversions.into
     }
@@ -195,7 +259,6 @@ impl<'g> TypedReport<'g> {
         self.core.conversions.try_into
     }
 
-    /// Checks of the captured pair registrations, independent of selected providers.
     pub fn into_registration_issues(&self) -> Option<&[super::conversions::RegistrationIssue<'g>]> {
         Some(
             &self
@@ -220,7 +283,6 @@ impl<'g> TypedReport<'g> {
         )
     }
 
-    /// The captured registration and its separately validated linked provider.
     pub fn conversion_provider(
         &self,
         implementation: &super::DeclarationId,
@@ -237,17 +299,14 @@ impl<'g> TypedReport<'g> {
             .copied())
     }
 
-    /// The checked delivered inspection implementation, separate from the enum schema.
     pub fn option_inspection(&self) -> Option<&'g super::Declaration> {
         self.core.option_inspection
     }
 
-    /// The admitted and checked source body for canonical `isOk`.
     pub fn result_inspection(&self) -> Option<&'g super::Declaration> {
         self.core.result_inspection
     }
 
-    /// Per-owner static evidence, not clearance for an entire family or Rill call.
     pub fn ownership_protection(&self) -> &[OwnershipProtection<'g>] {
         &self.ownership.protection
     }
@@ -256,7 +315,6 @@ impl<'g> TypedReport<'g> {
         &self.ownership.overlaps
     }
 
-    /// Attached storage contract, independent of the provider winner or protection coverage.
     pub fn native_representations(&self) -> &[NativeRepresentation<'g>] {
         &self.ownership.representations
     }
@@ -266,29 +324,28 @@ impl<'g> TypedReport<'g> {
         self.result_use.as_ref()
     }
 
-    /// Pinned List designation, separate from operation and storage evidence.
     pub fn list_role(&self) -> Option<ListRole<'g>> {
         self.collections.list
     }
 
-    /// Artifact for the direct List construction and projection operations.
+    pub fn bytes_role(&self) -> Option<&'g super::Declaration> {
+        self.core.conversions.bytes_representation()
+    }
+
     pub fn list_operations_artifact(&self) -> Option<crate::loader::CollectionArtifact<'g>> {
         self.collections.list_operations_artifact()
     }
 
-    /// The private `get` implementation bridge, not a selected ordinary winner.
     pub fn list_lookup_bridge(&self) -> Option<&'g super::Declaration> {
         self.collections.lookup()
     }
 
-    /// Owned element storage and retained source shapes, independent of ordinary call clearance.
     pub fn collection_representations(
         &self,
     ) -> impl Iterator<Item = CollectionRepresentation<'g>> + '_ {
         self.collections.representations()
     }
 
-    /// Required-winner coverage and provider evidence for the captured List regions.
     pub fn collection_protection(&self) -> impl Iterator<Item = CollectionProtection<'g>> + '_ {
         self.collections.protection.iter().copied().flatten()
     }
@@ -301,19 +358,26 @@ impl<'g> TypedReport<'g> {
         &self.core_blockers
     }
 
-    /// Collected headers and hypothetical input comparisons. Not admission.
     pub fn inventory(&self) -> &OrdinaryAnalysis<'g> {
         &self.inventory
     }
 
-    /// Local facts and scoped blockers. A checked local body is not typed-stage completion.
     pub fn bodies(&self) -> &GenericReport<'g> {
         &self.bodies
+    }
+
+    #[cfg(test)]
+    fn into_inventory(self) -> OrdinaryAnalysis<'g> {
+        self.inventory
     }
 }
 
 pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
-    let mut inventory = analyze_typed_inventory(graph, limits);
+    typed_over(analyze_typed_inventory(graph, limits), limits)
+}
+
+fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -> TypedReport<'g> {
+    let graph = inventory.graph();
     let mut budget = Budget {
         limits,
         statistics: inventory.statistics(),
@@ -383,8 +447,9 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
         _ => Ok(None),
     };
     let routine = routine_role.unwrap_or_default();
-    let ordinary_scope = matches!(roles_complete, Ok(true))
-        .then(|| core::InstalledOrdinaryScope::from_closed_roles(graph, routine));
+    let ordinary_scope = matches!(roles_complete, Ok(true)).then(|| {
+        core::InstalledOrdinaryScope::from_closed_roles(graph, routine, &core.primitives.output)
+    });
     let mut bodies = analyze_integrated_bodies(
         &inventory,
         budget,
@@ -424,25 +489,29 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     {
         completion = ScalarFailureKind::ResourceLimit;
     }
-    let result_use = if let Some(role) = core.result
-        && completion != ScalarFailureKind::ResourceLimit
+    let present = core::Present::of(graph, &mut budget).unwrap_or_else(|()| {
+        completion = ScalarFailureKind::ResourceLimit;
+        core::Present::default()
+    });
+    let installed = graph.installed_source_keys().is_some();
+    let result_use = if completion != ScalarFailureKind::ResourceLimit
+        && (core.result.is_some() || installed && !present.result)
     {
         let mut report = ResultUseReport::default();
         if result_use::check(
             &inventory,
             &bodies,
             result_use::Inputs {
-                result: result_use::Container {
+                result: core.result.map(|role| result_use::Container {
                     declaration: &role.declaration.id,
                     success: &role.ok.id,
                     failure: &role.err.id,
-                },
+                }),
                 option: core.option.map(|option| result_use::Container {
                     declaration: &option.declaration.id,
                     success: &option.some.id,
                     failure: &option.none.id,
                 }),
-                opaque_cause: Some(&role.cause.id),
                 owned_bytes: core
                     .conversions
                     .bytes_representation()
@@ -456,6 +525,7 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
             &mut report,
         )
         .and_then(|()| report.attach_pair_calls(&mut bodies, &mut budget))
+        .map(|()| report.attach_consumed_receivers(&mut bodies))
         .and_then(|()| {
             if report.pending().is_empty() && report.discards().is_empty() {
                 report.attach_option_iterators(&mut inventory, &mut budget)?;
@@ -500,9 +570,10 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     {
         completion = ScalarFailureKind::ResourceLimit;
     }
-    let representation_complete = core.result.is_some_and(|r| r.representation.is_some())
-        && core.conversions.bytes_representation().is_some()
-        && collections.representations().count() == 4
+    let representation_complete = installed
+        && (!present.result || core.result.is_some_and(|r| r.representation.is_some()))
+        && (!present.convert || core.conversions.bytes_representation().is_some())
+        && collections.representations_complete(&present)
         && ownership.representations_complete();
     let core_blockers = [
         (
@@ -582,12 +653,60 @@ pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
     report
 }
 
+pub(in crate::analysis) struct RejectionLists<'a, 'g> {
+    pub graph: &'g Graph,
+    pub body_findings: &'a [super::scalars::ScalarFinding<'g>],
+    pub annotation_findings: &'a super::PartialFacts<'g>,
+    pub public_interface_findings: &'a [PublicInterfaceFinding<'g>],
+    pub result_discards: &'a [ResultDiscard<'g>],
+    pub declaration_issues: &'a [super::ordinary::DeclarationIssue<'g>],
+    pub conversion_families:
+        &'a crate::loader::keyed::DeclarationTable<'g, super::conversions::ConversionFamily<'g>>,
+    pub ownership_overlaps: &'a [OwnershipOverlap<'g>],
+    pub collection_overlaps: &'a [CollectionOverlap<'g>],
+    pub primitive_protection: &'a [PrimitiveProtection<'g>],
+    pub unprotected_result_constructor: Option<&'g super::Declaration>,
+}
+
+impl<'g> TypedReport<'g> {
+    pub(in crate::analysis) fn rejection_lists(&self) -> RejectionLists<'_, 'g> {
+        let Self {
+            inventory,
+            bodies,
+            public_interface_findings,
+            core,
+            ownership,
+            collection_overlaps,
+            result_use,
+            routine: _routine,
+            collections: _collections,
+            completion: _completion,
+            protected_violation: _protected_violation,
+            core_blockers: _core_blockers,
+            statistics: _statistics,
+            not_performed: _not_performed,
+        } = self;
+        RejectionLists {
+            graph: inventory.graph(),
+            body_findings: bodies.findings(),
+            annotation_findings: bodies.annotations(),
+            public_interface_findings,
+            result_discards: result_use.as_ref().map_or(&[], ResultUseReport::discards),
+            declaration_issues: inventory.declaration_issues(),
+            conversion_families: &core.conversions.families,
+            ownership_overlaps: &ownership.overlaps,
+            collection_overlaps,
+            primitive_protection: &core.primitives.protection,
+            unprotected_result_constructor: core
+                .result
+                .as_ref()
+                .filter(|role| !role.constructor_protected)
+                .and_then(|role| role.constructor),
+        }
+    }
+}
+
 impl TypedReport<'_> {
-    /// Whether the report publishes no finding and no verdict that cites one
-    /// (metering rule 8). Every field of the report and of the components that
-    /// can carry a finding is named, so adding one fails to compile until it is
-    /// decided here. Test support for `tests/support/limit.rs`; it reads what
-    /// the accessors publish and changes nothing.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
@@ -599,8 +718,6 @@ impl TypedReport<'_> {
             collections,
             collection_overlaps,
             result_use,
-            // The role designation, the completion, an internal flag with no
-            // accessor, blockers, counters and stage names: not findings.
             routine: _routine,
             completion: _completion,
             protected_violation: _protected_violation,
@@ -620,11 +737,6 @@ impl TypedReport<'_> {
                 .is_none_or(ResultUseReport::publishes_nothing_at_limit)
     }
 
-    /// A `ResourceLimit` report publishes no finding (metering rule 8): the
-    /// finding lists, the `Overlap` coverage verdict (which says an `R0500`
-    /// finding exists, so it reads `Pending`, as for an unresolved region), the
-    /// registration issues and the Result discards. Publication only: it runs
-    /// after the meter stops.
     fn withhold_findings(&mut self) {
         self.inventory.withhold_findings();
         self.bodies.withhold_findings();

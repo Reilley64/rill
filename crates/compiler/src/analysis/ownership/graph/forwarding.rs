@@ -5,8 +5,6 @@ pub(super) fn has_leaf_checkpoint(
     report: &GraphReport<'_>,
     leaf: usize,
 ) -> bool {
-    // Use the already-metered enabled judgment, not a CFG walk or the
-    // leaf's ordinary (possibly infeasible) backedge.
     let item = &work[leaf];
     item.retaining_parameters.is_some()
         && (matches!(report.bodies[leaf].enabled_frame, Delivery::Rejected { .. })
@@ -23,9 +21,6 @@ pub(super) fn check<'g>(
     candidates: Vec<(usize, usize, usize)>,
     budget: &mut Budget,
 ) -> Result<(), ()> {
-    // Both orders of source declarations work. Consult only the already
-    // validated retaining context of the selected middle root, not a root's
-    // ordinary completion or a rejection in some other delivery context.
     for (index, block, callee_root) in candidates {
         budget.step(1)?;
         let middle = &work[callee_root];

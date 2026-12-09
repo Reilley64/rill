@@ -10,11 +10,17 @@ M6 ri-qlh tracks the first [prototype build and test targets](../../tests/README
 
 The 2026-11-16 interface direction (ri-48g, comment 6913810445) consolidates core conversions under into/tryInto. [Draft RFC 0006](../rfcs/0006-numbers-strings-and-primitive-operations.md#canonical-core-conversion-interface) records the current matrix and migration rules. Strict numeric parsing selects ParseError; strict UTF-8 decoding selects Utf8Error.
 
-Some maintained sources still use old `parseNumber`, `decodeUtf8` or other conversion helpers. Migrate them to the canonical interface before executable acceptance. Preserve the examples' intended behavior. Keep obsolete spellings in revision history and recorded reports, not in maintained examples. Changes to the sources do not change earlier verification results.
+Groups 02, 08, 09, 10, 14 and 16 use the canonical interface: `tryInto<N>(&text)`, `tryInto<string>(&bytes)`, `tryInto<&string>(&bytes)`, `into<&Bytes>(&text)`, `into<u32>(value)`, `tryInto<char>(value)` and `into<Bytes>(values)`. Groups 12, 13, 15, 23, 24 and 25 still build Bytes with the removed `Bytes([...])` factory. Migrate them to `into<Bytes>` before executable acceptance. Preserve the examples' intended behavior. Keep obsolete spellings in revision history and recorded reports, not in maintained examples. Changes to the sources do not change earlier verification results.
+
+## Entry files
+
+The [prototype status table](../../crates/compiler-tests/tests/m5/prototype-status.tsv) loads one entry per program: hello-world; each top-level `prototypes/*.rill`; and, in each directory, every top-level `.rill` file that no other top-level `.rill` file of the directory imports (`rejections/` holds no top-level file). The entry of 07-modules and of 10-batch-report is `main.rill`. The entries of 16-sql-codecs are `control.rill` and `main.rill`. The entries of 21-diagnostics are `empty.rill`, `expect-failures.rill`, `locations.rill`, `valid.rill` and `warning.rill`. The entry of 23-tls is `values.rill`. Regenerate the table with `mise run status:prototypes`, which keeps each `runs` value and joins `slice` from [prototype-slices.tsv](../../crates/compiler-tests/tests/m5/prototype-slices.tsv); a row's `runs` reads `ok` only when `mise run test:prototypes` passes that program in that mode.
 
 ## Numbering
 
 Number groups consecutively by the authored date of their first source-addition commit in main's history. A consolidated example takes the earliest date of its constituent programs, not its merge or rename date. For equal dates, retain the original numeric order, then sort by filename. Renaming a group does not restart its chronology.
+
+Exception (2026-12-09): `00-hello` takes the number 00 by name, not by date. The name is the owner's story 1 for M6 slice 1, which makes it the acceptance program that comes first.
 
 Keep a group's source and case-note numbers aligned. Update the index, references and checker commands together when renumbering. Prototype numbers order examples; they are not issue, ADR or RFC IDs.
 
@@ -27,6 +33,7 @@ Keep a group's source and case-note numbers aligned. Update the index, reference
 
 | Source | Purpose and case notes | First source commit |
 | --- | --- | --- |
+| [00-hello.rill](../../prototypes/00-hello.rill) | [The acceptance program of M6 slice 1: arguments, guards, `get` and `match`, run through the real `rill` binary](00-hello.md). | Not yet in main's history. |
 | [01-basics.rill](../../prototypes/01-basics.rill) | Hello world, functions, recursion and independent expectations. The source comments include expectation failures and rejections. | [e8977c3](https://github.com/Reilley64/rill/commit/e8977c3) |
 | [02-caused-by-errors.rill](../../prototypes/02-caused-by-errors.rill) | [Error wrapping, guards and Result pipelines](02-caused-by-errors.md). | [e8977c3](https://github.com/Reilley64/rill/commit/e8977c3) |
 | [03-overloads.rill](../../prototypes/03-overloads.rill) | [Static overloads, specialization and enum payloads](03-overloads.md). | [e8977c3](https://github.com/Reilley64/rill/commit/e8977c3) |

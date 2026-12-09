@@ -1,4 +1,3 @@
-//! Project committed typed patterns onto their original storage.
 use super::*;
 use crate::analysis::scalars::data::{
     Arm, Constructor, Match, Pattern, PatternFacts, PatternProjection,
@@ -139,8 +138,6 @@ impl<'a, 'g> Check<'a, 'g> {
                         Root::Local(_) => None,
                     })
                 {
-                    // A reference with only a possible referent cannot prove
-                    // which occurrence a discriminant test observes.
                     for candidate in state.aliases_under(*root, path, self.budget)? {
                         self.forget_address(&mut state, &candidate, site)?;
                     }
@@ -212,6 +209,8 @@ impl<'a, 'g> Check<'a, 'g> {
             .and_then(|fact| fact.path.as_ref());
         let source = self.address(&state, original)?;
         if boolean {
+            let written = scrutinee.is_some_and(|fact| fact.written_before);
+            let source = source.map(|source| (source, written));
             return self.boolean_match(node, matched, state, source, unused_bool, depth);
         }
         let remaining = self.expression(matched.scrutinee, state, depth + 1)?;
@@ -245,10 +244,12 @@ impl<'a, 'g> Check<'a, 'g> {
         node: NodeId,
         matched: &Match<'g>,
         state: Residence<'g>,
-        source: Option<Address<'g>>,
+        source: Option<(Address<'g>, bool)>,
         unused: bool,
         depth: usize,
     ) -> Work<Alternatives<'g>> {
+        let written = source.as_ref().is_some_and(|(_, written)| *written);
+        let source = source.map(|(source, _)| source);
         let mut unobserved = false;
         if let [arm] = matched.arms.as_slice()
             && arm.guard.is_none()
@@ -266,11 +267,9 @@ impl<'a, 'g> Check<'a, 'g> {
         let mut remaining = self.expression_with_use(matched.scrutinee, state, depth + 1, usage)?;
         let snapshot = MatchStorage::Boolean(None);
         if unobserved {
-            // The arm does not consume the truth of the scrutinee. Start
-            // tracking equality only if a later read copies the source.
             if let Some(source) = source {
                 self.budget.reserve(1)?;
-                self.wildcard_sources.push(source);
+                self.wildcard_sources.push((source, written));
                 let result = self.match_arms(node, matched, remaining, snapshot, unused, depth);
                 self.wildcard_sources.pop();
                 return result;
@@ -279,8 +278,6 @@ impl<'a, 'g> Check<'a, 'g> {
         }
         let root = Root::Temporary(matched.scrutinee);
         let Some(source) = source else {
-            // For a computed scrutinee, arm reachability is determined by
-            // all the outcomes of evaluating it, including no continuation.
             for state in &mut remaining {
                 if state.boolean_value(root, &[], self.budget)?.is_none() {
                     state.new_boolean_copy(root, &[], self.budget)?;
@@ -295,8 +292,6 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             return Ok(remaining);
         }
-        // Without guards or binders, no failed test can change the place
-        // before the next test, and an entered arm never needs the snapshot.
         let mut test_source = true;
         for arm in &matched.arms {
             self.budget.step(1)?;
@@ -311,8 +306,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 state.take(root, &[], self.budget)?;
                 None
             } else if state.boolean_value(root, &[], self.budget)?.is_none() {
-                // A snapshot and its copies carry the same value identity,
-                // not aliases to the source. Refine only on observation.
                 let copy = state.new_boolean_copy(source.0, &source.1, self.budget)?;
                 state.store(root, &[], Content::BooleanCopy(copy.clone()), self.budget)?;
                 Some(copy)
@@ -348,9 +341,6 @@ impl<'a, 'g> Check<'a, 'g> {
         Ok(result)
     }
 
-    // A named call without arguments cannot read a local pattern binder.
-    // This only elides snapshot creation; the call still runs through the
-    // normal Result-use checks, including effects and noncontinuation.
     fn unused_boolean_binder(&mut self, arm: &Arm<'g>) -> Work<bool> {
         if arm.pattern.binders.is_empty() {
             return Ok(false);
@@ -380,9 +370,6 @@ impl<'a, 'g> Check<'a, 'g> {
         }))
     }
 
-    /// An exhaustive match whose arms all fall through without observing or
-    /// changing any residence does not distinguish the two Boolean outcomes.
-    /// Still evaluate the scrutinee: its own transfers and effects are real.
     fn boolean_match_preserves_state(
         &mut self,
         matched: &Match<'g>,
@@ -445,9 +432,6 @@ impl<'a, 'g> Check<'a, 'g> {
         }
     }
 
-    // A discarded literal or whole-local primitive read has no effect on
-    // Result residence. A projection of an effectful temporary is not a read
-    // of this form. Groups keep their written depth even on the fast path.
     pub(super) fn pure_scalar_value(&mut self, node: NodeId, depth: usize) -> Work<bool> {
         let (leaf, _) = self.value_root_at(node, depth)?;
         let kind = self.module.syntax.nodes[leaf].kind;
@@ -530,7 +514,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 for (truth, mut state) in states {
                     if !truth {
                         if copy_bool {
-                            // Drop the binder copy, not the scrutinee snapshot.
                             if let Some(binder) = arm.pattern.binders.first() {
                                 state.take(Root::Local(binder.declaration), &[], self.budget)?;
                             }
@@ -603,14 +586,17 @@ impl<'a, 'g> Check<'a, 'g> {
         Ok(match tag {
             Constructor::Tuple(_) => ResultComponent::TupleElement(index),
             Constructor::Record(id) => {
-                let DeclarationShape::Record { fields } =
-                    &self.inventory.type_facts().declarations[*id].shape
-                else {
+                let declarations = &self.inventory.type_facts().declarations;
+                let DeclarationShape::Record { fields } = &declarations[*id].shape else {
                     unreachable!()
                 };
                 ResultComponent::Field(&fields[index].declaration.id)
             }
-            Constructor::Variant(variant) => match self.variants[variant] {
+            Constructor::Variant(variant) => match self
+                .variants
+                .get(variant, self.budget)?
+                .expect("every constructor variant has a payload")
+            {
                 Payload::Record(fields) => ResultComponent::Field(&fields[index].declaration.id),
                 _ => ResultComponent::VariantPayload { variant, index },
             },

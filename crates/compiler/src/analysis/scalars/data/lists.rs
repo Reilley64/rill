@@ -1,8 +1,6 @@
 use super::*;
 
 impl<'r, 'g> Checker<'r, 'g> {
-    // Do not choose the default while an enclosing ordinary call is still
-    // negotiating a receiving category. Tuple and List contexts can conflict.
     fn pending_bracket_receiver(
         &mut self,
         inference: &Inference<'g>,

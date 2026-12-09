@@ -1,4 +1,3 @@
-// The private fields deny source construction; they are not native layout evidence.
 enum NativeStorage {}
 export type Sender<T> = { private storage: NativeStorage; }
 export type Receiver<T> = { private storage: NativeStorage; }

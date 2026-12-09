@@ -1,4 +1,6 @@
 use super::*;
+use crate::analysis::typed::{ImplementationRoute, PrimitiveOperation};
+use std::cell::Cell;
 
 #[derive(Debug)]
 pub struct DefaultMetadata<'g> {
@@ -28,19 +30,47 @@ pub struct HeaderMetadata<'g> {
     pub defaults: Vec<DefaultMetadata<'g>>,
     pub requirements: Vec<RequirementMetadata<'g>>,
     type_metadata: PartialFacts<'g>,
+    route: Cell<Option<ImplementationRoute>>,
+    output: Cell<Option<PrimitiveOperation>>,
 }
 
 impl<'g> HeaderMetadata<'g> {
-    /// No type finding in the header's metadata. Every field is named, so a new
-    /// one fails to compile until it is decided here (metering rule 8).
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             type_metadata,
-            // Defaults and requirements: facts, not findings.
             defaults: _defaults,
             requirements: _requirements,
+            route: _route,
+            output: _output,
         } = self;
         type_metadata.publishes_nothing_at_limit()
+    }
+
+    pub(in crate::analysis) fn stamp_route(&self, route: ImplementationRoute) {
+        let held = self.route.get();
+        debug_assert!(
+            held.is_none_or(|held| held == route),
+            "a header holds one route: {held:?} then {route:?}"
+        );
+        self.route
+            .set(Some(ImplementationRoute::stamped(held, route)));
+    }
+
+    pub(in crate::analysis) fn stamp_output(&self, operation: PrimitiveOperation) {
+        let held = self.output.get();
+        debug_assert!(
+            held.is_none_or(|held| held == operation),
+            "a header holds one output operation: {held:?} then {operation:?}"
+        );
+        self.output.set(Some(operation));
+    }
+
+    pub(in crate::analysis) fn route(&self) -> Option<ImplementationRoute> {
+        self.route.get()
+    }
+
+    pub(in crate::analysis) fn output(&self) -> Option<PrimitiveOperation> {
+        self.output.get()
     }
 
     pub(in crate::analysis) fn withhold_findings(&mut self) {
@@ -52,7 +82,7 @@ impl<'g> HeaderMetadata<'g> {
     }
 }
 
-pub(in crate::analysis) type Headers<'g> = BTreeMap<&'g DeclarationId, HeaderMetadata<'g>>;
+pub(in crate::analysis) type Headers<'g> = DeclarationTable<'g, HeaderMetadata<'g>>;
 
 pub(in crate::analysis) fn capture<'g>(
     headers: &mut Headers<'g>,
@@ -64,8 +94,6 @@ pub(in crate::analysis) fn capture<'g>(
 ) -> Work<()> {
     analyzer.reserve(1)?;
     let mut metadata = HeaderMetadata::default();
-    // Metadata may have its own unresolved obligations. It is not an input
-    // prerequisite unless a default is actually needed in a type position.
     let findings = std::mem::take(&mut analyzer.facts.findings);
     let obligations = std::mem::take(&mut analyzer.facts.obligations);
     let result = capture_written(&mut metadata, analyzer, module, signature, binders);
@@ -178,4 +206,47 @@ fn requirement_target<'g>(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stamp_written_again_with_the_same_value_is_one_stamp() {
+        let header = HeaderMetadata::default();
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_output(PrimitiveOperation::WriteLine);
+        header.stamp_output(PrimitiveOperation::WriteLine);
+        assert_eq!(header.route(), Some(ImplementationRoute::Scalar));
+        assert_eq!(header.output(), Some(PrimitiveOperation::WriteLine));
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a header holds one route")]
+    fn a_second_route_that_differs_panics_in_debug() {
+        let header = HeaderMetadata::default();
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_route(ImplementationRoute::Collection);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a header holds one route")]
+    fn a_second_route_of_equal_rank_that_differs_panics_in_debug() {
+        let header = HeaderMetadata::default();
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_route(ImplementationRoute::Equality);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a header holds one output operation")]
+    fn a_second_output_operation_that_differs_panics_in_debug() {
+        let header = HeaderMetadata::default();
+        header.stamp_output(PrimitiveOperation::WriteLine);
+        header.stamp_output(PrimitiveOperation::Panic);
+    }
 }

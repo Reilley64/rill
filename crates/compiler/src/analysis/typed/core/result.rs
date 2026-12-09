@@ -1,4 +1,3 @@
-//! Capture-local nominal roles. These checks do not admit opaque storage or actions.
 use super::*;
 use crate::analysis::{MemberType, ordinary::RequirementTarget};
 use rill_error_storage::{Cause, Error, OwnedErr, SourceLocation};
@@ -57,8 +56,6 @@ pub struct ErrorRepresentation<'g> {
     pub message: &'g Declaration,
 }
 
-// Validate the bindings at their actual Rust signatures, including a primary
-// E with no erasure bounds and a separately bounded retained C.
 const fn bind_error_operations<
     T,
     E,
@@ -98,12 +95,10 @@ pub struct ResultRole<'g> {
     pub wrapper_payload: &'g Declaration,
     pub source_location: &'g Declaration,
     pub cause: &'g Declaration,
-    /// Value-namespace role, separate from the wrapper type and all providers.
     pub constructor: Option<&'g Declaration>,
     pub display: Option<&'g Declaration>,
     pub origin: Option<&'g Declaration>,
     pub observe_cause: Option<&'g Declaration>,
-    /// Closed constructor accepts no ordinary registrations, for either arity.
     pub constructor_protected: bool,
     pub display_protection: Option<DisplayProtection<'g>>,
     pub providers: Option<ErrorProviders<'g>>,
@@ -112,8 +107,6 @@ pub struct ResultRole<'g> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct DisplayProtection<'g> {
-    /// Display is ordinary dispatch. RFC 0008 specifies no protected actions for
-    /// its single borrowed input; this clearance is not inherited by its callees.
     pub family: &'g Declaration,
 }
 

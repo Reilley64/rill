@@ -1,9 +1,10 @@
-//! Scoped M4.3 scalar/control facts. No complete typed-program or ownership receipt.
 use super::typed::CollectionCore;
 use super::*;
 use crate::lexer::{LiteralMode, NumberForm, Token, TokenKind};
 use declarations::DeclarationReceipt;
+use std::cell::Cell;
 use std::collections::{BTreeSet, VecDeque};
+use std::rc::Rc;
 
 mod copying;
 mod core;
@@ -18,7 +19,26 @@ use generics::callables::{
     InvocationFacts,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+fn size_table<K: Ord, V>(elab: &mut Analyzer<'_>, table: &mut ModuleTables<K, V>) -> Work<()> {
+    let modules = elab.graph.modules().len();
+    if table.is_sized() || modules == 0 {
+        return Ok(());
+    }
+    elab.reserve(modules)?;
+    table.size_for(modules);
+    Ok(())
+}
+fn insert_at<K: Ord, V>(
+    table: &mut ModuleTables<K, V>,
+    slot: ModuleSlot,
+    key: K,
+    value: V,
+    elab: &mut Analyzer<'_>,
+) -> Work<Option<V>> {
+    size_table(elab, table)?;
+    table.insert(slot, key, value, elab)
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BodyOwner<'g> {
     Startup,
     Declaration(&'g DeclarationId),
@@ -120,14 +140,11 @@ pub struct ExpressionFacts<'g> {
     pub refinement: Option<Arc<data::Refinement<'g>>>,
     pub read_only_projection: bool,
     pub access: data::Access,
-    /// The written shape is `local * literal`, or a local or that product
-    /// plus a local. M5 still resolves the actual scalar slots.
+    pub(in crate::analysis) copy_of: CopySource<'g>,
+    pub(in crate::analysis) written_before: bool,
+    pub(in crate::analysis) initializer: Option<NodeId>,
     pub(in crate::analysis) bounded_i32_arithmetic: bool,
-    /// The written shape is `left == right` on two `i32` operands. M5 still
-    /// checks that each operand is normal and lowers it.
     pub(in crate::analysis) i32_equality: bool,
-    /// The written shape is `left && right` where each operand, through
-    /// groups, has the `i32_equality` shape (ri-e9t8).
     pub(in crate::analysis) i32_equality_conjunction: bool,
 }
 pub use core::{
@@ -139,10 +156,10 @@ pub(in crate::analysis) use iteration::IterationBodyKind;
 
 #[derive(Debug)]
 pub struct CallFacts<'g> {
-    /// Closed per-slot evidence from Result-use on this exact call, not a join contract.
     pub(in crate::analysis) list_arrows: Option<Box<super::typed::PairCall<'g>>>,
     pub(in crate::analysis) scoped_join: Option<Box<super::typed::ScopedJoinCall<'g>>>,
     pub callee: &'g DeclarationId,
+    pub declaration: &'g Declaration,
     pub bindings: Vec<&'g Binding>,
     pub substitution: Vec<Substitution<'g>>,
     /// The selected ordinary body and its own binder substitution, when proved.
@@ -300,14 +317,13 @@ pub struct ScalarObligation<'g> {
 }
 #[derive(Debug, Default)]
 pub struct ScalarFacts<'g> {
-    /// Pending per-formal handoffs for the integrated report, by function and position.
     text_iteration_sources: Vec<(&'g DeclarationId, usize)>,
     pub bodies: Vec<BodyFacts<'g>>,
     pub nodes: Vec<NodeFacts<'g>>,
     pub findings: Vec<ScalarFinding<'g>>,
     pub obligations: Vec<ScalarObligation<'g>>,
     pub annotations: PartialFacts<'g>,
-    pub arrows: BTreeMap<(&'g ModuleKey, NodeId), Arc<ArrowFacts<'g>>>,
+    pub(in crate::analysis) arrows: ModuleTables<NodeId, Arc<ArrowFacts<'g>>>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScalarFailureKind {
@@ -431,20 +447,20 @@ struct Slot<'g> {
     invocation: Option<Arc<InvocationFacts<'g>>>,
     function_value: Option<Arc<FunctionValueFacts<'g>>>,
     arrow: Option<Arc<ArrowFacts<'g>>>,
+    copy_of: CopySource<'g>,
+    written_before: bool,
+    written: Option<Rc<Cell<bool>>>,
+    initializer: Option<NodeId>,
 }
-/// Operand shape of a normal `i32` expression, classified from its children
-/// during the flow pass so that M5 admits arithmetic without a lookup.
 #[derive(Clone, Copy, Default)]
 enum I32Operand {
     #[default]
     Other,
     Local,
-    /// A read of one `i32` field of a local record.
     Field,
     Literal,
     Product,
     Sum,
-    /// A read of one component of a local or parameter tuple, `pair[0]`.
     TupleElement,
 }
 struct ExpressionResult<'g> {
@@ -458,6 +474,14 @@ struct ExpressionResult<'g> {
     access: data::Access,
     path: Option<data::PlacePath<'g>>,
     arrow: Option<Arc<ArrowFacts<'g>>>,
+    written: Option<Rc<Cell<bool>>>,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::analysis) enum CopySource<'g> {
+    #[default]
+    Unknown,
+    Not,
+    Of(&'g DeclarationId),
 }
 #[derive(Clone)]
 struct Local<'g> {
@@ -465,6 +489,9 @@ struct Local<'g> {
     ty: Option<Type<'g>>,
     mutable: bool,
     boolean: Option<BooleanSet>,
+    copy_of: CopySource<'g>,
+    written: Option<Rc<Cell<bool>>>,
+    initializer: Option<NodeId>,
 }
 #[derive(Clone)]
 struct Context<'r, 'g> {
@@ -525,7 +552,6 @@ struct Checker<'r, 'g> {
     reached_bodies: bool,
     reached_startup: bool,
     reached_expectations: bool,
-    // Accumulate the written body shape while an iteration is being checked.
     iteration_body: iteration::IterationBody<'g>,
     data: bool,
     integrated: bool,
@@ -540,20 +566,20 @@ struct Checker<'r, 'g> {
     ordinary_scope: Option<super::typed::InstalledOrdinaryScope<'g>>,
     data_depth: usize,
     evidence: generics::Evidence<'g>,
-    conversions: Option<&'r BTreeMap<&'g DeclarationId, super::conversions::ConversionFamily<'g>>>,
+    conversions: Option<&'r DeclarationTable<'g, super::conversions::ConversionFamily<'g>>>,
     conversion_work: BTreeMap<usize, generics::ConversionWork<'r, 'g>>,
     arrow_depth: usize,
     arrow_premise: Option<ordinary::InputPremise>,
-    arrow_bindings: BTreeMap<&'g DeclarationId, Arc<ArrowFacts<'g>>>,
-    prepared_calls: BTreeMap<(&'g ModuleKey, NodeId), PreparedCall<'g>>,
-    match_inputs: BTreeMap<(&'g ModuleKey, NodeId), Option<ExpressionResult<'g>>>,
-    match_hints: BTreeMap<(&'g ModuleKey, NodeId), Option<Type<'g>>>,
-    match_blocks: BTreeMap<(&'g ModuleKey, NodeId), Flow>,
-    ordinary_calls: BTreeMap<(&'g ModuleKey, NodeId), generics::OrdinaryCall<'g>>,
-    ordinary_values: BTreeMap<(&'g ModuleKey, NodeId), generics::OrdinaryValue<'g>>,
+    arrow_bindings: ModuleTables<(usize, DeclarationKind), Arc<ArrowFacts<'g>>>,
+    prepared_calls: ModuleTables<NodeId, PreparedCall<'g>>,
+    match_inputs: ModuleTables<NodeId, Option<ExpressionResult<'g>>>,
+    match_hints: ModuleTables<NodeId, Option<Type<'g>>>,
+    match_blocks: ModuleTables<NodeId, Flow>,
+    ordinary_calls: ModuleTables<NodeId, generics::OrdinaryCall<'g>>,
+    ordinary_values: ModuleTables<NodeId, generics::OrdinaryValue<'g>>,
     conditional_findings: Vec<generics::ConditionalFinding<'g>>,
-    conversion_uses: BTreeMap<(&'g ModuleKey, NodeId), generics::ConversionUse<'g>>,
-    conditional_conversion_nodes: BTreeMap<(&'g ModuleKey, NodeId), NodeFacts<'g>>,
+    conversion_uses: ModuleTables<NodeId, generics::ConversionUse<'g>>,
+    conditional_conversion_nodes: ModuleTables<NodeId, NodeFacts<'g>>,
 }
 impl<'r, 'g> Checker<'r, 'g> {
     fn new(input: BodyInput<'r, 'g>, limits: AnalysisLimits, data: bool) -> Self {
@@ -582,26 +608,40 @@ impl<'r, 'g> Checker<'r, 'g> {
             conversion_work: BTreeMap::new(),
             arrow_depth: 0,
             arrow_premise: None,
-            arrow_bindings: BTreeMap::new(),
-            prepared_calls: BTreeMap::new(),
-            match_inputs: BTreeMap::new(),
-            match_hints: BTreeMap::new(),
-            match_blocks: BTreeMap::new(),
-            ordinary_calls: BTreeMap::new(),
-            ordinary_values: BTreeMap::new(),
+            arrow_bindings: ModuleTables::default(),
+            prepared_calls: ModuleTables::default(),
+            match_inputs: ModuleTables::default(),
+            match_hints: ModuleTables::default(),
+            match_blocks: ModuleTables::default(),
+            ordinary_calls: ModuleTables::default(),
+            ordinary_values: ModuleTables::default(),
             conditional_findings: Vec::new(),
-            conversion_uses: BTreeMap::new(),
-            conditional_conversion_nodes: BTreeMap::new(),
+            conversion_uses: ModuleTables::default(),
+            conditional_conversion_nodes: ModuleTables::default(),
         }
     }
 
-    fn record_node(&mut self, fact: NodeFacts<'g>) {
+    fn record_node(&mut self, fact: NodeFacts<'g>) -> Work<()> {
         if self.arrow_premise.is_some_and(|p| p.has_conversion()) {
-            self.conditional_conversion_nodes
-                .insert((fact.site.module, fact.site.node), fact);
+            let slot = self.slot_of_key(fact.site.module)?;
+            insert_at(
+                &mut self.conditional_conversion_nodes,
+                slot,
+                fact.site.node,
+                fact,
+                &mut self.elab,
+            )?;
         } else {
             self.facts.nodes.push(fact);
         }
+        Ok(())
+    }
+
+    fn slot_of_key(&mut self, key: &ModuleKey) -> Work<ModuleSlot> {
+        let modules = self.input.graph.modules();
+        let position = crate::loader::keyed::module_position(modules, key, &mut self.elab)?
+            .expect("a site of the graph");
+        Ok(module_slot(modules, &modules[position]).expect("a module of the graph"))
     }
 
     fn site(module: &'g Module, node: NodeId) -> Site<'g> {
@@ -671,7 +711,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             .iter()
             .any(|f| f.site.module == &module.key && f.site.node == node && f.kind == kind)
         {
-            // Prepay the recovery scan if an integrated expression runs out of budget.
             if self.integrated {
                 self.elab.step(1)?;
             }
@@ -924,8 +963,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if target.is_none() {
             *target = Some(ty);
             if pipe && expected {
-                // The receiving context belongs to the unwrapped result, never
-                // to the underlying invocation or its candidate selection.
                 return Ok(());
             }
             self.enqueue(inference, node)?;
@@ -1272,6 +1309,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                 } = expected.as_ref()
             {
                 self.establish(inference, child, referent.clone(), true)?;
+            }
+            if mutable && let Some(written) = &inference.slots[&child].written {
+                written.set(true);
             }
             if let Some(actual) = actual {
                 if mutable {
@@ -1625,7 +1665,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         node: NodeId,
         context: &Context<'r, 'g>,
     ) -> Work<Option<PreparedCall<'g>>> {
-        if let Some(call) = self.prepared_calls.remove(&(&module.key, node)) {
+        let slot = self.elab.slot(module);
+        if let Some(call) = self.prepared_calls.remove(slot, &node, &mut self.elab)? {
             return Ok(Some(call));
         }
         let n = &module.syntax.nodes[node];
@@ -1825,6 +1866,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 list_arrows: None,
                 scoped_join: None,
                 callee: &declaration.id,
+                declaration,
                 bindings,
                 substitution,
                 selection: None,
@@ -1851,7 +1893,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             flow: Flow::normal(),
             kind: NodeFactKind::Callee { declaration },
             callable: None,
-        });
+        })?;
         Ok(())
     }
     fn context(&mut self, signature: Option<&'r DeclarationFacts<'g>>) -> Work<Context<'r, 'g>> {
@@ -1872,6 +1914,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                             ty: Some(parameter.ty.clone()),
                             mutable: false,
                             boolean: None,
+                            copy_of: CopySource::Unknown,
+                            written: None,
+                            initializer: None,
                         },
                     );
                 }
@@ -1955,8 +2000,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         );
         self.arrow_premise = premise;
         if result.is_err() && self.input.ordinary.is_some() {
-            // An interrupted expression has not classified context-dependent findings.
-            // Keep diagnostics that do not depend on which type equations settle.
             let mut end = finding_start;
             if self.integrated {
                 for read in finding_start..self.facts.findings.len() {
@@ -2174,7 +2217,20 @@ impl<'r, 'g> Checker<'r, 'g> {
                             }
                         }
                         slot.binding = Some(local.declaration);
-                        slot.arrow = self.arrow_bindings.get(local.declaration).cloned();
+                        debug_assert!(local.declaration.module == module.key);
+                        let bindings = self.elab.slot(module);
+                        slot.arrow = self
+                            .arrow_bindings
+                            .get(
+                                bindings,
+                                &(local.declaration.start, local.declaration.kind),
+                                &mut self.elab,
+                            )?
+                            .cloned();
+                        slot.copy_of = local.copy_of;
+                        slot.written_before = local.written.as_ref().is_some_and(|w| w.get());
+                        slot.written = local.written.clone();
+                        slot.initializer = local.initializer;
                         slot.place = if local.mutable {
                             Place::Writable
                         } else {
@@ -2244,7 +2300,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             }
         }
-        // An unsupported or previously blocked operand cannot prove missing context in its siblings.
         if self.input.ordinary.is_none() && inference.slots.values().any(|s| s.blocked) {
             return Ok(None);
         }
@@ -2308,7 +2363,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                             self.closed_err_step(&mut inference, node, false)?;
                         } else if inference.calls.get(&node).is_some_and(|c| c.family) {
                             let id = inference.calls[&node].fact.callee;
-                            if self.canonical_scalar_call(&inference, node) {
+                            if self.canonical_scalar_call(&inference, node)? {
                                 self.canonical_call_step(&mut inference, node)?;
                             } else if self.conversion_family(id).is_some() {
                                 self.conversion_call_step(&mut inference, node, false)?;
@@ -2453,8 +2508,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if self.input.ordinary.is_some() {
             for &node in inference.slots.keys().rev() {
                 let ancestor_blocked = inference.parents.get(&node).is_some_and(|&parent| {
-                    // Only ancestors blocked before finalization can prevent a
-                    // context; missing context itself is not such a premise.
                     inference.slots[&parent].blocked || unavailable.contains(&parent)
                 });
                 self.elab.step(1)?;
@@ -2483,7 +2536,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             }
         }
-        // M2 allocates children before parents. No host-stack recursion along expression chains.
         let mut negations = BTreeMap::new();
         for (&node, slot) in &inference.slots {
             if module.syntax.nodes[node].kind == NodeKind::Literal
@@ -2558,7 +2610,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             let children = self.runtime_children(&inference, node)?;
             let blocked = children.iter().any(|child| inference.slots[child].blocked);
             if !blocked && inference.slots[&node].pending_core {
-                // An invalid or pending operand has its own finding or prerequisite.
                 let site = if Self::propagating_pipe(module, node) {
                     module.syntax.nodes[node].children[1]
                 } else {
@@ -2717,8 +2768,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         Literal
                     }
-                    // `slot.path` is rooted at the tuple and projects one component, so the
-                    // read cannot be a List index, which can trap on its bound.
                     (NodeKind::Index, _)
                         if slot.access == data::Access::Owned
                             && matches!(
@@ -2786,8 +2835,11 @@ impl<'r, 'g> Checker<'r, 'g> {
             self.elab.step(1)?;
             if self.conversions.is_some()
                 && !self.integrated
-                && (self.conversion_uses.contains_key(&(&module.key, node))
-                    || inference.conversion_clause_calls.contains(&node))
+                && (self.conversion_uses.contains_key(
+                    self.elab.slot(module),
+                    &node,
+                    &mut self.elab,
+                )? || inference.conversion_clause_calls.contains(&node))
             {
                 self.defer(module, node, ScalarUnsupported::ConversionAdmission)?;
             }
@@ -2854,10 +2906,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     list_literal = Some(node);
                 }
                 self.iteration_expression(module, node, slot, data.as_ref(), call.as_deref())?;
-                // Classified from the operand classes and types already inferred, so M5
-                // admits equality without a lookup of its own. Each operand, through
-                // groups, is a call or an operand that M5's checked arithmetic or tuple
-                // component read reads.
                 let i32_comparison = |node: NodeId| {
                     module.syntax.nodes[node].kind == NodeKind::Binary("==")
                         && inference
@@ -2901,17 +2949,14 @@ impl<'r, 'g> Checker<'r, 'g> {
                         refinement: slot.refinement.clone(),
                         read_only_projection: slot.read_only_projection,
                         access: slot.access,
+                        copy_of: slot.copy_of,
+                        written_before: slot.written_before,
+                        initializer: slot.initializer,
                         bounded_i32_arithmetic: matches!(
                             slot.i32_operand,
                             I32Operand::Product | I32Operand::Sum
                         ),
-                        // Classified from the operand classes and types already
-                        // inferred, so M5 admits equality without a lookup of its
-                        // own. Each operand, through groups, is a call or an
-                        // operand that M5's checked arithmetic reads.
                         i32_equality: i32_comparison(node),
-                        // Classified from the same inferred facts: both operands, through
-                        // groups, are i32 equalities, so the check adds no lookup.
                         i32_equality_conjunction: module.syntax.nodes[node].kind
                             == NodeKind::Binary("&&")
                             && primitive_name(ty) == Some("bool")
@@ -2928,10 +2973,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                     }),
                 };
                 if premise.is_some_and(|p| p.has_conversion()) {
-                    self.conditional_conversion_nodes
-                        .insert((&module.key, node), facts);
-                    // A source argument may be checked inside an already conditional
-                    // arrow. Only its local equations can use these provisional facts.
+                    insert_at(
+                        &mut self.conditional_conversion_nodes,
+                        self.elab.slot(module),
+                        node,
+                        facts,
+                        &mut self.elab,
+                    )?;
                     if !inherited_conversion || earlier_uses != self.conversion_uses.len() {
                         continue;
                     }
@@ -2950,6 +2998,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         access: slot.access,
                         path: self.copy_path(slot.path.as_ref())?,
                         arrow: slot.arrow.clone(),
+                        written: slot.written.clone(),
                     });
                 }
             }
@@ -3157,7 +3206,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 context.scopes.pop();
             }
             NodeKind::Function if self.integrated => {
-                // A nested declaration's body is static work, not an executed branch.
                 combined_flow = true;
                 let declaration = self.elab.declaration_at(module, node)?;
                 if let Some(typed) = self.input.facts.declarations.get(&declaration.id) {
@@ -3199,6 +3247,16 @@ impl<'r, 'g> Checker<'r, 'g> {
                     };
                     let boolean = inferred.as_ref().and_then(|e| e.boolean);
                     let arrow = inferred.as_ref().and_then(|e| e.arrow.clone());
+                    let copy_of = inferred
+                        .as_ref()
+                        .and_then(|e| {
+                            e.path
+                                .as_ref()
+                                .filter(|path| path.projections.is_empty())
+                                .filter(|_| primitive_name(&e.ty) == Some("bool"))
+                                .map(|path| CopySource::Of(path.root))
+                        })
+                        .unwrap_or(CopySource::Not);
                     let ty = if self.marks() == before
                         && (self.input.ordinary.is_none() || inferred.is_some())
                     {
@@ -3218,7 +3276,14 @@ impl<'r, 'g> Checker<'r, 'g> {
                             && let Some(arrow) = arrow
                         {
                             self.elab.reserve(1)?;
-                            self.arrow_bindings.insert(&declaration.id, arrow);
+                            debug_assert!(declaration.id.module == module.key);
+                            insert_at(
+                                &mut self.arrow_bindings,
+                                self.elab.slot(module),
+                                (declaration.id.start, declaration.id.kind),
+                                arrow,
+                                &mut self.elab,
+                            )?;
                         }
                         self.elab.reserve(1)?;
                         context
@@ -3231,6 +3296,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 ty: ty.clone(),
                                 mutable,
                                 boolean,
+                                copy_of,
+                                written: mutable.then(|| Rc::new(Cell::new(false))),
+                                initializer: Some(initializer),
                             });
                         self.elab.reserve(1)?;
                         self.record_node(NodeFacts {
@@ -3243,7 +3311,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 blocked_by: ty.is_none().then(|| Self::site(module, initializer)),
                                 ty,
                             }),
-                        });
+                        })?;
                     }
                 }
             }
@@ -3254,6 +3322,9 @@ impl<'r, 'g> Checker<'r, 'g> {
             }
             NodeKind::Assignment(operator) => {
                 let left = self.expression(module, n.children[0], None, context)?;
+                if let Some(written) = left.as_ref().and_then(|e| e.written.as_ref()) {
+                    written.set(true);
+                }
                 if left.as_ref().is_some_and(|e| e.place != Place::Writable) {
                     self.finding(module, node, ScalarFindingKind::ReadOnly)?;
                 }
@@ -3496,18 +3567,43 @@ impl<'r, 'g> Checker<'r, 'g> {
                 kind,
                 flow: flow.clone(),
                 callable: None,
-            });
+            })?;
         }
         Ok(flow)
     }
     fn annotation_nodes(&mut self) -> Work<()> {
         self.elab.reserve(self.elab.facts.uses.len())?;
-        let keys: Vec<_> = self.elab.facts.uses.keys().copied().collect();
-        for key in keys {
-            let use_ = &self.elab.facts.uses[&key];
+        let keys: Vec<_> = self
+            .elab
+            .facts
+            .uses
+            .iter()
+            .map(|(slot, key, _)| (slot, *key))
+            .collect();
+        for (slot, key) in keys {
+            let elab = &mut self.elab;
+            let use_ = elab
+                .facts
+                .uses
+                .get(
+                    slot,
+                    &key,
+                    &mut Steps::of(&elab.limits, &mut elab.statistics),
+                )?
+                .expect("a listed annotation use");
             let size = 1 + use_.bindings.len() + use_.substitution.len() + use_.defaults.len();
             self.elab.reserve(size)?;
-            let use_ = self.elab.facts.uses[&key].clone();
+            let elab = &mut self.elab;
+            let use_ = elab
+                .facts
+                .uses
+                .get(
+                    slot,
+                    &key,
+                    &mut Steps::of(&elab.limits, &mut elab.statistics),
+                )?
+                .expect("a listed annotation use")
+                .clone();
             self.facts.nodes.push(NodeFacts {
                 site: Site {
                     module: use_.module,
@@ -3566,7 +3662,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 self.elab.step(1)?;
                 count = count.checked_add(scope.len()).ok_or(())?;
             }
-            // reserve charges the work and entries of each cloned binding.
             self.elab.reserve(count)?;
             let mut scopes = enclosing.scopes.clone();
             context.inherited_scopes = scopes.len();
@@ -3596,13 +3691,20 @@ impl<'r, 'g> Checker<'r, 'g> {
     }
 
     fn run(&mut self) -> Work<()> {
+        self.elab.size_for_modules()?;
         for module in self.input.graph.modules() {
             self.elab.step(1)?;
             for declaration in &module.declarations {
                 self.elab.reserve(1)?;
-                self.elab
-                    .declarations
-                    .insert((&module.key, declaration.node), declaration);
+                let elab = &mut self.elab;
+                let slot =
+                    module_slot(self.input.graph.modules(), module).expect("a module of the graph");
+                elab.declarations.insert(
+                    slot,
+                    declaration.node,
+                    declaration,
+                    &mut Steps::of(&elab.limits, &mut elab.statistics),
+                )?;
             }
         }
         for module in self.input.graph.modules() {
@@ -3636,8 +3738,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         let pending = !admitted
                             && !delivered
                             && !self.collections.is_wrapper(&declaration.id);
-                        // Collection rejects a protected replacement (R0500), so
-                        // its family role is decided rather than pending.
                         let mut rejected = false;
                         if pending && !self.ownership_overlaps.is_empty() {
                             self.elab.step(self.ownership_overlaps.len())?;
@@ -3824,7 +3924,6 @@ fn check<'r, 'g>(
     }
 }
 
-/// A field written directly on a call result, through groups: `call().field`.
 fn field_of_call(nodes: &[crate::parser::Node], node: NodeId) -> bool {
     let syntax = &nodes[node];
     if syntax.kind != NodeKind::Field {

@@ -317,8 +317,6 @@ The proposed public seams are ordinary analysis, canonical family-fact queries a
 
 Before Rust, validate normalization, inclusion, intersection and selection with a separate finite model. Compare bounded ground enumerations against symbolic comparisons. Include fresh-arity separation and adversarial correlations. Model execution is not a universal proof or Rill execution.
 
-See the [M4.5 acceptance record](../../crates/compiler/tests/m4-5-acceptance.md) for the reference model, compiler assertions and unrun acceptance gates. Neither the model nor these compiler assertions execute Rill.
-
 ### Bodies, state and invocation
 
 Named functions receive runtime state through parameters. They cannot capture module startup lets or enclosing runtime lets. Arrows can capture state under the ownership rules. Static function and type names are not captured runtime lets.

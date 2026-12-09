@@ -1,4 +1,3 @@
-// Fixed prelude and primitive implementations.
 export function copy<T>(value: &T): T;
 export function dispose<T>(value: T): void;
 
@@ -21,7 +20,6 @@ implement copy(value: &f32): f32 { return *value; }
 implement copy(value: &f64): f64 { return *value; }
 implement copy(value: &string): string { return copyText(value); }
 
-// These scalar values have no resource to release.
 implement dispose(value: bool): void {}
 implement dispose(value: char): void {}
 implement dispose(value: i8): void {}

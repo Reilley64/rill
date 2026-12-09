@@ -1,4 +1,3 @@
-//! Core-dependent checking over admitted identities; absent contracts stay pending.
 use super::*;
 
 mod errors;
@@ -167,7 +166,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         context: &Context<'r, 'g>,
     ) -> Work<()> {
         let operand = inference.module.syntax.nodes[node].children[0];
-        let slot = &inference.slots[&operand];
+        let slot = self.operand_slot(inference, operand)?;
         let (Some(ty), Some((target, Some(result)))) =
             (slot.ty.clone(), self.propagation_target(context))
         else {
@@ -415,6 +414,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                 ty: None,
                 mutable: false,
                 boolean: None,
+                copy_of: CopySource::Unknown,
+                written: None,
+                initializer: None,
             });
         Ok(())
     }
@@ -466,7 +468,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         };
         let input = self.expression(module, operand, None, context)?;
         let container = input.as_ref().and_then(|value| self.guard_operand(value));
-        // Success bindings are not in scope during the failure block.
         let scope = context.scopes.last().unwrap();
         self.elab.reserve(2 + scope.len())?;
         context.scopes.push(scope.clone());
@@ -508,10 +509,12 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 ty: Some(ty),
                                 mutable: false,
                                 boolean: None,
+                                copy_of: CopySource::Unknown,
+                                written: None,
+                                initializer: None,
                             },
                         );
                     } else {
-                        // An Ok-pattern mismatch cannot manufacture an Err binding.
                         if pattern_truth.is_some() {
                             self.finding(module, pattern, ScalarFindingKind::RefutableBinding)?;
                         } else {

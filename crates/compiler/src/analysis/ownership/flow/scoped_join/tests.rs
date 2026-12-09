@@ -1,9 +1,8 @@
 use super::*;
+use crate::analysis::installed_probe::{installed_probe, probe_root};
 use crate::analysis::typed::analyze_typed;
 use crate::loader::{self, InstalledRequest, Origin};
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
 const SOURCE: &str = r#"
 import std::{List, Result, Err};
@@ -32,8 +31,6 @@ function parent(input: List<i32>): [i32, i32] {
 }
 "#;
 
-// The ordinary lowering supplies only the reached input state and checked
-// frame bodies. None of its synchronous invocations are advanced as children.
 pub(in crate::analysis::ownership) struct Probe<'g> {
     later: &'g DeclarationId,
     published: Option<ParentDelivery>,
@@ -87,8 +84,6 @@ impl<'g> Probe<'g> {
                     value: false,
                     result_origin: None,
                 });
-                // These actual zero/one/two-prefix states give cleanup if
-                // there is a proved exit. FormClosure itself is not a poll.
                 for (n, state) in [
                     self.before_formation.as_deref().unwrap(),
                     self.first_formed.as_deref().unwrap(),
@@ -159,7 +154,6 @@ impl<'g> Probe<'g> {
                 assert!(masked.context.pending && !masked.stopping);
                 check_stop(checked(stage(&mut budget)), &mut budget);
                 let mut running = checked(checked(stage(&mut budget)).commit(ENABLED, &mut budget));
-                // Delivery to the parent does not manufacture a child yield.
                 for event in [
                     Child(0, ENTER),
                     RequestStop,
@@ -208,9 +202,7 @@ impl<'g> Probe<'g> {
                 }
                 check_bounds(stage);
             }
-            (_, Operation::Call(callee)) if std::ptr::eq(*callee, self.later) => {
-                // The published successor disposed numbers. A fresh request
-                // can deliver at a yield on the checked later entry.
+            (_, Operation::Call { callee, .. }) if std::ptr::eq(*callee, self.later) => {
                 let mut context = self.published.take().unwrap();
                 assert!(!context.pending);
                 context.pending = true;
@@ -284,7 +276,7 @@ fn check_stop(proof: Staged<'_>, budget: &mut Budget) {
     assert_eq!(state.stop_requested, [false, true]);
     let state = wait(state, Child(1, YIELD_AT_ENTRY), budget);
     let state = wait(state, RequestStop, budget);
-    let state = wait(state, WaitYield, budget); // internal deferral wins
+    let state = wait(state, WaitYield, budget);
     assert_eq!(state.stop_requested, [false, true]);
     let [
         ChildState::Complete,
@@ -461,8 +453,6 @@ fn check_bounds<'g>(stage: impl Fn(&mut Budget) -> ResultOf<Staged<'g>>) {
     ] {
         assert!(matches!(replay(&mut budget(short)), Err(Stop::Limit)));
     }
-    // Both inserting an unpublished scalar and publishing the full tuple
-    // must fit the same budget as the path that led to that transition.
     let publish_events = [
         Child(1, ENTER),
         Child(1, Export),
@@ -487,8 +477,6 @@ fn check_bounds<'g>(stage: impl Fn(&mut Budget) -> ResultOf<Staged<'g>>) {
                         budget.statistics.work - before.work,
                         budget.statistics.entries - before.entries,
                     );
-                    // Export reserves one unpublished slot. Publication reserves
-                    // its two records and initializes three parent places.
                     assert_eq!(delta, if count == 2 { (2, 1) } else { (6, 2) });
                 }
             }
@@ -530,11 +518,11 @@ fn check_bounds<'g>(stage: impl Fn(&mut Budget) -> ResultOf<Staged<'g>>) {
 
 #[test]
 fn real_frames_drive_the_scoped_join_transitions() {
-    if let Some(root) = std::env::var_os("RILL_JOIN_PROBE_ROOT") {
+    if let Some(root) = probe_root() {
         for test_mode in [false, true] {
             let graph = loader::load_installed(InstalledRequest {
                 entry: PathBuf::from(&root).join("main.rill"),
-                target: "aarch64-apple-darwin".into(),
+                target: env!("RILL_ANALYSIS_TARGET").into(),
                 options: Default::default(),
                 test_mode,
                 limits: Default::default(),
@@ -617,13 +605,18 @@ fn real_frames_drive_the_scoped_join_transitions() {
         return;
     }
 
-    installed_probe("real_frames_drive_the_scoped_join_transitions", SOURCE);
+    installed_probe(
+        module_path!(),
+        "real_frames_drive_the_scoped_join_transitions",
+        SOURCE,
+    );
 }
 
 #[test]
 fn moved_second_capture_precedes_first_child_export() {
-    let Some(root) = std::env::var_os("RILL_JOIN_PROBE_ROOT") else {
+    let Some(root) = probe_root() else {
         return installed_probe(
+            module_path!(),
             "moved_second_capture_precedes_first_child_export",
             &format!(
                 "{SOURCE}\nimport std::routine::join;\nfunction swapped(input: &i32): [&i32,&i32] {{ return join([() => {{ let local=2i32; return &local; }}, () => input]); }}"
@@ -633,7 +626,7 @@ fn moved_second_capture_precedes_first_child_export() {
     for test_mode in [false, true] {
         let graph = loader::load_installed(InstalledRequest {
             entry: PathBuf::from(&root).join("main.rill"),
-            target: "aarch64-apple-darwin".into(),
+            target: env!("RILL_ANALYSIS_TARGET").into(),
             options: Default::default(),
             test_mode,
             limits: Default::default(),
@@ -678,7 +671,6 @@ fn moved_second_capture_precedes_first_child_export() {
             },
             1,
         ));
-        // Flow-level seed, not a claim that reading a shared parameter moves it.
         let moved_at = parameters[0].declaration.node;
         let entry = checked(build.emit(
             moved_at,
@@ -698,64 +690,5 @@ fn moved_second_capture_precedes_first_child_export() {
         };
         assert_eq!(module.syntax.nodes[site].span.bytes(), b"input");
         assert_eq!(related, moved_at);
-    }
-}
-
-fn installed_probe(name: &str, source: &str) {
-    let root = std::env::temp_dir().join(format!("j{}-{name}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Temp(&root);
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let lib = root.join("lib/rill");
-    let stdlib = lib.join("std");
-    let runtime = lib.join("runtime/aarch64-apple-darwin");
-    for path in [&stdlib, &runtime, &root.join("bin")] {
-        fs::create_dir_all(path).unwrap();
-    }
-    for name in include_str!("../../../../../../../tests/installed/typed/stdlib-sources.txt")
-        .lines()
-        .chain(
-            include_str!("../../../../../../../tests/installed/typed/routine-sources.txt").lines(),
-        )
-    {
-        fs::copy(repo.join("stdlib").join(name), stdlib.join(name)).unwrap();
-    }
-    fs::copy(
-        env!("RILL_OWNERSHIP_ARCHIVE"),
-        runtime.join("librill_ownership.rlib"),
-    )
-    .unwrap();
-    fs::copy(
-        repo.join("runtime/error/src/lib.rs"),
-        runtime.join("error.rs"),
-    )
-    .unwrap();
-    fs::write(root.join("main.rill"), source).unwrap();
-    let executable = root.join("bin/probe");
-    fs::copy(std::env::current_exe().unwrap(), &executable).unwrap();
-    let test = format!("{}::{name}", module_path!());
-    let output = Command::new(executable)
-        .env("RILL_JOIN_PROBE_ROOT", &root)
-        .current_dir(&root)
-        .args([
-            "--exact",
-            test.strip_prefix("compiler::").unwrap(),
-            "--nocapture",
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-}
-
-struct Temp<'a>(&'a Path);
-impl Drop for Temp<'_> {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.0);
     }
 }

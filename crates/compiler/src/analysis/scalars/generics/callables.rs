@@ -1,4 +1,3 @@
-//! Typed callable source facts. No acquisition, transfer or loan checking.
 use super::*;
 use std::{cell::RefCell, rc::Rc};
 
@@ -26,6 +25,7 @@ pub struct InvocationFacts<'g> {
     pub access: data::Access,
     pub path: Option<data::PlacePath<'g>>,
     pub assumption: Option<GoalId>,
+    pub consumed_receiver: bool,
 }
 
 #[derive(Debug)]
@@ -396,8 +396,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(returns)
     }
 
-    // Syntactic wait only: the normal worklist still establishes the type and
-    // diagnostics, without a speculative check of the body at another width.
     pub(in crate::analysis::scalars) fn needs_numeric_width(
         &mut self,
         module: &'g Module,
@@ -571,6 +569,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                             ty: Some(ty.clone()),
                             mutable: false,
                             boolean: None,
+                            copy_of: CopySource::Unknown,
+                            written: None,
+                            initializer: None,
                         },
                     )
                     .is_some()
@@ -640,7 +641,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                 mode,
                 captures,
             });
-            self.facts.arrows.insert((&module.key, node), facts.clone());
+            insert_at(
+                &mut self.facts.arrows,
+                self.elab.slot(module),
+                node,
+                facts.clone(),
+                &mut self.elab,
+            )?;
             if let Some(mode) = mode {
                 self.elab.reserve(1 + facts.parameters.len())?;
                 let ty = Arc::new(TypeTerm::Callable {
@@ -844,7 +851,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         } else {
             (syntax.children[0], &syntax.children[1..])
         };
-        let slot = &inference.slots[&receiver];
+        let callee = self.source_leaf(module, receiver)?;
+        let slot = &inference.slots[&callee];
         let Some(ty) = slot.ty.as_ref() else {
             return Ok(());
         };
@@ -855,10 +863,10 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut assumption = None;
         let ty = if matches!(ty.as_ref(), TypeTerm::Parameter { .. }) {
             self.elab.reserve(arguments.len())?;
-            let actual: Vec<_> = arguments
-                .iter()
-                .map(|id| inference.slots[id].ty.clone())
-                .collect();
+            let mut actual = Vec::with_capacity(arguments.len());
+            for id in arguments {
+                actual.push(self.operand_slot(inference, *id)?.ty.clone());
+            }
             let contract = self.symbolic_callable(ty, &actual)?;
             if let Some((descriptor, goal)) = contract.selected {
                 inference.pending_invocations.remove(&node);
@@ -876,7 +884,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
                 for (&argument, ty) in arguments.iter().zip(contract.receiving) {
                     if let Some(ty) = ty
-                        && inference.slots[&argument].ty.is_none()
+                        && self.operand_slot(inference, argument)?.ty.is_none()
                     {
                         self.establish(inference, argument, ty, true)?;
                     }
@@ -933,6 +941,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             access,
             path,
             assumption,
+            consumed_receiver: false,
         }));
         self.establish(inference, node, result.clone(), false)
     }

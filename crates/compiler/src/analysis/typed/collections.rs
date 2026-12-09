@@ -1,4 +1,3 @@
-//! Capture-bound admission of the linked List operations; no native ABI.
 use super::*;
 use crate::analysis::ordinary::{
     Compatibility, FamilyFacts, ImplementationFacts, Placement, RequirementTarget, patterns,
@@ -17,11 +16,9 @@ pub(in crate::analysis) struct CollectionCore<'g> {
 }
 
 impl CollectionCore<'_> {
-    /// No `Overlap` verdict on any region (metering rule 8).
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             protection,
-            // Roles and artifacts: facts, not findings.
             list: _list,
             iteration: _iteration,
             iterators: _iterators,
@@ -36,12 +33,9 @@ impl CollectionCore<'_> {
 }
 
 impl CollectionProtection<'_> {
-    /// No `Overlap` verdict. Every field is named, so a new one fails to
-    /// compile until it is decided here (metering rule 8).
     fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             coverage,
-            // The scope's identity, operation and provider: facts.
             family: _family,
             owner: _owner,
             operation: _operation,
@@ -58,7 +52,6 @@ pub(in crate::analysis) struct IterationCore<'g> {
     pub next: &'g Declaration,
 }
 
-// Fixed scopes for the delivered List backing. No closure over other collection families.
 const OPERATIONS: [(CollectionOperation, &str, &str); 13] = {
     use CollectionOperation::*;
     use ListTraversal::*;
@@ -124,21 +117,52 @@ const OPERATIONS: [(CollectionOperation, &str, &str); 13] = {
 };
 
 impl<'g> CollectionCore<'g> {
-    pub(super) fn providers_complete(&self, budget: &mut Budget) -> Work<bool> {
-        budget.step(self.protection.len())?;
-        // Construction and projection are linked directly, outside ordinary families.
-        Ok(self.list_operations_artifact().is_some()
-            && self
-                .protection
-                .iter()
-                .all(|scope| scope.is_some_and(|scope| scope.provider.is_some())))
+    fn required<'a>(
+        &'a self,
+        present: &'a core::Present,
+    ) -> impl Iterator<Item = &'a Option<CollectionProtection<'g>>> + 'a {
+        use CollectionOperation::*;
+        OPERATIONS
+            .iter()
+            .zip(&self.protection)
+            .filter(move |((operation, _, _), _)| match operation {
+                Get | First | CopyList | DisposeList => present.collection,
+                Iterate(_) | Next(_) | DisposeIterator(_) => present.iter,
+            })
+            .map(|(_, scope)| scope)
     }
 
-    pub(super) fn protection_complete(&self, budget: &mut Budget) -> Work<bool> {
+    pub(super) fn protection_missing(&self, present: &core::Present) -> bool {
+        self.required(present).any(Option::is_none)
+    }
+
+    pub(super) fn representations_complete(&self, present: &core::Present) -> bool {
+        self.representations().count()
+            == usize::from(present.collection) + 3 * usize::from(present.iter)
+    }
+
+    pub(super) fn providers_complete(
+        &self,
+        present: &core::Present,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        budget.step(self.protection.len())?;
+        Ok(
+            (!present.collection || self.list_operations_artifact().is_some())
+                && self
+                    .required(present)
+                    .all(|scope| scope.is_some_and(|scope| scope.provider.is_some())),
+        )
+    }
+
+    pub(super) fn protection_complete(
+        &self,
+        present: &core::Present,
+        budget: &mut Budget,
+    ) -> Work<bool> {
         budget.step(self.protection.len())?;
         Ok(self
-            .protection
-            .iter()
+            .required(present)
             .all(|scope| scope.is_some_and(|scope| scope.coverage != OwnershipCoverage::Pending)))
     }
 
@@ -352,7 +376,6 @@ impl<'g> CollectionCore<'g> {
     }
 }
 
-/// Stored shape of the linked backing, not the private source seal or a layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CollectionStorage {
     Elements,
@@ -363,14 +386,12 @@ pub enum CollectionStorage {
 #[derive(Clone, Copy, Debug)]
 pub struct CollectionRepresentation<'g> {
     pub declaration: &'g Declaration,
-    /// Substitution mapping for the actual element type (binder position zero).
     pub element: &'g Declaration,
     pub storage: CollectionStorage,
     pub artifact: CollectionArtifact<'g>,
 }
 
 impl CollectionStorage {
-    /// Backing type in the compiler's linked collection crate.
     pub fn rust_item(self) -> &'static str {
         match self {
             Self::Elements => "rill_collection::List",
@@ -429,7 +450,6 @@ impl CollectionOperation {
         }
     }
 
-    /// Compiler-linked Rust operation, not an ABI symbol.
     pub fn rust_item(self) -> &'static str {
         use ListTraversal::*;
         match self {
@@ -456,9 +476,6 @@ pub struct CollectionProvider<'g> {
     pub artifact: CollectionArtifact<'g>,
 }
 
-/// Clearance is scoped to the operation and canonical input owner. For copy
-/// and disposal, a contender that could displace the standard route remains
-/// pending; provider admission does not add a protected action.
 #[derive(Clone, Copy, Debug)]
 pub struct CollectionProtection<'g> {
     pub family: &'g Declaration,
@@ -563,6 +580,18 @@ fn check_operation<'g>(
             artifact,
         });
         record.coverage = check_region(inventory, family, body, record, budget, overlaps)?;
+        if let Some(winner) = record.winner()
+            && matches!(
+                record.operation,
+                CollectionOperation::Get
+                    | CollectionOperation::First
+                    | CollectionOperation::CopyList
+                    | CollectionOperation::DisposeList
+            )
+            && let Some(header) = inventory.headers().get(winner)
+        {
+            header.stamp_route(ImplementationRoute::Collection);
+        }
         break;
     }
     Ok(record)
@@ -597,9 +626,6 @@ fn check_region<'g>(
             && !(patterns::included(region, &body.alternatives, budget)?
                 && !patterns::included(&body.alternatives, region, budget)?)
         {
-            // A possible replacement does not erase the standard provider.
-            // The collection lifecycle contracts do not specify that such a
-            // replacement is a protected violation. Leave its clearance open.
             if record.operation.is_lifecycle() {
                 complete = false;
                 continue;

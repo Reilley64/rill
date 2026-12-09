@@ -1,16 +1,19 @@
-//! Compute loan liveness, initialized states and path-specific cleanup.
 use super::*;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
+use admission::{Admission, DeliveryShape};
+use entry_state::entry_state;
+use transfer::{Effects, Step, transfer};
+
+pub(super) mod admission;
+pub(super) mod entry_state;
 pub(super) mod forwarding;
 pub(super) mod scoped_join;
+pub(super) mod transfer;
 
-// Retain distinct continuing states at a join. Every feasible incoming state
-// must authorize a read, and each MIR successor cleans only what it still owns.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[allow(clippy::large_enum_variant)]
 enum State {
     Vacant,
     Initialized(Held),
@@ -22,16 +25,10 @@ struct Held {
     loans: Arc<[Loan]>,
     capture_drops: [Option<NodeId>; 2],
     callable_owner: Option<CallableOwner>,
-    /// A checked pair body acquired at this local arrow, not just a callable type.
     pair_origin: Option<(NodeId, InvocationMode)>,
-    /// The checked one-capture body of the environment currently in this slot.
-    single_body: Option<SingleBody>,
-    /// The original parameter of an already-running outer disposer.
+    single_body: Option<Box<SingleBody>>,
     disposal_started_at: Option<NodeId>,
-    /// Provenance accompanies the value, not the slot. Retained descriptors
-    /// and fresh Results are disjoint admitted storage shapes.
     origin: ValueOrigin,
-    /// Identity of the stored descriptor, independent of the access loans.
     exact_target: Option<ExactTarget>,
     local_store: Option<(NodeId, NodeId)>,
 }
@@ -81,8 +78,6 @@ impl CallableOwner {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SingleBody {
     MutableCell(MutableCell),
-    /// A read-only body that is its sole capture, acquired at this local
-    /// arrow, so an invocation copies that value.
     Scalar(NodeId),
 }
 
@@ -119,21 +114,12 @@ struct Loan {
 enum LoanKind {
     Backing,
     Contents,
-    // A reference to one element slot of a List, held by the Option a
-    // lookup returns. The slot is destroyed with the List.
     ElementSlot,
     Suspension,
-    // External backing carried by an incoming exclusive Bool descriptor,
-    // not a borrow of the parameter's local storage.
     IncomingExclusive,
-    // Carried by an incoming shared i32 descriptor, not a loan of its slot.
     IncomingSharedI32,
-    // Shared access to a caller-owned field slot, keyed conservatively by
-    // the incoming parameter, not by the parameter's local storage.
     IncomingSharedSlot,
-    // Backing carried by an incoming owned Option<&string>, not its slot.
     IncomingSharedOptionBacking,
-    // Opaque caller backing, not a loan of the formal's storage.
     IncomingCallableBacking,
 }
 
@@ -158,7 +144,6 @@ impl LoanKind {
 enum Access {
     Observe,
     Exclusive,
-    // Check access through this holder's single exclusive backing loan.
     ThroughExclusive(Slot),
     EndScope,
 }
@@ -174,21 +159,19 @@ impl Edges {
     }
 }
 
-// This backward pass tracks possible future reads. A transfer to a slot or
-// leaving its scope kills liveness of the old version. The only cleanup that
-// can observe a borrowed value is the custom disposer of a record with a
-// reference member (`observing`). Its displacement reads the old value. Its
-// scope cleanup reads it on entry: the record stays live up to that boundary,
-// which itself retires dependents before their sources.
 fn liveness(
-    slots: &[Local<'_>],
-    code: &[Instruction<'_>],
-    calls: &[Call<'_, '_>],
-    cleanups: &[Vec<Slot>],
+    program: &build::Program<'_, '_>,
     retained: &BTreeMap<Slot, RetainedContents>,
-    observing: &[Slot],
     budget: &mut Budget,
 ) -> ResultOf<Vec<BTreeSet<Slot>>> {
+    let build::Program {
+        slots,
+        code,
+        calls,
+        cleanups,
+        observing_disposers: observing,
+        ..
+    } = program;
     budget.reserve(3 * code.len())?;
     let mut live = vec![BTreeSet::new(); code.len()];
     let mut users = vec![Vec::new(); code.len()];
@@ -199,7 +182,6 @@ fn liveness(
             users[next].push(pc);
         }
     }
-    // Screened by the build: no observing root, no added work.
     let mut cleanup_reads = Vec::new();
     if !observing.is_empty() {
         budget.reserve(code.len())?;
@@ -229,7 +211,7 @@ fn liveness(
             | Action::EndScope(_)
             | Action::CheckRetained => use_one(None, None),
             Action::CheckScopedReferenceResults { entries, .. } => (entries.map(Some), None),
-            Action::Init(slot) | Action::BorrowStatic(slot) | Action::End(slot) => {
+            Action::Init(slot) | Action::BorrowStatic { into: slot, .. } | Action::End(slot) => {
                 use_one(None, Some(slot))
             }
             Action::CommitList { into, .. } => use_one(None, Some(into)),
@@ -304,7 +286,6 @@ fn liveness(
                 into,
                 ..
             } => use_one(Some(receiver), Some(into)),
-            // External contents are already live at every instruction.
             Action::CopyThrough {
                 descriptor, into, ..
             } => use_one(Some(descriptor), into),
@@ -351,7 +332,6 @@ fn liveness(
         };
         let mut changed = false;
         for next in instruction.edges.successors() {
-            // A self-edge adds no new facts to this monotone solution.
             if next == pc {
                 continue;
             }
@@ -390,8 +370,6 @@ fn liveness(
             Action::Init(root) if slots[root].exclusive_member => {
                 root + 1..root + 1 + slots[root].members
             }
-            // A member replacement stages its loan next to the record's
-            // other members, so they stay live at the store as at `Init`.
             Action::Displace { target, .. }
                 if slots[slots[target].owner].exclusive_member && slots[target].owner != target =>
             {
@@ -400,13 +378,10 @@ fn liveness(
             }
             _ => 0..0,
         };
-        // The store releases the replaced member, so its old loan is not held.
         let replaced = match instruction.action {
             Action::Displace { target, .. } => Some(target),
             _ => None,
         };
-        // Caller storage can still expose its installed value until a write
-        // commits, even if normal local liveness would kill that version.
         for slot in used
             .into_iter()
             .flatten()
@@ -432,14 +407,6 @@ fn liveness(
     Ok(live)
 }
 
-/// Ruling 11 Q3: a member replacement that leaves two members of one record
-/// pointing at the same place rejects at the replacement, as construction
-/// does. A reborrow of a sibling member (held directly, through a local or
-/// through a call's result) carries a loan on that member's slot. It is the
-/// sibling's loan reborrowed, so the borrow check at its creation does not see
-/// an overlap: the store does. A reborrow of the replaced member itself is not
-/// one. Only a sibling reference member counts: a value member cannot point at
-/// the same place as the replaced reference.
 fn member_replacement_overlap(
     slots: &[Local<'_>],
     state: &[State],
@@ -494,7 +461,6 @@ fn conflict(
         }
     }
     let check = |loan: Loan, _: &mut Budget| -> ResultOf<()> {
-        // The parameter key for incoming backing is not a local place.
         if loan.kind.is_incoming() {
             return Ok(());
         }
@@ -503,8 +469,6 @@ fn conflict(
             Access::Exclusive | Access::ThroughExclusive(_) => true,
             Access::EndScope => loan.kind.borrows_local_storage(),
         };
-        // Keep the exact member for initialization, backing and MIR, but
-        // do not use distinct tuple positions as proof of disjoint access.
         let restriction = if loan.kind.borrows_local_storage()
             && matches!(
                 slots[loan.source].projection,
@@ -533,8 +497,6 @@ fn conflict(
                 budget.step(1)?;
                 check(loan, budget)?;
             }
-            // The alias may later extract a carried reference. Keep the
-            // target's current aggregate backing live until that use.
             if let Some(ExactTarget::Local(target)) = held.exact_target {
                 budget.step(1)?;
                 let root = slots[target].carried_loan_root(target);
@@ -592,9 +554,6 @@ fn borrowed_member_value(
     Ok(match binding {
         BorrowedMemberBinding::CopyScalar => Held::default(),
         BorrowedMemberBinding::CopyReference => {
-            // Borrow marks every local-storage loan already in
-            // the aggregate as Contents. Only Backing describes
-            // the new access to the enclosing storage.
             budget.step(held.loans.len())?;
             budget.reserve(held.loans.len())?;
             Held {
@@ -662,9 +621,6 @@ fn initialized(state: &State, site: NodeId) -> ResultOf<&Held> {
 
 fn shared_pair_owner(held: &Held, node: NodeId, budget: &mut Budget) -> ResultOf<Slot> {
     budget.step(held.loans.len())?;
-    // Contents loans describe the closure's stored references, not the
-    // descriptor's access to the closure itself. Only one shared backing
-    // loan can identify the actual receiver on this path.
     let mut backing = held
         .loans
         .iter()
@@ -748,23 +704,22 @@ fn forbid_custom_partial(
 }
 
 #[derive(Clone, Copy)]
-struct CleanupContext<'a, 'g> {
+struct CleanupContext<'r, 'a, 'g> {
     module: &'g Module,
-    disposer: Option<build::DisposerLookup<'a, 'g>>,
+    types: Option<&'r build::TypeQueries<'a, 'g>>,
 }
 
-impl<'g> From<&'g Module> for CleanupContext<'_, 'g> {
-    // A cleanup path without the typed lookup cannot certify a fresh error drop.
+impl<'g> From<&'g Module> for CleanupContext<'_, '_, 'g> {
     fn from(module: &'g Module) -> Self {
         Self {
             module,
-            disposer: None,
+            types: None,
         }
     }
 }
 
 fn cleanup_of<'g>(
-    context: CleanupContext<'_, 'g>,
+    context: CleanupContext<'_, '_, 'g>,
     local: Local<'g>,
     held: &Held,
     node: NodeId,
@@ -776,10 +731,8 @@ fn cleanup_of<'g>(
         StorageCleanup::FreshBoolResult(storage) => match held.origin {
             ValueOrigin::FreshResultOk => Ok(Cleanup::EndStorage(place)),
             ValueOrigin::FreshResultErr(origin) => {
-                // Provenance alone permits transfer, not destruction. Both
-                // ordinary and delivery exits must select on the actual wrapper.
                 context
-                    .disposer
+                    .types
                     .ok_or(Stop::Pending(node))?
                     .prove_fresh_error_drop(storage, node, budget)?;
                 Ok(Cleanup::DropFreshResultError {
@@ -799,6 +752,12 @@ fn cleanup_of<'g>(
         }),
         StorageCleanup::ReleaseGuard(release) => Ok(release.cleanup(place)),
         StorageCleanup::DisposeListI32(disposal) => Ok(disposal.cleanup(place)),
+        StorageCleanup::DisposeList(disposal) => Ok(Cleanup::DisposeList {
+            operand: place,
+            implementation: disposal.list.implementation,
+            bridge: disposal.list.bridge,
+            element: disposal.element,
+        }),
         StorageCleanup::DisposeOwnedListIterI32(disposal) => Ok(Cleanup::DisposeOwnedListIterI32 {
             cursor: place,
             implementation: disposal.implementation,
@@ -851,7 +810,7 @@ fn cleanup_of<'g>(
 }
 
 fn cleanup_operation<'g>(
-    context: CleanupContext<'_, 'g>,
+    context: CleanupContext<'_, '_, 'g>,
     local: Local<'g>,
     state: State,
     node: NodeId,
@@ -899,6 +858,7 @@ fn cleanup_operation<'g>(
         cleanup @ (Cleanup::DropFreshResultError { .. }
         | Cleanup::DropOptionPayload { .. }
         | Cleanup::DisposeListI32 { .. }
+        | Cleanup::DisposeList { .. }
         | Cleanup::DisposeOwnedListIterI32 { .. }
         | Cleanup::DisposeListText { .. }
         | Cleanup::DisposeOwnedListIterText { .. }
@@ -926,9 +886,6 @@ fn cleanup_operation<'g>(
     })
 }
 
-// Refine a stuck owner schedule only for flat tuples whose remaining
-// storage has no observable cleanup. Keep the reverse-position edges and
-// add dependencies on exact backing members, not their entire owners.
 fn finish_tuple_cleanup<'g>(
     module: &'g Module,
     slots: &[Local<'g>],
@@ -968,8 +925,6 @@ fn finish_tuple_cleanup<'g>(
             lower = Some(index);
         }
     }
-    // The slot order is declaration order, then ascending position. Pop the
-    // largest ready slot so an independent tie keeps the normal cleanup order.
     budget.reserve(3 * nodes.len())?;
     let mut indegrees = vec![0usize; nodes.len()];
     let mut edges = vec![Vec::new(); nodes.len()];
@@ -1031,8 +986,6 @@ fn finish_tuple_cleanup<'g>(
     Ok(())
 }
 
-// A flat record can keep its ordinary reverse field order when every
-// intra-record edge already points from a later view to an earlier leaf.
 fn can_end_record_in_reverse_order(
     slots: &[Local<'_>],
     state: &[State],
@@ -1086,8 +1039,8 @@ enum Boundary {
     Replacement,
 }
 
-fn cleanup_boundary<'a, 'g: 'a>(
-    context: impl Into<CleanupContext<'a, 'g>>,
+fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
+    context: impl Into<CleanupContext<'r, 'a, 'g>>,
     slots: &[Local<'g>],
     state: &mut [State],
     scope: &[Slot],
@@ -1109,8 +1062,6 @@ fn cleanup_boundary<'a, 'g: 'a>(
         let rank = scope.binary_search(&owner).ok()?;
         matches!(state[owner], State::Initialized(_)).then_some(rank)
     };
-    // Count an incoming edge at each source for every dependent that must
-    // retire before it. Only initialized storage participates.
     for (i, &slot) in scope.iter().enumerate() {
         budget.step(1)?;
         if !matches!(state[slot], State::Initialized(_)) {
@@ -1157,8 +1108,6 @@ fn cleanup_boundary<'a, 'g: 'a>(
         budget.step(1)?;
         let slot = scope[i];
         visit_loans(state, slots[slot].storage(slot), budget, |loan, _| {
-            // A ready owner had no counted self-edges; its field cleanup
-            // satisfies any admitted internal dependencies.
             if let Some(source) = source_rank(&loan, state).filter(|&source| source != i) {
                 indegrees[source] -= 1;
                 if indegrees[source] == 0 {
@@ -1175,9 +1124,6 @@ fn cleanup_boundary<'a, 'g: 'a>(
             } = boundary
             && remainder != slot
         {
-            // This lexical alias ends before the outer disposer has returned.
-            // Its source-level storage still goes out of scope. Keep only the
-            // compiler's remaining cleanup responsibility for the epilogue.
             if !matches!(state[remainder], State::Vacant) {
                 return Err(Stop::Pending(node));
             }
@@ -1195,8 +1141,6 @@ fn cleanup_boundary<'a, 'g: 'a>(
         }
         if let Some(implementation) = owed_disposer(slots[slot], &state[slot]) {
             require_initialized(slots, state, slot, node, budget)?;
-            // The selected body owns the record and runs its remaining-field
-            // cleanup. This boundary must not repeat it.
             actions.push(Cleanup::InvokeDisposer {
                 operand: slots[slot].place(module),
                 implementation,
@@ -1262,9 +1206,6 @@ fn cleanup_boundary<'a, 'g: 'a>(
     Ok(actions)
 }
 
-// No surviving future use may depend on a retired storage version. Forget the
-// obsolete edges of holders that are dead, and drop parent-only restrictions
-// when the parent descriptor's storage ends without retiring its referent.
 fn retire_loans(
     slots: &[Local<'_>],
     state: &mut [State],
@@ -1288,10 +1229,6 @@ fn retire_loans(
     Ok(())
 }
 
-/// The store a strong update makes into caller contents: the assigning node
-/// and the first body-local borrow the installed value holds. The scan reads
-/// the loans of `incoming`, which the action consumes right after, so each loan
-/// set is read once, after it was charged where it was built.
 fn assigned_local_store(value: &Held, node: NodeId) -> Option<(NodeId, NodeId)> {
     value
         .loans
@@ -1350,7 +1287,6 @@ fn check_retained(
             });
         }
     }
-    // Local access restrictions in outward storage need a supported contract.
     if let Some(site) = unhandled_restriction {
         return Err(Stop::Pending(site));
     }
@@ -1366,9 +1302,6 @@ struct CalleeEntry<'g> {
 fn flat_action(action: Action<'_>, slots: &[Local<'_>]) -> bool {
     match action {
         Action::Displace { target, .. } => slots[target].cleanup == StorageCleanup::End,
-        // A checked List<i32> index, its backing release and a protected
-        // guard release are leaf actions in this static frame. None
-        // introduces a call-entry checkpoint.
         Action::Dispose {
             target: WrittenDisposal::Descriptor,
             ..
@@ -1419,8 +1352,6 @@ struct BlockInput {
     previous: Option<usize>,
 }
 
-// Index the most recent input per PC. Alternate inputs use links in the
-// worklist itself; they do not grow a second map of wide keys.
 #[derive(Default)]
 struct KnownStates {
     heads: BTreeMap<Pc, usize>,
@@ -1429,8 +1360,6 @@ struct KnownStates {
 
 impl KnownStates {
     fn add(&mut self, pc: Pc, state: Vec<State>, budget: &mut Budget) -> ResultOf<usize> {
-        // Preserve the indexed PC probe and one input-width charge. Reading
-        // loan lengths is covered by the slot walk, before comparing contents.
         let mut width = state.len().checked_add(1).ok_or(Stop::Limit)?;
         budget.step(width)?;
         for slot in &state {
@@ -1453,8 +1382,6 @@ impl KnownStates {
                 budget.step(width)?;
             }
         }
-        // One worklist record, a head only for a new PC, and both the saved
-        // input and the mutable execution copy. No allocation before reserve.
         let entries = state
             .len()
             .checked_mul(2)
@@ -1480,30 +1407,21 @@ impl KnownStates {
     }
 }
 
-// Reuse the ordinary pre-instruction states and the checked graph's callee
-// identities. Taking ownership of these already-accounted collections does
-// not run a speculative walk or charge ordinary-only callers for admission.
 pub(super) struct CancellationTrace<'a, 'g> {
     module: &'g Module,
-    disposer: build::DisposerLookup<'a, 'g>,
+    types: build::TypeQueries<'a, 'g>,
     body: NodeId,
     slots: Vec<Local<'g>>,
     locals: Vec<Slot>,
     params: Vec<Slot>,
     retained: BTreeMap<Slot, RetainedContents>,
     facts: BuildFacts<'a, 'g>,
-    bindings: BTreeMap<&'g DeclarationId, Slot>,
+    named: OrdinalMap<Slot>,
     code: Vec<Instruction<'g>>,
     calls: Vec<Call<'a, 'g>>,
     known: KnownStates,
     live: Vec<BTreeSet<Slot>>,
-    flat: bool,
-    loop_delivery: bool,
-    forwarding_backedge: bool,
-    loop_owner: bool,
-    branching: bool,
-    calls_reached: usize,
-    call_block: Option<usize>,
+    delivery: DeliveryShape,
 }
 
 pub(super) struct EnabledRetainingCall<'a, 'g> {
@@ -1535,10 +1453,6 @@ impl<'g> EnabledRetainingCall<'_, 'g> {
             return Ok(None);
         };
         let callee = trace.module;
-        // Callee ownership states use formal slots. Its incoming shared
-        // backing is opaque, not storage owned by that frame. Check its actual
-        // feasible exits before retiring any caller storage. Caller loans keep
-        // the concrete old and compatible new sources alive across this check.
         let Some(callee_proof) = trace
             .finish(&body, |_, _, _| Ok(None), false, false, budget)
             .map_err(|stop| (callee, stop))?
@@ -1610,7 +1524,7 @@ impl<'g> CancellationTrace<'_, 'g> {
     fn frame(&self) -> CancellationFrame<'_, 'g> {
         CancellationFrame {
             module: self.module,
-            disposer: Some(self.disposer),
+            types: Some(&self.types),
             slots: &self.slots,
             locals: &self.locals,
             params: &self.params,
@@ -1620,8 +1534,7 @@ impl<'g> CancellationTrace<'_, 'g> {
     }
 
     pub(super) fn retaining_parameters(&self) -> Option<[Place<'g>; 3]> {
-        // Compose only a flat leaf with a possible body checkpoint.
-        if !self.flat || !self.loop_delivery || self.calls_reached != 0 {
+        if !self.delivery.flat || !self.delivery.loop_delivery || self.delivery.calls_reached != 0 {
             return None;
         }
         let &[slot, input, gate] = self.params.as_slice() else {
@@ -1632,13 +1545,13 @@ impl<'g> CancellationTrace<'_, 'g> {
     }
 
     pub(super) fn retaining_call_block(&self) -> Option<usize> {
-        if self.flat
-            && !self.branching
-            && !self.loop_delivery
-            && self.calls_reached == 1
+        if self.delivery.flat
+            && !self.delivery.branching
+            && !self.delivery.loop_delivery
+            && self.delivery.calls_reached == 1
             && self.retained.is_empty()
         {
-            self.call_block
+            self.delivery.call_block
         } else {
             None
         }
@@ -1678,9 +1591,6 @@ impl<'g> CancellationTrace<'_, 'g> {
         if access != argument || input != source {
             return Ok(None);
         }
-        // The sole reached call in this straight frame is unmasked. Its
-        // direct immutable Bool input admits both values, independently of
-        // reaching the call. No caller-side correlation is discarded.
         budget.step(1)?;
         let Some(NodeFactKind::Expression(facts)) = self.fact_kind(node) else {
             return Ok(None);
@@ -1730,9 +1640,6 @@ impl<'g> CancellationTrace<'_, 'g> {
             }
             insert_loan(&mut backing, loan, budget)?;
         }
-        // These stages become callee parameters, not caller cleanup operands.
-        // Bound the slot by its old and sole compatible input loans, never by
-        // the transient access loan. Entry itself still has the old contents.
         let loans = loan_set(backing, budget)?;
         if self.facts.is_indexed() {
             budget.step(state.len())?;
@@ -1764,10 +1671,6 @@ impl<'g> CancellationTrace<'_, 'g> {
         }))
     }
 
-    // Dynamic branches only admit a direct read of an immutable Bool
-    // parameter. Values of locals, arbitrary expressions and call results
-    // are not independent choices. The ordinary CFG's one-way edges already
-    // exclude branches ruled out by the typed outcomes.
     fn branch_parameter(&self, mut node: NodeId, budget: &mut Budget) -> ResultOf<Option<Slot>> {
         use crate::parser::NodeKind;
 
@@ -1798,24 +1701,20 @@ impl<'g> CancellationTrace<'_, 'g> {
             return Ok(None);
         }
         if self.facts.is_indexed() {
-            // Include the binding equality test and all possible map probes.
-            let width = path
-                .root
-                .module
-                .path
-                .len()
-                .checked_add(1)
-                .ok_or(Stop::Limit)?;
             budget.step(
-                width
-                    .checked_mul(self.bindings.len() + 1)
+                path.root
+                    .module
+                    .path
+                    .len()
+                    .checked_add(1)
                     .ok_or(Stop::Limit)?,
             )?;
         }
         if facts.binding != Some(path.root) {
             return Ok(None);
         }
-        let slot = self.bindings[path.root];
+        budget.step(1)?;
+        let slot = self.named[path.root];
         Ok((slot < u64::BITS as usize).then_some(slot))
     }
 
@@ -1827,8 +1726,8 @@ impl<'g> CancellationTrace<'_, 'g> {
         unknown_entry: bool,
         budget: &mut Budget,
     ) -> ResultOf<Option<Cancellation<'g>>> {
-        let mut complete = self.flat && !unknown_entry;
-        let checkpoints = self.loop_delivery || known_entry;
+        let mut complete = self.delivery.flat && !unknown_entry;
+        let checkpoints = self.delivery.loop_delivery || known_entry;
         if !complete && (!checkpoints || self.retained.is_empty()) {
             return Ok(None);
         }
@@ -1837,10 +1736,6 @@ impl<'g> CancellationTrace<'_, 'g> {
             return frame.entry(self.known.input(mir.entry), self.body, budget);
         }
 
-        // A path condition is the pair of true and false parameter masks.
-        // Check before pushing, including a repeated loop path. Every key
-        // and worklist item is charged, so state splitting cannot grow past
-        // the caller's work and entry limits.
         let mut visited = BTreeSet::new();
         let mut pending = Vec::new();
         let enqueue = |path,
@@ -1883,9 +1778,6 @@ impl<'g> CancellationTrace<'_, 'g> {
             if (callee.is_some() || matches!(action, Action::BudgetBackedge { .. }))
                 && !deliveries.contains_key(&block)
             {
-                // Even after losing the receipt, a feasible independent path
-                // can expose a forbidden outward loan. Don't build cleanup
-                // or accumulate successors for a proof we cannot publish.
                 let admitted = frame.check(self.known.input(block), node, budget)?;
                 complete &= admitted;
                 if complete {
@@ -1909,8 +1801,6 @@ impl<'g> CancellationTrace<'_, 'g> {
                         continue;
                     };
                     let bit = 1u64 << slot;
-                    // The condition has already read its parameter. Preserve that
-                    // decision only if another read is possible, including on a backedge.
                     budget.step(1)?;
                     let keep = if self.live[pc].contains(&slot) {
                         bit
@@ -1938,7 +1828,7 @@ impl<'g> CancellationTrace<'_, 'g> {
                 Terminator::FinishStartup | Terminator::FinishExpectation => return Ok(None),
             }
         }
-        if !complete || (self.loop_owner && !feasible_backedge) {
+        if !complete || (self.delivery.loop_owner && !feasible_backedge) {
             return Ok(None);
         }
 
@@ -1969,7 +1859,7 @@ impl<'g> CancellationTrace<'_, 'g> {
 
 struct CancellationFrame<'a, 'g> {
     module: &'g Module,
-    disposer: Option<build::DisposerLookup<'a, 'g>>,
+    types: Option<&'a build::TypeQueries<'a, 'g>>,
     slots: &'a [Local<'g>],
     locals: &'a [Slot],
     params: &'a [Slot],
@@ -2018,8 +1908,6 @@ impl<'g> CancellationFrame<'_, 'g> {
                     match held.origin {
                         ValueOrigin::FreshResultOk => {}
                         ValueOrigin::FreshResultErr(_) if !scoped_join => {}
-                        // A live parent error is outside the scoped parent
-                        // exit, separately from checked child-stage retirement.
                         _ => return Ok(false),
                     }
                 }
@@ -2027,12 +1915,10 @@ impl<'g> CancellationFrame<'_, 'g> {
                     && self.locals.binary_search(&slot).is_err()
                     && self.params.binary_search(&slot).is_err()
                 {
-                    // Nested scopes and in-flight staging are not flat boundaries.
                     return Ok(false);
                 }
             }
         }
-        // Check outward storage before ending even the first local owner.
         match check_retained(
             self.retained,
             state,
@@ -2053,7 +1939,6 @@ impl<'g> CancellationFrame<'_, 'g> {
     ) -> ResultOf<CancellationExit<'g>> {
         let outward = self.retained.iter().next();
         let contents = outward.map(|(_, contents)| contents.slot());
-        // The outward evidence and the live-set member are distinct entries.
         budget.reserve(usize::from(outward.is_some()))?;
         let retained = outward.map(|(&parameter, contents)| RetainedAtDelivery {
             parameter: self.slots[parameter].place(self.module),
@@ -2068,13 +1953,9 @@ impl<'g> CancellationFrame<'_, 'g> {
         if self.indexed && matches!(state, Cow::Borrowed(_)) {
             budget.step(state.len())?;
         }
-        // Preserve the exit scratch charge even when reusing the suspended
-        // caller's buffer rather than making a second copy.
         budget.reserve(state.len() + usize::from(contents.is_some()))?;
         let mut abandoned = state.into_owned();
         let mut live = BTreeSet::from_iter(contents);
-        // The lexical body ends before parameter storage. Within a boundary
-        // all initialized dependents are scheduled before their sources.
         budget.reserve(self.params.len())?;
         live.extend(self.params.iter().copied());
         let boundary = (
@@ -2086,7 +1967,7 @@ impl<'g> CancellationFrame<'_, 'g> {
         );
         let context = CleanupContext {
             module: self.module,
-            disposer: self.disposer,
+            types: self.types,
         };
         let mut cleanup = cleanup_boundary(
             context,
@@ -2137,11 +2018,6 @@ pub(super) struct ReplacementCandidate<'g> {
 }
 
 impl<'g> ReplacementCandidate<'g> {
-    // `body` is the checked active contract for `implementation`, and `entry`
-    // belongs to the checked, empty, zero-argument `callee`. Prove that the
-    // active frame actually reaches that callee and has a single continuation
-    // through primitive cleanup and the deferred-field epilogue. Never ask
-    // the leaf's enabled-frame judgment to exit this active frame.
     pub(super) fn finish(
         self,
         caller: &Mir<'g>,
@@ -2168,7 +2044,7 @@ impl<'g> ReplacementCandidate<'g> {
                     from,
                     into: Some(into),
                 } if transfer.is_none() && from.field().is_some() && into.projection.is_none() => {}
-                Operation::Call(callee) if checkpoint.is_none() && transfer.is_none() => {
+                Operation::Call { callee, .. } if checkpoint.is_none() && transfer.is_none() => {
                     if !std::ptr::eq(*callee, self.site.callee) {
                         return Ok(None);
                     }
@@ -2250,8 +2126,6 @@ impl<'g> ReplacementCandidate<'g> {
     }
 }
 
-/// A bounded replacement state: exactly the designated regions are live,
-/// with no carried loans or other ownership contracts in those regions.
 fn replacement_state(
     state: &[State],
     first: Range<Slot>,
@@ -2272,7 +2146,6 @@ fn replacement_state(
     Ok(true)
 }
 
-// Read the adjacent ordinary successors without another CFG walk or state copy.
 fn replacement_site<'g>(
     blocks: &[Block<'g>],
     code: &[Instruction<'g>],
@@ -2304,7 +2177,7 @@ fn replacement_site<'g>(
     let Terminator::Goto(post_install_call) = blocks[installation].terminator else {
         return None;
     };
-    let Operation::Call(callee) = blocks[post_install_call].operation else {
+    let Operation::Call { callee, .. } = blocks[post_install_call].operation else {
         return None;
     };
     Some(ReplacementSite {
@@ -2319,8 +2192,6 @@ fn replacement_site<'g>(
 }
 
 impl<'g> ReplacementCandidate<'g> {
-    // Only after the two canonical entry contexts are established is there
-    // a delivery exit to construct. All inputs were moved from ordinary flow.
     fn installed_exit(
         &self,
         caller: &Mir<'g>,
@@ -2339,15 +2210,13 @@ impl<'g> ReplacementCandidate<'g> {
         let known = &self.known;
         let frame = CancellationFrame {
             module: self.module,
-            disposer: None,
+            types: None,
             slots: &self.slots,
             locals: &self.locals,
             params: &self.params,
             retained: &BTreeMap::new(),
             indexed: self.indexed,
         };
-        // Admit a reached, move-only prefix. An ordinary call contract would
-        // not establish that an arbitrary operation before the region returns.
         for (index, block) in blocks[..displacement].iter().enumerate() {
             budget.step(1)?;
             if !matches!(block.operation, Operation::Move { from, into: Some(into) }
@@ -2374,7 +2243,6 @@ impl<'g> ReplacementCandidate<'g> {
         for field in old.clone().skip(1) {
             budget.step(1)?;
             let local = slots[field];
-            // Field + primitive Drop is an owned string in this storage model.
             if !matches!(local.projection, Some(Projection::Field(_)))
                 || local.cleanup != StorageCleanup::Drop
                 || local.custom_disposer.is_some()
@@ -2393,8 +2261,6 @@ impl<'g> ReplacementCandidate<'g> {
         {
             return Ok(None);
         }
-        // Build the exit from the post-install OWNER STATE, not from a normal
-        // suffix or from the old displacement action. No other storage is live.
         let on_delivery = match frame.exit(
             installed.into(),
             blocks[post_install_call].site.node,
@@ -2428,242 +2294,86 @@ pub(super) fn run<'a, 'g>(
     collect_trace: bool,
     mut cache: Option<&mut QueryCache<'a, 'g>>,
 ) -> ResultOf<Lowered<'a, 'g>> {
-    let application_function =
-        collect_trace && build.module.key.origin == crate::loader::Origin::Application;
-    let mut candidate = application_function
-        && !build.retains_exclusive_bool
-        && build.retained.len() <= 1
-        && !matches!(
-            build.retained.values().next(),
-            Some(RetainedContents::TwoHop(_))
-        );
-    let mut flat = true;
-    let mut loop_owner = false;
-    let mut fresh_result = false;
-    let mut loop_delivery = false;
-    let mut forwarding_backedge = false;
-    let mut branching = false;
-    let mut calls_reached = 0;
-    let mut call_block = None;
-    let mut displacement = None;
-    let mut active_leaf = None;
-    let mut single_active_call = true;
-    let mut replacement_candidate = application_function && build.retained.is_empty();
+    let mut admission = Admission::new(&build, collect_trace, active.is_some());
     let Build {
-        typed,
-        copied_origins,
-        declared_shared_frame,
+        types,
+        callable_evidence:
+            build::CallableEvidence {
+                copied_origins,
+                declared_shared_frame,
+            },
+        consumed_receiver,
         module,
         body,
         mut facts,
+        bindings: build::Bindings { named, .. },
+        program,
+        contract,
+        budget,
+        ..
+    } = build;
+    let typed = types.typed;
+    let cleanup_context = CleanupContext {
+        module,
+        types: Some(&types),
+    };
+    let live = liveness(&program, &contract.retained, budget)?;
+    let (state, unsupported_cleanup) =
+        entry_state(&program, &contract, &params, active, body, budget)?;
+    let FrameContract {
+        retained,
+        retains_exclusive_bool,
+        incoming_list_arrow,
         callable_frame,
-        locals: bindings,
-        return_contract,
+        ..
+    } = contract;
+    let build::Program {
         slots,
         code,
         calls,
         list_arrow_pairs,
-        incoming_list_arrow,
         mut cleanups,
         body_scope,
-        list_delivery_loop,
-        dispose,
-        retained,
-        retains_exclusive_bool,
-        incoming_exclusive_bools,
-        incoming_shared_i32,
-        observing_disposers,
-        budget,
-        ..
-    } = build;
-    let disposer = build::DisposerLookup { typed, dispose };
-    let cleanup_context = CleanupContext {
-        module,
-        disposer: Some(disposer),
-    };
-    let live = liveness(
-        &slots,
-        &code,
-        &calls,
-        &cleanups,
-        &retained,
-        &observing_disposers,
-        budget,
-    )?;
+        observing_disposers: _,
+    } = program;
+    let (slots, slot_types) = slots.into_parts();
     let empty = Held::default();
     let mut known = KnownStates::default();
     let mut blocks = Vec::new();
-    // A worklist index is also the eventual MIR block index.
-    budget.reserve(slots.len())?;
-    let mut state: Vec<_> = slots
-        .iter()
-        .map(|slot| {
-            // These transfers have only an ordinary-exit proof.
-            if slot.reference_option.is_some()
-                || matches!(
-                    slot.cleanup,
-                    StorageCleanup::DisposeOwnedListIterI32(_)
-                        | StorageCleanup::DisposeListText(_)
-                        | StorageCleanup::DisposeOwnedListIterText(_)
-                        | StorageCleanup::DisposeListOptionText { .. }
-                        | StorageCleanup::DisposeOwnedListIterOptionText(_)
-                        | StorageCleanup::DisposeOwnedListIterRecordText(_)
-                )
-            {
-                candidate = false;
-                replacement_candidate = false;
-            }
-            // An owned List<i32> backing or LockGuard<i32> is released on
-            // delivery only from the leaf frame of the simple loop below.
-            loop_owner |= matches!(
-                slot.cleanup,
-                StorageCleanup::DisposeListI32(_) | StorageCleanup::ReleaseGuard(_)
-            );
-            fresh_result |= matches!(slot.cleanup, StorageCleanup::FreshBoolResult(_));
-            candidate = candidate
-                && slot.projection.is_none()
-                && slot.members == 0
-                && slot.custom_disposer.is_none()
-                && matches!(
-                    slot.cleanup,
-                    StorageCleanup::End
-                        | StorageCleanup::Drop
-                        | StorageCleanup::DisposeListI32(_)
-                        | StorageCleanup::ReleaseGuard(_)
-                        | StorageCleanup::FreshBoolResult(_)
-                );
-            State::Vacant
-        })
-        .collect();
-    // This admits the installed owner in a leaf frame only; in particular
-    // it adds no contract for outward storage or for transferred call frames.
-    candidate &= !loop_owner || (list_delivery_loop.is_some() && retained.is_empty());
+    admission.screen_slots(&slots, retained.is_empty());
     for &slot in &params {
-        let region = slots[slot].storage(slot);
-        budget.step(region.len())?;
-        // Parameters do not supply a checked fresh residence at frame entry.
-        candidate &= !matches!(slots[slot].cleanup, StorageCleanup::FreshBoolResult(_));
-        state[region].fill(State::Initialized(empty.clone()));
-        if let Some(option @ (ReferenceOption::Shared | ReferenceOption::Exclusive)) =
-            slots[slot].reference_option
-        {
-            let exclusive = option == ReferenceOption::Exclusive;
-            budget.reserve(1)?;
-            state[slot] = State::Initialized(Held {
-                loans: Arc::from([Loan {
-                    source: slot,
-                    site: slots[slot].node,
-                    exclusive,
-                    kind: if exclusive {
-                        LoanKind::IncomingExclusive
-                    } else {
-                        LoanKind::IncomingSharedOptionBacking
-                    },
-                }]),
-                ..Held::default()
-            });
-        }
-    }
-    for source in incoming_shared_i32 {
-        budget.step(1 + params.len().max(1).ilog2() as usize)?;
-        if params.binary_search(&source).is_err() {
-            return Err(Stop::Pending(body));
-        }
-        budget.reserve(1)?;
-        state[source] = State::Initialized(Held {
-            loans: Arc::from([Loan {
-                source,
-                site: slots[source].node,
-                exclusive: false,
-                kind: LoanKind::IncomingSharedI32,
-            }]),
-            ..Held::default()
-        });
-    }
-    if let Some((view, backing, exclusive)) = incoming_list_arrow {
-        budget.reserve(1)?;
-        state[view] = State::Initialized(Held {
-            loans: Arc::from([Loan {
-                source: backing,
-                site: slots[view].node,
-                exclusive,
-                kind: LoanKind::Backing,
-            }]),
-            ..Held::default()
-        });
+        admission.screen_parameter(&slots[slot]);
     }
     let mut callable_exported = false;
-    let mut unsupported_cleanup = Vec::new();
-    if let Some((layout, _)) = callable_frame {
-        budget.step(slots.len())?;
-        for (slot, local) in slots.iter().enumerate() {
-            if local.custom_disposer.is_some()
-                || !matches!(local.cleanup, StorageCleanup::End | StorageCleanup::Drop)
-            {
-                budget.reserve(1)?;
-                unsupported_cleanup.push(slot);
-            }
-        }
-        let [formal] = params.as_slice() else {
-            return Err(Stop::Pending(body));
-        };
-        budget.reserve(1)?;
-        state[*formal] = State::Initialized(Held {
-            callable_owner: Some(CallableOwner::Formal(layout)),
-            loans: Arc::from([Loan {
-                source: *formal,
-                site: slots[*formal].node,
-                exclusive: layout.0[0] == CallableField::ExclusiveBool,
-                kind: LoanKind::IncomingCallableBacking,
-            }]),
-            ..Held::default()
-        });
-    }
-    for source in incoming_exclusive_bools {
-        budget.step(1)?;
-        budget.reserve(1)?;
-        state[source] = State::Initialized(Held {
-            loans: Arc::from([Loan {
-                source,
-                site: slots[source].node,
-                exclusive: true,
-                kind: LoanKind::IncomingExclusive,
-            }]),
-            ..Held::default()
-        });
-    }
-    for (&parameter, &contents) in &retained {
-        budget.step(1)?;
-        match contents {
-            RetainedContents::OneHop(contents) => {
-                state[parameter] = State::Initialized(Held {
-                    exact_target: Some(ExactTarget::Caller {
-                        parameter,
-                        contents,
-                    }),
-                    ..Held::default()
-                });
-            }
-            RetainedContents::TwoHop(contents) => {
-                // Incoming final backing is opaque. There are no tracked
-                // body-local loans yet, and no one-hop target for the route.
-                state[contents] = State::Initialized(empty.clone());
-            }
-        }
-    }
-    if let Some(frame) = active {
-        state[frame.operand] = State::Initialized(Held {
-            disposal_started_at: Some(slots[frame.operand].node),
-            ..Held::default()
-        });
-    }
     let remainder = active.map(|frame| frame.remainder);
+    let frame = transfer::Frame {
+        typed,
+        module,
+        slots: &slots,
+        calls: &calls,
+        live: &live,
+        params: &params,
+        retained: &retained,
+        retains_exclusive_bool,
+        cleanups: &cleanups,
+        body_scope,
+        list_arrow_pairs: &list_arrow_pairs,
+        incoming_list_arrow,
+        copied_origins: &copied_origins,
+        declared_shared_frame,
+        callable_frame,
+        active,
+        unsupported_cleanup: &unsupported_cleanup,
+        types: &types,
+        cleanup_context,
+        remainder,
+        indexed: facts.is_indexed(),
+    };
     let entry = known.add(entry, state, budget)?;
     let mut blocked = None;
     while blocks.len() < known.blocks.len() {
         let input = &known.blocks[blocks.len()];
         let pc = input.pc;
-        // The insertion reserved this copy alongside the saved input.
         let mut state = input.state.clone();
         let Instruction {
             node,
@@ -2671,2319 +2381,37 @@ pub(super) fn run<'a, 'g>(
             edges,
         } = code[pc];
         let site = site_at(module, node);
-        let local = |slot: Slot| slots[slot].place(module);
-        // Budget backedges have no ordinary MIR operation. Don't mistake
-        // one with a fresh successor state for a straight-line disposer.
-        if active.is_some() && matches!(action, Action::BudgetBackedge { .. }) {
-            single_active_call = false;
-        }
-        if loop_owner
-            && candidate
-            && let Some((loop_node, test)) = list_delivery_loop
-        {
-            // Any other reached branch, call, or backedge is outside this
-            // leaf proof. In particular, do not pay for a speculative path
-            // walk that will veto a local condition or a live nested scope.
-            candidate = !matches!(action, Action::Call(_))
-                && (!matches!(action, Action::BudgetBackedge { .. }) || node == loop_node)
-                && (!matches!(edges, Edges::Branch { .. }) || node == test);
-        }
-        if matches!(
-            action,
-            Action::CallListArrows { .. } | Action::ScopedJoin { .. }
-        ) {
-            candidate = false;
-            replacement_candidate = false;
-            single_active_call = false;
-        }
-        // Tag reached sites during the ordinary visit without a second walk.
-        if candidate {
-            flat &= flat_action(action, &slots);
-            fresh_result |= matches!(
+        admission.observe(
+            (action, edges, node),
+            blocks.len(),
+            &slots,
+            &calls,
+            facts.is_indexed(),
+            budget,
+        )?;
+        let mut effects = Effects::default();
+        let operation = transfer(
+            &frame,
+            Step {
+                pc,
+                node,
+                site,
+                edges,
                 action,
-                Action::ConstructVariant {
-                    fresh_result_ok: true,
-                    ..
-                } | Action::ConstructResultError {
-                    fresh_storage: Some(_),
-                    ..
-                }
-            );
-            if let Action::BudgetBackedge {
-                forwarding_possible,
-            } = action
-            {
-                loop_delivery = true;
-                forwarding_backedge |= forwarding_possible;
-            }
-            branching |= matches!(edges, Edges::Branch { .. });
-            if let Action::Call(index) = action {
-                calls_reached += 1;
-                call_block = Some(blocks.len());
-                if let Some((id, _)) = return_contract {
-                    let callee = calls[index].callee;
-                    if callee.start == id.start && callee.kind == id.kind {
-                        if facts.is_indexed() {
-                            budget.step(id.module.path.len().checked_add(1).ok_or(Stop::Limit)?)?;
-                        }
-                        flat &= callee != id;
-                    }
-                }
-            }
+            },
+            &mut state,
+            &mut facts,
+            cache.as_deref_mut(),
+            &mut effects,
+            budget,
+        );
+        callable_exported |= effects.callable_exported;
+        if effects.ends_candidate {
+            admission.end_candidate();
         }
-        let mut join_resume = None;
-        let mut fresh_result_storage = None;
-        let operation = (|| -> ResultOf<_> {
-            if callable_frame.is_some() {
-                // A bound transfer has no proof for other calls or protected
-                // cleanup. Stop this path, not independent paths in the body.
-                budget.step(1 + unsupported_cleanup.len())?;
-                if matches!(
-                    action,
-                    Action::Call(_)
-                        | Action::Dispose { .. }
-                        | Action::ConstructResultError { .. }
-                        | Action::WrapResultFailure { .. }
-                        | Action::DropResultFailure { .. }
-                        | Action::CopyClosure { .. }
-                        | Action::CallListArrows { .. }
-                        | Action::ScopedJoin { .. }
-                        | Action::InvokeClosurePair { .. }
-                        | Action::InvokeDeclaredShared { .. }
-                        | Action::InvokeMutableI32Cell { .. }
-                ) || unsupported_cleanup
-                    .iter()
-                    .any(|&slot| matches!(state[slot], State::Initialized(_)))
-                {
-                    return Err(Stop::Pending(node));
-                }
-            }
-            Ok(match action {
-                Action::None | Action::BudgetBackedge { .. } => Operation::None,
-                Action::Init(slot) => {
-                    for field in slots[slot].storage(slot).skip(1) {
-                        budget.step(1)?;
-                        initialized(&state[field], node)?;
-                    }
-                    state[slot] = State::Initialized(empty.clone());
-                    Operation::Initialize(local(slot))
-                }
-                Action::BorrowStatic(slot) => {
-                    // The backing is static: no owner, no loan, nothing to end.
-                    state[slot] = State::Initialized(empty.clone());
-                    Operation::BorrowStatic {
-                        holder: local(slot),
-                    }
-                }
-                Action::CommitList {
-                    first,
-                    count,
-                    into,
-                    backing,
-                    provider,
-                } => {
-                    // Only this builder's private, borrow-free string or
-                    // string-field record stages can reach commitment. The
-                    // destination has no live owner.
-                    if matches!(state[into], State::Initialized(_)) {
-                        return Err(Stop::Pending(node));
-                    }
-                    let width = slots[first].storage(first).len();
-                    let scalars = matches!(slots[into].cleanup, StorageCleanup::DisposeListI32(_));
-                    budget.step(count * width)?;
-                    budget.reserve(count)?;
-                    let mut elements = Vec::with_capacity(count);
-                    for (index, stage) in state[first..first + count * width]
-                        .chunks_mut(width)
-                        .enumerate()
-                    {
-                        for slot in stage.iter_mut() {
-                            initialized(slot, node)?;
-                            // A scalar stage is ended, as an equality ends its scratch.
-                            *slot = if scalars {
-                                State::Vacant
-                            } else {
-                                State::Moved(node)
-                            };
-                        }
-                        elements.push(local(first + index * width));
-                    }
-                    state[into] = State::Initialized(empty.clone());
-                    if scalars {
-                        Operation::CommitListI32 {
-                            elements,
-                            into: local(into),
-                            backing,
-                            provider,
-                        }
-                    } else if width == 1 {
-                        Operation::CommitListText {
-                            elements,
-                            into: local(into),
-                            backing,
-                            provider,
-                        }
-                    } else {
-                        Operation::CommitListRecordText {
-                            elements,
-                            into: local(into),
-                            backing,
-                            provider,
-                        }
-                    }
-                }
-                Action::OpenOwnedList {
-                    source,
-                    cursor,
-                    backing,
-                    source_backing,
-                    provider,
-                } => {
-                    require_initialized(&slots, &state, source, node, budget)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        source,
-                        (node, Conflict::Release),
-                        Access::Exclusive,
-                        budget,
-                    )?;
-                    state[source] = State::Moved(node);
-                    retire_loans(&slots, &mut state, &[source], budget)?;
-                    state[cursor] = State::Initialized(empty.clone());
-                    if matches!(
-                        slots[cursor].cleanup,
-                        StorageCleanup::DisposeOwnedListIterRecordText(_)
-                    ) {
-                        Operation::OpenOwnedListRecordText {
-                            source: local(source),
-                            cursor: local(cursor),
-                            source_backing: source_backing.ok_or(Stop::Pending(node))?,
-                            cursor_backing: backing,
-                            provider,
-                        }
-                    } else if matches!(
-                        slots[cursor].cleanup,
-                        StorageCleanup::DisposeOwnedListIterOptionText(_)
-                    ) {
-                        Operation::OpenOwnedListOptionText {
-                            source: local(source),
-                            cursor: local(cursor),
-                            source_backing: source_backing.ok_or(Stop::Pending(node))?,
-                            cursor_backing: backing,
-                            provider,
-                        }
-                    } else if let Some(source_backing) = source_backing {
-                        Operation::OpenOwnedListText {
-                            source: local(source),
-                            cursor: local(cursor),
-                            source_backing,
-                            cursor_backing: backing,
-                            provider,
-                        }
-                    } else {
-                        Operation::OpenOwnedListI32 {
-                            source: local(source),
-                            cursor: local(cursor),
-                            backing,
-                            provider,
-                        }
-                    }
-                }
-                Action::AdvanceOwnedList {
-                    cursor,
-                    into,
-                    some,
-                    none,
-                    provider,
-                } => {
-                    require_initialized(&slots, &state, cursor, node, budget)?;
-                    if let Some(slot) = into {
-                        // A scalar or string binder is its root alone; only
-                        // record fields are additional work.
-                        let region = slots[slot].storage(slot);
-                        budget.step(region.len() - 1)?;
-                        if !state[region].iter().all(|s| matches!(s, State::Vacant)) {
-                            return Err(Stop::Pending(node));
-                        }
-                    }
-                    if matches!(
-                        slots[cursor].cleanup,
-                        StorageCleanup::DisposeOwnedListIterRecordText(_)
-                    ) {
-                        Operation::AdvanceOwnedListRecordText {
-                            cursor: local(cursor),
-                            into: local(into.ok_or(Stop::Pending(node))?),
-                            some,
-                            none,
-                            provider,
-                        }
-                    } else if matches!(
-                        slots[cursor].cleanup,
-                        StorageCleanup::DisposeOwnedListIterOptionText(_)
-                    ) {
-                        Operation::AdvanceOwnedListOptionText {
-                            cursor: local(cursor),
-                            into: local(into.ok_or(Stop::Pending(node))?),
-                            some,
-                            none,
-                            provider,
-                        }
-                    } else if matches!(
-                        slots[cursor].cleanup,
-                        StorageCleanup::DisposeOwnedListIterText(_)
-                    ) {
-                        Operation::AdvanceOwnedListText {
-                            cursor: local(cursor),
-                            into: local(into.ok_or(Stop::Pending(node))?),
-                            some,
-                            none,
-                            provider,
-                        }
-                    } else {
-                        Operation::AdvanceOwnedListI32 {
-                            cursor: local(cursor),
-                            into: into.map(local),
-                            some,
-                            none,
-                            provider,
-                        }
-                    }
-                }
-                Action::Read { from, into } | Action::Move { from, into } => {
-                    require_initialized(&slots, &state, from, node, budget)?;
-                    let moves = matches!(action, Action::Move { .. }) || slots[from].moves;
-                    if moves {
-                        forbid_custom_partial(&slots, &state, from, node)?;
-                    }
-                    let kind = if moves {
-                        Conflict::Release
-                    } else {
-                        Conflict::Access
-                    };
-                    let access = if moves {
-                        Access::Exclusive
-                    } else {
-                        Access::Observe
-                    };
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        from,
-                        (node, kind),
-                        access,
-                        budget,
-                    )?;
-                    if let Some(into) = into
-                        && slots[from].members != slots[into].members
-                    {
-                        return Err(Stop::Pending(node));
-                    }
-                    let carried = if into.is_some() {
-                        aggregate_carried_loans(&state, &slots, from, budget)?
-                    } else {
-                        None
-                    };
-                    let region = slots[from].storage(from);
-                    budget.step(region.len())?;
-                    for member in region {
-                        let mut held = if moves {
-                            std::mem::replace(&mut state[member], State::Moved(node))
-                        } else {
-                            state[member].clone()
-                        };
-                        if let Some(into) = into {
-                            if let (Some(loans), State::Initialized(value)) = (&carried, &mut held)
-                            {
-                                value.loans = loans.clone();
-                            }
-                            state[into + (member - from)] = held;
-                        }
-                    }
-                    if moves {
-                        retire_loans(&slots, &mut state, &[from], budget)?;
-                    }
-                    if moves {
-                        Operation::Move {
-                            from: local(from),
-                            into: into.map(local),
-                        }
-                    } else {
-                        Operation::Copy {
-                            from: local(from),
-                            into: into.map(local),
-                        }
-                    }
-                }
-                Action::CheckRebuild { base, staged } => {
-                    budget.step(1)?;
-                    initialized(&state[base], node)?;
-                    if let Some((first, count)) = staged {
-                        // A live root with a hole is outside this slice, not a
-                        // rejected use of an omitted field or permission to repair it.
-                        let region = slots[base].storage(base);
-                        budget.step(region.len() + count)?;
-                        for member in region.chain(first..first + count) {
-                            if !matches!(&state[member], State::Initialized(held)
-                                if held.loans.is_empty() && held.exact_target.is_none())
-                            {
-                                return Err(Stop::Pending(node));
-                            }
-                        }
-                        forbid_active_escape(&state[base], node)?;
-                        // Check the entire owner before any original field is retired.
-                        conflict(
-                            &slots,
-                            &state,
-                            &live[pc],
-                            base,
-                            (node, Conflict::Release),
-                            Access::Exclusive,
-                            budget,
-                        )?;
-                    }
-                    Operation::None
-                }
-                Action::CheckNestedFieldBase(child) => {
-                    // Form the destination using the two headers, not a read
-                    // of the whole record or its remaining leaves.
-                    budget.step(2)?;
-                    initialized(&state[slots[child].owner], node)?;
-                    initialized(&state[child], node)?;
-                    Operation::None
-                }
-                Action::UnloweredRebuildRead(source) => {
-                    budget.step(1)?;
-                    initialized(&state[source], node)?;
-                    return Err(Stop::Pending(node));
-                }
-                Action::TestVariant { operand, success } => {
-                    initialized(&state[operand], node)?;
-                    Operation::TestVariant {
-                        operand: local(operand),
-                        success,
-                    }
-                }
-                Action::CopyOptionPayload { operand, into } => {
-                    initialized(&state[operand], node)?;
-                    state[into] = State::Initialized(empty.clone());
-                    Operation::CopyOptionPayload {
-                        operand: local(operand),
-                        into: local(into),
-                    }
-                }
-                Action::TakeOptionPayload { operand, into } => {
-                    initialized(&state[operand], node)?;
-                    let value = std::mem::replace(&mut state[operand], State::Vacant);
-                    // On the Some edge, take the descriptor and its backing,
-                    // not a reference to the staged carrier slot.
-                    state[into] = if matches!(
-                        slots[operand].reference_option,
-                        Some(ReferenceOption::Shared | ReferenceOption::Exclusive)
-                    ) {
-                        value
-                    } else {
-                        State::Initialized(empty.clone())
-                    };
-                    Operation::TakeOptionPayload {
-                        operand: local(operand),
-                        into: local(into),
-                    }
-                }
-                Action::EndEmptyOption(operand) => {
-                    initialized(&state[operand], node)?;
-                    state[operand] = State::Vacant;
-                    Operation::EndEmptyOption(local(operand))
-                }
-                Action::ConstructVariant {
-                    variant,
-                    payload,
-                    into,
-                    fresh_result_ok,
-                } => {
-                    state[into] = if let Some(payload) = payload {
-                        initialized(&state[payload], node)?;
-                        let value = std::mem::replace(&mut state[payload], State::Vacant);
-                        if matches!(
-                            slots[into].reference_option,
-                            Some(ReferenceOption::Shared | ReferenceOption::Exclusive)
-                        ) {
-                            value
-                        } else {
-                            State::Initialized(empty.clone())
-                        }
-                    } else {
-                        State::Initialized(empty.clone())
-                    };
-                    if fresh_result_ok && let State::Initialized(held) = &mut state[into] {
-                        held.origin = ValueOrigin::FreshResultOk;
-                    }
-                    Operation::ConstructVariant {
-                        variant,
-                        payload: payload.map(local),
-                        into: local(into),
-                    }
-                }
-                Action::ConstructResultError {
-                    constructor,
-                    variant,
-                    wrapper,
-                    payload,
-                    into,
-                    fresh_storage,
-                } => {
-                    initialized(&state[payload], node)?;
-                    state[into] = std::mem::replace(&mut state[payload], State::Vacant);
-                    if let Some(storage) = fresh_storage
-                        && let State::Initialized(held) = &mut state[into]
-                    {
-                        held.origin = ValueOrigin::FreshResultErr(node);
-                        fresh_result_storage = Some(storage);
-                    }
-                    Operation::ConstructResultError {
-                        constructor,
-                        variant,
-                        wrapper,
-                        payload: local(payload),
-                        into: local(into),
-                    }
-                }
-                Action::TakeResultSuccess { operand, into } => {
-                    initialized(&state[operand], node)?;
-                    state[operand] = State::Vacant;
-                    if let Some(into) = into {
-                        state[into] = State::Initialized(empty.clone());
-                    }
-                    Operation::TakeResultSuccess {
-                        operand: local(operand),
-                        into: into.map(local),
-                    }
-                }
-                Action::ForwardResultFailure {
-                    operand,
-                    into,
-                    variant,
-                    wrapper,
-                } => {
-                    initialized(&state[operand], node)?;
-                    state[into] = std::mem::replace(&mut state[operand], State::Vacant);
-                    if let State::Initialized(held) = &mut state[into] {
-                        // Propagation can change the Result's success type.
-                        held.origin = ValueOrigin::Untracked;
-                    }
-                    Operation::ForwardResultFailure {
-                        operand: local(operand),
-                        into: local(into),
-                        variant,
-                        wrapper,
-                    }
-                }
-                Action::DropResultFailure {
-                    operand,
-                    variant,
-                    wrapper,
-                    storage_source,
-                } => {
-                    initialized(&state[operand], node)?;
-                    state[operand] = State::Vacant;
-                    Operation::DropResultFailure {
-                        operand: local(operand),
-                        variant,
-                        wrapper,
-                        storage_source,
-                    }
-                }
-                Action::WrapResultFailure {
-                    operand,
-                    payload,
-                    into,
-                    variant,
-                    wrapper,
-                    origin,
-                    cause_display,
-                } => {
-                    initialized(&state[operand], node)?;
-                    initialized(&state[payload], node)?;
-                    state[into] = std::mem::replace(&mut state[operand], State::Vacant);
-                    if let State::Initialized(held) = &mut state[into] {
-                        // The new wrapper retains a cause, even when its operand did not.
-                        held.origin = ValueOrigin::Untracked;
-                    }
-                    state[payload] = State::Vacant;
-                    Operation::WrapResultFailure {
-                        operand: local(operand),
-                        payload: local(payload),
-                        into: local(into),
-                        variant,
-                        wrapper,
-                        origin,
-                        cause_display,
-                    }
-                }
-                Action::ForbiddenBorrowedMove(slot) => {
-                    initialized(&state[slot], node)?;
-                    return Err(Stop::Rejected {
-                        site: node,
-                        related: slots[slot].node,
-                        kind: Conflict::ForbiddenMove,
-                    });
-                }
-                Action::Borrow {
-                    from,
-                    into,
-                    exclusive,
-                    retained_target,
-                } => {
-                    require_initialized(&slots, &state, from, node, budget)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        from,
-                        (node, Conflict::Access),
-                        if exclusive {
-                            Access::Exclusive
-                        } else {
-                            Access::Observe
-                        },
-                        budget,
-                    )?;
-                    let mut loans = BTreeSet::new();
-                    insert_loan(
-                        &mut loans,
-                        Loan {
-                            source: from,
-                            site: node,
-                            exclusive,
-                            kind: LoanKind::Backing,
-                        },
-                        budget,
-                    )?;
-                    if !retained_target {
-                        // An exact access value sees the current target. Only
-                        // views without that route need a snapshot of backing.
-                        let mut include = |loan: Loan, budget: &mut Budget| {
-                            insert_loan(
-                                &mut loans,
-                                Loan {
-                                    kind: if loan.kind.borrows_local_storage() {
-                                        LoanKind::Contents
-                                    } else {
-                                        loan.kind
-                                    },
-                                    ..loan
-                                },
-                                budget,
-                            )
-                        };
-                        visit_loans(&state, slots[from].storage(from), budget, &mut include)?;
-                        budget.step(1)?;
-                        if let Some(target) = initialized(&state[from], node)?.exact_target {
-                            let contents = target.contents_slot();
-                            let root = slots[contents].carried_loan_root(contents);
-                            visit_loans(&state, slots[root].storage(root), budget, &mut include)?;
-                        }
-                    }
-                    state[into] = State::Initialized(Held {
-                        loans: loan_set(loans, budget)?,
-                        exact_target: retained_target.then_some(ExactTarget::Local(from)),
-                        ..Held::default()
-                    });
-                    Operation::Borrow {
-                        source: local(from),
-                        holder: local(into),
-                        exclusive,
-                    }
-                }
-                Action::Reborrow {
-                    parent,
-                    into,
-                    exclusive,
-                    suspends,
-                } => {
-                    let held = initialized(&state[parent], node)?;
-                    let access = if exclusive || suspends {
-                        Access::Exclusive
-                    } else {
-                        Access::Observe
-                    };
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        parent,
-                        (node, Conflict::Access),
-                        access,
-                        budget,
-                    )?;
-                    let owner = slots[parent].carried_loan_root(parent);
-                    let loans = if suspends || owner != parent {
-                        let mut loans = BTreeSet::new();
-                        include_loans(&mut loans, &state, slots[owner].storage(owner), budget)?;
-                        if suspends {
-                            insert_loan(
-                                &mut loans,
-                                Loan {
-                                    source: parent,
-                                    site: node,
-                                    exclusive: true,
-                                    kind: LoanKind::Suspension,
-                                },
-                                budget,
-                            )?;
-                        }
-                        loan_set(loans, budget)?
-                    } else {
-                        held.loans.clone()
-                    };
-                    state[into] = State::Initialized(Held {
-                        loans,
-                        exact_target: if exclusive { held.exact_target } else { None },
-                        ..Held::default()
-                    });
-                    Operation::Reborrow {
-                        parent: local(parent),
-                        holder: local(into),
-                        exclusive,
-                    }
-                }
-                Action::Dereference {
-                    from,
-                    into,
-                    explicit_copy,
-                } => {
-                    initialized(&state[from], node)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        from,
-                        (node, Conflict::Access),
-                        Access::Observe,
-                        budget,
-                    )?;
-                    if let Some(into) = into {
-                        state[into] = State::Initialized(empty.clone());
-                    }
-                    if let Some(into) = into.filter(|_| explicit_copy) {
-                        Operation::CopyReferent {
-                            from: local(from),
-                            into: local(into),
-                        }
-                    } else {
-                        Operation::Dereference(local(from))
-                    }
-                }
-                Action::BindBorrowedMember {
-                    descriptor,
-                    projection,
-                    into,
-                    binding,
-                } => {
-                    let held = initialized(&state[descriptor], node)?;
-                    let transfers = binding == BorrowedMemberBinding::ExclusiveView;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        descriptor,
-                        (node, Conflict::Access),
-                        if transfers {
-                            Access::Exclusive
-                        } else {
-                            Access::Observe
-                        },
-                        budget,
-                    )?;
-                    state[into] = State::Initialized(borrowed_member_value(
-                        binding, held, descriptor, node, budget,
-                    )?);
-                    if transfers {
-                        state[descriptor] = State::Vacant;
-                    }
-                    Operation::BindBorrowedMember {
-                        descriptor: local(descriptor),
-                        projection,
-                        into: local(into),
-                        binding,
-                    }
-                }
-                Action::Call(index)
-                    if let CallResult::RetainsOptionCarrier(header) = calls[index].result =>
-                {
-                    let call = &calls[index];
-                    let ([argument], Some(into)) = (call.args.as_slice(), call.into) else {
-                        return Err(Stop::Pending(node));
-                    };
-                    let argument = *argument;
-                    let actual = initialized(&state[argument], node)?;
-                    forbid_active_escape(&state[argument], node)?;
-                    if cache.is_none() {
-                        // The selected frame must check without another such handoff.
-                        return Err(Stop::Pending(node));
-                    }
-                    let body = lower(
-                        typed,
-                        module,
-                        header,
-                        Frame::OrdinaryFunction,
-                        false,
-                        Some(facts.nodes()),
-                        Lowering {
-                            budget,
-                            cache: None,
-                        },
-                    )?;
-                    graph::visit_dependencies(&body.mir, budget, |_, edge, _| {
-                        Err(Stop::Pending(edge.site.node))
-                    })?;
-                    // Some may carry every actual input loan, not the stage's
-                    // storage or a narrower set inferred from the selected body.
-                    budget.reserve(1)?;
-                    state[into] = State::Initialized(Held {
-                        loans: actual.loans.clone(),
-                        ..Held::default()
-                    });
-                    state[argument] = State::Vacant;
-                    Operation::CallIntoTemporary {
-                        callee: call.callee,
-                        arguments: vec![local(argument)],
-                        into: local(into),
-                    }
-                }
-                Action::Call(index)
-                    if let CallResult::TransfersCallable(header) = calls[index].result =>
-                {
-                    let call = &calls[index];
-                    let ([argument], Some(into)) = (call.args.as_slice(), call.into) else {
-                        return Err(Stop::Pending(node));
-                    };
-                    let actual = initialized(&state[*argument], node)?;
-                    let (layout, exclusive) = match actual.callable_owner {
-                        Some(CallableOwner::Pair(layout)) => (layout, false),
-                        Some(CallableOwner::LocalExclusive(Some(layout))) => (layout, true),
-                        _ => return Err(Stop::Pending(node)),
-                    };
-                    budget.step(actual.loans.len())?;
-                    let backed = if exclusive {
-                        // Carry the one actual loan, not a descriptor inferred
-                        // from the parameter's or result's callable type.
-                        matches!(actual.loans.as_ref(),
-                            [Loan { source, exclusive: true, kind: LoanKind::Backing, .. }]
-                                if *source != *argument && matches!(state[*source], State::Initialized(_)))
-                    } else {
-                        !actual
-                            .loans
-                            .iter()
-                            .any(|loan| loan.exclusive || loan.source == *argument)
-                    };
-                    if !backed || !matches!(state[into], State::Vacant) {
-                        return Err(Stop::Pending(node));
-                    }
-                    let cache = cache.as_deref_mut().ok_or(Stop::Pending(node))?;
-                    cache.share_target_nodes(module, &mut facts, budget)?;
-                    let body = cache
-                        .callable_transfer(typed, module, header, layout, facts.nodes(), budget)
-                        .map_err(|stop| match stop {
-                            Stop::Pending(_) => Stop::Pending(node),
-                            _ => stop,
-                        })?;
-                    // Declared conservative may-carry behavior: retain all
-                    // actual input loans without the origin or exact targets.
-                    let loans = actual.loans.clone();
-                    state[*argument] = State::Vacant;
-                    state[into] = State::Initialized(Held {
-                        loans,
-                        callable_owner: Some(CallableOwner::Returned(layout)),
-                        ..Held::default()
-                    });
-                    candidate = false;
-                    Operation::CallCallableTransfer {
-                        callee: call.callee,
-                        argument: local(*argument),
-                        into: local(into),
-                        layout,
-                        body,
-                    }
-                }
-                Action::Call(index) => {
-                    let call = &calls[index];
-                    let mut retained = BTreeSet::new();
-                    let contents = if let Some(destination) = call.destination {
-                        let (access, contents, target) = match destination.storage {
-                            CallStorage::Local(slot) => {
-                                (slot, slot, RetainedPlace::Local(local(slot)))
-                            }
-                            CallStorage::ThroughParameter {
-                                descriptor,
-                                contents,
-                            } => (
-                                descriptor,
-                                contents,
-                                RetainedPlace::ThroughParameter(local(descriptor)),
-                            ),
-                            CallStorage::ThroughTwoHopParameter(route) => {
-                                initialized(&state[route.contents], node)?;
-                                (
-                                    route.descriptor,
-                                    route.contents,
-                                    RetainedPlace::ThroughTwoHopParameter {
-                                        parameter: local(route.descriptor),
-                                        argument: local(destination.argument),
-                                    },
-                                )
-                            }
-                            CallStorage::ThroughAlias { descriptor } => {
-                                match exact_target(&state, destination.argument, node, budget)? {
-                                    ExactTarget::Local(target) => (
-                                        descriptor,
-                                        target,
-                                        RetainedPlace::ThroughAlias {
-                                            descriptor: local(descriptor),
-                                            target: local(target),
-                                        },
-                                    ),
-                                    ExactTarget::Caller {
-                                        parameter,
-                                        contents,
-                                    } => (
-                                        descriptor,
-                                        contents,
-                                        RetainedPlace::ThroughParameterAlias {
-                                            descriptor: local(descriptor),
-                                            parameter: local(parameter),
-                                        },
-                                    ),
-                                }
-                            }
-                        };
-                        initialized(&state[access], node)?;
-                        let mut loans = BTreeSet::new();
-                        include_loans(
-                            &mut loans,
-                            &state,
-                            slots[contents].storage(contents),
-                            budget,
-                        )?;
-                        for slot in destination
-                            .input
-                            .into_iter()
-                            .chain(destination.second_input)
-                        {
-                            initialized(&state[slot], node)?;
-                            include_loans(&mut loans, &state, slots[slot].storage(slot), budget)?;
-                        }
-                        let local_store = if matches!(
-                            target,
-                            RetainedPlace::ThroughParameter(_)
-                                | RetainedPlace::ThroughTwoHopParameter { .. }
-                                | RetainedPlace::ThroughParameterAlias { .. }
-                        ) {
-                            match &state[contents] {
-                                State::Initialized(old)
-                                    if old.loans.iter().any(|l| l.kind.borrows_local_storage()) =>
-                                {
-                                    old.local_store
-                                }
-                                _ => loans
-                                    .iter()
-                                    .find(|l| l.kind.borrows_local_storage())
-                                    .map(|l| (node, l.site)),
-                            }
-                        } else {
-                            None
-                        };
-                        // The access argument is temporary. It cannot become a
-                        // backing source of the very descriptor it gives access to.
-                        let held = Held {
-                            local_store,
-                            loans: loan_set(loans, budget)?,
-                            origin: if matches!(
-                                target,
-                                RetainedPlace::ThroughParameter(_)
-                                    | RetainedPlace::ThroughTwoHopParameter { .. }
-                                    | RetainedPlace::ThroughParameterAlias { .. }
-                            ) {
-                                ValueOrigin::RetainedStore(node)
-                            } else {
-                                ValueOrigin::Untracked
-                            },
-                            ..Held::default()
-                        };
-                        Some((target, contents, destination, held))
-                    } else {
-                        None
-                    };
-                    for &arg in &call.args {
-                        require_initialized(&slots, &state, arg, node, budget)?;
-                        forbid_active_escape(&state[arg], node)?;
-                        let storage = slots[arg].storage(arg);
-                        if matches!(
-                            call.result,
-                            CallResult::RetainsInputs
-                                | CallResult::RetainsRecordInput
-                                | CallResult::RetainsExclusiveInput
-                        ) && call.into.is_some()
-                        {
-                            // A staged record borrow holds both whole access and its
-                            // contained sources; neither is narrowed at the call.
-                            include_loans(&mut retained, &state, storage.clone(), budget)?;
-                        }
-                        budget.step(storage.len())?;
-                        state[storage].fill(State::Vacant);
-                    }
-                    if let Some(into) = call.into {
-                        let storage = slots[into].storage(into);
-                        budget.step(storage.len())?;
-                        state[storage].fill(State::Initialized(empty.clone()));
-                        state[into] = State::Initialized(Held {
-                            loans: loan_set(retained, budget)?,
-                            ..Held::default()
-                        });
-                    }
-                    if let Some((destination, contents, retention, held)) = contents {
-                        state[contents] = State::Initialized(held);
-                        if let Some(RetainedCallExtra::OptionBool) = retention.extra {
-                            budget.step(call.args.len())?;
-                            Operation::CallRetainingWithOptionBool {
-                                callee: call.callee,
-                                destination,
-                                arguments: std::array::from_fn(|i| local(call.args[i])),
-                                into: local(call.into.ok_or(Stop::Pending(node))?),
-                            }
-                        } else if retention.extra.is_some() {
-                            budget.step(call.args.len())?;
-                            budget.reserve(call.args.len())?;
-                            Operation::CallRetainingWithBool {
-                                callee: call.callee,
-                                destination,
-                                arguments: call.args.iter().copied().map(local).collect(),
-                                input: local(retention.input.ok_or(Stop::Pending(node))?),
-                                second_input: retention.second_input.map(local),
-                            }
-                        } else if let Some(input) = retention.input {
-                            if let Some(second) = retention.second_input {
-                                Operation::CallRetainingPair {
-                                    callee: call.callee,
-                                    destination,
-                                    inputs: [local(input), local(second)],
-                                }
-                            } else {
-                                Operation::CallRetaining {
-                                    callee: call.callee,
-                                    destination,
-                                    input: local(input),
-                                }
-                            }
-                        } else {
-                            Operation::CallRetainingNoInput {
-                                callee: call.callee,
-                                destination,
-                            }
-                        }
-                    } else if matches!(call.result, CallResult::ScalarCopy) {
-                        let [argument] = call.args.as_slice() else {
-                            return Err(Stop::Pending(node));
-                        };
-                        Operation::CallScalarCopy {
-                            implementation: call.callee,
-                            argument: local(*argument),
-                            into: call.into.map(local),
-                        }
-                    } else if matches!(call.result, CallResult::RetainsExclusiveInput) {
-                        let [argument] = call.args.as_slice() else {
-                            return Err(Stop::Pending(node));
-                        };
-                        Operation::CallExclusiveView {
-                            callee: call.callee,
-                            argument: local(*argument),
-                            into: local(call.into.ok_or(Stop::Pending(node))?),
-                        }
-                    } else if matches!(call.result, CallResult::RetainsRecordInput) {
-                        let [argument] = call.args.as_slice() else {
-                            return Err(Stop::Pending(node));
-                        };
-                        Operation::CallBorrowingRecord {
-                            callee: call.callee,
-                            argument: local(*argument),
-                            into: local(call.into.ok_or(Stop::Pending(node))?),
-                        }
-                    } else if let Some(into) = call
-                        .into
-                        .filter(|&slot| slots[slot].scalar_borrow_temporary)
-                    {
-                        budget.step(call.args.len())?;
-                        budget.reserve(call.args.len())?;
-                        Operation::CallIntoTemporary {
-                            callee: call.callee,
-                            arguments: call.args.iter().copied().map(local).collect(),
-                            into: local(into),
-                        }
-                    } else {
-                        Operation::Call(call.callee)
-                    }
-                }
-                Action::FormListArrow {
-                    capture,
-                    into,
-                    mode,
-                } => {
-                    let staged = initialized(&state[capture], node)?;
-                    state[into] = State::Initialized(Held {
-                        loans: staged.loans.clone(),
-                        callable_owner: Some(CallableOwner::ListArrow(node)),
-                        ..Held::default()
-                    });
-                    state[capture] = State::Vacant;
-                    Operation::FormClosure {
-                        closure: local(into).root,
-                        capture: local(capture).root,
-                        mode,
-                    }
-                }
-                Action::FormScopedValueArrow { capture, into } => {
-                    if !matches!(state[into], State::Vacant) {
-                        return Err(Stop::Pending(node));
-                    }
-                    if let Some(from) = capture {
-                        require_initialized(&slots, &state, from, node, budget)?;
-                        conflict(
-                            &slots,
-                            &state,
-                            &live[pc],
-                            from,
-                            (node, Conflict::Access),
-                            Access::Observe,
-                            budget,
-                        )?;
-                        if initialized(&state[from], node)? != &Held::default() {
-                            return Err(Stop::Pending(node));
-                        }
-                    }
-                    state[into] = State::Initialized(Held {
-                        callable_owner: Some(CallableOwner::ScopedValue(slots[into].node)),
-                        ..Held::default()
-                    });
-                    Operation::FormScopedValueArrow {
-                        environment: local(into),
-                        capture: capture.map(local),
-                    }
-                }
-                Action::CheckScopedReferenceResults {
-                    entries,
-                    body_depths,
-                } => {
-                    // Both entry inputs must have formed, in written order, before
-                    // even an independently known invalid child can export.
-                    for stage in entries {
-                        budget.step(1)?;
-                        initialized(&state[stage], node)?;
-                    }
-                    build::check_scoped_reference_results(
-                        typed,
-                        module,
-                        facts.nodes(),
-                        node,
-                        body_depths,
-                        budget,
-                    )?;
-                    return Err(Stop::Pending(node));
-                }
-                Action::OverlappingScopedJoin { .. } => return Err(Stop::Pending(node)),
-                Action::ScopedJoin {
-                    pair,
-                    receivers,
-                    into,
-                    role,
-                } => {
-                    let Edges::Next(resume) = edges else {
-                        return Err(Stop::Pending(node));
-                    };
-                    if active.is_some() {
-                        return Err(Stop::Pending(node));
-                    }
-                    let mut ordinary_frames = || -> ResultOf<_> {
-                        let deferred;
-                        let frames = match pair {
-                            ScopedFrames::FreshResult { .. } => return Err(Stop::Pending(node)),
-                            ScopedFrames::Prepared(index) => &list_arrow_pairs[index],
-                            ScopedFrames::DisjointExclusive {
-                                sources,
-                                tuple_depth,
-                            } => {
-                                deferred = build::reached_exclusive_pair(
-                                    typed,
-                                    module,
-                                    facts.nodes(),
-                                    node,
-                                    (sources, tuple_depth),
-                                    &slots,
-                                    budget,
-                                )?;
-                                &deferred
-                            }
-                        };
-                        budget.reserve(2)?;
-                        for (receiver, child) in receivers.into_iter().zip(&frames.children) {
-                            if matches!(child.body, build::ArrowBody::Reference(_)) {
-                                budget.step(1)?;
-                                initialized(&state[receiver], node)?;
-                            }
-                            conflict(
-                                &slots,
-                                &state,
-                                &live[pc],
-                                receiver,
-                                (node, Conflict::Access),
-                                Access::Exclusive,
-                                budget,
-                            )?;
-                            let exclusive = matches!(
-                                child.body,
-                                build::ArrowBody::List {
-                                    exclusive: true,
-                                    ..
-                                }
-                            );
-                            // Check the transferred access, not an observation
-                            // by the parent. Staged::check binds this loan to
-                            // the child's actual capture site and backing proxy.
-                            conflict(
-                                &slots,
-                                &state,
-                                &live[pc],
-                                child.source,
-                                (node, Conflict::Access),
-                                if exclusive {
-                                    Access::ThroughExclusive(receiver)
-                                } else {
-                                    Access::Observe
-                                },
-                                budget,
-                            )?;
-                        }
-                        // Both captures have formed before probing either
-                        // reference child. The scalar frames are prebuilt.
-                        let mut frame = |i: usize| -> ResultOf<_> {
-                            let child = &frames.children[i];
-                            let environment = local(receivers[i]);
-                            let (incoming_list_backing, exclusive, body) = match &child.body {
-                                build::ArrowBody::List {
-                                    incoming_backing,
-                                    exclusive,
-                                    mir,
-                                } => (Some(*incoming_backing), *exclusive, Arc::clone(mir)),
-                                build::ArrowBody::Reference(ty) => (
-                                    None,
-                                    false,
-                                    build::lower_reference_child(
-                                        typed,
-                                        module,
-                                        child,
-                                        environment.root.node,
-                                        ty,
-                                        budget,
-                                    )?,
-                                ),
-                            };
-                            Ok(ScopedJoinFrame {
-                                origin: environment.root,
-                                invocation: child.invocation,
-                                body_site: child.body_site,
-                                environment,
-                                capture: Some(child.capture),
-                                backing: Some(local(child.source)),
-                                incoming_list_backing,
-                                exclusive,
-                                result: local(into + 1 + i),
-                                body,
-                                value: false,
-                                result_origin: None,
-                            })
-                        };
-                        Ok([frame(0)?, frame(1)?])
-                    };
-                    let parent = CancellationFrame {
-                        module,
-                        disposer: Some(disposer),
-                        slots: &slots,
-                        locals: body_scope.map_or(&[], |scope| &cleanups[scope]),
-                        params: &params,
-                        retained: &retained,
-                        indexed: facts.is_indexed(),
-                    };
-                    let frames_and_exit = if let ScopedFrames::FreshResult { tuple_depth } = pair {
-                        // Do not lower child frames unless the actual
-                        // captures and the parent's entry-delivery exit check.
-                        let before_commit = scoped_join::before_fresh_commit(
-                            &parent, &state, receivers, &live[pc], site, budget,
-                        )?;
-                        let frames = build::lower_fresh_scoped_children(
-                            typed,
-                            module,
-                            facts.nodes(),
-                            node,
-                            tuple_depth,
-                            std::array::from_fn(|i| (local(receivers[i]), local(into + 1 + i))),
-                            budget,
-                        )?;
-                        (frames, Some(before_commit))
-                    } else {
-                        (ordinary_frames()?, None)
-                    };
-                    let (proof, resume, parent_state) = scoped_join::installed::check(
-                        &parent,
-                        &state,
-                        (receivers, into),
-                        frames_and_exit,
-                        (site, resume),
-                        role,
-                        budget,
-                    )?;
-                    state = parent_state;
-                    join_resume = Some(resume);
-                    Operation::ScopedJoin(proof)
-                }
-                Action::CallListArrows {
-                    pair,
-                    receivers,
-                    into,
-                } => {
-                    let pair = &list_arrow_pairs[pair];
-                    budget.reserve(2)?;
-                    let mut invoke = |position: usize| -> ResultOf<ListArrowFrame<'g>> {
-                        let receiver = receivers[position];
-                        let body = &pair.children[position];
-                        let build::ArrowBody::List {
-                            incoming_backing,
-                            exclusive: false,
-                            mir,
-                        } = &body.body
-                        else {
-                            return Err(Stop::Pending(node));
-                        };
-                        let environment = local(receiver);
-                        let origin = environment.root;
-                        let held = initialized(&state[receiver], node)?;
-                        budget.step(1)?;
-                        if held.callable_owner != Some(CallableOwner::ListArrow(origin.node))
-                            || !matches!(held.loans.as_ref(), [Loan {
-                                source, site, exclusive: false, kind: LoanKind::Backing,
-                            }] if *source == body.source && *site == body.capture.root.node)
-                        {
-                            return Err(Stop::Pending(node));
-                        }
-                        require_initialized(&slots, &state, body.source, node, budget)?;
-                        for (slot, access) in [
-                            (receiver, Access::Exclusive),
-                            (body.source, Access::Observe),
-                        ] {
-                            conflict(
-                                &slots,
-                                &state,
-                                &live[pc],
-                                slot,
-                                (node, Conflict::Access),
-                                access,
-                                budget,
-                            )?;
-                        }
-                        // The single loan moves into the child descriptor and
-                        // ends at its checked cleanup, not again in the caller.
-                        state[receiver] = State::Moved(node);
-                        retire_loans(&slots, &mut state, &[receiver], budget)?;
-                        state[into + 1 + position] = State::Initialized(empty.clone());
-                        Ok(ListArrowFrame {
-                            origin,
-                            invocation: body.invocation,
-                            body_site: body.body_site,
-                            environment,
-                            capture: body.capture,
-                            backing: local(body.source),
-                            incoming_backing: *incoming_backing,
-                            result: local(into + 1 + position),
-                            body: Arc::clone(mir),
-                        })
-                    };
-                    let slots = Box::new([invoke(0)?, invoke(1)?]);
-                    state[into] = State::Initialized(empty.clone());
-                    Operation::CallListArrows {
-                        implementation: pair.implementation,
-                        body: pair.body,
-                        slots,
-                    }
-                }
-                Action::FormClosure {
-                    capture,
-                    second,
-                    into,
-                    mode,
-                    cell_addend,
-                    layout,
-                    local_exclusive,
-                } => {
-                    let first = initialized(&state[capture], node)?;
-                    let loans = if let Some(second) = second {
-                        initialized(&state[second], node)?;
-                        let mut loans = BTreeSet::new();
-                        for slot in [capture, second] {
-                            include_loans(&mut loans, &state, slots[slot].storage(slot), budget)?;
-                        }
-                        loan_set(loans, budget)?
-                    } else {
-                        first.loans.clone()
-                    };
-                    let drop_of = |slot: Slot| {
-                        (slots[slot].cleanup == StorageCleanup::Drop).then_some(slots[slot].node)
-                    };
-                    let track_single = if second.is_none()
-                        && cell_addend.is_none()
-                        && !copied_origins.is_empty()
-                    {
-                        budget.step(1)?;
-                        copied_origins.contains(&node)
-                    } else {
-                        false
-                    };
-                    let callable_owner = if local_exclusive {
-                        let transport = if let (Some(layout), Some(second)) = (layout, second) {
-                            budget.step(1)?;
-                            // The exclusive backing must be in the first
-                            // descriptor, not merely somewhere in the union.
-                            (matches!(
-                                first.loans.as_ref(),
-                                [Loan {
-                                    exclusive: true,
-                                    kind: LoanKind::Backing,
-                                    ..
-                                }]
-                            ) && initialized(&state[second], node)?.loans.is_empty())
-                            .then_some(layout)
-                        } else {
-                            None
-                        };
-                        Some(CallableOwner::LocalExclusive(transport))
-                    } else if track_single {
-                        Some(CallableOwner::LocalCapture(node))
-                    } else {
-                        layout.map(CallableOwner::Pair)
-                    };
-                    state[into] = State::Initialized(Held {
-                        loans,
-                        capture_drops: [drop_of(capture), second.and_then(drop_of)],
-                        callable_owner,
-                        // An exclusive capture transfers locally but grants no
-                        // invocation proof, even through a weakened interface.
-                        pair_origin: (second.is_some() && !local_exclusive).then_some((node, mode)),
-                        single_body: match cell_addend {
-                            Some(addend) => Some(SingleBody::MutableCell(MutableCell {
-                                origin: node,
-                                field: slots[capture].node,
-                                addend,
-                            })),
-                            // Only where a frame reads it: other bodies keep
-                            // joining distinct one-capture formations.
-                            None => (declared_shared_frame
-                                && second.is_none()
-                                && !local_exclusive
-                                && mode == InvocationMode::ReadOnly)
-                                .then_some(SingleBody::Scalar(node)),
-                        },
-                        ..Held::default()
-                    });
-                    state[capture] = State::Vacant;
-                    let closure = local(into).root;
-                    if let Some(second) = second {
-                        state[second] = State::Vacant;
-                        Operation::FormClosurePair {
-                            closure,
-                            captures: [local(capture).root, local(second).root],
-                            mode,
-                        }
-                    } else {
-                        Operation::FormClosure {
-                            closure,
-                            capture: local(capture).root,
-                            mode,
-                        }
-                    }
-                }
-                Action::CopyClosure { from, into } => {
-                    use crate::analysis::{
-                        scalars::{data::DataExpression, generics::CaptureCopyAction},
-                        typed::PrimitiveOperation,
-                    };
-                    budget.step(facts.nodes().len().checked_ilog2().unwrap_or(0) as usize + 1)?;
-                    let Some(NodeFactKind::Expression(value)) =
-                        facts.nodes().get(&node).map(|f| &f.kind)
-                    else {
-                        return Err(Stop::Pending(node));
-                    };
-                    let Some(DataExpression::CallableCopy(selection)) = &value.data else {
-                        return Err(Stop::Pending(node));
-                    };
-                    let source = initialized(&state[from], node)?;
-                    let origin = match source.callable_owner {
-                        Some(CallableOwner::LocalCapture(origin)) => Some(origin),
-                        Some(CallableOwner::Pair(_)) => {
-                            source.pair_origin.map(|(origin, _)| origin)
-                        }
-                        _ => None,
-                    };
-                    if origin != Some(selection.origin.node)
-                        || !source.loans.is_empty()
-                        || matches!(&state[into], State::Initialized(_))
-                    {
-                        return Err(Stop::Pending(node));
-                    }
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        from,
-                        (node, Conflict::Access),
-                        Access::Observe,
-                        budget,
-                    )?;
-                    let mut drops = [None; 2];
-                    let fields = selection.captures.len();
-                    if fields == 0 || fields > drops.len() {
-                        return Err(Stop::Pending(node));
-                    }
-                    budget.step(fields)?;
-                    budget.reserve(fields)?;
-                    let mut captures = Vec::with_capacity(fields);
-                    for (drop, capture) in drops.iter_mut().zip(&selection.captures) {
-                        let field = capture.site;
-                        let effect = match capture.action {
-                            CaptureCopyAction::Scalar(p) => CaptureCopyEffect::Scalar {
-                                field,
-                                implementation: &p.implementation.id,
-                                primitive: p.primitive,
-                            },
-                            CaptureCopyAction::Text { copy, dispose } => {
-                                let (Some(copy), Some(dispose)) = (copy.binding, dispose.binding)
-                                else {
-                                    return Err(Stop::Pending(node));
-                                };
-                                if copy.operation != PrimitiveOperation::CopyText
-                                    || dispose.operation != PrimitiveOperation::DisposeText
-                                {
-                                    return Err(Stop::Pending(node));
-                                }
-                                *drop = Some(field.node);
-                                CaptureCopyEffect::Text {
-                                    field,
-                                    copy: copy.operation,
-                                    dispose: dispose.operation,
-                                }
-                            }
-                        };
-                        captures.push(effect);
-                    }
-                    if source.capture_drops != drops {
-                        return Err(Stop::Pending(node));
-                    }
-                    // The effect initializes a fresh owner, not another
-                    // descriptor of the source environment. Its cleanup starts
-                    // only after both capture copy actions (if present).
-                    state[into] = State::Initialized(Held {
-                        capture_drops: drops,
-                        callable_owner: source.callable_owner,
-                        pair_origin: source.pair_origin,
-                        ..Held::default()
-                    });
-                    Operation::CopyClosure {
-                        from: local(from),
-                        into: local(into),
-                        origin: selection.origin,
-                        captures,
-                    }
-                }
-                Action::InvokeMutableI32Cell { receiver, into } => {
-                    let Some(SingleBody::MutableCell(cell)) =
-                        initialized(&state[receiver], node)?.single_body
-                    else {
-                        return Err(Stop::Pending(node));
-                    };
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        receiver,
-                        (node, Conflict::Access),
-                        Access::Exclusive,
-                        budget,
-                    )?;
-                    // The cell contains only a scalar. The access ends before
-                    // the continuation and no receiver loan escapes in the result.
-                    state[into] = State::Initialized(empty.clone());
-                    Operation::InvokeMutableI32Cell {
-                        receiver: local(receiver),
-                        origin: site_at(module, cell.origin),
-                        field: site_at(module, cell.field),
-                        addend: cell.addend,
-                        into: local(into),
-                    }
-                }
-                Action::InvokeClosurePair {
-                    receiver,
-                    into,
-                    call,
-                } => {
-                    let descriptor = initialized(&state[receiver], node)?;
-                    let owner = if descriptor.pair_origin.is_some() {
-                        receiver
-                    } else if matches!(call, PairCall::ReadOnly { .. })
-                        && descriptor.callable_owner.is_none()
-                        && !descriptor.loans.is_empty()
-                    {
-                        budget
-                            .step(facts.nodes().len().checked_ilog2().unwrap_or(0) as usize + 1)?;
-                        let invocation = facts
-                            .nodes()
-                            .get(&node)
-                            .and_then(|fact| fact.callable.as_ref()?.invocation.as_deref())
-                            .ok_or(Stop::Pending(node))?;
-                        if invocation.access != crate::analysis::scalars::data::Access::ReadOnly {
-                            return Err(Stop::Pending(node));
-                        }
-                        shared_pair_owner(descriptor, node, budget)?
-                    } else {
-                        return Err(Stop::Pending(node));
-                    };
-                    let held = initialized(&state[owner], node)?;
-                    // A transport layout is not a locally checked body.
-                    let (origin, mode) = held.pair_origin.ok_or(Stop::Pending(node))?;
-                    // The frame's argument is the written actual's own stage.
-                    if matches!(call, PairCall::DeclaredOnce { .. })
-                        && origin != slots[receiver].node
-                    {
-                        return Err(Stop::Pending(node));
-                    }
-                    let (kind, access) = if let PairCall::ReadOnly { typed_origin } = call {
-                        if mode != InvocationMode::ReadOnly
-                            || typed_origin.is_some_and(|expected| origin != expected)
-                            || held.capture_drops != [None, None]
-                        {
-                            return Err(Stop::Pending(node));
-                        }
-                        (Conflict::Access, Access::Observe)
-                    } else {
-                        (Conflict::Release, Access::Exclusive)
-                    };
-                    let loans = held.loans.clone();
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        receiver,
-                        (node, kind),
-                        access,
-                        budget,
-                    )?;
-                    if owner != receiver {
-                        conflict(
-                            &slots,
-                            &state,
-                            &live[pc],
-                            owner,
-                            (node, Conflict::Access),
-                            Access::Observe,
-                            budget,
-                        )?;
-                    }
-                    let storage = slots[into].storage(into);
-                    budget.step(storage.len())?;
-                    state[storage].fill(State::Initialized(empty.clone()));
-                    // Reference members consult the environment's carried sources
-                    // at the tuple root, not the access loan to the environment.
-                    state[into] = State::Initialized(Held {
-                        loans,
-                        ..Held::default()
-                    });
-                    match call {
-                        PairCall::ReadOnly { .. } => Operation::InvokeReadOnlyClosurePair {
-                            receiver: local(owner),
-                            origin: site_at(module, origin),
-                            into: local(into),
-                        },
-                        PairCall::Once => {
-                            state[receiver] = State::Moved(node);
-                            retire_loans(&slots, &mut state, &[receiver], budget)?;
-                            Operation::InvokeClosurePair {
-                                receiver: local(receiver),
-                                origin: site_at(module, origin),
-                                into: local(into),
-                            }
-                        }
-                        // The frame ends exactly the staged actual: the formal
-                        // receives it and its one invocation consumes it.
-                        PairCall::DeclaredOnce {
-                            callee,
-                            formal,
-                            invocation,
-                        } => {
-                            state[receiver] = State::Moved(node);
-                            retire_loans(&slots, &mut state, &[receiver], budget)?;
-                            Operation::InvokeDeclaredOnce {
-                                callee,
-                                formal: site_at(module, formal),
-                                invocation: site_at(module, invocation),
-                                argument: local(receiver),
-                                origin: site_at(module, origin),
-                                into: local(into),
-                            }
-                        }
-                    }
-                }
-                Action::InvokeDeclaredShared {
-                    argument,
-                    into,
-                    callee,
-                    formal,
-                    invocation,
-                } => {
-                    // The argument is a plain shared loan of one local owner.
-                    let descriptor = initialized(&state[argument], node)?;
-                    if descriptor.callable_owner.is_some()
-                        || descriptor.pair_origin.is_some()
-                        || descriptor.single_body.is_some()
-                    {
-                        return Err(Stop::Pending(node));
-                    }
-                    let owner = shared_pair_owner(descriptor, node, budget)?;
-                    let held = initialized(&state[owner], node)?;
-                    // The reaching formation's body is its Bool capture: the
-                    // result copies it and nothing in it is borrowed or dropped.
-                    let Some(SingleBody::Scalar(origin)) = held.single_body else {
-                        return Err(Stop::Pending(node));
-                    };
-                    if held.capture_drops != [None, None] || !held.loans.is_empty() {
-                        return Err(Stop::Pending(node));
-                    }
-                    for slot in [argument, owner] {
-                        conflict(
-                            &slots,
-                            &state,
-                            &live[pc],
-                            slot,
-                            (node, Conflict::Access),
-                            Access::Observe,
-                            budget,
-                        )?;
-                    }
-                    state[into] = State::Initialized(empty.clone());
-                    // The formal receives the loan and its one invocation is
-                    // its last use. The owner stays with the caller.
-                    state[argument] = State::Moved(node);
-                    retire_loans(&slots, &mut state, &[argument], budget)?;
-                    Operation::InvokeDeclaredShared {
-                        callee,
-                        formal: site_at(module, formal),
-                        invocation: site_at(module, invocation),
-                        argument: local(argument),
-                        receiver: local(owner),
-                        origin: site_at(module, origin),
-                        into: local(into),
-                    }
-                }
-                Action::Dispose {
-                    operand: slot,
-                    target,
-                } => {
-                    require_initialized(&slots, &state, slot, node, budget)?;
-                    forbid_custom_partial(&slots, &state, slot, node)?;
-                    forbid_active_escape(&state[slot], node)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        slot,
-                        (node, Conflict::Release),
-                        Access::Exclusive,
-                        budget,
-                    )?;
-                    let implementation = owed_disposer(slots[slot], &state[slot]);
-                    let storage = slots[slot].storage(slot);
-                    budget.step(storage.len())?;
-                    state[storage].fill(State::Moved(node));
-                    retire_loans(&slots, &mut state, &[slot], budget)?;
-                    if let Some(implementation) = implementation {
-                        budget.reserve(1)?;
-                        Operation::Cleanup(vec![Cleanup::InvokeDisposer {
-                            operand: local(slot),
-                            implementation,
-                        }])
-                    } else if let Some(release) = slots[slot].guard_release() {
-                        budget.reserve(1)?;
-                        Operation::Cleanup(vec![release.cleanup(local(slot))])
-                    } else if let StorageCleanup::DisposeListI32(disposal) = slots[slot].cleanup {
-                        budget.reserve(1)?;
-                        Operation::Cleanup(vec![disposal.cleanup(local(slot))])
-                    } else if let StorageCleanup::DisposeListText(disposal) = slots[slot].cleanup {
-                        budget.reserve(1)?;
-                        Operation::Cleanup(vec![Cleanup::DisposeListText {
-                            operand: local(slot),
-                            implementation: disposal.list.implementation,
-                            bridge: disposal.list.bridge,
-                            element: disposal.element,
-                        }])
-                    } else if let WrittenDisposal::Text(element) = target {
-                        Operation::DisposeText {
-                            operand: local(slot),
-                            element,
-                        }
-                    } else if let WrittenDisposal::Scalar(implementation) = target {
-                        Operation::CallScalarDispose {
-                            implementation,
-                            operand: local(slot),
-                        }
-                    } else if let WrittenDisposal::Descriptor = target {
-                        Operation::EndDescriptor {
-                            operand: local(slot),
-                        }
-                    } else {
-                        Operation::Dispose {
-                            callee: dispose.ok_or(Stop::Pending(node))?,
-                            operand: local(slot),
-                        }
-                    }
-                }
-                Action::Displace { target, .. } => {
-                    // Check the enclosing storage, not its fields: this write
-                    // can repair a partial move but cannot rebuild a moved owner.
-                    let owner = slots[target].owner;
-                    if owner != target {
-                        budget.step(1)?;
-                        if !matches!(state[owner], State::Initialized(_)) {
-                            return Err(Stop::Pending(node));
-                        }
-                    }
-                    if slots[target].needs_boundary_cleanup() {
-                        if disposal_origin(&state[target]).is_some() {
-                            return Err(Stop::Pending(node));
-                        }
-                        Operation::Cleanup(cleanup_boundary(
-                            cleanup_context,
-                            &slots,
-                            &mut state,
-                            &[target],
-                            &live[pc],
-                            (node, Boundary::Replacement),
-                            budget,
-                        )?)
-                    } else {
-                        conflict(
-                            &slots,
-                            &state,
-                            &live[pc],
-                            target,
-                            (node, Conflict::Release),
-                            Access::Exclusive,
-                            budget,
-                        )?;
-                        let displaced = std::mem::replace(&mut state[target], State::Vacant);
-                        retire_loans(&slots, &mut state, &[target], budget)?;
-                        cleanup_operation(cleanup_context, slots[target], displaced, node, budget)?
-                    }
-                }
-                Action::Install { target, incoming } => {
-                    require_initialized(&slots, &state, incoming, node, budget)?;
-                    if slots[target].members != slots[incoming].members {
-                        return Err(Stop::Pending(node));
-                    }
-                    member_replacement_overlap(&slots, &state, target, incoming, node, budget)?;
-                    let storage = slots[target].storage(target);
-                    budget.step(storage.len())?;
-                    for member in storage {
-                        state[member] = std::mem::replace(
-                            &mut state[incoming + (member - target)],
-                            State::Vacant,
-                        );
-                    }
-                    Operation::Install {
-                        target: local(target),
-                        incoming: local(incoming),
-                    }
-                }
-                Action::ReadListI32 {
-                    view,
-                    index,
-                    into,
-                    owner,
-                    representation,
-                    provider,
-                } => {
-                    budget.step(1)?;
-                    let held = initialized(&state[view], node)?;
-                    let [
-                        Loan {
-                            source: backing,
-                            exclusive,
-                            kind: LoanKind::Backing,
-                            ..
-                        },
-                    ] = held.loans.as_ref()
-                    else {
-                        return Err(Stop::Pending(node));
-                    };
-                    let (backing, exclusive) = (*backing, *exclusive);
-                    if exclusive && incoming_list_arrow != Some((view, backing, true)) {
-                        return Err(Stop::Pending(node));
-                    }
-                    require_initialized(&slots, &state, backing, node, budget)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        view,
-                        (node, Conflict::Access),
-                        Access::Observe,
-                        budget,
-                    )?;
-                    // Only the transferred descriptor may access its backing
-                    // through this loan. Keep the restriction on all other
-                    // access; this operation reads only the scalar element.
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        backing,
-                        (node, Conflict::Access),
-                        if exclusive {
-                            Access::ThroughExclusive(view)
-                        } else {
-                            Access::Observe
-                        },
-                        budget,
-                    )?;
-                    if let Some(into) = into {
-                        state[into] = State::Initialized(empty.clone());
-                    }
-                    Operation::ReadListI32 {
-                        view: local(view),
-                        backing: local(backing),
-                        exclusive,
-                        index,
-                        into: into.map(local),
-                        owner,
-                        representation,
-                        provider,
-                    }
-                }
-                Action::LookupListElement {
-                    list,
-                    index,
-                    into,
-                    lookup,
-                } => {
-                    require_initialized(&slots, &state, list, node, budget)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        list,
-                        (node, Conflict::Access),
-                        Access::Observe,
-                        budget,
-                    )?;
-                    if let ElementIndex::Local(key) = index {
-                        require_initialized(&slots, &state, key, node, budget)?;
-                    }
-                    // The Option refers to the element's slot, not to what the
-                    // slot stores: the stored reference's own sources stay
-                    // reachable through it as contents.
-                    let mut loans = BTreeSet::new();
-                    insert_loan(
-                        &mut loans,
-                        Loan {
-                            source: list,
-                            site: node,
-                            exclusive: false,
-                            kind: LoanKind::ElementSlot,
-                        },
-                        budget,
-                    )?;
-                    visit_loans(
-                        &state,
-                        slots[list].storage(list),
-                        budget,
-                        |loan: Loan, budget: &mut Budget| {
-                            insert_loan(
-                                &mut loans,
-                                Loan {
-                                    kind: if loan.kind.borrows_local_storage() {
-                                        LoanKind::Contents
-                                    } else {
-                                        loan.kind
-                                    },
-                                    ..loan
-                                },
-                                budget,
-                            )
-                        },
-                    )?;
-                    state[into] = State::Initialized(Held {
-                        loans: loan_set(loans, budget)?,
-                        ..Held::default()
-                    });
-                    Operation::LookupListElement {
-                        list: local(list),
-                        index: match index {
-                            ElementIndex::Literal(literal) => ElementIndex::Literal(literal),
-                            ElementIndex::Local(key) => ElementIndex::Local(local(key)),
-                        },
-                        into: local(into),
-                        lookup,
-                    }
-                }
-                Action::EqualI32Literal {
-                    from,
-                    literal,
-                    into,
-                } => {
-                    budget.step(1)?;
-                    require_initialized(&slots, &state, from, node, budget)?;
-                    if !matches!(state[into], State::Vacant) {
-                        return Err(Stop::Pending(node));
-                    }
-                    // Both slots are fresh scalars in the List child, with
-                    // no incoming aliases to the read scratch or result.
-                    state[from] = State::Vacant;
-                    state[into] = State::Initialized(empty.clone());
-                    Operation::EqualI32Literal {
-                        from: local(from),
-                        literal,
-                        into: local(into),
-                    }
-                }
-                Action::CheckedI32Multiply { left, into, .. }
-                | Action::CheckedI32Add { left, into, .. } => {
-                    let right = match action {
-                        Action::CheckedI32Add { right, .. } => Some(right),
-                        _ => None,
-                    };
-                    for operand in std::iter::once(left).chain(right) {
-                        require_initialized(&slots, &state, operand, node, budget)?;
-                        conflict(
-                            &slots,
-                            &state,
-                            &live[pc],
-                            operand,
-                            (node, Conflict::Access),
-                            Access::Observe,
-                            budget,
-                        )?;
-                    }
-                    budget.step(1)?;
-                    if !matches!(state[into], State::Vacant) {
-                        return Err(Stop::Pending(node));
-                    }
-                    // Propagate only the normal edge. The checked operation
-                    // itself terminates execution on overflow, not this frame.
-                    state[into] = State::Initialized(empty.clone());
-                    match action {
-                        Action::CheckedI32Multiply { literal, .. } => {
-                            Operation::CheckedI32Multiply {
-                                left: local(left),
-                                literal,
-                                into: local(into),
-                            }
-                        }
-                        Action::CheckedI32Add { right, .. } => Operation::CheckedI32Add {
-                            left: local(left),
-                            right: local(right),
-                            into: local(into),
-                        },
-                        _ => unreachable!(),
-                    }
-                }
-                Action::EqualI32 { left, right, into } => {
-                    require_initialized(&slots, &state, left, node, budget)?;
-                    require_initialized(&slots, &state, right, node, budget)?;
-                    if !matches!(state[into], State::Vacant) {
-                        return Err(Stop::Pending(node));
-                    }
-                    // The equality body supplies fresh loan-free scalar scratch slots.
-                    state[left] = State::Vacant;
-                    state[right] = State::Vacant;
-                    state[into] = State::Initialized(empty.clone());
-                    Operation::EqualI32 {
-                        left: local(left),
-                        right: local(right),
-                        into: local(into),
-                    }
-                }
-                Action::FormatI32Template { first, count, into } => {
-                    budget.step(count)?;
-                    budget.reserve(count)?;
-                    let mut holes = Vec::with_capacity(count);
-                    for scratch in first..first + count {
-                        require_initialized(&slots, &state, scratch, node, budget)?;
-                        holes.push(local(scratch));
-                    }
-                    if !matches!(state[into], State::Vacant) {
-                        return Err(Stop::Pending(node));
-                    }
-                    // The interpolation supplies fresh loan-free i32 scratch slots.
-                    for scratch in &mut state[first..first + count] {
-                        *scratch = State::Vacant;
-                    }
-                    state[into] = State::Initialized(empty.clone());
-                    Operation::FormatI32Template {
-                        holes,
-                        into: local(into),
-                    }
-                }
-                Action::CopyThrough { descriptor, into } => {
-                    let target = exact_target(&state, descriptor, node, budget)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        descriptor,
-                        (node, Conflict::Access),
-                        Access::Observe,
-                        budget,
-                    )?;
-                    if let Some(into) = into {
-                        let contents = target.contents_slot();
-                        // Reference extraction still includes aggregate backing.
-                        let loans = if let Some(loans) =
-                            aggregate_carried_loans(&state, &slots, contents, budget)?
-                        {
-                            loans
-                        } else {
-                            match &state[contents] {
-                                State::Initialized(value) => value.loans.clone(),
-                                // No stored value in the analysis means there
-                                // has not been a local write to caller storage.
-                                State::Vacant => empty.loans.clone(),
-                                State::Moved(_) => return Err(Stop::Pending(node)),
-                            }
-                        };
-                        state[into] = State::Initialized(Held {
-                            loans,
-                            ..Held::default()
-                        });
-                    }
-                    Operation::CopyThrough {
-                        descriptor: local(descriptor),
-                        into: into.map(local),
-                    }
-                }
-                Action::InstallThrough {
-                    descriptor,
-                    incoming,
-                } => {
-                    let target = exact_target(&state, descriptor, node, budget)?;
-                    let mut value = initialized(&state[incoming], node)?.clone();
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        descriptor,
-                        (node, Conflict::Access),
-                        Access::Exclusive,
-                        budget,
-                    )?;
-                    // Overwrite exact contents, not the access descriptor.
-                    value.origin = if matches!(target, ExactTarget::Caller { .. }) {
-                        ValueOrigin::RetainedStore(node)
-                    } else {
-                        ValueOrigin::Untracked
-                    };
-                    value.local_store = if matches!(target, ExactTarget::Caller { .. }) {
-                        assigned_local_store(&value, node)
-                    } else {
-                        None
-                    };
-                    state[target.contents_slot()] = State::Initialized(value);
-                    state[incoming] = State::Vacant;
-                    Operation::InstallThrough {
-                        descriptor: local(descriptor),
-                        incoming: local(incoming),
-                    }
-                }
-                Action::InstallScalarThrough {
-                    descriptor,
-                    incoming,
-                } => {
-                    initialized(&state[descriptor], node)?;
-                    initialized(&state[incoming], node)?;
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        descriptor,
-                        (node, Conflict::Access),
-                        Access::Exclusive,
-                        budget,
-                    )?;
-                    // The caller keeps the scalar's backing; only the scratch ends.
-                    state[incoming] = State::Vacant;
-                    Operation::InstallThrough {
-                        descriptor: local(descriptor),
-                        incoming: local(incoming),
-                    }
-                }
-                Action::InstallThroughTwoHop { route, incoming } => {
-                    initialized(&state[route.descriptor], node)?;
-                    initialized(&state[route.contents], node)?;
-                    let mut value = initialized(&state[incoming], node)?.clone();
-                    conflict(
-                        &slots,
-                        &state,
-                        &live[pc],
-                        route.descriptor,
-                        (node, Conflict::Access),
-                        Access::Exclusive,
-                        budget,
-                    )?;
-                    value.origin = ValueOrigin::RetainedStore(node);
-                    value.local_store = assigned_local_store(&value, node);
-                    state[route.contents] = State::Initialized(value);
-                    state[incoming] = State::Vacant;
-                    Operation::InstallThroughTwoHop {
-                        parameter: local(route.descriptor),
-                        incoming: local(incoming),
-                    }
-                }
-                Action::CheckRetained => {
-                    check_retained(
-                        &retained,
-                        &state,
-                        (node, Conflict::Escape),
-                        retains_exclusive_bool,
-                        budget,
-                    )?;
-                    Operation::None
-                }
-                Action::CheckCallableReturn(slot)
-                | Action::Export(slot)
-                | Action::StageScopedValue(slot) => {
-                    require_initialized(&slots, &state, slot, node, budget)?;
-                    let owner = initialized(&state[slot], node)?.callable_owner;
-                    forbid_active_escape(&state[slot], node)?;
-                    let mut escape: Option<Loan> = None;
-                    visit_loans(&state, slots[slot].storage(slot), budget, |loan, _| {
-                        if loan.kind.borrows_local_storage()
-                            && escape.is_none_or(|old| loan.kind < old.kind)
-                        {
-                            escape = Some(loan);
-                        }
-                        Ok(())
-                    })?;
-                    if let Some(loan) = escape {
-                        return Err(Stop::Rejected {
-                            site: node,
-                            related: if callable_frame.is_some()
-                                || matches!(owner, Some(CallableOwner::Returned(_)))
-                                || slots[loan.source].projection.is_some()
-                                || loan.kind == LoanKind::ElementSlot
-                            {
-                                loan.site
-                            } else {
-                                slots[loan.source].node
-                            },
-                            kind: Conflict::Escape,
-                        });
-                    }
-                    if let Some((layout, output)) = callable_frame {
-                        if slot != output || owner != Some(CallableOwner::Formal(layout)) {
-                            return Err(Stop::Pending(node));
-                        }
-                        if matches!(action, Action::CheckCallableReturn(_)) {
-                            // The return stage stays initialized across lexical
-                            // and parameter cleanup and is exported only after.
-                            return Ok(Operation::None);
-                        }
-                        callable_exported = true;
-                    } else if matches!(
-                        owner,
-                        Some(CallableOwner::LocalExclusive(_) | CallableOwner::Returned(_))
-                    ) {
-                        // Nothing proves a further erased output boundary.
-                        return Err(Stop::Pending(node));
-                    }
-                    let operation = if matches!(action, Action::StageScopedValue(_)) {
-                        budget.step(1)?;
-                        let held = initialized(&state[slot], node)?;
-                        if slots[slot].members != 0
-                            || slots[slot].custom_disposer.is_some()
-                            || !held.loans.is_empty()
-                            || owner.is_some()
-                            || !matches!(
-                                slots[slot].cleanup,
-                                StorageCleanup::End | StorageCleanup::FreshBoolResult(_)
-                            )
-                        {
-                            return Err(Stop::Pending(node));
-                        }
-                        Operation::StageScopedValue {
-                            from: local(slot),
-                            retirement: cleanup_of(
-                                cleanup_context,
-                                slots[slot],
-                                held,
-                                node,
-                                budget,
-                            )?,
-                        }
-                    } else {
-                        Operation::Export(local(slot))
-                    };
-                    let region = slots[slot].storage(slot);
-                    budget.step(region.len())?;
-                    state[region].fill(State::Vacant);
-                    operation
-                }
-                Action::Cleanup(index) | Action::EndScope(index) => {
-                    Operation::Cleanup(cleanup_boundary(
-                        cleanup_context,
-                        &slots,
-                        &mut state,
-                        &cleanups[index],
-                        &live[pc],
-                        (
-                            node,
-                            Boundary::End {
-                                lexical: matches!(action, Action::EndScope(_)),
-                                remainder,
-                            },
-                        ),
-                        budget,
-                    )?)
-                }
-                Action::End(slot) => {
-                    if matches!(state[slot], State::Initialized(_)) {
-                        conflict(
-                            &slots,
-                            &state,
-                            &live[pc],
-                            slot,
-                            (node, Conflict::Release),
-                            Access::EndScope,
-                            budget,
-                        )?;
-                        let ended = std::mem::replace(&mut state[slot], State::Vacant);
-                        retire_loans(&slots, &mut state, &[slot], budget)?;
-                        cleanup_operation(cleanup_context, slots[slot], ended, node, budget)?
-                    } else {
-                        state[slot] = State::Vacant;
-                        Operation::None
-                    }
-                }
-            })
-        })();
         let operation = match operation {
             Ok(operation) => operation,
             Err(Stop::Pending(node)) => {
-                // This path cannot continue without the missing judgment. Keep
-                // checking independent reached paths for definite rejection.
                 blocked.get_or_insert(node);
                 blocks.push(Block {
                     site,
@@ -4995,42 +2423,22 @@ pub(super) fn run<'a, 'g>(
             }
             Err(stop) => return Err(stop),
         };
-        #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+        #[cfg(test)]
         if let Some(probe) = cache
             .as_deref_mut()
             .and_then(|cache| cache.join_probe.as_mut())
         {
             probe.observe(
-                &CancellationFrame {
-                    module,
-                    disposer: Some(disposer),
-                    slots: &slots,
-                    locals: body_scope.map_or(&[], |scope| &cleanups[scope]),
-                    params: &params,
-                    retained: &retained,
-                    indexed: facts.is_indexed(),
-                },
+                &frame.cancellation(),
                 (&input.state, &state),
                 (action, edges),
                 &operation,
                 (pc, site),
             );
         }
-        if active.is_some()
-            && let Operation::Call(id) = operation
-        {
-            single_active_call &= active_leaf.replace(id).is_none();
-        }
-        if replacement_candidate
-            && matches!(action, Action::Displace { .. })
-            && matches!(&operation, Operation::Cleanup(actions)
-                if matches!(actions.as_slice(), [Cleanup::InvokeDisposer { .. }]))
-        {
-            replacement_candidate = displacement.replace(blocks.len()).is_none();
-        }
+        admission.after(action, &operation, blocks.len());
         if matches!(edges, Edges::Branch { .. }) {
             budget.reserve(state.len())?;
-            // Record binder fields are initialized beside their root below.
             if let Action::AdvanceOwnedList {
                 into: Some(item), ..
             } = action
@@ -5040,13 +2448,11 @@ pub(super) fn run<'a, 'g>(
         }
         let mut successor = |pc, state| known.add(pc, state, budget);
         let terminator = match edges {
-            // Publication returns a lowering PC and a checked caller state.
-            // Intern the pair; the PC alone is not a MIR block index.
-            Edges::Next(next) => Terminator::Goto(successor(join_resume.unwrap_or(next), state)?),
+            Edges::Next(next) => {
+                Terminator::Goto(successor(effects.join_resume.unwrap_or(next), state)?)
+            }
             Edges::Branch { yes, no } => {
                 let mut on_yes = state.clone();
-                // Both outcomes retain the unique cursor until lexical cleanup.
-                // Only a successful advance initializes the iteration binder.
                 if let Action::AdvanceOwnedList {
                     into: Some(item), ..
                 } = action
@@ -5066,7 +2472,7 @@ pub(super) fn run<'a, 'g>(
             site,
             operation,
             terminator,
-            fresh_result_storage,
+            fresh_result_storage: effects.fresh_result_storage,
         });
     }
     if let Some(node) = blocked {
@@ -5075,41 +2481,28 @@ pub(super) fn run<'a, 'g>(
     if callable_frame.is_some() && !callable_exported {
         return Err(Stop::Pending(body));
     }
-    // Add the List- or guard-backed delivery judgment only for frames with a
-    // reached loop check. Entry-only owners keep their ordinary-only contract.
-    // A fresh Result export needs ordinary construction evidence. Do not add
-    // an entry-only delivery proof just because this frame can now retire it.
-    let (trace, replacement) = if candidate
-        && (!loop_owner || (flat && loop_delivery))
-        && (!fresh_result || loop_delivery || calls_reached != 0)
-    {
+    let (trace, replacement) = if let Some(delivery) = admission.delivery() {
         (
             Some(CancellationTrace {
                 module,
-                disposer,
+                types,
                 body,
                 slots,
                 locals: body_scope.map_or_else(Vec::new, |index| cleanups.swap_remove(index)),
                 params,
                 retained,
                 facts,
-                bindings,
+                named,
                 code,
                 calls,
                 known,
                 live,
-                flat,
-                loop_delivery,
-                forwarding_backedge,
-                loop_owner,
-                branching,
-                calls_reached,
-                call_block,
+                delivery,
             }),
             None,
         )
-    } else if replacement_candidate
-        && let (Some(displacement), Some(scope)) = (displacement, body_scope)
+    } else if let Some(displacement) = admission.displacement()
+        && let Some(scope) = body_scope
         && let Some(site) = replacement_site(&blocks, &code, &known, displacement)
     {
         (
@@ -5127,14 +2520,18 @@ pub(super) fn run<'a, 'g>(
     } else {
         (None, None)
     };
+    if let Some(node) = consumed_receiver {
+        return Err(Stop::Pending(node));
+    }
     Ok(Lowered {
         mir: Mir {
             entry,
             blocks,
-            disposer_bodies: BTreeMap::new(),
+            slot_types,
+            disposer_bodies: keyed::PathMap::new(),
             cancellation: None,
             replacement: None,
-            active_leaf: active_leaf.filter(|_| single_active_call),
+            active_leaf: admission.active_leaf(),
         },
         trace,
         replacement,
@@ -5192,8 +2589,6 @@ mod tests {
         for last in [0, 1] {
             assert_eq!(known.add(7, state(last), &mut budget).ok(), Some(last));
         }
-        // Probe the first state, behind one other state with equal loan contents.
-        // The two slots and three loans cost six units per exact comparison.
         for max_work in [11, 12] {
             let mut budget = Budget {
                 limits: AnalysisLimits {

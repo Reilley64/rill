@@ -1,5 +1,3 @@
-//! Canonical loaded graphs. Resolution is not type checking or program execution.
-
 use crate::parser::{NodeKind, ParseLimits, Syntax};
 use crate::source::{Snapshot, Span};
 use std::collections::BTreeMap;
@@ -9,10 +7,14 @@ use std::sync::Arc;
 mod collect;
 mod filesystem;
 mod installed;
+pub(crate) mod keyed;
+mod ordered;
 mod resolve;
 use filesystem::Host;
 use installed::InstalledProfile;
-pub use installed::{CollectionArtifact, InstalledRequest, load_installed};
+pub use installed::{
+    CollectionArtifact, InstalledRequest, load_installed, pinned_ownership_archive,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Origin {
@@ -20,7 +22,7 @@ pub enum Origin {
     Standard,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModuleKey {
     pub origin: Origin,
     pub path: String,
@@ -96,12 +98,35 @@ pub enum DeclarationKind {
     Startup,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Position of a declaration among every declaration of one loaded graph, from
+/// zero with no gaps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DeclarationOrdinal(usize);
+
+impl DeclarationOrdinal {
+    pub fn index(self) -> usize {
+        self.0
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct DeclarationId {
     pub context: GraphId,
     pub module: ModuleKey,
     pub start: usize,
     pub kind: DeclarationKind,
+    pub ordinal: DeclarationOrdinal,
+}
+
+impl std::fmt::Debug for DeclarationId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeclarationId")
+            .field("context", &self.context)
+            .field("module", &self.module)
+            .field("start", &self.start)
+            .field("kind", &self.kind)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -109,7 +134,6 @@ pub struct Declaration {
     pub id: DeclarationId,
     pub name: Option<String>,
     pub public: bool,
-    /// The containing syntax scope's original start, absent at module scope.
     pub scope: Option<usize>,
     pub node: usize,
     pub span: Span,
@@ -125,13 +149,13 @@ pub struct Module {
     pub declarations: Vec<Declaration>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Module(ModuleKey),
     Declaration(DeclarationId),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteEdge {
     pub module: ModuleKey,
     pub name: String,
@@ -242,7 +266,6 @@ pub struct PrivacyWitness {
     pub module: ModuleKey,
     pub name: String,
     pub namespace: Namespace,
-    /// Zero-based segment after the origin prefix; a group member follows it.
     pub segment: usize,
     pub binding: Span,
     pub target: Target,
@@ -317,12 +340,50 @@ pub enum Lookup {
     Ambiguous(Vec<Target>),
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum OptionalStandard {
+    Routine,
+    Env,
+    Output,
+    String,
+    Core,
+    Compare,
+    Format,
+}
+
+impl OptionalStandard {
+    pub(crate) const COUNT: usize = 7;
+    const ALL: [Self; Self::COUNT] = [
+        Self::Routine,
+        Self::Env,
+        Self::Output,
+        Self::String,
+        Self::Core,
+        Self::Compare,
+        Self::Format,
+    ];
+
+    fn path(self) -> &'static str {
+        match self {
+            Self::Routine => "routine.rill",
+            Self::Env => "env.rill",
+            Self::Output => "output.rill",
+            Self::String => "string.rill",
+            Self::Core => "core.rill",
+            Self::Compare => "compare.rill",
+            Self::Format => "format.rill",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Graph {
     id: GraphId,
     request: Request,
     modules: Vec<Module>,
-    routine_index: Option<usize>,
+    optional_index: [Option<usize>; OptionalStandard::COUNT],
+    declaration_count: usize,
+    implementation_at: Vec<Option<usize>>,
     prelude: PreludeIdentities,
     bindings: Vec<Binding>,
     imports: Vec<ImportOutcome>,
@@ -345,12 +406,10 @@ impl Graph {
         self.ownership_archive.as_deref()
     }
 
-    /// Modules carry the loader's private capture identity, even for empty startup.
     pub(crate) fn owns_module(&self, module: &Module) -> bool {
         module.context == self.id
     }
 
-    /// This does not admit roles, implementations or representations.
     pub(crate) fn is_pinned_standard_source(&self, module: &Module) -> bool {
         module.context == self.id
             && module.key.origin == Origin::Standard
@@ -360,12 +419,18 @@ impl Graph {
                 .is_some()
     }
 
-    /// This group is required only when captured by ordinary import discovery.
-    pub(crate) fn installed_routine_source(&self) -> Option<&Module> {
-        self.routine_index.map(|index| &self.modules[index])
+    pub(crate) fn optional_standard(&self, which: OptionalStandard) -> Option<&Module> {
+        self.optional_index[which as usize].map(|index| &self.modules[index])
     }
 
-    /// The baseline source keys, not a discovery request.
+    pub(crate) fn installed_routine_source(&self) -> Option<&Module> {
+        self.optional_standard(OptionalStandard::Routine)
+    }
+
+    pub(crate) fn installed_env_source(&self) -> Option<&Module> {
+        self.optional_standard(OptionalStandard::Env)
+    }
+
     pub(crate) fn installed_source_keys(&self) -> Option<impl Iterator<Item = &'static str>> {
         Some(self.installed?.sources().iter().map(|&(key, _)| key))
     }
@@ -383,6 +448,10 @@ impl Graph {
     pub fn modules(&self) -> &[Module] {
         &self.modules
     }
+    /// One more than the largest `DeclarationOrdinal` of the graph.
+    pub fn declaration_count(&self) -> usize {
+        self.declaration_count
+    }
     pub fn prelude(&self) -> &PreludeIdentities {
         &self.prelude
     }
@@ -394,6 +463,10 @@ impl Graph {
     }
     pub fn implementations(&self) -> &[Implementation] {
         &self.implementations
+    }
+    pub fn implementation(&self, id: &DeclarationId) -> Option<&Implementation> {
+        let index = (*self.implementation_at.get(id.ordinal.index())?)?;
+        self.implementations.get(index)
     }
     pub fn expectations(&self) -> Vec<&Declaration> {
         self.modules

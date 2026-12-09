@@ -1,4 +1,4 @@
-//! M4.2 scoped member/signature and source-nominal containment checking.
+use super::ownership::OrdinalMap;
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -82,13 +82,59 @@ pub struct ContainmentEdge<'r, 'g> {
     pub source: StorageSource<'r, 'g>,
     pub forwarding: Vec<Forwarding<'r, 'g>>,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum FieldClass {
+    #[default]
+    Unclassified,
+    TextFreeScalars,
+    Text,
+    Other,
+}
+#[derive(Clone, Copy, Debug, Default)]
+struct Summary {
+    fields: FieldClass,
+    custom_dispose: bool,
+    every_field_is_never: bool,
+}
+#[derive(Debug, Default)]
+pub(super) struct DeclarationSummaries(Vec<Summary>);
+impl DeclarationSummaries {
+    pub(super) fn fields(&self, id: &DeclarationId) -> FieldClass {
+        self.0
+            .get(id.ordinal.index())
+            .map_or_else(FieldClass::default, |summary| summary.fields)
+    }
+    pub(super) fn custom_dispose(&self, id: &DeclarationId) -> bool {
+        self.0
+            .get(id.ordinal.index())
+            .is_some_and(|summary| summary.custom_dispose)
+    }
+    pub(super) fn every_field_is_never(&self, id: &DeclarationId) -> bool {
+        self.0
+            .get(id.ordinal.index())
+            .is_some_and(|summary| summary.every_field_is_never)
+    }
+}
 #[derive(Debug)]
 pub struct LayoutFacts<'r, 'g> {
     pub declaration: &'g Declaration,
     pub inline_parameters: BTreeMap<usize, InlineParameter<'r, 'g>>,
-    pub edges: BTreeMap<&'g DeclarationId, ContainmentEdge<'r, 'g>>,
+    edges: PathMap<&'g DeclarationId, ContainmentEdge<'r, 'g>>,
     /// Storage-summary knowledge only, not acyclicity, constructibility or target validity.
     pub complete: bool,
+}
+impl<'r, 'g> LayoutFacts<'r, 'g> {
+    pub fn edge_count(&self) -> usize {
+        self.edges.len()
+    }
+    pub fn edge(&self, target: &DeclarationId) -> Option<&ContainmentEdge<'r, 'g>> {
+        self.edges
+            .iter()
+            .find_map(|(id, edge)| (*id == target).then_some(edge))
+    }
+    pub fn edges(&self) -> impl Iterator<Item = (&'g DeclarationId, &ContainmentEdge<'r, 'g>)> {
+        self.edges.iter().map(|(&id, edge)| (id, edge))
+    }
 }
 #[derive(Debug)]
 pub struct LayoutObligation<'r, 'g> {
@@ -126,12 +172,16 @@ enum FindingOrder {
 }
 #[derive(Debug, Default)]
 pub struct CheckFacts<'r, 'g> {
-    declarations: BTreeMap<&'g DeclarationId, CheckedDeclaration<'r, 'g>>,
-    layouts: BTreeMap<&'g DeclarationId, LayoutFacts<'r, 'g>>,
-    obligations: BTreeMap<(&'g DeclarationId, NodeId), LayoutObligation<'r, 'g>>,
-    findings: BTreeMap<(&'g DeclarationId, usize, FindingOrder), CheckFinding<'r, 'g>>,
+    declarations: DeclarationTable<'g, CheckedDeclaration<'r, 'g>>,
+    layouts: DeclarationTable<'g, LayoutFacts<'r, 'g>>,
+    summaries: DeclarationSummaries,
+    obligations: PathMap<(&'g DeclarationId, NodeId), LayoutObligation<'r, 'g>>,
+    findings: PathMap<(&'g DeclarationId, usize, FindingOrder), CheckFinding<'r, 'g>>,
 }
 impl<'r, 'g> CheckFacts<'r, 'g> {
+    pub(super) fn take_summaries(&mut self) -> DeclarationSummaries {
+        std::mem::take(&mut self.summaries)
+    }
     pub fn declarations(&self) -> impl Iterator<Item = &CheckedDeclaration<'r, 'g>> {
         self.declarations.values()
     }
@@ -206,7 +256,6 @@ impl Budget {
         self.statistics.work = next;
         Ok(())
     }
-    // Materializing entries charges both storage and per-entry work.
     pub(super) fn reserve(&mut self, n: usize) -> Work<()> {
         let next = self.statistics.entries.checked_add(n).ok_or(())?;
         if next > self.limits.max_entries {
@@ -215,6 +264,11 @@ impl Budget {
         self.step(n)?;
         self.statistics.entries = next;
         Ok(())
+    }
+}
+impl Meter for Budget {
+    fn step(&mut self, n: usize) -> Work<()> {
+        Budget::step(self, n)
     }
 }
 #[derive(Clone, Copy)]
@@ -257,15 +311,14 @@ impl<'r, 'g> Checker<'r, 'g> {
                 self.facts.findings.insert(
                     (&scope.id, members[1].span.start(), FindingOrder::Duplicate),
                     CheckFinding::DuplicateMembers { scope, members },
-                );
+                    &mut self.budget,
+                )?;
                 unique = false;
             }
         }
         Ok(unique)
     }
     fn names_without_types(&mut self) -> Work<()> {
-        // In a partial inventory, a bad annotation can hide the typed shape.
-        // Use actual captured declarations to check its independent names.
         for module in self.graph.modules() {
             let nodes = &module.syntax.nodes;
             let mut by_node = BTreeMap::new();
@@ -370,7 +423,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                     schema,
                     actual: facts,
                 },
-            );
+                &mut self.budget,
+            )?;
         }
         Ok(valid)
     }
@@ -391,10 +445,16 @@ impl<'r, 'g> Checker<'r, 'g> {
         ty: &'r Type<'g>,
     ) -> Work<()> {
         let module = self.owner(&member.id.module)?;
-        self.budget
-            .step(self.types.uses.len().checked_ilog2().unwrap_or(0) as usize + 1)?;
-        let annotation =
-            &self.types.uses[&(&module.key, module.syntax.nodes[node].span.start(), node)];
+        let slot = module_slot(self.graph.modules(), module).expect("a module of the graph");
+        let annotation = self
+            .types
+            .uses
+            .get(
+                slot,
+                &(module.syntax.nodes[node].span.start(), node),
+                &mut self.budget,
+            )?
+            .expect("a stored annotation has a written use");
         self.budget.reserve(1)?;
         self.inputs.push(Stored {
             origin,
@@ -417,9 +477,29 @@ impl<'r, 'g> Checker<'r, 'g> {
         )
     }
     fn layout_inputs(&mut self) -> Work<()> {
+        let count = self.graph.declaration_count();
+        self.budget.reserve(count)?;
+        self.facts.summaries = DeclarationSummaries(vec![Summary::default(); count]);
         for facts in self.types.declarations() {
             self.budget.step(1)?;
-            if matches!(facts.shape, DeclarationShape::Function { .. }) {
+            if let DeclarationShape::Function { parameters, .. } = &facts.shape {
+                if let [formal] = parameters.as_slice()
+                    && let TypeTerm::Nominal {
+                        declaration,
+                        arguments,
+                    } = formal.ty.as_ref()
+                    && arguments.is_empty()
+                    && facts.binders.is_empty()
+                    && facts.declaration.id.module.origin == crate::loader::Origin::Application
+                    && self
+                        .graph
+                        .implementation(&facts.declaration.id)
+                        .is_some_and(|implementation| {
+                            implementation.family.ordinal == self.graph.prelude().dispose.ordinal
+                        })
+                {
+                    self.facts.summaries.0[declaration.ordinal.index()].custom_dispose = true;
+                }
                 continue;
             }
             let origin = &facts.declaration.id;
@@ -429,14 +509,33 @@ impl<'r, 'g> Checker<'r, 'g> {
                 LayoutFacts {
                     declaration: facts.declaration,
                     inline_parameters: BTreeMap::new(),
-                    edges: BTreeMap::new(),
+                    edges: PathMap::new(),
                     complete: true,
                 },
             );
             match &facts.shape {
                 DeclarationShape::Record { fields } => {
+                    let mut scalars = true;
+                    let mut text = !fields.is_empty();
+                    let mut never = !fields.is_empty();
                     for field in fields {
                         self.member_storage(origin, field)?;
+                        let string = matches!(field.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string");
+                        scalars &= matches!(field.ty.as_ref(), TypeTerm::Primitive(_)) && !string;
+                        text &= string;
+                        never &= matches!(field.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never");
+                    }
+                    self.facts.summaries.0[origin.ordinal.index()].every_field_is_never = never;
+                    if origin.module.origin == crate::loader::Origin::Application
+                        && facts.binders.is_empty()
+                    {
+                        self.facts.summaries.0[origin.ordinal.index()].fields = if scalars {
+                            FieldClass::TextFreeScalars
+                        } else if text {
+                            FieldClass::Text
+                        } else {
+                            FieldClass::Other
+                        };
                     }
                 }
                 DeclarationShape::Enum { variants } => {
@@ -481,7 +580,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             self.changed = true;
         }
         let key = (input.origin, input.source.annotation.node);
-        if !self.facts.obligations.contains_key(&key) {
+        if !self.facts.obligations.contains_key(key, &mut self.budget)? {
             self.budget.reserve(1)?;
             self.facts.obligations.insert(
                 key,
@@ -490,7 +589,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                     source: input.source,
                     unknown_declaration: declaration,
                 },
-            );
+                &mut self.budget,
+            )?;
         }
         Ok(())
     }
@@ -548,30 +648,40 @@ impl<'r, 'g> Checker<'r, 'g> {
             } => {
                 let target = *declaration;
                 if !summary {
-                    let replace =
-                        if let Some(old) = self.facts.layouts[input.origin].edges.get(target) {
-                            self.budget.step(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the replacement order must match the derived order across modules"
+                    )]
+                    let replace = if let Some(old) = self.facts.layouts[input.origin]
+                        .edges
+                        .get(target, &mut self.budget)?
+                    {
+                        self.budget.step(
+                            route
+                                .len()
+                                .checked_add(old.forwarding.len())
+                                .and_then(|n| n.checked_add(1))
+                                .ok_or(())?,
+                        )?;
+                        compare_declarations(&input.source.member.id, &old.source.member.id)
+                            .then_with(|| {
+                                input
+                                    .source
+                                    .annotation
+                                    .span
+                                    .start()
+                                    .cmp(&old.source.annotation.span.start())
+                            })
+                            .then_with(|| {
                                 route
-                                    .len()
-                                    .checked_add(old.forwarding.len())
-                                    .and_then(|n| n.checked_add(1))
-                                    .ok_or(())?,
-                            )?;
-                            (
-                                &input.source.member.id,
-                                input.source.annotation.span.start(),
-                            )
-                                .cmp(&(&old.source.member.id, old.source.annotation.span.start()))
-                                .then_with(|| {
-                                    route
-                                        .iter()
-                                        .map(|s| s.parameter)
-                                        .cmp(old.forwarding.iter().map(|s| s.parameter))
-                                })
-                                .is_lt()
-                        } else {
-                            true
-                        };
+                                    .iter()
+                                    .map(|s| s.parameter)
+                                    .cmp(old.forwarding.iter().map(|s| s.parameter))
+                            })
+                            .is_lt()
+                    } else {
+                        true
+                    };
                     if replace {
                         self.budget.reserve(route.len().checked_add(1).ok_or(())?)?;
                         self.facts
@@ -587,7 +697,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                                     source: input.source,
                                     forwarding: route.clone(),
                                 },
-                            );
+                                &mut self.budget,
+                            )?;
                     }
                 }
                 if !self.facts.layouts[target].complete {
@@ -628,12 +739,10 @@ impl<'r, 'g> Checker<'r, 'g> {
         let n = self.facts.layouts.len();
         self.budget.reserve(n.checked_mul(5).ok_or(())?)?;
         let vertices: Vec<_> = self.facts.layouts.keys().copied().collect();
-        let indices: BTreeMap<_, _> = vertices
-            .iter()
-            .copied()
-            .enumerate()
-            .map(|(i, id)| (id, i))
-            .collect();
+        let mut indices = OrdinalMap::new();
+        for (i, &id) in vertices.iter().enumerate() {
+            indices.insert(id, i);
+        }
         let mut forward = vec![Vec::new(); n];
         let mut reverse = vec![Vec::new(); n];
         let mut visited = vec![false; n];
@@ -642,7 +751,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 self.budget
                     .step(n.checked_ilog2().unwrap_or(0) as usize + 1)?;
                 self.budget.reserve(2)?;
-                let (a, b) = (indices[origin], indices[target]);
+                let (a, b) = (indices[*origin], indices[*target]);
                 forward[a].push(b);
                 reverse[b].push(a);
             }
@@ -740,7 +849,10 @@ impl<'r, 'g> Checker<'r, 'g> {
                         } else {
                             child
                         }];
-                        let edge = &self.facts.layouts[origin].edges[target];
+                        let edge = self.facts.layouts[origin]
+                            .edges
+                            .get(target, &mut self.budget)?
+                            .unwrap();
                         self.budget
                             .reserve(edge.forwarding.len().checked_add(1).ok_or(())?)?;
                         steps.push(edge.clone());
@@ -749,7 +861,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                     self.facts.findings.insert(
                         (vertices[root], 0, FindingOrder::Cycle),
                         CheckFinding::InlineCycle { steps },
-                    );
+                        &mut self.budget,
+                    )?;
                     break;
                 }
             }
@@ -757,6 +870,10 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(())
     }
     fn run(&mut self, contracts: PreludeContracts<'g>) -> Work<()> {
+        let count = self.graph.declaration_count();
+        self.budget.reserve(count.checked_mul(2).ok_or(())?)?;
+        self.facts.declarations.size_for(self.graph.id(), count);
+        self.facts.layouts.size_for(self.graph.id(), count);
         for facts in self.types.declarations() {
             self.budget.step(1)?;
             let members_unique = match &facts.shape {

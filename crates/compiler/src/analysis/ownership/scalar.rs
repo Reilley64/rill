@@ -1,4 +1,3 @@
-//! Exact standard scalar copy and disposal contracts, backed by ordinary body checking.
 use super::*;
 use crate::analysis::{
     MemberType,
@@ -8,20 +7,14 @@ use crate::analysis::{
         data::DataExpression,
         generics::{GoalJudgment, GoalState},
     },
-    typed::{Primitive, PrimitiveCoverage, PrimitiveRole},
+    typed::{CollectionOperation, Primitive, PrimitiveCoverage, PrimitiveOperation, PrimitiveRole},
 };
-use crate::loader::Origin;
 
 mod compare;
-pub(super) use compare::{i32_equality_header, lower_i32_equality};
+pub(super) use compare::lower_i32_equality;
 
-pub(super) fn standard_module(module: &Module) -> bool {
-    module.key.origin == Origin::Standard
-        && matches!(module.key.path.as_str(), "core.rill" | "compare.rill")
-}
+pub(super) use crate::analysis::typed::ImplementationRoute as Route;
 
-/// Targeted callers share this index across distinct selected scalar widths.
-/// Graph queries already have module and root indexes of their own.
 #[derive(Default)]
 pub(super) struct TargetIndex<'a, 'g> {
     nodes: NodeIndex<'a, 'g>,
@@ -64,9 +57,8 @@ impl<'a, 'g> TargetIndex<'a, 'g> {
         site: NodeId,
         budget: &mut Budget,
     ) -> ResultOf<()> {
-        budget.step(1)?;
-        let family = typed
-            .inventory()
+        let inventory = typed.inventory();
+        let family = inventory
             .captured_family(family)
             .ok_or(Stop::Pending(site))?;
         for implementation in &family.implementations {
@@ -93,10 +85,15 @@ impl<'a, 'g> TargetIndex<'a, 'g> {
         let implementation = if let Some(&implementation) = self.implementations.get(&id.start) {
             implementation
         } else {
-            // Index disposal headers only if reached. The core body and node
-            // indexes are already shared by both families.
             let dispose = typed.dispose_role().ok_or(Stop::Pending(site))?;
             self.index_family(typed, module, &dispose.id, site, budget)?;
+            if !self.implementations.contains_key(&id.start) {
+                let lookup = typed
+                    .collection_protection()
+                    .find(|scope| scope.winner() == Some(id))
+                    .ok_or(Stop::Pending(site))?;
+                self.index_family(typed, module, &lookup.family.id, site, budget)?;
+            }
             *self
                 .implementations
                 .get(&id.start)
@@ -184,24 +181,19 @@ pub(super) fn implementation_frame<'g>(
     budget: &mut Budget,
 ) -> ResultOf<Frame> {
     let pending = Stop::Pending(declaration.node);
-    // Other compare.rill bodies stop here uncharged, as before equality.
-    if module.key.path == "compare.rill" && !i32_equality_header(module, declaration) {
-        return Err(pending);
-    }
-    budget.step(1)?;
     let source = implementation.source;
-    // ImplementationFacts borrows the attachment from graph.implementations().
-    // Require both the canonical header and the body of that attachment.
-    if !standard_module(module)
-        || source.declaration != declaration.id
+    let Some(route) = typed.implementation_route(&declaration.id) else {
+        return Err(pending);
+    };
+    budget.step(1)?;
+    if source.declaration != declaration.id
         || declaration.scope.is_some()
         || !std::ptr::eq(implementation.header.declaration, declaration)
         || implementation.compatibility != Compatibility::Compatible
-        || !implementation.header.binders.is_empty()
+        || (!implementation.header.binders.is_empty() && route != Route::Collection)
         || !std::ptr::eq(body.site.module, &module.key)
         || body.site.node != source.body_node
         || body.flow.pending
-        || body.flow.diverges
         || !body.flow.breaks.is_empty()
         || !body.flow.continues.is_empty()
         || !matches!(body.owner, BodyOwner::Declaration(owner) if std::ptr::eq(owner, &declaration.id))
@@ -210,8 +202,17 @@ pub(super) fn implementation_frame<'g>(
     {
         return Err(pending);
     }
-    if module.key.path == "compare.rill" {
-        return compare::implementation_frame(typed, implementation, body, budget);
+    match route {
+        Route::Equality if body.flow.diverges => return Err(pending),
+        Route::Equality => {
+            return compare::implementation_frame(typed, implementation, body, budget);
+        }
+        Route::Output => return output_frame(typed, implementation, body, budget),
+        Route::Collection => return collection_frame(typed, implementation, body, budget),
+        Route::Scalar => {}
+    }
+    if body.flow.diverges {
+        return Err(pending);
     }
     let (role, family) = if let Some(copy) = typed
         .copy_role()
@@ -244,8 +245,6 @@ pub(super) fn implementation_frame<'g>(
             if syntax.kind != crate::parser::NodeKind::Block || !syntax.children.is_empty() {
                 return Err(pending);
             }
-            // Ordinary parameter setup and lexical cleanup end the received
-            // scalar's storage. This is not an active custom-disposer frame.
             (
                 dispose_input(input, result),
                 Frame::PlainImplementation { body: node },
@@ -262,16 +261,120 @@ pub(super) fn implementation_frame<'g>(
     {
         return Err(pending);
     }
-    budget.step(1)?;
-    if !typed
-        .inventory()
-        .headers()
+    let headers = typed.inventory().headers();
+    if !headers
         .get(&declaration.id)
         .is_some_and(|metadata| metadata.defaults.is_empty() && metadata.requirements.is_empty())
     {
         return Err(pending);
     }
     Ok(frame)
+}
+
+fn collection_frame<'g>(
+    typed: &TypedReport<'g>,
+    implementation: &ImplementationFacts<'g>,
+    body: &BodyFacts<'g>,
+    budget: &mut Budget,
+) -> ResultOf<Frame> {
+    let declaration = implementation.header.declaration;
+    let pending = Stop::Pending(declaration.node);
+    let DeclarationShape::Function { parameters, result } = &implementation.header.shape else {
+        return Err(pending);
+    };
+    budget.step(1)?;
+    let arguments = typed
+        .collection_protection()
+        .find_map(|scope| {
+            (scope.winner() == Some(&declaration.id)).then_some(match scope.operation {
+                CollectionOperation::Get => Some(2),
+                CollectionOperation::First => Some(1),
+                _ => None,
+            })
+        })
+        .flatten()
+        .ok_or(pending)?;
+    let list_borrow = |ty: &Type<'_>| {
+        matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent }
+            if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, .. }
+                if typed.list_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))))
+    };
+    if parameters.len() != arguments
+        || !list_borrow(&parameters[0].ty)
+        || parameters
+            .get(1)
+            .is_some_and(|index| scalar(&index.ty) != Some(Primitive::U64))
+        || !typed.option_role().is_some_and(|role| {
+            matches!(result.as_ref(), TypeTerm::Nominal { declaration, .. }
+                if std::ptr::eq(*declaration, &role.declaration.id))
+        })
+        || !body.flow.returns
+        || body.flow.normal
+        || body.flow.diverges
+        || body.result.as_ref() != Some(result)
+    {
+        return Err(Stop::Pending(declaration.node));
+    }
+    let headers = typed.inventory().headers();
+    if !headers
+        .get(&declaration.id)
+        .is_some_and(|metadata| metadata.defaults.is_empty() && metadata.requirements.is_empty())
+    {
+        return Err(Stop::Pending(declaration.node));
+    }
+    Ok(Frame::PlainImplementation {
+        body: implementation.source.body_node,
+    })
+}
+
+fn output_frame<'g>(
+    typed: &TypedReport<'g>,
+    implementation: &ImplementationFacts<'g>,
+    body: &BodyFacts<'g>,
+    budget: &mut Budget,
+) -> ResultOf<Frame> {
+    let declaration = implementation.header.declaration;
+    let pending = Stop::Pending(declaration.node);
+    let DeclarationShape::Function { parameters, result } = &implementation.header.shape else {
+        return Err(pending);
+    };
+    let [MemberType { ty: input, .. }] = parameters.as_slice() else {
+        return Err(pending);
+    };
+    let text =
+        |ty: &Type<'_>| matches!(ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string");
+    let screened = text(input)
+        || matches!(input.as_ref(), TypeTerm::Reference { mutable: false, referent } if text(referent));
+    let diverging = body.flow.diverges && !body.flow.normal;
+    if !screened || body.flow.returns || body.flow.diverges == body.flow.normal {
+        return Err(pending);
+    }
+    keyed::charge(
+        &implementation.source.family.module,
+        typed.output_count(),
+        budget,
+    )?;
+    let expected = match typed.output_family(&implementation.source.family) {
+        Some(PrimitiveOperation::WriteLine) => "void",
+        Some(PrimitiveOperation::Panic) => "never",
+        _ => return Err(pending),
+    };
+    if !matches!(result.as_ref(), TypeTerm::Primitive(p) if p.name() == expected)
+        || diverging != (expected == "never")
+        || body.result.as_ref() != Some(result)
+    {
+        return Err(pending);
+    }
+    let headers = typed.inventory().headers();
+    if !headers
+        .get(&declaration.id)
+        .is_some_and(|metadata| metadata.defaults.is_empty() && metadata.requirements.is_empty())
+    {
+        return Err(pending);
+    }
+    Ok(Frame::PlainImplementation {
+        body: implementation.source.body_node,
+    })
 }
 
 fn dispose_input(input: &Type<'_>, result: &Type<'_>) -> Option<Primitive> {
@@ -322,7 +425,6 @@ pub(super) fn call_target<'g>(
         return Err(pending());
     };
     let primitive = primitive.ok_or_else(pending)?;
-    // The canonical typed goal carries the selection even when CallFacts does not.
     let Some(DataExpression::CanonicalCall(goal)) = &facts.data else {
         return Err(pending());
     };
@@ -370,10 +472,8 @@ pub(super) fn call_target<'g>(
     {
         return Err(pending());
     }
-    let family = typed
-        .inventory()
-        .captured_family(family_id)
-        .ok_or_else(pending)?;
+    let inventory = typed.inventory();
+    let family = inventory.captured_family(family_id).ok_or_else(pending)?;
     let [binder] = family.header.binders.as_slice() else {
         return Err(pending());
     };

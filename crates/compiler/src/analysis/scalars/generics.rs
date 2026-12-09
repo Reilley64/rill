@@ -1,4 +1,3 @@
-//! M4.6 typed body analysis over the captured ordinary inventory.
 use super::*;
 use ordinary::{Completion, OrdinaryAnalysis};
 
@@ -49,11 +48,11 @@ pub struct GenericReport<'g> {
     completion: ScalarFailureKind,
     integrated: bool,
     not_reached: Vec<Stage>,
-    ordinary_calls: BTreeMap<(&'g ModuleKey, NodeId), OrdinaryCall<'g>>,
-    ordinary_values: BTreeMap<(&'g ModuleKey, NodeId), OrdinaryValue<'g>>,
+    ordinary_calls: ModuleTables<NodeId, OrdinaryCall<'g>>,
+    ordinary_values: ModuleTables<NodeId, OrdinaryValue<'g>>,
     conditional_findings: Vec<ConditionalFinding<'g>>,
-    conversion_uses: BTreeMap<(&'g ModuleKey, NodeId), ConversionUse<'g>>,
-    conditional_conversion_nodes: BTreeMap<(&'g ModuleKey, NodeId), NodeFacts<'g>>,
+    conversion_uses: ModuleTables<NodeId, ConversionUse<'g>>,
+    conditional_conversion_nodes: ModuleTables<NodeId, NodeFacts<'g>>,
     declaration_issues: Vec<ordinary::DeclarationIssue<'g>>,
 }
 
@@ -78,17 +77,12 @@ impl<'g> GenericReport<'g> {
         &self.facts.findings
     }
 
-    /// Whether the report publishes no finding (metering rule 8). Every field
-    /// is named, so adding one fails to compile until it is decided here. Test
-    /// support for `tests/support/limit.rs`.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             facts,
             conditional_findings,
             declaration_issues,
-            // Node facts: not findings (the lists above carry the diagnostics).
-            // The rest is identity and counters.
             graph: _graph,
             evidence,
             statistics: _statistics,
@@ -98,13 +92,11 @@ impl<'g> GenericReport<'g> {
             ordinary_calls,
             ordinary_values,
             conversion_uses,
-            // Facts about conditional nodes, under a premise: not findings.
             conditional_conversion_nodes: _conditional_conversion_nodes,
         } = self;
         let ScalarFacts {
             findings,
             annotations,
-            // Body and node facts, obligations (blockers) and arrows: not findings.
             text_iteration_sources: _text_iteration_sources,
             bodies: _bodies,
             nodes: _nodes,
@@ -127,8 +119,6 @@ impl<'g> GenericReport<'g> {
                 .all(ConversionUse::publishes_nothing_at_limit)
     }
 
-    /// The goals of the conversion uses with no premise, whose verdict is a
-    /// finding when it says the pair is missing, rejected or disagrees.
     fn conversion_use_goals(&self) -> Vec<&GoalId> {
         self.conversion_uses
             .values()
@@ -137,9 +127,6 @@ impl<'g> GenericReport<'g> {
             .collect()
     }
 
-    /// A `ResourceLimit` report publishes no finding (metering rule 8), and a
-    /// report that withheld its findings reads `ResourceLimit` (the typed
-    /// report's bodies can have another completion until here).
     pub(in crate::analysis) fn withhold_findings(&mut self) {
         self.completion = ScalarFailureKind::ResourceLimit;
         let goals = self
@@ -243,7 +230,6 @@ impl<'g> GenericReport<'g> {
                 return false;
             }
             if owner == BodyOwner::Startup {
-                // A top-level declaration belongs to its own body, not startup.
                 return !module
                     .declarations
                     .iter()
@@ -351,7 +337,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.ordinary_calls.get(&(&module.key, node)))
+        Ok(self
+            .ordinary_calls
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// Conditional determination of a contextual overloaded name, not a checked value.
@@ -364,7 +353,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.ordinary_values.get(&(&module.key, node)))
+        Ok(self
+            .ordinary_values
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// Conditional endpoints and selection for an original conversion call or function value.
@@ -377,7 +369,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.conversion_uses.get(&(&module.key, node)))
+        Ok(self
+            .conversion_uses
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// An expression fact available only under its retained conversion premise.
@@ -390,7 +385,10 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.conditional_conversion_nodes.get(&(&module.key, node)))
+        Ok(self
+            .conditional_conversion_nodes
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node)))
     }
 
     /// Formation facts may retain a signature and sources when mode is unresolved.
@@ -403,7 +401,16 @@ impl<'g> GenericReport<'g> {
         if node >= module.syntax.nodes.len() {
             return Err(QueryError::InvalidRequest);
         }
-        Ok(self.facts.arrows.get(&(&module.key, node)).map(Arc::as_ref))
+        Ok(self
+            .facts
+            .arrows
+            .table(self.slot(module))
+            .and_then(|table| table.get(&node))
+            .map(Arc::as_ref))
+    }
+
+    fn slot(&self, module: &'g Module) -> ModuleSlot {
+        module_slot(self.graph.modules(), module).expect("a module of the graph")
     }
 
     fn check_module(&self, module: &Module) -> Result<&'g Module, QueryError> {
@@ -548,30 +555,43 @@ fn analyze_bodies<'g>(
         {
             return Err(());
         }
-        for (key, finding) in &types.findings {
+        for (key, finding) in types.findings.iter() {
             checker
                 .elab
                 .reserve(1 + finding.bindings.len() + finding.candidates.len())?;
-            checker.elab.facts.findings.insert(*key, finding.clone());
+            let elab = &mut checker.elab;
+            elab.facts.findings.insert(
+                *key,
+                finding.clone(),
+                &mut Steps::of(&elab.limits, &mut elab.statistics),
+            )?;
         }
-        for (key, obligation) in &types.obligations {
+        for (key, obligation) in types.obligations.iter() {
             if !matches!(
                 obligation.reason,
                 Unsupported::GenericDefault | Unsupported::Requirements
             ) {
                 checker.elab.reserve(1)?;
-                checker
-                    .elab
-                    .facts
-                    .obligations
-                    .insert(*key, obligation.clone());
+                let elab = &mut checker.elab;
+                elab.facts.obligations.insert(
+                    *key,
+                    obligation.clone(),
+                    &mut Steps::of(&elab.limits, &mut elab.statistics),
+                )?;
             }
         }
-        for (key, use_) in &types.uses {
+        checker.elab.size_for_modules()?;
+        for (slot, key, use_) in types.uses.iter() {
             checker
                 .elab
                 .reserve(1 + use_.bindings.len() + use_.substitution.len() + use_.defaults.len())?;
-            checker.elab.facts.uses.insert(*key, use_.clone());
+            let elab = &mut checker.elab;
+            elab.facts.uses.insert(
+                slot,
+                *key,
+                use_.clone(),
+                &mut Steps::of(&elab.limits, &mut elab.statistics),
+            )?;
         }
         if integrated || (input.declaration_issues().is_empty() && body_prerequisites(input)) {
             checker.run()?;
@@ -604,7 +624,6 @@ fn analyze_bodies<'g>(
         completion: if exhausted {
             ScalarFailureKind::ResourceLimit
         } else {
-            // Core role and protection admission have not been established.
             ScalarFailureKind::Incomplete
         },
     }

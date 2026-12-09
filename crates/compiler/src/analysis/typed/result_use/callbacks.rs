@@ -1,13 +1,11 @@
-//! A source combinator can defer a callback boundary, not assume it checked.
 use super::*;
 use crate::analysis::InvocationMode;
 use crate::analysis::scalars::CallFacts;
 use crate::analysis::scalars::generics::callables::InvocationFacts;
 use crate::loader::Origin;
 
-// Each proved entry states which input variants require a checked actual callback.
 pub(super) type CallbackContract<'g> =
-    BTreeMap<&'g DeclarationId, (CallbackEntry<'g>, Option<[bool; 2]>)>;
+    keyed::PathMap<&'g DeclarationId, (CallbackEntry<'g>, Option<[bool; 2]>)>;
 
 #[derive(Clone, Copy)]
 pub(super) struct CallbackEntry<'g> {
@@ -19,6 +17,7 @@ pub(super) struct CallbackEntry<'g> {
 }
 
 pub(super) struct Substitutions<'a, 'g> {
+    pub(super) target: &'g DeclarationId,
     pub(super) arguments: &'a [Substitution<'g>],
     pub(super) outer: Option<&'a Self>,
 }
@@ -44,9 +43,7 @@ impl<'g> CallbackEntry<'g> {
         else {
             return None;
         };
-        // Limit this proof procedure to the admitted container modules and this
-        // signature shape. Neither identity nor signature proves the summary.
-        let container = [Some(core.result), core.option]
+        let container = [core.result, core.option]
             .into_iter()
             .flatten()
             .find(|role| {
@@ -64,12 +61,15 @@ impl<'g> CallbackEntry<'g> {
 }
 
 impl<'a, 'g> Check<'a, 'g> {
-    pub(super) fn signature(&self, id: &DeclarationId) -> Option<&'a DeclarationFacts<'g>> {
-        self.inventory
-            .type_facts()
-            .declarations
-            .get(id)
-            .or_else(|| self.implementation_headers.get(id).copied())
+    pub(super) fn signature(
+        &mut self,
+        id: &DeclarationId,
+    ) -> Work<Option<&'a DeclarationFacts<'g>>> {
+        let declarations = &self.inventory.type_facts().declarations;
+        if let Some(facts) = declarations.get(id) {
+            return Ok(Some(facts));
+        }
+        Ok(self.implementation_headers.get(id, self.budget)?.copied())
     }
 
     pub(super) fn function_body(
@@ -87,7 +87,9 @@ impl<'a, 'g> Check<'a, 'g> {
         };
         let previous = std::mem::replace(&mut self.current_parameters, parameters);
         self.budget.step(1)?;
-        let checked = self.checked.contains(&signature.declaration.id);
+        let checked = self
+            .checked
+            .contains(&signature.declaration.id, self.budget)?;
         let previous_once = self.once_return.take();
         if checked
             && signature.declaration.id.kind == DeclarationKind::Function
@@ -96,8 +98,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && let Some(&statement) = self.module.syntax.nodes[body].children.last()
             && self.module.syntax.nodes[statement].kind == NodeKind::Return
         {
-            // Exclude detached lexical arrow bodies and all other nested call
-            // contexts. This route starts at a checked caller's direct return.
             self.once_return = self.module.syntax.nodes[statement]
                 .children
                 .first()
@@ -113,7 +113,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && !self.proving_callable;
         let previous_iterator = std::mem::replace(
             &mut self.option_iterator,
-            // Body block, direct statement, then the `for_loop` visitor.
             track_iterator.then_some((depth + 3, None)),
         );
         let (pending, discards) = (self.report.pending.len(), self.report.discards.len());
@@ -133,8 +132,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     && !matches!(arguments.as_slice(), [element] if matches!(element.as_ref(), TypeTerm::Primitive(p)
                         if p.name() == "i32" || (p.name() == "string" && parameter.text_iteration_source)))
                 {
-                    // The function cannot open this unproved sibling backing.
-                    // Do not grant earlier Option-list formals partial admission.
                     self.option_iterator = None;
                 }
             }
@@ -170,8 +167,6 @@ impl<'a, 'g> Check<'a, 'g> {
             && self.report.pending.len() == pending
             && self.report.discards.len() == discards
         {
-            // This is a consumer of checked Result-use facts, not an extra
-            // route for Result-use eligibility.
             self.budget.reserve(1)?;
             self.report
                 .fresh_option_iterators
@@ -200,7 +195,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(false);
         }
-        // A lexical check of a skipped arm is not an invocation of the entry value.
         if self.dead_depth != 0 {
             return Ok(true);
         }
@@ -218,11 +212,12 @@ impl<'a, 'g> Check<'a, 'g> {
 
     pub(super) fn ordinary_boundary(
         &mut self,
+        node: NodeId,
         call: &CallFacts<'g>,
         state: &Residence<'g>,
         depth: usize,
     ) -> Work<bool> {
-        if let Some(&(entry, proof)) = self.contracts.get(call.callee) {
+        if let Some(&(entry, proof)) = self.contracts.get(call.callee, self.budget)? {
             let Some(variants) = proof else {
                 return Ok(false);
             };
@@ -258,18 +253,68 @@ impl<'a, 'g> Check<'a, 'g> {
             .map_or((call.callee, call.substitution.as_slice()), |selected| {
                 (selected.implementation, selected.substitution.as_slice())
             });
-        if !self.checked.contains(target) {
+        if !self.checked.contains(target, self.budget)? {
             return Ok(false);
         }
-        if self.proving_callable || call.selection.is_some() {
+        let generic =
+            !self.proving_callable && call.selection.is_none() && self.generic_drop(call)?;
+        if self.proving_callable || call.selection.is_some() || generic {
             for argument in &call.arguments {
                 self.budget.step(1)?;
                 if state.owes_under(Root::Temporary(*argument), self.budget)? {
-                    return self.prove_named(target, substitution, depth);
+                    return self.prove_named(target, substitution, generic.then_some(node), depth);
                 }
             }
         }
         Ok(true)
+    }
+
+    fn generic_drop(&mut self, call: &CallFacts<'g>) -> Work<bool> {
+        fn stores_parameter(ty: &Type<'_>) -> bool {
+            match ty.as_ref() {
+                TypeTerm::Parameter { .. } => true,
+                TypeTerm::Nominal { arguments, .. } => arguments.iter().any(stores_parameter),
+                TypeTerm::Tuple(elements) => elements.iter().any(stores_parameter),
+                TypeTerm::Variant { parent, .. } => stores_parameter(parent),
+                TypeTerm::Primitive(_) | TypeTerm::Reference { .. } | TypeTerm::Callable { .. } => {
+                    false
+                }
+            }
+        }
+        let eligible = !call.substitution.is_empty()
+            && call.callee.kind == DeclarationKind::Function
+            && self
+                .inventory
+                .headers()
+                .get(call.callee)
+                .is_some_and(|header| header.requirements.is_empty())
+            && self
+                .inventory
+                .type_facts()
+                .declarations
+                .get(call.callee)
+                .is_some_and(|facts| match &facts.shape {
+                    DeclarationShape::Function { parameters, .. } => parameters
+                        .iter()
+                        .any(|parameter| stores_parameter(&parameter.ty)),
+                    _ => false,
+                });
+        if !eligible {
+            return Ok(false);
+        }
+        for &argument in &call.arguments {
+            let owns = match self.facts(argument)?.map(|facts| &facts.kind) {
+                Some(NodeFactKind::Expression(value)) => !matches!(
+                    value.ty.as_ref(),
+                    TypeTerm::Primitive(_) | TypeTerm::Reference { .. }
+                ),
+                _ => true,
+            };
+            if owns {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(super) fn prove_at(
@@ -294,8 +339,6 @@ impl<'a, 'g> Check<'a, 'g> {
             once::Actual::Lent(argument) => return self.prove_lent_arrow(state, argument, depth),
         };
         let values = state.contents(Root::Temporary(argument), &[], self.budget)?;
-        // This route admits only the direct pair: don't substitute an empty
-        // entry for an unknown, borrowed, or Result-bearing residence.
         if !matches!(values.as_slice(), [value] if value.component.is_empty()
             && value.content == Content::Callable(argument))
         {
@@ -304,8 +347,6 @@ impl<'a, 'g> Check<'a, 'g> {
         self.prove_actual(values, InvocationMode::Once, depth)
     }
 
-    /// Read the referent residence of `&local` in place. Its owner and every
-    /// capture occurrence stay with the caller.
     fn prove_lent_arrow(
         &mut self,
         state: &Residence<'g>,
@@ -318,8 +359,6 @@ impl<'a, 'g> Check<'a, 'g> {
         }
     }
 
-    /// The bare read-only arrow behind `&local`, or `None`. A capture occurrence,
-    /// unknown content or possible alias is not an empty environment.
     pub(super) fn lent_descriptor(
         &mut self,
         state: &Residence<'g>,
@@ -386,7 +425,9 @@ impl<'a, 'g> Check<'a, 'g> {
                 (named.declaration, named.substitution.as_slice()),
                 |selected| (selected.implementation, selected.substitution.as_slice()),
             );
-            return Ok(!unknown_environment && self.prove_named(target, substitution, depth + 1)?);
+            return Ok(
+                !unknown_environment && self.prove_named(target, substitution, None, depth + 1)?
+            );
         }
         let Some(arrow) = callable
             .arrow
@@ -395,7 +436,7 @@ impl<'a, 'g> Check<'a, 'g> {
         else {
             return Ok(false);
         };
-        let mut proof = self.callable_check(self.module)?;
+        let mut proof = self.callable_check(self.module, self.table)?;
         proof.arrow_body(origin, arrow, entry, depth + 1)?;
         Ok(!unknown_environment && arrow.mode.is_some() && !proof.has_pending)
     }
@@ -404,16 +445,17 @@ impl<'a, 'g> Check<'a, 'g> {
         &mut self,
         declaration: &'g DeclarationId,
         arguments: &[Substitution<'g>],
+        call: Option<NodeId>,
         depth: usize,
     ) -> Work<bool> {
         self.depth(depth)?;
-        if !self.checked.contains(declaration)
-            || self.contracts.contains_key(declaration)
-            || self.pairs.contains_key(declaration)
+        if !self.checked.contains(declaration, self.budget)?
+            || self.contracts.contains_key(declaration, self.budget)?
+            || self.pairs.contains_key(declaration, self.budget)?
         {
             return Ok(false);
         }
-        let Some(signature) = self.signature(declaration) else {
+        let Some(signature) = self.signature(declaration)? else {
             return Ok(false);
         };
         self.budget.step(signature.binders.len())?;
@@ -428,20 +470,195 @@ impl<'a, 'g> Check<'a, 'g> {
         }
         let modules = self.inventory.graph().modules();
         self.budget.step(modules.len())?;
-        let Some(module) = modules.iter().find(|m| m.key == declaration.module) else {
+        let Some(index) = modules.iter().position(|m| m.key == declaration.module) else {
             return Ok(false);
         };
+        let (module, table) = (&modules[index], &self.nodes.tables[index]);
+        let mut frame = self.substitution;
+        while let Some(active) = frame {
+            self.budget.step(1)?;
+            if active.target == declaration
+                && active.arguments.len() == arguments.len()
+                && self.same_instance(active, arguments)?
+            {
+                return Ok(true);
+            }
+            frame = active.outer;
+        }
         let substitution = Substitutions {
+            target: declaration,
             arguments,
             outer: self.substitution,
         };
-        let mut proof = self.callable_check(module)?;
+        let call_site = call.map(|call| self.site(call));
+        let mut proof = self.callable_check(module, table)?;
         proof.substitution = Some(&substitution);
+        if proof.instance.is_none()
+            && let Some(call) = call_site
+        {
+            proof.budget.reserve(1 + arguments.len())?;
+            proof.instance = Some(Arc::new(ResultInstance {
+                call,
+                substitution: arguments.to_vec(),
+            }));
+        }
         proof.function_body(signature, depth + 1)?;
         Ok(!proof.has_pending)
     }
 
-    pub(super) fn callable_check(&mut self, module: &'g Module) -> Work<Check<'_, 'g>> {
+    fn same_instance<'t>(
+        &mut self,
+        active: &'t Substitutions<'t, 'g>,
+        arguments: &'t [Substitution<'g>],
+    ) -> Work<bool> {
+        let current = self.substitution;
+        for (a, b) in active.arguments.iter().zip(arguments) {
+            self.budget.step(1)?;
+            if a.binder != b.binder
+                || a.position != b.position
+                || !self.same_resolved(&a.argument, active.outer, &b.argument, current, 0)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn resolve_head<'t>(
+        &mut self,
+        mut ty: &'t Type<'g>,
+        mut frame: Option<&'t Substitutions<'t, 'g>>,
+    ) -> Work<(&'t Type<'g>, Option<&'t Substitutions<'t, 'g>>)> {
+        while let TypeTerm::Parameter {
+            declaration,
+            position,
+        } = ty.as_ref()
+        {
+            let mut scan = frame;
+            let mut bound = None;
+            while let Some(active) = scan {
+                self.budget.step(1)?;
+                if let Some(argument) = active.arguments.get(*position)
+                    && argument.binder == *declaration
+                    && argument.position == *position
+                {
+                    bound = Some((&argument.argument, active.outer));
+                    break;
+                }
+                scan = active.outer;
+            }
+            let Some((next, outer)) = bound else {
+                break;
+            };
+            (ty, frame) = (next, outer);
+        }
+        Ok((ty, frame))
+    }
+
+    fn same_declaration(&mut self, a: &DeclarationId, b: &DeclarationId) -> Work<bool> {
+        keyed::charge_probes(&a.module, 1, self.budget)?;
+        Ok(a == b)
+    }
+
+    fn same_resolved<'t>(
+        &mut self,
+        a: &'t Type<'g>,
+        a_frame: Option<&'t Substitutions<'t, 'g>>,
+        b: &'t Type<'g>,
+        b_frame: Option<&'t Substitutions<'t, 'g>>,
+        depth: usize,
+    ) -> Work<bool> {
+        self.depth(depth)?;
+        let (a, a_frame) = self.resolve_head(a, a_frame)?;
+        let (b, b_frame) = self.resolve_head(b, b_frame)?;
+        match (a.as_ref(), b.as_ref()) {
+            (TypeTerm::Primitive(x), TypeTerm::Primitive(y)) => Ok(x == y),
+            (
+                TypeTerm::Parameter {
+                    declaration: x,
+                    position: i,
+                },
+                TypeTerm::Parameter {
+                    declaration: y,
+                    position: j,
+                },
+            ) => Ok(i == j && self.same_declaration(x, y)?),
+            (
+                TypeTerm::Reference {
+                    mutable: x,
+                    referent: p,
+                },
+                TypeTerm::Reference {
+                    mutable: y,
+                    referent: q,
+                },
+            ) => Ok(x == y && self.same_resolved(p, a_frame, q, b_frame, depth + 1)?),
+            (
+                TypeTerm::Nominal {
+                    declaration: x,
+                    arguments: p,
+                },
+                TypeTerm::Nominal {
+                    declaration: y,
+                    arguments: q,
+                },
+            ) => Ok(self.same_declaration(x, y)? && self.same_all(p, a_frame, q, b_frame, depth)?),
+            (
+                TypeTerm::Variant {
+                    parent: p,
+                    declaration: x,
+                },
+                TypeTerm::Variant {
+                    parent: q,
+                    declaration: y,
+                },
+            ) => Ok(self.same_declaration(x, y)?
+                && self.same_resolved(p, a_frame, q, b_frame, depth + 1)?),
+            (TypeTerm::Tuple(p), TypeTerm::Tuple(q)) => {
+                self.same_all(p, a_frame, q, b_frame, depth)
+            }
+            (
+                TypeTerm::Callable {
+                    mode: x,
+                    parameters: p,
+                    result: r,
+                },
+                TypeTerm::Callable {
+                    mode: y,
+                    parameters: q,
+                    result: s,
+                },
+            ) => Ok(x == y
+                && self.same_all(p, a_frame, q, b_frame, depth)?
+                && self.same_resolved(r, a_frame, s, b_frame, depth + 1)?),
+            _ => Ok(false),
+        }
+    }
+
+    fn same_all<'t>(
+        &mut self,
+        a: &'t [Type<'g>],
+        a_frame: Option<&'t Substitutions<'t, 'g>>,
+        b: &'t [Type<'g>],
+        b_frame: Option<&'t Substitutions<'t, 'g>>,
+        depth: usize,
+    ) -> Work<bool> {
+        if a.len() != b.len() {
+            return Ok(false);
+        }
+        for (x, y) in a.iter().zip(b) {
+            if !self.same_resolved(x, a_frame, y, b_frame, depth + 1)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    pub(super) fn callable_check(
+        &mut self,
+        module: &'g Module,
+        table: &'a NodeTable<'a, 'g>,
+    ) -> Work<Check<'_, 'g>> {
         let sources = Sources {
             inventory: self.inventory,
             bodies: self.bodies,
@@ -454,8 +671,17 @@ impl<'a, 'g> Check<'a, 'g> {
             release_parameters: self.release_parameters,
             core: self.core,
         };
-        let mut check = Check::new(sources, module, self.contracts, self.budget, self.report)?;
+        let mut check = Check::new(
+            sources,
+            module,
+            table,
+            self.contracts,
+            self.budget,
+            self.report,
+        )?;
         check.substitution = self.substitution;
+        check.open = self.open;
+        check.instance = self.instance.clone();
         check.proving_callable = true;
         Ok(check)
     }

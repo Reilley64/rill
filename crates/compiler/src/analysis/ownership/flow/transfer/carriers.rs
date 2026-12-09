@@ -1,0 +1,313 @@
+use super::*;
+
+#[derive(Clone, Copy)]
+pub(in crate::analysis::ownership) struct FreshStorage<'g>(&'g std::path::Path);
+
+impl std::fmt::Debug for FreshStorage<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl<'g> FreshStorage<'g> {
+    pub(in crate::analysis::ownership) fn path(self) -> &'g std::path::Path {
+        self.0
+    }
+}
+
+pub(super) fn test_variant<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::TestVariant { operand, success } = action else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    Ok(Operation::TestVariant {
+        operand: local(operand),
+        success,
+    })
+}
+
+pub(super) fn copy_option_payload<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::CopyOptionPayload { operand, into } = action else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    state[into] = State::Initialized(empty.clone());
+    Ok(Operation::CopyOptionPayload {
+        operand: local(operand),
+        into: local(into),
+    })
+}
+
+pub(super) fn take_option_payload<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::TakeOptionPayload { operand, into } = action else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    let value = std::mem::replace(&mut state[operand], State::Vacant);
+    state[into] = if matches!(
+        slots[operand].reference_option,
+        Some(ReferenceOption::Shared | ReferenceOption::Exclusive)
+    ) {
+        value
+    } else {
+        State::Initialized(empty.clone())
+    };
+    Ok(Operation::TakeOptionPayload {
+        operand: local(operand),
+        into: local(into),
+    })
+}
+
+pub(super) fn end_empty_option<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::EndEmptyOption(operand) = action else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    state[operand] = State::Vacant;
+    Ok(Operation::EndEmptyOption(local(operand)))
+}
+
+pub(super) fn construct_variant<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::ConstructVariant {
+        variant,
+        payload,
+        into,
+        fresh_result_ok,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    state[into] = if let Some(payload) = payload {
+        initialized(&state[payload], node)?;
+        let value = std::mem::replace(&mut state[payload], State::Vacant);
+        if matches!(
+            slots[into].reference_option,
+            Some(ReferenceOption::Shared | ReferenceOption::Exclusive)
+        ) {
+            value
+        } else {
+            State::Initialized(empty.clone())
+        }
+    } else {
+        State::Initialized(empty.clone())
+    };
+    if fresh_result_ok && let State::Initialized(held) = &mut state[into] {
+        held.origin = ValueOrigin::FreshResultOk;
+    }
+    Ok(Operation::ConstructVariant {
+        variant,
+        payload: payload.map(local),
+        into: local(into),
+    })
+}
+
+pub(super) fn construct_result_error<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    effects: &mut Effects<'g>,
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::ConstructResultError {
+        constructor,
+        variant,
+        wrapper,
+        payload,
+        into,
+        fresh_storage,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[payload], node)?;
+    state[into] = std::mem::replace(&mut state[payload], State::Vacant);
+    if let Some(storage) = fresh_storage
+        && let State::Initialized(held) = &mut state[into]
+    {
+        held.origin = ValueOrigin::FreshResultErr(node);
+        effects.fresh_result_storage = Some(FreshStorage(storage));
+    }
+    Ok(Operation::ConstructResultError {
+        constructor,
+        variant,
+        wrapper,
+        payload: local(payload),
+        into: local(into),
+    })
+}
+
+pub(super) fn take_result_success<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::TakeResultSuccess { operand, into } = action else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    state[operand] = State::Vacant;
+    if let Some(into) = into {
+        state[slots[into].storage(into)].fill(State::Initialized(empty.clone()));
+    }
+    Ok(Operation::TakeResultSuccess {
+        operand: local(operand),
+        into: into.map(local),
+    })
+}
+
+pub(super) fn forward_result_failure<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::ForwardResultFailure {
+        operand,
+        into,
+        variant,
+        wrapper,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    state[into] = std::mem::replace(&mut state[operand], State::Vacant);
+    if let State::Initialized(held) = &mut state[into] {
+        held.origin = ValueOrigin::Untracked;
+    }
+    Ok(Operation::ForwardResultFailure {
+        operand: local(operand),
+        into: local(into),
+        variant,
+        wrapper,
+    })
+}
+
+pub(super) fn drop_result_failure<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::DropResultFailure {
+        operand,
+        variant,
+        wrapper,
+        storage_source,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    state[operand] = State::Vacant;
+    Ok(Operation::DropResultFailure {
+        operand: local(operand),
+        variant,
+        wrapper,
+        storage_source,
+    })
+}
+
+pub(super) fn wrap_result_failure<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::WrapResultFailure {
+        operand,
+        payload,
+        into,
+        variant,
+        wrapper,
+        origin,
+        cause_display,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[operand], node)?;
+    initialized(&state[payload], node)?;
+    state[into] = std::mem::replace(&mut state[operand], State::Vacant);
+    if let State::Initialized(held) = &mut state[into] {
+        held.origin = ValueOrigin::Untracked;
+    }
+    state[payload] = State::Vacant;
+    Ok(Operation::WrapResultFailure {
+        operand: local(operand),
+        payload: local(payload),
+        into: local(into),
+        variant,
+        wrapper,
+        origin,
+        cause_display,
+    })
+}
+
+pub(super) fn forbidden_borrowed_move<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+) -> ResultOf<Operation<'g>> {
+    let Frame { slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let Action::ForbiddenBorrowedMove(slot) = action else {
+        unreachable!("dispatched on this action")
+    };
+    initialized(&state[slot], node)?;
+    Err(Stop::Rejected {
+        site: node,
+        related: slots[slot].node,
+        kind: Conflict::ForbiddenMove,
+    })
+}

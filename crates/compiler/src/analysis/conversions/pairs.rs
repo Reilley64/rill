@@ -1,4 +1,3 @@
-//! Established pair queries. A conditional pair outcome is not a checked call.
 use super::*;
 use ordinary::selection::{self, RequestShape};
 use scalars::generics::{self, GoalFacts, GoalId};
@@ -90,11 +89,6 @@ pub struct PairReport<'g> {
 }
 
 impl<'g> PairReport<'g> {
-    /// No verdict, finding or goal state that cites one at `ResourceLimit`
-    /// (metering rule 8): no outcome or selected signature and error, no
-    /// disagreeing error, no `Registration` blocker, and no goal that discloses
-    /// a finding. Every field is named, so a new one fails to compile until it
-    /// is decided here. Test support for `tests/support/limit.rs`.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
@@ -105,7 +99,6 @@ impl<'g> PairReport<'g> {
             selected_error,
             error_agreement,
             evidence,
-            // The premise, the partial matches and comparisons and counters: facts.
             premise: _premise,
             matches: _matches,
             comparisons: _comparisons,
@@ -318,7 +311,6 @@ pub(in crate::analysis) fn protected_pair<'g>(
     Ok(None)
 }
 
-// Numeric protection uses complete base ranges, not literal values.
 fn numeric_infallible(destination: &Type<'_>, source: &Type<'_>) -> bool {
     use crate::analysis::typed::{InfallibleNumericContract as Contract, Primitive};
     let primitive = |ty: &Type<'_>| match ty.as_ref() {
@@ -376,7 +368,7 @@ pub(in crate::analysis) fn find_matches<'g>(
 
 fn compare_pair<'g>(
     input: &OrdinaryAnalysis<'g>,
-    families: &BTreeMap<&'g DeclarationId, ConversionFamily<'g>>,
+    families: &DeclarationTable<'g, ConversionFamily<'g>>,
     family: &ConversionFamily<'g>,
     pair: &patterns::PairDomain<'g>,
     output: &mut PairReport<'g>,

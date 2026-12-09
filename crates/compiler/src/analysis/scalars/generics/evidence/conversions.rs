@@ -1,4 +1,3 @@
-//! Conversion pair applicability and output equations in the shared proof worklist.
 use super::*;
 use crate::analysis::conversions::{
     Applicability, ConversionFamily, PairBlocker, PairMatch, PairOutcome, PairSignature,
@@ -6,7 +5,7 @@ use crate::analysis::conversions::{
 };
 use ordinary::patterns;
 
-type Families<'g> = BTreeMap<&'g DeclarationId, ConversionFamily<'g>>;
+type Families<'g> = DeclarationTable<'g, ConversionFamily<'g>>;
 
 pub(in crate::analysis) fn check_pair_candidates<'g>(
     input: &OrdinaryAnalysis<'g>,
@@ -90,8 +89,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(pending)
     }
 
-    /// A standalone call has no overload determination of its own. Its ready
-    /// conversion clauses issue pair goals and use their exact output equations.
     pub(in crate::analysis::scalars::generics) fn apply_conversion_outputs(
         &mut self,
         inference: &mut Inference<'g>,
@@ -166,7 +163,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 let actual = output.arguments[2].clone();
                 let actual_site = output.site;
                 let origin = proof.source;
-                let premise = proof.premise.expect("conditional conversion output");
+                let premise = proof.premise;
                 let record = proof.equalities.is_empty();
                 let already_bound =
                     self.closed(expected_error, binders, &|i| slots[i].is_some(), 1)?;
@@ -177,9 +174,11 @@ impl<'r, 'g> Checker<'r, 'g> {
                 if agrees {
                     slots.clone_from_slice(&proposed);
                     progressed |= !already_bound;
-                    self.mark_conversion_dependency(inference, node, premise, true)?;
-                    self.arrow_premise =
-                        Some(self.arrow_premise.map_or(premise, |p| p.combine(premise)));
+                    if let Some(premise) = premise {
+                        self.mark_conversion_dependency(inference, node, premise, true)?;
+                        self.arrow_premise =
+                            Some(self.arrow_premise.map_or(premise, |p| p.combine(premise)));
+                    }
                 } else {
                     settled = false;
                 }
@@ -293,7 +292,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         {
                             let site = facts.output.as_ref().unwrap().site;
                             let origin = facts.source;
-                            // Equation against the selected output, not a selection filter.
                             self.elab.reserve(work.slots.len())?;
                             let mut proposed = work.slots.clone();
                             if self.input_equation(
@@ -381,7 +379,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     ty.clone()
                 };
                 if fallible && position == 2 {
-                    // Keep the candidate binder occurrences for the waiting equation.
                     output = Some(template);
                 } else if self.closed(&template, binders, &|i| work.slots[i].is_some(), 1)? {
                     arguments.push(self.substitute(&template, &substitutions, 1)?);
@@ -616,7 +613,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         self.evidence.goals[goal].conversion_protection = Some(protected.protection);
         let numeric_error = self.installed_conversions.unwrap().numeric_error;
         if !registration_valid {
-            // A linked operation may be known without proving it is the call's winner.
             if !fallible || numeric_error.is_some() {
                 self.evidence.goals[goal].conversion_provider = protected.provider;
             }
@@ -787,7 +783,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             && matches!(ranked, Some(PairOutcome::NoMatch | PairOutcome::Winner(_)))
             && !matches!(ranked, Some(PairOutcome::Winner(id)) if core.registered.contains_key(id))
         {
-            // A missing required provider does not license another winner or a gap.
             return Ok(Some(blocked(PairBlocker::RequiredCoreProvider)));
         }
         let winner = match ranked {

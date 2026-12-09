@@ -1,14 +1,12 @@
-//! Ordinary and bounded delivered-exit judgments, not an execution plan.
 use super::*;
 use crate::analysis::typed::CollectionOperation;
 use crate::analysis::{ordinary::ImplementationFacts, scalars::BodyFacts};
-use crate::loader::{GraphId, ModuleKey, Origin};
+use crate::loader::{GraphId, ModuleKey, Origin, keyed};
 use std::collections::BTreeSet;
 
 mod closed_release;
 mod forwarding;
 
-/// Whole-capture disposition. This increment has no complete state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphCompletion {
     Incomplete,
@@ -16,7 +14,6 @@ pub enum GraphCompletion {
     ResourceLimit,
 }
 
-/// Obligations separate from the ordinary root/dependency judgment.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphObligation {
     IntrinsicCancellation,
@@ -29,7 +26,6 @@ pub enum GraphObligation {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DependencyContract<'g> {
     OrdinaryCall,
-    /// Closed at the call by ordinary flow; the open source root is separate.
     CallableTransfer(CallableLayout),
     /// Closed ordinary specialization. `body` belongs to the implementation's
     /// module; `arrow_bodies` are the two checked arrow bodies in the caller.
@@ -51,7 +47,6 @@ pub enum DependencyContract<'g> {
         invocation: NodeId,
         origin: NodeId,
     },
-    /// Closed at the operation's reached commit, wait and terminal successors.
     ScopedJoin {
         bridge: &'g DeclarationId,
         arrow_bodies: [NodeId; 2],
@@ -64,57 +59,51 @@ pub enum DependencyContract<'g> {
     ProtectedRelease {
         entry: &'g DeclarationId,
     },
-    /// Closed ordinary effect of the installed List<i32> disposal bridge.
     ListI32Disposal {
         bridge: &'g DeclarationId,
     },
-    /// Closed ordinary cursor effect, not a checked generic wrapper frame.
+    ListElementDisposal {
+        bridge: &'g DeclarationId,
+        element: ElementDisposal<'g>,
+    },
+    ListLookup {
+        bridge: &'g DeclarationId,
+    },
     ListI32Iteration {
         operation: CollectionOperation,
         bridge: &'g DeclarationId,
     },
-    /// Closed List<string> transfer/advance/disposal through the installed bridge.
     ListTextCollection {
         operation: CollectionOperation,
         bridge: &'g DeclarationId,
     },
-    /// The owning string cleanup supplied to the whole-list or suffix disposer.
     ListTextElementDisposal {
         bridge: &'g DeclarationId,
     },
-    /// The checked List<Option<string>> backing operation at this use site.
     ListOptionTextCollection {
         operation: CollectionOperation,
         bridge: &'g DeclarationId,
     },
-    /// A structural Option callback; only an actual Some invokes `bridge`.
     OptionTextElementDisposal {
         some: &'g DeclarationId,
         none: &'g DeclarationId,
         bridge: &'g DeclarationId,
     },
-    /// The checked List of string-field records at this use site.
     ListRecordTextCollection {
         operation: CollectionOperation,
         bridge: &'g DeclarationId,
     },
-    /// A structural record callback: `bridge` once per field, in reverse
-    /// declaration order, for each remaining whole record.
     RecordTextElementDisposal {
         record: &'g DeclarationId,
         bridge: &'g DeclarationId,
     },
-    /// A constructor outside the closed storage contract.
     ResultConstructor,
-    /// Exact cause-free `Result<bool, i32>` construction in pinned storage.
     FreshResultConstructor {
         variant: &'g DeclarationId,
         wrapper: &'g DeclarationId,
         storage_source: &'g std::path::Path,
     },
-    /// Drop the actual sealed wrapper, not a call to an ordinary disposer.
     FreshResultErrorDisposal {
-        /// The constructor node in the dependency site's module.
         origin: NodeId,
         variant: &'g DeclarationId,
         storage_source: &'g std::path::Path,
@@ -135,9 +124,7 @@ pub enum Delivery<'g, Proof> {
     Unresolved,
     Proved(Proof),
     Rejected {
-        /// Index in this report's findings.
         finding_id: usize,
-        /// Absent for an assumed-enabled frame judgment.
         via_call: Option<RetainingCallSite<'g>>,
     },
 }
@@ -190,9 +177,6 @@ pub struct RootReport<'g> {
 }
 
 impl RootReport<'_> {
-    /// No MIR, no `SourceRejected` verdict and no rejected delivery, which cite
-    /// a finding (metering rule 8). Every field is named, so adding one fails
-    /// to compile until it is decided here.
     fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             ordinary_completion,
@@ -201,7 +185,6 @@ impl RootReport<'_> {
             selected_call,
             forwarded_call,
             replacement,
-            // A position, the owner, a known blocker and reached edges: not findings.
             site: _site,
             owner: _owner,
             blocked_at: _blocked_at,
@@ -247,7 +230,7 @@ impl<'g> RootReport<'g> {
     pub fn enabled_frame(&self) -> &Delivery<'g, Cancellation<'g>> {
         &self.enabled_frame
     }
-    /// The exact ri-33m retaining call in this root, with its unmasked caller
+    /// The exact retaining call selected in this root, with its unmasked caller
     /// and leaf-callee premises checked. Ordinary parents do not inherit it.
     pub fn selected_call(&self) -> &Delivery<'g, Box<GraphRetainingCall<'g>>> {
         &self.selected_call
@@ -330,17 +313,11 @@ impl<'g> GraphReport<'g> {
     pub fn findings(&self) -> &[Finding<'g>] {
         &self.findings
     }
-    /// Whether the report publishes no finding, no verdict that cites one and
-    /// no MIR in any root or active disposer (metering rule 8). Every field is
-    /// named, so adding one fails to compile until it is decided here. Test
-    /// support for `tests/support/limit.rs`.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             bodies,
             findings,
-            // Identity, a flag, a root count and a counter. The completion is
-            // `ResourceLimit` by the helper's own check.
             context: _context,
             test_mode: _test_mode,
             completion: _completion,
@@ -362,10 +339,6 @@ impl<'g> GraphReport<'g> {
     }
 }
 
-/// Check loaded roots, reached ordinary dependencies and bounded delivered
-/// exits in one metered request, for exactly the receipt's capture and mode.
-/// This does not issue a full ownership receipt. General cancellation,
-/// masking/join, and embedded or unreached source work remain open.
 pub fn analyze_ownership<'g>(
     receipt: &TypedReceipt<'_, 'g>,
     limits: AnalysisLimits,
@@ -399,8 +372,6 @@ pub fn analyze_ownership<'g>(
     report
 }
 
-/// `ResourceLimit` publishes no finding and no MIR. Root verdicts and
-/// deliveries that cite a withheld finding go back to unresolved.
 fn withhold_judgments(report: &mut GraphReport<'_>) {
     fn unreject<P>(delivery: &mut Delivery<'_, P>) {
         if matches!(delivery, Delivery::Rejected { .. }) {
@@ -440,7 +411,6 @@ struct WorkItem<'a, 'g> {
     facts: RootFacts<'a, 'g>,
     active: Option<usize>,
     parents: Vec<usize>,
-    // Closure and positive proofs stay private until publication is funded.
     ordinary_completion: Completion,
     blocked_at: Option<Site<'g>>,
     ordinary: Option<Mir<'g>>,
@@ -482,26 +452,10 @@ fn record_finding<'g>(
     Ok(index)
 }
 
-// Modules are already sorted by the loader. Prepay the whole binary search
-// (one comparison per halving, plus the final equality check). Each comparison
-// can inspect at most the query path's byte length, even for a shared prefix.
-fn module_index(
-    modules: &[Module],
-    key: &ModuleKey,
-    budget: &mut Budget,
-) -> Result<Option<usize>, ()> {
-    let probes = usize::BITS - modules.len().leading_zeros() + 1;
-    charge_key(key, probes as usize, budget)?;
-    Ok(modules.binary_search_by(|module| module.key.cmp(key)).ok())
-}
-
 pub(super) fn charge_key(key: &ModuleKey, probes: usize, budget: &mut Budget) -> Result<(), ()> {
-    let width = key.path.len().checked_add(1).ok_or(())?;
-    budget.step(width.checked_mul(probes).ok_or(())?)
+    keyed::charge_probes(key, probes, budget)
 }
 
-// All keys below come from this receipt. After resolving a module by its
-// canonical value, graph indexes need only fixed-width capture-local keys.
 type RootIndex = BTreeMap<(usize, usize, DeclarationKind), usize>;
 
 fn local_key(module: usize, id: &DeclarationId) -> (usize, usize, DeclarationKind) {
@@ -514,7 +468,7 @@ fn find_root(
     id: &DeclarationId,
     budget: &mut Budget,
 ) -> Result<Option<usize>, ()> {
-    let Some(module) = module_index(modules, &id.module, budget)? else {
+    let Some(module) = keyed::module_position(modules, &id.module, budget)? else {
         return Ok(None);
     };
     budget.step(1)?;
@@ -580,8 +534,6 @@ fn analyze<'g>(
     let mut by_declaration = BTreeMap::new();
     let mut facts = Vec::new();
     let mut family_count = 0usize;
-    // The loader stores modules in key order and declarations in id order
-    // (within a module: source offset, then kind). No typed facts define membership.
     for (module_index, module) in modules.iter().enumerate() {
         budget.reserve(1)?;
         let startup = push_body(module, module_index, None, report, &mut work, budget)?;
@@ -618,15 +570,14 @@ fn analyze<'g>(
     report.inventory_complete = true;
     for node in typed.bodies().typed_nodes() {
         budget.step(1)?;
-        if let Some(module) = module_index(modules, node.site.module, budget)? {
+        if let Some(module) = keyed::module_position(modules, node.site.module, budget)? {
             budget.reserve(1)?;
             facts[module].nodes.insert(node.site.node, node);
         }
     }
     for body in typed.bodies().checked_bodies() {
         budget.step(1)?;
-        // BodyFacts pairs the canonical owner with a site in its own module.
-        if let Some(module) = module_index(modules, body.site.module, budget)? {
+        if let Some(module) = keyed::module_position(modules, body.site.module, budget)? {
             let index = match body.owner {
                 BodyOwner::Startup => Some(facts[module].startup),
                 BodyOwner::Declaration(id) => {
@@ -652,7 +603,7 @@ fn analyze<'g>(
     for source in graph.implementations() {
         budget.step(1)?;
         let id = &source.family;
-        let Some(module) = module_index(modules, &id.module, budget)? else {
+        let Some(module) = keyed::module_position(modules, &id.module, budget)? else {
             continue;
         };
         let key = local_key(module, id);
@@ -662,8 +613,6 @@ fn analyze<'g>(
         }
         budget.reserve(1)?;
         families.insert(key);
-        // The borrowed M4 map has at most one entry per module-scope family.
-        // Bound all its candidate comparisons without relying on tree fanout.
         charge_key(&id.module, family_count, budget)?;
         if let Some(family) = inventory.captured_family(id) {
             for body in &family.implementations {
@@ -678,9 +627,8 @@ fn analyze<'g>(
         }
     }
 
-    // An ordinary direct call reuses its symbolic named-function check. Active
-    // cleanup has a different operand/epilogue, so it has its own work item.
     let dispose = typed.dispose_role().map(|role| &role.id);
+    let lookup = typed.list_lookup_bridge().map(|bridge| &bridge.id);
     let mut reverse_edges = 0usize;
     let mut findings = FindingIndex::new();
     let mut cache = QueryCache::default();
@@ -718,7 +666,7 @@ fn analyze<'g>(
             }) => {
                 let mut displaced_body = None;
                 let mut post_install_leaf = None;
-                visit_dependencies(&mir, budget, |block, edge, budget| {
+                visit_dependencies_with(&mir, lookup, budget, |block, edge, budget| {
                     budget.reserve(1)?;
                     if matches!(
                         edge.contract,
@@ -729,6 +677,8 @@ fn analyze<'g>(
                             | DependencyContract::SynchronousListArrows { .. }
                             | DependencyContract::ScopedJoin { .. }
                             | DependencyContract::ListI32Disposal { .. }
+                            | DependencyContract::ListElementDisposal { .. }
+                            | DependencyContract::ListLookup { .. }
                             | DependencyContract::ListI32Iteration { .. }
                             | DependencyContract::ListTextCollection { .. }
                             | DependencyContract::ListTextElementDisposal { .. }
@@ -748,9 +698,8 @@ fn analyze<'g>(
                         index >= report.source_roots,
                         family_count,
                         budget,
-                    )? {
-                        // Specialized evidence closes this ordinary edge,
-                        // not the callee's unbound source root.
+                    )? || closed_bridge(typed, &edge, budget)?
+                    {
                         report.bodies[index].dependencies.push(edge);
                         return Ok(());
                     }
@@ -844,8 +793,6 @@ fn analyze<'g>(
         index += 1;
     }
 
-    // Close only ordinary dependencies. Keep provisional blockers public but
-    // don't publish the closure until the final pass is funded.
     budget.step(work.len().checked_mul(5).ok_or(())?)?;
     budget.step(reverse_edges.checked_mul(2).ok_or(())?)?;
     budget.reserve(work.len())?;
@@ -921,8 +868,6 @@ fn check_enabled_frames<'g>(
 ) -> Result<(), ()> {
     for index in 0..report.source_roots {
         budget.step(1)?;
-        // Close the local interval using the active ordinary body and the
-        // qualified leaf entry, not the leaf's enabled-frame disposition.
         if let Some((candidate, body, leaf)) = work[index].replacement.take()
             && work[index].ordinary_completion == Completion::Checked
             && let Some(entry) = work[leaf].empty_entry
@@ -940,8 +885,6 @@ fn check_enabled_frames<'g>(
             continue;
         };
         let item = &work[index];
-        // A missing ordinary premise prevents proof publication, but a known
-        // earlier checkpoint can still expose an invalid outward store.
         let ordinary_checked = item.ordinary_completion == Completion::Checked;
         let mut known_entry = false;
         let mut unknown_entry = !ordinary_checked;
@@ -958,8 +901,6 @@ fn check_enabled_frames<'g>(
                 retaining_leaf = Some(target);
             }
         }
-        // Do not use delivery to discharge an ordinary dependency. Even in
-        // a checked ordinary closure, nonempty calls have unknown delivery.
         match trace.finish(
             item.ordinary.as_ref().unwrap(),
             |block, _, budget| {
@@ -1048,7 +989,6 @@ fn check_selected_calls<'g>(
             site: mir.blocks[block].site,
             callee_root,
         };
-        // Only the admitted retaining transfer can reuse the enabled result.
         let gate = call.forwarded_parameter();
         if let Delivery::Rejected { finding_id, .. } = report.bodies[callee_root].enabled_frame {
             budget.reserve(1)?;
@@ -1074,6 +1014,56 @@ fn check_selected_calls<'g>(
         }
     }
     forwarding::check(work, report, forwarding_candidates, budget)
+}
+
+pub(super) fn admits_generic_body<'g>(
+    typed: &TypedReport<'g>,
+    header: &DeclarationFacts<'g>,
+) -> bool {
+    fn mentions_parameter(ty: &TypeTerm<'_>) -> bool {
+        match ty {
+            TypeTerm::Parameter { .. } => true,
+            TypeTerm::Primitive(_) => false,
+            TypeTerm::Reference { referent, .. } => mentions_parameter(referent),
+            TypeTerm::Nominal { arguments, .. } => {
+                arguments.iter().any(|ty| mentions_parameter(ty))
+            }
+            TypeTerm::Variant { parent, .. } => mentions_parameter(parent),
+            TypeTerm::Tuple(elements) => elements.iter().any(|ty| mentions_parameter(ty)),
+            TypeTerm::Callable {
+                parameters, result, ..
+            } => parameters.iter().any(|ty| mentions_parameter(ty)) || mentions_parameter(result),
+        }
+    }
+    fn symbolic(ty: &TypeTerm<'_>) -> bool {
+        match ty {
+            TypeTerm::Parameter { .. } => true,
+            TypeTerm::Reference { referent, .. } => symbolic(referent),
+            other => !mentions_parameter(other),
+        }
+    }
+    let bare = |ty: &TypeTerm<'_>| matches!(ty, TypeTerm::Parameter { .. });
+    let borrowed_list = |ty: &TypeTerm<'_>| {
+        matches!(ty, TypeTerm::Reference { mutable: false, referent }
+            if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, arguments }
+                if typed.list_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
+                    && matches!(arguments.as_slice(), [element] if bare(element))))
+    };
+    let borrowed_option = |ty: &TypeTerm<'_>| {
+        matches!(ty, TypeTerm::Nominal { declaration, arguments }
+            if typed.option_role().is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
+                && matches!(arguments.as_slice(), [payload]
+                    if matches!(payload.as_ref(), TypeTerm::Reference { mutable: false, referent } if bare(referent))))
+    };
+    header.binders.is_empty()
+        || matches!(&header.shape, DeclarationShape::Function { parameters, result }
+                if (symbolic(result) || borrowed_option(result))
+                    && parameters.iter().all(|parameter| symbolic(&parameter.ty) || borrowed_list(&parameter.ty)))
+            && typed
+                .inventory()
+                .headers()
+                .get(&header.declaration.id)
+                .is_some_and(|metadata| metadata.requirements.is_empty())
 }
 
 fn lower_indexed<'a, 'g>(
@@ -1117,7 +1107,7 @@ fn lower_indexed<'a, 'g>(
         DeclarationKind::Function => {
             let header = facts.header.ok_or_else(pending)?;
             if !std::ptr::eq(header.declaration, declaration)
-                || !header.binders.is_empty()
+                || !admits_generic_body(typed, header)
                 || module.syntax.nodes[site].children.get(1) != Some(&body.site.node)
             {
                 return Err(pending());
@@ -1134,8 +1124,6 @@ fn lower_indexed<'a, 'g>(
             }
             let body = concrete_implementation_body(implementation)?;
             let frame = if active {
-                // Only created by a checked, substitution-free InvokeDisposer
-                // edge. The implementation is concrete even if dispose<T> isn't.
                 if module.syntax.nodes[site].children.get(1) != Some(&body) {
                     return Err(pending());
                 }
@@ -1150,7 +1138,7 @@ fn lower_indexed<'a, 'g>(
             };
             (&implementation.header, frame, false)
         }
-        DeclarationKind::Implementation if scalar::standard_module(module) => {
+        DeclarationKind::Implementation if module.key.origin == Origin::Standard => {
             let (implementation, _) = facts.implementation.ok_or_else(pending)?;
             let frame = scalar::implementation_frame(
                 typed,
@@ -1167,8 +1155,31 @@ fn lower_indexed<'a, 'g>(
     lower(typed, module, header, frame, collect_trace, nodes, lowering)
 }
 
+pub(super) fn closed_bridge<'g>(
+    typed: &TypedReport<'g>,
+    edge: &Dependency<'g>,
+    budget: &mut Budget,
+) -> ResultOf<bool> {
+    if edge.contract != DependencyContract::OrdinaryCall
+        || edge.declaration.kind != DeclarationKind::Family
+    {
+        return Ok(false);
+    }
+    charge_key(&edge.declaration.module, 1, budget)?;
+    Ok(typed.env_bridge(edge.declaration).is_some())
+}
+
 pub(super) fn visit_dependencies<'g>(
     mir: &Mir<'g>,
+    budget: &mut Budget,
+    visit: impl FnMut(usize, Dependency<'g>, &mut Budget) -> ResultOf<()>,
+) -> ResultOf<()> {
+    visit_dependencies_with(mir, None, budget, visit)
+}
+
+pub(super) fn visit_dependencies_with<'g>(
+    mir: &Mir<'g>,
+    lookup: Option<&'g DeclarationId>,
     budget: &mut Budget,
     mut visit: impl FnMut(usize, Dependency<'g>, &mut Budget) -> ResultOf<()>,
 ) -> ResultOf<()> {
@@ -1188,7 +1199,10 @@ pub(super) fn visit_dependencies<'g>(
             )
         };
         match block.operation {
-            Operation::Call(callee)
+            Operation::Call { callee, .. } if lookup == Some(callee) => {
+                emit(callee, ListLookup { bridge: callee }, budget)?
+            }
+            Operation::Call { callee, .. }
             | Operation::CallBorrowingRecord { callee, .. }
             | Operation::CallIntoTemporary { callee, .. } => emit(callee, OrdinaryCall, budget)?,
             Operation::CallRetaining { callee, .. }
@@ -1196,8 +1210,6 @@ pub(super) fn visit_dependencies<'g>(
             | Operation::CallRetainingPair { callee, .. }
             | Operation::CallRetainingWithBool { callee, .. }
             | Operation::CallRetainingWithOptionBool { callee, .. } => {
-                // A family call names its selected implementation, whose
-                // declared signature closes the edge; its body stays open.
                 let contract = if callee.kind == DeclarationKind::Implementation {
                     DeclaredSignature
                 } else {
@@ -1331,9 +1343,6 @@ pub(super) fn visit_dependencies<'g>(
                     if frame.result_origin.is_none() {
                         continue;
                     }
-                    // A child and its unpublished output are not ordinary
-                    // graph roots. Include the sealed edges of the actual
-                    // child body and the cleanup owed only on cancellation.
                     for child in &frame.body.blocks {
                         budget.step(1)?;
                         let (declaration, contract) = match child.operation {
@@ -1349,7 +1358,8 @@ pub(super) fn visit_dependencies<'g>(
                                     wrapper,
                                     storage_source: child
                                         .fresh_result_storage
-                                        .ok_or(Stop::Pending(child.site.node))?,
+                                        .ok_or(Stop::Pending(child.site.node))?
+                                        .path(),
                                 },
                             ),
                             Operation::StageScopedValue {
@@ -1416,7 +1426,7 @@ pub(super) fn visit_dependencies<'g>(
                     .map_or(ResultConstructor, |storage_source| FreshResultConstructor {
                         variant,
                         wrapper,
-                        storage_source,
+                        storage_source: storage_source.path(),
                     }),
                 budget,
             )?,
@@ -1455,6 +1465,16 @@ pub(super) fn visit_dependencies<'g>(
                             bridge,
                             ..
                         } => emit(implementation, ListI32Disposal { bridge }, budget)?,
+                        Cleanup::DisposeList {
+                            implementation,
+                            bridge,
+                            element,
+                            ..
+                        } => emit(
+                            implementation,
+                            ListElementDisposal { bridge, element },
+                            budget,
+                        )?,
                         Cleanup::DisposeOwnedListIterI32 {
                             implementation,
                             bridge,

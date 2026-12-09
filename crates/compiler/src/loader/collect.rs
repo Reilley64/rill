@@ -1,4 +1,3 @@
-//! Declaration inventory over M2 nodes, not a second parser or typed checker.
 use super::*;
 use crate::parser::NodeId;
 
@@ -21,7 +20,6 @@ pub(super) struct Import {
 }
 
 pub(super) fn spelling(syntax: &Syntax, id: NodeId) -> String {
-    // M2 admits names only after strict UTF-8 validation.
     std::str::from_utf8(syntax.nodes[id].span.bytes())
         .unwrap()
         .to_owned()
@@ -48,7 +46,17 @@ pub(super) fn signature_name(syntax: &Syntax, signature: NodeId) -> NodeId {
         .unwrap()
 }
 
-pub(super) fn collect(module: &mut Module, host: &mut Host) -> Result<Vec<Import>> {
+fn ordinal(next: &mut usize) -> DeclarationOrdinal {
+    let ordinal = DeclarationOrdinal(*next);
+    *next += 1;
+    ordinal
+}
+
+pub(super) fn collect(
+    module: &mut Module,
+    host: &mut Host,
+    next_ordinal: &mut usize,
+) -> Result<Vec<Import>> {
     let syntax = &module.syntax;
     let mut stack = vec![(syntax.root, None, false, false)];
     let mut imports = Vec::new();
@@ -131,6 +139,7 @@ pub(super) fn collect(module: &mut Module, host: &mut Host) -> Result<Vec<Import
                     module: module.key.clone(),
                     start: n.span.start(),
                     kind,
+                    ordinal: ordinal(next_ordinal),
                 },
                 name: name.map(|id| spelling(syntax, id)),
                 public,
@@ -154,6 +163,7 @@ pub(super) fn collect(module: &mut Module, host: &mut Host) -> Result<Vec<Import
                         module: module.key.clone(),
                         start: span.start(),
                         kind: DeclarationKind::Binding,
+                        ordinal: ordinal(next_ordinal),
                     },
                     name: Some(spelling(syntax, name)),
                     public: false,
@@ -173,6 +183,7 @@ pub(super) fn collect(module: &mut Module, host: &mut Host) -> Result<Vec<Import
                     module: module.key.clone(),
                     start: span.start(),
                     kind: DeclarationKind::Binding,
+                    ordinal: ordinal(next_ordinal),
                 },
                 name: Some(spelling(syntax, name)),
                 public: false,
@@ -198,12 +209,13 @@ pub(super) fn collect(module: &mut Module, host: &mut Host) -> Result<Vec<Import
         };
         host.charge(n.children.len())?;
         for &child in n.children.iter().rev() {
-            // Enum members inherit the enum's visibility, not an import binding.
             let child_public = n.kind == NodeKind::Enum && public;
             stack.push((child, child_scope, child_public, n.kind == NodeKind::Module));
         }
     }
-    module.declarations.sort_by(|a, b| a.id.cmp(&b.id));
+    module.declarations.sort_by(|a, b| {
+        (a.id.start, a.id.kind, a.id.ordinal).cmp(&(b.id.start, b.id.kind, b.id.ordinal))
+    });
     imports.sort_by_key(|i| i.span.start());
     Ok(imports)
 }

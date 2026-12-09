@@ -208,7 +208,7 @@ Missing imports or source bindings have meaning R0400. Inaccessible bindings hav
 
 ### Proposed M3 resolution procedure
 
-The owner approved the M3 checkpoint (ri-1fk, comment 6939478619) at `a41e7cc955e67329d6dc3a8a69de667e0af204ac`. Approval covers O1 through O7, the test seams and implementation slices. This section supplies that scoped M3 contract. Earlier approvals and full RFC status remain unchanged. The [implementation checkpoint](../implementation-plan.md#m3-design-checkpoint) records the review boundary. The [acceptance record](../../crates/compiler/tests/m3-acceptance.md) distinguishes implemented resolution assertions from later checks.
+The owner approved the M3 checkpoint (ri-1fk, comment 6939478619) at `a41e7cc955e67329d6dc3a8a69de667e0af204ac`. Approval covers O1 through O7, the test seams and implementation slices. This section supplies that scoped M3 contract. Earlier approvals and full RFC status remain unchanged. The [implementation checkpoint](../implementation-plan.md#m3-design-checkpoint) records the review boundary.
 
 #### Identities and declaration records
 
@@ -323,6 +323,16 @@ Named functions cannot capture enclosing runtime `let` bindings. Expectations ca
 
 Check loaded startup statements and expectation bodies in ordinary and test modes. Ordinary execution runs only the entry file's startup. Imported modules have no implicit runtime initializer. RFC 0001 owns test execution and production exclusion of test-only code.
 
+**Note, 2026-11-30 (ri-qlh.22.22, load-on-use as it works today).** Three first-party modules load only when a program uses them, and the prelude names stay as above. `output.rill` (`log`, `panic`) loads when the program imports `std::log`, `std::panic` or `std::output`. The installed profile's `ON_DEMAND` table (`crates/compiler/src/loader/installed.rs`) has one row for it: `("std.rill", "output", ["log", "panic"])`. That row is a facade that lets those names resolve through `std`. ri-qlh.26 deletes that row and makes every standard module load on use.
+
+`env.rill` loads when a program imports `std::env`. It is reached by its own module path, with no facade row. String `append` is the same case. `stdlib/string/append.rill`, written `import std::string::append::append;`, is a module of its own that ri-qlh.22.12 adds. ri-qlh.26 moves it into `string.rill`, and that spelling is interim. A program that imports none of them loads none of them. The M5 tests `output_rill_loads_only_when_a_program_imports_log_or_panic` and `env_rill_loads_only_when_a_program_imports_std_env` pin it. This note does not change the rules above.
+
+**Note, 2026-12-01 (ri-qlh.26, load-on-use for every standard module).** `core.rill` is the one standard module every program loads, because the prelude's `copy` and `dispose` are declared there. Every other standard module loads when the program imports it. It also loads when the compiler needs it for syntax. The installed profile's metadata edges (`crates/compiler/src/loader/installed.rs`) are the one list of those needs. The metadata paragraph under [First-party pins and capture](#first-party-pins-and-capture) states them.
+
+A standard module that declares nothing is a facade. Its `export import` lines load their targets only when an import names one of the exported names. They also load when an import names the facade whole. `import std;` names the whole facade and loads every module it re-exports, `output.rill` included. Load on use applies to imports that name what they use (`import std::log;`, `import std::{log}`). ri-qlh.59 defers loading only the targets of the names such a program uses.
+
+`stdlib/std.rill` states its facade in source, including `export import output::{log, panic};`. The `ON_DEMAND` table of the 2026-11-30 note is deleted. `append` is an export of `std::string` (`stdlib/string.rill`). `import std::string::append;` binds it, and the interim `std::string::append::append` spelling is gone. `List`, `Option`, `Result`, `Err` and `Error` stay outside the prelude and need an explicit import, as the paragraph above says. This note does not change the rules above.
+
 ### Privacy and opaque values
 
 A declaration belongs to its canonical defining module. Importing or re-exporting it does not change that owner. Parent directories and neighboring modules receive no extra private access. Ordinary source use requires an accessible binding or permitted qualification.
@@ -414,6 +424,10 @@ The [A1 through A3 checkpoint](../implementation-plan.md#m48-completion-checkpoi
 #### First-party pins and capture
 
 The first profile is `aarch64-apple-darwin` with an empty option map. Both load modes use the same profile. The compiler build pins the production source bytes and relative module keys from `stdlib/`. It pins the four inventories and any provider artifact identities separately. Installed files are verification inputs, not authority.
+
+**Note, 2026-11-25 (ri-qlh.22.3, owner decision Q18).** The first profile is no longer `aarch64-apple-darwin` alone. The installed profile is the target the compiler is built for, one of `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` and `x86_64-apple-darwin`, each with an empty option map. The compiler analyses for the host it runs on and does not cross-compile. The pinned sources, edges and options are the same on all four, and the runtime inputs live under `lib/rill/runtime/<target>/`. A request that names a target other than the host's loads source and receives no first-party evidence.
+
+**Note, 2026-12-08 (ri-qlh.22.47, review LR-11).** The installed capture compares the ownership archive, the error storage artifact and every pinned standard source with the compiler's pins on every load, whether or not the program loads them. It probes and reads only the paths the pin list names, never scans the installation, and neither loads nor parses a source the program does not import. A pinned file that is absent is skipped, and bytes that differ from the pin are refused as `InvalidRequest`. This note does not change the rules above.
 
 The installed capture entry point derives the prefix from the running toolchain executable's canonical path under `<prefix>/bin/`. It uses `<prefix>/lib/rill/std/`, the pinned prelude selectors in `core.rill`, and the built-in primitive and predicate identities. `toolchain.json` may report release metadata but cannot select the root, roles, files, target profile or providers. The existing source-only loader cannot attach authority, even when it loads identical bytes. Neither entry point enables a product command.
 
@@ -603,7 +617,7 @@ The confirmed byte ordering avoids locale and discovery differences. The project
 
 ## Implementation implications
 
-The workspace now implements scoped M3 resolution and declaration collection in crates/compiler. The [acceptance record](../../crates/compiler/tests/m3-acceptance.md) identifies real loader tests and host limits. No typed graph, body checker or runtime follows from those results. [Development status](../development.md) records the separate infrastructure and product gates.
+The workspace now implements scoped M3 resolution and declaration collection in crates/compiler. No typed graph, body checker or runtime follows from those results. [Development status](../development.md) records the separate infrastructure and product gates.
 
 A resolver needs separate origin, module, declaration, binding and source-snapshot identities. Alias lookup must preserve the declaration owner. Export lookup must not turn metadata access into source permission.
 
@@ -619,7 +633,7 @@ The 2026-11-17 file-level snapshot proposal adds cases X1 through X4. All remain
 
 ### Actual evidence
 
-The table below preserves pre-M3 evidence at the stated drafting revisions. The [M3 acceptance record](../../crates/compiler/tests/m3-acceptance.md) reports newer scoped resolution observations. Its metadata-only assertions do not establish later typed or runtime outcomes.
+The table below preserves pre-M3 evidence at the stated drafting revisions.
 
 | Artifact / revision | Evidence label | Rule exercised | Checker / environment | Expected / observed result | Limits |
 | --- | --- | --- | --- | --- | --- |
@@ -648,7 +662,7 @@ The table below preserves pre-M3 evidence at the stated drafting revisions. The 
 
 The project owner approved both policy groups (ri-48g, comment 6908371073). Filesystem identity and canonical ordering are no longer open policy questions. The approval does not accept the complete RFC.
 
-The [proposed M3 procedure](#proposed-m3-resolution-procedure) supplies candidate, cycle, graph-capture and host-failure rules for owner review. The owner approved its graph-membership, transaction and freshness choices for M3 at the identified checkpoint. The linked acceptance record reports actual resolution tests and their limits. Full RFC readiness and companion checking remain incomplete. The confirmed file-level snapshot policy does not itself approve these additions. Preserve the stated namespace and origin rules.
+The [proposed M3 procedure](#proposed-m3-resolution-procedure) supplies candidate, cycle, graph-capture and host-failure rules for owner review. The owner approved its graph-membership, transaction and freshness choices for M3 at the identified checkpoint. The M3 acceptance record that reported actual resolution tests and their limits is deleted; git history at main `6514dcc6` holds it. Full RFC readiness and companion checking remain incomplete. The confirmed file-level snapshot policy does not itself approve these additions. Preserve the stated namespace and origin rules.
 
 [Draft RFC 0003](0003-expressions-bindings-and-control-flow.md) proposes expression, binding and control rules. Its precedence, evaluation, binding and parsing policies are confirmed. Its full text is not accepted.
 
@@ -658,7 +672,7 @@ Draft RFCs [0004](0004-functions-overloads-and-generic-requirements.md) and [000
 
 ### Implementation/validation gates
 
-M3 supplies scoped resolution and real filesystem tests on the recorded local macOS AArch64 host. The [hosted record](../../crates/compiler/tests/m3-acceptance.md#hosted-publication-evidence) adds passing resolver tests on four Linux/macOS runner profiles. Native/runtime acceptance still fails as unavailable. The M3 checks do not establish the typed checker, persistent source cache or runtime. Structural text checks cannot replace those gates. ri-48g retains formalization.
+M3 supplies scoped resolution and real filesystem tests on the recorded local macOS AArch64 host. Resolver tests also passed on four Linux/macOS runner profiles. Native/runtime acceptance still fails as unavailable. The M3 checks do not establish the typed checker, persistent source cache or runtime. Structural text checks cannot replace those gates. ri-48g retains formalization.
 
 ### Future/out-of-scope work
 
@@ -685,3 +699,6 @@ On 2026-11-17, the owner requested completion of the lexical/source contract. Th
 | 2026-11-16, project owner | Approved the filesystem identity and canonical ordering policies. The full RFC remains Draft. | The two policy recommendations presented in chat. No complete RFC revision was accepted. | Recorded approval (ri-48g, comment 6908371073). Remaining authoring and validation work stays open. |
 | 2026-11-16, drafting agent under ri-48g | Linked Draft RFC 0003 as a proposed companion. | No policy approval or complete RFC acceptance changed. | Expression and control rules still need their own review. |
 | 2026-11-17, project owner | Approved the coordinated lexical/source groups, including file snapshots and UTF-8 rejection. | Pre-recording SHA-256: `f9283861444fb3004d31b7dd7c563f27228916258013f606eb4059102413de08`. The shared record (ri-48g, comment 6929923825) identifies the other three snapshots. | Policy approval only. Graph freshness, full RFC acceptance, readiness and implementation remain open. |
+| 2026-11-25, implementer under ri-qlh.22.3 | Widened the installed analysis profile from `aarch64-apple-darwin` to the four native targets. The full RFC remains Draft. | Owner decision Q18 on ri-qlh. No complete RFC revision was accepted. | Recorded by a dated note in the first-party pins section. The profile is the host target; there is no cross-compilation. |
+| 2026-11-30, implementer under ri-qlh.22.22 | Recorded load-on-use as it works today, including the interim `on_demand` facade row. The full RFC remains Draft. | No complete RFC revision was accepted. | Recorded by a dated note in the prelude and startup checking section. ri-qlh.26 removes the interim row and spelling. |
+| 2026-12-01, implementer under ri-qlh.26 | Recorded load-on-use for every standard module. The note replaces the interim `on_demand` facade row and the interim `append` spelling. The full RFC remains Draft. | No complete RFC revision was accepted. | Recorded by a dated note in the prelude and startup checking section. |

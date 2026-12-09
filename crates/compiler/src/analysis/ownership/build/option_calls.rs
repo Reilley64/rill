@@ -1,5 +1,3 @@
-//! Ordinary postfix calls relaying a canonical reference carrier: a shared
-//! text carrier is copied into the call, an exclusive Boolean one is moved.
 use super::*;
 
 #[derive(Clone, Copy)]
@@ -25,9 +23,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let [arg] = call.arguments.as_slice() else {
             return Err(pending);
         };
-        // Screen on facts already paid for, so an unsupported sibling keeps
-        // the caps it had before this route existed. A group carries its
-        // child's place path, so a grouped whole carrier passes unwalked.
         let whole_carrier = self.value(*arg).is_ok_and(|input| {
             input.access == Access::Owned
                 && input.path.as_ref().is_some_and(|path| {
@@ -37,9 +32,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     ) && path.projections.is_empty()
                 })
         });
-        // The callee's visibility and scope are screened here too (review
-        // ci-uaa1, ri-vgz.3 #2): an exported callee is named through a public
-        // binding, and a callee declared inside this body starts within it.
         let body = &self.module.syntax.nodes[self.body].span;
         let scoped_callee = (body.start()..body.end()).contains(&call.callee.start);
         if !whole_carrier
@@ -57,8 +49,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if call.callee.module != self.module.key {
             return Err(pending);
         }
-        let headers = &self.typed.inventory().type_facts().declarations;
-        graph::charge_key(&call.callee.module, headers.len(), self.budget)?;
+        let headers = &self.types.typed.inventory().type_facts().declarations;
         let header = headers
             .get(call.callee)
             .filter(|header| std::ptr::eq(call.callee, &header.declaration.id))
@@ -86,7 +77,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .named_owned_place(argument)?
             .ok_or_else(|| pending.clone())?;
         let parent = match actual.ty.as_ref() {
-            TypeTerm::Variant { parent, .. } if self.admitted_option(&actual.ty).is_some() => {
+            TypeTerm::Variant { parent, .. }
+                if self.types.admitted_option(&actual.ty).is_some() =>
+            {
                 parent
             }
             _ => &actual.ty,
@@ -111,8 +104,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         let argument = self.slot(call.argument, call.ty)?;
         self.budget.reserve(2)?;
-        let index = self.calls.len();
-        self.calls.push(Call {
+        let index = self.program.calls.len();
+        self.program.calls.push(Call {
             callee: &call.header.declaration.id,
             forwarding_prefix: None,
             args: vec![argument],

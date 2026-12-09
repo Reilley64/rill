@@ -1,4 +1,3 @@
-//! M4.4 data extensions over the existing scalar/control engine.
 use super::*;
 mod lists;
 mod matches;
@@ -1013,15 +1012,16 @@ impl<'r, 'g> Checker<'r, 'g> {
             };
             let spelling = module.syntax.nodes[field.children[0]].span.bytes();
             self.elab.step(fields.len())?;
-            let Some((member, expected)) = fields
+            let Some((position, (member, expected))) = fields
                 .iter()
-                .find(|(d, _)| d.name.as_ref().is_some_and(|s| s.as_bytes() == spelling))
+                .enumerate()
+                .find(|(_, (d, _))| d.name.as_ref().is_some_and(|s| s.as_bytes() == spelling))
             else {
                 self.finding(module, initializer, ScalarFindingKind::MissingField)?;
                 continue;
             };
             self.elab.reserve(1)?;
-            if !seen.insert(&member.id) {
+            if !seen.insert(position) {
                 self.finding(module, initializer, ScalarFindingKind::DuplicateField)?;
             }
             let value = field.children[usize::from(!shorthand)];

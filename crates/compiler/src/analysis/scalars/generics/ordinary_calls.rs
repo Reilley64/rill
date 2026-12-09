@@ -1,4 +1,4 @@
-//! Shared context, selection and evidence for ordinary family uses.
+use super::calls::peel;
 use super::*;
 use declarations::Budget;
 use ordinary::source::{self, SourceCandidate};
@@ -64,24 +64,15 @@ impl OutputAgreement<'_> {
 }
 
 impl<'g> OrdinaryCall<'g> {
-    /// A `ResourceLimit` report publishes no `Disagrees` verdict: it says the
-    /// output type mismatches, which is a finding (or a conditional one under
-    /// a premise) that the report withholds (metering rule 8). It reads
-    /// `NotDetermined`.
     pub(in crate::analysis) fn withhold_findings(&mut self) {
         if self.output_agreement.discloses_finding() {
             self.output_agreement = OutputAgreement::NotDetermined;
         }
     }
 
-    /// No `Disagrees` verdict. Every field is named, so a new one fails to
-    /// compile until it is decided here (metering rule 8).
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             output_agreement,
-            // Identity, facts, the selection's blocker and outcome (an
-            // outcome is a verdict about candidates, not about the source) and
-            // the evidence the goal ids point at.
             site: _site,
             family: _family,
             checked: _checked,
@@ -106,7 +97,6 @@ impl<'g> OrdinaryCall<'g> {
 }
 
 impl<'g> OrdinaryValue<'g> {
-    /// As `OrdinaryCall::withhold_findings`.
     pub(in crate::analysis) fn withhold_findings(&mut self) {
         if self.output_agreement.discloses_finding() {
             self.output_agreement = OutputAgreement::NotDetermined;
@@ -194,22 +184,42 @@ fn parameter<'a, 'g>(candidate: &'a SourceCandidate<'_, 'g>, column: usize) -> &
 }
 
 impl<'r, 'g> Checker<'r, 'g> {
-    pub(super) fn has_installed_ordinary_scope(&self, family: &DeclarationId) -> bool {
-        self.ordinary_scope
-            .as_ref()
-            .is_some_and(|scope| scope.contains(family))
+    pub(super) fn has_installed_ordinary_scope(&mut self, family: &DeclarationId) -> Work<bool> {
+        Self::in_installed_ordinary_scope(&self.ordinary_scope, &mut self.elab, family)
     }
 
-    fn ordinary_use_premise(&self, family: &DeclarationId) -> Option<InputPremise> {
-        if self.has_installed_ordinary_scope(family) {
-            self.arrow_premise
-        } else {
-            Some(self.arrow_premise.map_or(PREMISE, |p| p.combine(PREMISE)))
+    fn in_installed_ordinary_scope(
+        scope: &Option<crate::analysis::typed::InstalledOrdinaryScope<'g>>,
+        elab: &mut Analyzer<'g>,
+        family: &DeclarationId,
+    ) -> Work<bool> {
+        match scope {
+            Some(scope) => scope.contains(family, elab),
+            None => Ok(false),
         }
     }
 
-    // Cheap prefilter only. Callers charge for and compare the full IDs
-    // before interpreting operand premises or stamping a determination.
+    pub(super) fn has_installed_ordinary_scope_within(
+        &self,
+        family: &DeclarationId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        match &self.ordinary_scope {
+            Some(scope) => scope.contains(family, budget),
+            None => Ok(false),
+        }
+    }
+
+    fn ordinary_use_premise(&mut self, family: &DeclarationId) -> Work<Option<InputPremise>> {
+        if self.has_installed_ordinary_scope(family)? {
+            Ok(self.arrow_premise)
+        } else {
+            Ok(Some(
+                self.arrow_premise.map_or(PREMISE, |p| p.combine(PREMISE)),
+            ))
+        }
+    }
+
     fn possible_scoped_winner(
         &self,
         call: &PreparedCall<'g>,
@@ -310,20 +320,16 @@ impl<'r, 'g> Checker<'r, 'g> {
         node: NodeId,
         slot: &Slot<'g>,
     ) -> Work<ScopedRetention> {
-        // The stamp lives in the expression slot already read by the caller.
-        // No other ordinary call needs to look up an earlier determination.
-        let levels = 1 + self.ordinary_calls.len().max(1).ilog2() as usize;
-        let lookup = levels
-            .checked_mul(1 + inference.module.key.path.len())
-            .ok_or(())?;
-        self.elab.step(lookup.checked_add(2).ok_or(())?)?;
-        let prior = &self.ordinary_calls[&(&inference.module.key, node)];
+        self.elab.step(2)?;
+        let module_at = self.elab.slot(inference.module);
+        let prior = self
+            .ordinary_calls
+            .get(module_at, &node, &mut self.elab)?
+            .expect("a scoped result call has a prior determination");
         let call = &inference.calls[&node];
         let id = prior.goal.as_ref().unwrap();
         let goal = self.evidence.get(id).unwrap();
         let output = goal.output.as_ref().unwrap();
-        // Ordinary fallback may still reuse the prior goal to compare an
-        // expected output. It is not sufficient when the proof context changes.
         if prior.premise.is_some()
             || slot.ordinary_context.is_some()
             || self.arrow_premise.is_some()
@@ -353,7 +359,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         };
         let written = written_arguments(call);
         self.elab.step(1 + goal.assumptions.len() + written.len())?;
-        let actual = &inference.slots[argument];
+        let leaf = peel(&mut self.elab, inference.module, *argument)?;
+        let actual = &inference.slots[&leaf];
         if actual.blocked
             || actual.ordinary_context.is_some()
             || !self.evidence.uses_current_assumptions(goal)
@@ -368,9 +375,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         {
             return Ok(ScopedRetention::Refresh);
         }
-        // The same input and written filters preserve the ordinary rank.
-        // Immutable argument syntax fixes the occurrences, but their arrow
-        // evidence must still be compared in order.
         let old_origins = goal.argument_pair.clone();
         let erased = old_origins.is_none();
         let result = output.result.clone();
@@ -405,8 +409,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         {
             return Ok(ScopedRetention::Ordinary);
         }
-        // Expected output is not a ranking input. On disagreement let the
-        // ordinary path compare it against the existing determination.
         let agrees = slot
             .expected
             .as_ref()
@@ -459,7 +461,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut consistent = self.source_equations(inference, &call, binders, &mut slots)?;
         for argument in &call.fact.arguments {
             self.elab.step(1)?;
-            let actual = inference.slots[argument]
+            let leaf = self.source_leaf(module, *argument)?;
+            let actual = inference.slots[&leaf]
                 .ty
                 .as_ref()
                 .filter(|t| primitive_name(t) != Some("never"));
@@ -501,9 +504,12 @@ impl<'r, 'g> Checker<'r, 'g> {
                 } else {
                     None
                 };
-            if inputs[i].is_none() && inference.slots[&call.fact.arguments[i]].ty.is_some() {
-                // Bare never does not solve a slot or narrow a pattern. An
-                // independent declared receiving type can fill this contract.
+            if inputs[i].is_none()
+                && self
+                    .operand_slot(inference, call.fact.arguments[i])?
+                    .ty
+                    .is_some()
+            {
                 inputs[i] = context.clone();
             }
             receiving.push(context);
@@ -556,7 +562,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             if inference.slots[&leaf].ty.is_some() || inference.slots[&leaf].blocked {
                 continue;
             }
-            if let Some(premise) = self.ordinary_use_premise(call.fact.callee) {
+            if let Some(premise) = self.ordinary_use_premise(call.fact.callee)? {
                 let slot = inference.slots.get_mut(&leaf).unwrap();
                 slot.ordinary_context = Some(
                     slot.ordinary_context
@@ -588,28 +594,19 @@ impl<'r, 'g> Checker<'r, 'g> {
                 )?;
             }
             if let Some(ty) = receiving[i].clone() {
-                // The receiver of a List get is a borrow of a named List of
-                // shared application-record references whose own type has not
-                // arrived. Its width context waits for it: a hypothetical
-                // premise given now would stay on the index and stop the call.
                 if i == 1
                     && inputs[0].is_none()
-                    && self.pending_list_reference_receiver(inference, call.fact.arguments[0])
+                    && self.pending_list_reference_receiver(inference, call.fact.arguments[0])?
                 {
                     continue;
                 }
                 let argument = call.fact.arguments[i];
                 let leaf = self.source_leaf(module, argument)?;
-                // A named operand has its own type even through grouping.
-                // Do not give it the call's hypothetical receiving premise
-                // before its independent type reaches the containing group.
                 if module.syntax.nodes[leaf].kind == NodeKind::ValueReference
                     && self.local_disposer_subject(call.fact.callee, &ty)?
                 {
                     continue;
                 }
-                // A named borrow of a known callable does not get its type from
-                // the explicit copy argument. Let its independent type arrive.
                 if module.syntax.nodes[leaf].kind == NodeKind::Prefix("&")
                     && matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent } if matches!(referent.as_ref(), TypeTerm::Callable { .. }))
                     && self
@@ -632,8 +629,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     }
                 }
                 if !inference.ordinary_tuples.contains(&leaf) {
-                    // List get has a width context only after the receiver is
-                    // known and ordinary context agreement establishes u64.
                     let proven_context = matches!(inputs.as_slice(), [Some(source), None]
                         if i == 1 && self.collections.scope(call.fact.callee, &[Some(source), Some(&ty)])
                             .and_then(|scope| scope.winner()).is_some());
@@ -669,13 +664,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                 _ => None,
             };
             let result = (|| {
-                if self.has_installed_ordinary_scope(call.fact.callee)
+                if self.has_installed_ordinary_scope(call.fact.callee)?
                     || eligible_local_disposer
                     || scope.and_then(|scope| scope.winner()).is_some()
                 {
-                    // Admission of the callee cannot settle premises of its operands.
                     for operand in call.fact.arguments.iter().copied().chain([node]) {
                         self.elab.step(1)?;
+                        let operand = self.source_leaf(inference.module, operand)?;
                         if let Some(premise) = inference.slots[&operand].ordinary_context {
                             self.arrow_premise =
                                 Some(self.arrow_premise.map_or(premise, |p| p.combine(premise)));
@@ -698,7 +693,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 let premise = if eligible_local_disposer {
                     self.arrow_premise
                 } else {
-                    self.ordinary_use_premise(call.fact.callee)
+                    self.ordinary_use_premise(call.fact.callee)?
                 };
                 Ok((output, premise))
             })();
@@ -707,7 +702,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         } else {
             (
                 ConditionalOutput::default(),
-                self.ordinary_use_premise(call.fact.callee),
+                self.ordinary_use_premise(call.fact.callee)?,
             )
         };
         self.elab.reserve(
@@ -732,8 +727,12 @@ impl<'r, 'g> Checker<'r, 'g> {
                     premise = Some(premise.map_or(p, |a| a.combine(p)));
                 }
             }
-            let actual_scope =
-                eligible_local_disposer || self.has_installed_ordinary_scope(call.fact.callee);
+            let actual_scope = eligible_local_disposer
+                || Self::in_installed_ordinary_scope(
+                    &self.ordinary_scope,
+                    &mut self.elab,
+                    call.fact.callee,
+                )?;
             if proof.premise.is_none() && (!actual_scope || premise.is_none()) {
                 match (proof.state, &output.agreement, &output.ty) {
                     (GoalState::Proved, OutputAgreement::Agrees, Some(ty)) => {
@@ -781,8 +780,11 @@ impl<'r, 'g> Checker<'r, 'g> {
                 .unwrap()
                 .scoped_result_determination = retainable;
         }
-        self.ordinary_calls.insert(
-            (&module.key, node),
+        let call_slot = self.elab.slot(module);
+        insert_at(
+            &mut self.ordinary_calls,
+            call_slot,
+            node,
             OrdinaryCall {
                 site: Self::site(module, node),
                 family: call.fact.callee,
@@ -812,36 +814,41 @@ impl<'r, 'g> Checker<'r, 'g> {
                 selected_result: output.ty,
                 output_agreement: output.agreement,
             },
-        );
+            &mut self.elab,
+        )?;
         self.elab.reserve(1)?;
         inference.calls.insert(node, call);
         Ok(false)
     }
 
-    /// `&name` over a named `List<&Record>` (shared reference to an
-    /// application record) whose borrow has no type yet. Decided from syntax and
-    /// the operand's established type alone, so it charges nothing.
-    fn pending_list_reference_receiver(&self, inference: &Inference<'g>, argument: NodeId) -> bool {
+    fn pending_list_reference_receiver(
+        &mut self,
+        inference: &Inference<'g>,
+        argument: NodeId,
+    ) -> Work<bool> {
+        let argument = self.source_leaf(inference.module, argument)?;
         let nodes = &inference.module.syntax.nodes;
         let borrow = &nodes[argument];
-        let Some(&operand) = borrow.children.first() else {
-            return false;
+        let Some(&written) = borrow.children.first() else {
+            return Ok(false);
         };
-        borrow.kind == NodeKind::Prefix("&")
-            && nodes[operand].kind == NodeKind::ValueReference
-            && inference.slots[&argument].ty.is_none()
+        if borrow.kind != NodeKind::Prefix("&")
+            || !matches!(
+                nodes[written].kind,
+                NodeKind::ValueReference | NodeKind::Group
+            )
+            || inference.slots[&argument].ty.is_some()
+        {
+            return Ok(false);
+        }
+        let operand = self.source_leaf(inference.module, written)?;
+        Ok(nodes[operand].kind == NodeKind::ValueReference
             && inference.slots[&operand]
                 .ty
                 .as_ref()
                 .zip(self.collections.list)
                 .and_then(|(ty, list)| list.element(ty))
-                .is_some_and(|element| {
-                    matches!(element.as_ref(), TypeTerm::Reference { mutable: false, referent }
-                        if matches!(referent.as_ref(), TypeTerm::Nominal { declaration, arguments }
-                            if declaration.kind == DeclarationKind::Record
-                                && declaration.module.origin == crate::loader::Origin::Application
-                                && arguments.is_empty()))
-                })
+                .is_some())
     }
 
     fn native_call(
@@ -858,11 +865,11 @@ impl<'r, 'g> Checker<'r, 'g> {
         }
         self.elab
             .step(call.fact.arguments.len() + self.native_ownership.len())?;
-        if call.fact.arguments.iter().any(|arg| {
-            let slot = &inference.slots[arg];
-            slot.blocked || slot.ordinary_context.is_some() || slot.ty.is_none()
-        }) {
-            return Ok(None);
+        for arg in &call.fact.arguments {
+            let slot = self.operand_slot(inference, *arg)?;
+            if slot.blocked || slot.ordinary_context.is_some() || slot.ty.is_none() {
+                return Ok(None);
+            }
         }
         let Some((action, provider)) = self.native_ownership.iter().find_map(|scope| {
             let provider = scope.provider.as_ref()?;
@@ -890,8 +897,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         if candidate.substitution.len() != header.binders.len() {
             return Ok(None);
         }
-        // The admitted, closed header supplies this result, not the hypothetical
-        // output worklist or an assumption from the caller.
         let result = self.substitute(result, &candidate.substitution, 1)?;
         self.elab.reserve(1 + candidate.substitution.len())?;
         let operation = NativeOwnershipCall {
@@ -915,7 +920,7 @@ impl<'r, 'g> Checker<'r, 'g> {
     ) -> Work<Comparison<'r, 'g>> {
         let inventory = self.input.ordinary.unwrap();
         let id = call.fact.callee;
-        let family = if self.has_installed_ordinary_scope(id) {
+        let family = if self.has_installed_ordinary_scope_within(id, budget)? {
             source::admitted_family(inventory, id, budget)?
         } else {
             source::family(inventory, id, budget)?
@@ -1064,8 +1069,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(())
     }
 
-    /// Walk only fresh source tuples. A tuple's category is settled before its
-    /// arity can narrow the alternatives seen by any of its descendants.
     fn commit_brackets(
         &mut self,
         inference: &mut Inference<'g>,
@@ -1135,7 +1138,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             if !committed {
                 self.elab.reserve(1)?;
                 inference.ordinary_tuples.insert(node);
-                if let Some(premise) = self.ordinary_use_premise(call.fact.callee) {
+                if let Some(premise) = self.ordinary_use_premise(call.fact.callee)? {
                     let slot = inference.slots.get_mut(&node).unwrap();
                     slot.ordinary_context = Some(
                         slot.ordinary_context
@@ -1159,7 +1162,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             }
             if written.is_some_and(|a| a != count) || (projected && viable.is_empty()) {
-                if let Some(premise) = self.ordinary_use_premise(call.fact.callee) {
+                if let Some(premise) = self.ordinary_use_premise(call.fact.callee)? {
                     self.conditional_finding(module, node, ScalarFindingKind::Arity, premise)?;
                 } else {
                     self.finding(module, node, ScalarFindingKind::Arity)?;
@@ -1181,7 +1184,9 @@ impl<'r, 'g> Checker<'r, 'g> {
             }
         }
         for path in &leaves {
-            if path.tuple_indices.is_empty() || inference.slots[&path.node].ty.is_some() {
+            if path.tuple_indices.is_empty()
+                || self.operand_slot(inference, path.node)?.ty.is_some()
+            {
                 continue;
             }
             let written = self.receiver_at(&call.parameters[path.column], declared, path)?;
@@ -1269,7 +1274,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut fields = Vec::with_capacity(children.len());
         for child in children {
             self.elab.step(1)?;
-            let slot = &inference.slots[child];
+            let slot = self.operand_slot(inference, *child)?;
             let Some(ty) = slot.ty.as_ref() else {
                 return Ok(());
             };
@@ -1313,7 +1318,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         ty: &Type<'g>,
         candidate: &SourceCandidate<'_, 'g>,
     ) -> Work<bool> {
-        // Charge the search through the retained substitution before each type walk.
         let mut indices = BTreeSet::new();
         for sub in &candidate.substitution {
             self.elab.reserve(1)?;
@@ -1356,7 +1360,9 @@ impl<'r, 'g> Checker<'r, 'g> {
             let substitution = self.slot_substitutions(&selected.body.header.binders, &slots)?;
             solved = Some((selected, slots, substitution));
         }
-        let previous = self.ordinary_calls.get(&(&module.key, node));
+        let previous = self
+            .ordinary_calls
+            .get(self.elab.slot(module), &node, &mut self.elab)?;
         let (prior_goal, prior_instantiation) = if retention == ScopedRetention::Refresh {
             (None, None)
         } else {
@@ -1429,8 +1435,6 @@ impl<'r, 'g> Checker<'r, 'g> {
             output.ty = Some(result);
             return Ok(output);
         }
-        // Context can fill genuinely free positions, but it cannot change the
-        // independent determination or the winner chosen from the input vector.
         if let Some((body, alternative, mut slots)) = selected {
             let GoalJudgment::Determine { family: callee, .. } =
                 self.evidence.get(&goal).unwrap().judgment
@@ -1684,20 +1688,21 @@ impl<'r, 'g> Checker<'r, 'g> {
                 required,
                 None,
             )?;
-            // The compiler operation needs actual argument occurrences at a
-            // direct call; ordinary winners of the same family do not.
-            let formed = self.has_installed_ordinary_scope(written.declaration)
+            let formed = self.has_installed_ordinary_scope(written.declaration)?
                 && !scoped
                 && self.form_ordinary_value(inference, node, written, &goal, &output)?;
             self.elab.reserve(1)?;
-            self.ordinary_values.insert(
-                (&inference.module.key, node),
+            insert_at(
+                &mut self.ordinary_values,
+                self.elab.slot(inference.module),
+                node,
                 OrdinaryValue {
                     goal,
                     instantiation: output.instantiation,
                     output_agreement: output.agreement,
                 },
-            );
+                &mut self.elab,
+            )?;
             if formed {
                 return Ok(true);
             }
@@ -1809,7 +1814,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         ty: Type<'g>,
         family: &DeclarationId,
     ) -> Work<()> {
-        if let Some(premise) = self.ordinary_use_premise(family) {
+        if let Some(premise) = self.ordinary_use_premise(family)? {
             self.conditional_context(inference, node, ty, premise)
         } else {
             self.establish(inference, node, ty, true)
@@ -1911,9 +1916,10 @@ impl<'r, 'g> Checker<'r, 'g> {
         node: NodeId,
         facts: &mut CallFacts<'g>,
     ) -> Work<()> {
+        let slot = self.elab.slot(module);
         let Some(call) = self
             .ordinary_calls
-            .get(&(&module.key, node))
+            .get(slot, &node, &mut self.elab)?
             .filter(|call| call.checked)
         else {
             return Ok(());
@@ -1922,7 +1928,9 @@ impl<'r, 'g> Checker<'r, 'g> {
             .evidence
             .get(call.instantiation.as_ref().or(call.goal.as_ref()).unwrap())
             .unwrap();
-        if self.has_installed_ordinary_scope(call.family) || call.checked_local_disposer {
+        if Self::in_installed_ordinary_scope(&self.ordinary_scope, &mut self.elab, call.family)?
+            || call.checked_local_disposer
+        {
             self.elab.reserve(call.defaults.len())?;
             facts.defaults = call.defaults.clone();
             if let Some(selection) = &proof.selection {
@@ -1969,7 +1977,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 )
                 || self
                     .ordinary_calls
-                    .get(&(&module.key, node))
+                    .get(self.elab.slot(module), &node, &mut self.elab)?
                     .is_some_and(|fact| {
                         fact.checked
                             || matches!(fact.output_agreement, OutputAgreement::Disagrees { .. })
@@ -1978,7 +1986,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 })
                     })
                 || ((self.is_canonical_scalar_family(call.fact.callee)
-                    || self.has_installed_ordinary_scope(call.fact.callee))
+                    || self.has_installed_ordinary_scope(call.fact.callee)?)
                     && inference.slots[&node].blocked)
             {
                 continue;
@@ -2003,7 +2011,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             let mut pending = call.fact.arguments.clone();
             while let Some(argument) = pending.pop() {
                 self.elab.step(1)?;
-                if inference.slots[&argument].ty.is_some() {
+                if self.operand_slot(inference, argument)?.ty.is_some() {
                     continue;
                 }
                 inference.slots.get_mut(&argument).unwrap().blocked = true;

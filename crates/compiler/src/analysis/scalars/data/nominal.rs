@@ -1,4 +1,3 @@
-//! Per-use nominal inference over declared M4.4 member and payload types.
 use super::*;
 
 type MemberConstraints<'a, 'g> = Vec<(NodeId, &'a Type<'g>)>;
@@ -281,8 +280,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(false)
     }
 
-    // A fresh bracket under a written tuple shape contributes independent
-    // element anchors. Never decompose an existing tuple as fresh source.
     fn nominal_constraints<'a>(
         &mut self,
         inference: &mut Inference<'g>,

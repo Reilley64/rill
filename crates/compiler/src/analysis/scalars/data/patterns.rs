@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Constructor<'g> {
     Tuple(usize),
     Record(&'g DeclarationId),
@@ -13,6 +13,57 @@ pub enum Constructor<'g> {
     Text(Vec<char>),
     Hole,
     Other,
+}
+impl Constructor<'_> {
+    fn rank(&self) -> u8 {
+        match self {
+            Self::Tuple(_) => 0,
+            Self::Record(_) => 1,
+            Self::Variant(_) => 2,
+            Self::Boolean(_) => 3,
+            Self::Integer { .. } => 4,
+            Self::Character(_) => 5,
+            Self::Float32(_) => 6,
+            Self::Float64(_) => 7,
+            Self::Text(_) => 8,
+            Self::Hole => 9,
+            Self::Other => 10,
+        }
+    }
+}
+impl Ord for Constructor<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self, other) {
+            (Self::Tuple(a), Self::Tuple(b)) => a.cmp(b),
+            (Self::Record(a), Self::Record(b)) | (Self::Variant(a), Self::Variant(b)) => {
+                debug_assert!(a.context == b.context);
+                a.ordinal.cmp(&b.ordinal)
+            }
+            (Self::Boolean(a), Self::Boolean(b)) => a.cmp(b),
+            (
+                Self::Integer {
+                    negative: a_negative,
+                    magnitude: a_magnitude,
+                },
+                Self::Integer {
+                    negative: b_negative,
+                    magnitude: b_magnitude,
+                },
+            ) => a_negative
+                .cmp(b_negative)
+                .then_with(|| a_magnitude.cmp(b_magnitude)),
+            (Self::Character(a), Self::Character(b)) => a.cmp(b),
+            (Self::Float32(a), Self::Float32(b)) => a.cmp(b),
+            (Self::Float64(a), Self::Float64(b)) => a.cmp(b),
+            (Self::Text(a), Self::Text(b)) => a.cmp(b),
+            _ => self.rank().cmp(&other.rank()),
+        }
+    }
+}
+impl PartialOrd for Constructor<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
 #[derive(Clone, Debug)]
 pub struct CoverageStep<'g> {
@@ -152,7 +203,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 coverage,
                 pattern: prepared,
             }),
-        });
+        })?;
         Ok(Some(truth))
     }
 
@@ -288,7 +339,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         coverage,
                         pattern,
                     }),
-                });
+                })?;
             }
         }
         Ok(())
@@ -322,7 +373,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 ty: ty.clone(),
                 coverage: coverage.clone(),
             },
-        });
+        })?;
         Ok(())
     }
     pub(super) fn block_pattern_names(
@@ -360,6 +411,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                         ty: None,
                         mutable,
                         boolean: None,
+                        copy_of: CopySource::Unknown,
+                        written: None,
+                        initializer: None,
                     },
                 );
                 self.elab.step(self.facts.nodes.len())?;
@@ -381,7 +435,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                             mutable,
                             blocked_by: Some(Self::site(module, cause)),
                         }),
-                    });
+                    })?;
                 }
             } else {
                 let children = match n.kind {
@@ -448,7 +502,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     if !self.integrated {
                         return Ok(false);
                     }
-                    // The binder still has an irrefutable shape. Its type is pending.
                     None
                 }
             }
@@ -467,6 +520,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                 ty: bound.clone(),
                 mutable,
                 boolean: None,
+                copy_of: CopySource::Unknown,
+                written: None,
+                initializer: None,
             },
         );
         if let Some(bound) = &bound {
@@ -489,7 +545,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     ty: bound,
                     mutable,
                 }),
-            });
+            })?;
         }
         Ok(true)
     }
@@ -636,7 +692,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                             negation: None,
                         },
                     },
-                });
+                })?;
             }
             return Ok(Some(Arc::new(Pattern::Constructor(
                 Constructor::Text(text),
@@ -753,7 +809,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     ty: ty.clone(),
                     evidence,
                 },
-            });
+            })?;
         }
         Ok(Some(Arc::new(Pattern::Constructor(
             key,

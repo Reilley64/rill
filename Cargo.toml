@@ -1,11 +1,14 @@
 [workspace]
 members = [
     "crates/compiler",
+    "crates/compiler-tests",
     "crates/ide",
     "crates/lsp",
     "crates/codegen-llvm",
     "crates/cli",
+    "crates/test-support",
     "runtime/collection",
+    "runtime/native",
     "runtime/error",
 ]
 resolver = "3"
@@ -20,3 +23,8 @@ compiler = { path = "crates/compiler" }
 ide = { path = "crates/ide" }
 lsp = { path = "crates/lsp" }
 codegen-llvm = { path = "crates/codegen-llvm" }
+rill-test-support = { path = "crates/test-support" }
+
+# Debug assertions and overflow checks stay on; only the code generation level changes.
+[profile.dev.package.compiler]
+opt-level = 1

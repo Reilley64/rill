@@ -1,4 +1,3 @@
-//! Compiler conversion operations at the shared pair determination boundary.
 use super::*;
 use crate::analysis::typed::{
     ConversionProtection, ConversionProvider, InfallibleNumericContract, NumericConversion,
@@ -68,7 +67,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         inference: &mut Inference<'g>,
         node: NodeId,
     ) -> Work<bool> {
-        // An independently typed source is never retagged by the written filter.
         let call = &inference.calls[&node];
         let ([argument], Some(filter)) = (
             call.fact.arguments.as_slice(),
@@ -77,7 +75,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             return Ok(false);
         };
         let argument = *argument;
-        let slot = &inference.slots[&argument];
+        let slot = self.operand_slot(inference, argument)?;
         if inference.slots[&node].blocked
             || slot.blocked
             || slot.ty.is_some()

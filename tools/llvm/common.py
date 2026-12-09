@@ -8,20 +8,20 @@ import struct
 import subprocess
 
 VERSION = "23.1.5"
+RELEASE = "llvm-23.1.5-1"
 ROOT = Path(__file__).resolve().parents[2]
-BASE = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{VERSION}/"
-# Published compressed sizes and SHA-256 values: docs/research/0046-*.md.
+BASE = f"https://github.com/Reilley64/rill/releases/download/{RELEASE}/"
 ARTIFACTS = {
-    "linux-x64": ("LLVM-23.1.5-Linux-X64.tar.xz", 2014093084,
-                  "f72edb0b36580ece7f52e23858f00c18fad4e87395ea7ad05d7e55c39f8fc78a"),
-    "linux-arm64": ("LLVM-23.1.5-Linux-ARM64.tar.xz", 1828141344,
-                    "44f1e4b7a125b2763d56386a199928dd57ec32e151cc6042dce2f7b0da7bb651"),
-    "macos-arm64": ("LLVM-23.1.5-macOS-ARM64.tar.xz", 1569733272,
-                    "aba592b4a15e8f90c634c5367b51ec8418b8bcd2829865db331a17dc9418dcff"),
-    "macos-x64": ("llvm-project-23.1.5.src.tar.xz", None,
-                  "fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e"),
+    "linux-x64": ("llvm-23.1.5-1-linux-x64.tar.xz", 54808368,
+                  "e8cd21e7b8ec65b822c92a8b5be092991ccb7c956b5b639c554ffb87c7b9c7c8", 307650345),
+    "linux-arm64": ("llvm-23.1.5-1-linux-arm64.tar.xz", 50311096,
+                    "573a0b92d30d13bedc19fbe8f3641e7bb8c5ab46b667c2321f06a575fc3a9d0e", 300497755),
+    "macos-arm64": ("llvm-23.1.5-1-macos-arm64.tar.xz", 37105012,
+                    "94b54cadae2212ad418213ef879853c89c37ba78f3f5bc66044a1fa0793b145f", 210427501),
+    "macos-x64": ("llvm-23.1.5-1-macos-x64.tar.xz", 41803336,
+                  "eda7f3c02f73b2332ee243a56362ac37fd21af20441023e662092d305bed25be", 219678771),
 }
-TARGETS = "AArch64 AMDGPU ARM AVR BPF Hexagon Lanai LoongArch Mips MSP430 NVPTX PowerPC RISCV Sparc SPIRV SystemZ VE WebAssembly X86 XCore".split()
+BACKENDS = {"x64": "X86", "arm64": "AArch64"}
 RECEIPT = ".rill-llvm.json"
 
 
@@ -41,7 +41,7 @@ def host(system=None, machine=None):
 def native_host():
     result = host()
     if result.startswith("linux"):
-        require(platform.libc_ver()[0] == "glibc", "upstream Linux archives require glibc; no musl fallback")
+        require(platform.libc_ver()[0] == "glibc", "the Linux archives are built on glibc; no musl fallback")
     if result == "macos-x64":
         translated = subprocess.run(["/usr/sbin/sysctl", "-in", "sysctl.proc_translated"],
                                     capture_output=True, text=True, check=False).stdout.strip()
@@ -55,10 +55,18 @@ def prefix_for(name):
     return prefix
 
 
+def backend_for(name):
+    return BACKENDS[name.split("-")[1]]
+
+
 def pin(name):
-    asset, _, digest = ARTIFACTS[name]
-    return {"version": VERSION, "host": name, "asset": asset, "sha256": digest,
-            "route": "source" if name == "macos-x64" else "upstream-archive"}
+    asset, _, digest, _ = ARTIFACTS[name]
+    return {"version": VERSION, "host": name, "asset": asset, "sha256": digest, "route": "release-archive"}
+
+
+def require_pinned(name):
+    asset, *pins = ARTIFACTS[name]
+    require(all(pins), f"size, checksum or unpacked size pin for {name} ({asset}) is unset in tools/llvm/common.py ARTIFACTS")
 
 
 def evidence(status, **facts):

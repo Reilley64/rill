@@ -27,36 +27,85 @@ run = "python tools/doctor.py"
 
 [tasks.check]
 description = "Run LLVM-free Rust tests, formatting, lint, documentation and fixture checks"
-depends = ["check:rust", "check:docs", "check:fixtures", "check:tools", "test"]
+depends = ["check:rust", "check:m5", "check:docs", "check:comments", "check:staged-executables", "check:fixtures", "check:tools", "test"]
 
 [tasks."check:rust"]
 description = "Check Rust formatting and LLVM-free clippy"
 depends = ["doctor"]
-run = ["cargo fmt --all -- --check", "cargo clippy --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage --all-targets -- -D warnings"]
+run = ["cargo fmt --all -- --check", "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings", "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings"]
 
 [tasks.test]
 description = "Run implemented LLVM-free Rust component tests, not complete Rill product acceptance"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage"
+run = "cargo test --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support"
 
 [tasks."test:compiler"]
 description = "Run compiler unit, integration and documentation tests without LLVM"
 depends = ["doctor"]
-run = "cargo test --locked -p compiler --no-default-features"
+run = "cargo test --locked -p compiler -p compiler-tests --no-default-features"
 
 [tasks."test:m5"]
 description = "Run the M5 ownership test binary without LLVM, two test threads; pass a test filter after -- (mise run test:m5 -- <filter>)"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler --test m5 -- --test-threads=2"
+env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
+run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --test-threads=2"]
 
 [tasks."test:m5:caps"]
 description = "Replay the published fixed work/entries/depth caps (m5::legacy_caps) without LLVM"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler --test m5 -- legacy_caps --test-threads=2"
+env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
+run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"]
+
+[tasks."ci:head"]
+description = "Print one line per job of both CI workflows for a commit (default: the current branch head on origin) and a verdict line (mise run ci:head -- <sha> [--compare <sha>])"
+depends = ["doctor"]
+run = "python tools/ci_head.py"
+
+[tasks."repin:report"]
+description = "Run every compiler test in its own process, two at a time, and write each moved pin and each failure that is not a pin to target/repin/report.json (mise run repin:report -- --bin m5 --filter <text> --jobs <n>)"
+depends = ["doctor"]
+run = "python tools/repin.py report"
+
+[tasks."repin:apply"]
+description = "Rewrite the numeric pins that target/repin/report.json lists in the test sources; refuses outcome changes and old caps, commits nothing"
+depends = ["doctor"]
+run = "python tools/repin.py apply"
+
+[tasks."repin:count"]
+description = "Run the repin:report pass and print only counts per family (moved, rising, falling, work change, depth changes), for use before a ticket is briefed"
+depends = ["doctor"]
+run = "python tools/repin.py count"
+
+[tasks."probe:m5"]
+description = "Print the ownership pipeline's verdicts for the `=== name` sections of a sources file in both load modes (mise run probe:m5 -- <sources file>)"
+depends = ["doctor"]
+env = { RILL_M5_PROBE_VERBOSE = "1" }
+run = "sh -c 'RILL_M5_PROBE_SOURCES=$(cd \"$(dirname \"$1\")\" && pwd)/$(basename \"$1\") cargo test --locked --no-default-features -p compiler-tests --test m5 -- --ignored probe_sources --nocapture --test-threads=1' probe:m5"
+
+[tasks."check:m5"]
+description = "Fail when the M5 ownership test binary lists no tests on this platform"
+depends = ["doctor"]
+run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --list | grep -c ': test$'"
+
+[tasks."status:prototypes"]
+description = "Regenerate the committed prototype status table (crates/compiler-tests/tests/m5/prototype-status.tsv) through the public pipeline"
+depends = ["doctor"]
+env = { RILL_PROTOTYPE_STATUS_WRITE = "1" }
+run = "cargo test --locked --no-default-features -p compiler-tests --test m5 -- prototype_status --test-threads=2"
 
 [tasks."check:docs"]
 depends = ["doctor"]
-run = ["python tools/check_docs.py", "git diff --check"]
+run = ["python tools/check_docs.py", "python tools/row_tests.py check", "git diff --check"]
+
+[tasks."check:comments"]
+description = "Refuse every Rust and stdlib Rill comment in the tree that is outside the keep list"
+depends = ["doctor"]
+run = "python tools/check_comments.py --tree"
+
+[tasks."check:staged-executables"]
+description = "Refuse a Rust test that copies an executable without rill-test-support"
+depends = ["doctor"]
+run = "python tools/check_staged_executables.py"
 
 [tasks."check:fixtures"]
 depends = ["setup"]
@@ -80,6 +129,24 @@ run = "cargo build --locked -p cli --no-default-features"
 description = "Unavailable: complete Rill toolchain implementation is not present"
 run = "python tools/unavailable.py build"
 
+[tasks."build:prototypes"]
+description = "Build rill with the llvm feature and stage an installation in target/prototypes/prefix; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1" }
+run = ["rm -rf target/prototypes/prefix", "python tools/stage_typed_installation.py --llvm target/prototypes/prefix"]
+
+[tasks."test:prototypes"]
+description = "Run the prototype acceptance tests through the rill staged by build:prototypes; needs LLVM_SYS_231_PREFIX"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", RILL_PROTOTYPES_PREFIX = "{{ config_root }}/target/prototypes/prefix", TMPDIR = "{{ config_root }}/target/tmp/prototypes" }
+run = ["mkdir -p target/tmp/prototypes", "cargo test --locked -p cli --test prototypes"]
+
+[tasks."test:codegen-llvm"]
+description = "Run the codegen-llvm tests, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/codegen-llvm" }
+run = ["mkdir -p target/tmp/codegen-llvm", "cargo test --locked -p codegen-llvm"]
+
 [tasks."test:language"]
 description = "Unavailable: executable Rill language conformance suite"
 run = "python tools/unavailable.py test:language"
@@ -101,9 +168,13 @@ description = "Show the optional pinned LLVM installation plan without downloadi
 run = "python tools/llvm/setup.py --plan"
 
 [tasks."setup:llvm"]
-description = "Explicitly install the pinned LLVM prefix; may download large archives or build source"
-tools = { "aqua:Kitware/CMake" = "4.4.5", "aqua:ninja-build/ninja" = "1.13.2" }
+description = "Explicitly install the pinned trimmed LLVM prefix from the Reilley64/rill release archive"
 run = "python tools/llvm/setup.py"
+
+[tasks."build:llvm"]
+description = "Build this host's trimmed LLVM release archive from pinned source; takes 32 to 36 minutes, 71 on macos-15-intel, run by the release workflow"
+tools = { "aqua:Kitware/CMake" = "4.4.5", "aqua:ninja-build/ninja" = "1.13.2" }
+run = "python tools/llvm/release.py"
 
 [tasks."test:llvm"]
 description = "Verify the optional LLVM prefix and run a C-API static-link smoke test, not Rill acceptance"
@@ -121,3 +192,7 @@ run = "mkdir -p target/experiments && python experiments/sqlite-provider/referen
 [tasks."verify:release"]
 description = "Require infrastructure, product build, language, standard-library and runtime checks"
 run = ["mise run check", "mise run build", "mise run test:language", "mise run test:stdlib", "mise run test:runtime"]
+
+[tasks."verify:product-gates"]
+description = "Require the product build, language, standard-library and runtime checks, without the repository checks that verify:release runs first and Test: Scaffold checks runs on its own"
+run = ["mise run build", "mise run test:language", "mise run test:stdlib", "mise run test:runtime"]

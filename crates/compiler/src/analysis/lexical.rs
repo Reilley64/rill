@@ -1,9 +1,8 @@
-//! Index the lexical ancestors of M2 nodes and the declarations M3 assigned to them.
 use super::*;
 
 #[derive(Debug, Default)]
 pub(super) struct Lexical<'g> {
-    modules: BTreeMap<&'g ModuleKey, ScopeIndex<'g>>,
+    modules: Vec<ScopeIndex<'g>>,
 }
 
 #[derive(Debug)]
@@ -24,7 +23,6 @@ impl<'g> Analyzer<'g> {
                 enclosing_scope: BTreeMap::new(),
                 declarations: BTreeMap::new(),
             };
-            // M2 assigns parent indices after their children.
             for (id, node) in nodes.iter().enumerate().rev() {
                 self.step(1 + node.children.len())?;
                 let mut scope = scopes.enclosing_block[id];
@@ -62,7 +60,7 @@ impl<'g> Analyzer<'g> {
                     )?;
                 }
             }
-            lexical.modules.insert(&module.key, scopes);
+            lexical.modules.push(scopes);
         }
         self.lexical = Some(Arc::new(lexical));
         Ok(())
@@ -79,7 +77,7 @@ impl<'g> Analyzer<'g> {
             return Ok(None);
         };
         self.step(1)?;
-        let scopes = &lexical.modules[&module.key];
+        let scopes = &lexical.modules[self.slot(module).index()];
         let mut scope = scopes.enclosing_block[node];
         while let Some(start) = scope {
             self.step(1)?;

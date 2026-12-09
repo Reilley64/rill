@@ -1,4 +1,7 @@
-//! M4.1 explicit declaration types. A receipt is not a checked program.
+//! Explicit declaration types. A receipt is not a checked program.
+use crate::loader::keyed::{
+    DeclarationTable, Meter, ModuleSlot, ModuleTables, PathMap, compare_declarations, module_slot,
+};
 use crate::loader::{
     Binding, Declaration, DeclarationId, DeclarationKind, Graph, GraphId, Intrinsic, Module,
     ModuleKey, Namespace, Target,
@@ -8,6 +11,7 @@ use crate::source::Span;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+pub mod compilable;
 pub mod conversions;
 pub mod declarations;
 pub mod ordinary;
@@ -71,9 +75,6 @@ pub enum TypeTerm<'g> {
         result: Type<'g>,
     },
 }
-// The scoped retained-destination handoff recognizes only a caller's
-// exclusive access to a shared bool or string descriptor, not general nested
-// storage. Returns the descriptor type (`&bool` or `&string`).
 fn retained_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> {
     if let TypeTerm::Reference {
         mutable: true,
@@ -88,8 +89,6 @@ fn retained_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> 
     }
 }
 
-// The bool descriptor alone: the two-hop route, the Bool gate and the
-// `Option<bool>` handoff stay bool-only.
 fn retained_bool_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> {
     retained_contents_type(ty).filter(|contents| {
         matches!(contents.as_ref(), TypeTerm::Reference { referent, .. }
@@ -97,10 +96,6 @@ fn retained_bool_contents_type<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<
     })
 }
 
-// Retained contents that are a shared reference to a record: `&mut &R` with
-// `R` a non-generic application record. The type alone cannot say that every
-// field is an `i32`. This screen reads only the type and charges nothing; a
-// type it refuses is never looked up.
 fn retained_record_candidate<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g>> {
     let TypeTerm::Reference {
         mutable: true,
@@ -111,16 +106,12 @@ fn retained_record_candidate<'a, 'g>(ty: &'a TypeTerm<'g>) -> Option<&'a Type<'g
     };
     matches!(referent.as_ref(), TypeTerm::Reference { mutable: false, referent: record }
         if matches!(record.as_ref(), TypeTerm::Nominal { declaration, arguments }
-            if declaration.module.origin == crate::loader::Origin::Application
+            if declaration.kind == DeclarationKind::Record
+                && declaration.module.origin == crate::loader::Origin::Application
                 && arguments.is_empty()))
     .then_some(referent)
 }
 
-// The record candidate's declaration is a record of `i32` fields. The lookup
-// is keyed by the declaration's module path, so it is charged by path length
-// per comparison (metering rule 3), after the free type screen (rule 1). The
-// body that holds the candidate's reference slot stays on its old path for
-// any other shape.
 fn retained_record_contents<'a, 'g>(
     inventory: &ordinary::OrdinaryAnalysis<'g>,
     ty: &'a TypeTerm<'g>,
@@ -132,40 +123,15 @@ fn retained_record_contents<'a, 'g>(
     retained_i32_record(inventory, contents, budget)
 }
 
-// `contents` is `&R`: the same charged lookup of `R`'s declaration, for a
-// `&mut &R` destination and for the element of a `&mut List<&R>` (rule R1).
 fn retained_i32_record<'a, 'g>(
     inventory: &ordinary::OrdinaryAnalysis<'g>,
     contents: &'a Type<'g>,
     budget: &mut declarations::Budget,
 ) -> Result<Option<&'a Type<'g>>, ()> {
-    let TypeTerm::Reference { referent, .. } = contents.as_ref() else {
-        return Ok(None);
-    };
-    let TypeTerm::Nominal { declaration, .. } = referent.as_ref() else {
-        return Ok(None);
-    };
-    let declarations = &inventory.type_facts().declarations;
-    let probes = (usize::BITS - declarations.len().leading_zeros() + 1) as usize;
-    budget.step(
-        (declaration.module.path.len() + 1)
-            .checked_mul(probes)
-            .ok_or(())?,
-    )?;
-    let Some(facts) = declarations.get(*declaration) else {
-        return Ok(None);
-    };
-    let DeclarationShape::Record { fields } = &facts.shape else {
-        return Ok(None);
-    };
-    if !facts.binders.is_empty() {
-        return Ok(None);
+    match retained::screen_i32_record(inventory, contents) {
+        Some(eligible) => retained::prove_i32_record(eligible, inventory, budget),
+        None => Ok(None),
     }
-    budget.step(fields.len())?;
-    Ok(fields
-        .iter()
-        .all(|field| matches!(field.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "i32"))
-        .then_some(contents))
 }
 
 #[derive(Clone, Debug)]
@@ -177,10 +143,7 @@ pub struct Binder<'g> {
 pub struct MemberType<'g> {
     pub declaration: &'g Declaration,
     pub ty: Type<'g>,
-    /// Integrated body typing identified this formal as the direct source of
-    /// an ordinary named string yield. No storage/provider proof is implied.
     pub(in crate::analysis) text_iteration_source: bool,
-    /// The direct consuming loop reached with this whole incoming Option list fresh.
     pub(in crate::analysis) option_iteration_source: Option<NodeId>,
 }
 #[derive(Debug)]
@@ -294,6 +257,7 @@ pub enum FindingKind {
 #[derive(Clone, Debug)]
 pub struct Finding<'g> {
     pub kind: FindingKind,
+    pub module: &'g ModuleKey,
     pub span: &'g Span,
     pub candidates: Vec<&'g Declaration>,
     pub bindings: Vec<&'g Binding>,
@@ -326,18 +290,15 @@ pub enum QueryError {
 
 #[derive(Debug, Default)]
 pub struct PartialFacts<'g> {
-    declarations: BTreeMap<&'g DeclarationId, DeclarationFacts<'g>>,
-    uses: BTreeMap<(&'g ModuleKey, usize, NodeId), TypeUse<'g>>,
-    findings: BTreeMap<(&'g ModuleKey, usize, FindingKind), Finding<'g>>,
-    obligations: BTreeMap<(&'g ModuleKey, usize, Unsupported), Obligation<'g>>,
+    declarations: DeclarationTable<'g, DeclarationFacts<'g>>,
+    uses: ModuleTables<(usize, NodeId), TypeUse<'g>>,
+    findings: PathMap<(&'g ModuleKey, usize, FindingKind), Finding<'g>>,
+    obligations: PathMap<(&'g ModuleKey, usize, Unsupported), Obligation<'g>>,
 }
 impl<'g> PartialFacts<'g> {
-    /// No finding. Every field is named, so a new one fails to compile until it
-    /// is decided here (metering rule 8).
     pub(crate) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             findings,
-            // Declarations, uses and obligations (blockers): facts, not findings.
             declarations: _declarations,
             uses: _uses,
             obligations: _obligations,
@@ -345,7 +306,7 @@ impl<'g> PartialFacts<'g> {
         findings.is_empty()
     }
     pub(crate) fn withhold_findings(&mut self) {
-        self.findings.clear();
+        self.findings = PathMap::default();
     }
     pub fn declarations(&self) -> impl Iterator<Item = &DeclarationFacts<'g>> {
         self.declarations.values()
@@ -410,12 +371,7 @@ impl<'g> Receipt<'g> {
         module: &Module,
         node: NodeId,
     ) -> Result<Option<&TypeUse<'g>>, QueryError> {
-        let Some(module) = self
-            .graph
-            .modules()
-            .iter()
-            .find(|m| std::ptr::eq(*m, module))
-        else {
+        let Some(slot) = module_slot(self.graph.modules(), module) else {
             return Err(QueryError::InvalidRequest);
         };
         let Some(syntax) = module.syntax.nodes.get(node) else {
@@ -424,18 +380,44 @@ impl<'g> Receipt<'g> {
         Ok(self
             .facts
             .uses
-            .get(&(&module.key, syntax.span.start(), node)))
+            .table(slot)
+            .and_then(|table| table.get(&(syntax.span.start(), node))))
     }
 }
 
 type Work<T> = Result<T, ()>;
+fn spend(limits: &AnalysisLimits, statistics: &mut Statistics, amount: usize) -> Work<()> {
+    let next = statistics.work.checked_add(amount).ok_or(())?;
+    if next > limits.max_work {
+        return Err(());
+    }
+    statistics.work = next;
+    Ok(())
+}
+struct Steps<'a> {
+    limits: &'a AnalysisLimits,
+    statistics: &'a mut Statistics,
+}
+impl<'a> Steps<'a> {
+    fn of(limits: &'a AnalysisLimits, statistics: &'a mut Statistics) -> Self {
+        Self { limits, statistics }
+    }
+}
+impl Meter for Steps<'_> {
+    fn step(&mut self, n: usize) -> Work<()> {
+        spend(self.limits, self.statistics, n)
+    }
+}
 enum NameTarget<'g> {
     Parameter(&'g DeclarationId, usize),
     Primitive(&'g Intrinsic),
     Declaration(&'g Declaration),
 }
 mod defaults;
+#[cfg(test)]
+mod installed_probe;
 mod lexical;
+mod retained;
 use defaults::ActiveDefault;
 use lexical::Lexical;
 
@@ -447,7 +429,7 @@ struct Analyzer<'g> {
     limits: AnalysisLimits,
     statistics: Statistics,
     facts: PartialFacts<'g>,
-    declarations: BTreeMap<(&'g ModuleKey, NodeId), &'g Declaration>,
+    declarations: ModuleTables<NodeId, &'g Declaration>,
 }
 impl<'g> Analyzer<'g> {
     fn new(graph: &'g Graph, limits: AnalysisLimits, complete_defaults: bool) -> Self {
@@ -459,16 +441,11 @@ impl<'g> Analyzer<'g> {
             lexical: None,
             statistics: Statistics::default(),
             facts: PartialFacts::default(),
-            declarations: BTreeMap::new(),
+            declarations: ModuleTables::default(),
         }
     }
     fn step(&mut self, amount: usize) -> Work<()> {
-        let next = self.statistics.work.checked_add(amount).ok_or(())?;
-        if next > self.limits.max_work {
-            return Err(());
-        }
-        self.statistics.work = next;
-        Ok(())
+        spend(&self.limits, &mut self.statistics, amount)
     }
     fn reserve(&mut self, amount: usize) -> Work<()> {
         let next = self.statistics.entries.checked_add(amount).ok_or(())?;
@@ -479,9 +456,27 @@ impl<'g> Analyzer<'g> {
         self.statistics.entries = next;
         Ok(())
     }
+    fn size_for_modules(&mut self) -> Work<()> {
+        let modules = self.graph.modules().len();
+        if self.declarations.is_sized() || modules == 0 {
+            return Ok(());
+        }
+        self.reserve(modules.checked_mul(2).ok_or(())?)?;
+        self.facts.uses.size_for(modules);
+        self.declarations.size_for(modules);
+        Ok(())
+    }
+    fn slot(&self, module: &Module) -> ModuleSlot {
+        module_slot(self.graph.modules(), module).expect("a module of the analyzed graph")
+    }
     fn declaration_at(&mut self, module: &'g Module, node: NodeId) -> Work<&'g Declaration> {
-        self.step(self.declarations.len().checked_ilog2().unwrap_or(0) as usize + 1)?;
-        Ok(self.declarations[&(&module.key, node)])
+        let slot = self.slot(module);
+        let mut steps = Steps::of(&self.limits, &mut self.statistics);
+        Ok(self
+            .declarations
+            .get(slot, &node, &mut steps)?
+            .copied()
+            .expect("an analyzed node is a declaration"))
     }
     fn unsupported(&mut self, module: &'g Module, node: NodeId, reason: Unsupported) -> Work<()> {
         self.reserve(1)?;
@@ -494,7 +489,8 @@ impl<'g> Analyzer<'g> {
                 node,
                 span,
             },
-        );
+            &mut Steps::of(&self.limits, &mut self.statistics),
+        )?;
         Ok(())
     }
     fn finding(&mut self, module: &'g Module, node: NodeId, kind: FindingKind) -> Work<()> {
@@ -504,11 +500,13 @@ impl<'g> Analyzer<'g> {
             (&module.key, span.start(), kind),
             Finding {
                 kind,
+                module: &module.key,
                 span,
                 candidates: Vec::new(),
                 bindings: Vec::new(),
             },
-        );
+            &mut Steps::of(&self.limits, &mut self.statistics),
+        )?;
         Ok(())
     }
     fn binding_finding(
@@ -518,7 +516,7 @@ impl<'g> Analyzer<'g> {
         kind: FindingKind,
         binding: &'g Binding,
     ) -> Work<()> {
-        self.reserve(2)?; // Finding plus retained binding provenance.
+        self.reserve(2)?;
         let mut candidates = Vec::new();
         if let Target::Declaration(id) = &binding.target {
             let declaration = self.target_declaration(id)?;
@@ -530,11 +528,13 @@ impl<'g> Analyzer<'g> {
             (&module.key, span.start(), kind),
             Finding {
                 kind,
+                module: &module.key,
                 span,
                 candidates,
                 bindings: vec![binding],
             },
-        );
+            &mut Steps::of(&self.limits, &mut self.statistics),
+        )?;
         Ok(())
     }
     fn declaration_finding(
@@ -545,17 +545,19 @@ impl<'g> Analyzer<'g> {
         declaration: &'g Declaration,
         bindings: Vec<&'g Binding>,
     ) -> Work<()> {
-        self.reserve(2)?; // Finding plus canonical declaration candidate.
+        self.reserve(2)?;
         let span = &module.syntax.nodes[node].span;
         self.facts.findings.insert(
             (&module.key, span.start(), kind),
             Finding {
                 kind,
+                module: &module.key,
                 span,
                 candidates: vec![declaration],
                 bindings,
             },
-        );
+            &mut Steps::of(&self.limits, &mut self.statistics),
+        )?;
         Ok(())
     }
     fn owner(&mut self, key: &ModuleKey) -> Work<&'g Module> {
@@ -628,8 +630,10 @@ impl<'g> Analyzer<'g> {
                     return Ok(Some(ty));
                 }
                 self.reserve(1)?;
+                let slot = self.slot(module);
                 self.facts.uses.insert(
-                    (&module.key, n.span.start(), node),
+                    slot,
+                    (n.span.start(), node),
                     TypeUse {
                         module: &module.key,
                         node,
@@ -639,7 +643,8 @@ impl<'g> Analyzer<'g> {
                         substitution: Vec::new(),
                         defaults: Vec::new(),
                     },
-                );
+                    &mut Steps::of(&self.limits, &mut self.statistics),
+                )?;
                 return Ok(Some(ty));
             }
             NodeKind::TupleType | NodeKind::CallableType { .. } => {
@@ -686,14 +691,16 @@ impl<'g> Analyzer<'g> {
         substitution: Vec<Substitution<'g>>,
         bindings: Vec<&'g Binding>,
     ) -> Work<Type<'g>> {
-        self.reserve(2)?; // One immutable term and one written-use record.
+        self.reserve(2)?;
         let ty = Arc::new(term);
         if !self.active_defaults.is_empty() {
             return Ok(ty);
         }
         let n = &module.syntax.nodes[node];
+        let slot = self.slot(module);
         self.facts.uses.insert(
-            (&module.key, n.span.start(), node),
+            slot,
+            (n.span.start(), node),
             TypeUse {
                 module: &module.key,
                 node,
@@ -703,7 +710,8 @@ impl<'g> Analyzer<'g> {
                 substitution,
                 defaults: Vec::new(),
             },
-        );
+            &mut Steps::of(&self.limits, &mut self.statistics),
+        )?;
         Ok(ty)
     }
     fn binding(&mut self, module: &ModuleKey, name: &str) -> Work<Option<&'g Binding>> {
@@ -1019,11 +1027,13 @@ impl<'g> Analyzer<'g> {
                         (&module.key, n.span.start(), FindingKind::AmbiguousVariant),
                         Finding {
                             kind: FindingKind::AmbiguousVariant,
+                            module: &module.key,
                             span: &n.span,
                             candidates,
                             bindings,
                         },
-                    );
+                        &mut Steps::of(&self.limits, &mut self.statistics),
+                    )?;
                     return Ok(None);
                 }
             };
@@ -1037,9 +1047,14 @@ impl<'g> Analyzer<'g> {
         };
         let ty = self.retain_type(module, node, term, substitution, bindings)?;
         if !defaults.is_empty() && self.active_defaults.is_empty() {
+            let slot = self.slot(module);
             self.facts
                 .uses
-                .get_mut(&(&module.key, n.span.start(), node))
+                .get_mut(
+                    slot,
+                    &(n.span.start(), node),
+                    &mut Steps::of(&self.limits, &mut self.statistics),
+                )?
                 .unwrap()
                 .defaults = defaults;
         }
@@ -1102,6 +1117,14 @@ impl<'g> Analyzer<'g> {
         mut metadata: Option<&mut ordinary::metadata::Headers<'g>>,
         integrated: bool,
     ) -> Work<()> {
+        let count = self.graph.declaration_count();
+        let tables = 1 + usize::from(metadata.is_some());
+        self.reserve(count.checked_mul(tables).ok_or(())?)?;
+        self.facts.declarations.size_for(self.graph.id(), count);
+        self.size_for_modules()?;
+        if let Some(headers) = metadata.as_deref_mut() {
+            headers.size_for(self.graph.id(), count);
+        }
         if integrated {
             self.index_lexical()?;
         }
@@ -1109,8 +1132,14 @@ impl<'g> Analyzer<'g> {
             self.step(1)?;
             for declaration in &module.declarations {
                 self.reserve(1)?;
-                self.declarations
-                    .insert((&module.key, declaration.node), declaration);
+                let slot = module_slot(self.graph.modules(), module)
+                    .expect("a module of the analyzed graph");
+                self.declarations.insert(
+                    slot,
+                    declaration.node,
+                    declaration,
+                    &mut Steps::of(&self.limits, &mut self.statistics),
+                )?;
             }
         }
         for module in self.graph.modules() {
@@ -1265,6 +1294,11 @@ impl<'g> Analyzer<'g> {
             }
         }
         Ok(())
+    }
+}
+impl Meter for Analyzer<'_> {
+    fn step(&mut self, n: usize) -> Work<()> {
+        Analyzer::step(self, n)
     }
 }
 

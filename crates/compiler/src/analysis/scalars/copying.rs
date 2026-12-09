@@ -1,4 +1,3 @@
-//! Implicit-copy classification for borrowed binders and by-value captures.
 use super::*;
 use crate::analysis::typed::{OwnershipCoverage, OwnershipRule};
 use crate::loader::Origin;
@@ -20,7 +19,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         let (head, variant) = match ty.as_ref() {
             TypeTerm::Primitive(p) => return Ok(Some(p.name() != "string")),
             TypeTerm::Reference { mutable, .. } => return Ok(Some(!mutable)),
-            // Explicit copy evidence never changes the rigid body rule.
             TypeTerm::Parameter { .. } => return Ok(Some(false)),
             TypeTerm::Variant {
                 parent,
@@ -60,8 +58,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 {
                     return Ok(role.representation.map(|_| false));
                 }
-                // These canonical regions cover all applications of the validated
-                // owner head. Neither a missing action nor a source seal is evidence.
                 let prelude = self.input.graph.prelude();
                 let mut protected = false;
                 for scope in self.native_ownership {
@@ -90,7 +86,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         depth + 1,
                     )?,
                     DeclarationShape::Enum { variants } => {
-                        // A standard source seal is not a summary of opaque storage.
                         if declaration.module.origin == Origin::Standard && variants.is_empty() {
                             return Ok(None);
                         }

@@ -68,19 +68,11 @@ pub struct SelectionReport<'g> {
 }
 
 impl SelectionReport<'_> {
-    /// No outcome at `ResourceLimit` (metering rule 8; ruling 19 (2)). The
-    /// query assigns `outcome` only at its two returns, after its last metered
-    /// step, so a limited query never has one: `SelectionReport` needs no clearing
-    /// as `PairReport` does (`a_limited_selection_names_no_outcome` sweeps it).
-    /// Every field is named, so a new one fails to compile until it is decided
-    /// here. Test support for `tests/support/limit.rs`.
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             completion,
             outcome,
-            // The premise, the partial matches and comparisons, the blocker (a
-            // reason, not a verdict), pending arguments and counters: facts.
             premise: _premise,
             blocker: _blocker,
             matches: _matches,
@@ -106,7 +98,9 @@ pub(in crate::analysis) fn declaration<'g>(
             budget.step(module.declarations.len().checked_ilog2().unwrap_or(0) as usize + 1)?;
             return Ok(module
                 .declarations
-                .binary_search_by(|d| d.id.cmp(id))
+                .binary_search_by_key(&(id.start, id.kind, id.ordinal), |d| {
+                    (d.id.start, d.id.kind, d.id.ordinal)
+                })
                 .ok()
                 .map(|i| (module, &module.declarations[i])));
         }
@@ -383,7 +377,6 @@ pub(super) fn eligible_family<'a, 'g>(
     eligible_captured_family(analysis, id, budget)
 }
 
-/// Integrated callers validate the canonical role and its dependent source inventory.
 pub(super) fn eligible_captured_family<'a, 'g>(
     analysis: &'a OrdinaryAnalysis<'g>,
     id: &DeclarationId,

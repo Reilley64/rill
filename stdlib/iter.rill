@@ -1,7 +1,6 @@
 import std::collection::{List};
 import std::option::{Option};
 
-// These private slots seal brace construction, not the backing representation.
 enum IterationStorage {}
 export type OwnedListIter<T> = { private storage: IterationStorage; }
 export type ListIter<T> = { private storage: IterationStorage; }
@@ -10,7 +9,6 @@ export type ListIterMut<T> = { private storage: IterationStorage; }
 export function iterate<C, I>(source: C): I;
 export function next<I, T>(iterator: &mut I): Option<T>;
 
-// Private bridges to the corresponding linked Rust storage operations.
 function intoOwned<T>(source: List<T>): OwnedListIter<T>;
 function advanceOwned<T>(iterator: &mut OwnedListIter<T>): Option<T>;
 function intoShared<T>(source: &List<T>): ListIter<T>;

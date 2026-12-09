@@ -1,4 +1,3 @@
-//! Instantiate real stored members, separating inhabited enum alternatives.
 use super::*;
 use crate::analysis::scalars::data::Constructor;
 
@@ -42,8 +41,6 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<Alternatives<'g>> {
         let id = &parameter.declaration.id;
         if checked && self.text_option_list(&parameter.ty) {
-            // The admitted List representation stores only Option<string>.
-            // No containment probe or item-tag split is needed at entry.
             self.depth(1)?;
             for state in &mut states {
                 state.add_option_list(id, self.budget)?;
@@ -79,8 +76,6 @@ impl<'a, 'g> Check<'a, 'g> {
         )
     }
 
-    // Opaque backing owns zero or more occurrences; the element type can
-    // rule out Result, but does not establish a count or a specific origin.
     fn opaque_elements(
         &mut self,
         states: Alternatives<'g>,
@@ -157,7 +152,23 @@ impl<'a, 'g> Check<'a, 'g> {
                     }
                     frame = arguments.outer;
                 }
+                if let Some(binders) = self.open
+                    && binders
+                        .get(*position)
+                        .is_some_and(|binder| &binder.declaration.id == *declaration)
+                {
+                    for state in &mut states {
+                        state.store(
+                            seed.root,
+                            &seed.path,
+                            Content::Open(seed.origin),
+                            self.budget,
+                        )?;
+                    }
+                    return Ok(states);
+                }
             }
+
             TypeTerm::Tuple(types) => {
                 for (index, ty) in types.iter().enumerate() {
                     self.budget.reserve(1)?;
@@ -170,14 +181,17 @@ impl<'a, 'g> Check<'a, 'g> {
             TypeTerm::Nominal { declaration, .. }
                 if Some(*declaration) == self.core.owned_bytes =>
             {
-                // The linked buffer stores u8 values; the empty source seal
-                // neither contains Results nor makes Bytes uninhabited.
                 return Ok(states);
+            }
+            TypeTerm::Nominal { declaration, .. }
+                if self.inventory.every_field_is_never(declaration) =>
+            {
+                return self.no_value(states, seed);
             }
             TypeTerm::Nominal {
                 declaration,
                 arguments,
-            } if Some(*declaration) != self.core.opaque_cause => {
+            } => {
                 use crate::analysis::typed::CollectionStorage;
                 for repr in self.core.collections.representations() {
                     self.budget.step(1)?;
@@ -203,13 +217,15 @@ impl<'a, 'g> Check<'a, 'g> {
                 for scope in &self.core.native.protection {
                     self.budget.step(1)?;
                     if scope.owner.id == **declaration {
-                        // The owner is validated, but its provider archive did not
-                        // establish the stored shape. Don't inspect the seal.
                         return self.unknown_shape(states, seed);
                     }
                 }
                 self.budget.step(1)?;
-                if *declaration == self.core.result.declaration {
+                if self
+                    .core
+                    .result
+                    .is_some_and(|result| *declaration == result.declaration)
+                {
                     for state in &mut states {
                         self.add_source(state, seed.root, seed.origin, &seed.path)?;
                     }
@@ -222,7 +238,8 @@ impl<'a, 'g> Check<'a, 'g> {
                     }
                     frame = ancestor.outer;
                 }
-                if let Some(facts) = self.inventory.type_facts().declarations.get(*declaration) {
+                let declarations = &self.inventory.type_facts().declarations;
+                if let Some(facts) = declarations.get(declaration) {
                     let env = Arguments {
                         nominal: declaration,
                         binders: &facts.binders,
@@ -292,6 +309,17 @@ impl<'a, 'g> Check<'a, 'g> {
         self.unknown_shape(states, seed)
     }
 
+    fn no_value(
+        &mut self,
+        mut states: Alternatives<'g>,
+        seed: &Seed<'_, 'g>,
+    ) -> Work<Alternatives<'g>> {
+        for state in &mut states {
+            state.store(seed.root, &seed.path, Content::NoValue, self.budget)?;
+        }
+        Ok(states)
+    }
+
     fn unknown_shape(
         &mut self,
         mut states: Alternatives<'g>,
@@ -317,6 +345,9 @@ impl<'a, 'g> Check<'a, 'g> {
         depth: usize,
     ) -> Work<Alternatives<'g>> {
         for field in fields {
+            if matches!(field.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never") {
+                continue;
+            }
             self.budget.reserve(1)?;
             seed.path
                 .push(ResultComponent::Field(&field.declaration.id));

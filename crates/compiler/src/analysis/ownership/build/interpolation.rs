@@ -1,11 +1,6 @@
 use super::*;
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    /// Admit a template whose every hole is an owned `i32` local, field of
-    /// an owned local, or literal, formatted by the selected primitive Show
-    /// (RFC 0007 O20). Each hole is read in written order into its own
-    /// scratch slot, which the formatting ends; the direct reads therefore
-    /// end before the next hole, and no owner of the read place is released.
     pub(super) fn i32_interpolation(
         &mut self,
         node: NodeId,
@@ -15,7 +10,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
-        // Screen from the paid-for facts before the first charge (rule 1).
         let (Some(into), Some(DataExpression::Interpolation(calls))) = (into, &facts.data) else {
             return Err(pending());
         };
@@ -58,7 +52,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
 
         self.budget.step(calls.len())?;
-        let first = self.slots.len();
+        let first = self.program.slots.len();
         for (index, call) in calls.iter().enumerate() {
             let ty = &self.value(call.expression)?.ty;
             if self.slot(call.expression, ty)? != first + index {

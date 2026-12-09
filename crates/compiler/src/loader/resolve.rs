@@ -1,28 +1,32 @@
 use super::collect::{self, Import};
 use super::filesystem::{self, Kind};
+use super::keyed::{Order, Seal};
+use super::ordered::{OrderedMap, OrderedSet, sort_by_order};
 use super::*;
 use crate::lexer::{LexStatus, lex};
 use crate::parser::{EntryPoint, parse};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Component, Path};
 
 mod cycles;
 use cycles::{CYCLIC, MISSING, PRIVATE, alias_causes};
 
 type Slot = (ModuleKey, Namespace, String);
-type Facts = BTreeMap<Slot, BTreeSet<Target>>;
-type Privacy = BTreeMap<Slot, Vec<(Span, Target)>>;
+type Facts = OrderedMap<Slot, OrderedSet<Target>>;
+type Privacy = OrderedMap<Slot, Vec<(Span, Target)>>;
 
 struct Engine {
     id: GraphId,
     request: Request,
     host: Host,
     roots: BTreeMap<Origin, PathBuf>,
-    modules: BTreeMap<ModuleKey, Module>,
+    modules: OrderedMap<ModuleKey, Module>,
     imports: Vec<Import>,
+    deferred: Vec<Import>,
     outcomes: Vec<ImportOutcome>,
     findings: Vec<Finding>,
     pending: VecDeque<ModuleKey>,
+    next_ordinal: usize,
     installed: Option<InstalledProfile>,
     error_storage: Option<(PathBuf, Vec<u8>)>,
 }
@@ -37,11 +41,13 @@ pub(super) fn load(
         host: Host::new(request.limits),
         request,
         roots: BTreeMap::new(),
-        modules: BTreeMap::new(),
+        modules: OrderedMap::new(),
         imports: Vec::new(),
+        deferred: Vec::new(),
         outcomes: Vec::new(),
         findings: Vec::new(),
         pending: VecDeque::new(),
+        next_ordinal: 0,
         installed,
         error_storage: None,
     };
@@ -53,7 +59,7 @@ pub(super) fn load(
         .as_deref()
         .and_then(Path::parent)
         .and_then(Path::parent);
-    let mut routine_index = None;
+    let mut optional_index = [None; OptionalStandard::COUNT];
     match engine.run(prefix) {
         Ok((bindings, implementations, prelude, ownership_archive)) => Ok(Graph {
             id: engine.id,
@@ -63,16 +69,25 @@ pub(super) fn load(
                 .into_values()
                 .enumerate()
                 .map(|(index, module)| {
-                    if installed.is_some()
-                        && module.key.origin == Origin::Standard
-                        && module.key.path == "routine.rill"
-                    {
-                        routine_index = Some(index);
+                    if installed.is_some() && module.key.origin == Origin::Standard {
+                        for which in OptionalStandard::ALL {
+                            if module.key.path == which.path() {
+                                optional_index[which as usize] = Some(index);
+                            }
+                        }
                     }
                     module
                 })
                 .collect(),
-            routine_index,
+            optional_index,
+            declaration_count: engine.next_ordinal,
+            implementation_at: {
+                let mut at = vec![None; engine.next_ordinal];
+                for (index, implementation) in implementations.iter().enumerate() {
+                    at[implementation.declaration.ordinal.index()] = Some(index);
+                }
+                at
+            },
             bindings,
             imports: engine.outcomes,
             implementations,
@@ -96,7 +111,7 @@ pub(super) fn load(
                         (module, span.start())
                     })
                 };
-                key(a).cmp(&key(b)).then(a.code.cmp(&b.code))
+                key(a).order(&key(b), Seal).then(a.code.cmp(&b.code))
             });
             error.partial.modules = engine.modules.into_values().collect();
             error.partial.imports = engine.outcomes;
@@ -170,18 +185,28 @@ impl Engine {
             }
             prelude_keys.push(key);
         }
-        while let Some(key) = self.pending.pop_front() {
-            self.host.charge(1)?;
-            let mut imports =
-                collect::collect(self.modules.get_mut(&key).unwrap(), &mut self.host)?;
-            for import in &mut imports {
-                self.discover(import)?;
+        loop {
+            while let Some(key) = self.pending.pop_front() {
+                self.host.charge(1)?;
+                let module = self.modules.get_mut(&key).unwrap();
+                let mut imports = collect::collect(module, &mut self.host, &mut self.next_ordinal)?;
+                if self.facade(&key) {
+                    let (reexports, kept) = imports.into_iter().partition(|import| import.public);
+                    self.deferred.extend(reexports);
+                    imports = kept;
+                }
+                for import in &mut imports {
+                    self.discover(import)?;
+                }
+                self.imports.extend(imports);
             }
-            self.imports.extend(imports);
+            if !self.demand()? {
+                break;
+            }
         }
         let metadata = self.capture_installed_metadata()?;
         self.imports
-            .sort_by(|a, b| (&a.module, a.span.start()).cmp(&(&b.module, b.span.start())));
+            .sort_by(|a, b| (&a.module, a.span.start()).order(&(&b.module, b.span.start()), Seal));
         let (facts, names, public_names) = self.seeds()?;
         let mut facts = facts;
         let no_privacy = Privacy::new();
@@ -203,8 +228,7 @@ impl Engine {
                             for target in targets {
                                 self.host.charge(1)?;
                                 changed |= facts
-                                    .entry((import.module.clone(), ns, name.clone()))
-                                    .or_default()
+                                    .entry_or_default((import.module.clone(), ns, name.clone()))
                                     .insert(target);
                             }
                         }
@@ -292,7 +316,7 @@ impl Engine {
                             &mut self.host,
                         )?);
                     }
-                    for target in targets {
+                    for target in targets.iter() {
                         self.host.charge(1 + resolution.routes.len())?;
                         bindings.push(Binding {
                             module: import.module.clone(),
@@ -308,16 +332,15 @@ impl Engine {
                 }
             }
         }
-        let mut by_slot: BTreeMap<Slot, BTreeSet<Target>> = BTreeMap::new();
+        let mut by_slot: OrderedMap<Slot, OrderedSet<Target>> = OrderedMap::new();
         for binding in &bindings {
             self.host.charge(1)?;
             by_slot
-                .entry((
+                .entry_or_default((
                     binding.module.clone(),
                     binding.namespace,
                     binding.name.clone(),
                 ))
-                .or_default()
                 .insert(binding.target.clone());
         }
         for binding in &bindings {
@@ -342,16 +365,14 @@ impl Engine {
             return Err(rejected(std::mem::take(findings)));
         }
         bindings.sort_by(|a, b| {
-            (&a.module, a.span.start(), a.namespace, &a.name, &a.target).cmp(&(
-                &b.module,
-                b.span.start(),
-                b.namespace,
-                &b.name,
-                &b.target,
-            ))
+            a.module
+                .order(&b.module, Seal)
+                .then_with(|| a.span.start().cmp(&b.span.start()))
+                .then_with(|| a.namespace.cmp(&b.namespace))
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.target.order(&b.target, Seal))
         });
-        // Repeated routes are idempotent; retain public visibility on any route.
-        let mut installed: BTreeMap<(ModuleKey, Namespace, String), Binding> = BTreeMap::new();
+        let mut installed: OrderedMap<Slot, Binding> = OrderedMap::new();
         for binding in bindings {
             let slot = (
                 binding.module.clone(),
@@ -361,7 +382,7 @@ impl Engine {
             if let Some(old) = installed.get_mut(&slot) {
                 old.public |= binding.public;
                 old.routes.extend(binding.routes);
-                old.routes.sort();
+                sort_by_order(&mut old.routes);
                 old.routes.dedup();
             } else {
                 installed.insert(slot, binding);
@@ -433,16 +454,11 @@ impl Engine {
                 }
             }
         }
+        self.check_unloaded_sources()?;
         self.capture_error_storage()?;
         let mut archive = None;
         if let Some(prefix) = prefix.filter(|_| self.installed.is_some()) {
-            for key in self.modules.keys() {
-                self.host.charge(1)?;
-                if key.origin == Origin::Standard && installed::is_ownership_source(&key.path) {
-                    archive = installed::observe_ownership_archive(&mut self.host, prefix)?;
-                    break;
-                }
-            }
+            archive = installed::observe_ownership_archive(&mut self.host, prefix)?;
         }
         self.host.replay(
             self.request.limits,
@@ -487,18 +503,62 @@ impl Engine {
         Ok((bindings, implementations, prelude, ownership_archive))
     }
 
+    fn check_unloaded_sources(&mut self) -> Result<()> {
+        let Some(profile) = self.installed else {
+            return Ok(());
+        };
+        let root = self.roots[&Origin::Standard].clone();
+        for (name, pinned) in profile.pinned_sources() {
+            self.host.charge(1)?;
+            let loaded = self.modules.contains_key(&ModuleKey {
+                origin: Origin::Standard,
+                path: name.into(),
+            });
+            if loaded {
+                continue;
+            }
+            let Some(probe) = self.host.probe(&root.join(name), Some(&root))? else {
+                continue;
+            };
+            if probe.kind != Kind::File {
+                return Err(filesystem::host_error(
+                    &probe.path,
+                    "source is not a regular file",
+                ));
+            }
+            let bytes = self.host.read(&probe.path, false)?;
+            self.host.charge(bytes.len())?;
+            if bytes != pinned {
+                return Err(self.pin_mismatch(probe.path, &bytes));
+            }
+        }
+        Ok(())
+    }
+
+    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Failure {
+        if let Err(changed) = self.host.replay(
+            self.request.limits,
+            self.modules
+                .values()
+                .map(|m| (m.path.as_path(), m.snapshot.bytes()))
+                .chain(std::iter::once((path.as_path(), bytes))),
+            true,
+        ) {
+            return changed;
+        }
+        let mut error = failure(
+            FailureKind::InvalidRequest,
+            "installed source differs from toolchain pin",
+        );
+        error.path = Some(path);
+        error
+    }
+
     fn capture_error_storage(&mut self) -> Result<()> {
         let Some(profile) = self.installed else {
             return Ok(());
         };
         self.host.charge(1)?;
-        if !self.modules.contains_key(&ModuleKey {
-            origin: Origin::Standard,
-            path: "error.rill".into(),
-        }) {
-            return Ok(());
-        }
-        // Installed requests derive this parent from the canonical executable path.
         let root = self
             .request
             .standard_root
@@ -632,8 +692,8 @@ impl Engine {
     fn private_bindings(
         &mut self,
         facts: &Facts,
-        names: &BTreeSet<Slot>,
-        public_names: &BTreeSet<Slot>,
+        names: &OrderedSet<Slot>,
+        public_names: &OrderedSet<Slot>,
     ) -> Result<Privacy> {
         let mut privacy = Privacy::new();
         for binding in self
@@ -643,8 +703,7 @@ impl Engine {
         {
             self.host.charge(1)?;
             privacy
-                .entry((binding.module, binding.namespace, binding.name))
-                .or_default()
+                .entry_or_default((binding.module, binding.namespace, binding.name))
                 .push((binding.span, binding.target));
         }
         for import in self.imports.iter().filter(|i| !i.public) {
@@ -655,8 +714,7 @@ impl Engine {
                     for target in targets {
                         self.host.charge(1)?;
                         privacy
-                            .entry((import.module.clone(), ns, name.clone()))
-                            .or_default()
+                            .entry_or_default((import.module.clone(), ns, name.clone()))
                             .push((span.clone(), target));
                     }
                 }
@@ -687,8 +745,6 @@ impl Engine {
         for import in &self.imports {
             self.host
                 .charge(1 + conversion.len() + import.starts.len())?;
-            // Provider modules bind their own registrations with explicit source imports.
-            // Those imports are not an application request for the rest of the closure.
             if import.module.origin == Origin::Standard
                 && conversion.contains(&import.module.path.as_str())
             {
@@ -703,8 +759,6 @@ impl Engine {
                 break;
             }
         }
-        // The table lists dependencies before dependents. Walk it backwards
-        // to request the closure, then forwards to capture it.
         for edge in edges.iter().rev() {
             self.host.charge(1 + edge.dependencies.len())?;
             if requested.contains(edge.path) {
@@ -718,7 +772,7 @@ impl Engine {
             };
             self.host.charge(1)?;
             if self.modules.contains_key(&key) {
-                continue; // An explicit source edge is already in the graph.
+                continue;
             }
             self.host.charge(edge.dependencies.len())?;
             if edge.dependencies.iter().any(|(_, path)| {
@@ -727,7 +781,7 @@ impl Engine {
                     path: (*path).into(),
                 })
             }) {
-                continue; // Keep unresolved metadata dependencies out of source resolution.
+                continue;
             }
             let path = root.join(edge.path);
             let Some(probe) = self.host.probe(&path, Some(&root))? else {
@@ -744,7 +798,7 @@ impl Engine {
             let pending = self.pending.pop_front();
             debug_assert_eq!(pending.as_ref(), Some(&loaded));
             let module = self.modules.get_mut(&loaded).unwrap();
-            let mut imports = collect::collect(module, &mut self.host)?;
+            let mut imports = collect::collect(module, &mut self.host, &mut self.next_ordinal)?;
             for declaration in &module.declarations {
                 self.host.charge(1)?;
                 if matches!(
@@ -782,7 +836,7 @@ impl Engine {
                     },
                     1,
                 ));
-                import.path.remove(0); // Same canonical source route as discovery of std::<module>.
+                import.path.remove(0);
             }
             self.imports.extend(imports);
         }
@@ -833,21 +887,7 @@ impl Engine {
         {
             self.host.charge(bytes.len())?;
             if bytes != pinned {
-                // Preserve SourceChanged if the mismatch is not a stable observation.
-                self.host.replay(
-                    self.request.limits,
-                    self.modules
-                        .values()
-                        .map(|m| (m.path.as_path(), m.snapshot.bytes()))
-                        .chain(std::iter::once((path.as_path(), bytes.as_slice()))),
-                    true,
-                )?;
-                let mut error = failure(
-                    FailureKind::InvalidRequest,
-                    "installed source differs from toolchain pin",
-                );
-                error.path = Some(path);
-                return Err(error);
+                return Err(self.pin_mismatch(path, &bytes));
             }
         }
         let identity = path
@@ -908,6 +948,54 @@ impl Engine {
         Ok(key)
     }
 
+    fn facade(&self, key: &ModuleKey) -> bool {
+        key.origin == Origin::Standard
+            && self
+                .modules
+                .get(key)
+                .is_some_and(|module| module.declarations.is_empty())
+    }
+
+    fn demand(&mut self) -> Result<bool> {
+        let mut named = Vec::new();
+        for import in &self.imports {
+            self.host.charge(1 + import.starts.len())?;
+            for (key, consumed) in &import.starts {
+                let selected = import.path.get(*consumed).map(String::as_str);
+                let items = import.items.as_ref();
+                for (index, deferred) in self.deferred.iter().enumerate() {
+                    self.host.charge(1)?;
+                    if deferred.module != *key || named.contains(&index) {
+                        continue;
+                    }
+                    let binds = |name: &str| match &deferred.items {
+                        Some(items) => items.iter().any(|item| item.alias == name),
+                        None => deferred.alias == name,
+                    };
+                    let demanded = match (selected, items) {
+                        (Some(name), _) => binds(name),
+                        (None, Some(items)) => items.iter().any(|item| binds(&item.name)),
+                        (None, None) => true,
+                    };
+                    if demanded {
+                        named.push(index);
+                    }
+                }
+            }
+        }
+        named.sort_unstable();
+        let mut discovered = Vec::new();
+        for &index in named.iter().rev() {
+            discovered.push(self.deferred.remove(index));
+        }
+        let any = !discovered.is_empty();
+        for mut import in discovered.into_iter().rev() {
+            self.discover(&mut import)?;
+            self.imports.push(import);
+        }
+        Ok(any)
+    }
+
     fn discover(&mut self, import: &mut Import) -> Result<()> {
         let mut origin = import.module.origin;
         let mut directory = PathBuf::new();
@@ -957,6 +1045,17 @@ impl Engine {
                 }
             }
         } else {
+            if import.path[0] == "std" {
+                // docs/rfcs/0002-modules-and-program-loading.md
+                let candidate = self.roots[&origin].join("std.rill");
+                if let Some(probe) = self.host.probe(&candidate, Some(&self.roots[&origin]))?
+                    && probe.kind == Kind::File
+                {
+                    import
+                        .starts
+                        .push((self.add_module(origin, probe.path)?, 0));
+                }
+            }
             for (index, segment) in segments.iter().enumerate() {
                 self.host.charge(1)?;
                 directory.push(segment);
@@ -1027,17 +1126,17 @@ impl Engine {
             .collect())
     }
 
-    fn seeds(&mut self) -> Result<(Facts, BTreeSet<Slot>, BTreeSet<Slot>)> {
+    fn seeds(&mut self) -> Result<(Facts, OrderedSet<Slot>, OrderedSet<Slot>)> {
         let mut facts = Facts::new();
-        let mut names = BTreeSet::new();
-        let mut public_names = BTreeSet::new();
+        let mut names = OrderedSet::new();
+        let mut public_names = OrderedSet::new();
         for b in self.declaration_bindings()? {
             self.host.charge(1)?;
             let slot = (b.module, b.namespace, b.name);
             names.insert(slot.clone());
             if b.public {
                 public_names.insert(slot.clone());
-                facts.entry(slot).or_default().insert(b.target);
+                facts.entry_or_default(slot).insert(b.target);
             }
         }
         for import in &self.imports {
@@ -1062,30 +1161,30 @@ impl Engine {
 
 #[derive(Default)]
 struct Resolution {
-    targets: BTreeMap<Namespace, BTreeSet<Target>>,
+    targets: BTreeMap<Namespace, OrderedSet<Target>>,
     private: bool,
     witnesses: Vec<PrivacyWitness>,
     missing: bool,
-    dependencies: BTreeSet<(ModuleKey, String)>,
-    routes: BTreeSet<RouteEdge>,
+    dependencies: OrderedSet<(ModuleKey, String)>,
+    routes: OrderedSet<RouteEdge>,
 }
 
 impl Resolution {
     fn new() -> Self {
         Self {
             targets: [
-                (Namespace::TypeModule, BTreeSet::new()),
-                (Namespace::ValueFunction, BTreeSet::new()),
+                (Namespace::TypeModule, OrderedSet::new()),
+                (Namespace::ValueFunction, OrderedSet::new()),
             ]
             .into(),
             ..Self::default()
         }
     }
     fn empty(&self) -> bool {
-        self.targets.values().all(BTreeSet::is_empty)
+        self.targets.values().all(OrderedSet::is_empty)
     }
     fn candidates(&self, host: &mut Host) -> Result<Vec<Candidate>> {
-        let count: usize = self.targets.values().map(BTreeSet::len).sum();
+        let count: usize = self.targets.values().map(OrderedSet::len).sum();
         host.charge(
             count
                 .checked_mul(
@@ -1112,7 +1211,7 @@ impl Resolution {
 
 struct Tables<'a> {
     facts: &'a Facts,
-    public_names: &'a BTreeSet<Slot>,
+    public_names: &'a OrderedSet<Slot>,
     privacy: &'a Privacy,
 }
 
@@ -1124,7 +1223,7 @@ fn lookup(
     tables: &Tables<'_>,
     result: &mut Resolution,
     host: &mut Host,
-) -> Result<BTreeSet<Target>> {
+) -> Result<OrderedSet<Target>> {
     let Tables {
         facts,
         public_names,
@@ -1132,7 +1231,7 @@ fn lookup(
     } = tables;
     host.charge(1)?;
     let slot = (module.clone(), ns, name.to_owned());
-    if facts.get(&slot).is_none_or(BTreeSet::is_empty)
+    if facts.get(&slot).is_none_or(OrderedSet::is_empty)
         && let Some(bindings) = privacy.get(&slot)
     {
         host.charge(bindings.len())?;
@@ -1153,9 +1252,9 @@ fn lookup(
             .dependencies
             .insert((module.clone(), name.to_owned()));
     }
-    host.charge(facts.get(&slot).map_or(0, BTreeSet::len))?;
+    host.charge(facts.get(&slot).map_or(0, OrderedSet::len))?;
     let targets = facts.get(&slot).cloned().unwrap_or_default();
-    for target in &targets {
+    for target in targets.iter() {
         result.routes.insert(RouteEdge {
             module: module.clone(),
             name: name.to_owned(),
@@ -1168,8 +1267,8 @@ fn lookup(
 fn resolve_path(
     import: &Import,
     facts: &Facts,
-    names: &BTreeSet<Slot>,
-    public_names: &BTreeSet<Slot>,
+    names: &OrderedSet<Slot>,
+    public_names: &OrderedSet<Slot>,
     privacy: &Privacy,
     host: &mut Host,
 ) -> Result<Resolution> {
@@ -1190,10 +1289,10 @@ fn resolve_path(
             });
             continue;
         }
-        let mut frontier = BTreeSet::from([module.clone()]);
+        let mut frontier = OrderedSet::of(module.clone());
         for (index, name) in import.path.iter().enumerate().skip(*consumed) {
             let terminal = index + 1 == import.path.len();
-            let mut next = BTreeSet::new();
+            let mut next = OrderedSet::new();
             for module in frontier {
                 let namespaces = if terminal {
                     &[Namespace::TypeModule, Namespace::ValueFunction][..]
@@ -1243,8 +1342,8 @@ fn resolve_path(
 fn resolve_import(
     import: &Import,
     facts: &Facts,
-    names: &BTreeSet<Slot>,
-    public_names: &BTreeSet<Slot>,
+    names: &OrderedSet<Slot>,
+    public_names: &OrderedSet<Slot>,
     privacy: &Privacy,
     host: &mut Host,
 ) -> Result<Vec<(String, Span, Resolution)>> {
@@ -1273,7 +1372,7 @@ fn resolve_import(
         result.missing = base.missing;
         result.dependencies = base.dependencies.clone();
         result.routes = base.routes.clone();
-        for target in &base.targets[&Namespace::TypeModule] {
+        for target in base.targets[&Namespace::TypeModule].iter() {
             if let Target::Module(module) = target {
                 if ![Namespace::TypeModule, Namespace::ValueFunction]
                     .iter()

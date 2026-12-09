@@ -1,15 +1,10 @@
-//! Ownership transitions for the two-child scoped compiler operation.
-//!
-//! These are static edges, not scheduling events. In particular, ordinary
-//! `CallListArrows` supplies no wait or delivery proof.
 use super::*;
 
 pub(super) mod installed;
 
-#[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+#[cfg(test)]
 pub(in crate::analysis::ownership) mod tests;
 
-/// A result in join-owned storage, distinct from the caller's vacant tuple.
 #[derive(Clone, Copy, Debug)]
 struct ResultSlot<'g> {
     slot: usize,
@@ -37,7 +32,6 @@ struct Child<'g> {
 }
 
 fn membership_work(frame: &CancellationFrame<'_, '_>) -> usize {
-    // Upper bound for the two binary searches on sorted slot ids.
     frame.locals.len().max(1).ilog2() as usize + frame.params.len().max(1).ilog2() as usize + 4
 }
 
@@ -140,11 +134,6 @@ impl<'g> Child<'g> {
         {
             return Err(pending);
         }
-        // This entry has exactly one owned initialized input: the transferred
-        // capture. A List backing proxy is non-owning. The result is vacant
-        // before the expression and leaves the frame at export. A comparison
-        // consumes its scratch read before export. Thus this EndStorage is
-        // also the entire cleanup on delivery at child entry.
         Ok(Self {
             backing: frame.backing,
             value: false,
@@ -371,8 +360,6 @@ fn check_receiver<'g>(
                 && *acquisition == parent.slots[*source].node
                 && parent.params.binary_search(source).is_ok() =>
         {
-            // This key is not a loan of the parameter slot. The source was
-            // checked by the copy; ending that slot cannot end its referent.
             return Ok(());
         }
         _ => return Err(Stop::Pending(node)),
@@ -396,9 +383,6 @@ fn parent_exit<'g>(
         return Err(Stop::Pending(node));
     }
     let exit = parent.exit(Cow::Owned(terminal), node, budget)?;
-    // Ordinary return can export an owner whose disposer is needed only on
-    // delivery. Do not certify that disposer from the ordinary call graph.
-    // The scoped edge closes only end-storage and pinned scalar-List release.
     budget.step(exit.cleanup.len())?;
     if exit.cleanup.iter().any(|action| {
         !matches!(
@@ -424,8 +408,6 @@ pub(super) fn before_fresh_commit<'g>(
     site: Site<'g>,
     budget: &mut Budget,
 ) -> ResultOf<BeforeCommit<'g>> {
-    // Both direct captures have formed. Check their actual transfer before
-    // testing the parent exit; a cleanup blocker must not hide a conflict.
     for receiver in receivers {
         check_value_receiver(parent.slots, input, receiver, site.node, budget)?;
         conflict(
@@ -441,10 +423,6 @@ pub(super) fn before_fresh_commit<'g>(
     before_commit_exit(parent, input, receivers, None, site, budget)
 }
 
-/// Cleanup if control exits before commit. This projection does not add a
-/// poll between capture formations: delivery requires a separately proved
-/// enabled checkpoint, and direct capture formation is not one.
-/// Without frames, the already-checked receivers are owned fresh-join inputs.
 fn before_commit_exit<'g>(
     parent: &CancellationFrame<'_, 'g>,
     input: &[State],
@@ -495,8 +473,6 @@ fn before_commit_exit<'g>(
     })
 }
 
-/// Both parent-owned inputs have already formed in source order. Neither can
-/// start until this state is consumed by the single two-environment commit.
 pub(super) struct Staged<'g> {
     children: [Child<'g>; 2],
     parent_exit: CancellationExit<'g>,
@@ -586,9 +562,6 @@ impl<'g> Staged<'g> {
         };
         let children = [child(0)?, child(1)?];
 
-        // At an entry delivery, end the staged environments before
-        // parent cleanup. After commit the children, not the parent, end
-        // those views; the same parent exit is then gated on both terminals.
         let BeforeCommit {
             environments,
             parent_exit,
@@ -609,8 +582,6 @@ impl<'g> Staged<'g> {
         })
     }
 
-    /// Evaluate the selected operation's real entry checkpoint after its
-    /// arguments have formed, before either environment can start a child.
     fn at_entry(
         self,
         mut context: ParentDelivery,
@@ -633,8 +604,6 @@ impl<'g> Staged<'g> {
         budget: &mut Budget,
     ) -> ResultOf<Box<Waiting<'g>>> {
         budget.reserve(3)?;
-        // No fallible step or successor between the two transfers. The
-        // checked child bindings retain the loans from both input owners.
         let children = self.receivers.map(|receiver| {
             let State::Initialized(environment) = std::mem::replace(
                 &mut self.parent_state[receiver],
@@ -707,7 +676,7 @@ enum Event {
     Child(usize, ChildEvent),
     RequestStop,
     WaitYield,
-    #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+    #[cfg(test)]
     HandleDrop,
 }
 
@@ -780,8 +749,6 @@ impl<'g> Waiting<'g> {
     fn retained_results(&self) -> [Option<Place<'g>>; 2] {
         self.results.each_ref().map(|stage| {
             let stage = stage.as_ref()?;
-            // The checked copy admits only the immutable caller source
-            // carried by this slot's actual environment.
             if stage.loans.is_empty() {
                 None
             } else {
@@ -803,7 +770,7 @@ impl<'g> Waiting<'g> {
                     .map(|child| !matches!(child, ChildState::Complete));
             }
             Event::WaitYield => {}
-            #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+            #[cfg(test)]
             Event::HandleDrop => {}
             Event::Child(i, event) => {
                 let child = self.children.get_mut(i).ok_or(pending.clone())?;
@@ -879,9 +846,6 @@ impl<'g> Waiting<'g> {
         if !matches!(self.children, [ChildState::Complete, ChildState::Complete]) {
             return Ok(Successor::Wait(self));
         }
-        // On stop, consume only initialized unpublished stages, including
-        // their loans, before the checked parent exit. On ordinary completion
-        // their loans move into the destination instead of ending here.
         budget.reserve(2)?;
         if self.stopping {
             return Ok(Successor::Cancel {
@@ -925,4 +889,171 @@ impl<'g> Waiting<'g> {
             parent_state: self.proof.parent_state,
         })
     }
+}
+
+pub(super) fn scoped_join<'a, 'g>(
+    frame: &transfer::Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut Vec<State>,
+    facts: &mut BuildFacts<'a, 'g>,
+    effects: &mut Effects<'g>,
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let transfer::Frame {
+        typed,
+        module,
+        slots,
+        live,
+        list_arrow_pairs,
+        active,
+        ..
+    } = *frame;
+    let Step {
+        pc,
+        node,
+        site,
+        edges,
+        ..
+    } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let Action::ScopedJoin {
+        pair,
+        receivers,
+        into,
+        role,
+    } = step.action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    let Edges::Next(resume) = edges else {
+        return Err(Stop::Pending(node));
+    };
+    if active.is_some() {
+        return Err(Stop::Pending(node));
+    }
+    let mut ordinary_frames = || -> ResultOf<_> {
+        let deferred;
+        let frames = match pair {
+            ScopedFrames::FreshResult { .. } => return Err(Stop::Pending(node)),
+            ScopedFrames::Prepared(index) => &list_arrow_pairs[index],
+            ScopedFrames::DisjointExclusive {
+                sources,
+                tuple_depth,
+            } => {
+                deferred = build::reached_exclusive_pair(
+                    typed,
+                    module,
+                    facts.nodes(),
+                    node,
+                    (sources, tuple_depth),
+                    slots,
+                    budget,
+                )?;
+                &deferred
+            }
+        };
+        budget.reserve(2)?;
+        for (receiver, child) in receivers.into_iter().zip(&frames.children) {
+            if matches!(child.body, build::ArrowBody::Reference(_)) {
+                budget.step(1)?;
+                initialized(&state[receiver], node)?;
+            }
+            conflict(
+                slots,
+                state,
+                &live[pc],
+                receiver,
+                (node, Conflict::Access),
+                Access::Exclusive,
+                budget,
+            )?;
+            let exclusive = matches!(
+                child.body,
+                build::ArrowBody::List {
+                    exclusive: true,
+                    ..
+                }
+            );
+            conflict(
+                slots,
+                state,
+                &live[pc],
+                child.source,
+                (node, Conflict::Access),
+                if exclusive {
+                    Access::ThroughExclusive(receiver)
+                } else {
+                    Access::Observe
+                },
+                budget,
+            )?;
+        }
+        let mut frame = |i: usize| -> ResultOf<_> {
+            let child = &frames.children[i];
+            let environment = local(receivers[i]);
+            let (incoming_list_backing, exclusive, body) = match &child.body {
+                build::ArrowBody::List {
+                    incoming_backing,
+                    exclusive,
+                    mir,
+                } => (Some(*incoming_backing), *exclusive, Arc::clone(mir)),
+                build::ArrowBody::Reference(ty) => (
+                    None,
+                    false,
+                    build::lower_reference_child(
+                        typed,
+                        module,
+                        child,
+                        environment.root.node,
+                        ty,
+                        budget,
+                    )?,
+                ),
+            };
+            Ok(ScopedJoinFrame {
+                origin: environment.root,
+                invocation: child.invocation,
+                body_site: child.body_site,
+                environment,
+                capture: Some(child.capture),
+                backing: Some(local(child.source)),
+                incoming_list_backing,
+                exclusive,
+                result: local(into + 1 + i),
+                body,
+                value: false,
+                result_origin: None,
+            })
+        };
+        Ok([frame(0)?, frame(1)?])
+    };
+    let parent = frame.cancellation();
+    let frames_and_exit = if let ScopedFrames::FreshResult { tuple_depth } = pair {
+        let before_commit =
+            scoped_join::before_fresh_commit(&parent, state, receivers, &live[pc], site, budget)?;
+        let frames = build::lower_fresh_scoped_children(
+            typed,
+            module,
+            facts.nodes(),
+            node,
+            tuple_depth,
+            std::array::from_fn(|i| (local(receivers[i]), local(into + 1 + i))),
+            budget,
+        )?;
+        (frames, Some(before_commit))
+    } else {
+        (ordinary_frames()?, None)
+    };
+    let (proof, resume, parent_state) = scoped_join::installed::check(
+        &parent,
+        state,
+        (receivers, into),
+        frames_and_exit,
+        (site, resume),
+        role,
+        budget,
+    )?;
+    *state = parent_state;
+    effects.join_resume = Some(resume);
+    Ok(Operation::ScopedJoin(proof))
 }

@@ -1,9 +1,9 @@
-//! Exact residences on one control-flow alternative.
 use crate::analysis::{DeclarationId, Work, declarations::Budget, scalars::data::Constructor};
+use crate::loader::keyed::compare_declarations;
 use crate::parser::NodeId;
 use std::{cmp::Ordering, sync::Arc};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResultComponent<'g> {
     TupleElement(usize),
     ListElement(usize),
@@ -15,13 +15,13 @@ pub enum ResultComponent<'g> {
     },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Root<'g> {
     Temporary(NodeId),
     Local(&'g DeclarationId),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Occurrence<'g> {
     pub(super) origin: NodeId,
     pub(super) component: Arc<[ResultComponent<'g>]>,
@@ -29,11 +29,118 @@ pub(super) struct Occurrence<'g> {
 
 pub(super) type Address<'g> = (Root<'g>, Vec<ResultComponent<'g>>);
 
-/// Identity of an unknown scalar value, not the address of mutable storage.
+fn compare_slices<T>(a: &[T], b: &[T], compare: fn(&T, &T) -> Ordering) -> Ordering {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| compare(x, y))
+        .find(|order| order.is_ne())
+        .unwrap_or_else(|| a.len().cmp(&b.len()))
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "order across modules must match the derived order"
+)]
+fn compare_component(a: &ResultComponent<'_>, b: &ResultComponent<'_>) -> Ordering {
+    use ResultComponent::*;
+    let rank = |component: &ResultComponent<'_>| match component {
+        TupleElement(_) => 0,
+        ListElement(_) => 1,
+        Field(_) => 2,
+        Capture(_) => 3,
+        VariantPayload { .. } => 4,
+    };
+    match (a, b) {
+        (TupleElement(x), TupleElement(y)) | (ListElement(x), ListElement(y)) => x.cmp(y),
+        (Field(x), Field(y)) | (Capture(x), Capture(y)) => compare_declarations(x, y),
+        (
+            VariantPayload {
+                variant: x,
+                index: i,
+            },
+            VariantPayload {
+                variant: y,
+                index: j,
+            },
+        ) => compare_declarations(x, y).then_with(|| i.cmp(j)),
+        _ => rank(a).cmp(&rank(b)),
+    }
+}
+
+fn compare_components(a: &[ResultComponent<'_>], b: &[ResultComponent<'_>]) -> Ordering {
+    compare_slices(a, b, compare_component)
+}
+
+impl Root<'_> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "order across modules must match the derived order"
+    )]
+    fn compare(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Root::Temporary(x), Root::Temporary(y)) => x.cmp(y),
+            (Root::Local(x), Root::Local(y)) => compare_declarations(x, y),
+            (Root::Temporary(_), Root::Local(_)) => Ordering::Less,
+            (Root::Local(_), Root::Temporary(_)) => Ordering::Greater,
+        }
+    }
+}
+
+fn compare_address(a: &Address<'_>, b: &Address<'_>) -> Ordering {
+    a.0.compare(&b.0)
+        .then_with(|| compare_components(&a.1, &b.1))
+}
+
+fn compare_occurrence(a: &Occurrence<'_>, b: &Occurrence<'_>) -> Ordering {
+    a.origin
+        .cmp(&b.origin)
+        .then_with(|| compare_components(&a.component, &b.component))
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "order across modules must match the derived order"
+)]
+fn compare_content(a: &Content<'_>, b: &Content<'_>) -> Ordering {
+    let rank = |content: &Content<'_>| match content {
+        Content::Result(_) => 0,
+        Content::Test(..) => 1,
+        Content::OptionItem { .. } => 2,
+        Content::BooleanCopy(_) => 3,
+        Content::Alias(_) => 4,
+        Content::PossibleAlias(_) => 5,
+        Content::CallerBoolOrigin(_) => 6,
+        Content::Callable(_) => 7,
+        Content::ConsumedPair => 8,
+        Content::Unclassified(_) => 9,
+        Content::Open(_) => 10,
+        Content::NoValue => 11,
+    };
+    match (a, b) {
+        (Content::Result(x), Content::Result(y)) => compare_occurrence(x, y),
+        (Content::Test(x, p), Content::Test(y, q)) => x.cmp(y).then_with(|| p.cmp(q)),
+        (Content::OptionItem { some: x, none: n }, Content::OptionItem { some: y, none: m }) => {
+            compare_declarations(x, y).then_with(|| compare_declarations(n, m))
+        }
+        (Content::BooleanCopy(x), Content::BooleanCopy(y)) => x.cmp(y),
+        (Content::Alias(x), Content::Alias(y))
+        | (Content::PossibleAlias(x), Content::PossibleAlias(y)) => compare_address(x, y),
+        (Content::CallerBoolOrigin(x), Content::CallerBoolOrigin(y)) => compare_declarations(x, y),
+        (Content::Callable(x), Content::Callable(y))
+        | (Content::Unclassified(x), Content::Unclassified(y))
+        | (Content::Open(x), Content::Open(y)) => x.cmp(y),
+        _ => rank(a).cmp(&rank(b)),
+    }
+}
+
+fn compare_located(a: &Located<'_>, b: &Located<'_>) -> Ordering {
+    compare_content(&a.content, &b.content)
+        .then_with(|| compare_components(&a.component, &b.component))
+}
+
 #[derive(Clone, Debug, Eq)]
 pub(super) struct BooleanCopy(Arc<()>);
 
-// Arc orders and compares its contents, so use a pointer comparison instead.
 impl PartialEq for BooleanCopy {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
@@ -89,11 +196,10 @@ pub(super) enum BooleanValue {
     Copy(BooleanCopy),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Content<'g> {
     Result(Occurrence<'g>),
     Test(Arc<Constructor<'g>>, bool),
-    /// A yielded canonical Option<string>, materialized on its first test.
     OptionItem {
         some: &'g DeclarationId,
         none: &'g DeclarationId,
@@ -101,14 +207,12 @@ pub(super) enum Content<'g> {
     BooleanCopy(BooleanCopy),
     Alias(Address<'g>),
     PossibleAlias(Address<'g>),
-    /// A borrowed Bool descriptor from a named function's incoming parameter.
     CallerBoolOrigin(&'g DeclarationId),
-    /// Typed source origin of the callable stored at this exact residence.
     Callable(NodeId),
-    /// An exact, Result-free local pair was consumed by a checked once call.
     ConsumedPair,
-    /// Containment is unresolved at this origin, not known empty.
     Unclassified(NodeId),
+    Open(NodeId),
+    NoValue,
 }
 
 impl Content<'_> {
@@ -118,7 +222,7 @@ impl Content<'_> {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Located<'g> {
     pub(super) content: Content<'g>,
     pub(super) component: Vec<ResultComponent<'g>>,
@@ -136,7 +240,9 @@ impl Located<'_> {
                 | Content::CallerBoolOrigin(_)
                 | Content::Callable(_)
                 | Content::ConsumedPair
-                | Content::Unclassified(_) => 0,
+                | Content::NoValue
+                | Content::Unclassified(_)
+                | Content::Open(_) => 0,
             }
     }
 }
@@ -157,8 +263,6 @@ pub(super) enum OptionListSource {
 #[derive(Clone, Default, Debug, Eq, PartialEq)]
 pub(super) struct Residence<'g> {
     locations: Vec<(Root<'g>, Located<'g>)>,
-    // Entry evidence belongs to the formal in this frame, not to the value
-    // being moved or borrowed. Never install it in a temporary or capture.
     option_lists: Vec<(&'g DeclarationId, OptionListSource)>,
     boolean_copies: usize,
 }
@@ -220,7 +324,6 @@ impl<'g> Residence<'g> {
             {
                 self.option_lists[index].1 = inspection;
             } else {
-                // Keep entry order stable for worklist comparisons.
                 budget.step(self.option_lists.len() - index - 1)?;
                 self.option_lists.remove(index);
             }
@@ -245,7 +348,10 @@ impl<'g> Residence<'g> {
     pub(super) fn may_owe_result(&self, budget: &mut Budget) -> Work<bool> {
         for (_, value) in &self.locations {
             budget.step(1)?;
-            if matches!(value.content, Content::Result(_) | Content::Unclassified(_)) {
+            if matches!(
+                value.content,
+                Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+            ) {
                 return Ok(true);
             }
         }
@@ -265,20 +371,17 @@ impl<'g> Residence<'g> {
         budget.step(comparisons.checked_mul(deepest).ok_or(())?)?;
         self.locations.sort_unstable_by(|(a_root, a), (b_root, b)| {
             a_root
-                .cmp(b_root)
+                .compare(b_root)
                 .then_with(|| match (&a.content, &b.content) {
-                    // The labels name values, not positions. Order symbolic
-                    // fields by their stable locations, never by allocation.
                     (Content::BooleanCopy(_), Content::BooleanCopy(_)) => {
-                        a.component.cmp(&b.component)
+                        compare_components(&a.component, &b.component)
                     }
-                    _ => a.cmp(b),
+                    _ => compare_located(a, b),
                 })
         });
         Ok(())
     }
 
-    // Any alternative join must preserve this evidence as well as values.
     fn same_option_lists(&self, other: &Self, budget: &mut Budget) -> Work<bool> {
         if self.option_lists.len() != other.option_lists.len() {
             return Ok(false);
@@ -318,8 +421,6 @@ impl<'g> Residence<'g> {
         if let (Content::BooleanCopy(left), Content::BooleanCopy(right)) =
             (&a.1.content, &b.1.content)
         {
-            // Compare the entire partition, including pairs with the same
-            // label; otherwise another pair could split or identify a class.
             return Ok(a.0 == b.0
                 && a.1.component == b.1.component
                 && copies.agree(left, right, budget)?);
@@ -327,9 +428,6 @@ impl<'g> Residence<'g> {
         Ok(a == b)
     }
 
-    /// Join two fallthrough alternatives only when the ordered residences
-    /// have identical facts (up to copy labels), except for complementary
-    /// truth at the matched source. Different ordering can miss a join.
     pub(super) fn join_boolean(
         &mut self,
         other: &Self,
@@ -519,9 +617,6 @@ impl<'g> Residence<'g> {
         Ok(None)
     }
 
-    /// Re-root a scalar copy in the existing residence vector. An exact
-    /// replacement can also drop a displaced Boolean hint, but never debt
-    /// or other storage evidence. Leave mixed residences to the caller.
     pub(super) fn transfer_boolean_copy(
         &mut self,
         from: Root<'g>,
@@ -604,7 +699,6 @@ impl<'g> Residence<'g> {
         Ok(copy)
     }
 
-    /// A source or snapshot with no surviving copies has no equality to retain.
     pub(super) fn remove_single_boolean_copy(
         &mut self,
         copy: &BooleanCopy,
@@ -718,7 +812,10 @@ impl<'g> Residence<'g> {
         for (candidate, value) in &self.locations {
             budget.step(1)?;
             if *candidate == root
-                && matches!(value.content, Content::Result(_) | Content::Unclassified(_))
+                && matches!(
+                    value.content,
+                    Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                )
             {
                 return Ok(true);
             }
@@ -782,12 +879,10 @@ impl<'g> Residence<'g> {
     ) -> Work<()> {
         for mut value in values {
             if matches!(value.content, Content::ConsumedPair) {
-                // Consumption describes the storage version, not a value in it.
                 budget.step(1)?;
                 continue;
             }
             budget.reserve(1 + component.len())?;
-            // Rebase only the current location, not the diagnostic's origin path.
             if !component.is_empty() {
                 budget.step(value.component.len())?;
                 value.component.splice(..0, component.iter().copied());

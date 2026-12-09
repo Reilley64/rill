@@ -1,16 +1,16 @@
-//! Result-use analysis consumes typed control and place facts. It does not grant moves.
 use super::{Budget, GenericReport, OrdinaryAnalysis, Work};
+use crate::analysis::ownership::OrdinalMap;
 use crate::analysis::scalars::data::{
     Access, Constructor, DataExpression, PathProjection, PlacePath,
 };
 use crate::analysis::scalars::{
-    BodyOwner, ExpressionFacts, NodeFactKind, NodeFacts, Propagation, Site,
+    BodyOwner, CopySource, ExpressionFacts, NodeFactKind, NodeFacts, Propagation, Site,
 };
 use crate::analysis::{
     Binder, DeclarationFacts, DeclarationId, DeclarationShape, MemberType, Payload, Substitution,
     Type, TypeTerm, retained_bool_contents_type, retained_record_contents,
 };
-use crate::loader::{DeclarationKind, Module, ModuleKey};
+use crate::loader::{DeclarationKind, Module, ModuleKey, keyed};
 use crate::parser::{NodeId, NodeKind};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -52,6 +52,15 @@ pub struct ResultDiscard<'g> {
     /// Binding that contains the occurrence at the discard, if any.
     pub storage: Option<&'g DeclarationId>,
     pub storage_component: Vec<ResultComponent<'g>>,
+    /// The call whose type arguments made a generic body discard a Result.
+    pub instance: Option<Arc<ResultInstance<'g>>>,
+}
+
+/// The call that instantiated a generic body, and its type arguments.
+#[derive(Debug)]
+pub struct ResultInstance<'g> {
+    pub call: Site<'g>,
+    pub substitution: Vec<Substitution<'g>>,
 }
 impl ResultDiscard<'_> {
     pub fn code(&self) -> &'static str {
@@ -81,9 +90,8 @@ pub use pairs::{ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot};
 pub struct ResultUseReport<'g> {
     discards: Vec<ResultDiscard<'g>>,
     pending: Vec<PendingResultUse<'g>>,
-    // Temporary until the integrated analysis attaches each proof directly to
-    // its originating call. The key indexes this report's typed node array.
     pair_calls: BTreeMap<usize, pairs::CheckedTransfer<'g>>,
+    consumed_receivers: BTreeSet<usize>,
     routine_bound: bool,
     fresh_option_iterators: Vec<(&'g DeclarationId, &'g DeclarationId, NodeId)>,
 }
@@ -107,6 +115,24 @@ impl<'g> ResultUseReport<'g> {
         Ok(())
     }
 
+    pub(super) fn attach_consumed_receivers(&mut self, bodies: &mut GenericReport<'g>) {
+        for index in std::mem::take(&mut self.consumed_receivers) {
+            let node = bodies.typed_node_mut(index);
+            let site = node.site;
+            let invocation = node
+                .callable
+                .as_mut()
+                .and_then(|callable| Arc::get_mut(callable.invocation.as_mut()?));
+            match invocation {
+                Some(invocation) => invocation.consumed_receiver = true,
+                None => self.pending.push(PendingResultUse {
+                    site,
+                    blocker: ResultUseBlocker::TypedInput,
+                }),
+            }
+        }
+    }
+
     pub(super) fn attach_option_iterators(
         &mut self,
         inventory: &mut OrdinaryAnalysis<'g>,
@@ -122,17 +148,16 @@ impl<'g> ResultUseReport<'g> {
         self.routine_bound
     }
 
-    /// A `ResourceLimit` report publishes no finding (metering rule 8).
     pub(super) fn withhold_findings(&mut self) {
         self.discards.clear();
     }
 
-    /// No Result discard (metering rule 8). `pending` is a blocker list.
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             discards,
             pending: _pending,
             pair_calls: _pair_calls,
+            consumed_receivers: _consumed_receivers,
             routine_bound: _routine_bound,
             fresh_option_iterators: _fresh_option_iterators,
         } = self;
@@ -147,7 +172,53 @@ impl<'g> ResultUseReport<'g> {
     }
 }
 
-type Nodes<'a, 'g> = BTreeMap<(&'g ModuleKey, NodeId), (usize, &'a NodeFacts<'g>)>;
+type NodeTable<'a, 'g> = BTreeMap<NodeId, (usize, &'a NodeFacts<'g>)>;
+
+struct Nodes<'a, 'g> {
+    modules: &'g [Module],
+    tables: Vec<NodeTable<'a, 'g>>,
+    address_memo: Option<(&'g ModuleKey, usize)>,
+}
+
+impl<'a, 'g> Nodes<'a, 'g> {
+    fn new(modules: &'g [Module], budget: &mut Budget) -> Work<Self> {
+        budget.reserve(modules.len())?;
+        Ok(Self {
+            modules,
+            tables: std::iter::repeat_with(BTreeMap::new)
+                .take(modules.len())
+                .collect(),
+            address_memo: None,
+        })
+    }
+
+    fn insert(
+        &mut self,
+        module: &'g ModuleKey,
+        node: NodeId,
+        fact: (usize, &'a NodeFacts<'g>),
+        budget: &mut Budget,
+    ) -> Work<()> {
+        let index = match self.address_memo {
+            Some((memo, index)) if std::ptr::eq(memo, module) => Some(index),
+            _ => {
+                let found = keyed::module_position(self.modules, module, budget)?;
+                self.address_memo = found.map(|index| (module, index));
+                found
+            }
+        };
+        if let Some(index) = index
+            && let std::collections::btree_map::Entry::Vacant(slot) = self.tables[index].entry(node)
+        {
+            slot.insert(fact);
+        }
+        Ok(())
+    }
+
+    fn table(&self, module: &ModuleKey, budget: &mut Budget) -> Work<Option<&NodeTable<'a, 'g>>> {
+        Ok(keyed::module_position(self.modules, module, budget)?.map(|index| &self.tables[index]))
+    }
+}
 
 type Alternatives<'g> = Vec<Residence<'g>>;
 
@@ -155,19 +226,14 @@ type Alternatives<'g> = Vec<Residence<'g>>;
 enum ValueUse {
     Used,
     Statement,
-    /// The scrutinee of a Boolean match that has no typed source place.
     Scrutinee,
-    Binding {
-        pattern: NodeId,
-        depth: usize,
-    },
+    Binding { pattern: NodeId, depth: usize },
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Inputs<'a, 'g> {
-    pub result: Container<'g>,
+    pub result: Option<Container<'g>>,
     pub option: Option<Container<'g>>,
-    pub opaque_cause: Option<&'g DeclarationId>,
     pub owned_bytes: Option<&'g DeclarationId>,
     pub collections: super::CollectionCore<'g>,
     pub native: &'a super::ownership::Report<'g>,
@@ -189,37 +255,35 @@ pub(super) fn check<'g>(
     budget: &mut Budget,
     report: &mut ResultUseReport<'g>,
 ) -> Work<()> {
-    let mut nodes = BTreeMap::new();
+    let mut nodes = Nodes::new(inventory.graph().modules(), budget)?;
     for (index, facts) in bodies.typed_nodes().iter().enumerate() {
         budget.reserve(1)?;
-        nodes
-            .entry((facts.site.module, facts.site.node))
-            .or_insert((index, facts));
+        nodes.insert(facts.site.module, facts.site.node, (index, facts), budget)?;
     }
-    let mut checked = BTreeSet::new();
+    let mut checked = keyed::PathSet::new();
     for body in bodies.checked_bodies() {
         budget.step(1)?;
         if let BodyOwner::Declaration(id) = body.owner {
             budget.reserve(1)?;
-            checked.insert(id);
+            checked.insert(id, budget)?;
         }
     }
-    let mut variants = BTreeMap::new();
+    let mut variants = keyed::PathMap::new();
     for declaration in inventory.type_facts().declarations.values() {
         budget.step(1)?;
         if let DeclarationShape::Enum { variants: members } = &declaration.shape {
             for variant in members {
                 budget.reserve(1)?;
-                variants.insert(&variant.declaration.id, &variant.payload);
+                variants.insert(&variant.declaration.id, &variant.payload, budget)?;
             }
         }
     }
-    let mut pairs = BTreeMap::new();
-    let mut implementation_headers = BTreeMap::new();
-    let mut families = BTreeSet::new();
+    let mut pairs = keyed::PathMap::new();
+    let mut implementation_headers = keyed::PathMap::new();
+    let mut families = keyed::PathSet::new();
     for source in inventory.graph().implementations() {
         budget.reserve(1)?;
-        if families.insert(&source.family)
+        if families.insert(&source.family, budget)?
             && let Some(family) = inventory.captured_family(&source.family)
         {
             for implementation in &family.implementations {
@@ -229,9 +293,9 @@ pub(super) fn check<'g>(
                 {
                     budget.reserve(1)?;
                     let id = &implementation.source.declaration;
-                    implementation_headers.insert(id, &implementation.header);
+                    implementation_headers.insert(id, &implementation.header, budget)?;
                     if implementation.header.binders.len() == 4
-                        && checked.contains(id)
+                        && checked.contains(id, budget)?
                         && let Some(metadata) = inventory.headers().get(id)
                         && metadata.requirements.len() == 6
                         && let Some(slots) = pairs::summary(
@@ -244,7 +308,7 @@ pub(super) fn check<'g>(
                         )?
                     {
                         budget.reserve(2)?;
-                        pairs.insert(id, slots);
+                        pairs.insert(id, slots, budget)?;
                     }
                 }
             }
@@ -252,8 +316,8 @@ pub(super) fn check<'g>(
     }
     let mut scoped = None;
     if let Some(role) = core.routine
-        && checked.contains(&role.implementation.id)
-        && let Some(header) = implementation_headers.get(&role.implementation.id)
+        && checked.contains(&role.implementation.id, budget)?
+        && let Some(header) = implementation_headers.get(&role.implementation.id, budget)?
         && let Some(summary) = pairs::scoped_summary(inventory, role, header, &nodes, budget)?
     {
         scoped = Some((role, summary));
@@ -279,32 +343,34 @@ pub(super) fn check<'g>(
         release_parameters: &release_parameters,
         core,
     };
-    let mut contracts = BTreeMap::new();
+    let mut contracts = keyed::PathMap::new();
     for signature in inventory.type_facts().declarations.values() {
         budget.step(1)?;
         if let Some(entry) = CallbackEntry::from_signature(signature, core) {
             budget.reserve(1)?;
-            contracts.insert(&signature.declaration.id, (entry, None));
+            contracts.insert(&signature.declaration.id, (entry, None), budget)?;
         }
     }
-    // Collect the symbolic contracts before checking uses, independent of module order.
     let mut proved = Vec::new();
-    for (id, (entry, _)) in &contracts {
+    for (id, (entry, _)) in contracts.iter() {
         budget.step(1)?;
         budget.step(inventory.graph().modules().len())?;
-        let Some(module) = inventory
+        let Some(index) = inventory
             .graph()
             .modules()
             .iter()
-            .find(|m| m.key == id.module)
+            .position(|m| m.key == id.module)
         else {
             continue;
         };
-        let mut check = Check::new(sources, module, &contracts, budget, report)?;
-        if checked.contains(id) {
+        let module = &inventory.graph().modules()[index];
+        let table = &nodes.tables[index];
+        let mut check = Check::new(sources, module, table, &contracts, budget, report)?;
+        if checked.contains(id, check.budget)? {
             check.parametric = Some(*entry);
             check.proving_callable = true;
-            check.function_body(&inventory.type_facts().declarations[id], 1)?;
+            let declarations = &inventory.type_facts().declarations;
+            check.function_body(&declarations[id], 1)?;
             if !check.has_pending {
                 check.budget.reserve(1)?;
                 proved.push((*id, check.invoked_variants));
@@ -312,11 +378,11 @@ pub(super) fn check<'g>(
         }
     }
     for (id, summary) in proved {
-        contracts.get_mut(id).unwrap().1 = Some(summary);
+        contracts.get_mut(id, budget)?.unwrap().1 = Some(summary);
     }
-    for module in inventory.graph().modules() {
+    for (module, table) in inventory.graph().modules().iter().zip(&nodes.tables) {
         budget.step(1)?;
-        Check::new(sources, module, &contracts, budget, report)?.roots()?;
+        Check::new(sources, module, table, &contracts, budget, report)?.roots()?;
     }
     Ok(())
 }
@@ -328,9 +394,9 @@ struct Sources<'a, 'g> {
     pairs: &'a pairs::PairBodies<'g>,
     scoped: Option<(super::RoutineRole<'g>, pairs::PairBody<'g>)>,
     nodes: &'a Nodes<'a, 'g>,
-    checked: &'a BTreeSet<&'g DeclarationId>,
-    variants: &'a BTreeMap<&'g DeclarationId, &'a Payload<'g>>,
-    implementation_headers: &'a BTreeMap<&'g DeclarationId, &'a DeclarationFacts<'g>>,
+    checked: &'a keyed::PathSet<&'g DeclarationId>,
+    variants: &'a keyed::PathMap<&'g DeclarationId, &'a Payload<'g>>,
+    implementation_headers: &'a keyed::PathMap<&'g DeclarationId, &'a DeclarationFacts<'g>>,
     release_parameters: &'a releases::Parameters<'g>,
     core: Inputs<'a, 'g>,
 }
@@ -341,21 +407,19 @@ struct Check<'a, 'g> {
     pairs: &'a pairs::PairBodies<'g>,
     scoped: Option<(super::RoutineRole<'g>, pairs::PairBody<'g>)>,
     nodes: &'a Nodes<'a, 'g>,
-    checked: &'a BTreeSet<&'g DeclarationId>,
-    variants: &'a BTreeMap<&'g DeclarationId, &'a Payload<'g>>,
-    implementation_headers: &'a BTreeMap<&'g DeclarationId, &'a DeclarationFacts<'g>>,
+    table: &'a NodeTable<'a, 'g>,
+    checked: &'a keyed::PathSet<&'g DeclarationId>,
+    variants: &'a keyed::PathMap<&'g DeclarationId, &'a Payload<'g>>,
+    implementation_headers: &'a keyed::PathMap<&'g DeclarationId, &'a DeclarationFacts<'g>>,
     release_parameters: &'a releases::Parameters<'g>,
     module: &'g Module,
-    scopes: BTreeMap<&'g DeclarationId, Option<usize>>,
+    scopes: OrdinalMap<Option<usize>>,
     core: Inputs<'a, 'g>,
     budget: &'a mut Budget,
     report: &'a mut ResultUseReport<'g>,
     loops: Vec<LoopExits<'g>>,
     match_views: Vec<(Address<'g>, Root<'g>)>,
-    wildcard_sources: Vec<Address<'g>>,
-    // The root of the latest assignment or `&mut` evaluated, from the place facts those
-    // already read. `parameter_copy_source` rejects a local it names without a scan.
-    last_written: Option<&'g DeclarationId>,
+    wildcard_sources: Vec<(Address<'g>, bool)>,
     checked_arrows: BTreeSet<NodeId>,
     dead_depth: usize,
     dead_start: Option<usize>,
@@ -366,11 +430,12 @@ struct Check<'a, 'g> {
     input_variant: Option<bool>,
     invoked_variants: [bool; 2],
     substitution: Option<&'a Substitutions<'a, 'g>>,
+    open: Option<&'a [Binder<'g>]>,
+    instance: Option<Arc<ResultInstance<'g>>>,
     proving_callable: bool,
     has_pending: bool,
     current_parameters: &'a [MemberType<'g>],
     current_option_guard: Option<NodeId>,
-    // Direct top-level statement depth and the reached fresh source, if any.
     option_iterator: Option<(usize, Option<(&'g DeclarationId, NodeId)>)>,
     nested_write_body: Option<NodeId>,
 }
@@ -379,13 +444,15 @@ impl<'a, 'g> Check<'a, 'g> {
     fn new(
         sources: Sources<'a, 'g>,
         module: &'g Module,
+        table: &'a NodeTable<'a, 'g>,
         contracts: &'a CallbackContract<'g>,
         budget: &'a mut Budget,
         report: &'a mut ResultUseReport<'g>,
     ) -> Work<Self> {
-        let mut scopes = BTreeMap::new();
+        let mut scopes = OrdinalMap::new();
         for declaration in &module.declarations {
             budget.reserve(1)?;
+            budget.step(1)?;
             scopes.insert(&declaration.id, declaration.scope);
         }
         Ok(Self {
@@ -394,6 +461,7 @@ impl<'a, 'g> Check<'a, 'g> {
             pairs: sources.pairs,
             scoped: sources.scoped,
             nodes: sources.nodes,
+            table,
             checked: sources.checked,
             variants: sources.variants,
             implementation_headers: sources.implementation_headers,
@@ -406,17 +474,18 @@ impl<'a, 'g> Check<'a, 'g> {
             loops: Vec::new(),
             match_views: Vec::new(),
             wildcard_sources: Vec::new(),
-            last_written: None,
             checked_arrows: BTreeSet::new(),
             dead_depth: 0,
             dead_start: None,
             contracts,
-            once_calls: BTreeMap::new(),
+            once_calls: keyed::PathMap::new(),
             once_return: None,
             parametric: None,
             input_variant: None,
             invoked_variants: [false; 2],
             substitution: None,
+            open: None,
+            instance: None,
             proving_callable: false,
             has_pending: false,
             current_parameters: &[],
@@ -444,15 +513,10 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     fn facts(&mut self, node: NodeId) -> Work<Option<&'a NodeFacts<'g>>> {
-        self.budget.step(1)?;
-        Ok(self
-            .nodes
-            .get(&(&self.module.key, node))
-            .map(|&(_, fact)| fact))
+        Ok(self.table.get(&node).map(|&(_, fact)| fact))
     }
 
     fn pending(&mut self, node: NodeId, blocker: ResultUseBlocker) -> Work<()> {
-        // A repeated witness also blocks this proof, even when the report already has it.
         self.has_pending = true;
         let site = self.site(node);
         self.budget.step(self.report.pending.len())?;
@@ -496,6 +560,7 @@ impl<'a, 'g> Check<'a, 'g> {
                     self.pending(origin, ResultUseBlocker::Containment)?;
                     continue;
                 }
+                Content::Open(_) => continue,
                 _ => continue,
             };
             let origin = self.site(occurrence.origin);
@@ -508,6 +573,8 @@ impl<'a, 'g> Check<'a, 'g> {
                     && old.origin.node == origin.node
                     && old.kind == kind
                     && old.storage == storage
+                    && old.instance.as_ref().map(|i| (i.call.module, i.call.node))
+                        == self.instance.as_ref().map(|i| (i.call.module, i.call.node))
                 {
                     self.budget
                         .step(occurrence.component.len() + value.component.len())?;
@@ -528,6 +595,7 @@ impl<'a, 'g> Check<'a, 'g> {
                     kind,
                     storage,
                     storage_component: value.component,
+                    instance: self.instance.clone(),
                 });
             }
         }
@@ -565,19 +633,28 @@ impl<'a, 'g> Check<'a, 'g> {
             match declaration.id.kind {
                 DeclarationKind::Function | DeclarationKind::Implementation => {
                     if syntax.children.get(1).is_none()
-                        || self.pairs.contains_key(&declaration.id)
+                        || self.pairs.contains_key(&declaration.id, self.budget)?
                         || self
                             .scoped
                             .is_some_and(|(role, _)| role.implementation.id == declaration.id)
                         || self
                             .contracts
-                            .get(&declaration.id)
+                            .get(&declaration.id, self.budget)?
                             .is_some_and(|(_, proof)| proof.is_some())
                     {
                         continue;
                     }
-                    if let Some(signature) = self.signature(&declaration.id) {
+                    if let Some(signature) = self.signature(&declaration.id)? {
+                        self.open = Some(signature.binders.as_slice()).filter(|binders| {
+                            !binders.is_empty()
+                                && self
+                                    .inventory
+                                    .headers()
+                                    .get(&declaration.id)
+                                    .is_some_and(|header| header.requirements.is_empty())
+                        });
                         self.function_body(signature, 1)?;
+                        self.open = None;
                     } else {
                         self.pending(node, ResultUseBlocker::TypedInput)?;
                         self.dead_statement(syntax.children[1], Residence::default(), 1)?;
@@ -761,10 +838,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 let target = self.expression_facts(left)?;
                 let path = target.and_then(|expression| expression.path.as_ref());
                 let checked = self.facts(node)?.is_some();
-                // A write the source language forbids has no facts: it names no mutable local.
-                if checked {
-                    self.last_written = path.map(|path| path.root).or(self.last_written);
-                }
                 let plain_dereference = path.filter(|path| {
                     checked
                         && syntax.kind == NodeKind::Assignment("=")
@@ -811,11 +884,12 @@ impl<'a, 'g> Check<'a, 'g> {
                         && matches!(&storage, PlaceStorage::Indirect(locations) if locations.is_empty())
                         && self.caller_bool_storage(state, path.root)?
                     {
-                        // No local address or Result occurrence can reside in this
-                        // scalar descriptor. The ownership pass checks its backing.
                         self.budget.step(incoming.len())?;
                         if incoming.iter().any(|entry| {
-                            matches!(entry.content, Content::Result(_) | Content::Unclassified(_))
+                            matches!(
+                                entry.content,
+                                Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                            )
                         }) {
                             self.pending(node, ResultUseBlocker::Storage)?;
                         }
@@ -825,13 +899,9 @@ impl<'a, 'g> Check<'a, 'g> {
                         && let Some(target) = target
                         && self.terminal_nested_bool_write(node, target, state, &incoming, depth)?
                     {
-                        // No displaced Result-use state to update; ownership still checks the store.
                     } else if plain_i32_compound.is_some()
                         && matches!(&storage, PlaceStorage::Indirect(locations) if locations.is_empty())
                     {
-                        // A compound write through an exclusive `i32` descriptor
-                        // replaces a closed scalar: no Result or Boolean fact can
-                        // reside there. The ownership pass checks the backing.
                     } else {
                         self.pending(node, ResultUseBlocker::Storage)?;
                         for address in storage.addresses() {
@@ -892,8 +962,6 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<()> {
         let nodes = &self.module.syntax.nodes;
         let span = &nodes[node].span;
-        // Preserve enclosing expression and loop state. Only temporaries
-        // created by this completed statement reach their end here.
         let belongs = |root| {
             let Root::Temporary(origin) = root else {
                 return false;
@@ -996,7 +1064,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     if let DataExpression::ErrorPipe { propagation, .. } = data {
                         debug_assert!(propagation.can_return && !propagation.can_continue);
                         for mut state in alternatives {
-                            // The newly built failure is immediately forwarded.
                             state.take(root, &[], self.budget)?;
                             self.exit(state, node)?;
                         }
@@ -1166,9 +1233,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 let operand = syntax.children[0];
                 let operand_facts = self.expression_facts(operand)?;
                 let path = operand_facts.and_then(|e| e.path.as_ref());
-                if syntax.kind == NodeKind::Prefix("&mut") {
-                    self.last_written = path.map(|path| path.root).or(self.last_written);
-                }
                 let place = self.place_storage(&state, path)?;
                 if state.has_option_lists()
                     && let Some(path) = path
@@ -1193,7 +1257,6 @@ impl<'a, 'g> Check<'a, 'g> {
                     && let Some(base) = self.expression_facts(*base)?
                     && self.address(&state, base.path.as_ref())?.is_some()
                 {
-                    // Computing this borrowed address evaluates the selector, not a move from the List.
                     let mut states = self.expression(*selector, state, depth + 1)?;
                     for state in &mut states {
                         state.take(Root::Temporary(*selector), &[], self.budget)?;
@@ -1232,8 +1295,6 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     fn unsettled(&mut self, node: NodeId, depth: usize) -> Work<Alternatives<'g>> {
-        // An unsettled edge cannot settle the exit of any incoming residence.
-        // Still check typed islands in the written source as lexical entries.
         self.unsettled_children(node, depth)?;
         self.singleton(Residence::default())
     }
@@ -1284,7 +1345,6 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             if branch.can_return {
                 for mut returned in failed {
-                    // The existing failure wrapper is forwarded; unrelated storage leaves scope.
                     returned.take(source, &[], self.budget)?;
                     if let Some(outer) = outer {
                         for mut completed in self.expression(outer, returned, depth + 1)? {
@@ -1313,8 +1373,6 @@ impl<'a, 'g> Check<'a, 'g> {
         let Some(origin) = origin else {
             return Ok(false);
         };
-        // Only the current named body may use this handoff; a captured
-        // descriptor does not turn into one of the closure's own parameters.
         self.budget.step(self.current_parameters.len())?;
         let Some(parameter) = self
             .current_parameters
@@ -1323,7 +1381,6 @@ impl<'a, 'g> Check<'a, 'g> {
         else {
             return Ok(false);
         };
-        // A reference to a record is retained contents too (ri-1up).
         Ok(retained_bool_contents_type(&parameter.ty).is_some()
             || retained_record_contents(self.inventory, &parameter.ty, self.budget)?.is_some())
     }
@@ -1378,7 +1435,7 @@ impl<'a, 'g> Check<'a, 'g> {
         } else {
             ty
         };
-        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. } if *declaration == self.core.result.declaration)
+        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. } if self.core.result.is_some_and(|result| *declaration == result.declaration))
     }
 
     fn add_source(

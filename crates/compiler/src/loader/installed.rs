@@ -1,4 +1,3 @@
-//! Capture the first-party installation without taking authority from a request.
 use super::*;
 use std::path::Path;
 
@@ -6,14 +5,16 @@ mod collection;
 pub use collection::CollectionArtifact;
 pub(super) use collection::CollectionLinks;
 
-#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+const TARGET: &str = env!("RILL_ANALYSIS_TARGET");
+
 pub(super) const OWNERSHIP_ARCHIVE: Option<&[u8]> =
     Some(include_bytes!(env!("RILL_OWNERSHIP_ARCHIVE")));
-#[cfg(not(all(target_arch = "aarch64", target_os = "macos")))]
-pub(super) const OWNERSHIP_ARCHIVE: Option<&[u8]> = None;
 
-pub(super) fn is_ownership_source(path: &str) -> bool {
-    matches!(path, "shared.rill" | "mutex.rill" | "channel.rill")
+/// The ownership archive this toolchain pins. An installation stores exactly
+/// these bytes at `lib/rill/runtime/<target>/librill_ownership.rlib`; the
+/// loader rejects any other bytes there.
+pub fn pinned_ownership_archive() -> &'static [u8] {
+    OWNERSHIP_ARCHIVE.unwrap_or_default()
 }
 
 pub(super) fn observe_ownership_archive(
@@ -23,7 +24,7 @@ pub(super) fn observe_ownership_archive(
     if OWNERSHIP_ARCHIVE.is_none() {
         return Ok(None);
     }
-    let path = prefix.join("lib/rill/runtime/aarch64-apple-darwin/librill_ownership.rlib");
+    let path = prefix.join(format!("lib/rill/runtime/{TARGET}/librill_ownership.rlib"));
     let Some(probe) = host.probe(&path, Some(prefix))? else {
         return Ok(None);
     };
@@ -51,18 +52,17 @@ pub struct InstalledRequest {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum InstalledProfile {
-    DarwinArm64,
+    Native,
 }
 
 impl InstalledProfile {
     fn select(request: &InstalledRequest) -> Option<Self> {
-        (request.target == "aarch64-apple-darwin" && request.options.is_empty())
-            .then_some(Self::DarwinArm64)
+        (request.target == TARGET && request.options.is_empty()).then_some(Self::Native)
     }
 
     pub(super) fn metadata(self) -> &'static [MetadataEdge] {
         match self {
-            Self::DarwinArm64 => &[
+            Self::Native => &[
                 MetadataEdge {
                     path: "option.rill",
                     triggered_by: |kind| {
@@ -123,28 +123,40 @@ impl InstalledProfile {
 
     pub(super) fn conversion_metadata(self) -> &'static [&'static str] {
         match self {
-            Self::DarwinArm64 => &["bytes.rill"],
+            Self::Native => &["bytes.rill"],
         }
     }
 
     pub(super) fn error_storage(self) -> (&'static str, &'static [u8]) {
         match self {
-            Self::DarwinArm64 => (
-                "runtime/aarch64-apple-darwin/error.rs",
+            Self::Native => (
+                concat!("runtime/", env!("RILL_ANALYSIS_TARGET"), "/error.rs"),
                 include_bytes!("../../../../runtime/error/src/lib.rs"),
             ),
         }
     }
 
     pub(super) fn source(self, path: &str) -> Option<&'static [u8]> {
-        // Explicit import discovery can capture this extension. It is not a
-        // member of the baseline required by every admitted role.
         if path == "routine.rill" {
             return Some(include_bytes!("../../../../stdlib/routine.rill"));
+        }
+        if path == "output.rill" {
+            return Some(include_bytes!("../../../../stdlib/output.rill"));
+        }
+        if path == "env.rill" {
+            return Some(include_bytes!("../../../../stdlib/env.rill"));
         }
         self.sources()
             .iter()
             .find_map(|&(key, bytes)| (path == key).then_some(bytes))
+    }
+
+    pub(super) fn pinned_sources(self) -> impl Iterator<Item = (&'static str, &'static [u8])> {
+        self.sources().iter().copied().chain(
+            ["routine.rill", "output.rill", "env.rill"]
+                .into_iter()
+                .filter_map(move |path| self.source(path).map(|bytes| (path, bytes))),
+        )
     }
 
     pub(super) fn sources(self) -> &'static [(&'static str, &'static [u8])] {
@@ -154,7 +166,7 @@ impl InstalledProfile {
             };
         }
         match self {
-            Self::DarwinArm64 => pins![
+            Self::Native => pins![
                 "std.rill",
                 "core.rill",
                 "convert.rill",

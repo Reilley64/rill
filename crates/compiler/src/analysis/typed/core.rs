@@ -1,10 +1,10 @@
-//! Admission of delivered contracts from the installed capture.
 use super::*;
 use crate::analysis::scalars::BodyOwner;
 use crate::analysis::{
     Binder, Declaration, DeclarationFacts, DeclarationShape, Payload, Type, TypeTerm,
 };
-use crate::loader::{DeclarationKind, Module, Namespace, Target};
+use crate::loader::keyed::{DeclarationTable, compare_declarations};
+use crate::loader::{DeclarationKind, Module, Namespace, OptionalStandard, Target};
 
 mod inventories;
 mod result;
@@ -42,12 +42,10 @@ pub(super) struct InstalledCore<'g> {
 }
 
 impl InstalledCore<'_> {
-    /// No registration issue and no primitive overlap (metering rule 8).
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             primitives,
             conversions,
-            // Pinned role declarations: facts, not findings.
             option: _option,
             option_inspection: _option_inspection,
             result: _result,
@@ -58,8 +56,6 @@ impl InstalledCore<'_> {
     }
 }
 
-/// Check the full installed role inventory without validating provider availability.
-/// A partial capture still retains all individually validated roles.
 pub(super) fn roles_complete(
     inventory: &OrdinaryAnalysis<'_>,
     core: &InstalledCore<'_>,
@@ -68,64 +64,98 @@ pub(super) fn roles_complete(
     budget: &mut Budget,
 ) -> Work<bool> {
     let graph = inventory.graph();
-    let (Some(option), Some(result), Some(list), Some(copy), Some(dispose)) = (
-        core.option,
-        core.result,
-        collections.list,
-        core.primitives.copy,
-        core.primitives.dispose,
-    ) else {
+    let (Some(copy), Some(dispose)) = (core.primitives.copy, core.primitives.dispose) else {
         return Ok(false);
     };
-    let Some(constructor) = result.constructor else {
-        return Ok(false);
-    };
-    if core.show.is_none()
-        || core.primitives.equality.is_none()
-        || result.display.is_none()
-        || result.origin.is_none()
-        || result.observe_cause.is_none()
-        || !core.conversions.roles_complete()
-        || !ownership.roles_complete()
-        || collections.protection.iter().any(Option::is_none)
-    {
-        return Ok(false);
-    }
     if !inventories::pinned_scope(graph, budget)? {
         return Ok(false);
     }
-    let facade = pinned_module(graph, "std.rill", budget)?.unwrap();
+    let present = Present::of(graph, budget)?;
+    if present.option && core.option.is_none()
+        || present.collection && collections.list.is_none()
+        || present.format && core.show.is_none()
+        || present.compare && core.primitives.equality.is_none()
+        || present.result && core.result.is_none()
+        || present.convert && !core.conversions.roles_complete()
+        || !ownership.roles_complete()
+        || collections.protection_missing(&present)
+    {
+        return Ok(false);
+    }
+    let result = core.result;
+    if let Some(result) = result
+        && (result.constructor.is_none()
+            || result.display.is_none()
+            || result.origin.is_none()
+            || result.observe_cause.is_none())
+    {
+        return Ok(false);
+    }
+    let Some(facade) = pinned_module(graph, "std.rill", budget)? else {
+        return Ok(true);
+    };
     use Namespace::{TypeModule, ValueFunction};
-    for (name, ns, expected) in [
-        ("copy", ValueFunction, copy),
-        ("dispose", ValueFunction, dispose),
-        ("List", TypeModule, list.declaration),
-        ("Option", TypeModule, option.declaration),
-        ("Result", TypeModule, result.declaration),
-        ("Err", TypeModule, result.wrapper),
-        ("Err", ValueFunction, constructor),
-        ("Error", TypeModule, result.default_error),
-    ] {
-        let mut seen = false;
+    let expected = [
+        Some(("copy", ValueFunction, copy)),
+        Some(("dispose", ValueFunction, dispose)),
+        collections
+            .list
+            .map(|list| ("List", TypeModule, list.declaration)),
+        core.option
+            .map(|option| ("Option", TypeModule, option.declaration)),
+        result.map(|result| ("Result", TypeModule, result.declaration)),
+        result.map(|result| ("Err", TypeModule, result.wrapper)),
+        result.and_then(|result| Some(("Err", ValueFunction, result.constructor?))),
+        result.map(|result| ("Error", TypeModule, result.default_error)),
+    ];
+    for (name, ns, expected) in expected.into_iter().flatten() {
         for binding in graph.bindings() {
             budget.step(1)?;
             if binding.module == facade.key
                 && binding.name == name
                 && binding.namespace == ns
                 && binding.public
+                && !matches!(&binding.target, Target::Declaration(id) if *id == expected.id)
             {
-                if seen || !matches!(&binding.target, Target::Declaration(id) if *id == expected.id)
-                {
-                    return Ok(false);
-                }
-                seen = true;
+                return Ok(false);
             }
-        }
-        if !seen {
-            return Ok(false);
         }
     }
     Ok(true)
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Present {
+    pub option: bool,
+    pub result: bool,
+    pub collection: bool,
+    pub iter: bool,
+    pub format: bool,
+    pub compare: bool,
+    pub convert: bool,
+}
+
+impl Present {
+    pub(super) fn of(graph: &Graph, budget: &mut Budget) -> Work<Self> {
+        budget.step(graph.modules().len())?;
+        let mut present = Self::default();
+        for module in graph.modules() {
+            if !graph.is_pinned_standard_source(module) {
+                continue;
+            }
+            match module.key.path.as_str() {
+                "option.rill" => present.option = true,
+                "result.rill" => present.result = true,
+                "collection.rill" => present.collection = true,
+                "iter.rill" => present.iter = true,
+                "format.rill" => present.format = true,
+                "compare.rill" => present.compare = true,
+                "convert.rill" => present.convert = true,
+                _ => (),
+            }
+        }
+        Ok(present)
+    }
 }
 
 pub(super) fn export<'g>(
@@ -218,6 +248,16 @@ pub(super) fn check_roles<'g>(
     }))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the debug order check must match the derived order across modules"
+)]
+pub(super) fn in_derived_order<V>(table: &DeclarationTable<'_, V>) -> bool {
+    table
+        .keys()
+        .is_sorted_by(|a, b| compare_declarations(a, b).is_le())
+}
+
 pub(super) fn pinned_module<'g>(
     graph: &'g Graph,
     path: &str,
@@ -230,6 +270,17 @@ pub(super) fn pinned_module<'g>(
         }
     }
     Ok(None)
+}
+
+pub(super) fn optional_module<'g>(
+    graph: &'g Graph,
+    which: OptionalStandard,
+    budget: &mut Budget,
+) -> Work<Option<&'g Module>> {
+    budget.step(1)?;
+    Ok(graph
+        .optional_standard(which)
+        .filter(|module| graph.is_pinned_standard_source(module)))
 }
 
 fn binder_is(term: &Type<'_>, binder: &Binder<'_>) -> bool {
@@ -323,6 +374,7 @@ fn checked_inspection<'g>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analysis::installed_probe;
     use crate::loader::{Limits, Prelude, Request, Selector, load};
     use std::{collections::BTreeMap, fs};
 
@@ -360,7 +412,7 @@ mod tests {
                 copy: selector("copy"),
                 dispose: selector("dispose"),
             },
-            target: "aarch64-apple-darwin".into(),
+            target: env!("RILL_ANALYSIS_TARGET").into(),
             options: BTreeMap::new(),
             test_mode: false,
             limits: Limits::default(),
@@ -403,5 +455,63 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn one_optional_lookup_costs_one_step_whether_the_module_is_present_or_absent() {
+        const WHICH: [OptionalStandard; 7] = [
+            OptionalStandard::Routine,
+            OptionalStandard::Env,
+            OptionalStandard::Output,
+            OptionalStandard::String,
+            OptionalStandard::Core,
+            OptionalStandard::Compare,
+            OptionalStandard::Format,
+        ];
+        let Some(root) = installed_probe::probe_root() else {
+            return installed_probe::installed_probe(
+                module_path!(),
+                "one_optional_lookup_costs_one_step_whether_the_module_is_present_or_absent",
+                "",
+            );
+        };
+        let (mut present, mut absent) = (0, 0);
+        for source in [
+            "",
+            "import std::log;\n",
+            "import std::convert::into;\n",
+            "import std::routine::join;\n",
+            "import std::env::args;\n",
+        ] {
+            fs::write(root.join("main.rill"), source).unwrap();
+            for test_mode in [false, true] {
+                let graph = crate::loader::load_installed(crate::loader::InstalledRequest {
+                    entry: root.join("main.rill"),
+                    target: env!("RILL_ANALYSIS_TARGET").into(),
+                    options: BTreeMap::new(),
+                    test_mode,
+                    limits: Limits::default(),
+                })
+                .unwrap();
+                for which in WHICH {
+                    let mut budget = Budget {
+                        limits: AnalysisLimits::default(),
+                        statistics: Default::default(),
+                    };
+                    let found = optional_module(&graph, which, &mut budget).unwrap();
+                    assert_eq!(
+                        budget.statistics.work, 1,
+                        "{source:?} test_mode {test_mode} {which:?}"
+                    );
+                    assert_eq!(budget.statistics.entries, 0);
+                    if found.is_some() {
+                        present += 1;
+                    } else {
+                        absent += 1;
+                    }
+                }
+            }
+        }
+        assert!(present > 0 && absent > 0, "{present} {absent}");
     }
 }

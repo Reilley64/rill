@@ -1,4 +1,3 @@
-//! Stage the written prefix of a consuming text List literal before commitment.
 use super::*;
 
 pub(super) struct ListTextSource<'a, 'g> {
@@ -34,12 +33,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             self.module.syntax.nodes[source].kind,
             NodeKind::Bracket | NodeKind::Group
         ) || actual.access != Access::Owned
-            || !self.is_list_text(&actual.ty)
+            || !self.types.is_list_text(&actual.ty)
         {
             return Err(pending());
         }
         let flow = &self.fact(&source).ok_or_else(pending)?.flow;
-        // Preserve ordinary literals and computed sources outside this judgment.
         if flow.pending || !flow.returns || !flow.breaks.is_empty() || !flow.continues.is_empty() {
             return Err(pending());
         }
@@ -60,6 +58,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             || bracket.access != Access::Owned
             || self.module.syntax.nodes[literal].kind != NodeKind::Bracket
             || !self
+                .types
                 .typed
                 .list_role()
                 .is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
@@ -101,7 +100,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending());
         }
-        let provider = self.typed.list_operations_artifact().ok_or_else(pending)?;
+        let provider = self
+            .types
+            .typed
+            .list_operations_artifact()
+            .ok_or_else(pending)?;
         Ok(ListTextSource {
             literal,
             provider,
@@ -132,8 +135,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             self.budget.step(1)?;
             slots.push(self.slot(element, &self.value(element)?.ty)?);
         }
-        // A failed postfix exports first, then retires the preceding string
-        // residences in reverse order. No List backing exists on this edge.
         let failure = self.cleanup(source.postfix, &slots[..source.position], source.returning)?;
         let mut tail = source.returning;
         if let Some((into, backing, open)) = commitment {
@@ -179,7 +180,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     }
 }
 
-/// An ordinary List literal of record constructions with no exit edge.
 pub(super) struct ListRecordSource<'a, 'g> {
     pub(super) literal: NodeId,
     pub(super) provider: CollectionArtifact<'g>,
@@ -205,7 +205,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(pending());
         }
         let flow = &self.fact(&source).ok_or_else(pending)?.flow;
-        // Construction cannot leave early, so no stage needs an exit edge.
         if flow.pending
             || !flow.normal
             || flow.returns
@@ -233,6 +232,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             || self.module.syntax.nodes[literal].kind != NodeKind::Bracket
             || elements.is_empty()
             || !self
+                .types
                 .typed
                 .list_role()
                 .is_some_and(|role| std::ptr::eq(*declaration, &role.declaration.id))
@@ -254,7 +254,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return Err(pending());
             }
         }
-        let provider = self.typed.list_operations_artifact().ok_or_else(pending)?;
+        let provider = self
+            .types
+            .typed
+            .list_operations_artifact()
+            .ok_or_else(pending)?;
         Ok(ListRecordSource {
             literal,
             provider,
@@ -263,8 +267,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         })
     }
 
-    /// Initialize each record stage in written order, then commit them all
-    /// to `into` and continue at `open`. No stage is live on any other edge.
     pub(super) fn stage_list_record_source(
         &mut self,
         source: ListRecordSource<'a, 'g>,
@@ -278,8 +280,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             self.budget.step(1)?;
             slots.push(self.slot(element, yielded)?);
         }
-        // Commitment reads equal-width regions from the first stage.
-        let width = self.slots[slots[0]].storage(slots[0]).len();
+        let width = self.program.slots[slots[0]].storage(slots[0]).len();
         if slots
             .iter()
             .enumerate()

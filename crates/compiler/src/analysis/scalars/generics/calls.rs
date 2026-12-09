@@ -118,13 +118,16 @@ impl<'r, 'g> Checker<'r, 'g> {
         for (pattern, &argument) in call.parameters.iter().zip(&call.fact.arguments) {
             self.project_standalone(inference, argument, pattern, signature, &slots, &subs)?;
         }
-        if subs.len() == binders.len()
-            && call
-                .fact
-                .arguments
-                .iter()
-                .all(|a| inference.slots[a].ty.is_some())
-        {
+        let mut typed = subs.len() == binders.len();
+        if typed {
+            for argument in &call.fact.arguments {
+                if self.operand_slot(inference, *argument)?.ty.is_none() {
+                    typed = false;
+                    break;
+                }
+            }
+        }
+        if typed {
             if conversion_requirements == Some(false) {
                 self.defer(module, node, ScalarUnsupported::Requirements)?;
                 inference.slots.get_mut(&node).unwrap().blocked = true;
@@ -232,8 +235,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 return Ok(true);
             }
         }
-        // A child standalone frame can wait on an enclosing immediate result
-        // contract. Do not mark an unknown operation or evidence as such a read.
         if !call.family
             && inference.slots[&node].expected.is_none()
             && !producers.iter().any(|p| p.unavailable)
@@ -254,12 +255,17 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(false)
     }
 
-    pub(super) fn source_leaf(&mut self, module: &Module, mut node: NodeId) -> Work<NodeId> {
-        while module.syntax.nodes[node].kind == NodeKind::Group {
-            self.elab.step(1)?;
-            node = module.syntax.nodes[node].children[0];
-        }
-        Ok(node)
+    pub(super) fn source_leaf(&mut self, module: &Module, node: NodeId) -> Work<NodeId> {
+        peel(&mut self.elab, module, node)
+    }
+
+    pub(in crate::analysis::scalars) fn operand_slot<'i>(
+        &mut self,
+        inference: &'i Inference<'g>,
+        node: NodeId,
+    ) -> Work<&'i Slot<'g>> {
+        let leaf = self.source_leaf(inference.module, node)?;
+        Ok(&inference.slots[&leaf])
     }
 
     pub(super) fn source_equations(
@@ -292,7 +298,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 } else if outer {
                     self.accept_input(pattern, actual, binders, slots, &call.fact.substitution)?
                 } else {
-                    // This is a fresh element, not covariance of a typed tuple.
                     self.accept_input(pattern, actual, binders, slots, &[])?
                 }
             } else {
@@ -300,7 +305,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 match (pattern.as_ref(), syntax.kind) {
                     (TypeTerm::Tuple(types), NodeKind::Bracket) => {
                         if types.len() != syntax.children.len() {
-                            // The ordinary bracket pass owns the conditional arity finding.
                             if call.family {
                                 continue;
                             }
@@ -546,7 +550,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                         }
                         producer.unavailable |= producer.reads.is_empty();
                     } else {
-                        // Unknown source/evidence is not a proof of a mandatory read.
                         producer.unavailable = true;
                     }
                 }
@@ -620,8 +623,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
             })
             .collect();
-        // A prerequisite may be filled by any producer, or by a written
-        // default. Only a read common to every producer is mandatory.
         loop {
             let mut changed = false;
             for i in 0..slots.len() {
@@ -850,8 +851,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
                 return self.same(established, actual);
             }
-            // The source term has its caller's rigid binders. Leave pending
-            // outputs unbound, even beside genuinely free leaves in a tuple.
             if !matches!(equation, Equation::FreeOutput(pending) if pending.contains(&i)) {
                 slots[i] = Some(actual.clone());
             }
@@ -869,4 +868,16 @@ impl<'r, 'g> Checker<'r, 'g> {
         }
         Ok(true)
     }
+}
+
+pub(in crate::analysis::scalars) fn peel(
+    elab: &mut Analyzer<'_>,
+    module: &Module,
+    mut node: NodeId,
+) -> Work<NodeId> {
+    while module.syntax.nodes[node].kind == NodeKind::Group {
+        elab.step(1)?;
+        node = module.syntax.nodes[node].children[0];
+    }
+    Ok(node)
 }

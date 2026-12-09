@@ -15,11 +15,11 @@ Before writing or reviewing RFCs, follow [docs/rfcs/README.md](docs/rfcs/README.
 ### Toolchain development
 
 Before changing production source, tooling or CI, follow [docs/agents/development.md](docs/agents/development.md).
-For GitHub workflow names and YAML layout, also follow [.github/AGENTS.md](.github/AGENTS.md).
+Before editing or reviewing any workflow under `.github/`, also follow [.github/AGENTS.md](.github/AGENTS.md).
 
 ### Comments
 
-Before writing or reviewing a comment in Rust code, follow [docs/agents/comments.md](docs/agents/comments.md).
+Before writing or reviewing a comment in Rust code or in `stdlib/**/*.rill`, follow [docs/agents/comments.md](docs/agents/comments.md).
 
 ### Owner policies
 

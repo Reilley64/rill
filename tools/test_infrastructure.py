@@ -1,4 +1,5 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+import importlib.util
 import io
 import json
 import os
@@ -12,12 +13,28 @@ from unittest.mock import patch
 
 import yaml
 
+import check_comments
 import doctor
 from check_docs import anchors, check
 
 
 def git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+MATRIX_EXPRESSION = re.compile(r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$")
+
+
+def matrix_entries(name, event):
+    """The matrix entries, as dicts with an `os`, that the workflow's one matrix job runs on `event`."""
+    workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+    (job,) = [job for job in workflow["jobs"].values() if "matrix" in job.get("strategy", {})]
+    matrix = job["strategy"]["matrix"]
+    match = MATRIX_EXPRESSION.match(matrix["os"] if "os" in matrix else matrix["include"])
+    if not match:
+        raise AssertionError(f"{name}: the matrix must choose its platform list by event")
+    entries = json.loads(match[1] if event == "pull_request" else match[2])
+    return [entry if isinstance(entry, dict) else {"os": entry} for entry in entries]
 
 
 class DocumentationTests(unittest.TestCase):
@@ -83,6 +100,542 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(anchors('````md\n```\n# Not an anchor\n```\n````\n# Actual\n'), {"actual"})
 
 
+class CommentCheckSourceTests(unittest.TestCase):
+    def refused(self, source, **kwargs):
+        return [text for _, text in check_comments.check_source(source, **kwargs)]
+
+    def test_plain_comments_are_refused_in_every_position(self):
+        source = "// a note\nfn f() {} // trailing\n/* block */\n/*\n multi\n*/\n//// banner\n// TODO: later\n// let x = 1;\n"
+        self.assertEqual(len(self.refused(source)), 7)
+        self.assertEqual(check_comments.check_source("fn f() {}\n// note\n"), [(2, "// note")])
+
+    def test_each_keep_list_form_passes(self):
+        forms = {
+            "line license header": "// SPDX-License-Identifier: MIT\n// Copyright 2026 Rill\nfn f() {}\n",
+            "block license header": "/* Licensed under the MIT license. */\nfn f() {}\n",
+            "doc on a public item": "/// Adds one.\n#[inline]\npub fn f() {}\n",
+            "block doc on a public item": "/** Adds one. */\npub struct S;\n",
+            "doc on an enum variant": "pub enum E {\n    /// The first.\n    A,\n}\n",
+            "doc on a trait member": "pub trait T {\n    /// Runs.\n    fn run(&self);\n}\n",
+            "inner doc on a public module": "//! The crate.\npub fn f() {}\n",
+            "SAFETY on an unsafe block": "fn f() {\n    // SAFETY: the pointer is live.\n    unsafe { g() };\n}\n",
+            "SAFETY on a let": "fn f() {\n    // SAFETY: held.\n    let x = unsafe { g() };\n}\n",
+            "multi-line SAFETY on an unsafe impl": "// SAFETY: the cell is\n// only read here.\nunsafe impl Send for S {}\n",
+            "RFC link": "// docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md\nfn f() {}\n",
+            "RFC link with anchor": "// docs/rfcs/0007-ownership.md#cleanup\nfn f() {}\n",
+            "ADR link": "fn f() {} // docs/adr/0001-record.md\n",
+        }
+        for name, source in forms.items():
+            with self.subTest(form=name):
+                self.assertEqual(self.refused(source, inner_public=True), [])
+
+    def test_lookalikes_are_refused(self):
+        cases = {
+            "doc on a private item": "/// Adds one.\nfn f() {}\n",
+            "doc on a crate-visible item": "/// Adds one.\npub(crate) fn f() {}\n",
+            "doc on a private field": "pub struct S {\n    /// The count.\n    n: u32,\n}\n",
+            "inner doc on a private module": "//! The module.\nfn f() {}\n",
+            "SAFETY off an unsafe block": "// SAFETY: fine.\nfn f() {}\n",
+            "SAFETY on an unsafe fn": "// SAFETY: fine.\nunsafe fn f() {}\n",
+            "license comment after code": "fn f() {}\n// License: MIT\n",
+            "bead link with prose": "// see ri-qlh.18.6 for why\nfn f() {}\n",
+            "RFC link with prose": "// docs/rfcs/0007-ownership.md says so\nfn f() {}\n",
+            "bead id followed by prose": "// ri-qlh is why\nfn f() {}\n",
+            "bead link": "fn f() {}\n// ri-qlh.18.6\n",
+        }
+        for name, source in cases.items():
+            with self.subTest(case=name):
+                self.assertTrue(self.refused(source), source)
+
+    def test_a_doc_comment_is_not_a_contract_where_no_other_crate_can_call_the_item(self):
+        self.assertEqual(self.refused("/// Adds one.\npub fn f() {}\n", api=False), ["/// Adds one."])
+        self.assertEqual(self.refused("//! The crate.\npub fn f() {}\n", inner_public=True, api=False), ["//! The crate."])
+        self.assertEqual(self.refused("// SAFETY: held.\nunsafe impl Send for S {}\n// docs/adr/0001-record.md\n", api=False), [])
+
+    def test_a_license_is_a_header_that_begins_with_a_license_marker(self):
+        for source in [
+            "// This workaround has no license to exist, TODO.\nfn f() {}\n",
+            "// A copyright note about why this is here.\nfn f() {}\n",
+            "/* Not a licence header, only a note about SPDX. */\nfn f() {}\n",
+        ]:
+            with self.subTest(source=source):
+                self.assertTrue(self.refused(source), source)
+        for source in [
+            "// SPDX-License-Identifier: MIT\nfn f() {}\n",
+            "// Copyright 2026 Rill\n// All rights reserved.\nfn f() {}\n",
+            "/* Licensed under the MIT license. */\nfn f() {}\n",
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(self.refused(source), [], source)
+
+    def test_a_comment_naming_a_bead_is_refused_in_every_position(self):
+        for word in ["ri-qlh", "ri-ink", "ri-33m", "ri-de4wl", "ri-qlh.18.6", "ri-qlh.12", "ci-uaa1", "ri-e9t8", "ri-j60.3"]:
+            for name, source in {
+                "line": f"fn f() {{}}\n// {word}\n",
+                "trailing": f"fn f() {{}} // {word}\n",
+                "block": f"/* {word} */\nfn f() {{}}\n",
+                "doc line": f"/// The exact {word} retaining call.\npub fn f() {{}}\n",
+                "inner doc": f"//! The crate, {word}.\npub fn f() {{}}\n",
+                "SAFETY": f"fn f() {{\n    // SAFETY: held, {word}.\n    unsafe {{ g() }};\n}}\n",
+                "license": f"// Copyright 2026 Rill, {word}\nfn f() {{}}\n",
+            }.items():
+                with self.subTest(word=word, position=name):
+                    self.assertTrue(self.refused(source, inner_public=True), source)
+
+    def test_a_bead_id_outside_a_comment_or_inside_a_document_path_is_not_refused(self):
+        for name, source in {
+            "string literal": 'fn f() -> &\'static str {\n    "ri-qlh.12"\n}\n',
+            "raw string literal": 'fn f() {\n    let s = r#"// ri-33m"#;\n}\n',
+            "RFC path": "// docs/rfcs/0003-ci-foo-bar.md\nfn f() {}\n",
+            "ADR path with anchor": "// docs/adr/0001-ri-abc4.md#ri-abc4\nfn f() {}\n",
+            "lookalike word": "/// A semi-colon, the pri-vate name.\npub fn f() {}\n",
+        }.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.refused(source), [], source)
+
+    def test_a_safety_group_keeps_only_its_justification(self):
+        refused = {
+            "TODO after SAFETY": "fn f() {\n    // SAFETY: held.\n    // TODO: remove this.\n    unsafe { g() };\n}\n",
+            "NOTE after SAFETY": "fn f() {\n    // SAFETY: held.\n    // NOTE: the buffer is reused.\n    unsafe { g() };\n}\n",
+            "unsafe after a statement": "fn f() {\n    // SAFETY: held.\n    h(); unsafe { g() };\n}\n",
+            "unsafe attribute": "// SAFETY: held.\n#[unsafe(no_mangle)]\nfn f() {}\n",
+        }
+        for name, source in refused.items():
+            with self.subTest(case=name):
+                self.assertTrue(self.refused(source), source)
+        kept = "fn f() {\n    // SAFETY: the buffer outlives\n    // this call, and no other thread reads it.\n    unsafe { g() };\n}\n"
+        self.assertEqual(self.refused(kept), [])
+
+    def test_an_inner_doc_passes_only_on_a_public_module(self):
+        refused = {
+            "private nested module": "//! The file.\nmod inner {\n    //! Private.\n}\n",
+            "function body": "//! The file.\nfn f() {\n    //! Inside.\n}\n",
+            "test module": "//! The file.\n#[cfg(test)]\nmod tests {\n    //! Tests.\n}\n",
+        }
+        for name, source in refused.items():
+            with self.subTest(case=name):
+                self.assertEqual(len(self.refused(source, inner_public=True)), 1, source)
+        public = "//! The file.\npub mod inner {\n    //! The inner.\n}\n"
+        self.assertEqual(self.refused(public, inner_public=True), [])
+
+    def test_only_a_pub_item_outside_a_function_body_has_a_contract(self):
+        refused = {
+            "pub (crate)": "/// Adds one.\npub (crate) fn f() {}\n",
+            "pub (super)": "/// Adds one.\npub (super) struct S;\n",
+            "pub item in a function body": "pub fn outer() {\n    /// Inner.\n    pub struct Hidden;\n}\n",
+            "pub item in a private function body": "fn outer() {\n    /// Inner.\n    pub fn inner() {}\n}\n",
+            "pub item in a nested block of a body": "pub fn outer() {\n    if true {\n        /// Inner.\n        pub fn inner() {}\n    }\n}\n",
+        }
+        for name, source in refused.items():
+            with self.subTest(case=name):
+                self.assertEqual(len(self.refused(source)), 1, source)
+        kept = {
+            "pub fn": "/// Adds one.\npub fn f() {}\n",
+            "pub method in an impl": "impl S {\n    /// Adds one.\n    pub fn f(&self) {}\n}\n",
+            "pub item in a public module": "pub mod m {\n    /// Adds one.\n    pub fn f() {}\n}\n",
+        }
+        for name, source in kept.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.refused(source), [], source)
+
+    def test_a_field_of_a_struct_variant_of_a_pub_enum_is_public(self):
+        public = "pub enum E {\n    /// A box.\n    Box {\n        /// Its width.\n        width: i32,\n    },\n}\n"
+        self.assertEqual(self.refused(public), [])
+        private = "enum E {\n    Box {\n        /// Its width.\n        width: i32,\n    },\n}\n"
+        self.assertEqual(len(self.refused(private)), 1)
+        field = "pub struct S {\n    /// The count.\n    n: u32,\n}\n"
+        self.assertEqual(len(self.refused(field)), 1)
+
+    def test_comment_markers_in_literals_are_not_comments(self):
+        source = (
+            'fn f() -> &\'static str {\n'
+            '    let a = "// not a comment";\n'
+            '    let b = r#"/* nor "this" */"#;\n'
+            "    let c = '/';\n"
+            "    let d = '\\'';\n"
+            "    let e = b\"//\";\n"
+            '    let g = "esc \\" // still inside";\n'
+            '    "x"\n}\n'
+        )
+        self.assertEqual(self.refused(source), [])
+
+    def test_doc_text_written_as_an_attribute_is_refused(self):
+        cases = {
+            "outer": '#[doc = "Adds one."]\npub fn f() {}\n',
+            "inner": '#![doc = "The crate."]\npub fn f() {}\n',
+            "raw string": '#[doc = r#"Adds one."#]\npub fn f() {}\n',
+            "spaced": '# [ doc="Adds one." ]\npub fn f() {}\n',
+            "inside cfg_attr": '#[cfg_attr(all(), doc = "Adds one.")]\npub fn f() {}\n',
+            "on a private item": '#[doc = "Adds one."]\nfn f() {}\n',
+        }
+        for name, source in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(len(check_comments.check_source(source, inner_public=True)), 1, source)
+        self.assertEqual(check_comments.check_source('fn f() {}\n#[doc = "narration"]\nfn g() {}\n'),
+                         [(2, '#[doc = "narration"]')])
+
+    def test_doc_attributes_without_prose_pass(self):
+        cases = {
+            "hidden": "#[doc(hidden)]\npub fn f() {}\n",
+            "hidden with other attributes": "#[inline]\n#[doc(hidden)]\npub fn f() {}\n",
+            "included file": '#[doc = include_str!("../README.md")]\npub fn f() {}\n',
+            "in a string literal": 'fn f() -> &\'static str {\n    "#[doc = \\"x\\"]"\n}\n',
+            "a binding named doc": 'fn f() {\n    let doc = "x";\n}\n',
+            "in a comment form that is kept": "// docs/adr/0001-a.md\npub fn f() {}\n",
+        }
+        for name, source in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.refused(source), [], source)
+
+    def test_a_doc_attribute_is_reported_only_when_it_touches_a_changed_line(self):
+        source = '#[doc = "old"]\nfn f() {}\n#[doc = "new"]\nfn g() {}\n'
+        self.assertEqual(check_comments.check_source(source, changed={3}), [(3, '#[doc = "new"]')])
+        self.assertEqual(check_comments.check_source(source, changed=set()), [])
+
+    def test_block_comments_nest(self):
+        self.assertEqual(len(self.refused("/* outer /* inner */ still outer */\nfn f() {}\n")), 1)
+        self.assertEqual(self.refused("fn f() {}\n/* a /* b */ // c */ fn g() {}\n// docs/adr/0001-a.md\n"), ["/* a /* b */ // c */"])
+
+    def test_only_comments_touching_changed_lines_are_reported(self):
+        source = "// old\nfn f() {}\n// new\n/*\nspan\n*/\n"
+        self.assertEqual(check_comments.check_source(source, changed={3}), [(3, "// new")])
+        self.assertEqual(check_comments.check_source(source, changed={5}), [(4, "/*")])
+        self.assertEqual(check_comments.check_source(source, changed=set()), [])
+
+
+class CommentCheckRillSourceTests(unittest.TestCase):
+    def refused(self, source, **kwargs):
+        return [text for _, text in check_comments.check_rill_source(source, **kwargs)]
+
+    def test_narration_in_every_comment_position_is_refused(self):
+        source = "// a note\nexport function f(): void; // trailing\n/* block */\n/*\n multi\n*/\n/// not a doc form\n//! not a doc form\n"
+        self.assertEqual(len(self.refused(source)), 6)
+        self.assertEqual(check_comments.check_rill_source("export function f(): void;\n// note\n"), [(2, "// note")])
+
+    def test_link_only_comments_pass(self):
+        for body in ["docs/rfcs/0002-modules-and-program-loading.md#x", "docs/adr/0001-a.md"]:
+            with self.subTest(body=body):
+                self.assertEqual(self.refused(f"// {body}\nexport function f(): void;\n"), [])
+                self.assertEqual(self.refused(f"/* {body} */\nexport function f(): void;\n"), [])
+
+    def test_a_comment_naming_a_bead_is_refused(self):
+        for body in ["ri-qlh.68", "ci-7yus", "ri-33m", "ri-de4wl"]:
+            with self.subTest(body=body):
+                self.assertEqual(self.refused(f"// {body}\nexport function f(): void;\n"), [f"// {body}"])
+                self.assertEqual(self.refused(f"/* {body} */\nexport function f(): void;\n"), [f"/* {body} */"])
+        self.assertEqual(self.refused("// Copyright 2026 Rill, ri-33m\nexport function f(): void;\n"),
+                         ["// Copyright 2026 Rill, ri-33m"])
+        self.assertEqual(self.refused('export const s = "// ri-33m";\n// docs/rfcs/0003-ci-foo.md\n'), [])
+
+    def test_a_link_with_prose_around_it_is_refused(self):
+        self.assertEqual(len(self.refused("// see ri-qlh.68 for why\n// ri-qlh.68 explains it\n")), 2)
+
+    def test_a_license_header_passes_only_at_the_top_of_the_file(self):
+        header = "// Copyright 2026 The Rill Authors.\n// SPDX-License-Identifier: MIT\n"
+        self.assertEqual(self.refused(header + "export function f(): void;\n"), [])
+        self.assertEqual(len(self.refused("export function f(): void;\n" + header)), 2)
+
+    def test_comment_markers_inside_literals_are_not_comments(self):
+        source = (
+            'let a = "// not";\n'
+            'let b = "quote \\" // still text";\n'
+            'let c = r#"/* not "# ;\n'
+            "let d = '/';\n"
+            'let e = `// text ${value} /* text`;\n'
+        )
+        self.assertEqual(self.refused(source), [])
+
+    def test_a_comment_inside_a_template_hole_is_a_comment(self):
+        self.assertEqual(self.refused("let a = `x ${ y /* note */ } z`;\n"), ["/* note */"])
+        self.assertEqual(self.refused("let a = `x ${ y // note\n} z`;\n"), ["// note"])
+
+    def test_block_comments_nest(self):
+        source = "/* outer /* inner */ still outer */\nexport function f(): void;\n"
+        self.assertEqual(check_comments.check_rill_source(source), [(1, "/* outer /* inner */ still outer */")])
+
+    def test_only_comments_on_changed_lines_are_reported(self):
+        source = "// old\nexport function f(): void;\n// new\n"
+        self.assertEqual(check_comments.check_rill_source(source, changed={3}), [(3, "// new")])
+        self.assertEqual(check_comments.check_rill_source(source, changed=set()), [])
+
+
+class CommentCheckRunTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "config", "user.email", "test@example.com")
+        git(self.root, "config", "user.name", "Test")
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "base")
+        git(self.root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(self.root, "checkout", "-qb", "work")
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self):
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "change")
+
+    def run_check(self, *argv, env=None):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, env or {}), redirect_stdout(out), redirect_stderr(err):
+            code = check_comments.main(list(argv), root=self.root)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_branch_with_no_new_comment_passes_despite_old_ones(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\npub fn g() {}\n")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_an_added_plain_comment_fails_with_the_instruction(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// workaround\nfn g() {}\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/a/src/lib.rs:3: // workaround", err)
+        self.assertNotIn("old comment", err)
+        self.assertIn("Remove the comment. If it explains a workaround, fix the root cause; "
+                      "if it states a rule, write a test or a type; "
+                      "if it records a decision, link the RFC or ADR.", err)
+
+    def test_a_moved_file_keeps_its_old_comments_and_a_comment_added_in_it_fails(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n")
+        git(self.root, "mv", "crates/a", "crates/b")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+        self.write("crates/b/src/lib.rs", "// old comment\npub fn f() {}\n// added\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/lib.rs:3: // added", err)
+        self.assertNotIn("old comment", err)
+
+    def test_added_keep_list_forms_pass(self):
+        self.write("crates/a/src/lib.rs", "// old comment\n/// Adds.\npub fn f() {}\n// docs/rfcs/0003-ci-foo.md\nfn g() {}\n")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_an_added_bead_link_fails_and_the_tree_check_names_it(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// ri-qlh.12\nfn g() {}\n/// A doc, ri-33m.\npub fn h() {}\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/a/src/lib.rs:3: // ri-qlh.12", err)
+        self.assertIn("crates/a/src/lib.rs:5: /// A doc, ri-33m.", err)
+        self.assertIn("Code never names a bead", err)
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n// docs/rfcs/0003-ci-foo.md\nfn g() {}\n")
+        self.commit()
+        self.assertEqual(self.run_check("--tree")[0], 0)
+
+    def test_an_uncommitted_and_an_untracked_file_are_read(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {} // edit\n")
+        self.write("runtime/new.rs", "// fresh\n")
+        self.write("docs/note.rs", "// outside crates, runtime and tools\n")
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/a/src/lib.rs:2: // edit", err)
+        self.assertIn("runtime/new.rs:1: // fresh", err)
+        self.assertIn("docs/note.rs:1: // outside crates, runtime and tools", err)
+
+    def test_a_dispatched_run_diffs_against_the_merge_base_with_origin_main(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// first\n")
+        self.commit()
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// first\n// second\n")
+        self.commit()
+        code, _, err = self.run_check(env={"GITHUB_BASE_REF": ""})
+        self.assertEqual(code, 1)
+        self.assertIn(":3: // first", err)
+        self.assertIn(":4: // second", err)
+
+    def test_a_pull_request_run_diffs_against_its_base_branch(self):
+        git(self.root, "checkout", "-q", "main")
+        git(self.root, "checkout", "-qb", "integration")
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// integrated\n")
+        self.commit()
+        git(self.root, "update-ref", "refs/remotes/origin/integration", "HEAD")
+        git(self.root, "checkout", "-qb", "feature")
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// integrated\n// mine\n")
+        self.commit()
+        code, _, err = self.run_check(env={"GITHUB_BASE_REF": "integration"})
+        self.assertEqual(code, 1)
+        self.assertIn(":4: // mine", err)
+        self.assertNotIn("integrated", err)
+
+    def test_a_missing_base_fails_and_names_the_checkout_depth(self):
+        git(self.root, "update-ref", "-d", "refs/remotes/origin/main")
+        with self.assertRaises(SystemExit) as raised:
+            self.run_check()
+        self.assertIn("fetch-depth: 0", str(raised.exception))
+
+    def test_an_explicit_base_overrides_origin_main(self):
+        self.write("crates/a/src/lib.rs", "// old comment\npub fn f() {}\n// added\n")
+        self.commit()
+        self.assertEqual(self.run_check("--base", "HEAD")[0], 0)
+        self.assertEqual(self.run_check("--base", "HEAD~1")[0], 1)
+
+    def add_crate(self, name, *, library, files):
+        self.write(f"crates/{name}/Cargo.toml", f'[package]\nname = "{name}"\n')
+        if library:
+            self.write(f"crates/{name}/src/lib.rs", "pub fn f() {}\n")
+        for relative in files:
+            self.write(f"crates/{name}/{relative}", "/// Not a contract.\npub fn g() {}\n")
+        self.commit()
+
+    def assert_doc_refused(self, path):
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn(f"{path}:1: /// Not a contract.", err)
+
+    def test_a_doc_comment_in_a_tests_directory_is_refused(self):
+        self.add_crate("b", library=True, files=["tests/support/mod.rs"])
+        self.assert_doc_refused("crates/b/tests/support/mod.rs")
+
+    def test_a_doc_comment_in_a_benches_directory_is_refused(self):
+        self.add_crate("b", library=True, files=["benches/speed.rs"])
+        self.assert_doc_refused("crates/b/benches/speed.rs")
+
+    def test_a_doc_comment_in_an_examples_directory_is_refused(self):
+        self.add_crate("b", library=True, files=["examples/demo.rs"])
+        self.assert_doc_refused("crates/b/examples/demo.rs")
+
+    def test_a_doc_comment_in_a_binary_only_crate_is_refused(self):
+        self.add_crate("b", library=False, files=["src/main.rs", "src/util.rs"])
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/main.rs:1: /// Not a contract.", err)
+        self.assertIn("crates/b/src/util.rs:1: /// Not a contract.", err)
+
+    def test_an_inner_doc_in_a_binary_only_crate_is_refused(self):
+        self.write("crates/b/Cargo.toml", '[package]\nname = "b"\n')
+        self.write("crates/b/src/main.rs", "//! The binary.\nmod util;\nfn main() {}\n")
+        self.write("crates/b/src/util.rs", "//! Helpers.\npub fn f() {}\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/main.rs:1: //! The binary.", err)
+        self.assertIn("crates/b/src/util.rs:1: //! Helpers.", err)
+
+    def test_a_doc_comment_on_a_pub_item_in_a_library_src_passes(self):
+        self.add_crate("b", library=True, files=["src/api.rs"])
+        self.write("crates/b/src/lib.rs", "pub mod api;\n")
+        self.write("crates/b/src/api.rs", "//! The API.\n/// Adds.\npub fn g() {}\n")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_tree_mode_refuses_a_doc_comment_in_a_binary_only_crate(self):
+        self.add_crate("b", library=False, files=["src/main.rs"])
+        code, _, err = self.run_check("--tree")
+        self.assertEqual(code, 1)
+        self.assertIn("crates/b/src/main.rs:1: /// Not a contract.", err)
+
+    def test_tree_mode_reads_every_comment(self):
+        code, out, err = self.run_check("--tree")
+        self.assertEqual(code, 1)
+        self.assertIn("crates/a/src/lib.rs:1: // old comment", err)
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
+        code, out, _ = self.run_check("--tree")
+        self.assertEqual(code, 0)
+        self.assertIn("every comment", out)
+
+    def test_tree_mode_reads_a_rust_file_outside_crates_runtime_and_tools(self):
+        self.write("tests/installed/runner.rs", "//! Narration.\nfn main() {}\n")
+        self.write("build.rs", "fn main() {}\n// narration\n")
+        code, _, err = self.run_check("--tree")
+        self.assertEqual(code, 1)
+        self.assertIn("tests/installed/runner.rs:1: //! Narration.", err)
+        self.assertIn("build.rs:2: // narration", err)
+        self.write("tests/installed/runner.rs", "fn main() {}\n")
+        self.write("build.rs", "fn main() {}\n")
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
+        code, out, _ = self.run_check("--tree")
+        self.assertEqual(code, 0)
+        self.assertIn("3 Rust file(s)", out)
+
+    def test_tree_mode_reads_only_rust_and_standard_library_rill_files(self):
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
+        self.write("prototypes/a.rill", "// a note\n")
+        self.write("crates/a/tests/fixtures/a.rill", "// a note\n")
+        self.write("scripts/a.py", "# a note\n")
+        self.write(".github/workflows/a.yml", "# a note\n")
+        code, out, _ = self.run_check("--tree")
+        self.assertEqual(code, 0)
+        self.assertIn("1 Rust file(s) and 0 Rill file(s)", out)
+
+    def test_tree_mode_reads_every_standard_library_rill_file(self):
+        self.write("crates/a/src/lib.rs", "pub fn f() {}\n")
+        self.write("stdlib/a.rill", "// narration\nexport function f(): void;\n")
+        self.write("stdlib/nested/b.rill", "export function g(): void;\n// narration\n")
+        self.write("stdlib/c.rill", "// docs/adr/0001-a.md\nexport function h(): void;\n")
+        self.write("prototypes/a.rill", "// design example\n")
+        code, _, err = self.run_check("--tree")
+        self.assertEqual(code, 1)
+        self.assertIn("stdlib/a.rill:1: // narration", err)
+        self.assertIn("stdlib/nested/b.rill:2: // narration", err)
+        self.assertNotIn("stdlib/c.rill", err)
+        self.assertNotIn("prototypes", err)
+        self.write("stdlib/a.rill", "export function f(): void;\n")
+        self.write("stdlib/nested/b.rill", "export function g(): void;\n")
+        code, out, _ = self.run_check("--tree")
+        self.assertEqual(code, 0)
+        self.assertIn("1 Rust file(s) and 3 Rill file(s)", out)
+
+    def test_a_comment_added_in_a_standard_library_rill_file_fails_and_a_link_passes(self):
+        self.write("stdlib/a.rill", "export function f(): void;\n// docs/adr/0001-a.md\n")
+        self.write("prototypes/a.rill", "// design example\n")
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+        self.write("stdlib/a.rill", "export function f(): void;\n// docs/adr/0001-a.md\n// narration\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("stdlib/a.rill:3: // narration", err)
+        self.assertNotIn("prototypes", err)
+
+    def test_an_untracked_standard_library_rill_file_is_read_in_diff_mode(self):
+        self.write("stdlib/new.rill", "// narration\n")
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("stdlib/new.rill:1: // narration", err)
+
+    def test_a_comment_added_in_a_rust_file_outside_the_old_directories_fails(self):
+        self.write("tests/installed/runner.rs", "fn main() {}\n// added\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("tests/installed/runner.rs:2: // added", err)
+
+    def test_inner_docs_are_a_contract_only_on_a_public_module(self):
+        self.write("crates/a/src/lib.rs", "pub mod open;\nmod shut;\n")
+        self.write("crates/a/src/open.rs", "//! The open module.\n")
+        self.write("crates/a/src/shut.rs", "//! The shut module.\n")
+        self.commit()
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("crates/a/src/shut.rs:1", err)
+        self.assertNotIn("open.rs", err)
+
+    def test_the_repository_wires_the_check_into_check_and_ci(self):
+        tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        self.assertIn("check:comments", tasks["check"]["depends"])
+        self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py --tree")
+        self.assertIn("check:staged-executables", tasks["check"]["depends"])
+        self.assertEqual(tasks["check:staged-executables"]["run"], "python tools/check_staged_executables.py")
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            checkouts = [step for job in workflow["jobs"].values() for step in job["steps"]
+                         if step.get("uses", "").startswith("actions/checkout@")]
+            self.assertTrue(checkouts)
+            for step in checkouts:
+                with self.subTest(workflow=name):
+                    self.assertEqual(step["with"]["fetch-depth"], "0")
+
+
 class ToolSelectionTests(unittest.TestCase):
     def check(self, *, uv_version=None, override=None, wrong_path=False):
         config = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())
@@ -133,9 +686,12 @@ class WorkspaceTests(unittest.TestCase):
             ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
             cwd=doctor.ROOT, text=True))
         allowed = {"rill-collection": set(), "rill-error-storage": set(),
-                   "compiler": {"rill-collection", "rill-error-storage"},
+                   "rill-runtime": {"rill-collection"}, "rill-test-support": set(),
+                   "compiler": {"rill-collection", "rill-error-storage", "rill-test-support"},
+                   "compiler-tests": {"compiler", "rill-collection", "rill-error-storage", "rill-test-support"},
                    "ide": {"compiler"}, "lsp": {"ide"},
-                   "codegen-llvm": {"compiler"}, "cli": {"compiler", "lsp", "codegen-llvm"}}
+                   "codegen-llvm": {"compiler", "rill-test-support"},
+                   "cli": {"compiler", "lsp", "codegen-llvm", "rill-test-support"}}
         packages = {package["name"]: package for package in metadata["packages"]}
         self.assertEqual(set(packages), set(allowed))
         for name, package in packages.items():
@@ -143,42 +699,25 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(package["publish"], [])
                 internal = {dep["name"] for dep in package["dependencies"] if dep["name"] in packages}
                 self.assertLessEqual(internal, allowed[name])
-                if name in {"compiler", "ide", "lsp", "rill-collection", "rill-error-storage"}:
+                if name in {"compiler", "compiler-tests", "ide", "lsp", "rill-collection", "rill-error-storage", "rill-runtime",
+                            "rill-test-support"}:
                     self.assertFalse({"inkwell", "llvm-sys"} & {dep["name"] for dep in package["dependencies"]})
 
 
 class OwnershipArchiveTests(unittest.TestCase):
-    """build.rs sets RILL_OWNERSHIP_ARCHIVE only for aarch64-apple-darwin."""
+    """build.rs builds the first-party archive for every host, and m5 compiles on every host."""
 
-    @staticmethod
-    def gates_to_aarch64_macos(line):
-        return ("cfg(" in line and "not(" not in line
-                and 'target_arch = "aarch64"' in line and 'target_os = "macos"' in line)
-
-    def gated(self, path, lines):
-        text = "\n".join(lines)
-        if any(line.startswith("#![") and self.gates_to_aarch64_macos(line) for line in lines):
-            return True
-        for parent in (path.parent.with_suffix(".rs"), path.parent / "mod.rs"):
-            if path.name != "mod.rs" and parent.is_file() and parent != path:
-                declaration = parent.read_text().splitlines()
-                for number, line in enumerate(declaration):
-                    if line.rstrip(";").split()[-2:] == ["mod", path.stem] and number \
-                            and self.gates_to_aarch64_macos(declaration[number - 1]):
-                        return True
-        uses = [number for number, line in enumerate(lines) if 'env!("RILL_OWNERSHIP_ARCHIVE")' in line]
-        return all(any(self.gates_to_aarch64_macos(line) for line in lines[max(0, number - 3):number])
-                   for number in uses)
-
-    def test_archive_users_compile_only_for_aarch64_macos(self):
+    def test_archive_is_not_gated_to_one_host(self):
         crate = doctor.ROOT / "crates" / "compiler"
-        users = [path for path in sorted(crate.rglob("*.rs"))
-                 if "target" not in path.relative_to(crate).parts and path.name != "build.rs"
-                 and 'env!("RILL_OWNERSHIP_ARCHIVE")' in path.read_text()]
-        self.assertTrue(users)
-        ungated = [str(path.relative_to(doctor.ROOT)) for path in users
-                   if not self.gated(path, path.read_text().splitlines())]
-        self.assertEqual(ungated, [])
+        self.assertNotIn("return;", (crate / "build.rs").read_text())
+        self.assertNotIn("#![cfg(", (doctor.ROOT / "crates" / "compiler-tests" / "tests" / "m5.rs").read_text())
+        self.assertNotIn("cfg(", (crate / "src" / "loader" / "installed.rs").read_text())
+
+    def test_check_runs_the_zero_test_guard_for_m5(self):
+        tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        self.assertIn("check:m5", tasks["check"]["depends"])
+        self.assertEqual(tasks["check:m5"]["run"],
+                         "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --list | grep -c ': test$'")
 
 
 class WorkflowTests(unittest.TestCase):
@@ -210,6 +749,28 @@ class WorkflowTests(unittest.TestCase):
                                  "${{ github.workspace }}/target/ci/rustup")
 
 
+def run_scope_script(test, script, event, *changed):
+    """Run a workflow's scope step in a repository whose last commit changes the given files."""
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        git = lambda *args: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                                           cwd=root, check=True, capture_output=True)
+        git("init", "-q")
+        (root / "README.md").write_text("base\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        for file in changed:
+            (root / file).parent.mkdir(parents=True, exist_ok=True)
+            (root / file).write_text("changed\n")
+        git("add", "-A")
+        git("commit", "-q", "--allow-empty", "-m", "change")
+        output = root / "output"
+        env = {**os.environ, "EVENT_NAME": event, "GITHUB_OUTPUT": str(output)}
+        result = subprocess.run(["bash", "-e", "-c", script], cwd=root, capture_output=True, text=True, env=env)
+        test.assertEqual(result.returncode, 0, result.stderr)
+        return output.read_text().strip()
+
+
 class WorkflowTriggerTests(unittest.TestCase):
     def test_workflows_run_on_main_and_integration_pushes_and_on_every_pull_request(self):
         for name in ["check.yml", "native.yml"]:
@@ -223,26 +784,125 @@ class WorkflowTriggerTests(unittest.TestCase):
 
 class WorkflowMatrixTests(unittest.TestCase):
     BASE = ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]
-    EXPRESSION = re.compile(r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$")
-
-    def platforms(self, name, event):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-        (job,) = workflow["jobs"].values()
-        match = self.EXPRESSION.match(job["strategy"]["matrix"]["os"])
-        self.assertTrue(match, "the matrix must choose its platform list by event")
-        return json.loads(match[1] if event == "pull_request" else match[2])
 
     def test_a_pull_request_runs_three_platforms_and_a_push_or_dispatch_runs_four(self):
         for name in ["check.yml", "native.yml"]:
             with self.subTest(workflow=name):
-                self.assertEqual(self.platforms(name, "pull_request"), self.BASE)
+                self.assertEqual([entry["os"] for entry in matrix_entries(name, "pull_request")], self.BASE)
                 for event in ["push", "workflow_dispatch"]:
-                    self.assertEqual(self.platforms(name, event), [*self.BASE, "macos-15-intel"])
+                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], [*self.BASE, "macos-15-intel"])
+
+    def test_every_native_entry_names_its_llvm_archive(self):
+        for event in ["pull_request", "push", "workflow_dispatch"]:
+            with self.subTest(event=event):
+                for entry in matrix_entries("native.yml", event):
+                    self.assertTrue(entry.get("llvm"), f"{entry['os']} has no llvm value for matrix.llvm")
+
+
+class ConcurrencyTests(unittest.TestCase):
+    def test_a_newer_push_to_a_pull_request_cancels_its_run_and_nothing_else_is_cancelled(self):
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            with self.subTest(workflow=name):
+                concurrency = workflow["concurrency"]
+                self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
+                group = concurrency["group"]
+                self.assertIn("github.workflow", group)
+                self.assertIn("github.event_name == 'pull_request'", group)
+                self.assertIn("github.event.pull_request.number", group)
+                self.assertIn("github.run_id", group)
+
+    def test_a_run_that_is_not_a_pull_request_run_has_a_group_of_its_own(self):
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            with self.subTest(workflow=name):
+                group = workflow["concurrency"]["group"]
+                condition, _, alternative = group.partition(" && ")[2].partition(" || ")
+                self.assertTrue(condition.startswith("format('pr-{0}', github.event.pull_request.number)"), group)
+                self.assertEqual(alternative.rstrip(" }"), "format('run-{0}', github.run_id)")
+
+    def test_the_two_workflows_never_share_a_group(self):
+        groups = [yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)["concurrency"]["group"]
+                  for name in ["check.yml", "native.yml"]]
+        self.assertTrue(all(group.startswith("${{ github.workflow }}-") for group in groups))
+
+
+class ScaffoldScopeTests(unittest.TestCase):
+    SCOPE = "Setup: Decide whether code paths changed"
+    GATE = "steps.scope.outputs.code == 'true'"
+    DOCS = "Policy: Check the documentation and the comments"
+    UNGATED = ["Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
+
+    def steps(self):
+        workflow = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
+        return workflow["jobs"]["check"]["steps"]
+
+    def scope(self, event, *changed):
+        script = next(step["run"] for step in self.steps() if step["name"] == self.SCOPE)
+        return run_scope_script(self, script, event, *changed)
+
+    def test_a_docs_only_pull_request_skips_the_cargo_steps_and_a_code_pull_request_runs_them(self):
+        self.assertEqual(self.scope("pull_request", "docs/a.md", "README.md", "GLOSSARY.md", ".github/AGENTS.md", "assets/icon.svg"), "code=false")
+        self.assertEqual(self.scope("pull_request"), "code=false")
+        for path in ["crates/cli/src/main.rs", "crates/compiler-tests/tests/m5.rs", "stdlib/a.rill", "runtime/a.c", "tests/a.rs",
+                     "tools/check_docs.py", "tools/llvm/a.py", "prototypes/21-diagnostics/a.json", "experiments/a/test_a.py",
+                     ".githooks/pre-push", ".github/workflows/check.yml", ".github/workflows/native.yml", "Cargo.toml", "Cargo.lock",
+                     "clippy.toml", "mise.toml", "mise.lock"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.scope("pull_request", "docs/a.md", path), "code=true")
+
+    def test_pushes_and_dispatch_always_run_in_full(self):
+        for event in ["push", "workflow_dispatch"]:
+            with self.subTest(event=event):
+                self.assertEqual(self.scope(event, "docs/a.md"), "code=true")
+                self.assertEqual(self.scope(event), "code=true")
+
+    def test_the_scope_step_follows_the_checkout_and_every_cargo_step_is_gated_on_it(self):
+        steps = self.steps()
+        names = [step["name"] for step in steps]
+        self.assertEqual(names[:2], self.UNGATED[:2])
+        self.assertEqual([step["name"] for step in steps if "if" not in step], self.UNGATED[:4])
+        for step in steps:
+            if step["name"] not in self.UNGATED:
+                with self.subTest(step=step["name"]):
+                    self.assertTrue(step["if"].startswith(self.GATE), step["if"])
+        for name in ["Setup: Restore the Cargo build cache", "Test and scan: Check the LLVM-free scaffold",
+                     "Build: Build the CLI scaffold", "Scan: Validate GitHub workflows", "Policy: Preserve the committed locks"]:
+            with self.subTest(step=name):
+                [step] = [step for step in steps if step["name"] == name]
+                self.assertEqual(step["if"], self.GATE)
+
+    def test_the_documentation_checks_run_exactly_when_the_repository_checks_do_not(self):
+        steps = self.steps()
+        [docs] = [step for step in steps if step["name"] == self.DOCS]
+        self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
+        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\n")
+        tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        self.assertIn("check:docs", tasks["check"]["depends"])
+        self.assertIn("check:comments", tasks["check"]["depends"])
+        [full] = [step for step in steps if step.get("run") == "mise run check"]
+        self.assertEqual(full["if"], self.GATE)
+
+    def test_the_check_job_is_never_skipped_and_a_push_runs_it_on_four_platforms(self):
+        job = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)["jobs"]["check"]
+        self.assertNotIn("if", job)
+        self.assertEqual(len(matrix_entries("check.yml", "push")), 4)
+
+    def test_a_rust_file_outside_the_code_paths_is_still_checked_for_comments(self):
+        self.assertEqual(self.scope("pull_request", "docs/deep/a.rs"), "code=false")
+        [docs] = [step for step in self.steps() if step["name"] == self.DOCS]
+        self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
+        self.assertIn("mise run check:comments", docs["run"])
 
 
 class NativeAcceptanceTests(unittest.TestCase):
-    STEP = "Test: Verify native runtime acceptance is unavailable"
+    BUILD_STEP = "Build: Stage the prototypes installation"
+    TEST_STEP = "Test: Run the prototype acceptance through the staged rill"
+    RUNTIME_STEP = "Test: Verify native runtime acceptance is unavailable"
+    RELEASE_STEP = "Build and test: Verify the product gates stop at the unavailable build task"
     SCOPE = "Setup: Decide whether native paths changed"
+    GATE = "steps.scope.outputs.native == 'true'"
+    BUILD_STUB = f'exec "{sys.executable}" tools/unavailable.py build\n'
 
     def native_steps(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
@@ -250,33 +910,51 @@ class NativeAcceptanceTests(unittest.TestCase):
 
     def scope(self, event, *changed):
         script = next(step["run"] for step in self.native_steps() if step["name"] == self.SCOPE)
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            git = lambda *args: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                                               cwd=root, check=True, capture_output=True)
-            git("init", "-q")
-            (root / "README.md").write_text("base\n")
-            git("add", "-A")
-            git("commit", "-q", "-m", "base")
-            for file in changed:
-                (root / file).parent.mkdir(parents=True, exist_ok=True)
-                (root / file).write_text("changed\n")
-            git("add", "-A")
-            git("commit", "-q", "--allow-empty", "-m", "change")
-            output = root / "output"
-            env = {**os.environ, "EVENT_NAME": event, "GITHUB_OUTPUT": str(output)}
-            result = subprocess.run(["bash", "-e", "-c", script], cwd=root, capture_output=True, text=True, env=env)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return output.read_text().strip()
+        return run_scope_script(self, script, event, *changed)
 
     def test_a_docs_only_pull_request_skips_the_heavy_steps_and_a_code_pull_request_runs_them(self):
         self.assertEqual(self.scope("pull_request", "docs/a.md", "tools/other.py", "README.md"), "native=false")
         self.assertEqual(self.scope("pull_request"), "native=false")
         for path in ["crates/cli/src/main.rs", "stdlib/a.rill", "runtime/a.c", "tests/a.rs", "tools/unavailable.py",
-                     "tools/llvm/a.py", "Cargo.toml", "Cargo.lock", "mise.toml", "mise.lock",
+                     "tools/stage_typed_installation.py", "tools/llvm/a.py", "Cargo.toml", "Cargo.lock", "mise.toml", "mise.lock",
                      ".github/workflows/native.yml"]:
             with self.subTest(path=path):
                 self.assertEqual(self.scope("pull_request", "docs/a.md", path), "native=true")
+
+    NATIVE_RUN = re.compile(r"mise run ([\w:-]+)")
+    INCLUDED = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
+
+    def native_inputs(self):
+        """Every repository path the Native steps read: files the tests embed, and tools the mise tasks run."""
+        root = doctor.ROOT
+        paths = set()
+        for source in [*(root / "crates/cli/tests").rglob("*.rs"), *(root / "crates/codegen-llvm").rglob("*.rs")]:
+            for literal in self.INCLUDED.findall(source.read_text()):
+                paths.add((source.parent / literal).resolve().relative_to(root).as_posix())
+        tasks = doctor.tomllib.loads((root / "mise.toml").read_text())["tasks"]
+        pending = [match for step in self.native_steps() for match in self.NATIVE_RUN.findall(step.get("run", ""))]
+        seen = set()
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            task = tasks[name]
+            pending += task.get("depends", [])
+            commands = [task["run"]] if isinstance(task["run"], str) else task["run"]
+            paths.update(path for command in commands for path in re.findall(r"tools/[\w/.-]+\.py", command))
+        return paths
+
+    def test_every_input_the_native_steps_read_is_in_the_pull_request_scope(self):
+        inputs = self.native_inputs()
+        self.assertIn("prototypes/00-hello.rill", inputs)
+        self.assertIn("tools/doctor.py", inputs)
+        for path in sorted(inputs):
+            with self.subTest(path=path):
+                self.assertEqual(self.scope("pull_request", "docs/a.md", path), "native=true")
+
+    def test_a_prototype_change_runs_the_native_steps(self):
+        self.assertEqual(self.scope("pull_request", "prototypes/07-modules/a.rill"), "native=true")
 
     def test_pushes_and_dispatch_always_run_the_heavy_steps(self):
         for event in ["push", "workflow_dispatch"]:
@@ -289,15 +967,21 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertEqual(names[:2], ["Source: Check out the repository", self.SCOPE])
         for step in steps[2:]:
             with self.subTest(step=step["name"]):
-                self.assertIn(step.get("if"), ["steps.scope.outputs.native == 'true'",
-                                               "github.event_name == 'workflow_dispatch'"])
+                condition = step.get("if", "")
+                self.assertTrue(self.GATE in condition or condition == "github.event_name == 'workflow_dispatch'", condition)
+        for name in ["Setup: Restore the Cargo build cache", "Setup: Install the trimmed LLVM",
+                     "Test: Run the LLVM backend smoke", self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
+            with self.subTest(step=name):
+                [step] = [step for step in steps if step["name"] == name]
+                self.assertEqual(step["if"], self.GATE)
+        [save] = [step for step in steps if step["name"] == "Setup: Save the Cargo build cache"]
+        self.assertTrue(save["if"].startswith(self.GATE + "\n&& ") or save["if"].startswith(self.GATE + " && "), save["if"])
 
-    def run_step(self, mise_script):
+    def run_step(self, mise_script, step_name, command):
         steps = self.native_steps()
-        self.assertEqual([step["name"] for step in steps].count(self.STEP), 1)
-        script = next(step["run"] for step in steps if step["name"] == self.STEP)
-        self.assertEqual([step["name"] for step in steps if "mise run test:runtime" in step.get("run", "")],
-                         [self.STEP])
+        self.assertEqual([step["name"] for step in steps].count(step_name), 1)
+        script = next(step["run"] for step in steps if step["name"] == step_name)
+        self.assertEqual([step["name"] for step in steps if command in step.get("run", "")], [step_name])
         with tempfile.TemporaryDirectory() as directory:
             mise = Path(directory) / "mise"
             mise.write_text("#!/bin/sh\n" + mise_script)
@@ -306,15 +990,251 @@ class NativeAcceptanceTests(unittest.TestCase):
             return subprocess.run(["bash", "-e", "-c", script], cwd=doctor.ROOT,
                                   capture_output=True, text=True, env=env)
 
-    def test_the_stub_is_asserted_so_the_job_is_not_red_by_design(self):
-        result = self.run_step(f'[ "$1 $2" = "run test:runtime" ] && exec "{sys.executable}" tools/unavailable.py test:runtime\nexit 64\n')
+    def test_the_prototype_steps_run_the_real_tasks_against_the_llvm_prefix(self):
+        steps = self.native_steps()
+        names = [step["name"] for step in steps]
+        for name, command in [(self.BUILD_STEP, "mise run build:prototypes"),
+                              (self.TEST_STEP, "mise run test:prototypes")]:
+            with self.subTest(step=name):
+                [step] = [step for step in steps if step["name"] == name]
+                self.assertEqual(step["run"], command)
+                self.assertEqual(step["env"]["LLVM_SYS_231_PREFIX"],
+                                 "${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ matrix.llvm }}")
+                self.assertEqual(step["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
+        self.assertLess(names.index(self.BUILD_STEP), names.index(self.TEST_STEP))
+        self.assertEqual([step["name"] for step in steps if "test:runtime" in step.get("run", "")], [self.RUNTIME_STEP])
+
+    def test_the_runtime_stub_is_asserted_on_every_run_that_runs_the_native_steps(self):
+        step = next(step for step in self.native_steps() if step["name"] == self.RUNTIME_STEP)
+        self.assertEqual(step["if"], "steps.scope.outputs.native == 'true'")
+
+    def test_the_runtime_stub_is_asserted_so_the_job_is_not_red_by_design(self):
+        result = self.run_step(
+            f'[ "$1 $2" = "run test:runtime" ] && exec "{sys.executable}" tools/unavailable.py test:runtime\nexit 64\n',
+            self.RUNTIME_STEP, "mise run test:runtime")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_a_real_runtime_result_or_other_failure_still_fails_the_job(self):
+    def test_a_real_runtime_result_or_other_failure_still_fails_the_runtime_step(self):
         for script in ["exit 0\n", "echo 'compile error' >&2\nexit 1\n",
                        "echo 'unrelated is not implemented in this scaffold' >&2\nexit 2\n"]:
             with self.subTest(script=script):
-                self.assertNotEqual(self.run_step(script).returncode, 0)
+                result = self.run_step(script, self.RUNTIME_STEP, "mise run test:runtime")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("::error::test:runtime no longer reports the scaffold stub", result.stdout)
+
+    def run_release(self, mise_script):
+        guard = '[ "$1 $2" != "run verify:product-gates" ] && exit 64\n'
+        return self.run_step(guard + mise_script, self.RELEASE_STEP, "mise run verify:product-gates")
+
+    def test_the_release_step_runs_only_on_dispatch(self):
+        step = next(step for step in self.native_steps() if step["name"] == self.RELEASE_STEP)
+        self.assertEqual(step["if"], "github.event_name == 'workflow_dispatch'")
+
+    def test_the_release_step_runs_the_product_gates_and_not_the_repository_checks(self):
+        step = next(step for step in self.native_steps() if step["name"] == self.RELEASE_STEP)
+        self.assertIn("mise run verify:product-gates", step["run"])
+        self.assertNotIn("verify:release", step["run"])
+        self.assertNotIn("mise run check", step["run"])
+
+    def test_the_build_stub_is_asserted(self):
+        result = self.run_release(self.BUILD_STUB)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_failing_gate_still_fails_the_release_step(self):
+        for script in ["echo 'gate failed' >&2\nexit 1\n", "echo 'gate failed' >&2\nexit 2\n",
+                       "echo 'build is not implemented in this scaffold' >&2\nexit 1\n"]:
+            with self.subTest(script=script):
+                self.assertNotEqual(self.run_release(script).returncode, 0)
+
+    def test_a_changed_stub_or_a_successful_release_fails_the_release_step(self):
+        for script in ["exit 0\n", "echo 'build exists' >&2\nexit 2\n",
+                       "echo 'unrelated is not implemented in this scaffold' >&2\nexit 2\n"]:
+            with self.subTest(script=script):
+                result = self.run_release(script)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("::error::verify:product-gates no longer stops at the build stub", result.stdout)
+
+
+class SharedSuiteTests(unittest.TestCase):
+    def tasks(self):
+        return doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+
+    def test_the_release_task_still_runs_everything_and_the_ci_task_runs_all_but_the_checks(self):
+        tasks = self.tasks()
+        self.assertEqual(tasks["verify:release"]["run"],
+                         ["mise run check", "mise run build", "mise run test:language", "mise run test:stdlib", "mise run test:runtime"])
+        self.assertEqual(tasks["verify:product-gates"]["run"], tasks["verify:release"]["run"][1:])
+        self.assertNotIn("depends", tasks["verify:release"])
+        self.assertNotIn("depends", tasks["verify:product-gates"])
+
+    def test_native_acceptance_calls_no_task_that_runs_the_checks_scaffold_checks_runs(self):
+        workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
+        scripts = "\n".join(step.get("run", "") for step in workflow["jobs"]["native"]["steps"])
+        self.assertNotRegex(scripts, r"mise run (check|verify:release)\b")
+        check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertIn("mise run check", [step.get("run") for step in check["jobs"]["check"]["steps"]])
+
+    def test_scaffold_checks_runs_wherever_native_acceptance_runs(self):
+        triggers = {}
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            triggers[name] = workflow["on"]
+        self.assertEqual(triggers["check.yml"], triggers["native.yml"])
+
+    def test_scaffold_checks_runs_on_the_platforms_native_acceptance_runs_on(self):
+        for event in ["pull_request", "push", "workflow_dispatch"]:
+            with self.subTest(event=event):
+                self.assertEqual([entry["os"] for entry in matrix_entries("check.yml", event)],
+                                 [entry["os"] for entry in matrix_entries("native.yml", event)])
+
+
+class CargoCacheTests(unittest.TestCase):
+    CACHE_PIN = re.compile(r"^actions/cache/(restore|save)@[0-9a-f]{40}$")
+    HASH = "${{ hashFiles('Cargo.lock', 'mise.lock') }}"
+    MAIN_OR_INTEGRATION = "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/'))"
+    WORKFLOWS = [("check.yml", "check", "check"), ("native.yml", "native", "native")]
+    SCOPE_GATES = {"check.yml": "steps.scope.outputs.code == 'true'", "native.yml": "steps.scope.outputs.native == 'true'"}
+
+    def load(self, file, job):
+        workflow = yaml.load((doctor.ROOT / ".github/workflows" / file).read_text(), Loader=yaml.BaseLoader)
+        return workflow, workflow["jobs"][job]
+
+    def cache_steps(self, file, job):
+        steps = self.load(file, job)[1]["steps"]
+        return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
+
+    def systems(self, file, job):
+        return [entry["os"] for entry in matrix_entries(file, "push")]
+
+    def test_the_cargo_cache_is_restored_by_every_in_scope_run_and_keyed_by_workflow_platform_and_lockfiles(self):
+        for file, job, prefix in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                steps, cache = self.cache_steps(file, job)
+                restore = [step for step in cache if "/restore@" in step["uses"]]
+                self.assertEqual(len(restore), 1)
+                [restore] = restore
+                self.assertRegex(restore["uses"], self.CACHE_PIN)
+                self.assertEqual(restore["with"]["key"], f"cargo-{prefix}-${{{{ matrix.os }}}}-lock-{self.HASH}")
+                self.assertEqual(restore["with"]["restore-keys"].strip(), f"cargo-{prefix}-${{{{ matrix.os }}}}-lock-")
+                self.assertNotIn("github.sha", restore["with"]["key"])
+                self.assertNotIn("mise.toml", restore["with"]["key"])
+                self.assertEqual(restore["if"], self.SCOPE_GATES[file])
+                first_build = next(i for i, s in enumerate(steps) if re.search(r"^mise run (check|setup:llvm)$", s.get("run", ""), re.M))
+                self.assertLess(steps.index(restore), first_build)
+
+    def test_the_two_workflows_never_share_a_cache_entry(self):
+        keys = {file: self.cache_steps(file, job)[1][0]["with"]["key"] for file, job, _ in self.WORKFLOWS}
+        self.assertEqual(len(set(keys.values())), 2)
+        for file, _, prefix in self.WORKFLOWS:
+            other = next(other for other, _, _ in self.WORKFLOWS if other != file)
+            restore_keys = self.cache_steps(file, "check" if file == "check.yml" else "native")[1][0]["with"]["restore-keys"]
+            for line in restore_keys.splitlines():
+                self.assertFalse(keys[other].replace("${{ matrix.os }}", "ubuntu-24.04").startswith(line.replace("${{ matrix.os }}", "ubuntu-24.04")))
+
+    def test_a_platform_never_restores_another_platforms_cache(self):
+        for file, job, _ in self.WORKFLOWS:
+            systems = self.systems(file, job)
+            [restore] = [step for step in self.cache_steps(file, job)[1] if "/restore@" in step["uses"]]
+
+            def render(template, system):
+                return template.replace("${{ matrix.os }}", system).replace(self.HASH, "HASH")
+
+            for system in systems:
+                prefixes = [render(line, system) for line in restore["with"]["restore-keys"].splitlines()]
+                for other in systems:
+                    with self.subTest(workflow=file, system=system, other=other):
+                        key = render(restore["with"]["key"], other)
+                        self.assertEqual(any(key.startswith(prefix) for prefix in prefixes), system == other)
+
+    def test_only_main_and_integration_runs_save_the_cargo_cache_once_per_lockfile(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                steps, cache = self.cache_steps(file, job)
+                [restore] = [step for step in cache if "/restore@" in step["uses"]]
+                save = [step for step in cache if "/save@" in step["uses"]]
+                self.assertEqual(len(save), 1)
+                [save] = save
+                self.assertRegex(save["uses"], self.CACHE_PIN)
+                self.assertEqual(save["with"]["path"], restore["with"]["path"])
+                self.assertEqual(save["with"]["key"], restore["with"]["key"])
+                self.assertEqual(steps[-1], save)
+                condition = " ".join(save["if"].split())
+                self.assertIn(f"steps.{restore['id']}.outputs.cache-hit != 'true'", condition)
+                self.assertIn(self.MAIN_OR_INTEGRATION, condition)
+                self.assertNotIn("pull_request", condition)
+                self.assertIn(self.SCOPE_GATES[file], condition)
+
+    def test_a_slow_or_failed_save_cannot_fail_the_job(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                [save] = [step for step in self.cache_steps(file, job)[1] if "/save@" in step["uses"]]
+                self.assertEqual(save["continue-on-error"], "true")
+                self.assertLessEqual(int(save["timeout-minutes"]), 5)
+
+    def test_ci_builds_are_not_incremental_so_the_cached_target_directory_stays_small(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                self.assertEqual(self.load(file, job)[0]["env"]["CARGO_INCREMENTAL"], "0")
+
+    def test_ci_builds_keep_line_tables_only_so_backtraces_name_file_and_line(self):
+        for file, job, _ in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                env = self.load(file, job)[0]["env"]
+                self.assertEqual(env["CARGO_PROFILE_DEV_DEBUG"], "line-tables-only")
+                self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG"], "line-tables-only")
+
+    def test_the_two_workflows_cache_the_same_paths(self):
+        paths = {self.cache_steps(file, job)[1][0]["with"]["path"] for file, job, _ in self.WORKFLOWS}
+        self.assertEqual(len(paths), 1)
+
+    def test_one_entry_per_workflow_and_platform_survives_on_each_branch(self):
+        for file, job, prefix in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                workflow, build = self.load(file, job)
+                prune = workflow["jobs"]["prune"]
+                self.assertEqual(prune["needs"], job)
+                condition = " ".join(prune["if"].split())
+                self.assertIn("github.event_name == 'push'", condition)
+                self.assertIn(self.MAIN_OR_INTEGRATION, condition)
+                self.assertEqual(prune["permissions"], {"actions": "write"})
+                self.assertNotIn("actions", workflow.get("permissions", {}))
+                self.assertNotIn("permissions", build)
+                self.assertFalse([step for step in prune["steps"] if "uses" in step], "the prune job runs no third-party code")
+                [step] = prune["steps"]
+                script = step["run"]
+                self.assertIn(f'--key "cargo-{prefix}-$os-lock-"', script)
+                self.assertIn('--ref "$GITHUB_REF"', script)
+                self.assertIn("--sort created_at --order desc", script)
+                self.assertIn(".[1:]", script)
+                for system in self.systems(file, job):
+                    self.assertIn(system, script)
+
+    def run_prune(self, file, listing):
+        _, prune = self.load(file, "prune")
+        script = prune["steps"][0]["run"]
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "log"
+            gh = Path(directory) / "gh"
+            gh.write_text(
+                "#!/bin/sh\n"
+                f'echo "$@" >> {log}\n'
+                'if [ "$1 $2" = "cache list" ]; then\n'
+                '  key=""; while [ $# -gt 0 ]; do [ "$1" = "--key" ] && key="$2"; shift; done\n'
+                f'  cat {directory}/"$key".json 2>/dev/null | python3 -c "import json,sys; [print(i) for i in json.load(sys.stdin)[1:]]"\n'
+                "fi\n")
+            gh.chmod(0o755)
+            for key, ids in listing.items():
+                (Path(directory) / f"{key}.json").write_text(json.dumps(ids))
+            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}", "GITHUB_REF": "refs/heads/integration/x"}
+            result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [line for line in log.read_text().splitlines() if line.startswith("cache delete")]
+
+    def test_the_prune_step_deletes_every_entry_but_the_newest_of_its_workflow_and_platform(self):
+        for file, _, prefix in self.WORKFLOWS:
+            with self.subTest(workflow=file):
+                listing = {f"cargo-{prefix}-ubuntu-24.04-lock-": [30, 20, 10], f"cargo-{prefix}-macos-15-lock-": [7]}
+                self.assertEqual(self.run_prune(file, listing), ["cache delete 20", "cache delete 10"])
 
 
 class TestTaskTests(unittest.TestCase):
@@ -322,10 +1242,10 @@ class TestTaskTests(unittest.TestCase):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertEqual(tasks["test"]["depends"], ["doctor"])
         self.assertEqual(tasks["test"]["run"],
-                         "cargo test --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage")
+                         "cargo test --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support")
         self.assertEqual(tasks["test:compiler"]["depends"], ["doctor"])
         self.assertEqual(tasks["test:compiler"]["run"],
-                         "cargo test --locked -p compiler --no-default-features")
+                         "cargo test --locked -p compiler -p compiler-tests --no-default-features")
 
     def test_check_reuses_tests_and_keeps_formatting_and_clippy(self):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
@@ -333,7 +1253,8 @@ class TestTaskTests(unittest.TestCase):
         self.assertIn("check:rust", tasks["check"]["depends"])
         self.assertEqual(tasks["check:rust"]["run"], [
             "cargo fmt --all -- --check",
-            "cargo clippy --locked --no-default-features -p compiler -p ide -p lsp -p cli -p rill-collection -p rill-error-storage --all-targets -- -D warnings",
+            "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings",
+            "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings",
         ])
 
 
@@ -399,6 +1320,26 @@ class ScaffoldStatusTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn("not implemented", result.stderr)
                 self.assertIn(name, result.stderr)
+
+
+class StageTypedInstallationTests(unittest.TestCase):
+    def load(self):
+        spec = importlib.util.spec_from_file_location("stage_typed_installation_under_test", Path(__file__).with_name("stage_typed_installation.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_importing_the_module_runs_no_subprocess(self):
+        with patch("subprocess.run", side_effect=AssertionError("a subprocess ran at import")):
+            self.load()
+
+    def test_the_host_profile_is_read_from_rustc_once(self):
+        module = self.load()
+        completed = subprocess.CompletedProcess([], 0, stdout="rustc 1\nhost: x86_64-unknown-linux-gnu\n")
+        with patch("subprocess.run", return_value=completed) as run:
+            self.assertEqual(module.host_profile(), "x86_64-unknown-linux-gnu")
+            self.assertEqual(module.host_profile(), "x86_64-unknown-linux-gnu")
+        run.assert_called_once()
 
 
 if __name__ == "__main__":

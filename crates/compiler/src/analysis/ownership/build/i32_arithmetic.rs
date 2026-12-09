@@ -1,7 +1,5 @@
 use super::*;
 
-/// An operand of a checked addition: a local's own slot, or a scratch slot
-/// that holds a field read or a product until the addition has read it.
 #[derive(Clone, Copy)]
 enum Operand {
     Local(Slot),
@@ -18,8 +16,6 @@ impl Operand {
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    /// Admit `local * literal` and addition of a local or that product to a
-    /// local. The reads use the actual scalar slots, not initializer values.
     pub(super) fn checked_i32_arithmetic(
         &mut self,
         node: NodeId,
@@ -58,8 +54,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 } else {
                     self.arithmetic_operand(left, node, left_depth)?
                 };
-                // The addition reads the left operand, then the right. A scratch
-                // slot ends after it, the left before the right.
                 let mut next = next;
                 for operand in [right, left] {
                     if let Operand::Field(slot, site, _) | Operand::Product(slot, site, _) = operand
@@ -80,7 +74,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     pc = self.expression(site, Some(slot), pc, site_depth)?;
                 }
                 match left {
-                    // The multiplication can trap before the right operand is read.
                     Operand::Product(slot, site, site_depth) => {
                         let product = self.normal_value(site)?;
                         self.checked_i32_arithmetic(site, product, Some(slot), pc, site_depth)
@@ -95,9 +88,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
     }
 
-    /// Whether a binding of type `ty` is written `&mut record.field`: an
-    /// exclusive `i32` field of a local record, owned and one projection deep.
-    /// Screened from syntax and facts already in hand, so it costs nothing.
     pub(super) fn exclusive_field_reborrow(&self, initializer: NodeId, ty: &Type<'g>) -> bool {
         let syntax = &self.module.syntax.nodes;
         let (NodeKind::Prefix("&mut"), &[field]) = (
@@ -132,11 +122,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             })
     }
 
-    /// Admit `*parameter += literal` through an incoming `&mut i32`: read the
-    /// referent, add the literal with the checked scalar addition, install the
-    /// sum through the descriptor and end the scratch slots. The descriptor
-    /// may also be an `&mut i32` field of a local record, `*record.field +=
-    /// literal` (RFC 0007 O7): its member slot carries the record's loan.
     pub(super) fn add_through_exclusive_i32(
         &mut self,
         node: NodeId,
@@ -145,7 +130,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         let pending = Stop::Pending(node);
         let syntax = &self.module.syntax.nodes;
-        // Screen from the written shape before any charge.
         let [left, right] = *syntax[node].children.as_slice() else {
             return Err(pending);
         };
@@ -161,7 +145,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if syntax[target].kind != NodeKind::ValueReference && !member_target {
             return Err(pending);
         }
-        // Facts already in hand: `value` reads them without a charge.
         let target_facts = self.value(target)?;
         let TypeTerm::Reference {
             mutable: true,
@@ -189,18 +172,19 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending);
         }
-        // A local descriptor must be written `&mut record.field`. The count is
-        // zero, so ruling the form out costs nothing, unless some binding in
-        // the body was written that way.
         let mut local_descriptor = None;
         match path.root.kind {
-            // The descriptor is the record's own member slot, resolved below
-            // like a parameter's.
             DeclarationKind::Binding if member_target => {}
             DeclarationKind::Parameter => {}
-            DeclarationKind::Binding if self.exclusive_field_reborrows != 0 => {
+            DeclarationKind::Binding if self.bindings.exclusive_field_reborrows != 0 => {
+                if target_facts
+                    .initializer
+                    .is_some_and(|init| !self.exclusive_field_reborrow(init, &target_facts.ty))
+                {
+                    return Err(pending);
+                }
                 let slot = self.place(target)?;
-                if !self.slots[slot].exclusive_field_reborrow {
+                if !self.program.slots[slot].exclusive_field_reborrow {
                     return Err(pending);
                 }
                 local_descriptor = Some(slot);
@@ -250,8 +234,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.expression(left, Some(current), operand_init, depth + 1)
     }
 
-    /// Evaluate both `i32` operands left to right into scratch slots, which
-    /// the comparison ends, then initialize the `bool` result.
     pub(super) fn i32_equality(
         &mut self,
         node: NodeId,
@@ -276,7 +258,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .chain(&right_temp)
             .map(|temp| temp.scratch)
             .collect();
-        // The projected call results end after the comparison reads them.
         let next = self.cleanup(node, &scratch, next)?;
         let compare = self.emit(
             node,
@@ -291,13 +272,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.stage_value(left, left_slot, right, left_temp, depth + 1)
     }
 
-    /// The projection of `call().field` as an equality operand, if written so.
     fn call_field_operand(
         &mut self,
         operand: NodeId,
         depth: usize,
     ) -> ResultOf<Option<ProjectedTemporary>> {
-        // Screen on the written shape, through groups, before any charge.
         let nodes = &self.module.syntax.nodes;
         let mut shape = operand;
         while nodes[shape].kind == NodeKind::Group {
@@ -310,10 +289,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.temporary_projection(shape, true)
     }
 
-    /// `left && right` on two i32 equalities (ri-e9t8). Evaluate `left` into a
-    /// scratch `bool`, end it on both edges, then either evaluate `right`
-    /// into `into` or, when `left` is false, initialize `into` without
-    /// evaluating `right`. Both edges reach `next` with `into` initialized.
     pub(super) fn i32_equality_conjunction(
         &mut self,
         node: NodeId,
@@ -325,7 +300,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let [left, right] = *self.module.syntax.nodes[node].children.as_slice() else {
             return Err(Stop::Pending(node));
         };
-        // A dead operand grants nothing and stops here, before any charge.
         if ![left, right]
             .into_iter()
             .all(|operand| self.flows_normally(operand))
@@ -333,7 +307,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(Stop::Pending(node));
         }
         let left_facts = self.normal_value(left)?;
-        // A statically decided left operand has a dead edge, which grants nothing.
         if Self::outcomes(left_facts) != (true, true) {
             return Err(Stop::Pending(node));
         }
@@ -373,9 +346,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         .then_some(path)
     }
 
-    /// A field read goes through a scratch slot. M4's facts admit only an
-    /// `i32` field of a local record here, so nothing is spent before the
-    /// slot is allocated.
     fn arithmetic_operand(
         &mut self,
         operand: NodeId,
@@ -408,10 +378,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let path = self
             .arithmetic_local_path(operand, facts)
             .ok_or(Stop::Pending(node))?;
-        // The key ends in the declaration's module path: charge each probe.
-        let probes = 1 + self.locals.len().max(1).ilog2() as usize;
-        graph::charge_key(&path.root.module, probes, self.budget)?;
-        self.locals
+        self.budget.step(1)?;
+        self.bindings
+            .named
             .get(path.root)
             .copied()
             .ok_or(Stop::Pending(node))

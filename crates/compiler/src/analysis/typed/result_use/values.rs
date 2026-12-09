@@ -1,4 +1,3 @@
-//! Expression evaluation retains original residences until transfer commits.
 use super::*;
 
 pub(super) fn ungroup(module: &Module, mut node: NodeId, budget: &mut Budget) -> Work<NodeId> {
@@ -43,7 +42,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if let Some(alias) = state.alias(from, &component, self.budget)? {
                 state.store(root, &[], Content::Alias(alias), self.budget)?;
             } else {
-                // Track the external origin, not another ownership permission.
                 if component.is_empty()
                     && retained_bool_contents_type(&value.ty).is_some()
                     && let Some(parameter) = state.caller_bool_origin(from, self.budget)?
@@ -59,13 +57,11 @@ impl<'a, 'g> Check<'a, 'g> {
                 if let Some(value) = state.boolean_value(from, &component, self.budget)? {
                     self.install_boolean(state, root, value)?;
                 } else if matches!(usage, ValueUse::Scrutinee) {
-                    // A computed Boolean scrutinee reads its source through an alias. Guards
-                    // that read the source must see the same value.
                     let copy = state.new_boolean_copy(from, &component, self.budget)?;
                     self.install_boolean(state, root, BooleanValue::Copy(copy))?;
                 } else if !self.wildcard_sources.is_empty() && !self.discarded_value(usage)? {
                     let mut copied = false;
-                    for (source, path) in self.wildcard_sources.iter().rev() {
+                    for ((source, path), _) in self.wildcard_sources.iter().rev() {
                         self.budget.step(1 + component.len())?;
                         if from == *source && component == *path {
                             let copy = state.new_boolean_copy(from, &component, self.budget)?;
@@ -74,7 +70,9 @@ impl<'a, 'g> Check<'a, 'g> {
                             break;
                         }
                     }
-                    if !copied && let Some(source) = self.parameter_copy_source(from, &component)? {
+                    if !copied
+                        && let Some(source) = self.parameter_copy_source(value, from, &component)?
+                    {
                         match state.boolean_value(source.0, &source.1, self.budget)? {
                             Some(value) => self.install_boolean(state, root, value)?,
                             None => {
@@ -94,42 +92,31 @@ impl<'a, 'g> Check<'a, 'g> {
         Ok(())
     }
 
-    /// The wildcard source that the immutable local `from` copies, found on demand.
-    /// `let name = parameter;` binds an immutable name to an immutable parameter, so the
-    /// two hold one value wherever the name is in scope. Reading the written binding costs
-    /// nothing until a copy of an unknown Boolean is read inside a wildcard match whose
-    /// source is a parameter, and no eager tracking moves the other programs' caps.
     fn parameter_copy_source(
         &mut self,
+        value: &ExpressionFacts<'g>,
         from: Root<'g>,
         component: &[ResultComponent<'g>],
     ) -> Work<Option<Address<'g>>> {
         let Root::Local(id) = from else {
             return Ok(None);
         };
-        // A local source that the body already wrote or lent is no copy source, and the scan
-        // below would find that write; deciding it here costs nothing (metering rule 1).
-        let written = self.last_written;
+        let read = value
+            .binding
+            .is_some_and(|binding| std::ptr::eq(binding, id));
         if !component.is_empty()
             || id.kind != DeclarationKind::Binding
-            || !self.wildcard_sources.iter().any(|(root, path)| {
+            || (read && (value.written_before || matches!(value.copy_of, CopySource::Not)))
+            || !self.wildcard_sources.iter().any(|((root, path), written)| {
                 path.is_empty()
                     && matches!(root, Root::Local(p) if match p.kind {
                         DeclarationKind::Parameter => true,
-                        DeclarationKind::Binding => !written.is_some_and(|w| std::ptr::eq(w, *p)),
+                        DeclarationKind::Binding => !written,
                         _ => false,
+                    } && match value.copy_of {
+                        CopySource::Of(copy) if read => std::ptr::eq(copy, *p),
+                        _ => true,
                     })
-            })
-        {
-            return Ok(None);
-        }
-        // A copy of a local source that was written or lent already is rejected by the scan
-        // below, and the parent rejected it here for free, so no lookup is paid first. A
-        // parameter source keeps the check after the lookup, so its pins do not move.
-        if written.is_some_and(|w| std::ptr::eq(w, id))
-            && !self.wildcard_sources.iter().any(|(root, path)| {
-                path.is_empty()
-                    && matches!(root, Root::Local(p) if p.kind == DeclarationKind::Parameter)
             })
         {
             return Ok(None);
@@ -142,10 +129,6 @@ impl<'a, 'g> Check<'a, 'g> {
         let NodeKind::Binding { mutable } = nodes[parent].kind else {
             return Ok(None);
         };
-        // A mutable copy that was written or lent already: the scan below would say so.
-        if mutable && written.is_some_and(|w| std::ptr::eq(w, id)) {
-            return Ok(None);
-        }
         let (pattern, init) = (
             nodes[parent].children[0],
             *nodes[parent].children.last().unwrap(),
@@ -180,7 +163,7 @@ impl<'a, 'g> Check<'a, 'g> {
             return Ok(None);
         }
         let mut found = None;
-        for (source, path_at) in &self.wildcard_sources {
+        for ((source, path_at), _) in &self.wildcard_sources {
             self.budget.step(1)?;
             if path_at.is_empty() && matches!(source, Root::Local(p) if std::ptr::eq(*p, path.root))
             {
@@ -191,7 +174,6 @@ impl<'a, 'g> Check<'a, 'g> {
         let Some(Root::Local(source)) = found else {
             return Ok(None);
         };
-        // A mutable copy or source still holds one value when nothing ever writes it.
         if mutable && !self.never_written(id, parent)? {
             return Ok(None);
         }
@@ -208,7 +190,6 @@ impl<'a, 'g> Check<'a, 'g> {
         Ok(Some((Root::Local(source), Vec::new())))
     }
 
-    /// The name node of the local `id` and the node that binds it, found on demand.
     fn written_binding(&mut self, id: &DeclarationId) -> Work<Option<(NodeId, NodeId)>> {
         let nodes = &self.module.syntax.nodes;
         let declarations = &self.module.declarations;
@@ -229,8 +210,6 @@ impl<'a, 'g> Check<'a, 'g> {
         let Some(name) = name else {
             return Ok(None);
         };
-        // Nodes follow their children, so the first later node that spans the name and is
-        // not part of its pattern is the binding.
         let span = &nodes[name].span;
         let mut parent = name + 1;
         loop {
@@ -255,10 +234,6 @@ impl<'a, 'g> Check<'a, 'g> {
         Ok(Some((name, parent)))
     }
 
-    /// Whether no assignment and no `&mut` in the scope of the mutable local `id`, bound
-    /// at `binding`, names it. A scalar capture copies, so an arrow that only reads the
-    /// local needs no screen of its own; an assignment or `&mut` inside one is still seen.
-    /// A node whose place is unknown counts as a write.
     fn never_written(&mut self, id: &DeclarationId, binding: NodeId) -> Work<bool> {
         let nodes = &self.module.syntax.nodes;
         let span = &nodes[binding].span;
@@ -318,8 +293,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if let Some(address) = state.alias(descriptor, &[], self.budget)? {
                 self.read_place(node, value, state, address, usage)?;
             } else if !scalar && !aliases.is_empty() {
-                // A borrowed parameter with no tracked local referent does
-                // not own a local occurrence. Possible local aliases do matter.
                 self.pending(node, ResultUseBlocker::Storage)?;
                 for address in &aliases {
                     self.budget.reserve(1 + address.1.len())?;
@@ -335,7 +308,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if scalar {
                 for (referent, _) in aliases {
                     self.budget.step(1)?;
-                    // A scalar read cannot carry an operand-local source.
                     if let Root::Temporary(origin) = referent {
                         let span = self.site(operand).span;
                         if (span.start()..span.end()).contains(&self.site(origin).span.start()) {
@@ -470,7 +442,10 @@ impl<'a, 'g> Check<'a, 'g> {
                 if !owned {
                     self.budget.step(removed.len())?;
                     if removed.iter().any(|entry| {
-                        matches!(entry.content, Content::Result(_) | Content::Unclassified(_))
+                        matches!(
+                            entry.content,
+                            Content::Result(_) | Content::Unclassified(_) | Content::Open(_)
+                        )
                     }) {
                         self.pending(node, ResultUseBlocker::Storage)?;
                     }
@@ -488,19 +463,13 @@ impl<'a, 'g> Check<'a, 'g> {
         site: NodeId,
     ) -> Work<()> {
         let affected = state.take(*root, path, self.budget)?;
-        // Invalidating a location can discard a hint without losing a
-        // tracked residence or handing a later store an incoming origin.
         self.budget.step(affected.len())?;
         if affected.iter().any(|entry| match &entry.content {
             Content::BooleanCopy(_) | Content::CallerBoolOrigin(_) | Content::ConsumedPair => false,
-            Content::Test(tag, _) if matches!(tag.as_ref(), Constructor::Boolean(_)) => {
-                // A Boolean fact at a named field describes that scalar only.
-                // Keep the existing storage boundary for nested tuple elements.
-                !matches!(
-                    entry.component.last().or_else(|| path.last()),
-                    Some(ResultComponent::Field(_))
-                )
-            }
+            Content::Test(tag, _) if matches!(tag.as_ref(), Constructor::Boolean(_)) => !matches!(
+                entry.component.last().or_else(|| path.last()),
+                Some(ResultComponent::Field(_))
+            ),
             _ => true,
         }) {
             self.pending(site, ResultUseBlocker::Storage)?;
@@ -574,7 +543,6 @@ impl<'a, 'g> Check<'a, 'g> {
             .expression_facts(base)?
             .and_then(|value| value.path.as_ref());
         let (address, mut states) = if let Some(address) = self.address(&state, place)? {
-            // The old place is readable until installation of the replacements.
             (address, self.singleton(state)?)
         } else {
             (

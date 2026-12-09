@@ -1,12 +1,11 @@
-//! Scalar conversion operations and the independent protected numeric matrix.
 use super::collections::private_bridge;
-use super::core::{export, pinned_module, unconditional_declaration};
+use super::core::{export, in_derived_order, pinned_module, unconditional_declaration};
 use super::*;
 use crate::analysis::conversions::{self, ConversionFamily, RegistrationIssueKind, RoleHypothesis};
 use crate::analysis::{Binding, Declaration, DeclarationShape, Payload, Type};
-use crate::loader::{DeclarationId, Implementation, Module, Namespace, Target};
+use crate::loader::keyed::DeclarationTable;
+use crate::loader::{Implementation, Module, Namespace, Target};
 use crate::parser::NodeKind;
-use std::collections::BTreeMap;
 
 pub mod values;
 
@@ -14,28 +13,24 @@ pub mod values;
 pub(in crate::analysis) struct ConversionCore<'g> {
     pub into: Option<&'g Declaration>,
     pub try_into: Option<&'g Declaration>,
-    pub families: BTreeMap<&'g DeclarationId, ConversionFamily<'g>>,
+    pub families: DeclarationTable<'g, ConversionFamily<'g>>,
     pub numeric_error: Option<&'g Declaration>,
-    pub registered: BTreeMap<&'g DeclarationId, RegisteredConversion<'g>>,
-    pub bridges: BTreeMap<&'g DeclarationId, ConversionProvider>,
+    pub registered: DeclarationTable<'g, RegisteredConversion<'g>>,
+    pub bridges: DeclarationTable<'g, ConversionProvider>,
     bytes: Option<&'g Declaration>,
     list: Option<ListRole<'g>>,
 }
 
 impl<'g> ConversionCore<'g> {
-    /// A `ResourceLimit` report publishes no finding (metering rule 8).
     pub(super) fn withhold_findings(&mut self) {
         for family in self.families.values_mut() {
             family.issues.clear();
         }
     }
 
-    /// No registration issue is published. Every field is named, so a new one
-    /// fails to compile until it is decided here (metering rule 8).
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             families,
-            // Roles, providers and registrations: facts, not findings.
             into: _into,
             try_into: _try_into,
             numeric_error: _numeric_error,
@@ -49,8 +44,6 @@ impl<'g> ConversionCore<'g> {
             .all(ConversionFamily::publishes_nothing_at_limit)
     }
 
-    /// The pinned opaque nominal is backed by the linked owned byte buffer.
-    /// Borrowed text/byte views are descriptors, not additional owned buffers.
     pub(in crate::analysis) fn bytes_representation(&self) -> Option<&'g Declaration> {
         self.bytes
     }
@@ -97,9 +90,6 @@ impl<'g> ConversionCore<'g> {
         if !self.roles_complete() || !check_numeric_matrix(budget)? {
             return Ok(false);
         }
-        // The identity and numeric gates use the same admission rule as the
-        // selected calls. Check even unused registrations; unknown domains
-        // cannot establish that the protected pairs are untouched.
         for family in self.families.values() {
             budget.step(1 + family.registrations.len() + family.issues.len())?;
             if family
@@ -141,10 +131,39 @@ impl<'g> ConversionCore<'g> {
         list: Option<ListRole<'g>>,
         budget: &mut Budget,
     ) -> Work<()> {
+        self.fill(inventory, result, option, list, budget)?;
+        if self.registered.is_sized() {
+            let order = || {
+                inventory
+                    .graph()
+                    .modules()
+                    .iter()
+                    .flat_map(|module| module.declarations.iter().map(|d| &d.id))
+            };
+            self.registered.follow_order(order());
+            self.bridges.follow_order(order());
+            debug_assert!(in_derived_order(&self.registered) && in_derived_order(&self.bridges));
+        }
+        Ok(())
+    }
+
+    fn fill(
+        &mut self,
+        inventory: &OrdinaryAnalysis<'g>,
+        result: Option<ResultRole<'g>>,
+        option: Option<OptionRole<'g>>,
+        list: Option<ListRole<'g>>,
+        budget: &mut Budget,
+    ) -> Work<()> {
         let graph = inventory.graph();
         let Some(module) = pinned_module(graph, "convert.rill", budget)? else {
             return Ok(());
         };
+        let count = graph.declaration_count();
+        budget.reserve(count.checked_mul(3).ok_or(())?)?;
+        self.families.size_for(graph.id(), count);
+        self.registered.size_for(graph.id(), count);
+        self.bridges.size_for(graph.id(), count);
         for (name, alias, role) in [("into", "from", None), ("tryInto", "tryFrom", result)] {
             if name == "tryInto" && role.is_none() {
                 continue;
@@ -197,6 +216,12 @@ impl<'g> ConversionCore<'g> {
             conversions::collect(inventory, family, &mut collected, budget)?;
             self.families.insert(&declaration.id, collected);
         }
+        self.families.follow_order(
+            graph
+                .modules()
+                .iter()
+                .flat_map(|module| module.declarations.iter().map(|d| &d.id)),
+        );
         if let Some(number) = pinned_module(graph, "number.rill", budget)? {
             self.numeric_error = unit_error(
                 inventory,
@@ -653,7 +678,6 @@ fn unit_error<'g>(
     .then_some(decl))
 }
 
-/// The inherited protection rule for an exact pair, independent of provider and representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConversionProtection {
     RequiredIdentity,
@@ -661,7 +685,6 @@ pub enum ConversionProtection {
     ProhibitedNumeric,
 }
 
-/// A specific linked conversion operation, not a representation or ABI claim.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConversionProvider {
     Identity,
@@ -704,8 +727,6 @@ fn width(primitive: Primitive) -> Option<Width> {
     Some(Width::Integer { bits, signed })
 }
 
-/// The protected infallible policy. A gap prohibits an application registration;
-/// it is not inferred from missing providers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InfallibleNumericContract {
     RequiredProvider,
@@ -743,7 +764,6 @@ impl InfallibleNumericContract {
     }
 }
 
-/// The implemented scalar operation. The Rust result here is not a Rill Result or Err.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NumericConversion {
     destination: Primitive,
@@ -758,7 +778,6 @@ pub enum NumericConversionError {
 
 impl NumericConversion {
     pub fn for_pair(destination: Primitive, source: Primitive) -> Option<Self> {
-        // This table describes operation implementations, not availability of into.
         let numeric = |p| !matches!(p, Primitive::Bool | Primitive::Char | Primitive::String);
         (numeric(destination) && numeric(source)).then_some(Self {
             destination,
@@ -799,8 +818,6 @@ impl NumericConversion {
     }
 }
 
-// The same implemented operation covers every fallible numeric pair. An
-// infallible gap is closed by the explicit contract, not by lack of an operation.
 fn check_numeric_matrix(budget: &mut Budget) -> Work<bool> {
     for to in numeric_primitives() {
         for from in numeric_primitives() {
@@ -822,7 +839,6 @@ fn numeric_primitives() -> impl Iterator<Item = Primitive> {
         .filter(|&p| width(p).is_some())
 }
 
-// The rounding of an integer to f32 must not pass through f64 first.
 macro_rules! to_float {
     ($value:expr, $dest:ty) => {{
         use PrimitiveValue::*;
@@ -885,7 +901,6 @@ fn float_integer(value: f64, bits: u32, signed: bool) -> Result<f64, NumericConv
         return Err(NumericConversionError::NotFinite);
     }
     let truncated = value.trunc();
-    // Powers of two are exact, including 2^128. Max integer endpoints are not.
     let upper = 2.0f64.powi((bits - u32::from(signed)) as i32);
     let lower = if signed { -upper } else { 0.0 };
     if truncated < lower || truncated >= upper {
@@ -1074,6 +1089,129 @@ mod tests {
         assert_eq!(
             convert(Primitive::F32, V::U128(u128::MAX)),
             Ok(V::F32(f32::INFINITY))
+        );
+    }
+
+    #[test]
+    fn integer_to_f32_rounds_once_not_through_f64() {
+        let value = (1u64 << 62) + (1 << 38) + 1;
+        let direct = value as f32;
+        assert_ne!(
+            direct,
+            (value as f64) as f32,
+            "the fixture must expose double rounding"
+        );
+        let convert = |to, from: V<'_>| {
+            NumericConversion::for_pair(to, from.primitive())
+                .unwrap()
+                .convert(from)
+                .unwrap()
+        };
+        assert_eq!(convert(Primitive::F32, V::U64(value)), Ok(V::F32(direct)));
+        let signed = -(value as i64);
+        assert_eq!(
+            convert(Primitive::F32, V::I64(signed)),
+            Ok(V::F32(signed as f32))
+        );
+        assert_ne!(signed as f32, (signed as f64) as f32);
+    }
+
+    #[test]
+    fn an_unused_conversion_registration_with_an_incomplete_signature_withholds_protection() {
+        use crate::analysis::conversions::{ConversionFamily, RegistrationIssue};
+        use crate::analysis::{AnalysisLimits, Statistics};
+        use crate::loader::{Limits, Prelude, Request, Selector, load};
+
+        let root = std::env::temp_dir().join(format!("rill-numeric-gate-{}", std::process::id()));
+        let app = root.join("app");
+        let standard = root.join("std");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(&standard).unwrap();
+        let entry = app.join("main.rill");
+        std::fs::write(
+            &entry,
+            "function first(): void {} function second(): void {}",
+        )
+        .unwrap();
+        std::fs::write(
+            standard.join("core.rill"),
+            "export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;",
+        )
+        .unwrap();
+        let selector = |name: &str| Selector {
+            module: "core.rill".into(),
+            name: name.into(),
+        };
+        let loaded = load(Request {
+            entry,
+            standard_root: standard,
+            prelude: Prelude {
+                copy: selector("copy"),
+                dispose: selector("dispose"),
+            },
+            target: "aarch64-apple-darwin".into(),
+            options: Default::default(),
+            test_mode: false,
+            limits: Limits::default(),
+        });
+        std::fs::remove_dir_all(&root).unwrap();
+        let graph = loaded.unwrap();
+        let module = graph
+            .modules()
+            .iter()
+            .find(|module| module.key.path == "main.rill")
+            .unwrap();
+        let declaration = |name| {
+            module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some(name))
+                .unwrap()
+        };
+        let (first, second) = (declaration("first"), declaration("second"));
+        let mut budget = Budget {
+            limits: AnalysisLimits::default(),
+            statistics: Statistics::default(),
+        };
+        let core = |issues: Vec<RegistrationIssueKind>| {
+            let mut core = ConversionCore {
+                into: Some(first),
+                try_into: Some(second),
+                numeric_error: Some(first),
+                bytes: Some(second),
+                ..Default::default()
+            };
+            core.families
+                .size_for(graph.id(), graph.declaration_count());
+            for (declaration, kinds) in [(first, issues), (second, Vec::new())] {
+                let family = ConversionFamily {
+                    premise: RoleHypothesis::Infallible(&graph.bindings()[0]),
+                    routes: Vec::new(),
+                    registrations: Vec::new(),
+                    issues: kinds
+                        .into_iter()
+                        .map(|kind| RegistrationIssue {
+                            kind,
+                            declaration: &declaration.id,
+                            span: &module.syntax.nodes[declaration.node].span,
+                            related: None,
+                        })
+                        .collect(),
+                };
+                core.families.insert(&declaration.id, family);
+            }
+            core
+        };
+        assert!(core(Vec::new()).protection_complete(&mut budget).unwrap());
+        assert!(
+            !core(vec![RegistrationIssueKind::IncompleteSignature])
+                .protection_complete(&mut budget)
+                .unwrap()
+        );
+        assert!(
+            core(vec![RegistrationIssueKind::DuplicatePair])
+                .protection_complete(&mut budget)
+                .unwrap()
         );
     }
 }

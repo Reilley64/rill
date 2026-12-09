@@ -1,5 +1,50 @@
 //! Owns LLVM code generation from the shared compiler's results.
 //!
-//! Implementation is absent. This crate establishes the dependency on
-//! `compiler` only; it provides no lowering or code generation APIs and has
-//! no LLVM bindings or native dependencies.
+//! [`emit_object`] lowers a compilable program to a native object for the
+//! host. It builds only with the static LLVM 23.1 prefix that `mise run
+//! setup:llvm` installs, named by `LLVM_SYS_231_PREFIX`.
+
+mod error;
+mod facts;
+mod lower;
+mod mono;
+mod syntax;
+mod types;
+
+pub use error::BackendError;
+
+use compiler::analysis::compilable::CompilableProgram;
+use compiler::analysis::typed::TypedReport;
+use compiler::loader::Graph;
+use std::path::Path;
+
+/// Write the object file of `program` to `object`, for the host's target.
+///
+/// `graph` is the loaded graph the program's analysis was built from, and
+/// `typed` is the typed report `program` was decided from: the backend reads
+/// types, literals and call arguments from its facts and from the program's
+/// MIR, never from source spelling.
+///
+/// The object defines exactly two external symbols, `rill_startup` (the
+/// entry module's startup body) and `rill_startup_cleanup`, and needs the
+/// runtime's `rill_rt_allocate`, `rill_rt_grow`, `rill_rt_release`,
+/// `rill_rt_write_line`, `rill_rt_panic`, `rill_rt_inputs_capture`,
+/// `rill_rt_args_decode`, `rill_rt_list_w24_get` and `rill_rt_list_w24_dispose`.
+/// Everything else is internal. The runtime owns `main`.
+///
+/// The LLVM verifier checks the module before anything is written: nothing is
+/// written on an error.
+///
+/// The compilable-program rule decides what the backend lowers: it admits
+/// only the shapes `compiler::analysis::compilable::capability::Shape` lists,
+/// and the backend lowers every one. A shape the backend refuses
+/// anyway is a backend bug, returned as [`BackendError::Internal`], which the
+/// driver reports as an internal tool failure (status 3), never as R0605.
+pub fn emit_object(
+    graph: &Graph,
+    typed: &TypedReport<'_>,
+    program: &CompilableProgram<'_, '_>,
+    object: &Path,
+) -> Result<(), BackendError> {
+    lower::emit_object(graph, typed, program, object)
+}

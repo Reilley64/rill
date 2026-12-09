@@ -1,4 +1,3 @@
-//! Installed typed-analysis acceptance runner. Not a Rill product command.
 use compiler::analysis::{AnalysisLimits, typed::analyze_typed};
 use compiler::loader::{self, InstalledRequest, Limits};
 use std::{env, path::PathBuf, process::ExitCode};
@@ -18,7 +17,7 @@ fn main() -> ExitCode {
         let mode = if test_mode { "test" } else { "normal" };
         let graph = match loader::load_installed(InstalledRequest {
             entry: entry.clone(),
-            target: "aarch64-apple-darwin".into(),
+            target: env!("RILL_ANALYSIS_TARGET").into(),
             options: Default::default(),
             limits: Limits::default(),
             test_mode,

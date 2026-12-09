@@ -1,4 +1,3 @@
-//! A private once or read-only wrapper can defer one environment check to its actual calls.
 use super::*;
 use crate::analysis::InvocationMode;
 use crate::analysis::generics::{GoalFacts, GoalJudgment, GoalState, callables::CaptureForm};
@@ -6,22 +5,34 @@ use crate::analysis::ordinary::RequirementTarget;
 use crate::analysis::scalars::CallFacts;
 use crate::loader::{Origin, Target};
 
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) struct Route<'g> {
     declaration: &'g DeclarationId,
     name: NodeId,
     invocation: NodeId,
 }
 
-pub(super) type ClosedCalls<'g> = BTreeMap<Route<'g>, BTreeMap<NodeId, bool>>;
+type RouteKey<'g> = (&'g DeclarationId, (NodeId, NodeId));
 
-/// How the written actual reaches the wrapper's formal.
+impl<'g> Route<'g> {
+    fn key(self) -> RouteKey<'g> {
+        (self.declaration, (self.name, self.invocation))
+    }
+
+    fn from_key((declaration, (name, invocation)): RouteKey<'g>) -> Self {
+        Self {
+            declaration,
+            name,
+            invocation,
+        }
+    }
+}
+
+pub(super) type ClosedCalls<'g> = keyed::PathMap<RouteKey<'g>, BTreeMap<NodeId, bool>>;
+
 #[derive(Clone, Copy)]
 pub(super) enum Actual {
-    /// The arrow itself moves into an owned `callableOnce` formal.
     Moved(NodeId),
-    /// `&name` lends a local descriptor to a `&F` formal with a `callable`
-    /// requirement. The descriptor stays in its caller's residence.
     Lent(NodeId),
 }
 
@@ -81,8 +92,7 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Filter unrelated source bodies before opening typed evidence.
-        let Some(signature) = self.signature(call.callee) else {
+        let Some(signature) = self.signature(call.callee)? else {
             return Ok(None);
         };
         let declaration = signature.declaration;
@@ -93,8 +103,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Only the direct carried shared/primitive pair is admitted here. In
-        // particular, a block with owned Result captures is not a pair proof.
         let Some(actual) = self.facts(*argument)? else {
             return Ok(None);
         };
@@ -129,7 +137,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // The pair's type is the substituted `F`; its result is the call's.
         self.close_route(
             node,
             call,
@@ -140,8 +147,6 @@ impl<'a, 'g> Check<'a, 'g> {
         )
     }
 
-    /// `return run(&f)` where `run<F>(job: &F): bool where callable(F, [], bool)`
-    /// only invokes its borrowed formal and `f` is a local read-only descriptor.
     fn lent_call(
         &mut self,
         node: NodeId,
@@ -177,8 +182,7 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Filter unrelated source bodies before opening typed evidence.
-        let Some(signature) = self.signature(call.callee) else {
+        let Some(signature) = self.signature(call.callee)? else {
             return Ok(None);
         };
         let declaration = signature.declaration;
@@ -189,8 +193,6 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Only an unprojected local binding: a formal or field has no actual
-        // arrow. `&` gives the argument the descriptor's type behind `&F`.
         let Some(descriptor) = self.expression_facts(syntax[*argument].children[0])? else {
             return Ok(None);
         };
@@ -201,7 +203,13 @@ impl<'a, 'g> Check<'a, 'g> {
         {
             return Ok(None);
         }
-        // Screen each staged residence before summarizing the wrapper body.
+        if self
+            .facts(syntax[*argument].children[0])?
+            .and_then(|fact| fact.callable.as_ref()?.arrow.as_deref())
+            .is_some_and(|arrow| arrow.captures.iter().any(|c| c.form != CaptureForm::Value))
+        {
+            return Ok(None);
+        }
         for state in states {
             if self.lent_descriptor(state, *argument)?.is_none() {
                 return Ok(None);
@@ -217,8 +225,6 @@ impl<'a, 'g> Check<'a, 'g> {
         )
     }
 
-    /// Bind the screened call to its wrapper body and to the one proved
-    /// requirement discharge at this call.
     fn close_route(
         &mut self,
         node: NodeId,
@@ -230,7 +236,7 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<Option<(Route<'g>, NodeId, Actual)>> {
         let syntax = &self.module.syntax.nodes;
         self.budget.step(1)?;
-        if !self.checked.contains(call.callee) {
+        if !self.checked.contains(call.callee, self.budget)? {
             return Ok(None);
         }
         let Some(name) = direct_name(syntax, syntax[node].children[0]) else {
@@ -280,7 +286,7 @@ impl<'a, 'g> Check<'a, 'g> {
         self.budget.step(4)?;
         let id = &signature.declaration.id;
         let syntax = &self.module.syntax.nodes;
-        Ok((|| {
+        let Some((formal, result, subject)) = (|| {
             let [binder] = signature.binders.as_slice() else {
                 return None;
             };
@@ -290,7 +296,6 @@ impl<'a, 'g> Check<'a, 'g> {
             let [formal] = parameters.as_slice() else {
                 return None;
             };
-            // The requirement's subject: an owned `F`, or the `F` behind `&F`.
             let subject = match (actual, formal.ty.as_ref()) {
                 (Actual::Moved(_), _) => &formal.ty,
                 (
@@ -310,6 +315,11 @@ impl<'a, 'g> Check<'a, 'g> {
             {
                 return None;
             }
+            Some((formal, result, subject))
+        })() else {
+            return Ok(None);
+        };
+        Ok((|| {
             let metadata = self.inventory.headers().get(id)?;
             let [requirement] = metadata.requirements.as_slice() else {
                 return None;
@@ -327,11 +337,7 @@ impl<'a, 'g> Check<'a, 'g> {
             let [invocation] = syntax[*returned].children.as_slice() else {
                 return None;
             };
-            let fact = |node| {
-                self.nodes
-                    .get(&(&self.module.key, node))
-                    .map(|&(_, fact)| fact)
-            };
+            let fact = |node| self.table.get(&node).map(|&(_, fact)| fact);
             if syntax[*body].kind != NodeKind::Block
                 || syntax[*returned].kind != NodeKind::Return
                 || !matches!(fact(*returned)?.kind, NodeFactKind::Return { target } if target == id)
@@ -343,7 +349,6 @@ impl<'a, 'g> Check<'a, 'g> {
             let invoke = called.callable.as_ref()?.invocation.as_ref()?;
             let path = invoke.path.as_ref()?;
             let receiver = expression(fact(invoke.receiver)?)?;
-            // A lent formal is invoked through its borrow, never consumed.
             let (mode, access, through_borrow) = match actual {
                 Actual::Moved(_) => (InvocationMode::Once, Access::Owned, false),
                 Actual::Lent(_) => (InvocationMode::ReadOnly, Access::ReadOnly, true),
@@ -398,8 +403,7 @@ impl<'a, 'g> Check<'a, 'g> {
     ) -> Work<()> {
         self.budget.reserve(2)?;
         self.once_calls
-            .entry(route)
-            .or_default()
+            .get_or_insert_with(route.key(), BTreeMap::new, self.budget)?
             .entry(name)
             .and_modify(|closed| *closed &= proved)
             .or_insert(proved);
@@ -407,7 +411,9 @@ impl<'a, 'g> Check<'a, 'g> {
     }
 
     pub(super) fn finish_once_calls(&mut self) -> Work<()> {
-        for (route, sites) in std::mem::take(&mut self.once_calls) {
+        let calls = std::mem::take(&mut self.once_calls);
+        for (&key, sites) in calls.iter() {
+            let route = Route::from_key(key);
             let nodes = &self.module.syntax.nodes;
             let name = nodes[route.name].span.bytes();
             let mut closed = true;
@@ -425,8 +431,6 @@ impl<'a, 'g> Check<'a, 'g> {
             if !closed {
                 continue;
             }
-            // Check the captured syntax too: a typed-node walk alone could miss
-            // a dead call, deferred function value, or an untyped reference.
             for (node, written) in nodes.iter().enumerate() {
                 self.budget.step(1)?;
                 if written.kind == NodeKind::Name
@@ -441,8 +445,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
             }
             if closed {
-                // The ordinary body walk already checked this root and its
-                // return. Resolve only the deferred receiver at that exact site.
                 self.budget.step(self.report.pending.len())?;
                 if let Some(index) = self.report.pending.iter().position(|pending| {
                     pending.site.module == &self.module.key

@@ -1,0 +1,13 @@
+[package]
+name = "compiler-tests"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+compiler.workspace = true
+
+[dev-dependencies]
+rill-collection = { path = "../../runtime/collection" }
+rill-error-storage = { path = "../../runtime/error" }
+rill-test-support.workspace = true

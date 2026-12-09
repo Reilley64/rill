@@ -5,37 +5,6 @@ use crate::analysis::scalars::{
 };
 use crate::parser::NodeKind;
 
-/// Whether a compare.rill implementation is written `eq(left: &i32, right:
-/// &i32): bool`. This reads a fixed number of syntax nodes and no facts, so
-/// every other width and the generic adapter keep their pre-equality early
-/// exit and cost. It only screens: admission still needs the typed provider.
-pub(in crate::analysis::ownership) fn i32_equality_header(
-    module: &Module,
-    declaration: &Declaration,
-) -> bool {
-    let nodes = &module.syntax.nodes;
-    let named = |node: NodeId, name: &[u8]| {
-        nodes[node].kind == NodeKind::NamedType && nodes[node].span.bytes() == name
-    };
-    let shared_i32 = |parameter: &NodeId| match nodes[*parameter].children.as_slice() {
-        [_, ty] => match (nodes[*ty].kind, nodes[*ty].children.as_slice()) {
-            (NodeKind::ReferenceType { mutable: false }, [referent]) => named(*referent, b"i32"),
-            _ => false,
-        },
-        _ => false,
-    };
-    let [signature, _] = nodes[declaration.node].children.as_slice() else {
-        return false;
-    };
-    let [_, parameters, result] = nodes[*signature].children.as_slice() else {
-        return false;
-    };
-    nodes[*parameters].kind == NodeKind::ValueParameters
-        && nodes[*parameters].children.len() == 2
-        && nodes[*parameters].children.iter().all(shared_i32)
-        && named(*result, b"bool")
-}
-
 pub(super) fn implementation_frame<'g>(
     typed: &TypedReport<'g>,
     implementation: &ImplementationFacts<'g>,
@@ -66,8 +35,6 @@ pub(super) fn implementation_frame<'g>(
     {
         return Err(pending);
     }
-    // M4 pins the compatible signature (including no defaults or requirements),
-    // not the body. In particular, this is not a protected overload region.
     let providers = typed.primitive_providers();
     budget.step(providers.len())?;
     if !providers.iter().any(|provider| {
@@ -90,8 +57,6 @@ pub(in crate::analysis::ownership) fn lower_i32_equality<'g>(
     params: &[Slot],
     finish: Pc,
 ) -> ResultOf<Pc> {
-    // Block → return → comparison → dereference → named descriptor. Preflight
-    // the fixed depth of this screened shape before inspecting any of it.
     const DEPTH: usize = 5;
     if build.budget.limits.max_depth < DEPTH {
         return Err(Stop::Limit);
@@ -111,7 +76,7 @@ pub(in crate::analysis::ownership) fn lower_i32_equality<'g>(
     else {
         return Err(Stop::Pending(*test));
     };
-    let (owner, result) = build.return_contract.ok_or(Stop::Pending(*ret))?;
+    let (owner, result) = build.contract.return_contract.ok_or(Stop::Pending(*ret))?;
     let facts = build.facts.nodes();
     build.budget.step(1)?;
     if !matches!(facts.get(ret).map(|fact| &fact.kind), Some(NodeFactKind::Return { target })

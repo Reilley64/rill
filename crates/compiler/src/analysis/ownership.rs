@@ -1,6 +1,5 @@
-//! Scoped ownership checking and cleanup MIR over a typed capture.
 use super::DeclarationFacts;
-use super::declarations::Budget;
+use super::declarations::{Budget, FieldClass};
 use super::scalars::{BodyOwner, NodeFactKind, NodeFacts, Site};
 use super::typed::{CollectionProvider, CollectionRepresentation, TypedReceipt, TypedReport};
 use super::{
@@ -8,7 +7,9 @@ use super::{
     TypeTerm, retained_bool_contents_type, retained_contents_type, retained_i32_record,
     retained_record_contents,
 };
-use crate::loader::{CollectionArtifact, Declaration, DeclarationId, DeclarationKind};
+use crate::loader::{
+    CollectionArtifact, Declaration, DeclarationId, DeclarationKind, DeclarationOrdinal, keyed,
+};
 use crate::source::Span;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Range;
@@ -87,9 +88,7 @@ impl<'g> Report<'g> {
         &self.findings
     }
     /// Whether the report publishes no finding, no verdict that cites one and
-    /// no MIR (metering rule 8). Every field is named, so adding one fails to
-    /// compile until it is decided here. Test support for
-    /// `tests/support/limit.rs`.
+    /// no MIR (metering rule 8).
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
@@ -97,7 +96,6 @@ impl<'g> Report<'g> {
             findings,
             rejected_forwarding_calls,
             mir,
-            // A known blocker and a counter: not findings.
             blocked_at: _blocked_at,
             statistics: _statistics,
         } = self;
@@ -122,22 +120,68 @@ impl<'g> Report<'g> {
     }
 }
 
+/// A node's slot type, for every node ownership created a slot for.
+#[derive(Debug)]
+pub struct SlotIndex<'m, 'g>(BTreeMap<NodeId, &'m Type<'g>>);
+
+impl<'m, 'g> SlotIndex<'m, 'g> {
+    /// The type [`Mir::slot_type`] returns for `node`: the first slot
+    /// ownership created for it.
+    pub fn get(&self, node: NodeId) -> Option<&'m Type<'g>> {
+        self.0.get(&node).copied()
+    }
+}
+
 #[derive(Debug)]
 pub struct Mir<'g> {
     pub entry: usize,
     pub blocks: Vec<Block<'g>>,
-    disposer_bodies: BTreeMap<&'g DeclarationId, Mir<'g>>,
+    slot_types: Vec<(NodeId, Type<'g>)>,
+    disposer_bodies: keyed::PathMap<&'g DeclarationId, Mir<'g>>,
     cancellation: Option<Cancellation<'g>>,
     replacement: Option<Box<ReplacementCancellation<'g>>>,
-    /// Sole direct call in a checked active frame with no reached budget backedge.
     active_leaf: Option<&'g DeclarationId>,
 }
 
 impl<'g> Mir<'g> {
+    /// Every slot ownership created, in creation order, with the node it
+    /// belongs to and the type it recorded where it created the slot.
+    pub fn slot_types(&self) -> impl Iterator<Item = (NodeId, &Type<'g>)> {
+        self.slot_types.iter().map(|(node, ty)| (*node, ty))
+    }
+
+    /// How many slots ownership created.
+    pub fn slot_type_count(&self) -> usize {
+        self.slot_types.len()
+    }
+
+    /// The slot types keyed by node: [`SlotIndex::get`] answers what
+    /// [`Mir::slot_type`] answers.
+    pub fn slot_index(&self) -> SlotIndex<'_, 'g> {
+        let mut first = BTreeMap::new();
+        for (node, ty) in &self.slot_types {
+            first.entry(*node).or_insert(ty);
+        }
+        SlotIndex(first)
+    }
+
+    /// The type of the storage a place rooted at `node` names, as ownership
+    /// recorded it where it created the node's first slot. A record's root slot
+    /// comes before its members, so a place's root names the record, not a
+    /// member.
+    pub fn slot_type(&self, node: NodeId) -> Option<&Type<'g>> {
+        self.slot_types
+            .iter()
+            .find(|(at, _)| *at == node)
+            .map(|(_, ty)| ty)
+    }
+
     /// On targeted root MIR, look up a reached active disposer. Graph reports
     /// store these frames separately in [`GraphReport::active_disposers`].
     pub fn disposer(&self, implementation: &DeclarationId) -> Option<&Mir<'g>> {
-        self.disposer_bodies.get(implementation)
+        self.disposer_bodies
+            .iter()
+            .find_map(|(id, body)| (**id == *implementation).then_some(body))
     }
 
     /// A checked disposal-through-install interval, not a whole-frame proof.
@@ -402,27 +446,76 @@ pub struct Block<'g> {
     pub site: Site<'g>,
     pub operation: Operation<'g>,
     pub terminator: Terminator,
-    // Closed only for a checked fresh constructor at the exact admitted type.
-    fresh_result_storage: Option<&'g std::path::Path>,
+    fresh_result_storage: Option<flow::transfer::FreshStorage<'g>>,
 }
 
-/// A named or temporary storage root, optionally projected to member storage.
 #[derive(Clone, Copy, Debug)]
 pub struct Place<'g> {
     pub root: Site<'g>,
     pub projection: Option<Projection<'g>>,
 }
 
+pub const INLINE_ARGUMENTS: usize = 4;
+
+/// The places a call reads its arguments from, in argument order.
+pub enum CallArguments<'g> {
+    Inline {
+        len: usize,
+        places: [Place<'g>; INLINE_ARGUMENTS],
+    },
+    Spilled(Vec<Place<'g>>),
+}
+
+impl<'g> CallArguments<'g> {
+    fn new(
+        slots: &[Slot],
+        local: impl Fn(Slot) -> Place<'g>,
+        budget: &mut Budget,
+    ) -> Result<Self, Stop> {
+        let Some(&first) = slots.first() else {
+            return Ok(Self::Spilled(Vec::new()));
+        };
+        if slots.len() <= INLINE_ARGUMENTS {
+            let mut places = [local(first); INLINE_ARGUMENTS];
+            for (place, &slot) in places.iter_mut().zip(slots) {
+                *place = local(slot);
+            }
+            return Ok(Self::Inline {
+                len: slots.len(),
+                places,
+            });
+        }
+        budget.step(slots.len())?;
+        budget.reserve(slots.len())?;
+        Ok(Self::Spilled(slots.iter().copied().map(local).collect()))
+    }
+}
+
+impl<'g> std::ops::Deref for CallArguments<'g> {
+    type Target = [Place<'g>];
+
+    fn deref(&self) -> &[Place<'g>] {
+        match self {
+            Self::Inline { len, places } => &places[..*len],
+            Self::Spilled(places) => places,
+        }
+    }
+}
+
+impl std::fmt::Debug for CallArguments<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Projection<'g> {
     Field(&'g Declaration),
-    /// A leaf of a two-level owned record, relative to the owned root.
     NestedField {
         outer: &'g Declaration,
         inner: &'g Declaration,
     },
     TupleElement(usize),
-    /// Two tuple positions relative to an owned root or a descriptor's referent.
     NestedTupleElement {
         outer: usize,
         inner: usize,
@@ -450,7 +543,6 @@ impl<'g> Place<'g> {
     }
 }
 
-/// The key of a List lookup: a written `u64` literal, or a `u64` read from a place.
 #[derive(Clone, Copy, Debug)]
 pub enum ElementIndex<P> {
     Literal(u64),
@@ -494,7 +586,6 @@ pub enum Operation<'g> {
         backing: CollectionRepresentation<'g>,
         provider: CollectionArtifact<'g>,
     },
-    /// Consume the List and initialize the sole owner of its unyielded slots.
     OpenOwnedListI32 {
         source: Place<'g>,
         cursor: Place<'g>,
@@ -510,7 +601,6 @@ pub enum Operation<'g> {
         none: &'g DeclarationId,
         provider: CollectionProvider<'g>,
     },
-    /// Transfer the installed List<string> backing into the sole suffix owner.
     OpenOwnedListText {
         source: Place<'g>,
         cursor: Place<'g>,
@@ -527,7 +617,6 @@ pub enum Operation<'g> {
         none: &'g DeclarationId,
         provider: CollectionProvider<'g>,
     },
-    /// Transfer the whole installed List<Option<string>> into the suffix owner.
     OpenOwnedListOptionText {
         source: Place<'g>,
         cursor: Place<'g>,
@@ -544,7 +633,6 @@ pub enum Operation<'g> {
         none: &'g DeclarationId,
         provider: CollectionProvider<'g>,
     },
-    /// Transfer the committed List of string-field records into the suffix owner.
     OpenOwnedListRecordText {
         source: Place<'g>,
         cursor: Place<'g>,
@@ -620,7 +708,6 @@ pub enum Operation<'g> {
         right: Place<'g>,
         into: Place<'g>,
     },
-    /// Compare two initialized i32 scratch values, ending both and initializing the bool result.
     EqualI32 {
         left: Place<'g>,
         right: Place<'g>,
@@ -639,8 +726,8 @@ pub enum Operation<'g> {
     /// nothing ends with the holder, and the descriptor carries no loan.
     BorrowStatic {
         holder: Place<'g>,
+        literal: Site<'g>,
     },
-    /// Copy a scalar through a checked descriptor into its destination.
     CopyReferent {
         from: Place<'g>,
         into: Place<'g>,
@@ -658,7 +745,6 @@ pub enum Operation<'g> {
         capture: Site<'g>,
         mode: InvocationMode,
     },
-    /// Form a scoped environment, copying its sole Bool capture if present.
     FormScopedValueArrow {
         environment: Place<'g>,
         capture: Option<Place<'g>>,
@@ -670,7 +756,6 @@ pub enum Operation<'g> {
         from: Place<'g>,
         retirement: Cleanup<'g>,
     },
-    /// Form a pair environment from the two already-staged captures, in order.
     FormClosurePair {
         closure: Site<'g>,
         captures: [Site<'g>; 2],
@@ -685,7 +770,30 @@ pub enum Operation<'g> {
         origin: Site<'g>,
         captures: Vec<CaptureCopyEffect<'g>>,
     },
-    Call(&'g DeclarationId),
+    /// A direct call. Each argument is read from its place and a result
+    /// is written to `into`, whatever syntax the call's node sits in.
+    Call {
+        callee: &'g DeclarationId,
+        arguments: CallArguments<'g>,
+        into: Option<Place<'g>>,
+    },
+    /// Write the string a staged shared descriptor refers to, and one
+    /// newline, to standard output. The call ends the descriptor only.
+    WriteLine {
+        text: Place<'g>,
+    },
+    /// Report the string a staged shared descriptor refers to and end the
+    /// program. It never returns: no successor block is reached.
+    Panic {
+        message: Place<'g>,
+    },
+    /// Append the string a staged shared descriptor refers to to the owned
+    /// string an exclusive descriptor refers to. The call ends both
+    /// descriptors only.
+    AppendText {
+        target: Place<'g>,
+        text: Place<'g>,
+    },
     /// Move a staged pair owner through a closed ordinary specialization, not
     /// an erased invocation or a proof for the callee's open source root.
     CallCallableTransfer {
@@ -710,7 +818,6 @@ pub enum Operation<'g> {
         argument: Place<'g>,
         into: Option<Place<'g>>,
     },
-    /// Consume a named string through the selected, linked element disposer.
     DisposeText {
         operand: Place<'g>,
         element: TextElementDisposal<'g>,
@@ -738,7 +845,6 @@ pub enum Operation<'g> {
         argument: Place<'g>,
         into: Place<'g>,
     },
-    /// Evaluate a direct producer into statement-local storage.
     CallIntoTemporary {
         callee: &'g DeclarationId,
         arguments: Vec<Place<'g>>,
@@ -839,7 +945,6 @@ pub enum Operation<'g> {
         arguments: [Place<'g>; 3],
         into: Place<'g>,
     },
-    /// Select the success variant of a staged propagation or wrapping operand.
     TestVariant {
         operand: Place<'g>,
         success: &'g DeclarationId,
@@ -853,7 +958,6 @@ pub enum Operation<'g> {
         operand: Place<'g>,
         into: Place<'g>,
     },
-    /// Consume a proved None carrier without dropping a payload.
     EndEmptyOption(Place<'g>),
     ConstructVariant {
         variant: &'g DeclarationId,
@@ -869,12 +973,10 @@ pub enum Operation<'g> {
         payload: Place<'g>,
         into: Place<'g>,
     },
-    /// Consume a proved Ok operand after transferring or discarding its payload.
     TakeResultSuccess {
         operand: Place<'g>,
         into: Option<Place<'g>>,
     },
-    /// Move the existing Err wrapper, including its origin and retained cause.
     ForwardResultFailure {
         operand: Place<'g>,
         into: Place<'g>,
@@ -918,7 +1020,6 @@ pub enum Operation<'g> {
         target: Place<'g>,
         incoming: Place<'g>,
     },
-    /// Copy the shared reference stored through the exclusive descriptor.
     CopyThrough {
         descriptor: Place<'g>,
         into: Option<Place<'g>>,
@@ -962,14 +1063,11 @@ pub struct ListArrowFrame<'g> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BorrowedMemberBinding {
-    /// Copy a primitive value with no carried backing.
     CopyScalar,
     /// Copy a stored shared reference with carried dependencies, not the
     /// loan used to access the enclosing aggregate.
     CopyReference,
-    /// Borrow the stored reference's caller-owned slot without copying it.
     SharedSlot,
-    /// Retain the original backing for a shared view of the member.
     SharedView,
     /// Consume the fresh staged descriptor and transfer its original
     /// exclusive restriction to the sole writable member view.
@@ -1030,7 +1128,6 @@ pub enum CaptureCopyEffect<'g> {
 pub enum Cleanup<'g> {
     EndStorage(Place<'g>),
     Drop(Place<'g>),
-    /// Drop the installed cause-free `OwnedErr<i32>`, including its original location.
     DropFreshResultError {
         operand: Place<'g>,
         origin: Site<'g>,
@@ -1058,7 +1155,6 @@ pub enum Cleanup<'g> {
         operand: Place<'g>,
         implementation: &'g DeclarationId,
     },
-    /// Consume the checked LockGuard<i32> through its protected release.
     ReleaseGuard {
         operand: Place<'g>,
         implementation: &'g DeclarationId,
@@ -1069,6 +1165,14 @@ pub enum Cleanup<'g> {
         operand: Place<'g>,
         implementation: &'g DeclarationId,
         bridge: &'g DeclarationId,
+    },
+    /// Consume a whole canonical List whose elements each have ownership that can
+    /// dispose, releasing the elements in reverse order through `element`.
+    DisposeList {
+        operand: Place<'g>,
+        implementation: &'g DeclarationId,
+        bridge: &'g DeclarationId,
+        element: ElementDisposal<'g>,
     },
     /// Retire only the remaining backing. The checked i32 element disposer
     /// has no effect, including when `next` has already observed exhaustion.
@@ -1122,14 +1226,19 @@ pub enum Cleanup<'g> {
         bridge: &'g DeclarationId,
         element: RecordTextDisposal<'g>,
     },
-    /// Transfer the initialized remainder to the active disposer's epilogue.
     DeferDisposerFields {
         from: Place<'g>,
         into: Place<'g>,
     },
 }
 
-/// The protected primitive string dispose winner and its DisposeText binding.
+/// What disposes one element of a `Cleanup::DisposeList`. `Owner` is an opaque
+/// runtime-backed owner of the named type, dropped once per element.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ElementDisposal<'g> {
+    Owner(&'g DeclarationId),
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TextElementDisposal<'g> {
     pub implementation: &'g DeclarationId,
@@ -1184,8 +1293,6 @@ pub fn lower_root<'g>(
         limits,
         statistics: Statistics::default(),
     };
-    // Capture identity is constant-time and precedes resource errors. Charge
-    // valid root resolution, including an upper bound on binary-search comparisons.
     let lookup_work = match owner {
         BodyOwner::Startup => 1,
         BodyOwner::Declaration(id) => match id.kind {
@@ -1218,8 +1325,13 @@ pub fn lower_root<'g>(
         {
             let index = module
                 .declarations
-                .binary_search_by(|candidate| candidate.id.cmp(id))
-                .map_err(|_| QueryError::InvalidRequest)?;
+                .binary_search_by(|candidate| {
+                    (candidate.id.start, candidate.id.kind, candidate.id.ordinal)
+                        .cmp(&(id.start, id.kind, id.ordinal))
+                })
+                .ok()
+                .filter(|&index| module.declarations[index].id == *id)
+                .ok_or(QueryError::InvalidRequest)?;
             let declaration = &module.declarations[index];
             if id.kind == DeclarationKind::Implementation {
                 RootPlan::Implementation(declaration)
@@ -1232,7 +1344,6 @@ pub fn lower_root<'g>(
     Ok(check_root(typed, module, plan, budget))
 }
 
-// Reject foreign capture handles even at zero budget, without searching either table.
 fn validate_request(
     typed: &TypedReport<'_>,
     module: &Module,
@@ -1264,8 +1375,6 @@ pub fn lower_body<'g>(
     }
     let typed = receipt.report;
     validate_request(typed, module, BodyOwner::Declaration(declaration))?;
-    // Preserve the original function query's budget boundary: its typed header
-    // is a request premise, not a root-discovery operation.
     let header = typed
         .inventory()
         .type_facts()
@@ -1361,9 +1470,6 @@ enum RootPlan<'a, 'g> {
     Startup,
 }
 
-// Prove the declared dependency contracts of every direct callee reached by
-// the selected body. Recursion uses those declarations provisionally; no MIR
-// escapes until the worklist has validated each reached body.
 fn checked_graph<'g>(
     typed: &TypedReport<'g>,
     module: &'g Module,
@@ -1371,27 +1477,49 @@ fn checked_graph<'g>(
     rejected_forwarding_calls: &mut Option<[Site<'g>; 2]>,
     budget: &mut Budget,
 ) -> Result<Mir<'g>, (&'g Module, Stop)> {
+    let lookup = typed.list_lookup_bridge().map(|bridge| &bridge.id);
     let mut scalar_module = None;
     let mut reached = |mir: &Mir<'g>,
                        pending: &mut VecDeque<(&'g Module, &'g DeclarationId, bool)>,
-                       seen: &mut BTreeMap<&'g DeclarationId, Option<Site<'g>>>,
+                       seen: &mut keyed::PathMap<&'g DeclarationId, Option<Site<'g>>>,
                        budget: &mut Budget|
      -> ResultOf<()> {
-        graph::visit_dependencies(mir, budget, |_, edge, budget| {
+        graph::visit_dependencies_with(mir, lookup, budget, |_, edge, budget| {
             let is_disposer = match edge.contract {
                 DependencyContract::OrdinaryCall => false,
                 DependencyContract::ActiveDisposer => true,
-                // Preserve the targeted query's narrower dependency contract.
-                _ => return Ok(()),
+                DependencyContract::CallableTransfer(_)
+                | DependencyContract::SynchronousListArrows { .. }
+                | DependencyContract::DeclaredOnceInvocation { .. }
+                | DependencyContract::DeclaredSharedInvocation { .. }
+                | DependencyContract::ScopedJoin { .. }
+                | DependencyContract::DeclaredSignature
+                | DependencyContract::BuiltinDispose
+                | DependencyContract::ProtectedRelease { .. }
+                | DependencyContract::ListI32Disposal { .. }
+                | DependencyContract::ListElementDisposal { .. }
+                | DependencyContract::ListLookup { .. }
+                | DependencyContract::ListI32Iteration { .. }
+                | DependencyContract::ListTextCollection { .. }
+                | DependencyContract::ListTextElementDisposal { .. }
+                | DependencyContract::ListOptionTextCollection { .. }
+                | DependencyContract::OptionTextElementDisposal { .. }
+                | DependencyContract::ListRecordTextCollection { .. }
+                | DependencyContract::RecordTextElementDisposal { .. }
+                | DependencyContract::ResultConstructor
+                | DependencyContract::FreshResultConstructor { .. }
+                | DependencyContract::FreshResultErrorDisposal { .. }
+                | DependencyContract::RetainedErrorDisplay => return Ok(()),
             };
+            if graph::closed_bridge(typed, &edge, budget)? {
+                return Ok(());
+            }
             let callee = edge.declaration;
-            if seen.contains_key(callee) {
+            if seen.contains_key(callee, budget)? {
                 return Ok(());
             }
             let scalar = !is_disposer && callee.kind == DeclarationKind::Implementation;
             let modules = match scalar_module.filter(|_| scalar) {
-                // Every admitted ordinary scalar implementation is in the
-                // same captured module, regardless of family or width.
                 Some(module) => std::slice::from_ref(module),
                 None => typed.inventory().graph().modules(),
             };
@@ -1408,13 +1536,13 @@ fn checked_graph<'g>(
                 scalar_module = Some(target);
             }
             budget.reserve(2)?;
-            seen.insert(callee, None);
+            seen.insert(callee, None, budget)?;
             pending.push_back((target, callee, is_disposer));
             Ok(())
         })
     };
 
-    let mut seen = BTreeMap::new();
+    let mut seen = keyed::PathMap::new();
     let mut pending = VecDeque::new();
     let mut cache = QueryCache::default();
     let lowering = Lowering::new(budget, &mut cache);
@@ -1424,7 +1552,8 @@ fn checked_graph<'g>(
                 .budget
                 .reserve(1)
                 .map_err(|()| (module, Stop::Limit))?;
-            seen.insert(&header.declaration.id, None);
+            seen.insert(&header.declaration.id, None, lowering.budget)
+                .map_err(|()| (module, Stop::Limit))?;
             (
                 header.declaration.node,
                 lower(
@@ -1465,7 +1594,6 @@ fn checked_graph<'g>(
         .as_ref()
         .and_then(|trace| trace.forwarding_call(&root));
     let mut middle: Option<flow::forwarding::ForwardingCallee<'_, 'g>> = None;
-    // All direct dependencies of the root are queued before transitive ones.
     let mut direct = pending.len();
     let mut scalar_targets = None;
     let mut replacement_entry = None;
@@ -1485,8 +1613,6 @@ fn checked_graph<'g>(
                 .is_some_and(|middle| std::ptr::eq(middle.leaf, id));
         let enabled = retaining_target || forwarding_target || retaining_leaf;
         let lowered = if !is_disposer && id.kind == DeclarationKind::Implementation {
-            // Only selected scalar edges target ordinary implementations here.
-            // All widths share the same core module and capture index.
             let index = match &mut scalar_targets {
                 Some(index) => index,
                 None => scalar_targets.insert(
@@ -1504,9 +1630,12 @@ fn checked_graph<'g>(
                 })
         } else {
             let (selected, frame) = if is_disposer {
-                let family = typed
+                let role = typed
                     .dispose_role()
-                    .and_then(|role| typed.inventory().captured_family(&role.id))
+                    .ok_or((module, Stop::Pending(root_site)))?;
+                let families = typed.inventory();
+                let family = families
+                    .captured_family(&role.id)
                     .ok_or((module, Stop::Pending(root_site)))?;
                 budget
                     .step(family.implementations.len())
@@ -1518,15 +1647,17 @@ fn checked_graph<'g>(
                     .map(|body| &body.header);
                 (selected, Frame::ActiveDisposer)
             } else {
-                (
-                    typed.inventory().type_facts().declarations.get(id),
-                    Frame::OrdinaryFunction,
-                )
+                let declarations = &typed.inventory().type_facts().declarations;
+                (declarations.get(id), Frame::OrdinaryFunction)
             };
+            let selected = selected.ok_or(missing)?;
+            if !graph::admits_generic_body(typed, selected) {
+                return Err((target, Stop::Pending(selected.declaration.node)));
+            }
             lower(
                 typed,
                 target,
-                selected.ok_or(missing)?,
+                selected,
                 frame,
                 enabled,
                 None,
@@ -1554,7 +1685,10 @@ fn checked_graph<'g>(
             known_entry |= empty_entry.is_some();
             unknown_entry |= empty_entry.is_none();
             if let Some(entry) = empty_entry {
-                *seen.get_mut(id).unwrap() = Some(entry);
+                *seen
+                    .get_mut(id, budget)
+                    .map_err(|()| (target, Stop::Limit))?
+                    .unwrap() = Some(entry);
             }
         }
         reached(&mir, &mut pending, &mut seen, budget).map_err(|stop| (target, stop))?;
@@ -1576,34 +1710,32 @@ fn checked_graph<'g>(
             }
         } else if is_disposer {
             budget.reserve(1).map_err(|()| (target, Stop::Limit))?;
-            root.disposer_bodies.insert(id, mir);
+            root.disposer_bodies
+                .insert(id, mir, budget)
+                .map_err(|()| (target, Stop::Limit))?;
         }
     }
     if let Some(trace) = trace.filter(|_| root.cancellation.is_none()) {
         root.cancellation = trace
             .finish(
                 &root,
-                |_, callee, _| Ok(seen.get(callee).copied().flatten()),
+                |_, callee, budget| Ok(seen.get(callee, budget)?.copied().flatten()),
                 known_entry,
                 unknown_entry,
                 budget,
             )
             .map_err(|stop| (module, stop))?;
     }
-    if matching_active && let (Some(candidate), Some(entry)) = (replacement, replacement_entry) {
-        // The reached direct frames established both entry identities before
-        // any replacement-only scan, lookup or cleanup allocation.
-        graph::charge_key(
-            &candidate.site.implementation.module,
-            root.disposer_bodies.len(),
-            budget,
-        )
-        .map_err(|()| (module, Stop::Limit))?;
-        if let Some(body) = root.disposer_bodies.get(candidate.site.implementation) {
-            root.replacement = candidate
-                .finish(&root, body, entry, budget)
-                .map_err(|stop| (module, stop))?;
-        }
+    if matching_active
+        && let (Some(candidate), Some(entry)) = (replacement, replacement_entry)
+        && let Some(body) = root
+            .disposer_bodies
+            .get(candidate.site.implementation, budget)
+            .map_err(|()| (module, Stop::Limit))?
+    {
+        root.replacement = candidate
+            .finish(&root, body, entry, budget)
+            .map_err(|stop| (module, stop))?;
     }
     Ok(root)
 }
@@ -1618,10 +1750,8 @@ struct Lowered<'a, 'g> {
 #[derive(Default)]
 struct QueryCache<'a, 'g> {
     target_nodes: BTreeMap<*const Module, Arc<NodeIndex<'a, 'g>>>,
-    // Canonical references belong to this receipt. Address keys avoid path
-    // comparisons, and identical source offsets in other modules cannot alias.
     callable_proofs: BTreeMap<(*const DeclarationId, CallableLayout), ResultOf<Arc<Mir<'g>>>>,
-    #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+    #[cfg(test)]
     join_probe: Option<flow::scoped_join::tests::Probe<'g>>,
 }
 
@@ -1659,8 +1789,6 @@ impl<'a, 'g> QueryCache<'a, 'g> {
         budget: &mut Budget,
     ) -> ResultOf<()> {
         if let BuildFacts::Local(nodes) = facts {
-            // Keep the already-metered scan only once a transfer is reached.
-            // Indexed graph/scalar builds and ordinary-only requests do no extra indexing.
             budget.step(1)?;
             budget.reserve(2)?;
             let nodes = Arc::new(std::mem::take(nodes));
@@ -1685,8 +1813,6 @@ impl<'a, 'g> QueryCache<'a, 'g> {
         if let Some(proof) = self.callable_proofs.get(&key) {
             return proof.clone();
         }
-        // Transfer frames cannot lower another callable transfer. Only a
-        // finished check (including closure of external edges) is reusable.
         let proof = lower(
             typed,
             module,
@@ -1779,7 +1905,8 @@ fn lower<'a, 'g>(
         };
         build.check_scalar_copy_body(formal, result)?;
     }
-    build.retains_exclusive_bool = retains_exclusive_bool;
+    build.contract.retains_exclusive_bool = retains_exclusive_bool;
+    build.contract.symbolic_parameters = graph::admits_generic_body(typed, header);
     build.budget.reserve(parameters.len())?;
     let mut params = Vec::with_capacity(parameters.len());
     let mut owns_guard = false;
@@ -1791,11 +1918,12 @@ fn lower<'a, 'g>(
         }
         let slot = build.parameter(parameter)?;
         params.push(slot);
-        owns_guard |= build.slots[slot].contains_guard();
+        owns_guard |= build.program.slots[slot].contains_guard();
         if let Some(ty) = retained_destination_contents(typed, &parameter.ty, build.budget)? {
             let contents = build.slot(parameter.declaration.node, ty)?;
             build.budget.reserve(1)?;
             build
+                .contract
                 .retained
                 .insert(slot, RetainedContents::OneHop(contents));
         } else if let Some((destination, ty)) = two_hop
@@ -1804,6 +1932,7 @@ fn lower<'a, 'g>(
             let contents = build.slot(parameter.declaration.node, ty)?;
             build.budget.reserve(1)?;
             build
+                .contract
                 .retained
                 .insert(slot, RetainedContents::TwoHop(contents));
         } else if matches!(parameter.ty.as_ref(),
@@ -1811,20 +1940,18 @@ fn lower<'a, 'g>(
                 if matches!(referent.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool"))
         {
             build.budget.reserve(1)?;
-            build.incoming_exclusive_bools.push(slot);
+            build.contract.incoming_exclusive_bools.push(slot);
         }
     }
     if owns_guard {
-        // The scoped release contract does not establish mixed borrowed
-        // guard routes. A shared view of a guard wrapper is only a copied
-        // reference beside the owned cleanup; a borrowed guard and an
-        // exclusive wrapper view stay outside. The charges match the earlier
-        // guard-bearing screen up to each of those rejections.
         build.budget.step(parameters.len())?;
         for parameter in parameters {
             if let TypeTerm::Reference { mutable, referent } = parameter.ty.as_ref()
-                && (build.guard_provider(referent)?.is_some()
-                    || (build.guard_wrapper(referent)? && *mutable))
+                && (build
+                    .types
+                    .guard_provider(referent, build.budget)?
+                    .is_some()
+                    || (build.types.guard_wrapper(referent, build.budget)? && *mutable))
             {
                 return Err(Stop::Pending(parameter.declaration.node));
             }
@@ -1834,12 +1961,10 @@ fn lower<'a, 'g>(
         let ([slot], [parameter]) = (params.as_slice(), parameters.as_slice()) else {
             return Err(Stop::Pending(entry_site));
         };
-        if build.slots[*slot].custom_disposer != Some(&header.declaration.id) {
+        if build.program.slots[*slot].custom_disposer != Some(&header.declaration.id) {
             return Err(Stop::Pending(entry_site));
         }
-        // The one parameter is the only nested record value so far. Its
-        // epilogue copies that proved region; a flat record is rebuilt.
-        let remainder = if build.nested_record_values.is_empty() {
+        let remainder = if build.bindings.nested_record_values.is_empty() {
             build.slot(body, &parameter.ty)?
         } else {
             build.clone_region(*slot, body)?
@@ -1854,7 +1979,7 @@ fn lower<'a, 'g>(
     let end = build.emit(body, Action::None, Edges::End)?;
     let end = if let Frame::CallableTransfer(layout) = frame {
         let output = build.slot(body, result)?;
-        build.callable_frame = Some((layout, output));
+        build.contract.callable_frame = Some(CallableFrame { layout, output });
         build.emit(body, Action::Export(output), Edges::Next(end))?
     } else {
         end
@@ -1869,12 +1994,12 @@ fn lower<'a, 'g>(
             (params.as_slice(), parameters.as_slice())
         && retained_bool_contents_type(&bool_destination.ty).is_some()
         && matches!(
-            build.retained.get(destination),
+            build.contract.retained.get(destination),
             Some(RetainedContents::OneHop(_))
         )
         && matches!(gate.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool")
     {
-        build.retaining_gate = Some(&gate.declaration.id);
+        build.delivery.retaining_gate = Some(&gate.declaration.id);
     }
     let finish = build.cleanup_scope(body, &params, end)?;
     let entry = if matches!(frame, Frame::ScalarI32Equality { .. }) {
@@ -1890,8 +2015,6 @@ fn lower<'a, 'g>(
             1,
         )?
     };
-    // Only an empty application frame can contribute its entry and no other
-    // delivery point. Ordinary lowering already has its body and signature.
     let empty_entry = (matches!(frame, Frame::OrdinaryFunction)
         && module.key.origin == crate::loader::Origin::Application
         && parameters.is_empty()
@@ -1899,8 +2022,6 @@ fn lower<'a, 'g>(
         && module.syntax.nodes[body].kind == crate::parser::NodeKind::Block
         && module.syntax.nodes[body].children.is_empty())
     .then(|| site_at(module, body));
-    // Capturing pre-states is separate from the ordinary lowering frame and
-    // does not assume delivery is enabled on any ordinary edge.
     let mut lowered = flow::run(build, entry, params, active, collect_trace, cache)?;
     lowered.empty_entry = empty_entry;
     Ok(lowered)
@@ -1916,16 +2037,17 @@ fn lower_implementation<'a, 'g>(
 
     let site = declaration.node;
     budget.step(1)?;
-    let standard = scalar::standard_module(module);
-    // Only the i32 equality header leaves compare.rill's one-step early exit.
-    if (module.key.origin != Origin::Application && !standard)
-        || (standard
-            && module.key.path == "compare.rill"
-            && !scalar::i32_equality_header(module, declaration))
-    {
-        return Err(Stop::Pending(site));
-    }
+    let standard = module.key.origin == Origin::Standard;
     let inventory = typed.inventory();
+    let route = if standard {
+        Some(
+            typed
+                .implementation_route(&declaration.id)
+                .ok_or(Stop::Pending(site))?,
+        )
+    } else {
+        None
+    };
     let mut attachment = None;
     for candidate in inventory.graph().implementations() {
         budget.step(1)?;
@@ -1935,16 +2057,11 @@ fn lower_implementation<'a, 'g>(
         }
     }
     let source = attachment.ok_or(Stop::Pending(site))?;
-    // In the installed typed receipt the closed protection catalogue is keyed
-    // by canonical standard family, including its implementations on app types.
-    // Application registrations of those families are not plain bodies here.
-    // Standard scalar bodies require the separate proof below.
     if (!standard && source.family.module.origin != Origin::Application)
         || source.family.kind != DeclarationKind::Family
     {
         return Err(Stop::Pending(site));
     }
-    budget.step(1)?;
     let family = inventory
         .captured_family(&source.family)
         .ok_or(Stop::Pending(site))?;
@@ -1957,7 +2074,11 @@ fn lower_implementation<'a, 'g>(
         .iter()
         .find(|body| std::ptr::eq(body.source, source))
         .ok_or(Stop::Pending(site))?;
-    let body = concrete_implementation_body(implementation)?;
+    let body = if route == Some(scalar::Route::Collection) {
+        implementation.source.body_node
+    } else {
+        concrete_implementation_body(implementation)?
+    };
     let facts = typed
         .bodies()
         .checked_body(module, BodyOwner::Declaration(&declaration.id), budget)?
@@ -2094,10 +2215,6 @@ enum RetainedCallExtra {
     OptionBool,
 }
 
-// Void calls: one destination, up to two compatible sources and at most one
-// independent Bool. A string destination takes no Bool. Check the same
-// declared contract at calls and exits. A call with the destination alone
-// stores nothing new: the contents keep every source they already held.
 fn retained_contract<'a, 'g>(
     typed: &TypedReport<'g>,
     parameters: &'a [super::MemberType<'g>],
@@ -2118,9 +2235,6 @@ fn retained_contract<'a, 'g>(
     )
 }
 
-// The contents a retained destination type holds. A `bool` or `string`
-// descriptor is read from the type alone; a reference to a record of `i32`
-// fields needs its declaration, charged after the free type screen.
 fn retained_contents_of<'a, 'g>(
     typed: &TypedReport<'g>,
     ty: &'a TypeTerm<'g>,
@@ -2132,10 +2246,6 @@ fn retained_contents_of<'a, 'g>(
     Ok(retained_record_contents(typed.inventory(), ty, budget)?)
 }
 
-// `retained_contents_of`, and the element contents of a `&mut List<&R>`
-// destination (rule R1). Only the destination routes use it: the screen that
-// looks for a retained parameter by its descriptor contents keeps
-// `retained_contents_of`, so a list parameter pays its record lookup once.
 fn retained_destination_contents<'a, 'g>(
     typed: &TypedReport<'g>,
     ty: &'a TypeTerm<'g>,
@@ -2150,9 +2260,6 @@ fn retained_destination_contents<'a, 'g>(
     }
 }
 
-// Rule R1 (RFC 0007, nested routing): a `&mut List<&R>` destination holds the
-// element contents `&R`, with `R` a non-generic application nominal. The type
-// alone decides this, free; the record lookup is `retained_i32_record`'s.
 fn retained_list_candidate<'a, 'g>(
     typed: &TypedReport<'g>,
     ty: &'a TypeTerm<'g>,
@@ -2181,16 +2288,17 @@ fn retained_list_candidate<'a, 'g>(
         return None;
     };
     matches!(element.as_ref(), TypeTerm::Reference { mutable: false, referent: record }
-        if matches!(record.as_ref(), TypeTerm::Nominal { declaration, arguments }
-            if declaration.module.origin == crate::loader::Origin::Application
-                && arguments.is_empty()))
+    if matches!(record.as_ref(), TypeTerm::Nominal { declaration, arguments }
+        if declaration.kind == DeclarationKind::Record
+            && declaration.module.origin == crate::loader::Origin::Application
+            && arguments.is_empty()
+            && !matches!(
+                typed.inventory().field_class(declaration),
+                FieldClass::Text | FieldClass::Other
+            )))
     .then_some(element)
 }
 
-// The contract over parameter types, charging through `step`. A screen passes
-// a step that charges nothing; it decides from the written arguments' types
-// what the declared formals would decide, so a call the contract refuses spends
-// nothing before it stops.
 fn retained_contract_of<'a, 'g, I>(
     types: I,
     result: &Type<'g>,
@@ -2215,7 +2323,6 @@ where
         return Ok(None);
     };
     let bool_contents = retained_bool_contents_type(destination_ty).is_some();
-    // An exclusive source reborrows a `bool` or `string` descriptor's place.
     let scalar_contents = retained_contents_type(destination_ty).is_some();
     let mut scalar = None;
     let mut sources = 0;
@@ -2244,7 +2351,6 @@ where
             return Ok(None);
         }
     }
-    // A lone destination admits no Bool: `count == 1`.
     Ok(matches!(sources, 0..=2)
         .then_some(RetainedContract {
             contents,
@@ -2290,20 +2396,15 @@ struct DisposerFrame {
 #[derive(Clone, Copy)]
 struct Local<'g> {
     node: NodeId,
-    /// Lexical cleanup root, including for leaves inside a nested child.
     owner: Slot,
     projection: Option<Projection<'g>>,
-    /// Number of trailing slots in this region, not just direct fields.
     members: usize,
     reference_member: bool,
     has_guard_field: bool,
     custom_disposer: Option<&'g DeclarationId>,
-    /// Materialized backing or descriptor of a computed scalar borrow.
     scalar_borrow_temporary: bool,
-    /// A local `&mut i32` written `&mut record.field` (see `Build`).
     exclusive_field_reborrow: bool,
-    /// A record with an `&mut` member: its construction uses every member
-    /// (`Action::Init`), so loans staged into it conflict (RFC 0007 O7).
+    // docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
     exclusive_member: bool,
     reference_option: Option<ReferenceOption>,
     moves: bool,
@@ -2342,6 +2443,7 @@ enum StorageCleanup<'g> {
     FreshBoolResult(FreshResultStorage<'g>),
     ReleaseGuard(GuardRelease<'g>),
     DisposeListI32(ListDisposal<'g>),
+    DisposeList(ElementListDisposal<'g>),
     DisposeOwnedListIterI32(ListDisposal<'g>),
     DisposeListText(TextListDisposal<'g>),
     DisposeOwnedListIterText(TextListDisposal<'g>),
@@ -2360,6 +2462,12 @@ struct FreshResultStorage<'g> {
     wrapper: &'g DeclarationId,
     payload: &'g crate::loader::Intrinsic,
     storage_source: &'g std::path::Path,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ElementListDisposal<'g> {
+    list: ListDisposal<'g>,
+    element: ElementDisposal<'g>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2408,6 +2516,7 @@ impl<'g> Local<'g> {
                 self.cleanup,
                 StorageCleanup::ReleaseGuard(_)
                     | StorageCleanup::DisposeListI32(_)
+                    | StorageCleanup::DisposeList(_)
                     | StorageCleanup::DisposeOwnedListIterI32(_)
                     | StorageCleanup::DisposeListText(_)
                     | StorageCleanup::DisposeOwnedListIterText(_)
@@ -2450,8 +2559,6 @@ enum PairCall<'g> {
     ReadOnly {
         typed_origin: Option<NodeId>,
     },
-    /// The actual moves into the private callee's sole formal, whose checked
-    /// body is exactly `return formal();`. Nodes belong to the caller's module.
     DeclaredOnce {
         callee: &'g DeclarationId,
         formal: NodeId,
@@ -2465,7 +2572,6 @@ enum ScopedFrames {
     FreshResult {
         tuple_depth: usize,
     },
-    /// Captures are checked in caller flow before either body proof is built.
     DisjointExclusive {
         sources: [Slot; 2],
         tuple_depth: usize,
@@ -2477,7 +2583,7 @@ enum WrittenDisposal<'g> {
     Ordinary,
     Scalar(&'g DeclarationId),
     Text(TextElementDisposal<'g>),
-    /// A shared `string` descriptor: ends that value only (RFC 0007 O22).
+    // docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
     Descriptor,
 }
 
@@ -2488,10 +2594,10 @@ enum Action<'g> {
         forwarding_possible: bool,
     },
     Init(Slot),
-    /// Initialize a descriptor over a string literal's static backing.
-    BorrowStatic(Slot),
-    /// `count` equal-width stage regions starting at `first`: string leaves,
-    /// whole records of string fields, or i32 scalars for a `List<i32>`.
+    BorrowStatic {
+        into: Slot,
+        literal: NodeId,
+    },
     CommitList {
         first: Slot,
         count: usize,
@@ -2523,7 +2629,6 @@ enum Action<'g> {
     },
     CheckRebuild {
         base: Slot,
-        // None selects the base; Some is the contiguous stage range at commit.
         staged: Option<(Slot, usize)>,
     },
     CheckNestedFieldBase(Slot),
@@ -2586,7 +2691,6 @@ enum Action<'g> {
         right: Slot,
         into: Slot,
     },
-    /// `count` contiguous i32 hole scratch slots starting at `first`.
     FormatI32Template {
         first: Slot,
         count: usize,
@@ -2602,7 +2706,6 @@ enum Action<'g> {
         into: Slot,
         call: PairCall<'g>,
     },
-    /// `argument` is the staged `&f`; nodes belong to the caller's module.
     InvokeDeclaredShared {
         argument: Slot,
         into: Slot,
@@ -2728,8 +2831,6 @@ enum Action<'g> {
         route: OriginalTwoHopBool,
         incoming: Slot,
     },
-    /// Replace the `i32` behind an incoming exclusive `&mut i32` parameter,
-    /// ending the scratch `incoming`. The caller owns the backing.
     InstallScalarThrough {
         descriptor: Slot,
         incoming: Slot,
@@ -2787,72 +2888,82 @@ impl<'a, 'g> BuildFacts<'a, 'g> {
         }
     }
 
-    // Graph-indexed delivery metering is separate from targeted index reuse.
     fn is_indexed(&self) -> bool {
         matches!(self, Self::Indexed(_))
     }
 }
 
+pub(in crate::analysis) struct OrdinalMap<V>(BTreeMap<DeclarationOrdinal, V>);
+
+impl<V> OrdinalMap<V> {
+    pub(in crate::analysis) fn new() -> Self {
+        Self(BTreeMap::new())
+    }
+
+    pub(in crate::analysis) fn get(&self, id: &DeclarationId) -> Option<&V> {
+        self.0.get(&id.ordinal)
+    }
+
+    pub(in crate::analysis) fn insert(&mut self, id: &DeclarationId, value: V) -> Option<V> {
+        self.0.insert(id.ordinal, value)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl<V> std::ops::Index<&DeclarationId> for OrdinalMap<V> {
+    type Output = V;
+
+    fn index(&self, id: &DeclarationId) -> &V {
+        &self.0[&id.ordinal]
+    }
+}
+
+#[derive(Default)]
+struct FrameContract<'a, 'g> {
+    retained: BTreeMap<Slot, RetainedContents>,
+    retains_exclusive_bool: bool,
+    symbolic_parameters: bool,
+    incoming_exclusive_bools: Vec<Slot>,
+    incoming_shared_i32: BTreeSet<Slot>,
+    incoming_list_arrow: Option<IncomingListArrow>,
+    callable_frame: Option<CallableFrame>,
+    return_contract: Option<(&'g DeclarationId, &'a Type<'g>)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct IncomingListArrow {
+    view: Slot,
+    backing: Slot,
+    exclusive: bool,
+}
+
+#[derive(Clone, Copy)]
+struct CallableFrame {
+    layout: CallableLayout,
+    output: Slot,
+}
+
 struct Build<'a, 'g, 'b> {
-    typed: &'a TypedReport<'g>,
+    types: build::TypeQueries<'a, 'g>,
     module: &'g Module,
     body: NodeId,
     facts: BuildFacts<'a, 'g>,
-    locals: BTreeMap<&'g DeclarationId, Slot>,
-    /// Count of local `&mut i32` bindings written `&mut record.field`, the only
-    /// local descriptors `*name += literal` writes through. Zero rules the form out.
-    exclusive_field_reborrows: usize,
-    /// Checked nested regions expose value transfers, not general places.
-    nested_record_values: BTreeMap<&'g DeclarationId, Slot>,
-    /// Two-level owned tuple inputs kept out of general place resolution.
-    nested_tuple_parameters: BTreeMap<&'g DeclarationId, Slot>,
-    /// Exact named tuple bindings with their proved initializer slot.
-    nested_tuple_bindings: BTreeMap<&'g DeclarationId, (Slot, Slot)>,
-    /// Incoming narrow variants are visible only to the irrefutable binding path.
-    narrow_variant_parameters:
-        BTreeMap<*const DeclarationId, build::NarrowVariantParameter<'a, 'g>>,
-    whole_child_patterns: BTreeSet<NodeId>,
-    /// Separate contents of checked caller destinations from the access descriptors.
-    retained: BTreeMap<Slot, RetainedContents>,
-    retains_exclusive_bool: bool,
-    incoming_exclusive_bools: Vec<Slot>,
-    /// Incoming shared descriptors used by the exact scoped-join route.
-    incoming_shared_i32: BTreeSet<Slot>,
-    /// Receipt-local storage proof opened by an eligible incoming List<string>.
-    text_list_disposal: Option<TextListDisposal<'g>>,
-    /// The protected string winner proved for the record yield of the
-    /// enclosing consuming loop, while its body is lowered.
-    record_field_disposal: Option<TextElementDisposal<'g>>,
-    slots: Vec<Local<'g>>,
-    code: Vec<Instruction<'g>>,
-    calls: Vec<Call<'a, 'g>>,
-    list_arrow_pairs: Vec<build::ListArrowPair<'g>>,
-    // A transferred descriptor, its external backing, and its exclusivity.
-    // This is not a new acquisition.
-    incoming_list_arrow: Option<(Slot, Slot, bool)>,
-    cleanups: Vec<Vec<Slot>>,
-    body_scope: Option<usize>,
-    /// The sole call in the straight top-level prefix, and its reached length.
-    forwarding_statement: Option<(NodeId, usize)>,
-    /// The exact Bool formal of a potential retaining leaf, and its lexical path.
-    retaining_gate: Option<&'g DeclarationId>,
-    retaining_gate_values: [bool; 2],
-    /// A top-level empty/continue loop whose only decision reads a Bool formal.
-    list_delivery_loop: Option<(NodeId, NodeId)>,
-    /// A statement of a `while` or `for` body is being built. A family-selected
-    /// call is admitted only outside loops (ri-2s0.6).
+    bindings: build::Bindings<'a, 'g>,
+    contract: FrameContract<'a, 'g>,
+    disposals: build::Disposals<'g>,
+    program: build::Program<'a, 'g>,
+    delivery: build::ForwardingDelivery<'g>,
     in_loop: bool,
+    in_failure: bool,
+    result_call: Option<NodeId>,
+    admitted_results: BTreeMap<NodeId, Option<build::AdmittedGuard<'a, 'g>>>,
+    divergence: BTreeMap<NodeId, (bool, usize)>,
     scalar_copy_read: Option<NodeId>,
-    copied_origins: BTreeSet<NodeId>,
-    /// This body lends a local descriptor to a declared shared frame, so
-    /// one-capture formations record their origin for it.
-    declared_shared_frame: bool,
-    dispose: Option<&'g DeclarationId>,
-    return_contract: Option<(&'g DeclarationId, &'a Type<'g>)>,
-    callable_frame: Option<(CallableLayout, Slot)>,
-    proved_variant_cleanup: Vec<Type<'g>>,
-    /// Roots, in slot order, whose custom disposer can read a reference member.
-    observing_disposers: Vec<Slot>,
+    callable_evidence: build::CallableEvidence,
+    consumed_receiver: Option<NodeId>,
     budget: &'b mut Budget,
 }
 
@@ -2870,8 +2981,6 @@ impl RetainedContents {
     }
 }
 
-/// The original exclusive route authorizes the store. Its inner descriptor
-/// is never resolved as a separate value or replaced by the final contents.
 #[derive(Clone, Copy)]
 struct OriginalTwoHopBool {
     descriptor: Slot,
@@ -2880,7 +2989,6 @@ struct OriginalTwoHopBool {
 
 struct Call<'a, 'g> {
     callee: &'g DeclarationId,
-    /// Prefix length for a written call forwarding its immutable Bool formal.
     forwarding_prefix: Option<usize>,
     args: Vec<Slot>,
     into: Option<Slot>,
@@ -2894,17 +3002,18 @@ enum CallResult<'a, 'g> {
     ScalarCopy,
     RetainsInputs,
     RetainsRecordInput,
-    /// A returned read-only view keeps the one staged exclusive input live.
     RetainsExclusiveInput,
     RetainsOptionCarrier(&'a DeclarationFacts<'g>),
     TransfersCallable(&'a DeclarationFacts<'g>),
+    WriteLine,
+    Panic,
+    AppendText,
 }
 
 #[derive(Clone, Copy)]
 struct CallDestination {
     storage: CallStorage,
     argument: Slot,
-    /// None for a call that passes the destination alone.
     input: Option<Slot>,
     second_input: Option<Slot>,
     extra: Option<RetainedCallExtra>,

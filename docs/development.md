@@ -32,6 +32,7 @@ The root Cargo workspace is private. Its crates are implementation boundaries, n
 | Path | Responsibility |
 | --- | --- |
 | `crates/compiler/` | Shared source, analysis and checking facts, independent of LLVM and LSP. |
+| `crates/compiler-tests/` | The compiler's integration tests, in a package of their own so test code compiles unoptimized while the library keeps `opt-level = 1`. It has no code. |
 | `crates/ide/` | Editor analysis state and features built on the compiler core, without a second checker. |
 | `crates/lsp/` | Rust LSP protocol and transport adapter over IDE services. |
 | `crates/codegen-llvm/` | LLVM backend integration, separate from front-end analysis. |
@@ -40,9 +41,9 @@ The root Cargo workspace is private. Its crates are implementation boundaries, n
 | [`runtime/`](../runtime/README.md) | Target-runtime support and future native/ABI integration. |
 | [`tests/`](../tests/README.md) | Cross-component acceptance ownership and scaffold infrastructure checks. |
 
-The CLI's default `llvm` feature currently selects only the backend stub crate and links no LLVM library. Fast checks and `build:scaffold` disable that feature so future backend bindings stay outside the LLVM-free dependency graph.
+The CLI's default `llvm` feature selects `codegen-llvm`, which depends on inkwell and links the static LLVM prefix that `setup:llvm` installs. Fast checks and `build:scaffold` disable that feature, so the compiler and every LLVM-free check stay outside that dependency graph.
 
-The first scaffold checks manifest dependency direction; the names alone do not prove semantic reuse. The compiler, IDE, LSP and backend currently provide boundaries, not implemented product behavior. Language algorithms, runtime mechanisms and production ABI work remain behind their existing gates. There are no placeholder Rill implementations in `stdlib/`.
+The first scaffold checks manifest dependency direction; the names alone do not prove semantic reuse. The compiler, IDE and LSP currently provide boundaries and analysis, not implemented product behavior. The backend lowers the programs the compilable-program rule admits, which is M6 slice 1's constructs only, and `rill build` and `rill run` link them with the host `cc`. Language algorithms, runtime mechanisms and production ABI work remain behind their existing gates. There are no placeholder Rill implementations in `stdlib/`.
 
 ## Task profiles and current status
 
@@ -59,17 +60,22 @@ These are task groups, not alternate Rust compiler profiles. Invoke each task as
 | `build` | Product build is unavailable; exit nonzero. |
 | `test:language` | Language conformance is unavailable; exit nonzero. |
 | `test:stdlib` | Standard-library execution tests are unavailable; exit nonzero. |
+| `build:prototypes` | Build `rill` with the `llvm` feature and stage an installation in `target/prototypes/prefix` (`bin/rill`, `lib/rill/std`, `lib/rill/runtime/<host>`). Needs `LLVM_SYS_231_PREFIX` and `LLVM_SYS_231_STRICT_VERSIONING=1`. |
+| `test:prototypes` | Run `crates/cli/tests/prototypes.rs` through the `rill` that `build:prototypes` staged: `rill run` and `rill build` on `tests/prototypes/hello-world.rill` and on the acceptance program `prototypes/00-hello.rill` (its six cases, the allocation tests named after chart rules R1, R2c, R3 and R8, and the entry-stack test), `-o`, no leftover executable, R0605 for an unsupported shape. Needs the same environment. |
+| `test:codegen-llvm` | Run the `codegen-llvm` tests with a `TMPDIR` under `target/`. Needs `LLVM_SYS_231_PREFIX`. `Test: Native acceptance` runs it on the four platforms. |
 | `test:runtime` | Runtime acceptance is unavailable; exit nonzero. |
 | `test:lsp-client` | Language server protocol tests are unavailable; exit nonzero. |
 | `verify:release` | Require infrastructure checks, a product build and language, standard-library and runtime suites. Currently fails because product functionality is unavailable. |
+| `verify:product-gates` | The part of `verify:release` after the infrastructure checks: the product build and the language, standard-library and runtime suites. `Test: Native acceptance` runs it on a manual dispatch, because `Test: Scaffold checks` runs the checks. Currently fails because product functionality is unavailable. |
 
 A distribution that claims language server support must also pass `test:lsp-client` for its advertised capabilities. The general release check does not require a language server.
 | `plan:llvm` | Inspect the optional LLVM route and prerequisites. A plan is not installation evidence. |
-| `setup:llvm` | Explicit opt-in LLVM provisioning, separate from default setup. |
-| `test:llvm` | LLVM C-API compile/link smoke only, not a Rill backend or inkwell integration test. |
+| `setup:llvm` | Explicit opt-in download of the trimmed LLVM archive for this host from the `Reilley64/rill` release, by pinned checksum. Separate from default setup. |
+| `build:llvm` | Build this host's trimmed LLVM archive from pinned source. The `Release: Trimmed LLVM archives` workflow runs it; run it locally only for a reproduction. |
+| `test:llvm` | LLVM C-API compile/link smoke only, not a Rill backend or inkwell integration test. The inkwell smoke is `mise run test:codegen-llvm`, run by `Test: Native acceptance`. |
 | `experiment:*` | Explicit entry points for existing reproductions, with their original scope and prerequisites. |
 
-`Test: Scaffold checks` configures the LLVM-free checks on four GitHub-hosted OS/architecture profiles on pushes and manual dispatch, and on three on a pull request, which omits `macos-15-intel`. `Test: Native acceptance` reports a result on every pull request, so a branch ruleset can require it. A pull request that touches no native path skips the tool installation and the acceptance step, and the jobs end green. Pushes and manual dispatch always run the whole workflow. It currently fails at `test:runtime` because native acceptance is absent; this is intentional, not a passing native profile. A manual run also requires `verify:release` after native acceptance succeeds. Neither workflow installs LLVM or publishes releases.
+`Test: Scaffold checks` configures the LLVM-free checks on four GitHub-hosted OS/architecture profiles on pushes and manual dispatch, and on three on a pull request, which omits `macos-15-intel`. `Test: Native acceptance` reports a result on every pull request, so a branch ruleset can require it. A pull request that touches no native path skips every step after the scope step, and the jobs end green. Pushes and manual dispatch always run the whole workflow. A manual run also asserts that `verify:product-gates` stops at the stub for `build`; replace that assertion when the task exists. `Test: Scaffold checks` already runs the repository checks on the same commit and platforms, so a manual `Test: Native acceptance` run alone does not prove them: dispatch both. `Test: Native acceptance` runs `setup:llvm` on each of the four platforms, then the `codegen-llvm` tests against that prefix, then `build:prototypes` and `test:prototypes`, which run Hello World through the real `rill` binary (`rill run` and `rill build`, linked with the host `cc`); then asserts that `test:runtime` still exits 2 with its scaffold message, because the prototype acceptance is not the production runtime acceptance that task reserves; `Test: Scaffold checks` installs no LLVM, and neither workflow publishes releases. `Release: Trimmed LLVM archives` runs only when dispatched by hand; it builds the four hosts' archives and uploads them as workflow artifacts, and a maintainer attaches them to the release.
 
 Both workflows use explicit runner-local Cargo and Rustup homes before mise installs tools. Nested mise tasks then retain the same Rustup provider, instead of losing the runner's external provider during tool lookup. Workflow names and YAML layout follow the [GitHub automation guide](../.github/AGENTS.md).
 
@@ -101,7 +107,7 @@ mise does not provide an operating-system SDK, target sysroot or all native depe
 
 - On both macOS architectures, install and select Apple Command Line Tools or Xcode with a usable macOS SDK and platform linker. Resolve the SDK through `xcrun`; licenses and privileged OS setup are external prerequisites.
 - On each Linux architecture, provide the host C/C++ toolchain as needed, a native linker, libc headers, startup objects and the runtime/development libraries required by the selected tools. No universal Linux distribution or musl compatibility has been validated.
-- A source LLVM build needs a C++17-capable bootstrap compiler, CMake, Ninja, Python and the native SDK or sysroot. Its CPU, memory, disk and build-time costs are separate from the fast developer path.
+- `build:llvm` needs a C++17-capable compiler and the native SDK or sysroot, plus the pinned CMake, Ninja and Python that mise provides. Its CPU, disk and build-time costs (see the LLVM profile below) are separate from the fast developer path.
 - Tool downloads need network access and a working CA trust configuration. OS prerequisite installation is explicit; tasks must not silently acquire privileges or use an undeclared package manager.
 
 Experiment-only prerequisites can include Rosetta, Docker, Wasmtime, Binaryen or Node. They belong to their explicit tasks and runbooks, not the default checks. The unchanged historical backend runner also requires `brew info --json=v2 llvm` to record Homebrew metadata, even when the task passes the pinned prefix for every LLVM executable. That reproduction requires an existing matching historical environment; its task does not install Homebrew or use Homebrew LLVM as a fallback. It is not a portable fresh-setup test. A Wasm backend and `wasm-ld` do not supply a WASI SDK, and no SDK or target acceptance follows from setup success.
@@ -115,25 +121,21 @@ mise run plan:llvm
 mise run setup:llvm
 ```
 
-The second command selects the binary route on the three hosts with published bundles. On native macOS x86-64, source compilation requires an explicit opt-in and bootstrap/SDK paths instead:
+`setup:llvm` downloads one archive for the host from the `llvm-23.1.5-1` release on `Reilley64/rill`, checks its size limit and SHA-256 against the pins in `tools/llvm/common.py`, extracts it safely and inspects the result. The prefix is `target/toolchains/llvm-23.1.5/<host>`, where host is `linux-x64`, `linux-arm64`, `macos-arm64` or `macos-x64`. It needs about 2 GiB of free disk. The script rejects insufficient disk rather than substituting another route.
 
-```sh
-mise run setup:llvm -- --build-source \
-  --sdk "$(xcrun --show-sdk-path)" \
-  --cc "$(xcrun --find clang)" --cxx "$(xcrun --find clang++)"
-```
+A pin with no digest makes `setup:llvm` stop before any download and name the pin. A download whose size or SHA-256 differs from the pin fails and leaves no prefix.
 
-Provisioning requires at least 48 GiB free disk for bundles or 80 GiB for source. The source route requires at least 8 GiB RAM, 4 GiB per build job, and defaults to two jobs with one linker job. The script rejects insufficient resources rather than substituting another route. These budgets exceed typical small hosted-runner capacity.
-
-After provisioning, use `mise run test:llvm` on Linux. On macOS, pass the selected SDK explicitly:
+After provisioning, use `mise run test:llvm` on Linux. The smoke builds with the host `/usr/bin/cc` and `/usr/bin/c++`, because the prefix holds no compiler. On macOS, pass the selected SDK explicitly:
 
 ```sh
 mise run test:llvm -- --sdk "$(xcrun --show-sdk-path)"
 ```
 
-The selected route preserves a full, explicit LLVM prefix with headers, libraries and tools. It uses checksum-pinned upstream LLVM 23.1.5 archives for Linux x86-64, Linux AArch64 and macOS AArch64. Upstream supplies no macOS x86-64 archive for this release, so that host uses a pinned source build. There is no implicit Homebrew prefix, driver-only substitute, shared-LLVM fallback or LLVM downgrade.
+The archive is a trimmed LLVM: one backend for the host architecture (`X86` or `AArch64`), no LLVM projects such as clang or lld, static libraries, headers and `llvm-config`. Nothing else is built, and no optional native library is linked (zlib, zstd, libxml2, libedit and libffi are off). `llvm-config --link-static --system-libs` reports `-lrt -ldl -lm` on Linux and `-lm` on macOS. The `Release: Trimmed LLVM archives` workflow builds it on `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15` and `macos-15-intel` from the checksum-pinned `llvm-project-23.1.5.src.tar.xz`, with the flags in `tools/llvm/release.py`. Nothing builds LLVM on push or pull request.
 
-Provisioning validation has not passed on these hosts. Artifact publication and source recipe inspection do not prove usable static libraries, coherent prefixes or native library closure. `test:llvm` is a C-API smoke boundary only. It does not establish the eventual Rust binding integration, complete backend targets, required native or Wasm lowering, or any Rill execution.
+Measured on standard GitHub-hosted runners of this repository: a build takes 32 to 36 minutes on `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-15` and 71 minutes on `macos-15-intel`. The `.tar.xz` archives are 40 to 52 MiB. The installed prefix is 206 to 215 MiB on macOS (the prototype measured 292 to 299 MiB on Linux). The build directory, source and prefix together take 2.3 to 2.4 GiB, and free disk fell by 2.6 to 2.9 GiB over a run; no sample was taken during the build, so treat 3 GiB as the budget for a local `build:llvm`. There is no implicit Homebrew prefix, driver-only substitute, shared-LLVM fallback or LLVM downgrade.
+
+Archive installation does not prove an inkwell build. `crates/codegen-llvm/tests/smoke.rs` does: it builds a module whose `main` returns 42, runs the LLVM verifier, writes an object for the host target, links it with the host `cc` and asserts the program's status. `Test: Native acceptance` runs it on the four platforms with `mise run test:codegen-llvm`. `crates/codegen-llvm` takes inkwell `=0.11.0` with `default-features = false`, `llvm23-1-force-static`, `no-libffi-linking` (inkwell otherwise links libffi unconditionally) and `target-x86` or `target-aarch64` by `cfg(target_arch)`. Using the prefix from Rust needs `LLVM_SYS_231_PREFIX` set to it, `LLVM_SYS_231_STRICT_VERSIONING=1`, inkwell `=0.11.0` with `llvm23-1-force-static` and the native `target-*` feature rather than `target-all`. `test:llvm` is a C-API smoke boundary only. Neither smoke establishes WebAssembly or RISC-V backends, or any Rill execution. Because the prefix has no `clang`, `lld` or `wasm-ld`, `experiment:backend` cannot use it.
 
 A usable route still needs per-host evidence for exact versions and prefixes, requested tools and target backends, static LLVM linkage, remaining loader dependencies and SDK/sysroot compatibility. Static LLVM linkage does not imply a fully static executable. Existing backend experiments and the production acceptance gates retain their separate obligations. The [LLVM provisioning research](research/0046-llvm23-provisioning-options.md) records artifact and recipe evidence, not a successful installation.
 
@@ -147,12 +149,16 @@ The approved future layout is:
   lib/rill/
     std/
     runtime/<target>/
+      error.rs
+      librill_ownership.rlib
+      librill_runtime.a
+      librill_runtime_checking.a
     toolchain.json
 ```
 
 The selected toolchain identifies compatible standard-library source and target-runtime inputs. The installed loader derives its source root from the executable path, not the working directory. Toolchain metadata does not grant authority. The scaffold does not implement a release installer or metadata format.
 
-For the M4.8 static check on macOS AArch64, stage the current distribution inputs and run the separate Rust acceptance runner:
+For the M4.8 static check on the host target, stage the current distribution inputs and run the separate Rust acceptance runner:
 
 ```sh
 repo=$PWD
@@ -162,6 +168,10 @@ mise exec -- python tools/stage_typed_installation.py "$work/prefix"
   ./prefix/bin/m4_8_installed "$repo/tests/installed/typed/main.rill")
 ```
 
-The staging script takes the executable, runner and ownership archive from one locked Cargo build. It copies the listed first-party sources and runtime inputs into a new prefix. The runner loads and analyzes the entry in both modes. It exits 0 only when both modes issue a typed receipt. The [M4.8 verification record](../crates/compiler/tests/m4-8-acceptance.md) records the installed outcomes separately from the scaffold checks. Neither check runs Rill or validates an ABI.
+The staging script takes the executable, runner and ownership archive from one locked Cargo build. It copies the listed first-party sources and runtime inputs into a new prefix. The runner loads and analyzes the entry in both modes. It exits 0 only when both modes issue a typed receipt. Neither check runs Rill or validates an ABI.
+
+`rill check <entry>` runs the front end on the layout above and needs no LLVM, so the `--no-default-features` build works. It finds the layout from the canonical path of the running `rill`, so the binary must sit in a `bin/` directory. It reads `<prefix>/lib/rill/std/*.rill`, `<prefix>/lib/rill/runtime/<target>/error.rs` and `<prefix>/lib/rill/runtime/<target>/librill_ownership.rlib`, where `<target>` is the target the `rill` binary was built for. The archive must be the exact bytes the compiler pins (`compiler::loader::pinned_ownership_archive`); the loader rejects any other. The `crates/cli` tests stage this layout in a temporary directory beside a copy of the built `rill`. `check` exits 0 for a compilable program, 1 for a source finding or R0605, 2 for an invalid invocation such as an unreadable entry, and 3 when analysis stops at a limit and is incomplete.
+
+`rill build <entry> [-o <path>]` and `rill run <entry> [<argument>...]` exist only in the build with the `llvm` feature (the default); without it they keep the scaffold's unavailable exit 2. They run the same front end as `check` and report a blocker the same way. A compilable program is lowered by `codegen-llvm` to an object and linked with the host `cc`: `cc -o <out> <object> <prefix>/lib/rill/runtime/<target>/librill_runtime.a <native libs>`; the hidden `--check-allocations` links `librill_runtime_checking.a` in its place (see `runtime/README.md`), and a missing archive exits 1 naming it. The native libraries are `NATIVE_LIBS` in `crates/cli/src/native_libs.rs`, and `crates/cli/tests/native_libs.rs` asserts the list equals what `cargo rustc -p rill-runtime --lib -- --print native-static-libs` prints for the host. `build` writes `./<entry file stem>`, or the `-o` path, by linking to a temporary file in that directory and renaming it, so a failure leaves no executable. `run` builds into a fresh temporary directory, runs the program with the entry as argument zero, the remaining arguments untouched and the three standard streams inherited, deletes the directory and exits with the program's status, or 128 plus the signal number when a signal ends it. `SIGINT` or `SIGTERM` sent to `rill run` stops the program, deletes the directory and exits 130 or 143. A backend failure exits 3 (`BACKEND_FAILURE` in `crates/cli/src/compile.rs`; its `CC_FAILURE`, `RUN_FAILURE`, `SCRATCH_FAILURE`, `OUTPUT_FAILURE` and `INSTALLATION_FAILURE` exit 1) and is a compiler bug: the compilable-program rule has already refused, with R0605 and status 1, every program the backend cannot lower. A missing or failing `cc` exits 1 naming `cc`. `build:prototypes` stages the layout, archive included, and `test:prototypes` tests through it. `tools/stage_typed_installation.py` stages the same layout; `--llvm` builds the product `rill`, also builds and stages the checking archive in `<target dir>/checking-runtime`, and omits the M4.8 runner.
 
 For language and library rules, use the [contract index](README.md#contracts) rather than this guide. Production/formal backend acceptance remains ri-48g; standards-based language server support is tracked separately in ri-bv2. The scaffold does not establish either result or change existing evidence.
