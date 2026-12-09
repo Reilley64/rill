@@ -1146,6 +1146,33 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
                 (5_167, 605, 5),
                 "",
             );
+            let exact = AnalysisLimits {
+                max_work: used.work,
+                max_entries: used.entries,
+                max_depth: used.max_depth,
+            };
+            let replay = lower_body(receipt, module, &decl.id, exact).unwrap();
+            assert_eq!(replay.completion(), Completion::Checked);
+            assert!(replay.mir().is_some() && replay.findings().is_empty());
+            assert_eq!(replay.statistics(), used);
+            for short in [
+                AnalysisLimits {
+                    max_work: exact.max_work - 1,
+                    ..exact
+                },
+                AnalysisLimits {
+                    max_entries: exact.max_entries - 1,
+                    ..exact
+                },
+                AnalysisLimits {
+                    max_depth: exact.max_depth - 1,
+                    ..exact
+                },
+            ] {
+                crate::limit::assert_body_limit(
+                    &lower_body(receipt, module, &decl.id, short).unwrap(),
+                );
+            }
             let old = AnalysisLimits {
                 max_work: 2_264,
                 max_entries: 211,
