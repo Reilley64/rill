@@ -3584,11 +3584,11 @@ fn named_owned_tuple_pattern_transfers_whole_child() {
 }
 
 #[test]
-fn grouped_tuple_pattern_literal_stages_only_on_reached_paths() {
+fn grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreachable() {
     use compiler::analysis::ownership::{Place, Projection};
 
     probe(
-        "patterns::grouped_tuple_pattern_literal_stages_only_on_reached_paths",
+        "patterns::grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreachable",
         r#"
             function grouped(head: string, middle: string, picked: string, tail: string): string {
                 let [[_, first], _, [second, _]]: [[bool, string], string, [string, string]] =
@@ -3603,11 +3603,15 @@ fn grouped_tuple_pattern_literal_stages_only_on_reached_paths() {
                 let [[text, _], _]: [[string, bool], bool] = [((((([seed, true]))))), false];
                 return text;
             }
-            function skipped(seed: string): string {
+            function movedInConstantDeadBranch(seed: string): string {
                 if (false) {
                     let [[_, _], _]: [[string, bool], bool] = [[seed, true], false];
                 }
                 return seed;
+            }
+            function afterReturn(seed: string): string {
+                return seed;
+                let [[_, _], _]: [[string, bool], bool] = [[seed, true], false];
             }
             function repeated(seed: string): string {
                 let [[text, _], _]: [[string, string], bool] = [[seed, seed], false];
@@ -3738,8 +3742,21 @@ fn grouped_tuple_pattern_literal_stages_only_on_reached_paths() {
             let limited = lower("groupedInner", depth);
             crate::limit::assert_body_limit(&limited);
 
-            let skipped = lower("skipped", default);
-            let mir = skipped.mir().expect("a dead literal does not move seed");
+            let moved = lower("movedInConstantDeadBranch", default);
+            assert_eq!(moved.completion(), Completion::SourceRejected);
+            assert!(moved.mir().is_none());
+            let [moved_finding] = moved.findings() else {
+                panic!("expected one finding for the literal moved in the constant dead branch")
+            };
+            assert_eq!(moved_finding.code(), "R0200");
+            assert_eq!(moved_finding.site.span.bytes(), b"seed");
+            assert_eq!(moved_finding.related.span.bytes(), b"seed");
+            assert!(moved_finding.related.span.start() < moved_finding.site.span.start());
+
+            let skipped = lower("afterReturn", default);
+            let mir = skipped
+                .mir()
+                .expect("a literal after a return does not move seed");
             let values: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
                 .filter(|op| {

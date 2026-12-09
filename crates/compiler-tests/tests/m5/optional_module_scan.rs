@@ -20,7 +20,7 @@ fn analysis_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../compiler/src/analysis")
 }
 
-fn read_tree(root: &Path, directory: &Path, into: &mut Vec<(String, String)>) {
+pub(super) fn read_tree(root: &Path, directory: &Path, into: &mut Vec<(String, String)>) {
     let mut entries: Vec<_> = fs::read_dir(directory)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -68,7 +68,7 @@ fn optional_paths() -> BTreeSet<String> {
     paths
 }
 
-fn is_identifier(byte: u8) -> bool {
+pub(super) fn is_identifier(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
@@ -105,7 +105,7 @@ fn arguments(text: &str, open: usize) -> Vec<&str> {
     panic!("unclosed call at byte {open}");
 }
 
-fn enclosing_function(text: &str, at: usize) -> String {
+pub(super) fn enclosing_function(text: &str, at: usize) -> String {
     let mut end = at;
     while let Some(position) = text[..end].rfind("fn ") {
         let before = position.checked_sub(1).map(|index| text.as_bytes()[index]);

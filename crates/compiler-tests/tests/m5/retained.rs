@@ -72,6 +72,11 @@ fn original_two_hop_relay_checks_reached_bodies_and_preserves_backing() {
                 keep(slot, input);
             }
             function feasible(slot: &mut &mut &bool, input: &bool): void {
+                relay(slot, input);
+                keep(slot, input);
+                return;
+            }
+            function leakInConstantDeadBranch(slot: &mut &mut &bool, input: &bool): void {
                 if (false) { leak(slot, input); }
                 relay(slot, input);
                 keep(slot, input);
@@ -150,6 +155,7 @@ fn original_two_hop_relay_checks_reached_bodies_and_preserves_backing() {
             require_mir(&feasible, "feasible");
             for (name, origin, site) in [
                 ("relayBad", "leak", b"**slot = &flag;".as_slice()),
+                ("leakInConstantDeadBranch", "leak", b"**slot = &flag;"),
                 ("relayLocal", "relayLocal", b"keep(slot, &flag)"),
                 ("relayTwice", "relayTwice", b"keep(slot, &flag)"),
                 ("early", "early", b"ignore(slot, &flag)"),

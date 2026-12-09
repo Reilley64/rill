@@ -380,8 +380,8 @@ const CASES: [(
     (
         "function probe(input: Result<bool, string>.Err, source: Result<string, string>.Err, flag: bool): Result<bool, string> { if (flag) { let _ = input ? (source?); } else { let _ = input ? (source?); } return Result.Ok(true); }",
         Outcome::Checked,
-        stats(5_857, 1_075, 6),
-        stats(195_865, 6_051, 6),
+        stats(5_871, 1_078, 6),
+        stats(195_879, 6_054, 6),
         (190_603, 5_036, 6),
         (195_504, 5_990, 6),
     ),
@@ -491,6 +491,10 @@ fn limits(s: Statistics) -> (AnalysisLimits, Vec<AnalysisLimits>) {
     (exact, short)
 }
 
+const BRANCHING_CASE: &str = "if (flag) { let _ = input ? (source?); } else";
+const BRANCHING_CASE_BEFORE_THE_DIVERGENCE_WALK: (Statistics, Statistics) =
+    (stats(5_857, 1_075, 6), stats(195_865, 6_051, 6));
+
 #[test]
 fn string_error_cases_keep_their_outcomes_at_exact_caps() {
     for (source, outcome, targeted, whole, pre_equality, old) in CASES {
@@ -517,6 +521,14 @@ fn string_error_cases_keep_their_outcomes_at_exact_caps() {
                 for cap in short {
                     let limited = run(cap);
                     crate::limit::assert_body_limit(&limited);
+                }
+                if source.contains(BRANCHING_CASE) {
+                    let (old_targeted, old_whole) = BRANCHING_CASE_BEFORE_THE_DIVERGENCE_WALK;
+                    crate::limit::assert_body_limit(&run(limits(old_targeted).0));
+                    crate::limit::assert_graph_limit(&analyze_ownership(
+                        receipt,
+                        limits(old_whole).0,
+                    ));
                 }
                 assert_pre_equality_graph_cap(receipt, pre_equality);
                 assert_old_graph_cap(receipt, old);

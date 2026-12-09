@@ -221,83 +221,103 @@ const BASE_MATRIX: [BaseMatrixCap; 7] = [
 // docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
 #[test]
 fn base_matrix_caps_give_resource_limit() {
-    installed(
+    matrix_caps_give_resource_limit(
         "legacy_caps::base_matrix_caps_give_resource_limit",
-        |request| {
-            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
-            let app = request.entry.parent().unwrap();
-            let mut failures = Vec::new();
-            for (fixture, subject, (max_work, max_entries, max_depth)) in BASE_MATRIX {
-                for stale in fs::read_dir(app).unwrap() {
-                    fs::remove_file(stale.unwrap().path()).unwrap();
-                }
-                for file in fs::read_dir(fixtures.join(fixture)).unwrap() {
-                    let file = file.unwrap();
-                    fs::copy(file.path(), app.join(file.file_name())).unwrap();
-                }
-                for test_mode in [false, true] {
-                    let graph = loader::load_installed(InstalledRequest {
-                        test_mode,
-                        ..request.clone()
-                    })
-                    .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
-                    let receipt = typed.receipt().unwrap();
-                    let old = AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth,
-                    };
-                    let at = format!("{fixture} {subject:?} test_mode={test_mode} at {old:?}");
-                    let Some(name) = subject else {
-                        let report = analyze_ownership(&receipt, old);
-                        let flaws = crate::limit::graph_limit_flaws(&report);
-                        if !flaws.is_empty() {
-                            failures.push(format!("{at}: {flaws:?}"));
-                        }
-                        continue;
-                    };
-                    let module = graph
-                        .modules()
-                        .iter()
-                        .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
-                        .unwrap();
-                    let id = &module
-                        .declarations
-                        .iter()
-                        .find(|d| d.name.as_deref() == Some(name))
-                        .unwrap()
-                        .id;
-                    let report =
-                        lower_root(&receipt, module, BodyOwner::Declaration(id), old).unwrap();
-                    let flaws = crate::limit::body_limit_flaws(&report);
+        &BASE_MATRIX,
+    );
+}
+
+const PRE_CONSTANT_BRANCHES: [BaseMatrixCap; 6] = [
+    ("fwcap-outer-guard", None, (195588, 5891, 7)),
+    ("fwcap-outer-guard", Some("outer"), (7665, 975, 7)),
+    ("retaining-rc", None, (251707, 15551, 11)),
+    ("retaining-rc", Some("alwaysOuter"), (10569, 2427, 7)),
+    ("retaining-rc", Some("skippedOuter"), (3016, 587, 4)),
+    ("retaining-rc", Some("breakOnly"), (3837, 956, 4)),
+];
+
+#[test]
+fn caps_before_constant_branches_became_feasible_give_resource_limit() {
+    matrix_caps_give_resource_limit(
+        "legacy_caps::caps_before_constant_branches_became_feasible_give_resource_limit",
+        &PRE_CONSTANT_BRANCHES,
+    );
+}
+
+fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
+    installed(test, |request| {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
+        let app = request.entry.parent().unwrap();
+        let mut failures = Vec::new();
+        for &(fixture, subject, (max_work, max_entries, max_depth)) in caps {
+            for stale in fs::read_dir(app).unwrap() {
+                fs::remove_file(stale.unwrap().path()).unwrap();
+            }
+            for file in fs::read_dir(fixtures.join(fixture)).unwrap() {
+                let file = file.unwrap();
+                fs::copy(file.path(), app.join(file.file_name())).unwrap();
+            }
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let receipt = typed.receipt().unwrap();
+                let old = AnalysisLimits {
+                    max_work,
+                    max_entries,
+                    max_depth,
+                };
+                let at = format!("{fixture} {subject:?} test_mode={test_mode} at {old:?}");
+                let Some(name) = subject else {
+                    let report = analyze_ownership(&receipt, old);
+                    let flaws = crate::limit::graph_limit_flaws(&report);
                     if !flaws.is_empty() {
                         failures.push(format!("{at}: {flaws:?}"));
                     }
-                    if matches!(name, "nestedCaller" | "rejected") {
-                        let now = lower_root(
-                            &receipt,
-                            module,
-                            BodyOwner::Declaration(id),
-                            AnalysisLimits::default(),
-                        )
-                        .unwrap();
-                        let found = now
-                            .findings()
-                            .iter()
-                            .map(|f| (f.code(), f.site.span.bytes(), f.related.span.bytes()))
-                            .collect::<Vec<_>>();
-                        if now.completion() != Completion::SourceRejected
-                            || found != [("R0202", &b"*slot = &flag;"[..], &b"&flag"[..])]
-                        {
-                            failures.push(format!("{at}: now {:?} {found:?}", now.completion()));
-                        }
+                    continue;
+                };
+                let module = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                    .unwrap();
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap()
+                    .id;
+                let report = lower_root(&receipt, module, BodyOwner::Declaration(id), old).unwrap();
+                let flaws = crate::limit::body_limit_flaws(&report);
+                if !flaws.is_empty() {
+                    failures.push(format!("{at}: {flaws:?}"));
+                }
+                if matches!(name, "nestedCaller" | "rejected") {
+                    let now = lower_root(
+                        &receipt,
+                        module,
+                        BodyOwner::Declaration(id),
+                        AnalysisLimits::default(),
+                    )
+                    .unwrap();
+                    let found = now
+                        .findings()
+                        .iter()
+                        .map(|f| (f.code(), f.site.span.bytes(), f.related.span.bytes()))
+                        .collect::<Vec<_>>();
+                    if now.completion() != Completion::SourceRejected
+                        || found != [("R0202", &b"*slot = &flag;"[..], &b"&flag"[..])]
+                    {
+                        failures.push(format!("{at}: now {:?} {found:?}", now.completion()));
                     }
                 }
             }
-            assert!(failures.is_empty(), "{failures:#?}");
-        },
-    );
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
 }
 
 struct Row<'a> {

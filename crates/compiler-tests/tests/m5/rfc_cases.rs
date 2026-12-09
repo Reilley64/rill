@@ -1391,7 +1391,7 @@ function looped(input: List<i32>): i32 {
 "#,
         outcome: Outcome::Receipt {
             typed_stats: (438920, 56335, 12),
-            graph: (GraphCompletion::Incomplete, (193275, 5048, 5)),
+            graph: (GraphCompletion::Incomplete, (193279, 5049, 5)),
             old_graph: Some((187996, 4033, 4)),
             roots: &[Root {
                 name: "looped",
@@ -1399,7 +1399,7 @@ function looped(input: List<i32>): i32 {
                     blocker: r####"editAndView(&mut owned)"####,
                 },
                 graph: None,
-                stats: (2006, 66, 5),
+                stats: (2010, 67, 5),
             }],
         },
     },
@@ -3102,7 +3102,7 @@ function id(x: i32): i32 { return x; }
 function decidedLeft(a: i32, b: i32): bool { return id(if (true) stop() else 1i32) == b && a == b; }
 "####,
                     typed_stats: (439597, 56139, 12),
-                    graph: (GraphCompletion::Incomplete, (192412, 5127, 5)),
+                    graph: (GraphCompletion::Incomplete, (192416, 5128, 5)),
                     roots: &[Root {
                         name: "decidedLeft",
                         want: Want::Incomplete {
@@ -3131,7 +3131,7 @@ function id(x: i32): i32 { return x; }
 function decidedRight(a: i32, b: i32): bool { return a == b && id(if (true) stop() else 1i32) == b; }
 "####,
                     typed_stats: (439604, 56145, 12),
-                    graph: (GraphCompletion::Incomplete, (192412, 5127, 5)),
+                    graph: (GraphCompletion::Incomplete, (192416, 5128, 5)),
                     roots: &[Root {
                         name: "decidedRight",
                         want: Want::Incomplete {
@@ -3736,7 +3736,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                     &format!("test_mode {test_mode}"),
                     &typed,
                     module,
-                    (GraphCompletion::SourceRejected, (206865, 7503, 7)),
+                    (GraphCompletion::SourceRejected, (206977, 7558, 7)),
                     &[
                         Root {
                             name: "scoped",
@@ -3746,7 +3746,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                                 related: r####"&source"####,
                             },
                             graph: None,
-                            stats: (3461, 541, 7),
+                            stats: (3573, 596, 7),
                         },
                         Root {
                             name: "early",

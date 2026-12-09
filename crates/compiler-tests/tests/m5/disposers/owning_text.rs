@@ -115,7 +115,11 @@ fn kind(value: &impl std::fmt::Debug) -> String {
 }
 
 fn sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
-    let blocks = straight_blocks(mir, mir.entry);
+    sequence_from(mir, mir.entry)
+}
+
+fn sequence_from(mir: &Mir<'_>, pc: usize) -> Vec<(&'static str, String)> {
+    let blocks = straight_blocks(mir, pc);
     assert!(matches!(
         blocks.last().unwrap().terminator,
         Terminator::Return
@@ -439,9 +443,9 @@ const NESTED: &str = r#"
             type Grouped = { head: string; child: Inner; manual: string; }
             implement release(value: Grouped): void { dispose((value.manual)); }
             function grouped(value: Grouped): void { }
-            type Dead = { head: string; child: Inner; manual: string; }
-            implement release(value: Dead): void { if (false) { dispose(value.manual); } }
-            function dead(value: Dead): void { }
+            type ConstantDead = { head: string; child: Inner; manual: string; }
+            implement release(value: ConstantDead): void { if (false) { dispose(value.manual); } }
+            function constantDead(value: ConstantDead): void { }
             type Twice = { head: string; child: Inner; manual: string; }
             implement release(value: Twice): void { dispose(value.manual); dispose(value.manual); }
             function twice(value: Twice): void { }
@@ -592,20 +596,37 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 );
             }
 
-            let pinned = stats(6_448, 766, 4);
-            let target = query("dead")(AnalysisLimits::default());
+            let pinned = stats(6_830, 937, 5);
+            let target = query("constantDead")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             crate::limit::assert_stats(target.statistics(), pinned, "");
-            assert_targeted(query("dead"), pinned, Completion::Checked);
-            let root = graph_root(&graph, module, "dead");
+            assert_targeted(query("constantDead"), pinned, Completion::Checked);
+            let root = graph_root(&graph, module, "constantDead");
             assert_eq!(root.ordinary_completion(), Completion::Checked);
-            let active = active_body(&graph, "implement release(value: Dead)");
+            let active = active_body(&graph, "implement release(value: ConstantDead)");
             assert_eq!(active.ordinary_completion(), Completion::Checked);
-            assert!(active.dependencies().is_empty());
+            assert!(matches!(active.dependencies(), [edge]
+                if edge.contract == DependencyContract::BuiltinDispose));
+            let mir = active.ordinary_mir().unwrap();
+            let (yes, no) = branch_targets(mir);
+            let operand = "value: ConstantDead";
+            let mut disposed = owned_events(&[
+                ("dispose", "value: ConstantDead.manual"),
+                ("init", "dispose(value.manual)"),
+            ]);
+            disposed.extend(epilogue(
+                operand,
+                &[
+                    ("drop", "epilogue.child.text"),
+                    ("end", "epilogue.child"),
+                    ("drop", "epilogue.head"),
+                ],
+            ));
+            assert_eq!(sequence_from(mir, yes), disposed);
             assert_eq!(
-                sequence(active.ordinary_mir().unwrap()),
+                sequence_from(mir, no),
                 epilogue(
-                    "value: Dead",
+                    operand,
                     &[
                         ("drop", "epilogue.manual"),
                         ("drop", "epilogue.child.text"),
@@ -614,7 +635,6 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                     ]
                 )
             );
-
             for (name, pinned, expected) in [
                 (
                     "twice",
@@ -688,7 +708,13 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 b"dispose(value.child.text)"
             );
 
-            let pinned = stats(222_801, 9_424, 5);
+            let old = AnalysisLimits {
+                max_work: 222_801,
+                max_entries: 9_424,
+                max_depth: 5,
+            };
+            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
+            let pinned = stats(224_051, 9_596, 5);
             crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);

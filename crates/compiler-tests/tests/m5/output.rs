@@ -337,7 +337,7 @@ const SIBLINGS: [(&str, &str, &str, Triple, Triple); 7] = [
         "piped panic scope",
         "import std::panic;\n{ \"x\" |> panic(); }\n",
         "\"x\" |> panic()",
-        (1914, 6, 4),
+        (1918, 7, 4),
         (1914, 6, 4),
     ),
     (
@@ -350,14 +350,15 @@ const SIBLINGS: [(&str, &str, &str, Triple, Triple); 7] = [
 ];
 
 #[test]
-fn unsupported_output_siblings_stay_incomplete_at_their_call_and_pay_nothing_more() {
+fn unsupported_output_siblings_stay_incomplete_at_their_call_and_only_the_diverging_scope_pays_the_divergence_walk()
+ {
     let sources: Vec<String> = SIBLINGS
         .iter()
         .map(|(_, body, ..)| format!("{}\n{body}", super::IMPORTS))
         .collect();
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(
-        "output::unsupported_output_siblings_stay_incomplete_at_their_call_and_pay_nothing_more",
+        "output::unsupported_output_siblings_stay_incomplete_at_their_call_and_only_the_diverging_scope_pays_the_divergence_walk",
         &sources,
         |index, graph, receipt| {
             let (name, _, blocker, triple, parent) = SIBLINGS[index];
@@ -375,6 +376,10 @@ fn unsupported_output_siblings_stay_incomplete_at_their_call_and_pay_nothing_mor
                 max_depth: parent.2,
             };
             let parent_report = lower_root(receipt, module, BodyOwner::Startup, at_parent).unwrap();
+            if parent != triple {
+                crate::limit::assert_body_limit(&parent_report);
+                return;
+            }
             assert_eq!(parent_report.completion(), Completion::Incomplete, "{name}");
             assert_eq!(
                 parent_report.blocked_at().unwrap().span.bytes(),
@@ -412,7 +417,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "init \"boom\"",
             "call implement panic(message: string): never",
         ],
-        (4223, 86, 5),
+        (4227, 87, 5),
     ),
     (
         "panic borrow",
@@ -798,6 +803,65 @@ fn code_after_a_panic_is_not_ownership_checked_and_grants_nothing() {
                 "{name}"
             );
             assert!(root.mir().is_none(), "{name}");
+        },
+    );
+}
+
+#[test]
+fn the_hello_prototype_pins_its_typed_cost_exact_and_one_short() {
+    const HELLO: &str = include_str!("../../../../prototypes/00-hello.rill");
+    installed(
+        "output::the_hello_prototype_pins_its_typed_cost_exact_and_one_short",
+        |request| {
+            fs::write(&request.entry, HELLO).unwrap();
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let pinned = compiler::analysis::Statistics {
+                    work: 385974,
+                    entries: 52422,
+                    max_depth: 12,
+                };
+                let at = |limits| analyze_typed(&graph, limits);
+                let exact = crate::limit::measured(
+                    "analyze_typed",
+                    "exact",
+                    AnalysisLimits {
+                        max_work: pinned.work,
+                        max_entries: pinned.entries,
+                        max_depth: pinned.max_depth,
+                    },
+                    at,
+                    |report| report.statistics(),
+                );
+                assert_eq!(
+                    exact.completion(),
+                    compiler::analysis::typed::TypedCompletion::Checked
+                );
+                crate::limit::assert_stats(exact.statistics(), pinned, "");
+                for limited in [
+                    AnalysisLimits {
+                        max_work: pinned.work - 1,
+                        max_entries: pinned.entries,
+                        max_depth: pinned.max_depth,
+                    },
+                    AnalysisLimits {
+                        max_work: pinned.work,
+                        max_entries: pinned.entries - 1,
+                        max_depth: pinned.max_depth,
+                    },
+                    AnalysisLimits {
+                        max_work: pinned.work,
+                        max_entries: pinned.entries,
+                        max_depth: pinned.max_depth - 1,
+                    },
+                ] {
+                    crate::limit::assert_typed_limit(&at(limited));
+                }
+            }
         },
     );
 }

@@ -216,7 +216,7 @@ fn later_use_requires_a_named_scalar_owner() {
                 if (flag) { return *view; }
                 return flag;
             }
-            function prunedRead(flag: bool): bool {
+            function readInConstantDeadBranch(flag: bool): bool {
                 let view = &make(flag);
                 if (false) { return *view; }
                 return flag;
@@ -243,7 +243,12 @@ fn later_use_requires_a_named_scalar_owner() {
                 if source.root.span.bytes() == b"owner" && holder.root.span.bytes() == b"view")
             ));
 
-            for name in ["later", "maybeRead", "returnDescriptor"] {
+            for name in [
+                "later",
+                "maybeRead",
+                "readInConstantDeadBranch",
+                "returnDescriptor",
+            ] {
                 let later = lower(name);
                 assert_eq!(later.completion(), Completion::SourceRejected, "{name}");
                 assert!(later.mir().is_none() && later.blocked_at().is_none());
@@ -254,14 +259,6 @@ fn later_use_requires_a_named_scalar_owner() {
                 assert_eq!(finding.site.span.bytes(), b"let view = &make(flag);");
                 assert_eq!(finding.related.span.bytes(), b"&make(flag)");
             }
-            let pruned = lower("prunedRead");
-            let mir = require_mir(&pruned, "prunedRead");
-            assert!(
-                !mir.blocks
-                    .iter()
-                    .any(|block| matches!(block.operation, Operation::CopyReferent { .. }))
-            );
-
             let unused = lower("unused");
             assert!(unused.findings().is_empty());
             let mir = require_mir(&unused, "unused");

@@ -1,5 +1,5 @@
 use super::*;
-use compiler::analysis::ownership::{Cleanup, Mir, Operation};
+use compiler::analysis::ownership::{Cleanup, Mir, Operation, Terminator};
 
 pub(super) struct Form {
     pub(super) text: &'static str,
@@ -33,9 +33,32 @@ fn cleanup(order: &[Cleanup<'_>]) -> String {
     format!("cleanup [{}]", order.join(", "))
 }
 
+fn through_the_yes_edges<'a, 'g>(mir: &'a Mir<'g>) -> Vec<Option<&'a Operation<'g>>> {
+    let mut steps = Vec::new();
+    let mut pc = mir.entry;
+    for _ in 0..mir.blocks.len() {
+        let block = &mir.blocks[pc];
+        steps.push(Some(&block.operation));
+        match block.terminator {
+            Terminator::Goto(next) => pc = next,
+            Terminator::Branch { yes, .. } => {
+                steps.push(None);
+                pc = yes;
+            }
+            Terminator::Return => return steps,
+            other => panic!("expected a path of gotos and branches, got {other:?}"),
+        }
+    }
+    panic!("path did not reach a return");
+}
+
 fn sequence(module: &loader::Module, mir: &Mir<'_>) -> Vec<String> {
     let mut found = Vec::new();
-    for operation in linear(mir, mir.entry) {
+    for operation in through_the_yes_edges(mir) {
+        let Some(operation) = operation else {
+            found.push("branch yes".to_owned());
+            continue;
+        };
         found.push(match operation {
             Operation::None => continue,
             Operation::Initialize(at) => format!("init {}", place(at)),
@@ -592,7 +615,7 @@ function localReferent(): i32 {
 }
 "#,
     typed_stats: (453262, 58846, 12),
-    graph: (GraphCompletion::SourceRejected, (209329, 8652, 6)),
+    graph: (GraphCompletion::SourceRejected, (209582, 8787, 6)),
     roots: &[
         Root {
             name: "replaceMember",
@@ -636,7 +659,7 @@ function localReferent(): i32 {
                 related: r####"&mut c"####,
             },
             graph: None,
-            stats: (3520, 735, 6),
+            stats: (3773, 870, 6),
         },
     ],
     sequences: &[
@@ -745,7 +768,7 @@ function recordUpdateOverlap(): i32 {
 }
 "#,
     typed_stats: (443181, 57156, 12),
-    graph: (GraphCompletion::Incomplete, (197892, 6102, 6)),
+    graph: (GraphCompletion::Incomplete, (198057, 6173, 6)),
     roots: &[
         Root {
             name: "exclusiveOverlap",
@@ -757,7 +780,7 @@ function recordUpdateOverlap(): i32 {
             name: "blockLocalNoUse",
             want: Want::Checked,
             graph: None,
-            stats: (3261, 589, 6),
+            stats: (3426, 660, 6),
         },
         Root {
             name: "recordUpdateOverlap",
@@ -792,6 +815,7 @@ function recordUpdateOverlap(): i32 {
                 "borrow mut a -> holder.x",
                 "borrow mut b -> holder.y",
                 "init holder",
+                "branch yes",
                 "init c",
                 "borrow mut c -> &mut c",
                 "replace holder.y <- &mut c",

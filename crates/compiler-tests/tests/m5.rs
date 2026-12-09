@@ -18,6 +18,8 @@ mod cancellation;
 mod captures;
 #[path = "m5/compilable.rs"]
 mod compilable;
+#[path = "m5/constant_branches.rs"]
+mod constant_branches;
 #[path = "m5/dead_regions.rs"]
 mod dead_regions;
 #[path = "m5/declaration_ordinal.rs"]
@@ -64,6 +66,8 @@ mod o16_join_order;
 mod optional_module_scan;
 #[path = "m5/output.rs"]
 mod output;
+#[path = "m5/ownership_name_scan.rs"]
+mod ownership_name_scan;
 #[path = "support/path_pair.rs"]
 mod path_pair;
 #[path = "m5/patterns.rs"]

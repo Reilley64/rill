@@ -351,7 +351,7 @@ function viaParam(p: Point): i32 { return (&shifted(p)).x; }
 function second(): i32 { return (&shifted(Point { x: 1, y: 2 })).y; }
 function looped(again: bool): i32 { while (again) { return (&shifted(Point { x: 1, y: 2 })).x; } return 0i32; }
 function loopedLiteral(again: bool): &string { while (again) { return &"static"; } return &"other"; }
-function deadStore(): void { if (false) { let view = &shifted(Point { x: 1, y: 2 }); let later = view; } }
+function constantDeadStore(): void { if (false) { let view = &shifted(Point { x: 1, y: 2 }); let later = view; } }
 function liveStore(flag: bool): void { if (flag) { let view = &shifted(Point { x: 1, y: 2 }); let later = view; } }
 function rawLiteral(): &string { return &r#"raw"#; }
 function backtick(): &string { return &`tick`; }
@@ -359,7 +359,7 @@ function boundLiteral(): &string { let view = &"static"; return view; }
 function literal(): &string { return &"static"; }
 "####,
             typed_stats: (462456, 58393, 14),
-            graph: (GraphCompletion::SourceRejected, (210983, 8333, 11)),
+            graph: (GraphCompletion::SourceRejected, (212153, 8711, 11)),
             roots: &[
                 Root {
                     name: "shifted",
@@ -410,10 +410,14 @@ function literal(): &string { return &"static"; }
                     stats: (2382, 278, 6),
                 },
                 Root {
-                    name: "deadStore",
-                    want: Want::Checked,
+                    name: "constantDeadStore",
+                    want: Want::Rejected {
+                        code: "R0203",
+                        site: r####"let view = &shifted(Point { x: 1, y: 2 });"####,
+                        related: r####"&shifted(Point { x: 1, y: 2 })"####,
+                    },
                     graph: None,
-                    stats: (2174, 167, 4),
+                    stats: (3342, 544, 9),
                 },
                 Root {
                     name: "liveStore",

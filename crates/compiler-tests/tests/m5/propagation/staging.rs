@@ -539,8 +539,8 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 ("scoped", Completion::Checked, stats(4102, 821, 7)),
                 ("looped", Completion::Checked, stats(4007, 762, 6)),
                 ("branches", Completion::Checked, stats(4579, 1037, 5)),
-                ("certainNone", Completion::Checked, stats(3548, 509, 4)),
-                ("skippedRead", Completion::Checked, stats(3658, 569, 4)),
+                ("certainNone", Completion::Checked, stats(3552, 510, 4)),
+                ("skippedRead", Completion::Checked, stats(3662, 570, 4)),
                 (
                     "conditionRead",
                     Completion::SourceRejected,
@@ -573,6 +573,8 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                     crate::limit::assert_body_limit(&limited);
                 }
             }
+            crate::limit::assert_body_limit(&lower("certainNone", exact(stats(3548, 509, 4))));
+            crate::limit::assert_body_limit(&lower("skippedRead", exact(stats(3658, 569, 4))));
             assert!(lower("grouped", default).statistics().max_depth > 6);
 
             let failure = |params: &str| {
@@ -734,10 +736,14 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             }
 
             assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));
-            let whole = stats(226_785, 10_862, 9);
+            let whole = stats(226_793, 10_864, 9);
             crate::limit::assert_stats(graph.statistics(), whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                exact(stats(226_785, 10_862, 9)),
+            ));
             for short in one_short(whole) {
                 let limited = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&limited);

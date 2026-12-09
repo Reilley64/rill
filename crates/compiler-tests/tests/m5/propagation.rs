@@ -2356,8 +2356,17 @@ fn result_postfix_forwards_existing_failure_before_cleanup() {
                 dispose(owner);
                 return Result.Ok(9i32);
             }
-            function nestedError(input: Result<bool, i32>.Err, owner: string): Result<i32, i32> {
+            function constantTrueNestedError(input: Result<bool, i32>.Err, owner: string): Result<i32, i32> {
                 if (true) { let inner = owner; let _ = input?; }
+                return successValue<i32, i32>(1i32);
+            }
+            function liveFalseEdgeError(input: Result<bool, i32>.Err, owner: string, flag: bool): Result<i32, i32> {
+                if (flag) { let inner = owner; let _ = input?; }
+                let _ = input?;
+                return Result.Ok(1i32);
+            }
+            function nestedError(input: Result<bool, i32>.Err, owner: string): Result<i32, i32> {
+                { let inner = owner; let _ = input?; }
                 return successValue<i32, i32>(1i32);
             }
             function knownOk(input: Result<bool, i32>.Ok, owner: string): Result<i32, i32> {
@@ -2446,6 +2455,16 @@ fn result_postfix_forwards_existing_failure_before_cleanup() {
                 op,
                 Operation::ConstructVariant { .. } | Operation::Dispose { .. }
             )));
+            let constant = lower("constantTrueNestedError");
+            assert_eq!(constant.completion(), Completion::Incomplete);
+            assert!(constant.mir().is_none() && constant.findings().is_empty());
+            assert_eq!(
+                constant.blocked_at().unwrap().span.bytes(),
+                b"successValue<i32, i32>(1i32)"
+            );
+            let live = lower("liveFalseEdgeError");
+            assert_eq!(live.completion(), Completion::Checked);
+            assert!(live.mir().is_some());
             let nested = lower("nestedError");
             let mir = nested
                 .mir()

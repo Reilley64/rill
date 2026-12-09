@@ -87,7 +87,7 @@ function branch(dst: &mut List<&User>, flag: bool): void {
   let user = User { id: 1 };
   if (flag) { retain(dst, &user); }
 }
-function dead(dst: &mut List<&User>): void {
+function constantDead(dst: &mut List<&User>): void {
   let user = User { id: 1 };
   if (false) { retain(dst, &user); }
 }
@@ -783,11 +783,11 @@ fn family_list_destination_forms() {
                         Case {
                             text: FAMILY_FORMS,
                             typed_stats: (449157, 57859, 12),
-                            graph: (GraphCompletion::Incomplete, (198617, 6029, 7)),
+                            graph: (GraphCompletion::Incomplete, (198621, 6030, 7)),
                             roots: &[
                                 checked("twice", (2922, 488, 5)),
                                 incomplete("grouped", "retain((dst), source)", (2027, 90, 3)),
-                                checked("looped", (2640, 363, 7)),
+                                checked("looped", (2644, 364, 7)),
                                 checked("keep", (2726, 309, 4)),
                             ],
                         }
@@ -853,7 +853,7 @@ fn local_sources_escape_through_every_route_to_the_list() {
                     Case {
                         text: ESCAPES,
                         typed_stats: (464418, 60281, 12),
-                        graph: (GraphCompletion::SourceRejected, (208830, 7902, 8)),
+                        graph: (GraphCompletion::SourceRejected, (209258, 8101, 8)),
                         roots: &[
                             rejected(
                                 "aliased",
@@ -883,13 +883,19 @@ fn local_sources_escape_through_every_route_to_the_list() {
                                 "&user",
                                 (3326, 606, 8),
                             ),
-                            checked("dead", (2824, 371, 4)),
+                            rejected(
+                                "constantDead",
+                                "R0202",
+                                "retain(dst, &user)",
+                                "&user",
+                                (3246, 568, 8),
+                            ),
                             rejected(
                                 "loopLocal",
                                 "R0203",
                                 r####"{\n    let user = User { id: 1 };\n    retain(dst, &user);\n  }"####,
                                 "&user",
-                                (3178, 525, 8),
+                                (3182, 526, 8),
                             ),
                             rejected(
                                 "viaCall",
@@ -1403,8 +1409,8 @@ fn r1_call_in_a_loop_checks_with_its_sequence() {
             Case {
                 text: LOOPED,
                 typed_stats: (439563, 56453, 12),
-                graph: (GraphCompletion::Incomplete, (193812, 5304, 7)),
-                roots: &[checked("looped", (2554, 320, 7))],
+                graph: (GraphCompletion::Incomplete, (193816, 5305, 7)),
+                roots: &[checked("looped", (2558, 321, 7))],
             }
         },
         &[(
@@ -1557,22 +1563,22 @@ fn r1_loop_body_local_source_retained_into_dst_rejects() {
                     Case {
                         text: LOOP_LOCAL,
                         typed_stats: (446830, 57598, 12),
-                        graph: (GraphCompletion::SourceRejected, (198326, 6104, 8)),
+                        graph: (GraphCompletion::SourceRejected, (198338, 6107, 8)),
                         roots: &[
-                            checked("looped", (2624, 355, 7)),
+                            checked("looped", (2628, 356, 7)),
                             rejected(
                                 "loopLocal",
                                 "R0203",
                                 r####"{\n    let user = User { id: 1 };\n    retain(dst, &user);\n  }"####,
                                 "&user",
-                                (3016, 444, 8),
+                                (3020, 445, 8),
                             ),
                             rejected(
                                 "loopLocalReturn",
                                 R0202_LOCAL.0,
                                 R0202_LOCAL.1,
                                 R0202_LOCAL.2,
-                                (2992, 441, 8),
+                                (2996, 442, 8),
                             ),
                         ],
                     }

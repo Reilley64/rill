@@ -308,7 +308,8 @@ fn protected_guard_cleanup_follows_the_initialized_owner() {
             function passes(lock: LockGuard<i32>): LockGuard<i32> { return lock; }
             function takes(lock: LockGuard<i32>): void { }
             function callArgument(lock: LockGuard<i32>): void { takes(lock); }
-            function skippedCall(lock: LockGuard<i32>): void { if (false) { takes(lock); } }
+            function callInConstantDeadBranch(lock: LockGuard<i32>): void { if (false) { takes(lock); } }
+            function callAfterReturn(lock: LockGuard<i32>): void { return; takes(lock); }
             function callOutput(lock: LockGuard<i32>): void { let held = passes(lock); }
             function other(lock: LockGuard<bool>): void { }
         "#,
@@ -502,10 +503,14 @@ fn protected_guard_cleanup_follows_the_initialized_owner() {
                 ] if operand.root.span.bytes() == owner && *implementation == &provider.implementation.id
                     && *entry == &provider.entry.id));
             }
-            let skipped = lower("skippedCall");
+            let dead = lower("callInConstantDeadBranch");
+            assert_eq!(dead.completion(), Completion::Incomplete);
+            assert!(dead.mir().is_none() && dead.findings().is_empty());
+            assert_eq!(dead.blocked_at().unwrap().span.bytes(), b"lock");
+            let skipped = lower("callAfterReturn");
             let mir = skipped
                 .mir()
-                .expect("the typed but unsupported call is infeasible");
+                .expect("the typed but unsupported call is unreachable");
             assert!(
                 !linear(mir, mir.entry)
                     .iter()

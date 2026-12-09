@@ -256,9 +256,9 @@ fn call_result_keeps_local_backing_until_the_descriptor_dies() {
 }
 
 #[test]
-fn only_a_reached_selected_callee_needs_an_ordinary_body_proof() {
+fn a_selected_callee_needs_an_ordinary_body_proof_unless_the_call_is_structurally_unreachable() {
     probe(
-        "propagation::option_caller::only_a_reached_selected_callee_needs_an_ordinary_body_proof",
+        "propagation::option_caller::a_selected_callee_needs_an_ordinary_body_proof_unless_the_call_is_structurally_unreachable",
         r#"
         function wrong(input: Option<&string>): Option<&string> {
             let owned = "text";
@@ -268,9 +268,13 @@ fn only_a_reached_selected_callee_needs_an_ordinary_body_proof() {
             let _ = wrong(input)?;
             return Option.Some(true);
         }
-        function skipped(input: Option<&string>): Option<bool> {
+        function inConstantDeadBranch(input: Option<&string>): Option<bool> {
             if (false) { let _ = wrong(input)?; }
             return Option.Some(true);
+        }
+        function afterReturn(input: Option<&string>): Option<bool> {
+            return Option.Some(true);
+            let _ = wrong(input)?;
         }
         "#,
         |_, module, receipt| {
@@ -283,16 +287,22 @@ fn only_a_reached_selected_callee_needs_an_ordinary_body_proof() {
                 )
                 .unwrap()
             };
-            let reached = run("reached");
-            assert_eq!(reached.completion(), Completion::SourceRejected);
-            assert!(reached.mir().is_none());
-            let [finding] = reached.findings() else {
-                panic!("the callee's rejection")
-            };
-            assert_eq!(finding.code(), "R0202");
-            assert_eq!(finding.site.span.bytes(), b"return Option.Some(&owned);");
-            assert_eq!(finding.related.span.bytes(), b"owned");
-            let skipped = run("skipped");
+            for name in ["reached", "inConstantDeadBranch"] {
+                let rejected = run(name);
+                assert_eq!(rejected.completion(), Completion::SourceRejected, "{name}");
+                assert!(rejected.mir().is_none(), "{name}");
+                let [finding] = rejected.findings() else {
+                    panic!("{name}: the callee's rejection")
+                };
+                assert_eq!(finding.code(), "R0202", "{name}");
+                assert_eq!(
+                    finding.site.span.bytes(),
+                    b"return Option.Some(&owned);",
+                    "{name}"
+                );
+                assert_eq!(finding.related.span.bytes(), b"owned", "{name}");
+            }
+            let skipped = run("afterReturn");
             assert_eq!(skipped.completion(), Completion::Checked);
             assert!(
                 !skipped
