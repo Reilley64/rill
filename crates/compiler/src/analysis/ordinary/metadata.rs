@@ -197,3 +197,46 @@ fn requirement_target<'g>(
     }
     Ok(None)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stamp_written_again_with_the_same_value_is_one_stamp() {
+        let header = HeaderMetadata::default();
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_output(PrimitiveOperation::WriteLine);
+        header.stamp_output(PrimitiveOperation::WriteLine);
+        assert_eq!(header.route(), Some(ImplementationRoute::Scalar));
+        assert_eq!(header.output(), Some(PrimitiveOperation::WriteLine));
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a header holds one route")]
+    fn a_second_route_that_differs_panics_in_debug() {
+        let header = HeaderMetadata::default();
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_route(ImplementationRoute::Collection);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a header holds one route")]
+    fn a_second_route_of_equal_rank_that_differs_panics_in_debug() {
+        let header = HeaderMetadata::default();
+        header.stamp_route(ImplementationRoute::Scalar);
+        header.stamp_route(ImplementationRoute::Equality);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a header holds one output operation")]
+    fn a_second_output_operation_that_differs_panics_in_debug() {
+        let header = HeaderMetadata::default();
+        header.stamp_output(PrimitiveOperation::WriteLine);
+        header.stamp_output(PrimitiveOperation::Panic);
+    }
+}

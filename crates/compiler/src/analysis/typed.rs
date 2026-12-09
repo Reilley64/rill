@@ -14,6 +14,8 @@ mod ownership;
 mod primitive;
 mod result_use;
 mod route;
+#[cfg(test)]
+mod route_stamps;
 pub(in crate::analysis) use collections::CollectionCore;
 pub use collections::{
     CollectionOperation, CollectionOverlap, CollectionProtection, CollectionProvider,
@@ -365,10 +367,19 @@ impl<'g> TypedReport<'g> {
     pub fn bodies(&self) -> &GenericReport<'g> {
         &self.bodies
     }
+
+    #[cfg(test)]
+    fn into_inventory(self) -> OrdinaryAnalysis<'g> {
+        self.inventory
+    }
 }
 
 pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
-    let mut inventory = analyze_typed_inventory(graph, limits);
+    typed_over(analyze_typed_inventory(graph, limits), limits)
+}
+
+fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -> TypedReport<'g> {
+    let graph = inventory.graph();
     let mut budget = Budget {
         limits,
         statistics: inventory.statistics(),
