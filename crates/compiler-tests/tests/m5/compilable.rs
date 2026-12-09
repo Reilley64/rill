@@ -1270,3 +1270,141 @@ fn the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_
         },
     );
 }
+
+const CLOSED_ERR: &str = "import std::result::{Result, Err as Build};\nimport std::error::display;\ntype Local = {};\nimplement display(e: &Local): string { return \"local\"; }\nimplement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }\n";
+
+const UNSUPPORTED_LINE: &str =
+    "type Point = { x: i32; y: i32 };\nfunction shift(point: &mut Point): void { point.x += 1; }\n";
+
+fn assert_helper_refusal_names(test: &str, program: &str, names: &str) {
+    installed(&format!("compilable::{test}"), |request| {
+        fs::write(&request.entry, program).unwrap();
+        let graph = loader::load_installed(request).unwrap();
+        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            assert_no_source_finding(&typed);
+        }))
+        .expect_err("the helper accepted a program with a source finding");
+        let message = refused
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| refused.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        assert!(message.contains("a source finding is present"), "{message}");
+        assert!(message.contains(names), "{message}");
+    });
+}
+
+fn assert_helper_refuses(test: &str, program: &str) {
+    assert_helper_refusal_names(test, program, "");
+}
+
+fn assert_helper_refuses_beside_an_unsupported_line(test: &str, program: &str) {
+    assert_helper_refuses(test, &format!("{program}{UNSUPPORTED_LINE}"));
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_body_finding() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_body_finding",
+        "function f(): bool { return 1i32; }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_an_annotation_finding() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_an_annotation_finding",
+        "type B = { x: Missing; };\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_public_interface_finding() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_public_interface_finding",
+        "type Hidden = { value: bool };\nexport enum Bad { Tag([Hidden,bool]) }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_discarded_result() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_discarded_result",
+        "import std::{Result, Err};\nfunction f(): bool { let owed = Err<bool,i32>(1i32); return true; }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_declaration_issue() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_declaration_issue",
+        "type A = { x: i32; x: i32; };\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_duplicate_conversion_pair() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_duplicate_conversion_pair",
+        "import std::convert::into;\nimport std::convert::into as from;\ntype Local = {};\nimplement into<Local>(value: bool): Local { return Local {}; }\nimplement from<Local>(value: bool): Local { return Local {}; }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_protected_conversion_pair() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_protected_conversion_pair",
+        "import std::convert::into;\nimplement into<u8>(value: i32): u8 { return 0u8; }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_conversion_outside_its_endpoints_modules()
+{
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_conversion_outside_its_endpoints_modules",
+        "import std::convert::into;\nimplement into<i32>(value: &string): i32 { return 0i32; }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_an_ownership_overlap() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_an_ownership_overlap",
+        "import std::mutex::LockGuard;\nimport std::core::dispose as release;\ntype Payload = { id: i32; }\nimplement release(value: LockGuard<Payload>): void { }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_collection_overlap() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_collection_overlap",
+        "import std::collection::List;\nimport std::iter::{OwnedListIter, iterate};\ntype Key = { value: i32 };\nimplement iterate<List<Key>, OwnedListIter<Key>>(source: List<Key>): OwnedListIter<Key> { while (true) {} }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_primitive_overlap() {
+    assert_helper_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_primitive_overlap",
+        "import std::core::copy as clone;\nimplement clone(value: &i32): i32 { return *value; }\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_closed_err_registration() {
+    assert_helper_refusal_names(
+        "the_unsupported_shape_helper_refuses_a_program_with_a_closed_err_registration",
+        &format!("{CLOSED_ERR}{UNSUPPORTED_LINE}"),
+        "a standard constructor that no implementation may replace",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_that_uses_a_value_after_it_moved() {
+    assert_helper_refuses(
+        "the_unsupported_shape_helper_refuses_a_program_that_uses_a_value_after_it_moved",
+        "import std::log;\nlet s = \"a\";\nlog(s);\nlog(s);\n",
+    );
+}
