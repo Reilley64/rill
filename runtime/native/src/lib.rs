@@ -19,14 +19,10 @@ use std::os::fd::FromRawFd;
 use std::sync::OnceLock;
 
 const PANIC_STATUS: c_int = 101;
-const SIGPIPE: c_int = 13;
-const SIG_IGN: usize = 1;
 
 unsafe extern "C" {
     fn rill_startup();
     fn rill_startup_cleanup();
-    fn _exit(status: c_int) -> !;
-    fn signal(signal: c_int, handler: usize) -> usize;
 }
 
 struct Captured {
@@ -47,7 +43,7 @@ static CAPTURED: OnceLock<Captured> = OnceLock::new();
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int {
     // SAFETY: `signal` with `SIG_IGN` installs no Rust code as a handler.
-    unsafe { signal(SIGPIPE, SIG_IGN) };
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
     let arguments = usize::try_from(argc).unwrap_or(0);
     // SAFETY: the C runtime passes `argc` valid NUL-terminated strings in `argv`, and the
     // environment block it owns is a null-terminated array of the same kind.
@@ -124,11 +120,14 @@ unsafe fn environment() -> *const *const c_char {
     unsafe { environ }
 }
 
-fn captured_entry(entries: &'static [Vec<u8>], index: usize, len: *mut usize) -> *const u8 {
+/// # Safety
+///
+/// `len` is valid for one write.
+unsafe fn captured_entry(entries: &'static [Vec<u8>], index: usize, len: *mut usize) -> *const u8 {
     let Some(entry) = entries.get(index) else {
         panic_exit(b"index out of range");
     };
-    // SAFETY: the caller of the public accessor passes a writable `len`.
+    // SAFETY: the caller passes a writable `len`.
     unsafe { *len = entry.len() };
     entry.as_ptr()
 }
@@ -155,7 +154,8 @@ pub extern "C" fn rill_rt_arg_count() -> usize {
 /// `len` is valid for one write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rill_rt_arg(index: usize, len: *mut usize) -> *const u8 {
-    captured_entry(&captured().arguments, index, len)
+    // SAFETY: the caller passes a writable `len`.
+    unsafe { captured_entry(&captured().arguments, index, len) }
 }
 
 /// The number of `NAME=value` entries in the environment `main` saw.
@@ -172,7 +172,8 @@ pub extern "C" fn rill_rt_env_count() -> usize {
 /// `len` is valid for one write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rill_rt_env(index: usize, len: *mut usize) -> *const u8 {
-    captured_entry(&captured().environment, index, len)
+    // SAFETY: the caller passes a writable `len`.
+    unsafe { captured_entry(&captured().environment, index, len) }
 }
 
 fn layout(size: usize, align: usize) -> Layout {
@@ -253,11 +254,14 @@ fn descriptor(fd: c_int) -> ManuallyDrop<File> {
     ManuallyDrop::new(unsafe { File::from_raw_fd(fd) })
 }
 
-fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+/// # Safety
+///
+/// When `len` is not zero, `ptr` is valid for `len` bytes of reads for the whole of `'a`.
+unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if len == 0 {
         return &[];
     }
-    // SAFETY: the caller of the public function passes `len` readable bytes.
+    // SAFETY: the caller passes `len` readable bytes.
     unsafe { std::slice::from_raw_parts(ptr, len) }
 }
 
@@ -268,7 +272,7 @@ fn panic_exit(message: &[u8]) -> ! {
     let _ = standard_error.write_all(b"\n");
     report_live_allocations();
     // SAFETY: `_exit` ends the process at once and runs no cleanup.
-    unsafe { _exit(PANIC_STATUS) }
+    unsafe { libc::_exit(PANIC_STATUS) }
 }
 
 /// Writes the bytes and one `\n` straight to file descriptor 1, unbuffered. A write that fails
@@ -280,8 +284,10 @@ fn panic_exit(message: &[u8]) -> ! {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rill_rt_write_line(ptr: *const u8, len: usize) {
     let mut standard_output = descriptor(1);
+    // SAFETY: the caller passes `ptr` valid for `len` bytes of reads.
+    let text = unsafe { bytes(ptr, len) };
     let written = standard_output
-        .write_all(bytes(ptr, len))
+        .write_all(text)
         .and_then(|()| standard_output.write_all(b"\n"));
     if written.is_err() {
         panic_exit(b"standard output is not writable");
@@ -296,7 +302,8 @@ pub unsafe extern "C" fn rill_rt_write_line(ptr: *const u8, len: usize) {
 /// `ptr` is valid for `len` bytes of reads.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rill_rt_panic(ptr: *const u8, len: usize) -> ! {
-    panic_exit(bytes(ptr, len))
+    // SAFETY: the caller passes `ptr` valid for `len` bytes of reads.
+    panic_exit(unsafe { bytes(ptr, len) })
 }
 
 #[repr(C, align(8))]
@@ -312,8 +319,12 @@ fn text_slot(bytes: &[u8]) -> Slot {
     Slot([pointer as usize, bytes.len(), bytes.len()])
 }
 
-fn slot_bytes(slot: &Slot) -> &[u8] {
-    bytes(slot.0[0] as *const u8, slot.0[1])
+/// # Safety
+///
+/// The slot's pointer is valid for its length in bytes of reads, or its length is zero.
+unsafe fn slot_bytes(slot: &Slot) -> &[u8] {
+    // SAFETY: the caller passes a slot whose pointer is valid for its length.
+    unsafe { bytes(slot.0[0] as *const u8, slot.0[1]) }
 }
 
 /// The `Bytes` of every captured argument in a new list of 24-byte slots, argument zero first,
@@ -340,15 +351,18 @@ pub extern "C" fn rill_rt_inputs_capture() -> *mut c_void {
 pub unsafe extern "C" fn rill_rt_args_decode(inputs: *const c_void, error: *mut u8) -> *mut c_void {
     // SAFETY: the caller passes a live handle that holds 24-byte slots.
     let list = unsafe { &*inputs.cast::<List<Slot>>() };
-    if list
-        .iter()
-        .any(|slot| std::str::from_utf8(slot_bytes(slot)).is_err())
-    {
+    if list.iter().any(|slot| {
+        // SAFETY: the slots of an `inputs` list point at live blocks of their length.
+        std::str::from_utf8(unsafe { slot_bytes(slot) }).is_err()
+    }) {
         // SAFETY: the caller passes a writable `error`.
         unsafe { *error = 2 };
         return std::ptr::null_mut();
     }
-    let decoded = List::from_elements(list.iter().map(|slot| text_slot(slot_bytes(slot))));
+    let decoded = List::from_elements(list.iter().map(|slot| {
+        // SAFETY: the slots of an `inputs` list point at live blocks of their length.
+        text_slot(unsafe { slot_bytes(slot) })
+    }));
     Box::into_raw(Box::new(decoded)).cast()
 }
 
