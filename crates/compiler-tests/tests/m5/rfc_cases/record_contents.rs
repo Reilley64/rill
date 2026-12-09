@@ -33,13 +33,13 @@ fn record_view_reads_check() {
                     Case {
                         text: READS,
                         typed_stats: (447264, 57014, 12),
-                        graph: (GraphCompletion::Incomplete, (198289, 6120, 5)),
+                        graph: (GraphCompletion::Incomplete, (198293, 6121, 5)),
                         roots: &[
                             checked("viaParam", (2120, 137, 3)),
                             checked("second", (2120, 137, 3)),
                             checked("bound", (2234, 193, 3)),
                             checked("grouped", (2120, 137, 3)),
-                            checked("looped", (2180, 170, 5)),
+                            checked("looped", (2184, 171, 5)),
                             checked("named", (2725, 312, 4)),
                             checked("late", (3266, 460, 4)),
                         ],
@@ -231,11 +231,11 @@ fn stored_source_loans_reach_the_caller_view() {
                     Case {
                         text: FORMS,
                         typed_stats: (461986, 60022, 12),
-                        graph: (GraphCompletion::SourceRejected, (220359, 11031, 8)),
+                        graph: (GraphCompletion::SourceRejected, (220363, 11032, 8)),
                         roots: &[
                             checked("remember", (2558, 339, 3)),
                             checked("grouped", (6658, 1199, 7)),
-                            checked("looped", (6793, 1277, 8)),
+                            checked("looped", (6797, 1278, 8)),
                             checked("other", (6653, 1199, 6)),
                             checked("groupedRead", (6653, 1199, 6)),
                             rejected(
