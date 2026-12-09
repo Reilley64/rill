@@ -13,44 +13,7 @@ use crate::analysis::{
 mod compare;
 pub(super) use compare::lower_i32_equality;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Route {
-    Collection,
-    Equality,
-    Output,
-    Scalar,
-}
-
-pub(super) fn admitted_route(
-    typed: &TypedReport<'_>,
-    declaration: &Declaration,
-    family: &DeclarationId,
-) -> Option<Route> {
-    if typed.collection_protection().any(|scope| {
-        scope.winner() == Some(&declaration.id)
-            && matches!(
-                scope.operation,
-                CollectionOperation::Get
-                    | CollectionOperation::First
-                    | CollectionOperation::CopyList
-                    | CollectionOperation::DisposeList
-            )
-    }) {
-        return Some(Route::Collection);
-    }
-    if typed.output_family(family).is_some() {
-        return Some(Route::Output);
-    }
-    let provider = typed
-        .primitive_providers()
-        .iter()
-        .find(|provider| std::ptr::eq(provider.implementation, declaration))?;
-    match (provider.role, provider.primitive) {
-        (PrimitiveRole::Equality, Primitive::I32) => Some(Route::Equality),
-        (PrimitiveRole::Copy | PrimitiveRole::Dispose, _) => Some(Route::Scalar),
-        _ => None,
-    }
-}
+pub(super) use crate::analysis::typed::ImplementationRoute as Route;
 
 #[derive(Default)]
 pub(super) struct TargetIndex<'a, 'g> {
@@ -219,7 +182,7 @@ pub(super) fn implementation_frame<'g>(
 ) -> ResultOf<Frame> {
     let pending = Stop::Pending(declaration.node);
     let source = implementation.source;
-    let Some(route) = admitted_route(typed, declaration, &source.family) else {
+    let Some(route) = typed.implementation_route(&declaration.id) else {
         return Err(pending);
     };
     budget.step(1)?;

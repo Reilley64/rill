@@ -580,6 +580,18 @@ fn check_operation<'g>(
             artifact,
         });
         record.coverage = check_region(inventory, family, body, record, budget, overlaps)?;
+        if let Some(winner) = record.winner()
+            && matches!(
+                record.operation,
+                CollectionOperation::Get
+                    | CollectionOperation::First
+                    | CollectionOperation::CopyList
+                    | CollectionOperation::DisposeList
+            )
+            && let Some(header) = inventory.headers().get(winner)
+        {
+            header.stamp_route(ImplementationRoute::Collection);
+        }
         break;
     }
     Ok(record)

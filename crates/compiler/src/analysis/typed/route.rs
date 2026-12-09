@@ -8,8 +8,19 @@ pub enum ImplementationRoute {
 }
 
 impl ImplementationRoute {
-    pub(in crate::analysis) fn stamped(_existing: Option<Self>, new: Self) -> Self {
-        new
+    fn rank(self) -> u8 {
+        match self {
+            Self::Collection => 2,
+            Self::Output => 1,
+            Self::Equality | Self::Scalar => 0,
+        }
+    }
+
+    pub(in crate::analysis) fn stamped(existing: Option<Self>, new: Self) -> Self {
+        match existing {
+            Some(held) if held.rank() >= new.rank() => held,
+            _ => new,
+        }
     }
 }
 

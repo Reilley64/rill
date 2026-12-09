@@ -368,6 +368,17 @@ impl<'g> PrimitiveCore<'g> {
                 crate::loader::keyed::charge(&bridge.id.module, self.bridges.len(), budget)?;
                 self.bridges.insert(&bridge.id, operation);
                 self.output.push((&family.id, operation));
+                if let Some(header) = inventory.headers().get(&family.id) {
+                    header.stamp_output(operation);
+                }
+                if let Some(captured) = inventory.captured_family(&family.id) {
+                    for body in &captured.implementations {
+                        budget.step(1)?;
+                        if let Some(header) = inventory.headers().get(&body.header.declaration.id) {
+                            header.stamp_route(ImplementationRoute::Output);
+                        }
+                    }
+                }
             }
         }
         if let Some(module) = optional_module(graph, OptionalStandard::String, budget)?
@@ -466,6 +477,20 @@ impl<'g> PrimitiveCore<'g> {
                     implementation,
                     binding,
                 });
+                let route = match (role, primitive) {
+                    (PrimitiveRole::Equality, Primitive::I32) => {
+                        Some(ImplementationRoute::Equality)
+                    }
+                    (PrimitiveRole::Copy | PrimitiveRole::Dispose, _) => {
+                        Some(ImplementationRoute::Scalar)
+                    }
+                    _ => None,
+                };
+                if let (Some(route), Some(header)) =
+                    (route, inventory.headers().get(&implementation.id))
+                {
+                    header.stamp_route(route);
+                }
             }
             if protected {
                 budget.reserve(1)?;

@@ -188,17 +188,17 @@ impl<'g> TypedReport<'g> {
     /// The route that the typed facts admit for a standard-library implementation, or `None` when no typed fact admits one.
     pub fn implementation_route(
         &self,
-        _implementation: &crate::loader::DeclarationId,
+        implementation: &crate::loader::DeclarationId,
     ) -> Option<ImplementationRoute> {
-        None
+        self.inventory.headers().get(implementation)?.route()
     }
 
     /// The operation that a `log` or `panic` family of the pinned output module stands for, read from the family's own fact.
     pub fn output_family_fact(
         &self,
-        _family: &crate::loader::DeclarationId,
+        family: &crate::loader::DeclarationId,
     ) -> Option<PrimitiveOperation> {
-        None
+        self.inventory.headers().get(family)?.output()
     }
 
     /// The operation of a private `writeLine` or `panicText` binding in the pinned output module.

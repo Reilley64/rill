@@ -809,7 +809,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let typed = self.types.typed;
         typed
             .output_bridge(callee)
-            .or_else(|| typed.output_family(callee))
+            .or_else(|| typed.output_family_fact(callee))
     }
 
     fn append_callee(

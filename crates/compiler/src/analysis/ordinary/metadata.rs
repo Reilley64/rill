@@ -1,4 +1,6 @@
 use super::*;
+use crate::analysis::typed::{ImplementationRoute, PrimitiveOperation};
+use std::cell::Cell;
 
 #[derive(Debug)]
 pub struct DefaultMetadata<'g> {
@@ -28,6 +30,8 @@ pub struct HeaderMetadata<'g> {
     pub defaults: Vec<DefaultMetadata<'g>>,
     pub requirements: Vec<RequirementMetadata<'g>>,
     type_metadata: PartialFacts<'g>,
+    route: Cell<Option<ImplementationRoute>>,
+    output: Cell<Option<PrimitiveOperation>>,
 }
 
 impl<'g> HeaderMetadata<'g> {
@@ -36,8 +40,27 @@ impl<'g> HeaderMetadata<'g> {
             type_metadata,
             defaults: _defaults,
             requirements: _requirements,
+            route: _route,
+            output: _output,
         } = self;
         type_metadata.publishes_nothing_at_limit()
+    }
+
+    pub(in crate::analysis) fn stamp_route(&self, route: ImplementationRoute) {
+        self.route
+            .set(Some(ImplementationRoute::stamped(self.route.get(), route)));
+    }
+
+    pub(in crate::analysis) fn stamp_output(&self, operation: PrimitiveOperation) {
+        self.output.set(Some(operation));
+    }
+
+    pub(in crate::analysis) fn route(&self) -> Option<ImplementationRoute> {
+        self.route.get()
+    }
+
+    pub(in crate::analysis) fn output(&self) -> Option<PrimitiveOperation> {
+        self.output.get()
     }
 
     pub(in crate::analysis) fn withhold_findings(&mut self) {

@@ -2046,11 +2046,11 @@ fn lower_implementation<'a, 'g>(
     let standard = module.key.origin == Origin::Standard;
     let inventory = typed.inventory();
     let route = if standard {
-        let route = inventory
-            .graph()
-            .implementation(&declaration.id)
-            .and_then(|attached| scalar::admitted_route(typed, declaration, &attached.family));
-        Some(route.ok_or(Stop::Pending(site))?)
+        Some(
+            typed
+                .implementation_route(&declaration.id)
+                .ok_or(Stop::Pending(site))?,
+        )
     } else {
         None
     };
