@@ -413,6 +413,8 @@ enum NameTarget<'g> {
     Declaration(&'g Declaration),
 }
 mod defaults;
+#[cfg(test)]
+mod installed_probe;
 mod lexical;
 mod retained;
 use defaults::ActiveDefault;
