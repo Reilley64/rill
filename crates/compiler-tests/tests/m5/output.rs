@@ -789,3 +789,62 @@ fn code_after_a_panic_is_not_ownership_checked_and_grants_nothing() {
         },
     );
 }
+
+#[test]
+fn the_hello_prototype_pins_its_typed_cost_exact_and_one_short() {
+    const HELLO: &str = include_str!("../../../../prototypes/00-hello.rill");
+    installed(
+        "output::the_hello_prototype_pins_its_typed_cost_exact_and_one_short",
+        |request| {
+            fs::write(&request.entry, HELLO).unwrap();
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let pinned = compiler::analysis::Statistics {
+                    work: 385974,
+                    entries: 52422,
+                    max_depth: 12,
+                };
+                let at = |limits| analyze_typed(&graph, limits);
+                let exact = crate::limit::measured(
+                    "analyze_typed",
+                    "exact",
+                    AnalysisLimits {
+                        max_work: pinned.work,
+                        max_entries: pinned.entries,
+                        max_depth: pinned.max_depth,
+                    },
+                    at,
+                    |report| report.statistics(),
+                );
+                assert_eq!(
+                    exact.completion(),
+                    compiler::analysis::typed::TypedCompletion::Checked
+                );
+                crate::limit::assert_stats(exact.statistics(), pinned, "");
+                for limited in [
+                    AnalysisLimits {
+                        max_work: pinned.work - 1,
+                        max_entries: pinned.entries,
+                        max_depth: pinned.max_depth,
+                    },
+                    AnalysisLimits {
+                        max_work: pinned.work,
+                        max_entries: pinned.entries - 1,
+                        max_depth: pinned.max_depth,
+                    },
+                    AnalysisLimits {
+                        max_work: pinned.work,
+                        max_entries: pinned.entries,
+                        max_depth: pinned.max_depth - 1,
+                    },
+                ] {
+                    crate::limit::assert_typed_limit(&at(limited));
+                }
+            }
+        },
+    );
+}
