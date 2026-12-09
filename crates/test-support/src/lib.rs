@@ -19,15 +19,6 @@ fn launch() -> MutexGuard<'static, ()> {
 }
 
 /// Place the executable `from` at `to` so that `to` can be spawned at once.
-///
-/// On macOS the destination is a clone or a copy of `from`, never a hard link:
-/// Gatekeeper kills the exec of a hard-linked executable when another link to
-/// the same inode has just been removed. Elsewhere the destination is a hard
-/// link, so no descriptor open for writing exists and Linux cannot refuse the
-/// spawn with `ETXTBSY`. When the link fails (for example across file systems)
-/// the executable is copied. Every copy is made under the lock that
-/// [`spawn_staged`] takes, which keeps every spawn made through this crate
-/// out of the copy.
 pub fn stage_executable(from: &Path, to: &Path) -> io::Result<()> {
     if !cfg!(target_os = "macos") && fs::hard_link(from, to).is_ok() {
         return Ok(());
@@ -43,9 +34,6 @@ pub fn stage_current_exe(to: &Path) -> io::Result<()> {
 
 /// Spawn `command` with a null standard input and piped standard output and
 /// standard error.
-///
-/// The spawn holds the lock that a copy in [`stage_executable`] holds, and is
-/// tried again a bounded number of times when the executable is still busy.
 pub fn spawn_staged(command: &mut Command) -> io::Result<Child> {
     command
         .stdin(Stdio::null())
