@@ -2224,7 +2224,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     expression_depth,
                 )? {
                     self.lower_propagating_value_call(node, call, None, next, expression_depth)
-                } else if let Some((facts, call)) = self.output_call_statement(expression)? {
+                } else if let Some((facts, call)) = self.output_call_statement(expression) {
                     self.call_output(expression, facts, call, None, next, expression_depth)
                 } else if self.in_failure
                     && let Some(facts) = self.diverging_call_statement(expression)

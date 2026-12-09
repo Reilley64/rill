@@ -2046,14 +2046,11 @@ fn lower_implementation<'a, 'g>(
     let standard = module.key.origin == Origin::Standard;
     let inventory = typed.inventory();
     let route = if standard {
-        let attached = inventory
+        let route = inventory
             .graph()
             .implementation(&declaration.id)
-            .ok_or(Stop::Pending(site))?;
-        Some(
-            scalar::admitted_route(typed, declaration, &attached.family, budget)?
-                .ok_or(Stop::Pending(site))?,
-        )
+            .and_then(|attached| scalar::admitted_route(typed, declaration, &attached.family));
+        Some(route.ok_or(Stop::Pending(site))?)
     } else {
         None
     };
@@ -2093,16 +2090,7 @@ fn lower_implementation<'a, 'g>(
         .checked_body(module, BodyOwner::Declaration(&declaration.id), budget)?
         .ok_or(Stop::Pending(site))?;
     let frame = if standard {
-        let route = route.ok_or(Stop::Pending(site))?;
-        scalar::implementation_frame(
-            typed,
-            module,
-            declaration,
-            implementation,
-            facts,
-            route,
-            budget,
-        )?
+        scalar::implementation_frame(typed, module, declaration, implementation, facts, budget)?
     } else {
         Frame::PlainImplementation { body }
     };

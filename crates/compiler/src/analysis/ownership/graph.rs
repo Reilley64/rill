@@ -1142,20 +1142,12 @@ fn lower_indexed<'a, 'g>(
         }
         DeclarationKind::Implementation if module.key.origin == Origin::Standard => {
             let (implementation, _) = facts.implementation.ok_or_else(pending)?;
-            let route = scalar::admitted_route(
-                typed,
-                declaration,
-                &implementation.source.family,
-                lowering.budget,
-            )?
-            .ok_or_else(pending)?;
             let frame = scalar::implementation_frame(
                 typed,
                 module,
                 declaration,
                 implementation,
                 body,
-                route,
                 lowering.budget,
             )?;
             (&implementation.header, frame, false)

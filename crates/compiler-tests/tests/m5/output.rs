@@ -246,50 +246,6 @@ fn module_of<'g>(graph: &'g loader::Graph, key: &loader::ModuleKey) -> &'g loade
 }
 
 #[test]
-fn the_output_roots_pay_one_step_per_entry_their_route_scans_visit() {
-    program(
-        "output::the_output_roots_pay_one_step_per_entry_their_route_scans_visit",
-        HELLO_WORLD,
-        |graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
-            for (prefix, old, new) in [
-                ("implement log(text: string)", (575, 126, 6), (576, 126, 6)),
-                ("implement log(text: &string)", (572, 124, 5), (573, 124, 5)),
-                (
-                    "implement panic(message: string)",
-                    (538, 103, 5),
-                    (540, 103, 5),
-                ),
-                (
-                    "implement panic(message: &string)",
-                    (535, 101, 4),
-                    (537, 101, 4),
-                ),
-            ] {
-                let root = output_root(&report, prefix);
-                let module = module_of(graph, root.site().module);
-                let targeted =
-                    lower_root(receipt, module, root.owner(), AnalysisLimits::default()).unwrap();
-                assert_eq!(targeted.completion(), Completion::Checked, "{prefix}");
-                assert_limits(receipt, module, root.owner(), &targeted, new);
-                let before = lower_root(
-                    receipt,
-                    module,
-                    root.owner(),
-                    AnalysisLimits {
-                        max_work: old.0,
-                        max_entries: old.1,
-                        max_depth: old.2,
-                    },
-                )
-                .unwrap();
-                crate::limit::assert_body_limit(&before);
-            }
-        },
-    );
-}
-
-#[test]
 fn the_log_string_root_sets_the_graph_depth() {
     program(
         "output::the_log_string_root_sets_the_graph_depth",
