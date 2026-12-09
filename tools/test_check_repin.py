@@ -128,6 +128,46 @@ class RePinRulesTests(unittest.TestCase):
         self.repo.commit_files("Re-pin", {TEST_FILE: TUPLES.replace("12", "14")})
         self.assertIn("Re-pin", self.verdict()[2])
 
+    def test_a_renamed_pin_field_with_new_numbers_is_a_pin(self):
+        commit = self.repo.commit_files("Rename and re-pin", {
+            TEST_FILE: TUPLES.replace("stats(449_579, 48_454, 12)", "typed_stats(450_001, 49_000, 12)")})
+        code, _, err = self.verdict()
+        self.assertEqual(code, 1)
+        self.assertIn(f"{commit[:8]} Rename and re-pin", err)
+        self.assertIn("has no message body", err)
+        self.assertIn(f"{TEST_FILE}:3", err)
+
+    def test_a_renamed_pin_field_with_the_same_numbers_is_not_a_pin(self):
+        self.repo.commit_files("Rename", {TEST_FILE: TUPLES.replace("stats(", "typed_stats(")})
+        self.assertEqual(self.verdict()[0], 0)
+
+    def test_a_pin_moved_to_another_line_with_the_same_numbers_is_not_a_pin(self):
+        moved = textwrap.dedent('''\
+            #[test]
+            fn moved() {
+                let cost = stats(449_579, 48_454, 12);
+                assert_pinned("moved", cost);
+            }
+            ''')
+        self.repo.commit_files("Move", {TEST_FILE: moved})
+        self.assertEqual(self.verdict()[0], 0)
+
+    def test_a_pin_rewrapped_across_lines_with_the_same_numbers_is_not_a_pin(self):
+        wrapped = TUPLES.replace("stats(449_579, 48_454, 12)", "stats(\n        449_579,\n        48_454,\n        12,\n    )")
+        self.repo.commit_files("Wrap", {TEST_FILE: wrapped})
+        self.assertEqual(self.verdict()[0], 0)
+
+    def test_a_pin_rewrapped_with_a_number_changed_is_a_pin(self):
+        wrapped = TUPLES.replace("stats(449_579, 48_454, 12)", "stats(\n        449_579,\n        48_000,\n        12,\n    )")
+        self.repo.commit_files("Wrap and re-pin", {TEST_FILE: wrapped})
+        self.assertEqual(self.verdict()[0], 1)
+
+    def test_a_hunk_that_adds_a_pin_and_removes_a_line_without_one_is_not_a_pin(self):
+        self.repo.commit_files("Add\n\nA comment line.", {TEST_FILE: TUPLES + "// the cost\n"})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Replace", {TEST_FILE: TUPLES + "assert_pinned(\"added\", stats(1_000, 20, 3));\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 0)
+
     def test_a_number_that_moves_outside_a_pin_literal_is_not_a_re_pin(self):
         self.repo.commit_files("Add\n\nA constant.", {TEST_FILE: TUPLES + "const COUNT: usize = 3;\n"})
         base = self.repo.git("rev-parse", "HEAD")

@@ -1,14 +1,16 @@
 """Refuse a re-pin commit that changes a path outside the tests trees or has no message body.
 
-A commit changes a pin when a hunk under `crates/*/tests/**` removes a line and adds a line that are equal once
-their numbers are masked and differ in a pin literal: a literal form of `repin.py` (`LITERAL_FORMS`: a tuple, the
-`work:`, `entries:` and `max_depth:` fields, the `max_work:` limits) in a `.rs` file, a numeric field of a
-`legacy-caps.tsv` row, or the digest of a `legacy-mir.tsv` row with the same key. Adding a pin is not a re-pin.
+A commit changes a pin when a hunk under `crates/*/tests/**` both removes and adds lines carrying pin literals and
+the multiset of pin values on the removed lines differs from that on the added lines. A pin literal is a literal form
+of `repin.py` (`LITERAL_FORMS`: a tuple, the `work:`, `entries:` and `max_depth:` fields, the `max_work:` limits) in a
+`.rs` file, a numeric field of a `legacy-caps.tsv` row, or the digest of a `legacy-mir.tsv` row with the same key.
+A hunk that only adds pins, or moves or rewraps a pin with the same numbers, is not a re-pin.
 Such a commit must change no path outside `crates/*/tests/**` and must have a message body.
 The range is `--base`..`--head`; the base defaults to the merge base of `origin/main` and HEAD and the head to HEAD.
 Merge commits are skipped. The checkout needs the full history of the base (`fetch-depth: 0`).
 """
 import argparse
+import collections
 from pathlib import Path
 import re
 import subprocess
@@ -87,39 +89,25 @@ def hunks(root, commit):
     return found
 
 
-def literal_slots(text):
-    """The character ranges of the numbers that sit in a pin literal of `repin.LITERAL_FORMS`."""
-    return [match.span(slot + 1)
-            for _form, pattern, slots in repin.LITERAL_FORMS
-            for match in pattern.finditer(text)
-            for slot in slots]
-
-
-def line_starts(text):
-    starts, offset = [], 0
-    for line in text.split("\n"):
-        starts.append(offset)
-        offset += len(line) + 1
-    return starts
+def pin_values_by_line(text):
+    """Map a 1-based line number to the values of the numbers on it that sit in a pin literal of `repin.LITERAL_FORMS`."""
+    by_line = {}
+    for _form, pattern, slots in repin.LITERAL_FORMS:
+        for match in pattern.finditer(text):
+            for slot in slots:
+                start, end = match.span(slot + 1)
+                by_line.setdefault(text.count("\n", 0, start) + 1, []).append(repin.number(match[slot + 1]))
+    return by_line
 
 
 def rust_pin_change(old_text, new_text, file_hunks):
-    """The first (old line, new line) pair that a hunk removes and adds with a number moved inside a pin literal, else None."""
-    old_slots, new_slots = literal_slots(old_text), literal_slots(new_text)
-    old_starts, new_starts = line_starts(old_text), line_starts(new_text)
+    """The first added line of a hunk whose removed and added lines both carry pin values that differ as multisets, else None."""
+    old_pins, new_pins = pin_values_by_line(old_text), pin_values_by_line(new_text)
     for removed, added in file_hunks:
-        added_by_mask = {}
-        for number, text in added:
-            added_by_mask.setdefault(NUMBER.sub("#", text), []).append((number, text))
-        for old_number, old_line in removed:
-            for new_number, new_line in added_by_mask.get(NUMBER.sub("#", old_line), []):
-                for before, after in zip(NUMBER.finditer(old_line), NUMBER.finditer(new_line)):
-                    if before[0] == after[0]:
-                        continue
-                    at_old = old_starts[old_number - 1] + before.start()
-                    at_new = new_starts[new_number - 1] + after.start()
-                    if any(a <= at_old < b for a, b in old_slots) or any(a <= at_new < b for a, b in new_slots):
-                        return old_number, new_number
+        removed_values = collections.Counter(value for number, _ in removed for value in old_pins.get(number, ()))
+        added_values = collections.Counter(value for number, _ in added for value in new_pins.get(number, ()))
+        if removed_values and added_values and removed_values != added_values:
+            return next(number for number, _ in added if number in new_pins)
     return None
 
 
@@ -157,8 +145,8 @@ def pin_change(root, commit, pairs):
                 return f"{new_path}: row {' '.join(row)}"
         elif new_path.endswith(".rs") and (old_path, new_path) in file_hunks:
             found = rust_pin_change(blob(root, f"{commit}^", old_path), blob(root, commit, new_path), file_hunks[(old_path, new_path)])
-            if found:
-                return f"{new_path}:{found[1]}"
+            if found is not None:
+                return f"{new_path}:{found}"
     return None
 
 
