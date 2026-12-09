@@ -9,17 +9,47 @@ use crate::analysis::{
     },
     typed::{CollectionOperation, Primitive, PrimitiveCoverage, PrimitiveOperation, PrimitiveRole},
 };
-use crate::loader::Origin;
 
 mod compare;
-pub(super) use compare::{i32_equality_header, lower_i32_equality};
+pub(super) use compare::lower_i32_equality;
 
-pub(super) fn standard_module(module: &Module) -> bool {
-    module.key.origin == Origin::Standard
-        && matches!(
-            module.key.path.as_str(),
-            "core.rill" | "compare.rill" | "output.rill" | "collection.rill"
-        )
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Route {
+    Collection,
+    Equality,
+    Output,
+    Scalar,
+}
+
+pub(super) fn admitted_route(
+    typed: &TypedReport<'_>,
+    declaration: &Declaration,
+    family: &DeclarationId,
+) -> Option<Route> {
+    if typed.collection_protection().any(|scope| {
+        scope.winner() == Some(&declaration.id)
+            && matches!(
+                scope.operation,
+                CollectionOperation::Get
+                    | CollectionOperation::First
+                    | CollectionOperation::CopyList
+                    | CollectionOperation::DisposeList
+            )
+    }) {
+        return Some(Route::Collection);
+    }
+    if typed.output_family(family).is_some() {
+        return Some(Route::Output);
+    }
+    let provider = typed
+        .primitive_providers()
+        .iter()
+        .find(|provider| std::ptr::eq(provider.implementation, declaration))?;
+    match (provider.role, provider.primitive) {
+        (PrimitiveRole::Equality, Primitive::I32) => Some(Route::Equality),
+        (PrimitiveRole::Copy | PrimitiveRole::Dispose, _) => Some(Route::Scalar),
+        _ => None,
+    }
 }
 
 #[derive(Default)]
@@ -188,17 +218,16 @@ pub(super) fn implementation_frame<'g>(
     budget: &mut Budget,
 ) -> ResultOf<Frame> {
     let pending = Stop::Pending(declaration.node);
-    if module.key.path == "compare.rill" && !i32_equality_header(module, declaration) {
-        return Err(pending);
-    }
-    budget.step(1)?;
     let source = implementation.source;
-    if !standard_module(module)
-        || source.declaration != declaration.id
+    let Some(route) = admitted_route(typed, declaration, &source.family) else {
+        return Err(pending);
+    };
+    budget.step(1)?;
+    if source.declaration != declaration.id
         || declaration.scope.is_some()
         || !std::ptr::eq(implementation.header.declaration, declaration)
         || implementation.compatibility != Compatibility::Compatible
-        || (!implementation.header.binders.is_empty() && module.key.path != "collection.rill")
+        || (!implementation.header.binders.is_empty() && route != Route::Collection)
         || !std::ptr::eq(body.site.module, &module.key)
         || body.site.node != source.body_node
         || body.flow.pending
@@ -210,17 +239,14 @@ pub(super) fn implementation_frame<'g>(
     {
         return Err(pending);
     }
-    if module.key.path == "compare.rill" {
-        if body.flow.diverges {
-            return Err(pending);
+    match route {
+        Route::Equality if body.flow.diverges => return Err(pending),
+        Route::Equality => {
+            return compare::implementation_frame(typed, implementation, body, budget);
         }
-        return compare::implementation_frame(typed, implementation, body, budget);
-    }
-    if module.key.path == "output.rill" {
-        return output_frame(typed, implementation, body, budget);
-    }
-    if module.key.path == "collection.rill" {
-        return collection_frame(typed, implementation, body, budget);
+        Route::Output => return output_frame(typed, implementation, body, budget),
+        Route::Collection => return collection_frame(typed, implementation, body, budget),
+        Route::Scalar => {}
     }
     if body.flow.diverges {
         return Err(pending);

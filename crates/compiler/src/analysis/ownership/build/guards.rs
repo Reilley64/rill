@@ -161,10 +161,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
 
     fn output_call(&self, node: NodeId) -> bool {
         self.value(node).is_ok_and(|facts| {
-            facts.call.as_deref().is_some_and(|call| {
-                call.callee.module.origin == Origin::Standard
-                    && call.callee.module.path == "output.rill"
-            })
+            facts
+                .call
+                .as_deref()
+                .is_some_and(|call| self.output_operation(call.callee).is_some())
         })
     }
     fn plain_value(&self, node: NodeId) -> bool {
