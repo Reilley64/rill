@@ -120,7 +120,6 @@ impl<'g> Report<'g> {
     }
 }
 
-#[derive(Debug)]
 pub struct Mir<'g> {
     pub entry: usize,
     pub blocks: Vec<Block<'g>>,
@@ -129,6 +128,19 @@ pub struct Mir<'g> {
     cancellation: Option<Cancellation<'g>>,
     replacement: Option<Box<ReplacementCancellation<'g>>>,
     active_leaf: Option<&'g DeclarationId>,
+}
+
+impl std::fmt::Debug for Mir<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Mir")
+            .field("entry", &self.entry)
+            .field("blocks", &self.blocks)
+            .field("disposer_bodies", &self.disposer_bodies)
+            .field("cancellation", &self.cancellation)
+            .field("replacement", &self.replacement)
+            .field("active_leaf", &self.active_leaf)
+            .finish()
+    }
 }
 
 impl<'g> Mir<'g> {
