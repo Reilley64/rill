@@ -635,6 +635,53 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
 }
 
 #[test]
+fn a_constant_if_condition_is_r0605_from_check_build_and_run_alike() {
+    let programs = [
+        (
+            "import std::log;\nif (true) { log(&\"a\"); }\nlog(&\"z\");\n",
+            "true",
+        ),
+        (
+            "import std::log;\nif (false) { log(&\"a\"); } else { log(&\"b\"); }\nlog(&\"z\");\n",
+            "false",
+        ),
+        (
+            "import std::log;\nif ((true)) { log(&\"a\"); }\nlog(&\"z\");\n",
+            "(true)",
+        ),
+        (
+            "import std::log;\nif (((false))) { log(&\"a\"); } else { log(&\"b\"); }\nlog(&\"z\");\n",
+            "((false))",
+        ),
+    ];
+    for (index, (source, marked)) in programs.into_iter().enumerate() {
+        let workspace = Workspace::new(&format!("constant-if-{index}"));
+        let entry = workspace.entry("main.rill", source);
+        let identity = workspace.identity(&entry);
+        let before = workspace.files();
+        let condition = source.lines().nth(1).unwrap();
+        let column = condition.find(marked).unwrap() + 1;
+        for command in ["check", "build", "run"] {
+            workspace.assert_unsupported_shape(
+                &workspace.rill(&[command, &entry]),
+                &identity,
+                (2, column),
+                (condition, marked),
+            );
+            assert_eq!(workspace.files(), before);
+            workspace.assert_no_scratch();
+        }
+        workspace.assert_unsupported_shape(
+            &workspace.rill(&["build", &entry, "-o", "app/built"]),
+            &identity,
+            (2, column),
+            (condition, marked),
+        );
+        assert!(!workspace.work.join("app/built").exists());
+    }
+}
+
+#[test]
 fn a_static_view_of_a_template_is_r0605_from_check_build_and_run_alike() {
     let workspace = Workspace::new("template-view");
     let entry = workspace.entry("main.rill", TEMPLATE_VIEW);
