@@ -77,7 +77,7 @@ pub(crate) fn assert_unsupported_shape(
     );
 }
 
-fn assert_typed_publishes_no_finding(prefix: &Path, entry: &Path) {
+pub(crate) fn assert_typed_publishes_no_finding(prefix: &Path, entry: &Path) {
     for test_mode in [false, true] {
         let selector = |name: &str| Selector {
             module: "core.rill".into(),

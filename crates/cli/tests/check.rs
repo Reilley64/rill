@@ -3,7 +3,7 @@ use std::process::{Command, Output};
 
 mod support;
 
-use support::{Installation, assert_unsupported_shape};
+use support::{Installation, assert_typed_publishes_no_finding, assert_unsupported_shape};
 
 impl Installation {
     fn check(&self, source: &str) -> Output {
@@ -494,5 +494,137 @@ function start(): void { f(make(), 1i32, true); }
             entry.display(),
             "^".repeat(body.len())
         )
+    );
+}
+
+fn assert_the_assertion_refuses(test: &str, program: &str) {
+    let installation = Installation::stage(test);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, program).unwrap();
+    assert_typed_publishes_no_finding(&installation.root, &fs::canonicalize(&entry).unwrap());
+}
+
+fn assert_the_assertion_refuses_beside_an_unsupported_line(test: &str, program: &str) {
+    assert_the_assertion_refuses(
+        test,
+        &format!("{program}{POINT_LINE}\n{UNSUPPORTED_LINE}\n"),
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_body_finding() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_body_finding",
+        "function f(): bool { return 1i32; }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_an_annotation_finding() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_an_annotation_finding",
+        "type B = { x: Missing; };\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_public_interface_finding() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_public_interface_finding",
+        "type Hidden = { value: bool };\nexport enum Bad { Tag([Hidden,bool]) }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_discarded_result() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_discarded_result",
+        "import std::{Result, Err};\nfunction f(): bool { let owed = Err<bool,i32>(1i32); return true; }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_declaration_issue() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_declaration_issue",
+        "type A = { x: i32; x: i32; };\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_duplicate_conversion_pair() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_duplicate_conversion_pair",
+        "import std::convert::into;\nimport std::convert::into as from;\ntype Local = {};\nimplement into<Local>(value: bool): Local { return Local {}; }\nimplement from<Local>(value: bool): Local { return Local {}; }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_protected_conversion_pair() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_protected_conversion_pair",
+        "import std::convert::into;\nimplement into<u8>(value: i32): u8 { return 0u8; }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_conversion_outside_its_endpoints_modules()
+ {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_conversion_outside_its_endpoints_modules",
+        "import std::convert::into;\nimplement into<i32>(value: &string): i32 { return 0i32; }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_an_ownership_overlap() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_an_ownership_overlap",
+        "import std::mutex::LockGuard;\nimport std::core::dispose as release;\ntype Payload = { id: i32; }\nimplement release(value: LockGuard<Payload>): void { }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_collection_overlap() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_collection_overlap",
+        "import std::collection::List;\nimport std::iter::{OwnedListIter, iterate};\ntype Key = { value: i32 };\nimplement iterate<List<Key>, OwnedListIter<Key>>(source: List<Key>): OwnedListIter<Key> { while (true) {} }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_primitive_overlap() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_primitive_overlap",
+        "import std::core::copy as clone;\nimplement clone(value: &i32): i32 { return *value; }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_with_a_closed_err_registration() {
+    assert_the_assertion_refuses_beside_an_unsupported_line(
+        "the_unsupported_shape_assertion_refuses_a_program_with_a_closed_err_registration",
+        "import std::result::{Result, Err as Build};\nimport std::error::display;\ntype Local = {};\nimplement display(e: &Local): string { return \"local\"; }\nimplement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is present")]
+fn the_unsupported_shape_assertion_refuses_a_program_that_uses_a_value_after_it_moved() {
+    assert_the_assertion_refuses(
+        "the_unsupported_shape_assertion_refuses_a_program_that_uses_a_value_after_it_moved",
+        "import std::log;\nlet s = \"a\";\nlog(s);\nlog(s);\n",
     );
 }
