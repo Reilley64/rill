@@ -22,6 +22,22 @@ class CheckSourceTests(unittest.TestCase):
         source = "let executable = std::env::current_exe().unwrap();\nfs::copy(&executable, &to).unwrap();\n"
         self.assertEqual(check.check_source(source), [2])
 
+    def test_a_hard_link_of_current_exe_is_refused(self):
+        self.assertEqual(check.check_source("fn f() {\n    fs::hard_link(std::env::current_exe().unwrap(), &probe).unwrap();\n}\n"), [2])
+
+    def test_a_hard_link_of_a_cargo_binary_across_lines_is_refused(self):
+        self.assertEqual(check.check_source('std::fs::hard_link(\n    env!("CARGO_BIN_EXE_rill"),\n    to,\n)?;'), [1])
+
+    def test_a_hard_link_of_a_binding_from_current_exe_is_refused(self):
+        source = "let executable = std::env::current_exe().unwrap();\nfs::hard_link(&executable, &to).unwrap();\n"
+        self.assertEqual(check.check_source(source), [2])
+
+    def test_a_symlink_of_current_exe_is_refused(self):
+        self.assertEqual(check.check_source("std::os::unix::fs::symlink(std::env::current_exe()?, &to)?;"), [1])
+
+    def test_hard_links_of_other_files_pass(self):
+        self.assertEqual(check.check_source('fs::hard_link(f.0.join("app/nominal.rill"), f.0.join("app/hard.rill")).unwrap();'), [])
+
     def test_copies_of_other_files_and_other_uses_of_current_exe_pass(self):
         source = (
             "let executable = std::env::current_exe().unwrap();\n"

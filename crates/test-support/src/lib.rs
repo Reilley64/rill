@@ -193,8 +193,23 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
-    fn staging_shares_the_inode_with_the_source() {
+    fn on_macos_staging_is_not_a_hard_link() {
+        use std::os::unix::fs::MetadataExt;
+        let root = scratch("clone");
+        let staged = root.join("probe");
+        stage_current_exe(&staged).unwrap();
+        let source = fs::metadata(std::env::current_exe().unwrap()).unwrap();
+        let staged = fs::metadata(&staged).unwrap();
+        assert_ne!(staged.ino(), source.ino());
+        assert_eq!(staged.nlink(), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn off_macos_staging_shares_the_inode_with_the_source() {
         use std::os::unix::fs::MetadataExt;
         let root = scratch("inode");
         let staged = root.join("probe");
