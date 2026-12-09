@@ -1,0 +1,4 @@
+test delta_spike::baseline_rows_are_exact ... ok
+test delta_spike::declared_shared_typed_and_graph_delta ... ok
+test delta_spike::o15_counter_graph_delta ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 675 filtered out; finished in 0.25s

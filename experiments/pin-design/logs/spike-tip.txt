@@ -1,0 +1,15 @@
+### run 1: tip, unmodified
+test delta_spike::baseline_rows_are_exact ... ok
+test delta_spike::declared_shared_typed_and_graph_delta ... ok
+test delta_spike::o15_counter_graph_delta ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 823 filtered out; finished in 1.02s
+### run 2: tip, fixture edit 10i32=100i32 (+1 typed work)
+test delta_spike::baseline_rows_are_exact ... ok
+test delta_spike::declared_shared_typed_and_graph_delta ... ok
+test delta_spike::o15_counter_graph_delta ... FAILED
+test delta_spike::o15_counter_graph_delta ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 825 filtered out; finished in 0.06s
+assertion `left == right` failed: o15-counter typed: measured minus baseline (432495, 55623, 12) (work, entries, depth)
+  left: (3757, 577, 12)
+ right: (3756, 576, 12)
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 823 filtered out; finished in 0.92s

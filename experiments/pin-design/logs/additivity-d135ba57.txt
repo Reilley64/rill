@@ -1,0 +1,12 @@
+fixture                                 whole pin moved   baseline moved  delta-over-baseline moved   delta-over-EMPTY moved
+o15-counter                              (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+o15-original                             (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+declared-shared                          (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+o05-siblings                             (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+o05-supported                            (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+o05-write-siblings                       (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+o15-counter-plus-one-statement           (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+o16-joined                               (2727, 662, 0)   (2727, 662, 0)                  (0, 0, 0)                (6, 0, 0)
+guards-option-text_fn                    (2745, 662, 0)   (2745, 662, 0)                  (0, 0, 0)               (24, 0, 0)
+list-direct                              (2721, 662, 0)   (2721, 662, 0)                  (0, 0, 0)                (0, 0, 0)
+list-escapes                             (2727, 662, 0)   (2721, 662, 0)                  (6, 0, 0)                (6, 0, 0)

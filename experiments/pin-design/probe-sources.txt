@@ -1,0 +1,199 @@
+=== empty
+
+=== o15-counter
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== o15-original
+function originalCounter(): i32 {
+    let mut initial = 0i32;
+    let mut next: mut () => i32 = () => { initial += 1i32; return initial; };
+    let first = next();
+    let second = next();
+    return first * 10i32 + second;
+}
+expect originalCounter() == 12i32;
+=== declared-shared
+function run<F>(job: &F): bool where callable(F, [], bool) { return job(); }
+function caller(flag: bool): bool { let f: () => bool = () => flag; return run(&f); }
+=== o05-siblings
+type Pair = { left: i32; right: i32 };
+type Wide = { left: i64; right: i64 };
+type Outer = { inner: Pair; extra: i32 };
+function nested(outer: Outer): i32 { return outer.inner.left + outer.extra; }
+function nestedGrouped(outer: Outer): i32 { return ((outer.inner.left)) + ((outer.extra)); }
+function wide(pair: Wide): i64 { return pair.left + pair.right; }
+function wideGrouped(pair: Wide): i64 { return ((pair.left)) + ((pair.right)); }
+function product(pair: Pair): i32 { return pair.left * 10i32 + pair.right; }
+function literal(pair: Pair): i32 { return pair.left + 1i32; }
+function lent(pair: &Pair): i32 { return pair.left + pair.right; }
+function lentGrouped(pair: &Pair): i32 { return ((pair.left)) + ((pair.right)); }
+=== o05-supported
+type Pair = { left: i32; right: i32 };
+function bare(): i32 {
+  let pair = Pair { left: 1, right: 2 };
+  return pair.left + pair.right;
+}
+=== o05-write-siblings
+type Pair = { left: i32; right: i32 };
+type Outer = { inner: Pair; extra: i32 };
+function touch(pair: &mut Pair): void {}
+function localScalar(): i32 {
+  let mut value = 1i32;
+  let view = &mut value;
+  *view += 1i32;
+  return value;
+}
+function nestedField(): i32 {
+  let mut outer = Outer { inner: Pair { left: 1, right: 2 }, extra: 3 };
+  let view = &mut outer.inner.left;
+  *view += 1i32;
+  return outer.extra;
+}
+function groupedTarget(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  (*left) += 1i32;
+  return pair.right;
+}
+function groupedDescriptor(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  *(left) += 1i32;
+  return pair.right;
+}
+function groupedOperand(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  *left += (1i32);
+  return pair.right;
+}
+function computedOperand(step: i32): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  *left += step;
+  return pair.right;
+}
+function throughWholeLoan(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let whole = &mut pair;
+  let left = &mut whole.left;
+  *left += 1i32;
+  return 1i32;
+}
+function wholeLoanCalled(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let whole = &mut pair;
+  let left = &mut pair.left;
+  *left += 1i32;
+  touch(whole);
+  return 1i32;
+}
+function wholeLoanRead(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let whole = &mut pair;
+  let left = &mut pair.left;
+  *left += 1i32;
+  let right = whole.right;
+  return right;
+}
+=== o15-counter-plus-one-statement
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  let third = second;
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== o16-joined
+import std::routine::join;
+function joined(input: List<i32>): [i32, i32] {
+    let numbers = input;
+    let [first, second] = join([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+    dispose(numbers);
+    return [first, second];
+}
+function joinedOrder(): bool {
+    let input: List<i32> = [13i32, 29i32];
+    let pair = joined(input);
+    return pair[0] == 13i32 && pair[1] == 29i32;
+}
+expect joinedOrder();
+=== base:o16-joined
+import std::routine::join;
+=== guards-option-text_fn
+import std::panic;
+function first(flag: bool): Option<string> { return Option.Some("a"); }
+function run(): string {
+    guard let value = first(true) else { panic("no"); }
+    return value;
+}
+=== base:guards-option-text_fn
+import std::panic;
+=== list-direct
+type User = { id: i32 };
+function retain(dst: &mut List<&User>, source: &User): void { }
+function forwarded(dst: &mut List<&User>, source: &User): void { retain(dst, source); }
+function local(dst: &mut List<&User>): void {
+  let user = User { id: 1 };
+  retain(dst, &user);
+}
+function keep(dst: &mut List<&User>): void {
+  let user = User { id: 1 };
+  let view = &user;
+}
+function twice(dst: &mut List<&User>, a: &User, b: &User): void {
+  retain(dst, a);
+  retain(dst, b);
+}
+=== list-escapes
+type User = { id: i32 };
+function retain<D, S>(dst: D, source: S): void;
+implement retain(dst: &mut List<&User>, source: &User): void { while (true) {} }
+function aliased(dst: &mut List<&User>): void {
+  let user = User { id: 1 };
+  let alias = dst;
+  retain(alias, &user);
+}
+function viaView(dst: &mut List<&User>): void {
+  let user = User { id: 1 };
+  let view = &user;
+  retain(dst, view);
+}
+function mixed(dst: &mut List<&User>, a: &User): void {
+  let user = User { id: 1 };
+  retain(dst, a);
+  retain(dst, &user);
+}
+function branch(dst: &mut List<&User>, flag: bool): void {
+  let user = User { id: 1 };
+  if (flag) { retain(dst, &user); }
+}
+function constantDead(dst: &mut List<&User>): void {
+  let user = User { id: 1 };
+  if (false) { retain(dst, &user); }
+}
+function loopLocal(dst: &mut List<&User>): void {
+  while (true) {
+    let user = User { id: 1 };
+    retain(dst, &user);
+  }
+}
+function viaCall(dst: &mut List<&User>): void {
+  let user = User { id: 1 };
+  forward(dst, &user);
+}
+function forward(dst: &mut List<&User>, source: &User): void { retain(dst, source); }

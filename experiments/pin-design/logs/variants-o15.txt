@@ -1,0 +1,13 @@
+   Compiling rill-error-storage v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/probe-at.6NW95r/runtime/error)	=== o15:base
+Checked typed-stats 436251 56199 12, graph Incomplete, work 192932 entries 5377 depth 6	=== o15:rename-local
+Checked typed-stats 436251 56199 12, graph Incomplete, work 192932 entries 5377 depth 6	=== o15:rename-fn
+Checked typed-stats 436251 56199 12, graph Incomplete, work 192932 entries 5377 depth 6	=== o15:literal-100
+Checked typed-stats 436252 56200 12, graph Incomplete, work 192932 entries 5377 depth 6	=== o15:group-return
+Checked typed-stats 436318 56214 12, graph Incomplete, work 192479 entries 5113 depth 7	=== o15:extra-let
+Checked typed-stats 436356 56243 12, graph Incomplete, work 193163 entries 5436 depth 6	=== o15:expect-13
+Checked typed-stats 436251 56199 12, graph Incomplete, work 192932 entries 5377 depth 6	=== o15:comment
+Checked typed-stats 436251 56199 12, graph Incomplete, work 192932 entries 5377 depth 6	=== o15:plus-zero
+Checked typed-stats 436469 56239 12, graph Incomplete, work 192469 entries 5108 depth 5	=== o15:swap-order
+Checked typed-stats 436251 56199 12, graph Incomplete, work 192345 entries 5106 depth 5	=== o15:i32-minus
+Checked typed-stats 436251 56199 12, graph Incomplete, work 192932 entries 5377 depth 6	=== empty
+Checked typed-stats 432495 55623 12, graph Incomplete, work 190031 entries 4972 depth 5	

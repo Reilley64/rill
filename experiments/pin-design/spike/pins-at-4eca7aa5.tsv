@@ -1,0 +1,10 @@
+# Delta pins (spike). key, family, work, entries, depth. Rows of kind "abs" are absolute; every other row is a signed delta over the measured baseline
+# of the same family (work and entries only; depth is a maximum, so it is always absolute). Written by hand here; a tool would write it.
+baseline:imports	typed	abs	432590	55623	12
+baseline:imports	graph	abs	186949	4249	5
+o15-counter	typed	delta	3756	576	12
+o15-counter	graph	delta	2901	405	6
+o15-counter:parent-1	graph	delta	2540	344	6
+o15-counter:parent-2	graph	delta	-2488	-675	6
+declared-shared	typed	delta	5500	497	12
+declared-shared	graph	delta	2096	211	6

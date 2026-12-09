@@ -1,0 +1,136 @@
+=== o15:base
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== o15:rename-local
+function counter(): i32 {
+  let mut initials = 0i32;
+  let mut next: mut () => i32 = () => {
+    initials += 1i32;
+    return initials;
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== o15:rename-fn
+function counterx(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counterx() == 12i32;
+=== o15:literal-100
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return first * 100i32 + second;
+}
+expect counter() == 12i32;
+=== o15:group-return
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return (initial);
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== o15:extra-let
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  let third = 0i32;
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== o15:expect-13
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counter() == 13i32;
+=== o15:comment
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  // note
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== o15:plus-zero
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second + 0i32;
+}
+expect counter() == 12i32;
+=== o15:swap-order
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 1i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return second + first * 10i32;
+}
+expect counter() == 12i32;
+=== o15:i32-minus
+function counter(): i32 {
+  let mut initial = 0i32;
+  let mut next: mut () => i32 = () => {
+    initial += 2i32;
+    return initial;
+  };
+  let first = next();
+  let second = next();
+  return first * 10i32 + second;
+}
+expect counter() == 12i32;
+=== empty
+

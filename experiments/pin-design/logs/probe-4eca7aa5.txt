@@ -1,0 +1,29 @@
+   Compiling rill-error-storage v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/probe-at.utCWAH/runtime/error)
+=== empty
+run: typed Checked, graph Incomplete, work 186949 entries 4249 depth 5
+=== o15-counter
+run: typed Checked, graph Incomplete, work 189850 entries 4654 depth 6
+=== o15-original
+run: typed Checked, graph Incomplete, work 189850 entries 4654 depth 6
+=== declared-shared
+run: typed Checked, graph Incomplete, work 189045 entries 4460 depth 6
+=== o05-siblings
+run: typed Checked, graph Incomplete, work 196970 entries 4928 depth 5
+=== o05-supported
+run: typed Checked, graph Incomplete, work 188825 entries 4581 depth 5
+=== o05-write-siblings
+run: typed Checked, graph Incomplete, work 203001 entries 5232 depth 5
+=== o15-counter-plus-one-statement
+run: typed Checked, graph Incomplete, work 190088 entries 4713 depth 6
+=== o16-joined
+run: typed Checked, graph Incomplete, work 228747 entries 26016 depth 10
+=== base:o16-joined
+run: typed Checked, graph Incomplete, work 192574 entries 4315 depth 5
+=== guards-option-text_fn
+run: typed Checked, graph Incomplete, work 199238 entries 5341 depth 6
+=== base:guards-option-text_fn
+run: typed Checked, graph Incomplete, work 194672 entries 4610 depth 6
+=== list-direct
+run: typed Checked, graph SourceRejected, work 195109 entries 5525 depth 6
+=== list-escapes
+run: typed Checked, graph SourceRejected, work 205741 entries 7179 depth 8

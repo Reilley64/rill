@@ -1,0 +1,29 @@
+   Compiling rill-error-storage v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/probe-at.5Vxeki/runtime/error)
+=== empty
+run: typed Checked typed-stats 432590 55623 12, graph Incomplete, work 190031 entries 4972 depth 5
+=== o15-counter
+run: typed Checked typed-stats 436346 56199 12, graph Incomplete, work 192932 entries 5377 depth 6
+=== o15-original
+run: typed Checked typed-stats 436352 56199 12, graph Incomplete, work 192932 entries 5377 depth 6
+=== declared-shared
+run: typed Checked typed-stats 438090 56120 12, graph Incomplete, work 192127 entries 5183 depth 6
+=== o05-siblings
+run: typed Checked typed-stats 456697 57721 12, graph Incomplete, work 200052 entries 5651 depth 5
+=== o05-supported
+run: typed Checked typed-stats 436504 55967 12, graph Incomplete, work 191907 entries 5304 depth 5
+=== o05-write-siblings
+run: typed Checked typed-stats 459781 59151 12, graph Incomplete, work 206083 entries 5955 depth 5
+=== o15-counter-plus-one-statement
+run: typed Checked typed-stats 436435 56239 12, graph Incomplete, work 193170 entries 5436 depth 6
+=== o16-joined
+run: typed Checked typed-stats 452644 58617 12, graph Incomplete, work 231836 entries 26739 depth 10
+=== base:o16-joined
+run: typed Checked typed-stats 441492 56626 12, graph Incomplete, work 195663 entries 5038 depth 5
+=== guards-option-text_fn
+run: typed Checked typed-stats 459910 57062 12, graph Incomplete, work 202348 entries 6064 depth 6
+=== base:guards-option-text_fn
+run: typed Checked typed-stats 454086 56574 12, graph Incomplete, work 197782 entries 5333 depth 6
+=== list-direct
+run: typed Checked typed-stats 444993 56932 12, graph SourceRejected, work 198191 entries 6248 depth 6
+=== list-escapes
+run: typed Checked typed-stats 464513 60281 12, graph SourceRejected, work 208830 entries 7902 depth 8

@@ -1,0 +1,9 @@
+test delta_spike::baseline_rows_are_exact ... FAILED
+test delta_spike::declared_shared_typed_and_graph_delta ... ok
+test delta_spike::o15_counter_graph_delta ... ok
+test delta_spike::baseline_rows_are_exact ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 691 filtered out; finished in 0.05s
+assertion `left == right` failed: graph baseline, test_mode false
+  left: (189670, 4911, 5)
+ right: (186949, 4249, 5)
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 689 filtered out; finished in 0.22s
