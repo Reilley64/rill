@@ -56,16 +56,29 @@ const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
 const UNSUPPORTED_LINE: &str = "function shift(point: &mut Point): void { point.x += 1; }";
 const TYPE_MISMATCH: &str = "the type of this value is not the type expected here";
 const UNSUPPORTED: &str = "valid source whose shape the compiler cannot compile yet";
+const DUPLICATE_FIELD: &str = "type A = { x: i32; x: i32; };";
+const MISSING_TYPE: &str = "type B = { x: Missing; };";
+const SELF_RECURSIVE: &str = "type C = { x: C; };";
 
 fn diagnostic(
     installation: &Installation,
     (code, message): (&str, &str),
+    place: (usize, &str),
+    mark: (usize, usize),
+) -> String {
+    located(installation, (Some(code), message), place, mark)
+}
+
+fn located(
+    installation: &Installation,
+    (code, message): (Option<&str>, &str),
     (line, source): (usize, &str),
     (column, width): (usize, usize),
 ) -> String {
     let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
+    let heading = code.map_or_else(|| "error".to_owned(), |code| format!("error[{code}]"));
     format!(
-        "error[{code}]: {message}\n --> {}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
+        "{heading}: {message}\n --> {}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
         entry.display(),
         " ".repeat(column - 1),
         "^".repeat(width)
@@ -228,6 +241,56 @@ fn a_typed_error_that_no_edge_reaches_is_still_reported() {
     assert_reports("dead-typed-error", &source, |installation| {
         diagnostic(installation, ("R0100", TYPE_MISMATCH), (2, line), (43, 4))
     });
+}
+
+fn a_declaration_finding_is_reported_in_every_command(
+    test: &str,
+    line: &str,
+    expected: (Option<&str>, &str),
+    mark: (usize, usize),
+) {
+    let beside = format!("{line}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
+    assert_reports(&format!("{test}-beside"), &beside, |installation| {
+        located(installation, expected, (1, line), mark)
+    });
+    assert_reports(
+        &format!("{test}-alone"),
+        &format!("{line}\n"),
+        |installation| located(installation, expected, (1, line), mark),
+    );
+}
+
+#[test]
+fn a_duplicate_field_is_reported_with_its_span_not_r0605() {
+    a_declaration_finding_is_reported_in_every_command(
+        "duplicate-field",
+        DUPLICATE_FIELD,
+        (None, "another member of this declaration has the same name"),
+        (20, 6),
+    );
+}
+
+#[test]
+fn a_missing_type_is_reported_with_its_span_not_r0605() {
+    a_declaration_finding_is_reported_in_every_command(
+        "missing-type",
+        MISSING_TYPE,
+        (None, "the type is not defined"),
+        (15, 7),
+    );
+}
+
+#[test]
+fn a_self_recursive_type_is_reported_with_its_code_and_span_not_r0605() {
+    a_declaration_finding_is_reported_in_every_command(
+        "self-recursive",
+        SELF_RECURSIVE,
+        (
+            Some("R0406"),
+            "this type contains itself, so no value of it has a finite layout",
+        ),
+        (12, 4),
+    );
 }
 
 #[test]
