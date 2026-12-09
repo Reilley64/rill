@@ -90,6 +90,8 @@ mod retained;
 mod rfc_cases;
 #[path = "m5/roots.rs"]
 mod roots;
+#[path = "m5/route_stamps.rs"]
+mod route_stamps;
 #[path = "m5/scoped_jobs.rs"]
 mod scoped_jobs;
 #[path = "m5/scoped_join.rs"]

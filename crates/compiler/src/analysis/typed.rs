@@ -13,6 +13,7 @@ mod numeric;
 mod ownership;
 mod primitive;
 mod result_use;
+mod route;
 pub(in crate::analysis) use collections::CollectionCore;
 pub use collections::{
     CollectionOperation, CollectionOverlap, CollectionProtection, CollectionProvider,
@@ -45,6 +46,7 @@ pub use result_use::{
     PendingResultUse, ResultComponent, ResultDiscard, ResultDiscardKind, ResultInstance,
     ResultUseBlocker, ResultUseReport, ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot,
 };
+pub use route::ImplementationRoute;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CoreBlocker {
@@ -181,6 +183,22 @@ impl<'g> TypedReport<'g> {
             .output
             .iter()
             .find_map(|&(id, operation)| (id == family).then_some(operation))
+    }
+
+    /// The route that the typed facts admit for a standard-library implementation, or `None` when no typed fact admits one.
+    pub fn implementation_route(
+        &self,
+        _implementation: &crate::loader::DeclarationId,
+    ) -> Option<ImplementationRoute> {
+        None
+    }
+
+    /// The operation that a `log` or `panic` family of the pinned output module stands for, read from the family's own fact.
+    pub fn output_family_fact(
+        &self,
+        _family: &crate::loader::DeclarationId,
+    ) -> Option<PrimitiveOperation> {
+        None
     }
 
     /// The operation of a private `writeLine` or `panicText` binding in the pinned output module.
