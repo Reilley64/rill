@@ -10,8 +10,9 @@ use compiler::analysis::conversions::{
 use compiler::analysis::generics::{GoalBlocker, GoalState};
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::{
-    ConversionProtection, ConversionProvider, DecimalParseError, NumericConversionError,
-    PrimitiveValue, ResultUseBlocker, TypedCompletion, analyze_typed, conversion_values,
+    ConversionProtection, ConversionProvider, CoreBlocker, DecimalParseError,
+    NumericConversionError, PrimitiveValue, ResultUseBlocker, TypedCompletion, analyze_typed,
+    conversion_values,
 };
 use compiler::analysis::{AnalysisLimits, QueryError, TypeTerm};
 use compiler::loader::{
@@ -697,6 +698,30 @@ fn generic_try_into_requirement_calls(root: &Path, mode: bool) {
         );
         assert!(report.receipt().is_none(), "{name} {mode}");
         assert_eq!(pending, expected, "{name} {mode}");
+        if name.starts_with("m08") {
+            assert_eq!(
+                report.core_blockers(),
+                [
+                    CoreBlocker::Providers,
+                    CoreBlocker::Protection,
+                    CoreBlocker::Representation
+                ],
+                "{name} {mode}"
+            );
+            let discards: Vec<_> = report
+                .result_use()
+                .unwrap()
+                .discards()
+                .iter()
+                .filter(|d| d.origin.module.origin == Origin::Application)
+                .map(|d| (d.code(), d.origin.span.bytes()))
+                .collect();
+            assert_eq!(
+                discards,
+                [("R0103", b"tryInto<u8>(7u16)".as_slice())],
+                "{name} {mode}"
+            );
+        }
         if ["reproducer", "m02", "m05", "m16"]
             .iter()
             .any(|prefix| name.starts_with(prefix))
