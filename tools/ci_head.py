@@ -24,7 +24,7 @@ CACHE = ROOT / "target" / "ci-head"
 SCAFFOLD = "Test: Scaffold checks"
 NATIVE = "Test: Native acceptance"
 LABELS = {SCAFFOLD: "scaffold", NATIVE: "native"}
-SECTIONS = (("codegen-llvm", "cargo test --locked -p codegen-llvm"), ("prototypes", "mise run test:prototypes"))
+SECTIONS = (("codegen-llvm", "mise run test:codegen-llvm"), ("prototypes", "mise run test:prototypes"))
 DIGEST_TEST = "legacy_mir::emitted_mir_matches_published_digests"
 LOG_WORKERS = 4
 

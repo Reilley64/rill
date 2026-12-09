@@ -50,7 +50,7 @@ def line(step_name, text, job_name="Test: Scaffold checks (ubuntu-24.04)", stamp
 
 SCAFFOLD_LOG = (
     "Test: Scaffold checks (ubuntu-24.04)\tSet up job\t\ufeff2026-12-02T01:00:01.0000000Z Current runner version\n"
-    + line("Test and scan: Check the LLVM-free scaffold", "^[[38;5;14m[check:comments]^[[0m check_comments: every comment in 286 Rust file(s): all in the keep list")
+    + line("Test and scan: Check the LLVM-free scaffold", "^[[38;5;14m[check:comments]^[[0m check_comments: every comment in 300 Rust file(s) and 20 Rill file(s): all in the keep list")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[35m[check:docs]^[[0m Checked 1903 local documentation destinations; 0 errors.")
     + line("Test and scan: Check the LLVM-free scaffold", "\x1b[34m[test]\x1b[0m test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s")
@@ -70,7 +70,7 @@ RED_LOG = (
 )
 
 NATIVE_LOG = (
-    line("UNKNOWN STEP", "##[group]Run mise exec -- cargo test --locked -p codegen-llvm", job_name="Test: Native acceptance (ubuntu-24.04)")
+    line("UNKNOWN STEP", "##[group]Run mise run test:codegen-llvm", job_name="Test: Native acceptance (ubuntu-24.04)")
     + line("UNKNOWN STEP", "test result: ok. 12 passed; 0 failed; 0 ignored", job_name="Test: Native acceptance (ubuntu-24.04)")
     + line("UNKNOWN STEP", "test result: ok. 7 passed; 0 failed; 0 ignored", job_name="Test: Native acceptance (ubuntu-24.04)")
     + line("UNKNOWN STEP", "##[group]Run mise run build:prototypes", job_name="Test: Native acceptance (ubuntu-24.04)")
@@ -140,7 +140,7 @@ class CiHeadTest(unittest.TestCase):
         self.assertIn("attempt 1 success", scaffold)
         self.assertIn("5m30s", scaffold)
         self.assertIn("steps 4/4", scaffold)
-        self.assertIn("passed 22 FAILED 0 panicked 0 caps ok(3) digest ok comments ok(286 files) docs ok(1903 destinations)", scaffold)
+        self.assertIn("passed 22 FAILED 0 panicked 0 caps ok(3) digest ok comments ok(300 files) docs ok(1903 destinations)", scaffold)
         native = next(text for text in lines if text.startswith("native   ubuntu-24.04 "))
         self.assertIn("passed 46 FAILED 0 panicked 0 codegen-llvm 19 prototypes 27", native)
         self.assertEqual(verdict, f"verdict {SHA[:8]}: green on 4 in both workflows")
@@ -282,7 +282,7 @@ class CiHeadTest(unittest.TestCase):
     def test_log_analysis_strips_both_color_forms_and_the_byte_order_mark(self):
         found = ci_head.analyze_log(SCAFFOLD_LOG)
         self.assertEqual((found["passed"], found["failed"], found["panicked"]), (22, 0, 0))
-        self.assertEqual(found["comments"], "ok(286 files)")
+        self.assertEqual(found["comments"], "ok(300 files)")
 
     def test_durations(self):
         self.assertEqual(ci_head.format_duration(27 * 60 + 3), "27m03s")

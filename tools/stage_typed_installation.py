@@ -1,5 +1,6 @@
 """Stage the first-party inputs of an installed toolchain on the host target: the LLVM-free M4.8 check by default, the building `rill` with --llvm."""
 import argparse
+import functools
 import json
 import os
 from pathlib import Path
@@ -7,14 +8,18 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = next(
-    line.split(": ", 1)[1]
-    for line in subprocess.run(["rustc", "-vV"], check=True, capture_output=True, text=True)
-    .stdout.splitlines()
-    if line.startswith("host: ")
-)
 SOURCE_LISTS = [ROOT / "tests/installed/typed" / name
                 for name in ("stdlib-sources.txt", "routine-sources.txt")]
+
+
+@functools.cache
+def host_profile() -> str:
+    return next(
+        line.split(": ", 1)[1]
+        for line in subprocess.run(["rustc", "-vV"], check=True, capture_output=True, text=True)
+        .stdout.splitlines()
+        if line.startswith("host: ")
+    )
 
 
 def runtime_archive(records: list) -> Path:
@@ -29,7 +34,7 @@ def checking_runtime_archive() -> Path:
     """The runtime archive built with the `checking` feature, which only `rill build --check-allocations` links."""
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "checking-runtime"
     cargo = subprocess.run(
-        ["cargo", "build", "--locked", "--target", PROFILE, "-p", "rill-runtime", "--features", "checking",
+        ["cargo", "build", "--locked", "--target", host_profile(), "-p", "rill-runtime", "--features", "checking",
          "--target-dir", str(target), "--message-format=json-render-diagnostics"],
         cwd=ROOT, check=True, capture_output=True, text=True,
     )
@@ -44,7 +49,7 @@ def stage(prefix: Path, llvm: bool = False) -> None:
     selection = ["--lib", "--bin", "rill"]
     selection += [] if llvm else ["--no-default-features", "--example", "m4_8_installed"]
     cargo = subprocess.run(
-        ["cargo", "build", "--locked", "--target", PROFILE,
+        ["cargo", "build", "--locked", "--target", host_profile(),
          "-p", "cli", "-p", "compiler", "-p", "rill-runtime", *selection,
          "--message-format=json-render-diagnostics"],
         cwd=ROOT, check=True, capture_output=True, text=True,
@@ -59,7 +64,7 @@ def stage(prefix: Path, llvm: bool = False) -> None:
     [build] = [Path(record["out_dir"]) for record in records
                if record["reason"] == "build-script-executed"
                and record["package_id"] == compiler]
-    runtime = f"lib/rill/runtime/{PROFILE}"
+    runtime = f"lib/rill/runtime/{host_profile()}"
     inputs = {
         "bin/rill": executables["rill"],
         f"{runtime}/librill_runtime.a": runtime_archive(records),

@@ -1,4 +1,5 @@
 from contextlib import redirect_stderr, redirect_stdout
+import importlib.util
 import io
 import json
 import os
@@ -829,7 +830,7 @@ class ConcurrencyTests(unittest.TestCase):
 class ScaffoldScopeTests(unittest.TestCase):
     SCOPE = "Setup: Decide whether code paths changed"
     GATE = "steps.scope.outputs.code == 'true'"
-    DOCS = "Policy: Check the documentation and the Rust comments"
+    DOCS = "Policy: Check the documentation and the comments"
     UNGATED = ["Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
 
     def steps(self):
@@ -882,7 +883,7 @@ class ScaffoldScopeTests(unittest.TestCase):
         [full] = [step for step in steps if step.get("run") == "mise run check"]
         self.assertEqual(full["if"], self.GATE)
 
-    def test_the_jobs_are_not_skipped_so_all_four_contexts_report(self):
+    def test_the_check_job_is_never_skipped_and_a_push_runs_it_on_four_platforms(self):
         job = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)["jobs"]["check"]
         self.assertNotIn("if", job)
         self.assertEqual(len(matrix_entries("check.yml", "push")), 4)
@@ -1105,7 +1106,7 @@ class CargoCacheTests(unittest.TestCase):
     def systems(self, file, job):
         return [entry["os"] for entry in matrix_entries(file, "push")]
 
-    def test_the_cargo_cache_is_restored_by_every_run_and_keyed_by_workflow_platform_and_lockfiles(self):
+    def test_the_cargo_cache_is_restored_by_every_in_scope_run_and_keyed_by_workflow_platform_and_lockfiles(self):
         for file, job, prefix in self.WORKFLOWS:
             with self.subTest(workflow=file):
                 steps, cache = self.cache_steps(file, job)
@@ -1319,6 +1320,26 @@ class ScaffoldStatusTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn("not implemented", result.stderr)
                 self.assertIn(name, result.stderr)
+
+
+class StageTypedInstallationTests(unittest.TestCase):
+    def load(self):
+        spec = importlib.util.spec_from_file_location("stage_typed_installation_under_test", Path(__file__).with_name("stage_typed_installation.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_importing_the_module_runs_no_subprocess(self):
+        with patch("subprocess.run", side_effect=AssertionError("a subprocess ran at import")):
+            self.load()
+
+    def test_the_host_profile_is_read_from_rustc_once(self):
+        module = self.load()
+        completed = subprocess.CompletedProcess([], 0, stdout="rustc 1\nhost: x86_64-unknown-linux-gnu\n")
+        with patch("subprocess.run", return_value=completed) as run:
+            self.assertEqual(module.host_profile(), "x86_64-unknown-linux-gnu")
+            self.assertEqual(module.host_profile(), "x86_64-unknown-linux-gnu")
+        run.assert_called_once()
 
 
 if __name__ == "__main__":
