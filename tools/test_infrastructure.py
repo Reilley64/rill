@@ -1004,6 +1004,51 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertLess(names.index(self.BUILD_STEP), names.index(self.TEST_STEP))
         self.assertEqual([step["name"] for step in steps if "test:runtime" in step.get("run", "")], [self.RUNTIME_STEP])
 
+    PACKAGE_STEP = "Package: Archive the staged prefix"
+    PUBLISH_STEP = "Publish: Upload the staged prefix"
+    PUSH_GATE = f"{GATE} && github.event_name == 'push'"
+
+    def test_the_staged_prefix_is_packaged_and_uploaded_on_pushes_only_right_after_it_is_staged(self):
+        steps = self.native_steps()
+        names = [step["name"] for step in steps]
+        self.assertEqual(names[names.index(self.BUILD_STEP) + 1:][:2], [self.PACKAGE_STEP, self.PUBLISH_STEP])
+        self.assertLess(names.index(self.PUBLISH_STEP), names.index(self.TEST_STEP))
+        for name in [self.PACKAGE_STEP, self.PUBLISH_STEP]:
+            with self.subTest(step=name):
+                [step] = [step for step in steps if step["name"] == name]
+                self.assertEqual(step["if"], self.PUSH_GATE)
+
+    def test_the_prefix_artifact_is_named_for_the_platform_and_kept_three_days(self):
+        [step] = [step for step in self.native_steps() if step["name"] == self.PUBLISH_STEP]
+        self.assertRegex(step["uses"], r"^actions/upload-artifact@[0-9a-f]{40}$")
+        self.assertEqual(step["with"]["name"], "rill-prefix-${{ matrix.os }}")
+        self.assertEqual(step["with"]["retention-days"], "3")
+        self.assertEqual(step["with"]["if-no-files-found"], "error")
+        [package] = [step for step in self.native_steps() if step["name"] == self.PACKAGE_STEP]
+        self.assertIn(step["with"]["path"], package["run"])
+
+    def test_the_prefix_tarball_keeps_the_staged_file_modes(self):
+        [package] = [step for step in self.native_steps() if step["name"] == self.PACKAGE_STEP]
+        [publish] = [step for step in self.native_steps() if step["name"] == self.PUBLISH_STEP]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / "target/prototypes/prefix/bin/rill"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\n")
+            binary.chmod(0o755)
+            data = root / "target/prototypes/prefix/lib/rill/std/a.rill"
+            data.parent.mkdir(parents=True)
+            data.write_text("x\n")
+            data.chmod(0o644)
+            subprocess.run(["bash", "-e", "-c", package["run"]], cwd=root, check=True)
+            archive = root / publish["with"]["path"]
+            self.assertTrue(archive.is_file())
+            unpacked = root / "unpacked"
+            unpacked.mkdir()
+            subprocess.run(["tar", "-xzf", archive, "-C", unpacked], check=True)
+            self.assertEqual((unpacked / "bin/rill").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((unpacked / "lib/rill/std/a.rill").stat().st_mode & 0o777, 0o644)
+
     def test_the_runtime_stub_is_asserted_on_every_run_that_runs_the_native_steps(self):
         step = next(step for step in self.native_steps() if step["name"] == self.RUNTIME_STEP)
         self.assertEqual(step["if"], "steps.scope.outputs.native == 'true'")

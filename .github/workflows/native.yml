@@ -112,6 +112,22 @@ jobs:
           LLVM_SYS_231_STRICT_VERSIONING: "1"
         run: mise run build:prototypes
 
+      # tar keeps the file modes that upload-artifact drops, and bin/rill must stay executable.
+      - name: "Package: Archive the staged prefix"
+        if: steps.scope.outputs.native == 'true' && github.event_name == 'push'
+        run: tar -C target/prototypes/prefix -czf target/prototypes/rill-prefix.tar.gz .
+
+      # The archive is already compressed. Only pushes upload, and the workflow pushes only on main and integration branches.
+      - name: "Publish: Upload the staged prefix"
+        if: steps.scope.outputs.native == 'true' && github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rill-prefix-${{ matrix.os }}
+          path: target/prototypes/rill-prefix.tar.gz
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
       - name: "Test: Run the prototype acceptance through the staged rill"
         if: steps.scope.outputs.native == 'true'
         env:
