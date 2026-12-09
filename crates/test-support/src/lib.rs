@@ -3,7 +3,10 @@ use std::{
     io::{self, ErrorKind, Write},
     path::Path,
     process::{Child, Command, Output, Stdio},
-    sync::{Mutex, MutexGuard},
+    sync::{
+        Mutex, MutexGuard,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -16,6 +19,28 @@ const SIGKILL: i32 = 9;
 const KILLED_AT_LAUNCH: Duration = Duration::from_secs(1);
 
 static LAUNCH: Mutex<()> = Mutex::new(());
+static RETRIES: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Retry {
+    Allow,
+    Fail,
+}
+
+impl Retry {
+    fn from_environment() -> Self {
+        if std::env::var("CI").as_deref() == Ok("true") {
+            Self::Fail
+        } else {
+            Self::Allow
+        }
+    }
+}
+
+/// The number of retries [`run_staged`] has made in this process.
+pub fn staged_retries() -> usize {
+    RETRIES.load(Ordering::SeqCst)
+}
 
 fn launch() -> MutexGuard<'static, ()> {
     LAUNCH
@@ -77,23 +102,44 @@ pub fn spawn_staged(command: &mut Command) -> io::Result<Child> {
 /// A child that dies by `SIGKILL` in under one second with no standard output
 /// and no standard error was killed by the host at launch, not by its own
 /// work: it is run once more, after one line on standard error that names the
-/// calling test, the signal and the elapsed time of the first attempt. Any
-/// other result is returned at once, and there is never a second retry.
+/// calling test, the program, the signal and the elapsed time of the first
+/// attempt, and [`staged_retries`] counts the retry. Any other result is
+/// returned at once, and there is never a second retry.
+///
+/// When the environment variable `CI` is `true`, a retry makes the calling
+/// test panic once the second attempt has finished.
 pub fn run_staged(command: &mut Command) -> io::Result<Output> {
+    run(command, Retry::from_environment())
+}
+
+fn retry_line(thread: &str, program: &str, elapsed: Duration) -> String {
+    format!(
+        "rill-test-support: {thread}: child {program} killed by signal {SIGKILL} after {elapsed:?} with no output; running it once more"
+    )
+}
+
+fn run(command: &mut Command, retry: Retry) -> io::Result<Output> {
     let started = Instant::now();
     let output = spawn_staged(command)?.wait_with_output()?;
     let elapsed = started.elapsed();
     if !killed_at_launch(&output, elapsed) {
         return Ok(output);
     }
+    RETRIES.fetch_add(1, Ordering::SeqCst);
     let thread = thread::current();
+    let program = Path::new(command.get_program()).display().to_string();
     let _ = writeln!(
         io::stderr(),
-        "rill-test-support: {}: child {} killed by signal {SIGKILL} after {elapsed:?} with no output; running it once more",
-        thread.name().unwrap_or("unnamed thread"),
-        Path::new(command.get_program()).display()
+        "{}",
+        retry_line(thread.name().unwrap_or("unnamed thread"), &program, elapsed)
     );
-    spawn_staged(command)?.wait_with_output()
+    let second = spawn_staged(command)?.wait_with_output()?;
+    assert!(
+        retry == Retry::Allow,
+        "child {program} was killed by signal {SIGKILL} at launch and run again in CI; the second attempt ended with {:?}",
+        second.status
+    );
+    Ok(second)
 }
 
 #[cfg(unix)]
@@ -116,6 +162,15 @@ fn killed_at_launch(output: &Output, elapsed: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    static COUNTING: Mutex<()> = Mutex::new(());
+
+    fn counting() -> MutexGuard<'static, ()> {
+        COUNTING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     fn scratch(name: &str) -> std::path::PathBuf {
         let root =
@@ -171,30 +226,39 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    fn attempts(root: &Path, script: &str) -> (Output, usize) {
+    fn attempts_under(root: &Path, script: &str, retry: Retry) -> io::Result<(Output, usize)> {
         let counter = root.join("attempts");
-        let output = run_staged(
+        let output = run(
             Command::new("sh")
                 .arg("-c")
                 .arg(format!("echo >> \"$0\"; {script}"))
                 .arg(&counter),
-        )
-        .unwrap();
+            retry,
+        )?;
         let count = fs::read_to_string(counter).unwrap().lines().count();
-        (output, count)
+        Ok((output, count))
+    }
+
+    fn attempts(root: &Path, script: &str) -> (Output, usize) {
+        attempts_under(root, script, Retry::Allow).unwrap()
     }
 
     #[test]
     fn a_fast_silent_sigkill_is_run_once_more_and_never_twice() {
+        let _counting = counting();
+        let before = staged_retries();
         let root = scratch("kill-fast");
         let (output, count) = attempts(&root, "kill -9 $$");
         assert_eq!(output.status.signal(), Some(SIGKILL));
         assert_eq!(count, 2);
+        assert_eq!(staged_retries(), before + 1);
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_fast_silent_sigkill_that_the_retry_survives_returns_the_second_run() {
+        let _counting = counting();
+        let before = staged_retries();
         let root = scratch("kill-once");
         let (output, count) = attempts(
             &root,
@@ -203,11 +267,14 @@ mod tests {
         assert!(output.status.success());
         assert_eq!(String::from_utf8_lossy(&output.stdout), "done\n");
         assert_eq!(count, 2);
+        assert_eq!(staged_retries(), before + 1);
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_slow_sigkill_is_not_run_again() {
+        let _counting = counting();
+        let before = staged_retries();
         let root = scratch("kill-slow");
         let (output, count) = attempts(
             &root,
@@ -215,6 +282,7 @@ mod tests {
         );
         assert_eq!(output.status.signal(), Some(SIGKILL));
         assert_eq!(count, 1);
+        assert_eq!(staged_retries(), before);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -239,5 +307,76 @@ mod tests {
             assert_eq!(count, 1, "{script}");
             let _ = fs::remove_dir_all(&root);
         }
+    }
+
+    #[test]
+    fn the_printed_line_names_the_thread_the_program_the_signal_and_the_elapsed_time() {
+        let line = retry_line("a_test", "/tmp/staged/rill", Duration::from_millis(7));
+        assert_eq!(
+            line,
+            "rill-test-support: a_test: child /tmp/staged/rill killed by signal 9 after 7ms with no output; running it once more"
+        );
+    }
+
+    #[test]
+    fn a_retry_in_ci_fails_the_calling_test_after_the_second_run() {
+        let _counting = counting();
+        let before = staged_retries();
+        let root = scratch("kill-ci");
+        let failure = catch_unwind(AssertUnwindSafe(|| {
+            attempts_under(&root, "kill -9 $$", Retry::Fail)
+        }))
+        .expect_err("a retry in CI must fail the test");
+        let message = failure
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            message.contains("sh was killed by signal 9 at launch"),
+            "{message}"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("attempts"))
+                .unwrap()
+                .lines()
+                .count(),
+            2
+        );
+        assert_eq!(staged_retries(), before + 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_retry_that_survives_still_fails_the_calling_test_in_ci() {
+        let _counting = counting();
+        let root = scratch("kill-ci-once");
+        let script = "if [ \"$(wc -l < \"$0\")\" -lt 2 ]; then kill -9 $$; fi; echo done";
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| attempts_under(
+                &root,
+                script,
+                Retry::Fail
+            )))
+            .is_err()
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_result_that_is_not_retried_passes_in_ci() {
+        let _counting = counting();
+        let before = staged_retries();
+        let root = scratch("ci-plain");
+        let (output, count) = attempts_under(&root, "exit 3", Retry::Fail).unwrap();
+        assert_eq!(output.status.code(), Some(3));
+        assert_eq!(count, 1);
+        assert_eq!(staged_retries(), before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_environment_selects_the_policy() {
+        let ci = std::env::var("CI").as_deref() == Ok("true");
+        assert_eq!(Retry::from_environment() == Retry::Fail, ci);
     }
 }
