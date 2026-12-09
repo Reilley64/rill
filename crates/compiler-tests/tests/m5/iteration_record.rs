@@ -36,7 +36,7 @@ function dead(a: string, b: string, c: string, d: string): void {
         break;
     }
 }
-function pruned(a: string, b: string, c: string, d: string): void {
+function constantDeadBranch(a: string, b: string, c: string, d: string): void {
     if (false) {
         for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
             break;
@@ -135,7 +135,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
 
             assert_pre_equality_graph_cap(receipt, (234_907, 13_094, 9));
             assert_old_graph_cap(receipt, (239_520, 13_999, 9));
-            let graph_stats = stats(239_891, 14_062, 9);
+            let graph_stats = stats(242_784, 14_993, 9);
             let (exact, short) = limits(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             crate::limit::assert_stats(graph.statistics(), graph_stats, "");
@@ -165,7 +165,11 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                     stats(5_378, 1_224, 5),
                 ),
                 ("dead", Completion::Checked, stats(2_720, 426, 2)),
-                ("pruned", Completion::Checked, stats(2_768, 456, 4)),
+                (
+                    "constantDeadBranch",
+                    Completion::Checked,
+                    stats(5_661, 1_383, 7),
+                ),
                 ("onPostfix", Completion::Incomplete, stats(3_680, 562, 4)),
                 ("textLiteral", Completion::Incomplete, stats(2_540, 350, 2)),
                 ("mixed", Completion::Incomplete, stats(2_540, 350, 2)),
@@ -194,7 +198,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                 match expected {
                     Completion::Checked => {
                         for mir in [body.mir().unwrap(), root.ordinary_mir().unwrap()] {
-                            if matches!(name, "dead" | "pruned") {
+                            if name == "dead" {
                                 assert!(!mir.blocks.iter().any(|b| matches!(
                                     b.operation,
                                     Operation::CommitListRecordText { .. }
@@ -570,6 +574,25 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
     } else {
         &["branch no", "suffix cursor", "return"]
     };
+    if name == "constantDeadBranch" {
+        assert_eq!(
+            path(false),
+            [
+                "branch no",
+                "drop d: string",
+                "drop c: string",
+                "drop b: string",
+                "drop a: string",
+                "return"
+            ],
+            "{name}: the branch that skips the loop"
+        );
+        let entered = walk(mir, &[true, false]);
+        assert_eq!(entered[0], "branch yes", "{name}");
+        assert_eq!(entered[1..=prefix.len()], prefix[..], "{name}");
+        assert_eq!(entered.last().map(String::as_str), Some("return"), "{name}");
+        return;
+    }
     assert_eq!(path(false), expect(exhausted_tail), "{name}: None");
     let some: Vec<&str> = match name {
         "onBreak" | "scoped" => vec![

@@ -193,7 +193,7 @@ function early(): i32 {
   }
   return view.x;
 }
-function dead(): i32 {
+function constantDead(): i32 {
   let first = Point { x: 1, y: 2 };
   let mut view = &first;
   if (false) {
@@ -231,7 +231,7 @@ fn stored_source_loans_reach_the_caller_view() {
                     Case {
                         text: FORMS,
                         typed_stats: (461986, 60022, 12),
-                        graph: (GraphCompletion::SourceRejected, (218973, 10414, 8)),
+                        graph: (GraphCompletion::SourceRejected, (220359, 11031, 8)),
                         roots: &[
                             checked("remember", (2558, 339, 3)),
                             checked("grouped", (6658, 1199, 7)),
@@ -243,10 +243,16 @@ fn stored_source_loans_reach_the_caller_view() {
                                 "R0203",
                                 r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                 "&second",
-                                (4010, 862, 8),
+                                (4223, 979, 8),
                             ),
-                            checked("dead", (3075, 491, 4)),
-                            checked("unread", (6610, 1190, 8)),
+                            rejected(
+                                "constantDead",
+                                "R0203",
+                                r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
+                                "&second",
+                                (4223, 979, 8),
+                            ),
+                            checked("unread", (6633, 1201, 8)),
                             checked("released", (6788, 1271, 6)),
                         ],
                     }
@@ -367,7 +373,7 @@ fn empty_body_and_family_calls_with_record_contents() {
                         Case {
                             text: EMPTY_BODY,
                             typed_stats: (442132, 56863, 12),
-                            graph: (GraphCompletion::SourceRejected, (197888, 6439, 8)),
+                            graph: (GraphCompletion::SourceRejected, (198101, 6556, 8)),
                             roots: &[
                                 checked("remember", (2140, 138, 1)),
                                 checked("selected", (5931, 845, 6)),
@@ -376,7 +382,7 @@ fn empty_body_and_family_calls_with_record_contents() {
                                     "R0203",
                                     r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                     "&second",
-                                    (3702, 708, 8),
+                                    (3915, 825, 8),
                                 ),
                             ],
                         }
@@ -776,7 +782,7 @@ fn record_roots_pre_charge_caps_now_give_resource_limit() {
                     (NAMED_READS, &[("id", (1983, 82, 3))], (186564, 4221, 5)),
                     (
                         FORMS,
-                        &[("dead", (3049, 491, 4))],
+                        &[("constantDead", (3049, 491, 4))],
                         super::list_contents::NO_GRAPH_CAP,
                     ),
                     (FAMILY, &[("selected", (2663, 181, 3))], (189426, 4282, 5)),

@@ -915,7 +915,7 @@ function maskedCaller(value: Owner): void { dispose(value); }
 function constantOuter(enter: bool): void { bad(false); }
 function guardedOuter(enter: bool): void { if (enter) {} else { bad(enter); } }
 function alwaysOuter(enter: bool): void { if (true) { bad(enter); } }
-function skippedOuter(enter: bool): void { if (false) { bad(enter); } }
+function constantDeadOuter(enter: bool): void { if (false) { bad(enter); } }
 function unknownOuter(enter: bool): void { let gate = enter; bad(gate); }
 function recurse(enter: bool): void { recurse(enter); }
 function deeper(enter: bool): void { nestedCaller(enter); }
@@ -1022,6 +1022,7 @@ function callerOfNestedBody(enter: bool): void {
                 "guardedOuter",
                 "guardedMiddleOuter",
                 "alwaysOuter",
+                "constantDeadOuter",
                 "unknownOuter",
                 "recurse",
                 "deeper",
@@ -1039,13 +1040,6 @@ function callerOfNestedBody(enter: bool): void {
                 assert!(report.mir().unwrap().cancellation().is_none(), "{name}");
                 assert!(report.rejected_forwarding_calls().is_none(), "{name}");
             }
-            let skipped = query(receipt, module, "skippedOuter");
-            let skipped_mir = skipped.mir().unwrap();
-            let entry_only = skipped_mir.cancellation().unwrap();
-            assert!(
-                (0..skipped_mir.blocks.len()).all(|block| entry_only.successor(block).is_none())
-            );
-            assert!(skipped.rejected_forwarding_calls().is_none());
             for (name, callee) in [("good", "safeBody"), ("goodWithOwner", "safeWithOwner")] {
                 let good = query(receipt, module, name);
                 assert_eq!(good.completion(), Completion::Checked, "{name}: {good:?}");
@@ -1372,14 +1366,14 @@ fn assert_forwarded_cleanup(
 }
 
 #[test]
-fn installed_only_reached_budget_checks_contribute_delivery_edges() {
+fn installed_only_structurally_reached_budget_checks_contribute_delivery_edges() {
     probe_with_typed(
-        "cancellation::installed_only_reached_budget_checks_contribute_delivery_edges",
+        "cancellation::installed_only_structurally_reached_budget_checks_contribute_delivery_edges",
         r#"
 function leaf(): void {}
 function receives(value: bool): void {}
 
-function repairs(slot: &mut &bool, input: &bool, enter: bool): bool {
+function repairsBeforeConstantDeadCall(slot: &mut &bool, input: &bool, enter: bool): bool {
     let flag = true;
     *slot = &flag;
     while (enter) { break; }
@@ -1393,7 +1387,10 @@ function outsideSubset(value: bool): void {
 }
         "#,
         |request, module, receipt, _| {
-            for (name, covered) in [("repairs", true), ("outsideSubset", false)] {
+            for (name, covered) in [
+                ("repairsBeforeConstantDeadCall", false),
+                ("outsideSubset", false),
+            ] {
                 let declaration = module
                     .declarations
                     .iter()
@@ -1408,7 +1405,7 @@ function outsideSubset(value: bool): void {
                     "{name}, test_mode={}: {report:?}",
                     request.test_mode
                 );
-                if !covered {
+                if name == "outsideSubset" {
                     let exact = AnalysisLimits {
                         max_work: 4106,
                         max_entries: 197,
@@ -1446,6 +1443,64 @@ function outsideSubset(value: bool): void {
                             .any(|block| matches!(block.operation, Operation::Call { .. }))
                     );
                 }
+            }
+        },
+    );
+}
+
+#[test]
+fn a_call_in_a_constant_dead_branch_contributes_delivery_edges_and_one_after_a_return_does_not() {
+    probe_with_typed(
+        "cancellation::a_call_in_a_constant_dead_branch_contributes_delivery_edges_and_one_after_a_return_does_not",
+        r#"
+function leaf(): void {}
+
+function repairsBeforeConstantDeadCall(slot: &mut &bool, input: &bool, enter: bool): bool {
+    let flag = true;
+    *slot = &flag;
+    while (enter) { break; }
+    if (false) { leaf(); }
+    *slot = input;
+    return flag;
+}
+
+function repairsBeforeCallAfterReturn(slot: &mut &bool, input: &bool, enter: bool): bool {
+    let flag = true;
+    *slot = &flag;
+    while (enter) { break; }
+    *slot = input;
+    return flag;
+    leaf();
+}
+        "#,
+        |request, module, receipt, _| {
+            for (name, covered) in [
+                ("repairsBeforeConstantDeadCall", false),
+                ("repairsBeforeCallAfterReturn", true),
+            ] {
+                let declaration = module
+                    .declarations
+                    .iter()
+                    .find(|decl| decl.scope.is_none() && decl.name.as_deref() == Some(name))
+                    .unwrap();
+                let report =
+                    lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                        .unwrap();
+                assert_eq!(
+                    report.completion(),
+                    Completion::Checked,
+                    "{name}, test_mode={}: {report:?}",
+                    request.test_mode
+                );
+                let mir = report.mir().unwrap();
+                assert_eq!(mir.cancellation().is_some(), covered, "{name}");
+                assert_eq!(
+                    mir.blocks
+                        .iter()
+                        .any(|block| matches!(block.operation, Operation::Call { .. })),
+                    !covered,
+                    "{name}"
+                );
             }
         },
     );

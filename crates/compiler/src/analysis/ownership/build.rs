@@ -10,8 +10,8 @@ use crate::analysis::scalars::generics::{
     callables::{ArrowFacts, CaptureFact, CaptureForm, InvocationFacts},
 };
 use crate::analysis::scalars::{
-    CallFacts, ErrorConstruction, ExpressionFacts, Flow, LiteralValue, Place as TypedPlace,
-    Propagation, PropagationTarget,
+    BooleanSet, CallFacts, ErrorConstruction, ExpressionFacts, Flow, LiteralValue,
+    Place as TypedPlace, Propagation, PropagationTarget,
 };
 use crate::analysis::typed::{
     CollectionOperation, CollectionStorage, ErrorOperation, NativeOwnershipAction,
@@ -1963,6 +1963,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if let Some(facts) = self.fact(&control)
                 && !facts.flow.normal
                 && !facts.flow.pending
+                && self.structurally_diverges(control)
             {
                 prefix = index + 1;
                 ends_program = matches!(
@@ -2416,7 +2417,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     if postfix && !self.fact(&cond).is_some_and(|f| f.flow.normal) {
                         (false, false)
                     } else {
-                        Self::outcomes(facts)
+                        Self::feasible_outcomes(facts)
                     };
                 let parent = self.delivery.retaining_gate_values;
                 let yes = if can_be_true {
@@ -2446,7 +2447,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             NodeKind::While => {
                 let cond = children[0];
                 let facts = self.value(cond)?;
-                let (can_be_true, _) = Self::outcomes(facts);
+                let (can_be_true, _) = Self::feasible_outcomes(facts);
+                let exits_loop = !self.is_true_token(cond);
                 let yes = if can_be_true {
                     let parent = self.delivery.retaining_gate_values;
                     self.delivery
@@ -2472,13 +2474,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     self.in_loop = outer;
                     let yes = yes?;
                     self.delivery.retaining_gate_values = parent;
-                    let head = self.condition(cond, yes, next, depth + 1)?;
+                    let head = self.while_condition(cond, yes, next, exits_loop, depth + 1)?;
                     self.program.code[backedge].edges = Edges::Next(head);
                     return Ok(head);
                 } else {
                     next
                 };
-                self.condition(cond, yes, next, depth + 1)
+                self.while_condition(cond, yes, next, exits_loop, depth + 1)
             }
             NodeKind::For => self.owned_list_iteration(node, next, exits, depth),
             NodeKind::Guard => self.guard(node, next, exits, depth),
@@ -2837,13 +2839,69 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .map_or((true, true), |b| (b.can_be_true(), b.can_be_false()))
     }
 
+    fn structurally_diverges(&self, node: NodeId) -> bool {
+        let nodes = &self.module.syntax.nodes;
+        let Some(facts) = self.fact(&node) else {
+            return true;
+        };
+        if facts.flow.normal {
+            return false;
+        }
+        let children = nodes[node].children.as_slice();
+        match nodes[node].kind {
+            NodeKind::Block => children
+                .iter()
+                .any(|&child| self.structurally_diverges(child)),
+            NodeKind::IfStatement => {
+                self.fact(&children[0]).is_some_and(|f| !f.flow.normal)
+                    || (children.len() == 3
+                        && self.structurally_diverges(children[1])
+                        && self.structurally_diverges(children[2]))
+            }
+            NodeKind::While => {
+                self.fact(&children[0]).is_some_and(|f| !f.flow.normal)
+                    || self.is_true_token(children[0])
+            }
+            _ => true,
+        }
+    }
+
+    fn feasible_outcomes(facts: &ExpressionFacts<'_>) -> (bool, bool) {
+        match facts.boolean {
+            Some(set) if set == BooleanSet::EMPTY => (false, false),
+            _ => (true, true),
+        }
+    }
+
+    fn is_true_token(&self, node: NodeId) -> bool {
+        let node = &self.module.syntax.nodes[self.written_root(node)];
+        node.kind == NodeKind::Literal && node.span.bytes() == b"true"
+    }
+
     fn condition(&mut self, node: NodeId, yes: Pc, no: Pc, depth: usize) -> ResultOf<Pc> {
         let branch = self.branch(node, yes, no)?;
         self.expression(node, None, branch, depth + 1)
     }
 
+    fn while_condition(
+        &mut self,
+        node: NodeId,
+        yes: Pc,
+        no: Pc,
+        exits: bool,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let branch = if exits {
+            self.branch(node, yes, no)?
+        } else {
+            self.value(node)?;
+            self.emit(node, Action::None, Edges::Next(yes))?
+        };
+        self.expression(node, None, branch, depth + 1)
+    }
+
     fn branch(&mut self, node: NodeId, yes: Pc, no: Pc) -> ResultOf<Pc> {
-        let edges = match Self::outcomes(self.value(node)?) {
+        let edges = match Self::feasible_outcomes(self.value(node)?) {
             (false, true) => Edges::Next(no),
             (true, false) => Edges::Next(yes),
             (true, true) => Edges::Branch { yes, no },

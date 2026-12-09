@@ -869,23 +869,38 @@ function discard(owner: string): i32 {
 function skip(owner: string): i32 {
     let high = 2147483647i32;
     let one = 1i32;
+    return 0i32;
+    high * 2i32 + one;
+}
+function constantDead(owner: string): i32 {
+    let high = 2147483647i32;
+    let one = 1i32;
     if (false) { high * 2i32 + one; }
     return 0i32;
 }
 "#,
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
-            for (name, expected) in [
-                ("trapAdd", &[b"+".as_slice()][..]),
-                ("discard", &[b"*".as_slice(), b"+".as_slice()][..]),
-                ("skip", &[][..]),
+            for (name, expected, branch) in [
+                ("trapAdd", &[b"+".as_slice()][..], None),
+                ("discard", &[b"*".as_slice(), b"+".as_slice()][..], None),
+                ("skip", &[][..], None),
+                ("constantDead", &[][..], Some(false)),
+                (
+                    "constantDead",
+                    &[b"*".as_slice(), b"+".as_slice()][..],
+                    Some(true),
+                ),
             ] {
                 let decl = named(module, name);
                 let target =
                     lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
                 let root = graph_root(&graph, module, decl.node);
                 for mir in [target.mir().unwrap(), root.ordinary_mir().unwrap()] {
-                    let path = linear(mir, mir.entry);
+                    let path = match branch {
+                        None => linear(mir, mir.entry),
+                        Some(taken) => branch_path(mir, taken),
+                    };
                     let mut checked = Vec::new();
                     let mut export = None;
                     let mut dropped = 0;
@@ -939,6 +954,22 @@ function skip(owner: string): i32 {
             }
         },
     );
+}
+
+fn branch_path<'a, 'g>(mir: &'a Mir<'g>, taken: bool) -> Vec<&'a Operation<'g>> {
+    let mut ops = Vec::new();
+    let mut pc = mir.entry;
+    for _ in 0..mir.blocks.len() {
+        let block = &mir.blocks[pc];
+        ops.push(&block.operation);
+        match block.terminator {
+            Terminator::Goto(next) => pc = next,
+            Terminator::Branch { yes, no } => pc = if taken { yes } else { no },
+            Terminator::Return => return ops,
+            other => panic!("expected a path with one branch, got {other:?}"),
+        }
+    }
+    panic!("path did not reach a return");
 }
 
 fn statistics(work: usize, entries: usize, max_depth: usize) -> Statistics {

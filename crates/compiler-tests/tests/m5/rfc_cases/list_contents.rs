@@ -87,7 +87,7 @@ function branch(dst: &mut List<&User>, flag: bool): void {
   let user = User { id: 1 };
   if (flag) { retain(dst, &user); }
 }
-function dead(dst: &mut List<&User>): void {
+function constantDead(dst: &mut List<&User>): void {
   let user = User { id: 1 };
   if (false) { retain(dst, &user); }
 }
@@ -853,7 +853,7 @@ fn local_sources_escape_through_every_route_to_the_list() {
                     Case {
                         text: ESCAPES,
                         typed_stats: (464418, 60281, 12),
-                        graph: (GraphCompletion::SourceRejected, (208830, 7902, 8)),
+                        graph: (GraphCompletion::SourceRejected, (209254, 8100, 8)),
                         roots: &[
                             rejected(
                                 "aliased",
@@ -883,7 +883,13 @@ fn local_sources_escape_through_every_route_to_the_list() {
                                 "&user",
                                 (3326, 606, 8),
                             ),
-                            checked("dead", (2824, 371, 4)),
+                            rejected(
+                                "constantDead",
+                                "R0202",
+                                "retain(dst, &user)",
+                                "&user",
+                                (3246, 568, 8),
+                            ),
                             rejected(
                                 "loopLocal",
                                 "R0203",
