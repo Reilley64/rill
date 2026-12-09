@@ -293,6 +293,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         if parameters.len() != call.arguments.len() {
             return Ok(None);
         }
+        budget.reserve(header.binders.len())?;
         let mut found: Vec<Option<Type<'g>>> = vec![None; header.binders.len()];
         for (parameter, &argument) in parameters.iter().zip(&call.arguments) {
             budget.step(1)?;
@@ -306,6 +307,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                 return Ok(None);
             }
         }
+        budget.reserve(found.len())?;
         Ok(found
             .into_iter()
             .map(|argument| argument.filter(lowered_argument))
@@ -384,6 +386,22 @@ impl<'a, 'g> Facts<'a, 'g> {
                 else {
                     return Ok(false);
                 };
+                let count = match &facts.shape {
+                    DeclarationShape::Record { fields } => fields.len(),
+                    DeclarationShape::Enum { variants } => {
+                        budget.step(variants.len())?;
+                        variants
+                            .iter()
+                            .map(|variant| match &variant.payload {
+                                Payload::Unit => 0,
+                                Payload::Tuple(types) => types.len(),
+                                Payload::Record(fields) => fields.len(),
+                            })
+                            .sum()
+                    }
+                    DeclarationShape::Function { .. } => return Ok(false),
+                };
+                budget.reserve(count)?;
                 let mut members: Vec<Type<'g>> = Vec::new();
                 match &facts.shape {
                     DeclarationShape::Record { fields } => {
@@ -647,6 +665,7 @@ pub(super) fn first_unadmitted<'g>(
     budget.reserve(mir.blocks.len())?;
     let mut seen = vec![false; mir.blocks.len()];
     let mut slots = Slots::new(mir);
+    budget.reserve(1)?;
     let mut pending = vec![mir.entry];
     while let Some(at) = pending.pop() {
         budget.step(1)?;
@@ -668,6 +687,7 @@ pub(super) fn first_unadmitted<'g>(
         match block.terminator {
             Terminator::Goto(next) => {
                 shapes.note(Shape::Goto, budget)?;
+                budget.reserve(1)?;
                 pending.push(next);
             }
             Terminator::Return => shapes.note(Shape::Return, budget)?,
@@ -677,6 +697,7 @@ pub(super) fn first_unadmitted<'g>(
                     return Ok(Some(block.site));
                 }
                 shapes.note(Shape::Branch, budget)?;
+                budget.reserve(2)?;
                 pending.push(no);
                 pending.push(yes);
             }
@@ -741,6 +762,7 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
     let mut next = 0;
     while next < seen.len() {
         budget.step(1)?;
+        budget.reserve(seen[next].1.len())?;
         let (at, instance) = seen[next].clone();
         next += 1;
         let (_, body) = &bodies[at];
@@ -770,7 +792,7 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
             };
             let arguments: Vec<Type<'g>> = match published {
                 Some(published) => {
-                    budget.step(published.len())?;
+                    budget.reserve(published.len())?;
                     let mut arguments: Vec<Option<Type<'g>>> = vec![None; published.len()];
                     for entry in published {
                         let Some(argument) = resolve(&entry.argument, &instance)
@@ -781,6 +803,7 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
                         };
                         arguments[entry.position] = Some(argument);
                     }
+                    budget.reserve(arguments.len())?;
                     let Some(arguments) = arguments.into_iter().collect::<Option<Vec<_>>>() else {
                         return Ok(Some(block.site));
                     };
