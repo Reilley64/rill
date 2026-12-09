@@ -178,7 +178,7 @@ A new proved root may re-pin whole-graph expectations, and only those.
 
 **Standing ruling (2026-11-25, chief of staff, `ri-qlh.22.7` Q3 and Q4; amended 2026-12-02, `ri-qlh.22.11` and `ri-qlh.22.36`).** A new standard-library root that a ticket mandates may move whole-graph depth and the `legacy_mir` `standard` aggregate rows, because the aggregate digests every standard root together. Applied by `ri-qlh.26` (the std additions its ticket mandates), `ri-qlh.22.11` (`get` and `first` as proved roots, D2 (b)) and `ri-qlh.22.36`. Conditions:
 
-- One re-pin commit, containing nothing else.
+- One re-pin commit. `mise run check:repin` (CI) fails a commit that changes a pin and changes a path outside `crates/*/tests/**` or has no message body.
 - Per new root, the commit gives the work and entries it adds, and names the root that sets any new depth. A test pins that root's own targeted triple.
 - No targeted depth rises. No outcome or blocker moves, with the two exceptions below.
 - `legacy_mir` re-blesses only the `standard` aggregate rows. Every application, disposer and graph digest row is byte-identical, and the commit states how many rows it re-blessed. A row that differs stops the ticket.
