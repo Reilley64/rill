@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Default)]
 pub(in crate::analysis::ownership) struct Program<'a, 'g> {
-    pub(in crate::analysis::ownership) slots: Vec<Local<'g>>,
+    pub(in crate::analysis::ownership) slots: Slots<'g>,
     pub(in crate::analysis::ownership) code: Vec<Instruction<'g>>,
     pub(in crate::analysis::ownership) calls: Vec<Call<'a, 'g>>,
     pub(in crate::analysis::ownership) list_arrow_pairs: Vec<ListArrowPair<'g>>,
@@ -31,7 +31,7 @@ impl<'g> Program<'_, 'g> {
 
     pub(super) fn allocate_slot(
         &mut self,
-        node: NodeId,
+        (node, ty): (NodeId, &Type<'g>),
         moves: bool,
         cleanup: StorageCleanup<'g>,
         reference_option: Option<ReferenceOption>,
@@ -39,22 +39,24 @@ impl<'g> Program<'_, 'g> {
     ) -> ResultOf<Slot> {
         budget.reserve(1)?;
         let slot = self.slots.len();
-        self.slots.push(Local {
-            node,
-            owner: slot,
-            projection: None,
-            members: 0,
-            reference_member: false,
-            has_guard_field: false,
-            custom_disposer: None,
-            scalar_borrow_temporary: false,
-            exclusive_field_reborrow: false,
-            exclusive_member: false,
-            reference_option,
-            moves,
-            cleanup,
-        });
-        Ok(slot)
+        Ok(self.slots.push(
+            Local {
+                node,
+                owner: slot,
+                projection: None,
+                members: 0,
+                reference_member: false,
+                has_guard_field: false,
+                custom_disposer: None,
+                scalar_borrow_temporary: false,
+                exclusive_field_reborrow: false,
+                exclusive_member: false,
+                reference_option,
+                moves,
+                cleanup,
+            },
+            ty.clone(),
+        ))
     }
 
     pub(super) fn clone_region(
@@ -68,11 +70,15 @@ impl<'g> Program<'_, 'g> {
         budget.step(region.len())?;
         budget.reserve(region.len())?;
         for slot in region {
-            self.slots.push(Local {
-                node: dest,
-                owner,
-                ..self.slots[slot]
-            });
+            let ty = self.slots.ty(slot).clone();
+            self.slots.push(
+                Local {
+                    node: dest,
+                    owner,
+                    ..self.slots[slot]
+                },
+                ty,
+            );
         }
         Ok(owner)
     }

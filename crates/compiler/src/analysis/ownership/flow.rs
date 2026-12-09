@@ -2336,6 +2336,7 @@ pub(super) fn run<'a, 'g>(
         body_scope,
         observing_disposers: _,
     } = program;
+    let (slots, slot_types) = slots.into_parts();
     let empty = Held::default();
     let mut known = KnownStates::default();
     let mut blocks = Vec::new();
@@ -2526,6 +2527,7 @@ pub(super) fn run<'a, 'g>(
         mir: Mir {
             entry,
             blocks,
+            slot_types,
             disposer_bodies: keyed::PathMap::new(),
             cancellation: None,
             replacement: None,

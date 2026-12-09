@@ -9,6 +9,7 @@ pub(super) enum ListArrowUse<'a, 'g> {
 struct ListArrowPlan<'a, 'g> {
     read: NodeId,
     operand: NodeId,
+    operand_type: &'a Type<'g>,
     path: &'a PlacePath<'g>,
     exclusive: bool,
     op: ListI32Read<'a, 'g>,
@@ -347,6 +348,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         Ok(ListArrowPlan {
             read,
             operand,
+            operand_type: &named.ty,
             path,
             exclusive,
             op: read_op,
@@ -367,6 +369,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let ListArrowPlan {
             read,
             operand,
+            operand_type,
             exclusive,
             op: read_op,
             read_type,
@@ -389,12 +392,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let output = frame.slot(result, output)?;
         frame.budget.reserve(4)?;
         let incoming = frame.program.slots.len();
-        frame.program.slots.push(Local {
-            node: operand,
-            owner: incoming,
-            cleanup: StorageCleanup::End,
-            ..backing
-        });
+        frame.program.slots.push(
+            Local {
+                node: operand,
+                owner: incoming,
+                cleanup: StorageCleanup::End,
+                ..backing
+            },
+            operand_type.clone(),
+        );
         frame.contract.incoming_list_arrow = Some(IncomingListArrow {
             view,
             backing: incoming,
