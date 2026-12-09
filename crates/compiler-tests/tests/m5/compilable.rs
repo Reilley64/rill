@@ -252,6 +252,38 @@ fn a_static_view_of_a_template_is_refused_at_the_template() {
 }
 
 #[test]
+fn a_grouped_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_grouped_static_view_of_a_template_is_refused_at_the_template",
+        "ready(&(`x`));\n",
+    );
+}
+
+#[test]
+fn a_static_view_grouped_after_the_borrow_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_static_view_grouped_after_the_borrow_of_a_template_is_refused_at_the_template",
+        "ready((&`x`));\n",
+    );
+}
+
+#[test]
+fn a_doubly_grouped_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_doubly_grouped_static_view_of_a_template_is_refused_at_the_template",
+        "ready(&((`x`)));\n",
+    );
+}
+
+#[test]
+fn a_bound_grouped_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_bound_grouped_static_view_of_a_template_is_refused_at_the_template",
+        "let view = &(`x`);\nready(view);\n",
+    );
+}
+
+#[test]
 fn a_bound_static_view_of_a_template_is_refused_at_the_template() {
     assert_template_view_refused(
         "a_bound_static_view_of_a_template_is_refused_at_the_template",
