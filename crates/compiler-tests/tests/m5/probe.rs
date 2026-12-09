@@ -50,18 +50,34 @@ fn describe(summary: &ModeSummary, out: &mut String) {
             .unwrap();
         }
         Outcome::Panicked(message) => writeln!(out, "{mode}: panicked {message:?}").unwrap(),
-        Outcome::Analysed { typed, graph: None } => {
-            writeln!(out, "{mode}: typed {typed}, no receipt").unwrap();
+        Outcome::Analysed {
+            typed,
+            typed_statistics,
+            graph: None,
+        } => {
+            writeln!(
+                out,
+                "{mode}: typed {typed} work {} entries {} depth {}, no receipt",
+                typed_statistics.work, typed_statistics.entries, typed_statistics.max_depth
+            )
+            .unwrap();
         }
         Outcome::Analysed {
             typed,
+            typed_statistics,
             graph: Some(graph),
         } => {
             let stats = graph.statistics;
             writeln!(
                 out,
-                "{mode}: typed {typed}, graph {}, work {} entries {} depth {}",
-                graph.completion, stats.work, stats.entries, stats.max_depth
+                "{mode}: typed {typed} work {} entries {} depth {}, graph {}, work {} entries {} depth {}",
+                typed_statistics.work,
+                typed_statistics.entries,
+                typed_statistics.max_depth,
+                graph.completion,
+                stats.work,
+                stats.entries,
+                stats.max_depth
             )
             .unwrap();
             for root in &graph.roots {
@@ -131,13 +147,27 @@ fn probe_reports_the_fixture_in_both_modes() {
             };
             assert_eq!(report.matches("=== ").count(), 3, "{report}");
             for mode in modes("moved-and-copied") {
-                assert!(
-                    mode.starts_with("typed Checked, graph ")
-                        && mode.contains(", work ")
-                        && mode.contains(" entries ")
-                        && mode.contains(" depth "),
-                    "{report}"
-                );
+                let line = mode.lines().next().unwrap();
+                let (typed, graph) = line
+                    .split_once(", graph ")
+                    .unwrap_or_else(|| panic!("no graph figures in {line:?}:\n{report}"));
+                let figures = |part: &str| {
+                    let (_, work) = part.split_once("work ").unwrap_or_default();
+                    let (work, entries) = work.split_once(" entries ").unwrap_or_default();
+                    let (entries, depth) = entries.split_once(" depth ").unwrap_or_default();
+                    [work, entries, depth]
+                        .map(|number| number.trim_end_matches(',').parse::<usize>().ok())
+                };
+                assert!(typed.starts_with("typed Checked work "), "{report}");
+                assert!(graph.contains(", work "), "{report}");
+                for part in [typed, graph] {
+                    assert!(
+                        figures(part)
+                            .iter()
+                            .all(|number| number.is_some_and(|n| n > 0)),
+                        "{report}"
+                    );
+                }
                 assert!(
                     mode.contains("  root main.rill Function:moved Checked mir yes blocked -\n"),
                     "{report}"

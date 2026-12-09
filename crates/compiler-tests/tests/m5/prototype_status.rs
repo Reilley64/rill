@@ -120,7 +120,7 @@ fn row(program: &str, summary: &ModeSummary) -> String {
             None,
         ),
         Outcome::Panicked(_) => ("panic".to_owned(), "-".to_owned(), None),
-        Outcome::Analysed { typed, graph } => (
+        Outcome::Analysed { typed, graph, .. } => (
             "ok".to_owned(),
             typed.clone(),
             graph.as_ref().map(|graph| {
