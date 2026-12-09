@@ -567,8 +567,8 @@ fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_p
             "if (c) { { return; } } else { if (c) { return; } else { return; } }",
             (2080, 96, 6),
         ),
-        ("while (true)", "while (true) { }", (1988, 72, 4)),
-        ("while (((true)))", "while (((true))) { }", (2000, 74, 6)),
+        ("while (true)", "while (true) { }", (1987, 72, 4)),
+        ("while (((true)))", "while (((true))) { }", (1999, 74, 6)),
         ("while (c), not a literal", "while (c) { }", (2171, 160, 4)),
     ];
     for (name, body, pinned) in cases {
@@ -617,4 +617,68 @@ fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_p
             },
         );
     }
+}
+
+#[test]
+fn a_nest_of_blocks_pays_the_divergence_walk_once_per_node() {
+    let work_of = |layers: usize| {
+        let source = format!(
+            "function f(c: bool): void {{ {} let after = 1i32; }}\n",
+            nested_blocks(layers)
+        );
+        let mut spent = None;
+        probe_with_typed(
+            "constant_branches::a_nest_of_blocks_pays_the_divergence_walk_once_per_node",
+            &source,
+            |_, module, receipt, _| {
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some("f"))
+                    .unwrap()
+                    .id;
+                let run = |limits| lower_body(receipt, module, id, limits).unwrap();
+                let report = run(AnalysisLimits::default());
+                assert_eq!(report.completion(), Completion::Checked, "{layers} layers");
+                let exact = report.statistics();
+                let limits = AnalysisLimits {
+                    max_work: exact.work,
+                    max_entries: exact.entries,
+                    max_depth: exact.max_depth,
+                };
+                assert_eq!(run(limits).statistics(), exact, "{layers} layers");
+                for short in [
+                    AnalysisLimits {
+                        max_work: limits.max_work - 1,
+                        ..limits
+                    },
+                    AnalysisLimits {
+                        max_entries: limits.max_entries - 1,
+                        ..limits
+                    },
+                    AnalysisLimits {
+                        max_depth: limits.max_depth - 1,
+                        ..limits
+                    },
+                ] {
+                    crate::limit::assert_body_limit(&run(short));
+                }
+                spent = Some(exact);
+            },
+        );
+        spent.unwrap()
+    };
+    let (ten, twenty, forty) = (work_of(10), work_of(20), work_of(40));
+    assert_eq!(
+        forty.work - twenty.work,
+        2 * (twenty.work - ten.work),
+        "work grows by the same amount per layer"
+    );
+    assert_eq!(
+        forty.entries - twenty.entries,
+        2 * (twenty.entries - ten.entries),
+        "entries grow by the same amount per layer"
+    );
+    assert_eq!(forty.max_depth - twenty.max_depth, 20);
+    assert_eq!(twenty.max_depth - ten.max_depth, 10);
 }
