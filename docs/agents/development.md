@@ -29,6 +29,8 @@
    - A milestone's row-to-test map is generated, not written by hand. A matrix is a Markdown table whose first cell is a row id such as `O1`, `K3` or `C12`. Name a test, or the file or directory that holds it, after its row: the id in lower case with its number padded to two digits, then an underscore (`o01_shifted_point_checks`, `k03_forms.rs`). `python tools/row_tests.py map` prints the map; `python tools/row_tests.py check` fails on a row with no test, and `mise run check:docs` runs it. A milestone adds its matrix to `MATRICES` in `tools/row_tests.py`. The unit tests are `tools/test_row_tests.py`.
 5. Give each worker that runs Cargo in parallel its own `CARGO_TARGET_DIR` inside its worktree, so removing the worktree reclaims the build. Workers sharing one target directory block each other on its lock, and a full disk (2026-11-20) stopped every M5 worker at once.
 
+   At close, run `mise run clean:merged-targets`: it removes `target/` from the linked worktrees whose HEAD is merged into `origin/main` or an `origin/integration/*` branch, skips a `target/` written in the last 60 minutes and prints each path removed with the bytes freed.
+
 6. Know these traps:
 
    - Run Cargo with `TMPDIR` set to a directory inside your worktree (`mise run test:m5` and `mise run repin:*` do, under `target/`), not the system temp directory. The loader reads every ancestor directory of each path it probes in full, so a system temp directory with thousands of entries (6,860 on 2026-12-02) turned one M5 test from 90 s into 560 s, 410 s of it system time (`ri-qlh.29`).
