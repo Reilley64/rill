@@ -76,8 +76,8 @@ jobs:
         run: mise install --locked
 
       # The repository checks below include these two. A run that skips them
-      # still checks every Markdown link and every Rust comment it changed.
-      - name: "Policy: Check the documentation and the Rust comments"
+      # still checks every Markdown link and every Rust and stdlib Rill comment.
+      - name: "Policy: Check the documentation and the comments"
         if: steps.scope.outputs.code != 'true'
         run: |
           mise run check:docs

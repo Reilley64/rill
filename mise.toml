@@ -138,8 +138,14 @@ run = ["rm -rf target/prototypes/prefix", "python tools/stage_typed_installation
 [tasks."test:prototypes"]
 description = "Run the prototype acceptance tests through the rill staged by build:prototypes; needs LLVM_SYS_231_PREFIX"
 depends = ["doctor"]
-env = { LLVM_SYS_231_STRICT_VERSIONING = "1", RILL_PROTOTYPES_PREFIX = "{{ config_root }}/target/prototypes/prefix" }
-run = "cargo test --locked -p cli --test prototypes"
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", RILL_PROTOTYPES_PREFIX = "{{ config_root }}/target/prototypes/prefix", TMPDIR = "{{ config_root }}/target/tmp/prototypes" }
+run = ["mkdir -p target/tmp/prototypes", "cargo test --locked -p cli --test prototypes"]
+
+[tasks."test:codegen-llvm"]
+description = "Run the codegen-llvm tests, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/codegen-llvm" }
+run = ["mkdir -p target/tmp/codegen-llvm", "cargo test --locked -p codegen-llvm"]
 
 [tasks."test:language"]
 description = "Unavailable: executable Rill language conformance suite"
