@@ -533,6 +533,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             in_failure: false,
             result_call: None,
             admitted_results: BTreeMap::new(),
+            divergence: BTreeMap::new(),
             scalar_copy_read: None,
             callable_evidence: CallableEvidence::default(),
             consumed_receiver: None,
@@ -2842,10 +2843,28 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
     fn structurally_diverges(&mut self, node: NodeId, depth: usize) -> ResultOf<bool> {
         let nodes = &self.module.syntax.nodes;
+        if !matches!(
+            nodes[node].kind,
+            NodeKind::Block | NodeKind::IfStatement | NodeKind::While
+        ) {
+            return Ok(true);
+        }
+        self.budget.step(1)?;
+        if let Some(&diverges) = self.divergence.get(&node) {
+            return Ok(diverges);
+        }
+        let diverges = self.walk_divergence(node, depth)?;
+        self.budget.reserve(1)?;
+        self.divergence.insert(node, diverges);
+        Ok(diverges)
+    }
+
+    fn walk_divergence(&mut self, node: NodeId, depth: usize) -> ResultOf<bool> {
+        let nodes = &self.module.syntax.nodes;
         let children = nodes[node].children.as_slice();
+        self.depth(depth)?;
         match nodes[node].kind {
             NodeKind::Block => {
-                self.depth(depth)?;
                 for &child in children {
                     if self.child_diverges(child, depth + 1)? {
                         return Ok(true);
@@ -2854,7 +2873,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 Ok(false)
             }
             NodeKind::IfStatement => {
-                self.depth(depth)?;
                 self.budget.step(1)?;
                 if self.fact(&children[0]).is_some_and(|f| !f.flow.normal) {
                     return Ok(true);
@@ -2864,7 +2882,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     && self.child_diverges(children[2], depth + 1)?)
             }
             NodeKind::While => {
-                self.depth(depth)?;
                 self.budget.step(1)?;
                 if self.fact(&children[0]).is_some_and(|f| !f.flow.normal) {
                     return Ok(true);
@@ -2900,7 +2917,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if self.module.syntax.nodes[node].kind != NodeKind::Literal {
             return Ok(false);
         }
-        let literal = self.normal_value(node)?.literal;
+        let literal = self.value(node)?.literal;
         Ok(literal.map(|literal| literal.value) == Some(LiteralValue::Boolean(true)))
     }
 

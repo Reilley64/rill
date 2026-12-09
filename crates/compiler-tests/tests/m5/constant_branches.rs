@@ -550,25 +550,25 @@ fn nested_blocks(layers: usize) -> String {
 fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_pays() {
     let deep = nested_blocks(40);
     let cases: [(&str, &str, (usize, usize, usize)); 8] = [
-        ("one returning block", "{ return; }", (1932, 41, 3)),
+        ("one returning block", "{ return; }", (1934, 42, 3)),
         (
             "blocks nested four deep",
             "{ { { { return; } } } }",
-            (1962, 44, 6),
+            (1961, 48, 6),
         ),
-        ("blocks nested forty deep", &deep, (3726, 80, 42)),
+        ("blocks nested forty deep", &deep, (2285, 120, 42)),
         (
             "an if and else that both return",
             "if (c) { return; } else { return; }",
-            (1990, 66, 4),
+            (1996, 69, 4),
         ),
         (
             "an if and else that both return, nested",
             "if (c) { { return; } } else { if (c) { return; } else { return; } }",
-            (2080, 96, 6),
+            (2086, 103, 6),
         ),
-        ("while (true)", "while (true) { }", (1987, 72, 4)),
-        ("while (((true)))", "while (((true))) { }", (1999, 74, 6)),
+        ("while (true)", "while (true) { }", (1988, 73, 4)),
+        ("while (((true)))", "while (((true))) { }", (2000, 75, 6)),
         ("while (c), not a literal", "while (c) { }", (2171, 160, 4)),
     ];
     for (name, body, pinned) in cases {
