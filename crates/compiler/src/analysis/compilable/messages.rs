@@ -1,6 +1,8 @@
 //! The text a driver prints for each kind of finding the rule reports. Every
 //! kind has its own message, so no user-facing text is built from `Debug`
 //! output.
+use crate::analysis::FindingKind;
+use crate::analysis::conversions::RegistrationIssueKind;
 use crate::analysis::scalars::ScalarFindingKind;
 use crate::analysis::typed::{CoreBlocker, PublicInterfaceKind, ResultDiscardKind};
 
@@ -89,6 +91,67 @@ pub fn core_blocker(blocker: CoreBlocker) -> &'static str {
         CoreBlocker::Protection => "the standard library's protections could not be established",
         CoreBlocker::Representation => {
             "the standard library's representations could not be established"
+        }
+    }
+}
+
+pub(super) fn annotation(kind: FindingKind) -> &'static str {
+    match kind {
+        FindingKind::MissingType => "the type is not defined",
+        FindingKind::PrivateType => "the type is private",
+        FindingKind::NotAType => "this name is not a type",
+        FindingKind::ExcessArguments => "more type arguments are given than the type takes",
+        FindingKind::DuplicateBinder => "this type parameter name is already used",
+        FindingKind::InvalidVariantParent => "a variant must belong to an enum",
+        FindingKind::MissingVariant => "the enum has no variant with this name",
+        FindingKind::AmbiguousVariant => "more than one variant has this name",
+        FindingKind::NonTrailingDefault => {
+            "a type parameter with a default cannot come before one without"
+        }
+        FindingKind::InvalidDefaultDependency => {
+            "this default names a type parameter that is not visible here"
+        }
+        FindingKind::DuplicateLocalDeclaration => "this name is already declared in this scope",
+    }
+}
+
+pub(super) const DUPLICATE_MEMBER: &str = "another member of this declaration has the same name";
+
+pub(super) const PRELUDE_SIGNATURE: &str =
+    "this declaration does not have the signature the language requires";
+
+pub(super) const INLINE_CYCLE: &str =
+    "this type contains itself, so no value of it has a finite layout";
+
+pub(super) const OVERLAP: &str =
+    "this implementation could replace an ownership action the language requires";
+
+pub(super) const CONSTRUCTOR_REGISTRATION: &str =
+    "a standard constructor that no implementation may replace has an implementation here";
+
+pub(super) fn registration(kind: RegistrationIssueKind) -> &'static str {
+    match kind {
+        RegistrationIssueKind::FamilySignature => {
+            "the conversion family's signature is not the one the language requires"
+        }
+        RegistrationIssueKind::MissingDestination => "this conversion names no destination type",
+        RegistrationIssueKind::IncompatibleSignature => {
+            "this conversion's signature does not fit its family"
+        }
+        RegistrationIssueKind::IncompleteSignature => {
+            "this conversion's signature cannot be checked yet"
+        }
+        RegistrationIssueKind::DuplicatePair => {
+            "another conversion has the same source and destination"
+        }
+        RegistrationIssueKind::OutsideEndpointOwners => {
+            "a conversion may only be declared in the module of one of its types"
+        }
+        RegistrationIssueKind::ProtectedIdentity | RegistrationIssueKind::ProtectedNumericPair => {
+            "this conversion replaces one the language defines"
+        }
+        RegistrationIssueKind::UnderdeterminedError => {
+            "this fallible conversion does not determine its error type"
         }
     }
 }

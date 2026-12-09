@@ -111,6 +111,20 @@ fn a_result_crosses_a_user_function_through_the_callers_result_pointer() {
 }
 
 #[test]
+fn a_list_is_one_pointer_word_in_a_result_whatever_its_declared_fields_say() {
+    let Some(built) = built(
+        "a_list_is_one_pointer_word_in_a_result_whatever_its_declared_fields_say",
+        "import std::{List, Result, log, panic};\nimport std::env::{inputs, args, Inputs, EnvError};\nimport std::collection::{get as at};\nimport std::option::Option;\n\nfunction arguments(source: &Inputs): Result<List<string>, EnvError> {\n  return args(source);\n}\n\nguard let snapshot = inputs() else {\n  panic(\"a\");\n}\nguard let list = arguments(&snapshot) else {\n  panic(\"b\");\n}\nlet name = match (at(&list, 2u64)) {\n  Option.Some(second) => second,\n  Option.None => &\"none\",\n};\nlog(name);\n",
+    ) else {
+        return;
+    };
+    let output = built.run_checking(&[OsString::from("x"), OsString::from("y")]);
+    assert_eq!(output.stdout, b"y\n");
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
 fn the_acceptance_programs_generic_instance_comes_from_the_monomorphization_pass_with_its_type_argument()
  {
     let Some(built) = built(

@@ -9,17 +9,20 @@
 pub mod capability;
 pub mod messages;
 
+use super::conversions::RegistrationIssueKind;
 use super::declarations::Budget;
+use super::ordinary::DeclarationIssue;
 use super::{
-    AnalysisLimits, Statistics,
+    AnalysisLimits, Declaration, Statistics,
     ownership::{
         Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
         GraphReport, Mir, RootReport, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
-    typed::{CollectionOperation, CoreBlocker, TypedCompletion, TypedReport},
+    typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
 };
-use crate::loader::{DeclarationId, Graph, Origin, keyed::PathMap};
+use crate::loader::{DeclarationId, Graph, ModuleKey, Origin, keyed::PathMap};
+use crate::source::Span;
 use capability::{Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance};
 use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsStr;
@@ -58,19 +61,37 @@ pub enum Blocker<'r, 'g> {
     /// when the rejection comes from a finding the typed report does not
     /// locate. A typed report that could not finish but published located
     /// findings blocks here too: a finding is never reported as
-    /// [`UNSUPPORTED_SHAPE`].
+    /// [`UNSUPPORTED_SHAPE`]. Every kind of finding typed analysis rejects on
+    /// is located, a finding the language gives no code included.
     TypedRejected { findings: Vec<TypedFinding<'g>> },
     /// Typed analysis could not finish and published no site to name. Report
     /// it as an incomplete analysis, not as [`UNSUPPORTED_SHAPE`].
     TypedUnlocated { core_blockers: Vec<CoreBlocker> },
 }
 
-/// A finding of typed analysis: its code, where it is and what it is.
+/// A finding of typed analysis: its code, where it is and what it is. A
+/// finding the language gives no code has none, and is reported without one.
 #[derive(Debug)]
 pub struct TypedFinding<'g> {
     pub code: Option<&'static str>,
-    pub site: Site<'g>,
+    pub site: Place<'g>,
     pub description: &'static str,
+}
+
+/// The source text a typed finding points at.
+#[derive(Clone, Copy, Debug)]
+pub struct Place<'g> {
+    pub module: &'g ModuleKey,
+    pub span: &'g Span,
+}
+
+impl<'g> From<Site<'g>> for Place<'g> {
+    fn from(site: Site<'g>) -> Self {
+        Self {
+            module: site.module,
+            span: site.span,
+        }
+    }
 }
 
 /// A body that is `Checked`, with its ordinary MIR.
@@ -214,12 +235,11 @@ fn typed_blocker<'r, 'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<B
 type SiteOrder<'a> = (Origin, &'a String, usize, usize);
 
 fn site_order<'a>(site: &Site<'a>) -> SiteOrder<'a> {
-    (
-        site.module.origin,
-        &site.module.path,
-        site.span.start(),
-        site.span.end(),
-    )
+    place_order(site.module, site.span)
+}
+
+fn place_order<'a>(module: &'a ModuleKey, span: &Span) -> SiteOrder<'a> {
+    (module.origin, &module.path, span.start(), span.end())
 }
 
 fn charge_sort(len: usize, budget: &mut Budget) -> Work<()> {
@@ -246,40 +266,213 @@ fn first_blocking_site<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work
 }
 
 fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<TypedFinding<'g>>> {
-    let bodies = typed
-        .bodies()
-        .findings()
-        .iter()
-        .map(|finding| TypedFinding {
-            code: finding.kind.code(),
-            site: finding.site,
-            description: messages::scalar(finding.kind),
-        });
-    let interfaces = typed
-        .public_interface_findings()
-        .iter()
-        .map(|finding| TypedFinding {
-            code: Some(finding.code()),
-            site: finding.site,
-            description: messages::interface(finding.kind),
-        });
-    let discards = typed
-        .result_use()
-        .into_iter()
-        .flat_map(|uses| uses.discards())
-        .map(|discard| TypedFinding {
-            code: Some(discard.code()),
-            site: discard.discard,
-            description: messages::discard(discard.kind),
-        });
+    let RejectionLists {
+        graph,
+        body_findings,
+        annotation_findings,
+        public_interface_findings,
+        result_discards,
+        declaration_issues,
+        conversion_families,
+        ownership_overlaps,
+        collection_overlaps,
+        primitive_protection,
+        unprotected_result_constructor,
+    } = typed.rejection_lists();
     let mut findings = Vec::new();
-    for finding in bodies.chain(interfaces).chain(discards) {
-        budget.reserve(1)?;
-        findings.push(finding);
+    for finding in body_findings {
+        add(
+            &mut findings,
+            budget,
+            TypedFinding {
+                code: finding.kind.code(),
+                site: finding.site.into(),
+                description: messages::scalar(finding.kind),
+            },
+        )?;
+    }
+    for finding in annotation_findings.findings() {
+        add(
+            &mut findings,
+            budget,
+            TypedFinding {
+                code: None,
+                site: Place {
+                    module: finding.module,
+                    span: finding.span,
+                },
+                description: messages::annotation(finding.kind),
+            },
+        )?;
+    }
+    for finding in public_interface_findings {
+        add(
+            &mut findings,
+            budget,
+            TypedFinding {
+                code: Some(finding.code()),
+                site: finding.site.into(),
+                description: messages::interface(finding.kind),
+            },
+        )?;
+    }
+    for discard in result_discards {
+        add(
+            &mut findings,
+            budget,
+            TypedFinding {
+                code: Some(discard.code()),
+                site: discard.discard.into(),
+                description: messages::discard(discard.kind),
+            },
+        )?;
+    }
+    for issue in declaration_issues {
+        budget.step(1)?;
+        match issue {
+            DeclarationIssue::DuplicateMembers { members, .. } => {
+                for member in members.iter().skip(1) {
+                    add(
+                        &mut findings,
+                        budget,
+                        TypedFinding {
+                            code: None,
+                            site: declaration_place(member),
+                            description: messages::DUPLICATE_MEMBER,
+                        },
+                    )?;
+                }
+            }
+            DeclarationIssue::PreludeSignature { declaration, .. } => add(
+                &mut findings,
+                budget,
+                TypedFinding {
+                    code: None,
+                    site: declaration_place(declaration),
+                    description: messages::PRELUDE_SIGNATURE,
+                },
+            )?,
+            DeclarationIssue::InlineCycle { steps } => {
+                if let Some(step) = steps.first() {
+                    add(
+                        &mut findings,
+                        budget,
+                        TypedFinding {
+                            code: Some("R0406"),
+                            site: declaration_place(step.member),
+                            description: messages::INLINE_CYCLE,
+                        },
+                    )?;
+                }
+            }
+            DeclarationIssue::UnknownLayout { .. } => {}
+        }
+    }
+    for family in conversion_families.values() {
+        budget.step(1)?;
+        for issue in &family.issues {
+            budget.step(1)?;
+            if issue.kind == RegistrationIssueKind::IncompleteSignature {
+                continue;
+            }
+            add(
+                &mut findings,
+                budget,
+                TypedFinding {
+                    code: issue.kind.code(),
+                    site: Place {
+                        module: &issue.declaration.module,
+                        span: issue.span,
+                    },
+                    description: messages::registration(issue.kind),
+                },
+            )?;
+        }
+    }
+    let overlaps = ownership_overlaps
+        .iter()
+        .map(|overlap| (overlap.code(), overlap.implementation))
+        .chain(
+            collection_overlaps
+                .iter()
+                .map(|overlap| (overlap.code(), overlap.implementation)),
+        );
+    for (code, implementation) in overlaps {
+        add(
+            &mut findings,
+            budget,
+            TypedFinding {
+                code: Some(code),
+                site: declaration_place(implementation),
+                description: messages::OVERLAP,
+            },
+        )?;
+    }
+    for scope in primitive_protection {
+        budget.step(1 + scope.overlaps.len())?;
+        for overlap in &scope.overlaps {
+            add(
+                &mut findings,
+                budget,
+                TypedFinding {
+                    code: Some(overlap.code()),
+                    site: declaration_place(overlap.implementation),
+                    description: messages::OVERLAP,
+                },
+            )?;
+        }
+    }
+    if let Some(constructor) = unprotected_result_constructor {
+        for registration in graph.implementations() {
+            budget.step(1)?;
+            if registration.family != constructor.id {
+                continue;
+            }
+            budget.step(graph.modules().len())?;
+            let Some(module) = graph
+                .modules()
+                .iter()
+                .find(|module| module.key == registration.declaration.module)
+            else {
+                continue;
+            };
+            add(
+                &mut findings,
+                budget,
+                TypedFinding {
+                    code: None,
+                    site: Place {
+                        module: &module.key,
+                        span: &module.syntax.nodes[registration.signature_node].span,
+                    },
+                    description: messages::CONSTRUCTOR_REGISTRATION,
+                },
+            )?;
+        }
     }
     charge_sort(findings.len(), budget)?;
-    findings.sort_by(|a, b| site_order(&a.site).cmp(&site_order(&b.site)));
+    findings.sort_by(|a, b| {
+        (place_order(a.site.module, a.site.span), a.code)
+            .cmp(&(place_order(b.site.module, b.site.span), b.code))
+    });
     Ok(findings)
+}
+
+fn add<'g>(
+    findings: &mut Vec<TypedFinding<'g>>,
+    budget: &mut Budget,
+    finding: TypedFinding<'g>,
+) -> Work<()> {
+    budget.reserve(1)?;
+    findings.push(finding);
+    Ok(())
+}
+
+fn declaration_place(declaration: &Declaration) -> Place<'_> {
+    Place {
+        module: &declaration.id.module,
+        span: &declaration.span,
+    }
 }
 
 #[derive(Clone, Copy)]

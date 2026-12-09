@@ -1440,10 +1440,10 @@ fn a_let_bound_call_result_that_is_matched_runs_as_its_ungrouped_control() {
 }
 
 #[test]
-fn a_function_returning_a_grouped_call_is_refused_where_its_ungrouped_control_is() {
+fn a_function_returning_a_grouped_call_runs_as_its_ungrouped_control() {
     let program = |returned: &str| {
         format!(
-            "{CALL_PLACES_IMPORTS}
+            "{CALL_PLACES_IMPORTS}import std::{{List, Result}};
 function decode(source: &Inputs): Result<List<string>, EnvError> {{ return {returned}; }}
 guard let snapshot = inputs() else {{ panic(\"a\"); }}
 guard let arguments = decode(&snapshot) else {{ panic(\"b\"); }}
@@ -1452,26 +1452,12 @@ guard let arguments = decode(&snapshot) else {{ panic(\"b\"); }}
             pick("(at(&arguments, 1u64))")
         )
     };
-    let workspace = Workspace::new("call-places-return");
-    for (name, returned) in [
-        ("control.rill", "args(source)"),
-        ("variant.rill", "(args(source))"),
-    ] {
-        let entry = workspace.entry(name, &program(returned));
-        for command in ["check", "build", "run"] {
-            let output = workspace.rill(&[command, &entry]);
-            assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-            assert!(output.stdout.is_empty(), "{output:?}");
-            assert!(
-                stderr(&output).starts_with(
-                    "error[R0605]: valid source whose shape the compiler cannot compile yet\n"
-                ),
-                "{}",
-                stderr(&output)
-            );
-        }
-    }
-    workspace.assert_no_scratch();
+    assert_runs_as_its_control(
+        "call-places-return",
+        &program("args(source)"),
+        &program("(args(source))"),
+        false,
+    );
 }
 
 #[test]
