@@ -3,7 +3,7 @@ use std::process::{Command, Output};
 
 mod support;
 
-use support::Installation;
+use support::{Installation, assert_unsupported_shape};
 
 impl Installation {
     fn check(&self, source: &str) -> Output {
@@ -55,7 +55,6 @@ const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
 const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
 const UNSUPPORTED_LINE: &str = "function shift(point: &mut Point): void { point.x += 1; }";
 const TYPE_MISMATCH: &str = "the type of this value is not the type expected here";
-const UNSUPPORTED: &str = "valid source whose shape the compiler cannot compile yet";
 const DUPLICATE_FIELD: &str = "type A = { x: i32; x: i32; };";
 const MISSING_TYPE: &str = "type B = { x: Missing; };";
 const SELF_RECURSIVE: &str = "type C = { x: C; };";
@@ -195,17 +194,27 @@ fn two_findings_beside_a_typed_unsupported_line_are_reported_in_source_order() {
     });
 }
 
+fn identity(installation: &Installation) -> String {
+    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
+    entry.display().to_string()
+}
+
 #[test]
 fn a_typed_unsupported_line_with_no_finding_is_reported_as_r0605_at_its_site() {
     let source = format!("{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
-    assert_reports("unsupported-only", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0605", UNSUPPORTED),
-            (2, UNSUPPORTED_LINE),
-            (43, 13),
-        )
-    });
+    for command in COMMANDS {
+        let installation = Installation::stage(&format!("unsupported-only-{command}"));
+        let output = installation.command(command, &source);
+        assert_unsupported_shape(
+            &output,
+            &identity(&installation),
+            2,
+            43,
+            UNSUPPORTED_LINE,
+            "point.x += 1;",
+        );
+        assert_eq!(installation.files(), ["main.rill"]);
+    }
 }
 
 const STD_IMPORT: &str = "import std::{log, panic};\n";
@@ -343,27 +352,27 @@ fn an_unsupported_shape_exits_one_with_r0605_and_its_span() {
     let output = installation.check(&format!(
         "{READY}{MINUS}ready(&\"x\");\nlet n = minus(3i32, 1i32);\n"
     ));
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let report = stderr(&output);
-    assert!(report.contains("R0605"), "{report}");
-    assert!(report.contains("main.rill:2:"), "{report}");
-    assert!(report.contains("a - b"), "{report}");
+    assert_unsupported_shape(
+        &output,
+        &identity(&installation),
+        2,
+        MINUS.find("a - b").unwrap() + 1,
+        MINUS.trim_end(),
+        "a - b",
+    );
 }
 
 #[test]
 fn a_shape_the_backend_does_not_lower_exits_one_with_r0605_and_its_exact_report() {
     let installation = Installation::stage("backend-shape");
     let output = installation.check("let flag = true;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
-    assert_eq!(
-        stderr(&output),
-        format!(
-            "error[R0605]: valid source whose shape the compiler cannot compile yet\n --> {}:1:12\n  |\n1 | let flag = true;\n  |            ^^^^\n",
-            entry.display()
-        )
+    assert_unsupported_shape(
+        &output,
+        &identity(&installation),
+        1,
+        12,
+        "let flag = true;",
+        "true",
     );
 }
 

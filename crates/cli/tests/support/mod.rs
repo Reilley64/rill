@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    process::Output,
 };
 
 pub(crate) const TARGET: &str = env!("RILL_HOST_TARGET");
@@ -49,4 +50,34 @@ impl Drop for Installation {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.root);
     }
+}
+
+pub(crate) fn assert_unsupported_shape(
+    output: &Output,
+    identity: &str,
+    line: usize,
+    column: usize,
+    source_line: &str,
+    marked: &str,
+) {
+    let report = String::from_utf8(output.stderr.clone()).expect("UTF-8 report");
+    let other: Vec<&str> = report
+        .lines()
+        .filter(|line| line.starts_with("error") && !line.starts_with("error[R0605]:"))
+        .collect();
+    assert!(
+        other.is_empty(),
+        "a source finding is reported beside or in place of R0605: {other:?}\n{report}"
+    );
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let gutter = " ".repeat(line.to_string().len());
+    assert_eq!(
+        report,
+        format!(
+            "error[R0605]: valid source whose shape the compiler cannot compile yet\n --> {identity}:{line}:{column}\n{gutter} |\n{line} | {source_line}\n{gutter} | {}{}\n",
+            " ".repeat(column - 1),
+            "^".repeat(marked.len())
+        )
+    );
 }

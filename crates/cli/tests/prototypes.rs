@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 mod support;
 
-use support::{Installation, TARGET};
+use support::{Installation, TARGET, assert_unsupported_shape};
 
 const PREFIX_VARIABLE: &str = "RILL_PROTOTYPES_PREFIX";
 const HELLO: &str = include_str!("../../../tests/prototypes/hello-world.rill");
@@ -243,27 +243,6 @@ fn assert_retry_policy(retried: impl FnOnce() -> Output, check: impl FnOnce(&Out
         check(&output);
         assert!(rill_test_support::staged_retries() > before);
     }
-}
-
-fn assert_unsupported_shape(
-    output: &Output,
-    identity: &str,
-    line: usize,
-    column: usize,
-    source_line: &str,
-    marked: &str,
-) {
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let gutter = " ".repeat(line.to_string().len());
-    assert_eq!(
-        stderr(output),
-        format!(
-            "error[R0605]: valid source whose shape the compiler cannot compile yet\n --> {identity}:{line}:{column}\n{gutter} |\n{line} | {source_line}\n{gutter} | {}{}\n",
-            " ".repeat(column - 1),
-            "^".repeat(marked.len())
-        )
-    );
 }
 
 fn assert_checked_hello(output: &Output) {
@@ -760,7 +739,10 @@ fn a_missing_cc_exits_one_naming_cc_and_leaves_no_executable() {
         let output = workspace.command(&workspace.rill, &[command, &entry], Some(""));
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         assert!(output.stdout.is_empty(), "{output:?}");
-        assert!(stderr(&output).contains("cc"), "{}", stderr(&output));
+        assert_eq!(
+            stderr(&output),
+            "rill: cannot run cc: No such file or directory (os error 2)\n"
+        );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
     }
@@ -1395,6 +1377,7 @@ fn run_logs_argument_zero_as_the_entry_file_then_the_supplied_arguments_in_order
     assert_eq!(output.stdout, format!("{entry}\nAda\nlast\n").as_bytes());
     assert_eq!(stderr(&output), "live allocations: 0\n");
     let output = run_with(&workspace, &[], &entry, &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(
         output.stdout,
         format!("{entry}\nno argument one\nno argument two\n").as_bytes()
@@ -1502,6 +1485,30 @@ fn a_let_bound_call_result_that_is_matched_runs_as_its_ungrouped_control() {
         &printed("(at(&arguments, 1u64))"),
         &bound,
         false,
+    );
+}
+
+#[test]
+#[should_panic(expected = "a source finding is reported beside or in place of R0605")]
+fn the_unsupported_shape_assertion_refuses_a_program_whose_finding_is_reported() {
+    let source = format!(
+        "{CALL_PLACES_IMPORTS}
+function decode(source: &Inputs): Result<List<string>, EnvError> {{ return args(source); }}
+guard let snapshot = inputs() else {{ panic(\"a\"); }}
+guard let arguments = decode(&snapshot) else {{ panic(\"b\"); }}
+{}",
+        pick("(at(&arguments, 1u64))")
+    );
+    let workspace = Workspace::new("masked-finding");
+    let entry = workspace.entry("main.rill", &source);
+    let output = workspace.rill(&["check", &entry]);
+    assert_unsupported_shape(
+        &output,
+        &workspace.identity(&entry),
+        2,
+        1,
+        "function decode",
+        "function",
     );
 }
 
