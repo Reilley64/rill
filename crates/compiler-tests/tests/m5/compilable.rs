@@ -748,6 +748,26 @@ fn the_rule_meters_a_typed_rejected_program_exactly() {
 }
 
 #[test]
+fn the_rule_meters_a_program_with_a_closed_err_registration_exactly() {
+    assert_typed_rule_cost(
+        "compilable::the_rule_meters_a_program_with_a_closed_err_registration_exactly",
+        CLOSED_ERR,
+        Verdict::TypedRejected(&[
+            (
+                None,
+                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+            ),
+            (
+                None,
+                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+            ),
+        ]),
+        (974, 2),
+        None,
+    );
+}
+
+#[test]
 fn the_unsupported_shape_code_is_in_the_registry_and_the_contract() {
     assert_eq!(UNSUPPORTED_SHAPE, "R0605");
     let registry = include_str!("../../../../docs/diagnostic-codes.md");
