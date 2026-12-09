@@ -69,7 +69,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if self.types.outer_disposer(site, ty, self.budget)?.is_some() {
             return Err(Stop::Pending(site));
         }
-        let root = self.allocate_typed_slot((site, ty), true, StorageCleanup::End, None)?;
+        let root = self.allocate_slot((site, ty), true, StorageCleanup::End, None)?;
         self.program.slots[root].members = 2;
         for (i, ty) in types.iter().enumerate() {
             self.budget.step(1)?;

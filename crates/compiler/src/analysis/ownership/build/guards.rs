@@ -360,7 +360,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 [role.ok, role.err],
                 self.budget,
             )?;
-            self.allocate_typed_slot((source, carrier), true, StorageCleanup::Unlowered, None)?
+            self.allocate_slot((source, carrier), true, StorageCleanup::Unlowered, None)?
         };
         let end = self.emit(
             node,

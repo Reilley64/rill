@@ -77,7 +77,7 @@ fn slot_types(mir: &Mir<'_>, substitution: &[Type]) -> BTreeMap<NodeId, Type> {
     for (node, term) in mir.slot_types() {
         first
             .entry(node)
-            .or_insert_with(|| term.and_then(|term| Type::resolve(term, substitution)));
+            .or_insert_with(|| Type::resolve(term, substitution));
     }
     first
         .into_iter()

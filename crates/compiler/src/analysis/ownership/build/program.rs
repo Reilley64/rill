@@ -2,14 +2,13 @@ use super::*;
 
 #[derive(Default)]
 pub(in crate::analysis::ownership) struct Program<'a, 'g> {
-    pub(in crate::analysis::ownership) slots: Vec<Local<'g>>,
+    pub(in crate::analysis::ownership) slots: Slots<'g>,
     pub(in crate::analysis::ownership) code: Vec<Instruction<'g>>,
     pub(in crate::analysis::ownership) calls: Vec<Call<'a, 'g>>,
     pub(in crate::analysis::ownership) list_arrow_pairs: Vec<ListArrowPair<'g>>,
     pub(in crate::analysis::ownership) cleanups: Vec<Vec<Slot>>,
     pub(in crate::analysis::ownership) body_scope: Option<usize>,
     pub(in crate::analysis::ownership) observing_disposers: Vec<Slot>,
-    pub(in crate::analysis::ownership) slot_types: Vec<(NodeId, Option<Type<'g>>)>,
 }
 
 impl<'g> Program<'_, 'g> {
@@ -30,20 +29,9 @@ impl<'g> Program<'_, 'g> {
         Ok(())
     }
 
-    pub(super) fn push_slot(&mut self, local: Local<'g>, ty: Option<Type<'g>>) -> Slot {
-        let slot = self.slots.len();
-        self.slot_types.push((local.node, ty));
-        self.slots.push(local);
-        slot
-    }
-
-    pub(super) fn set_slot_type(&mut self, slot: Slot, ty: &Type<'g>) {
-        self.slot_types[slot].1.get_or_insert_with(|| ty.clone());
-    }
-
     pub(super) fn allocate_slot(
         &mut self,
-        (node, ty): (NodeId, Option<Type<'g>>),
+        (node, ty): (NodeId, &Type<'g>),
         moves: bool,
         cleanup: StorageCleanup<'g>,
         reference_option: Option<ReferenceOption>,
@@ -51,7 +39,7 @@ impl<'g> Program<'_, 'g> {
     ) -> ResultOf<Slot> {
         budget.reserve(1)?;
         let slot = self.slots.len();
-        Ok(self.push_slot(
+        Ok(self.slots.push(
             Local {
                 node,
                 owner: slot,
@@ -67,7 +55,7 @@ impl<'g> Program<'_, 'g> {
                 moves,
                 cleanup,
             },
-            ty,
+            ty.clone(),
         ))
     }
 
@@ -82,8 +70,8 @@ impl<'g> Program<'_, 'g> {
         budget.step(region.len())?;
         budget.reserve(region.len())?;
         for slot in region {
-            let ty = self.slot_types[slot].1.clone();
-            self.push_slot(
+            let ty = self.slots.ty(slot).clone();
+            self.slots.push(
                 Local {
                     node: dest,
                     owner,

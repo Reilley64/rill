@@ -1,8 +1,7 @@
 use super::output::{programs, startup};
 use super::*;
-use compiler::analysis::TypeTerm;
 use compiler::analysis::ownership::{Place, analyze_ownership};
-use compiler::analysis::scalars::BodyOwner;
+use compiler::analysis::{Type, TypeTerm};
 use compiler::parser::NodeId;
 
 const HEAD: &str = "import std::log;
@@ -165,22 +164,40 @@ function joined(input: List<i32>): [i32, i32] {
 }
 "#;
 
-fn untyped(mir: &Mir<'_>) -> usize {
-    let own = mir.slot_types().filter(|(_, ty)| ty.is_none()).count();
-    let arrows: usize = mir
-        .blocks
-        .iter()
-        .map(|block| match &block.operation {
+fn kind(ty: &Type<'_>) -> &'static str {
+    match ty.as_ref() {
+        TypeTerm::Nominal { .. } => "nominal",
+        TypeTerm::Variant { .. } => "variant",
+        TypeTerm::Tuple(_) => "tuple",
+        TypeTerm::Reference { .. } => "reference",
+        TypeTerm::Primitive(ty) => match ty.name() {
+            "string" => "string",
+            "bool" => "bool",
+            "i32" => "i32",
+            _ => "primitive",
+        },
+        _ => "other",
+    }
+}
+
+fn arrow_bodies<'a, 'g>(mir: &'a Mir<'g>) -> Vec<&'a Mir<'g>> {
+    let mut bodies = Vec::new();
+    for block in &mir.blocks {
+        match &block.operation {
             Operation::ScopedJoin(proof) => {
-                proof.frames.iter().map(|frame| untyped(&frame.body)).sum()
+                bodies.extend(proof.frames.iter().map(|frame| &*frame.body));
             }
             Operation::CallListArrows { slots, .. } => {
-                slots.iter().map(|frame| untyped(&frame.body)).sum()
+                bodies.extend(slots.iter().map(|frame| &*frame.body));
             }
-            _ => 0,
-        })
-        .sum();
-    own + arrows
+            _ => {}
+        }
+    }
+    bodies
+}
+
+fn kinds(mir: &Mir<'_>) -> Vec<&'static str> {
+    mir.slot_types().map(|(_, ty)| kind(ty)).collect()
 }
 
 #[test]
@@ -191,30 +208,51 @@ fn every_slot_ownership_creates_records_a_type() {
         &[&source],
         |_, _, receipt| {
             let report = analyze_ownership(receipt, AnalysisLimits::default());
-            let mut checked = Vec::new();
-            let mut missing = Vec::new();
-            for root in report.roots() {
-                let text = String::from_utf8_lossy(root.site().span.bytes()).into_owned();
-                let Some(name) = text
-                    .strip_prefix("function ")
-                    .and_then(|rest| rest.split('(').next())
-                else {
-                    continue;
-                };
-                let Some(mir) = root.mir() else {
-                    continue;
-                };
-                checked.push(name.to_owned());
-                missing.push((name.to_owned(), untyped(mir)));
-            }
-            for name in ["variant", "tuple", "record", "copied", "cursor", "joined"] {
-                assert!(
-                    checked.iter().any(|c| c == name),
-                    "{name} has no MIR: {checked:?}"
+            let body = |name: &str| {
+                report
+                    .roots()
+                    .iter()
+                    .find(|root| {
+                        String::from_utf8_lossy(root.site().span.bytes())
+                            .starts_with(&format!("function {name}("))
+                    })
+                    .and_then(|root| root.mir())
+                    .unwrap_or_else(|| panic!("{name} has no MIR"))
+            };
+            assert_eq!(
+                kinds(body("variant")),
+                ["variant", "string", "string", "string", "variant", "string"]
+            );
+            assert_eq!(
+                kinds(body("copied")),
+                [
+                    "nominal", "string", "bool", "nominal", "string", "bool", "string"
+                ]
+            );
+            assert_eq!(kinds(body("cursor")), ["nominal", "i32", "nominal", "i32"]);
+            assert_eq!(
+                kinds(body("tuple"))[..8],
+                [
+                    "tuple", "tuple", "bool", "string", "tuple", "string", "bool", "string"
+                ]
+            );
+            assert_eq!(
+                kinds(body("record"))[..8],
+                [
+                    "nominal", "nominal", "string", "bool", "nominal", "string", "bool", "string"
+                ]
+            );
+            let bodies = arrow_bodies(body("joined"));
+            assert_eq!(bodies.len(), 2);
+            for body in bodies {
+                assert_eq!(
+                    kinds(body)
+                        .iter()
+                        .filter(|kind| **kind == "nominal")
+                        .count(),
+                    1
                 );
             }
-            missing.retain(|(_, count)| *count != 0);
-            assert_eq!(missing, []);
         },
     );
 }
@@ -222,12 +260,11 @@ fn every_slot_ownership_creates_records_a_type() {
 fn shapes(mir: &Mir<'_>, node: NodeId) -> Vec<&'static str> {
     mir.slot_types()
         .filter(|(at, _)| *at == node)
-        .map(|(_, ty)| match ty.map(|ty| ty.as_ref()) {
-            None => "untyped",
-            Some(TypeTerm::Nominal { .. }) => "record",
-            Some(TypeTerm::Primitive(ty)) if ty.name() == "string" => "string",
-            Some(TypeTerm::Primitive(ty)) if ty.name() == "bool" => "bool",
-            Some(_) => "other",
+        .map(|(_, ty)| match ty.as_ref() {
+            TypeTerm::Nominal { .. } => "record",
+            TypeTerm::Primitive(ty) if ty.name() == "string" => "string",
+            TypeTerm::Primitive(ty) if ty.name() == "bool" => "bool",
+            _ => "other",
         })
         .collect()
 }
@@ -266,10 +303,7 @@ fn a_node_with_several_slots_reads_the_root_type_and_each_member_its_own() {
             ];
             for place in [from, into] {
                 assert_eq!(shapes(mir, place.root.node), region);
-                assert!(matches!(
-                    mir.slot_type(place.root.node).map(|ty| ty.as_ref()),
-                    Some(TypeTerm::Nominal { .. })
-                ));
+                assert_eq!(mir.slot_type(place.root.node).map(kind), Some("nominal"));
             }
             assert_eq!(mir.slot_type(from.root.node), mir.slot_type(into.root.node));
         },

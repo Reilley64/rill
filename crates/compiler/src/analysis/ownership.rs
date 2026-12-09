@@ -124,7 +124,7 @@ impl<'g> Report<'g> {
 pub struct Mir<'g> {
     pub entry: usize,
     pub blocks: Vec<Block<'g>>,
-    slot_types: Vec<(NodeId, Option<Type<'g>>)>,
+    slot_types: Vec<(NodeId, Type<'g>)>,
     disposer_bodies: keyed::PathMap<&'g DeclarationId, Mir<'g>>,
     cancellation: Option<Cancellation<'g>>,
     replacement: Option<Box<ReplacementCancellation<'g>>>,
@@ -134,10 +134,8 @@ pub struct Mir<'g> {
 impl<'g> Mir<'g> {
     /// Every slot ownership created, in creation order, with the node it
     /// belongs to and the type it recorded where it created the slot.
-    pub fn slot_types(&self) -> impl Iterator<Item = (NodeId, Option<&Type<'g>>)> {
-        self.slot_types
-            .iter()
-            .map(|(node, ty)| (*node, ty.as_ref()))
+    pub fn slot_types(&self) -> impl Iterator<Item = (NodeId, &Type<'g>)> {
+        self.slot_types.iter().map(|(node, ty)| (*node, ty))
     }
 
     /// How many slots ownership created.
@@ -146,13 +144,14 @@ impl<'g> Mir<'g> {
     }
 
     /// The type of the storage a place rooted at `node` names, as ownership
-    /// recorded it where it created the node's first slot. `None` where
-    /// ownership recorded no type for it.
+    /// recorded it where it created the node's first slot. A record's root slot
+    /// comes before its members, so a place's root names the record, not a
+    /// member.
     pub fn slot_type(&self, node: NodeId) -> Option<&Type<'g>> {
         self.slot_types
             .iter()
             .find(|(at, _)| *at == node)
-            .and_then(|(_, ty)| ty.as_ref())
+            .map(|(_, ty)| ty)
     }
 
     /// On targeted root MIR, look up a reached active disposer. Graph reports

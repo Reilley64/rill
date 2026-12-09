@@ -2335,8 +2335,8 @@ pub(super) fn run<'a, 'g>(
         mut cleanups,
         body_scope,
         observing_disposers: _,
-        slot_types,
     } = program;
+    let (slots, slot_types) = slots.into_parts();
     let empty = Held::default();
     let mut known = KnownStates::default();
     let mut blocks = Vec::new();
