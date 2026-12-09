@@ -322,6 +322,45 @@ fn each_compiler_need_loads_its_module_and_the_modules_it_depends_on() {
 }
 
 #[test]
+fn a_program_that_loads_bytes_also_loads_string() {
+    installed(
+        "load_on_use::a_program_that_loads_bytes_also_loads_string",
+        |request| {
+            let mut loaded_bytes = 0;
+            for source in [
+                "import std::convert::into;\n",
+                "import std::convert::tryInto;\n",
+                "import std::bytes::Bytes;\n",
+                "import std::{Result};\nimport std::bytes::Bytes;\n",
+            ] {
+                fs::write(&request.entry, source).unwrap();
+                for request in modes(&request) {
+                    let context = format!("{source:?} test_mode {}", request.test_mode);
+                    let graph = loader::load_installed(request).expect(&context);
+                    let paths = standard_paths(&graph);
+                    if paths.contains(&"bytes.rill") {
+                        loaded_bytes += 1;
+                        assert!(paths.contains(&"string.rill"), "{context}: {paths:?}");
+                    }
+                }
+            }
+            assert!(loaded_bytes >= 2, "{loaded_bytes}");
+        },
+    );
+}
+
+#[test]
+fn bytes_rill_imports_string_rill() {
+    let source = include_str!("../../../../stdlib/bytes.rill");
+    assert!(
+        source
+            .lines()
+            .any(|line| line.starts_with("import std::string::")),
+        "bytes.rill no longer imports std::string"
+    );
+}
+
+#[test]
 fn a_standard_module_that_nothing_uses_moves_no_pin() {
     const SOURCES: [&str; 3] = [
         "",
