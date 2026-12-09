@@ -1,6 +1,4 @@
-//! The text a driver prints for each kind of finding the rule reports. Every
-//! kind has its own message, so no user-facing text is built from `Debug`
-//! output.
+//! The text a driver prints for each kind of finding the rule reports.
 use crate::analysis::FindingKind;
 use crate::analysis::conversions::RegistrationIssueKind;
 use crate::analysis::scalars::ScalarFindingKind;

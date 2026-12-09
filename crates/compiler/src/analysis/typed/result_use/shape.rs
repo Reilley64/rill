@@ -183,7 +183,9 @@ impl<'a, 'g> Check<'a, 'g> {
             {
                 return Ok(states);
             }
-            TypeTerm::Nominal { declaration, .. } if self.inventory.never_fields(declaration) => {
+            TypeTerm::Nominal { declaration, .. }
+                if self.inventory.every_field_is_never(declaration) =>
+            {
                 return self.no_value(states, seed);
             }
             TypeTerm::Nominal {

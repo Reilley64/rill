@@ -313,8 +313,6 @@ impl<'g> GraphReport<'g> {
     pub fn findings(&self) -> &[Finding<'g>] {
         &self.findings
     }
-    /// Whether the report publishes no finding, no verdict that cites one and
-    /// no MIR in any root or active disposer (metering rule 8).
     #[doc(hidden)]
     pub fn publishes_nothing_at_limit(&self) -> bool {
         let Self {

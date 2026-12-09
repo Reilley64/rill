@@ -65,7 +65,6 @@ pub(in crate::analysis) struct PrimitiveCore<'g> {
     pub providers: Vec<PrimitiveProvider<'g>>,
     pub protection: Vec<PrimitiveProtection<'g>>,
     pub bridges: DeclarationTable<'g, PrimitiveOperation>,
-    /// The exported `log` and `panic` families of the pinned output module.
     pub output: Vec<(&'g DeclarationId, PrimitiveOperation)>,
 }
 

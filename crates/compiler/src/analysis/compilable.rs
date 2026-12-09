@@ -3,9 +3,11 @@
 //! A program is compilable when its entry startup and every body reachable
 //! from it are `Checked`, although the whole graph has no complete state, and
 //! every construct in those bodies is one the backend lowers
-//! ([`capability::Shape`]). This module is the one place the backend and the
-//! CLI ask; neither decides compilability itself. [`ProgramAnalysis`] is the
-//! entry point for a typed report with or without a receipt.
+//! ([`capability::Shape`]). Typed and result-use analysis check unreachable
+//! code; ownership does not analyse a region no feasible edge reaches. This
+//! module is the one place the backend and the CLI ask; neither decides
+//! compilability itself. [`ProgramAnalysis`] is the entry point for a typed
+//! report with or without a receipt.
 pub mod capability;
 pub mod messages;
 
@@ -50,8 +52,10 @@ pub enum Blocker<'r, 'g> {
     /// does not follow, or a construct the backend does not lower
     /// ([`capability::Shape`]). Report it under [`UNSUPPORTED_SHAPE`].
     Incomplete { site: Site<'g> },
-    /// The source carries findings, in a reachable body or not: unexecuted
-    /// code is still checked. Every finding, in source order.
+    /// The source carries findings. Typed and result-use analysis check
+    /// unreachable code, so their findings stand wherever the code is;
+    /// ownership does not analyse a region no feasible edge reaches, so it
+    /// reports no finding there. Every finding, in source order.
     SourceRejected { findings: Vec<&'r Finding<'g>> },
     /// A cap ran out, in the analysis or in this rule. Nothing else is read
     /// from the report.

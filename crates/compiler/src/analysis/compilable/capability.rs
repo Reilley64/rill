@@ -4,8 +4,7 @@
 //! anything else is not compilable yet: the rule reports it as R0605 at the
 //! first unadmitted construct, from `check`, `build` and `run` alike. The
 //! backend keeps its own refusals only as internal errors, because a program
-//! that passes the rule never reaches one. A panic ends its block: the backend
-//! lowers nothing after it, so the walk does not read what follows.
+//! that passes the rule never reaches one.
 use super::{CheckedBody, Node};
 use crate::analysis::declarations::Budget;
 use crate::analysis::ownership::{
@@ -23,74 +22,47 @@ type Work<T> = Result<T, ()>;
 /// A construct the backend lowers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shape {
-    /// A block that continues at the next block.
     Goto,
-    /// The end of a function.
     Return,
-    /// The end of the entry's startup.
     FinishStartup,
-    /// A block that does nothing.
     Nothing,
-    /// Initialize a place with a string literal.
     InitializeText,
     /// A shared view of a string literal's static bytes.
     BorrowStaticText,
-    /// A shared borrow of a place.
     BorrowShared,
-    /// An exclusive borrow of a place.
     BorrowExclusive,
-    /// A reborrow of an exclusive descriptor.
     ReborrowExclusive,
-    /// Copy a view into a place.
     CopyInto,
-    /// Move a value into a place.
     MoveInto,
-    /// A direct call of a function or implementation.
     Call,
     /// A call whose callee has type parameters: the backend lowers one
     /// instance of the callee per list of type arguments.
     GenericCall,
-    /// Write one string and a newline to standard output.
     WriteLine,
     /// Append a string view to the owned string an exclusive descriptor refers to.
     AppendText,
     /// End the program, reporting a string. Nothing after it is lowered.
     Panic,
-    /// A block of cleanup actions.
     Cleanup,
     /// A cleanup action that ends storage and does nothing else.
     EndStorage,
-    /// A cleanup action that drops an owned string.
     DropText,
-    /// A block that continues at one of two blocks, by the variant of an enum.
     Branch,
-    /// Initialize a place with an unsigned 64-bit integer literal.
     InitializeInteger,
-    /// Test which variant an enum holds.
     TestVariant,
     /// Move the payload of an enum's first variant into a place.
     TakePayload,
-    /// Move a value into the function's result.
     Export,
-    /// A cleanup action that drops a whole list of owned strings.
     DisposeListText,
-    /// A cleanup action that drops a whole list of `Bytes`.
     DisposeListBytes,
-    /// A parameter of type `string`.
     TextParameter,
-    /// A parameter of type `&string`.
     TextViewParameter,
-    /// A parameter of type `&mut string`.
     ExclusiveTextParameter,
     /// A parameter that is a reference to something but a string.
     ReferenceParameter,
-    /// A parameter of an integer type.
     ScalarParameter,
-    /// A result that is a record or an enum.
     AggregateResult,
-    /// A result of type `void`.
     VoidResult,
-    /// A result of type `never`.
     NeverResult,
 }
 

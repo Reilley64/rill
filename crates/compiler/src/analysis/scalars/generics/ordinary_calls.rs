@@ -193,7 +193,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         family: &DeclarationId,
     ) -> Work<bool> {
         match scope {
-            Some(scope) => scope.contains(family, |n| elab.step(n)),
+            Some(scope) => scope.contains(family, elab),
             None => Ok(false),
         }
     }
@@ -204,7 +204,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         budget: &mut Budget,
     ) -> Work<bool> {
         match &self.ordinary_scope {
-            Some(scope) => scope.contains(family, |n| budget.step(n)),
+            Some(scope) => scope.contains(family, budget),
             None => Ok(false),
         }
     }
