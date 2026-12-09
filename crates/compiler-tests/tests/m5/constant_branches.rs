@@ -541,3 +541,80 @@ fn ownership_never_skips_a_region_typed_flow_considers_reachable() {
         });
     }
 }
+
+fn nested_blocks(layers: usize) -> String {
+    format!("{}return;{}", "{ ".repeat(layers), " }".repeat(layers))
+}
+
+#[test]
+fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_pays() {
+    let deep = nested_blocks(40);
+    let cases: [(&str, &str, (usize, usize, usize)); 8] = [
+        ("one returning block", "{ return; }", (1932, 41, 3)),
+        (
+            "blocks nested four deep",
+            "{ { { { return; } } } }",
+            (1962, 44, 6),
+        ),
+        ("blocks nested forty deep", &deep, (3726, 80, 42)),
+        (
+            "an if and else that both return",
+            "if (c) { return; } else { return; }",
+            (1990, 66, 4),
+        ),
+        (
+            "an if and else that both return, nested",
+            "if (c) { { return; } } else { if (c) { return; } else { return; } }",
+            (2080, 96, 6),
+        ),
+        ("while (true)", "while (true) { }", (1988, 72, 4)),
+        ("while (((true)))", "while (((true))) { }", (2000, 74, 6)),
+        ("while (c), not a literal", "while (c) { }", (2171, 160, 4)),
+    ];
+    for (name, body, pinned) in cases {
+        let source = format!("function f(c: bool): void {{ {body} let after = 1i32; }}\n");
+        probe_with_typed(
+            "constant_branches::the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_pays",
+            &source,
+            |_, module, receipt, _| {
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some("f"))
+                    .unwrap()
+                    .id;
+                let run = |limits| lower_body(receipt, module, id, limits).unwrap();
+                let report = run(AnalysisLimits::default());
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                let spent = report.statistics();
+                crate::limit::assert_triple(
+                    (spent.work, spent.entries, spent.max_depth),
+                    pinned,
+                    name,
+                );
+                let exact = AnalysisLimits {
+                    max_work: spent.work,
+                    max_entries: spent.entries,
+                    max_depth: spent.max_depth,
+                };
+                assert_eq!(run(exact).statistics(), spent, "{name}");
+                for short in [
+                    AnalysisLimits {
+                        max_work: exact.max_work - 1,
+                        ..exact
+                    },
+                    AnalysisLimits {
+                        max_entries: exact.max_entries - 1,
+                        ..exact
+                    },
+                    AnalysisLimits {
+                        max_depth: exact.max_depth - 1,
+                        ..exact
+                    },
+                ] {
+                    crate::limit::assert_body_limit(&run(short));
+                }
+            },
+        );
+    }
+}
