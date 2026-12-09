@@ -686,3 +686,56 @@ fn a_nest_of_blocks_pays_the_divergence_walk_once_per_node() {
         },
     );
 }
+
+const REVISITED_NESTS: [(&str, &str); 8] = [
+    ("blocks nested four deep", "{ { { { return; } } } }"),
+    (
+        "an if and else nested in blocks",
+        "{ { if (c) { return; } else { { return; } } } }",
+    ),
+    (
+        "a loop on the token true in blocks",
+        "{ { while (true) { } } }",
+    ),
+    (
+        "a grouped loop on the token true in blocks",
+        "{ { while (((true))) { } } }",
+    ),
+    (
+        "a block in the body of a loop on the token true",
+        "while (true) { { { return; } } }",
+    ),
+    (
+        "blocks after a binding",
+        "let kept = 1i32; { { { return; } } }",
+    ),
+    (
+        "blocks in the body of a loop on a condition",
+        "while (c) { { { return; } } }",
+    ),
+    (
+        "a diverging if inside a diverging if",
+        "if (c) { if (c) { return; } else { return; } } else { { return; } }",
+    ),
+];
+
+#[test]
+fn a_node_the_divergence_table_serves_again_is_reached_from_the_depth_that_filled_it() {
+    for (name, body) in REVISITED_NESTS {
+        let source = format!("function f(c: bool): void {{ {body} let after = 1i32; }}\n");
+        probe_with_typed(
+            "constant_branches::a_node_the_divergence_table_serves_again_is_reached_from_the_depth_that_filled_it",
+            &source,
+            |_, module, receipt, _| {
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some("f"))
+                    .unwrap()
+                    .id;
+                let report = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+            },
+        );
+    }
+}
