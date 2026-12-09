@@ -9,7 +9,7 @@
 use super::{CheckedBody, Node};
 use crate::analysis::declarations::Budget;
 use crate::analysis::ownership::{
-    Block, Cleanup, ElementDisposal, Mir, Operation, Place, Projection, Terminator,
+    Block, Cleanup, ElementDisposal, Mir, Operation, Place, Projection, SlotIndex, Terminator,
 };
 use crate::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, NodeFacts, Site};
 use crate::analysis::typed::TypedReport;
@@ -456,13 +456,19 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
-    fn place_is_string(&self, mir: &Mir<'g>, node: NodeId, budget: &mut Budget) -> Work<bool> {
-        budget.step(mir.slot_type_count().max(1))?;
-        Ok(mir.slot_type(node).is_some_and(|ty| match ty.as_ref() {
-            TypeTerm::Primitive(p) => p.name() == "string",
-            TypeTerm::Parameter { .. } => true,
-            _ => false,
-        }))
+    fn place_is_string(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        Ok(slots
+            .get(node, budget)?
+            .is_some_and(|ty| match ty.as_ref() {
+                TypeTerm::Primitive(p) => p.name() == "string",
+                TypeTerm::Parameter { .. } => true,
+                _ => false,
+            }))
     }
 
     fn header(
@@ -640,6 +646,7 @@ pub(super) fn first_unadmitted<'g>(
     let mir = body.mir();
     budget.reserve(mir.blocks.len())?;
     let mut seen = vec![false; mir.blocks.len()];
+    let mut slots = Slots::new(mir);
     let mut pending = vec![mir.entry];
     while let Some(at) = pending.pop() {
         budget.step(1)?;
@@ -649,7 +656,7 @@ pub(super) fn first_unadmitted<'g>(
         if std::mem::replace(&mut seen[at], true) {
             continue;
         }
-        if !operation(block, mir, facts, shapes, budget)? {
+        if !operation(block, &mut slots, facts, shapes, budget)? {
             return Ok(Some(match &block.operation {
                 Operation::BorrowStatic { literal, .. } => *literal,
                 _ => block.site,
@@ -853,13 +860,36 @@ fn unify<'g>(term: &Type<'g>, actual: &Type<'g>, found: &mut [Option<Type<'g>>])
     }
 }
 
+struct Slots<'m, 'g> {
+    mir: &'m Mir<'g>,
+    index: Option<SlotIndex<'m, 'g>>,
+}
+
+impl<'m, 'g> Slots<'m, 'g> {
+    fn new(mir: &'m Mir<'g>) -> Self {
+        Self { mir, index: None }
+    }
+
+    fn get(&mut self, node: NodeId, budget: &mut Budget) -> Work<Option<&'m Type<'g>>> {
+        let index = match &mut self.index {
+            Some(index) => index,
+            empty => {
+                budget.reserve(self.mir.slot_type_count())?;
+                empty.insert(self.mir.slot_index())
+            }
+        };
+        budget.step(1)?;
+        Ok(index.get(node))
+    }
+}
+
 fn plain(place: &Place<'_>) -> bool {
     place.projection.is_none()
 }
 
 fn operation<'g>(
     block: &Block<'g>,
-    mir: &Mir<'g>,
+    slots: &mut Slots<'_, 'g>,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
     budget: &mut Budget,
@@ -925,7 +955,7 @@ fn operation<'g>(
         Operation::Cleanup(actions) => {
             for action in actions {
                 budget.step(1)?;
-                let Some(shape) = cleanup(action, mir, facts, budget)? else {
+                let Some(shape) = cleanup(action, slots, facts, budget)? else {
                     return Ok(false);
                 };
                 shapes.note(shape, budget)?;
@@ -1009,14 +1039,14 @@ fn operation<'g>(
 
 fn cleanup<'g>(
     action: &Cleanup<'g>,
-    mir: &Mir<'g>,
+    slots: &mut Slots<'_, 'g>,
     facts: &Facts<'_, 'g>,
     budget: &mut Budget,
 ) -> Work<Option<Shape>> {
     Ok(match action {
         Cleanup::EndStorage(_) => Some(Shape::EndStorage),
         Cleanup::Drop(place) => (plain(place)
-            && facts.place_is_string(mir, place.root.node, budget)?)
+            && facts.place_is_string(slots, place.root.node, budget)?)
         .then_some(Shape::DropText),
         Cleanup::DisposeListText { operand, .. } => {
             plain(operand).then_some(Shape::DisposeListText)
