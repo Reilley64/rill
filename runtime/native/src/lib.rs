@@ -120,9 +120,6 @@ unsafe fn environment() -> *const *const c_char {
     unsafe { environ }
 }
 
-/// # Safety
-///
-/// `len` is valid for one write.
 unsafe fn captured_entry(entries: &'static [Vec<u8>], index: usize, len: *mut usize) -> *const u8 {
     let Some(entry) = entries.get(index) else {
         panic_exit(b"index out of range");
@@ -254,9 +251,6 @@ fn descriptor(fd: c_int) -> ManuallyDrop<File> {
     ManuallyDrop::new(unsafe { File::from_raw_fd(fd) })
 }
 
-/// # Safety
-///
-/// When `len` is not zero, `ptr` is valid for `len` bytes of reads for the whole of `'a`.
 unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if len == 0 {
         return &[];
@@ -319,9 +313,6 @@ fn text_slot(bytes: &[u8]) -> Slot {
     Slot([pointer as usize, bytes.len(), bytes.len()])
 }
 
-/// # Safety
-///
-/// The slot's pointer is valid for its length in bytes of reads, or its length is zero.
 unsafe fn slot_bytes(slot: &Slot) -> &[u8] {
     // SAFETY: the caller passes a slot whose pointer is valid for its length.
     unsafe { bytes(slot.0[0] as *const u8, slot.0[1]) }

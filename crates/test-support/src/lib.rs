@@ -49,12 +49,6 @@ fn launch() -> MutexGuard<'static, ()> {
 }
 
 /// Place the executable `from` at `to` so that `to` can be spawned at once.
-///
-/// The destination is a hard link, so no descriptor open for writing exists
-/// and Linux cannot refuse the spawn with `ETXTBSY`. When the link fails (for
-/// example across file systems) the executable is copied under the lock that
-/// [`spawn_staged`] takes, which keeps every spawn made through this crate
-/// out of the copy.
 pub fn stage_executable(from: &Path, to: &Path) -> io::Result<()> {
     if fs::hard_link(from, to).is_ok() {
         return Ok(());
@@ -70,10 +64,6 @@ pub fn stage_current_exe(to: &Path) -> io::Result<()> {
 
 /// Spawn `command` with a null standard input and piped standard output and
 /// standard error.
-///
-/// The spawn holds the lock that a fallback copy in [`stage_executable`]
-/// holds, and is tried again a bounded number of times when the executable is
-/// still busy.
 pub fn spawn_staged(command: &mut Command) -> io::Result<Child> {
     command
         .stdin(Stdio::null())
@@ -97,17 +87,11 @@ pub fn spawn_staged(command: &mut Command) -> io::Result<Child> {
     }
 }
 
-/// Run `command` to completion and collect its output. See [`spawn_staged`].
-///
-/// A child that dies by `SIGKILL` in under one second with no standard output
-/// and no standard error was killed by the host at launch, not by its own
-/// work: it is run once more, after one line on standard error that names the
-/// calling test, the program, the signal and the elapsed time of the first
-/// attempt, and [`staged_retries`] counts the retry. Any other result is
-/// returned at once, and there is never a second retry.
-///
-/// When the environment variable `CI` is `true`, a retry makes the calling
-/// test panic once the second attempt has finished.
+/// Run `command` to completion and collect its output. A child killed by
+/// `SIGKILL` in under one second with no output is run once more, after one
+/// line on standard error that names the calling test; [`staged_retries`]
+/// counts the retry, and when the environment variable `CI` is `true` the
+/// calling test panics once the second attempt has finished.
 pub fn run_staged(command: &mut Command) -> io::Result<Output> {
     run(command, Retry::from_environment())
 }
