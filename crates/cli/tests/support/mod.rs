@@ -1,3 +1,6 @@
+use compiler::analysis::AnalysisLimits;
+use compiler::analysis::typed::{TypedCompletion, analyze_typed};
+use compiler::loader::{self, Prelude, Request, Selector};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -54,21 +57,13 @@ impl Drop for Installation {
 
 pub(crate) fn assert_unsupported_shape(
     output: &Output,
+    prefix: &Path,
     identity: &str,
-    line: usize,
-    column: usize,
-    source_line: &str,
-    marked: &str,
+    (line, column): (usize, usize),
+    (source_line, marked): (&str, &str),
 ) {
+    assert_typed_publishes_no_finding(prefix, Path::new(identity));
     let report = String::from_utf8(output.stderr.clone()).expect("UTF-8 report");
-    let other: Vec<&str> = report
-        .lines()
-        .filter(|line| line.starts_with("error") && !line.starts_with("error[R0605]:"))
-        .collect();
-    assert!(
-        other.is_empty(),
-        "a source finding is reported beside or in place of R0605: {other:?}\n{report}"
-    );
     assert_eq!(output.status.code(), Some(1), "{report}");
     assert!(output.stdout.is_empty(), "{output:?}");
     let gutter = " ".repeat(line.to_string().len());
@@ -80,4 +75,54 @@ pub(crate) fn assert_unsupported_shape(
             "^".repeat(marked.len())
         )
     );
+}
+
+fn assert_typed_publishes_no_finding(prefix: &Path, entry: &Path) {
+    for test_mode in [false, true] {
+        let selector = |name: &str| Selector {
+            module: "core.rill".into(),
+            name: name.into(),
+        };
+        let graph = loader::load(Request {
+            entry: entry.into(),
+            standard_root: prefix.join("lib/rill/std"),
+            prelude: Prelude {
+                copy: selector("copy"),
+                dispose: selector("dispose"),
+            },
+            target: TARGET.into(),
+            options: Default::default(),
+            test_mode,
+            limits: Default::default(),
+        })
+        .unwrap_or_else(|error| panic!("a source finding is reported: the load failed: {error:?}"));
+        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let completion = typed.completion();
+        let published = [
+            (typed.bodies().findings().len(), "body"),
+            (
+                typed.bodies().annotations().findings().count(),
+                "annotation",
+            ),
+            (typed.public_interface_findings().len(), "public interface"),
+            (
+                typed.result_use().map_or(0, |uses| uses.discards().len()),
+                "result discard",
+            ),
+            (typed.inventory().declaration_issues().len(), "declaration"),
+            (typed.ownership_overlaps().len(), "ownership overlap"),
+            (typed.collection_overlaps().len(), "collection overlap"),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(_, name)| name)
+        .collect::<Vec<_>>();
+        assert!(
+            matches!(
+                completion,
+                TypedCompletion::Checked | TypedCompletion::Incomplete
+            ) && published.is_empty(),
+            "a source finding is present (test_mode {test_mode}): typed completion {completion:?}, findings {published:?}"
+        );
+    }
 }

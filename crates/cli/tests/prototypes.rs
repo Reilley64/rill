@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 mod support;
 
-use support::{Installation, TARGET, assert_unsupported_shape};
+use support::{Installation, TARGET};
 
 const PREFIX_VARIABLE: &str = "RILL_PROTOTYPES_PREFIX";
 const HELLO: &str = include_str!("../../../tests/prototypes/hello-world.rill");
@@ -80,6 +80,17 @@ impl Workspace {
             .unwrap()
             .display()
             .to_string()
+    }
+
+    fn assert_unsupported_shape(
+        &self,
+        output: &Output,
+        identity: &str,
+        place: (usize, usize),
+        text: (&str, &str),
+    ) {
+        let prefix = self.rill.parent().and_then(Path::parent).unwrap();
+        support::assert_unsupported_shape(output, prefix, identity, place, text);
     }
 
     fn rill(&self, args: &[&str]) -> Output {
@@ -610,24 +621,20 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
     let minus = UNSUPPORTED.lines().nth(1).unwrap();
     let column = minus.find("a - b").unwrap() + 1;
     for command in ["check", "build", "run"] {
-        assert_unsupported_shape(
+        workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
-            2,
-            column,
-            minus,
-            "a - b",
+            (2, column),
+            (minus, "a - b"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
     }
-    assert_unsupported_shape(
+    workspace.assert_unsupported_shape(
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
-        2,
-        column,
-        minus,
-        "a - b",
+        (2, column),
+        (minus, "a - b"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
@@ -639,24 +646,20 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
     let identity = workspace.identity(&entry);
     let before = workspace.files();
     for command in ["check", "build", "run"] {
-        assert_unsupported_shape(
+        workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
-            1,
-            12,
-            "let flag = true;",
-            "true",
+            (1, 12),
+            ("let flag = true;", "true"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
     }
-    assert_unsupported_shape(
+    workspace.assert_unsupported_shape(
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
-        1,
-        12,
-        "let flag = true;",
-        "true",
+        (1, 12),
+        ("let flag = true;", "true"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
@@ -670,24 +673,20 @@ fn a_static_view_of_a_template_is_r0605_from_check_build_and_run_alike() {
     let call = TEMPLATE_VIEW.lines().nth(1).unwrap();
     let column = call.find("`x`").unwrap() + 1;
     for command in ["check", "build", "run"] {
-        assert_unsupported_shape(
+        workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
-            2,
-            column,
-            call,
-            "`x`",
+            (2, column),
+            (call, "`x`"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
     }
-    assert_unsupported_shape(
+    workspace.assert_unsupported_shape(
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
-        2,
-        column,
-        call,
-        "`x`",
+        (2, column),
+        (call, "`x`"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
@@ -1139,13 +1138,11 @@ fn a_loop_over_the_arguments_is_an_unsupported_shape_with_no_executable() {
     let before = workspace.files();
     let identity = workspace.identity(&entry);
     for command in ["check", "build", "run"] {
-        assert_unsupported_shape(
+        workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
-            11,
-            1,
-            LOOP_SOURCE_LINE,
-            LOOP_SOURCE_LINE,
+            (11, 1),
+            (LOOP_SOURCE_LINE, LOOP_SOURCE_LINE),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -1489,7 +1486,7 @@ fn a_let_bound_call_result_that_is_matched_runs_as_its_ungrouped_control() {
 }
 
 #[test]
-#[should_panic(expected = "a source finding is reported beside or in place of R0605")]
+#[should_panic(expected = "a source finding is present")]
 fn the_unsupported_shape_assertion_refuses_a_program_whose_finding_is_reported() {
     let source = format!(
         "{CALL_PLACES_IMPORTS}
@@ -1502,13 +1499,11 @@ guard let arguments = decode(&snapshot) else {{ panic(\"b\"); }}
     let workspace = Workspace::new("masked-finding");
     let entry = workspace.entry("main.rill", &source);
     let output = workspace.rill(&["check", &entry]);
-    assert_unsupported_shape(
+    workspace.assert_unsupported_shape(
         &output,
         &workspace.identity(&entry),
-        2,
-        1,
-        "function decode",
-        "function",
+        (2, 1),
+        ("function decode", "function"),
     );
 }
 

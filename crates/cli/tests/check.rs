@@ -207,11 +207,10 @@ fn a_typed_unsupported_line_with_no_finding_is_reported_as_r0605_at_its_site() {
         let output = installation.command(command, &source);
         assert_unsupported_shape(
             &output,
+            &installation.root,
             &identity(&installation),
-            2,
-            43,
-            UNSUPPORTED_LINE,
-            "point.x += 1;",
+            (2, 43),
+            (UNSUPPORTED_LINE, "point.x += 1;"),
         );
         assert_eq!(installation.files(), ["main.rill"]);
     }
@@ -354,11 +353,10 @@ fn an_unsupported_shape_exits_one_with_r0605_and_its_span() {
     ));
     assert_unsupported_shape(
         &output,
+        &installation.root,
         &identity(&installation),
-        2,
-        MINUS.find("a - b").unwrap() + 1,
-        MINUS.trim_end(),
-        "a - b",
+        (2, MINUS.find("a - b").unwrap() + 1),
+        (MINUS.trim_end(), "a - b"),
     );
 }
 
@@ -368,11 +366,10 @@ fn a_shape_the_backend_does_not_lower_exits_one_with_r0605_and_its_exact_report(
     let output = installation.check("let flag = true;\n");
     assert_unsupported_shape(
         &output,
+        &installation.root,
         &identity(&installation),
-        1,
-        12,
-        "let flag = true;",
-        "true",
+        (1, 12),
+        ("let flag = true;", "true"),
     );
 }
 
