@@ -57,9 +57,12 @@ impl<'r, 'g> Checker<'r, 'g> {
             || syntax[node].kind != NodeKind::Call
             || call.fact.pipe_input.is_some()
             || self.arrow_premise.is_some()
-            || inference.slots[argument].ordinary_context.is_some()
-            || inference.slots[argument].blocked
         {
+            return Ok(false);
+        }
+        let borrow = self.source_leaf(module, *argument)?;
+        let argument_slot = &inference.slots[&borrow];
+        if argument_slot.ordinary_context.is_some() || argument_slot.blocked {
             return Ok(false);
         }
         for written in &call.fact.substitution {
@@ -67,7 +70,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                 return Ok(false);
             }
         }
-        let borrow = self.source_leaf(module, *argument)?;
         if syntax[borrow].kind != NodeKind::Prefix("&") {
             return Ok(false);
         }

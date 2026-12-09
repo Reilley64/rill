@@ -108,7 +108,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut diverges = false;
         let mut retained = None;
         if let Some(cause) = cause_node {
-            let supplied = &inference.slots[&cause];
+            let supplied = self.operand_slot(inference, cause)?;
             if let Some(ty) = &supplied.ty {
                 if primitive_name(ty) == Some("never") {
                     diverges = true;
@@ -139,13 +139,16 @@ impl<'r, 'g> Checker<'r, 'g> {
         let Some(success) = success else {
             return Ok(());
         };
-        let Some(actual) = inference.slots[&value].ty.clone() else {
+        let Some(actual) = self.operand_slot(inference, value)?.ty.clone() else {
             return Ok(());
         };
-        if cause_node.is_some_and(|cause| {
-            inference.slots[&cause].ty.is_none() || inference.slots[&cause].blocked
-        }) || inference.slots[&value].blocked
-        {
+        if let Some(cause) = cause_node {
+            let supplied = self.operand_slot(inference, cause)?;
+            if supplied.ty.is_none() || supplied.blocked {
+                return Ok(());
+            }
+        }
+        if self.operand_slot(inference, value)?.blocked {
             return Ok(());
         }
         let value_never = primitive_name(&actual) == Some("never");
@@ -270,7 +273,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             return Ok(());
         };
         self.establish(inference, right, payload.clone(), true)?;
-        let left_slot = &inference.slots[&left];
+        let left_slot = self.operand_slot(inference, left)?;
         let Some(ty) = &left_slot.ty else {
             return Ok(());
         };
@@ -291,7 +294,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             inference.slots.get_mut(&node).unwrap().blocked = true;
             return Ok(());
         }
-        let right_slot = &inference.slots[&right];
+        let right_slot = self.operand_slot(inference, right)?;
         let Some(actual) = &right_slot.ty else {
             return Ok(());
         };

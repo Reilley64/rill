@@ -851,7 +851,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         } else {
             (syntax.children[0], &syntax.children[1..])
         };
-        let slot = &inference.slots[&receiver];
+        let callee = self.source_leaf(module, receiver)?;
+        let slot = &inference.slots[&callee];
         let Some(ty) = slot.ty.as_ref() else {
             return Ok(());
         };
@@ -862,10 +863,10 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut assumption = None;
         let ty = if matches!(ty.as_ref(), TypeTerm::Parameter { .. }) {
             self.elab.reserve(arguments.len())?;
-            let actual: Vec<_> = arguments
-                .iter()
-                .map(|id| inference.slots[id].ty.clone())
-                .collect();
+            let mut actual = Vec::with_capacity(arguments.len());
+            for id in arguments {
+                actual.push(self.operand_slot(inference, *id)?.ty.clone());
+            }
             let contract = self.symbolic_callable(ty, &actual)?;
             if let Some((descriptor, goal)) = contract.selected {
                 inference.pending_invocations.remove(&node);
@@ -883,7 +884,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
                 for (&argument, ty) in arguments.iter().zip(contract.receiving) {
                     if let Some(ty) = ty
-                        && inference.slots[&argument].ty.is_none()
+                        && self.operand_slot(inference, argument)?.ty.is_none()
                     {
                         self.establish(inference, argument, ty, true)?;
                     }

@@ -118,13 +118,16 @@ impl<'r, 'g> Checker<'r, 'g> {
         for (pattern, &argument) in call.parameters.iter().zip(&call.fact.arguments) {
             self.project_standalone(inference, argument, pattern, signature, &slots, &subs)?;
         }
-        if subs.len() == binders.len()
-            && call
-                .fact
-                .arguments
-                .iter()
-                .all(|a| inference.slots[a].ty.is_some())
-        {
+        let mut typed = subs.len() == binders.len();
+        if typed {
+            for argument in &call.fact.arguments {
+                if self.operand_slot(inference, *argument)?.ty.is_none() {
+                    typed = false;
+                    break;
+                }
+            }
+        }
+        if typed {
             if conversion_requirements == Some(false) {
                 self.defer(module, node, ScalarUnsupported::Requirements)?;
                 inference.slots.get_mut(&node).unwrap().blocked = true;
@@ -252,12 +255,17 @@ impl<'r, 'g> Checker<'r, 'g> {
         Ok(false)
     }
 
-    pub(super) fn source_leaf(&mut self, module: &Module, mut node: NodeId) -> Work<NodeId> {
-        while module.syntax.nodes[node].kind == NodeKind::Group {
-            self.elab.step(1)?;
-            node = module.syntax.nodes[node].children[0];
-        }
-        Ok(node)
+    pub(super) fn source_leaf(&mut self, module: &Module, node: NodeId) -> Work<NodeId> {
+        peel(&mut self.elab, module, node)
+    }
+
+    pub(in crate::analysis::scalars) fn operand_slot<'i>(
+        &mut self,
+        inference: &'i Inference<'g>,
+        node: NodeId,
+    ) -> Work<&'i Slot<'g>> {
+        let leaf = self.source_leaf(inference.module, node)?;
+        Ok(&inference.slots[&leaf])
     }
 
     pub(super) fn source_equations(
@@ -860,4 +868,16 @@ impl<'r, 'g> Checker<'r, 'g> {
         }
         Ok(true)
     }
+}
+
+pub(in crate::analysis::scalars) fn peel(
+    elab: &mut Analyzer<'_>,
+    module: &Module,
+    mut node: NodeId,
+) -> Work<NodeId> {
+    while module.syntax.nodes[node].kind == NodeKind::Group {
+        elab.step(1)?;
+        node = module.syntax.nodes[node].children[0];
+    }
+    Ok(node)
 }

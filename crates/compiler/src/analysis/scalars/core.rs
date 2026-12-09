@@ -166,7 +166,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         context: &Context<'r, 'g>,
     ) -> Work<()> {
         let operand = inference.module.syntax.nodes[node].children[0];
-        let slot = &inference.slots[&operand];
+        let slot = self.operand_slot(inference, operand)?;
         let (Some(ty), Some((target, Some(result)))) =
             (slot.ty.clone(), self.propagation_target(context))
         else {

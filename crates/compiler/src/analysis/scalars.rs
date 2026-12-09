@@ -2363,7 +2363,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                             self.closed_err_step(&mut inference, node, false)?;
                         } else if inference.calls.get(&node).is_some_and(|c| c.family) {
                             let id = inference.calls[&node].fact.callee;
-                            if self.canonical_scalar_call(&inference, node) {
+                            if self.canonical_scalar_call(&inference, node)? {
                                 self.canonical_call_step(&mut inference, node)?;
                             } else if self.conversion_family(id).is_some() {
                                 self.conversion_call_step(&mut inference, node, false)?;

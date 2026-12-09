@@ -45,33 +45,38 @@ impl<'r, 'g> Checker<'r, 'g> {
             || self.primitives.is_some_and(|p| p.prelude(id).is_some())
     }
 
-    pub(super) fn canonical_scalar_call(&self, inference: &Inference<'g>, node: NodeId) -> bool {
+    pub(super) fn canonical_scalar_call(
+        &mut self,
+        inference: &Inference<'g>,
+        node: NodeId,
+    ) -> Work<bool> {
         let call = &inference.calls[&node].fact;
         if self.ordinary_scalar_role(call.callee).is_some() || self.is_error_display(call.callee) {
-            return true;
+            return Ok(true);
         }
         let Some(role) = self.primitives.and_then(|p| p.prelude(call.callee)) else {
-            return false;
-        };
-        let supported = |ty: &Type<'g>| {
-            primitive_name(ty).is_some()
-                || self.collections.lifecycle_scope(call.callee, ty).is_some()
+            return Ok(false);
         };
         if let Some(written) = call.substitution.first() {
-            return supported(&written.argument);
+            return Ok(self.lifecycle_supported(call.callee, &written.argument));
         }
-        let Some(ty) = call
-            .arguments
-            .first()
-            .and_then(|id| inference.slots[id].ty.as_ref())
-        else {
-            return true;
+        let Some(first) = call.arguments.first() else {
+            return Ok(true);
         };
-        match (role, ty.as_ref()) {
-            (PrimitiveRole::Copy, TypeTerm::Reference { referent, .. }) => supported(referent),
+        let Some(ty) = self.operand_slot(inference, *first)?.ty.as_ref() else {
+            return Ok(true);
+        };
+        Ok(match (role, ty.as_ref()) {
+            (PrimitiveRole::Copy, TypeTerm::Reference { referent, .. }) => {
+                self.lifecycle_supported(call.callee, referent)
+            }
             (PrimitiveRole::Dispose, TypeTerm::Reference { .. }) => Self::string_descriptor(ty),
-            _ => supported(ty),
-        }
+            _ => self.lifecycle_supported(call.callee, ty),
+        })
+    }
+
+    fn lifecycle_supported(&self, callee: &DeclarationId, ty: &Type<'g>) -> bool {
+        primitive_name(ty).is_some() || self.collections.lifecycle_scope(callee, ty).is_some()
     }
 
     fn string_descriptor(ty: &Type<'g>) -> bool {
@@ -170,21 +175,28 @@ impl<'r, 'g> Checker<'r, 'g> {
             .unwrap();
         let arguments = call.fact.arguments.as_slice();
         self.elab.step(arguments.len())?;
-        if arguments.iter().any(|arg| {
-            let input = &inference.slots[arg];
-            input.blocked || input.ordinary_context.is_some()
-        }) {
-            return Ok(());
+        for arg in arguments {
+            let input = self.operand_slot(inference, *arg)?;
+            if input.blocked || input.ordinary_context.is_some() {
+                return Ok(());
+            }
         }
         let by_value = self.primitives.and_then(|p| p.prelude(call.fact.callee))
             == Some(PrimitiveRole::Dispose);
         let referent = if let Some(explicit) = call.fact.substitution.first() {
             explicit.argument.clone()
-        } else if let Some(ty) = arguments
-            .iter()
-            .filter_map(|arg| inference.slots[arg].ty.as_ref())
-            .find(|ty| primitive_name(ty) != Some("never"))
-        {
+        } else {
+            let mut typed = None;
+            for arg in arguments {
+                let ty = self.operand_slot(inference, *arg)?.ty.as_ref();
+                if let Some(ty) = ty.filter(|ty| primitive_name(ty) != Some("never")) {
+                    typed = Some(ty);
+                    break;
+                }
+            }
+            let Some(ty) = typed else {
+                return Ok(());
+            };
             match ty.as_ref() {
                 _ if by_value => ty.clone(),
                 TypeTerm::Reference {
@@ -197,8 +209,6 @@ impl<'r, 'g> Checker<'r, 'g> {
                     return Ok(());
                 }
             }
-        } else {
-            return Ok(());
         };
         let parameter = if by_value {
             referent.clone()
@@ -210,7 +220,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         for i in 0..count {
             let arg = inference.calls[&node].fact.arguments[i];
             self.establish(inference, arg, parameter.clone(), true)?;
-            let Some(actual) = inference.slots[&arg].ty.clone() else {
+            let Some(actual) = self.operand_slot(inference, arg)?.ty.clone() else {
                 ready = false;
                 continue;
             };
@@ -316,11 +326,11 @@ impl<'r, 'g> Checker<'r, 'g> {
         let module = inference.module;
         let children = module.syntax.nodes[node].children.len();
         self.elab.step(children)?;
-        if !Self::template_holes(module, node).all(|(_, value)| {
-            let slot = &inference.slots[&value];
-            !slot.blocked && slot.ty.is_some() && slot.ordinary_context.is_none()
-        }) {
-            return Ok(());
+        for (_, value) in Self::template_holes(module, node) {
+            let slot = self.operand_slot(inference, value)?;
+            if slot.blocked || slot.ty.is_none() || slot.ordinary_context.is_some() {
+                return Ok(());
+            }
         }
         let show = &self.show.unwrap().id;
         let header = &self
@@ -335,7 +345,12 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut calls = Vec::new();
         let mut valid = true;
         for (hole, value) in Self::template_holes(module, node) {
-            let ty = inference.slots[&value].ty.as_ref().unwrap().clone();
+            let ty = self
+                .operand_slot(inference, value)?
+                .ty
+                .as_ref()
+                .unwrap()
+                .clone();
             if primitive_name(&ty) == Some("never") {
                 continue;
             }

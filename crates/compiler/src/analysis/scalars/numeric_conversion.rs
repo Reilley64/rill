@@ -75,7 +75,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             return Ok(false);
         };
         let argument = *argument;
-        let slot = &inference.slots[&argument];
+        let slot = self.operand_slot(inference, argument)?;
         if inference.slots[&node].blocked
             || slot.blocked
             || slot.ty.is_some()

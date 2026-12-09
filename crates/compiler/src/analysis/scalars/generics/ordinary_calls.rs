@@ -1,3 +1,4 @@
+use super::calls::peel;
 use super::*;
 use declarations::Budget;
 use ordinary::source::{self, SourceCandidate};
@@ -358,7 +359,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         };
         let written = written_arguments(call);
         self.elab.step(1 + goal.assumptions.len() + written.len())?;
-        let actual = &inference.slots[argument];
+        let leaf = peel(&mut self.elab, inference.module, *argument)?;
+        let actual = &inference.slots[&leaf];
         if actual.blocked
             || actual.ordinary_context.is_some()
             || !self.evidence.uses_current_assumptions(goal)
@@ -502,7 +504,12 @@ impl<'r, 'g> Checker<'r, 'g> {
                 } else {
                     None
                 };
-            if inputs[i].is_none() && inference.slots[&call.fact.arguments[i]].ty.is_some() {
+            if inputs[i].is_none()
+                && self
+                    .operand_slot(inference, call.fact.arguments[i])?
+                    .ty
+                    .is_some()
+            {
                 inputs[i] = context.clone();
             }
             receiving.push(context);
@@ -663,6 +670,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 {
                     for operand in call.fact.arguments.iter().copied().chain([node]) {
                         self.elab.step(1)?;
+                        let operand = self.source_leaf(inference.module, operand)?;
                         if let Some(premise) = inference.slots[&operand].ordinary_context {
                             self.arrow_premise =
                                 Some(self.arrow_premise.map_or(premise, |p| p.combine(premise)));
@@ -857,11 +865,11 @@ impl<'r, 'g> Checker<'r, 'g> {
         }
         self.elab
             .step(call.fact.arguments.len() + self.native_ownership.len())?;
-        if call.fact.arguments.iter().any(|arg| {
-            let slot = &inference.slots[arg];
-            slot.blocked || slot.ordinary_context.is_some() || slot.ty.is_none()
-        }) {
-            return Ok(None);
+        for arg in &call.fact.arguments {
+            let slot = self.operand_slot(inference, *arg)?;
+            if slot.blocked || slot.ordinary_context.is_some() || slot.ty.is_none() {
+                return Ok(None);
+            }
         }
         let Some((action, provider)) = self.native_ownership.iter().find_map(|scope| {
             let provider = scope.provider.as_ref()?;
@@ -1176,7 +1184,9 @@ impl<'r, 'g> Checker<'r, 'g> {
             }
         }
         for path in &leaves {
-            if path.tuple_indices.is_empty() || inference.slots[&path.node].ty.is_some() {
+            if path.tuple_indices.is_empty()
+                || self.operand_slot(inference, path.node)?.ty.is_some()
+            {
                 continue;
             }
             let written = self.receiver_at(&call.parameters[path.column], declared, path)?;
@@ -1264,7 +1274,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut fields = Vec::with_capacity(children.len());
         for child in children {
             self.elab.step(1)?;
-            let slot = &inference.slots[child];
+            let slot = self.operand_slot(inference, *child)?;
             let Some(ty) = slot.ty.as_ref() else {
                 return Ok(());
             };
@@ -2001,7 +2011,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             let mut pending = call.fact.arguments.clone();
             while let Some(argument) = pending.pop() {
                 self.elab.step(1)?;
-                if inference.slots[&argument].ty.is_some() {
+                if self.operand_slot(inference, argument)?.ty.is_some() {
                     continue;
                 }
                 inference.slots.get_mut(&argument).unwrap().blocked = true;

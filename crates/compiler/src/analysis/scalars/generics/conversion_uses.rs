@@ -131,17 +131,21 @@ impl<'r, 'g> Checker<'r, 'g> {
             inference.slots.get_mut(&node).unwrap().blocked = true;
             return Ok(());
         }
+        let leaf = match argument {
+            Some(argument) => Some(self.source_leaf(module, argument)?),
+            None => None,
+        };
         if !installed
-            && let Some(argument) = argument
+            && let (Some(argument), Some(leaf)) = (argument, leaf)
             && let Some(filter) = call.fact.substitution.get(1)
-            && inference.slots[&argument].ty.is_none()
-            && inference.slots[&argument].expected.is_none()
+            && inference.slots[&leaf].ty.is_none()
+            && inference.slots[&leaf].expected.is_none()
         {
             self.conditional_context(inference, argument, filter.argument.clone(), PREMISE)?;
         }
-        let source = argument
-            .and_then(|argument| {
-                let slot = &inference.slots[&argument];
+        let source = leaf
+            .and_then(|leaf| {
+                let slot = &inference.slots[&leaf];
                 if installed && slot.blocked {
                     None
                 } else {
@@ -157,7 +161,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 written: &call.fact.substitution,
                 premise: match (
                     inference.slots[&node].ordinary_context,
-                    argument.and_then(|argument| inference.slots[&argument].ordinary_context),
+                    leaf.and_then(|leaf| inference.slots[&leaf].ordinary_context),
                 ) {
                     (Some(a), Some(b)) => Some(a.combine(b)),
                     (a, b) => a.or(b),

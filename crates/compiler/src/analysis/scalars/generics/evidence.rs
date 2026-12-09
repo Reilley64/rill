@@ -980,11 +980,11 @@ impl<'r, 'g> Checker<'r, 'g> {
         {
             return Ok(None);
         }
-        if !matches!(inference.slots[argument].ty.as_deref(), Some(TypeTerm::Tuple(fields)) if fields.len() == 2)
+        let leaf = self.source_leaf(inference.module, *argument)?;
+        if !matches!(inference.slots[&leaf].ty.as_deref(), Some(TypeTerm::Tuple(fields)) if fields.len() == 2)
         {
             return Ok(None);
         }
-        let leaf = self.source_leaf(inference.module, *argument)?;
         self.elab.step(1)?;
         let syntax = &inference.module.syntax.nodes[leaf];
         let tuple = &inference.slots[&leaf];
@@ -1005,7 +1005,8 @@ impl<'r, 'g> Checker<'r, 'g> {
             .zip(&mut pair)
         {
             self.elab.step(1)?;
-            let slot = &inference.slots[node];
+            let element = self.source_leaf(inference.module, *node)?;
+            let slot = &inference.slots[&element];
             if !slot.blocked
                 && matches!(ty.as_ref(), TypeTerm::Callable { .. })
                 && let (Some(actual), Some(arrow)) = (&slot.ty, &slot.arrow)
@@ -1094,7 +1095,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             if !self.same(pattern, subject)? {
                 continue;
             }
-            let Some(arrow) = inference.slots[argument].arrow.as_ref() else {
+            let Some(arrow) = self.operand_slot(inference, *argument)?.arrow.as_ref() else {
                 return Ok(None);
             };
             if origin
