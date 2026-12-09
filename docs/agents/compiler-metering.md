@@ -87,8 +87,10 @@ Storage is spent twice: as entries and as work. A vector, state clone or tempora
 
 An unreachable `?`, loop or borrow must not stamp a source, open storage, supply evidence or hide `R0103`. Only a feasible edge counts.
 
-- **Check:** the tests hold a dead variant, a pruned variant and a feasible control of the same shape. The dead and pruned variants stay `Incomplete` or keep their diagnostic. The control succeeds.
+- **Check:** the tests hold a dead variant, a pruned variant and a feasible control of the same shape. The dead and pruned variants keep their typed and result-use outcome, show no MIR for the dead region and grant nothing to live code. The feasible control still succeeds or reports.
 - **Example:** `f4ff41b` requires a feasible postfix edge in a text cursor body, with `dead`, `pruned` and `feasible` sources.
+
+**Note (2026-12-08, owner decision on review `ci-b3n1u` FU-2; chief ruling of 14:26Z on `ri-qlh.22`).** Dead or infeasible code grants nothing: it stamps no source, opens no storage, supplies no evidence and hides no `R0103`. Typed and result-use analysis still check it, so their dead and pruned variants stay `Incomplete` or keep their diagnostic. Ownership does not analyse it (as Rust does: rust-lang/rust#91377), so an ownership finding there is not reported and the root is decided by its reachable code. The tests are in `m5/dead_regions.rs`.
 
 ## 7. A cached determination is keyed by its premises
 
