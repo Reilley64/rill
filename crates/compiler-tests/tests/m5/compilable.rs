@@ -709,8 +709,8 @@ fn the_rule_meters_the_acceptance_program_exactly() {
         "compilable::the_rule_meters_the_acceptance_program_exactly",
         include_str!("../../../../prototypes/00-hello.rill"),
         Verdict::Compilable,
-        (29090, 857),
-        Some((28257, 707)),
+        (29106, 857),
+        Some((29090, 857)),
     );
 }
 
