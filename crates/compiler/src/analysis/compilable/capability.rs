@@ -868,12 +868,12 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
             if facts.is_bridge(callee, budget)? {
                 continue;
             }
-            let published = if same_declaration(&call.callee, callee, budget)? {
+            let published = if same_declaration(call.callee, callee, budget)? {
                 Some(&call.substitution)
             } else {
                 match &call.selection {
                     Some(selection)
-                        if same_declaration(&selection.implementation, callee, budget)? =>
+                        if same_declaration(selection.implementation, callee, budget)? =>
                     {
                         Some(&selection.substitution)
                     }
