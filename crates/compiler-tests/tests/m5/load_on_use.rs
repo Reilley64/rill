@@ -550,6 +550,13 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                 )
                 .unwrap();
                 assert!(alone.statistics().max_depth <= before.max_depth);
+                super::roots::assert_limits(
+                    &receipt,
+                    string,
+                    BodyOwner::Declaration(&append.id),
+                    &alone,
+                    (2220, 163, 5),
+                );
             }
         },
     );

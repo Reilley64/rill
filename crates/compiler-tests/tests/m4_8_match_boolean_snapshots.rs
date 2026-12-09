@@ -599,11 +599,15 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         });
     }
 
-    for (name, source, old) in [
-        ("pre", PRE, (436691, 56330, 12)),
-        ("computed", COMPUTED, (437927, 56563, 12)),
+    for (name, source, exact) in [
+        ("pre", PRE, (436596, 56330, 12)),
+        ("computed", COMPUTED, (437832, 56563, 12)),
     ] {
-        installed(&root, name, source, Some(old), checked);
+        installed(&root, name, source, None, |report| {
+            checked(report);
+            let stats = report.statistics();
+            crate::limit::assert_triple((stats.work, stats.entries, stats.max_depth), exact, name);
+        });
     }
 
     for (name, source, exact) in [
