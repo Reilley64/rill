@@ -74,6 +74,8 @@ Storage is spent twice: as entries and as work. A vector, state clone or tempora
 - **Check:** each new `Vec`, `clone()` of analysis state or collected temporary has a `budget.reserve(n)` on the path before it, with `n` covering the allocation.
 - **Example:** `ac1db04b` adds `frame.budget.reserve(1)?` before the scoped child parameter is allocated.
 
+**Note (2026-12-09, chief of staff, ruling on `ri-qlh.22.55`).** A record split across parallel vectors that grow only together, through one function, is covered by one reserve per record. Ownership's slot table is the case: `Slots` (`ownership/build/slots.rs`) holds each slot's local and its `(node, type)` entry in two private vectors, and `Slots::push` is the only way to add to either, so the reserve a caller makes for a slot covers both entries. An entry's type is an `Arc` clone, which allocates nothing; a record whose parts could allocate on their own needs its own reserve.
+
 ## 5. Transparent groups are transparent
 
 `((x))`, `(item)` and `((gate))?` mean what `x`, `item` and `gate?` mean. Grouped forms keep the receipt, add no uses, and charge written depth once per layer, checked before descent.
