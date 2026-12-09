@@ -380,47 +380,74 @@ fn a_standard_module_that_nothing_uses_moves_no_pin() {
     );
 }
 
-#[test]
-fn an_absent_optional_module_costs_the_same_whatever_the_program_loads() {
-    const TYPED: [(usize, usize, usize); 4] = [
-        (29124, 4937, 6),
-        (29758, 5016, 6),
-        (30784, 5095, 6),
-        (31440, 5174, 6),
-    ];
-    installed(
-        "load_on_use::an_absent_optional_module_costs_the_same_whatever_the_program_loads",
-        |request| {
-            for name in ["ma", "mb", "mc"] {
-                fs::write(
-                    request.entry.with_file_name(format!("{name}.rill")),
-                    format!("export function {name}(): i32 {{ return 1i32; }}\n"),
-                )
-                .unwrap();
-            }
-            for request in modes(&request) {
-                for (count, typed) in TYPED.into_iter().enumerate() {
-                    let context = format!("test_mode {} modules {count}", request.test_mode);
-                    let imports: String = ["ma", "mb", "mc"][..count]
-                        .iter()
-                        .map(|name| format!("import {name}::{name};\n"))
-                        .collect();
-                    fs::write(&request.entry, imports).unwrap();
-                    let graph = loader::load_installed(request.clone()).unwrap();
-                    let paths = standard_paths(&graph);
-                    assert!(!paths.contains(&"output.rill"), "{context}");
-                    assert!(!paths.contains(&"string.rill"), "{context}");
-                    let report = analyze_typed(&graph, AnalysisLimits::default());
-                    assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
-                    crate::limit::assert_stats(report.statistics(), statistics(typed), &context);
-                    let report = analyze_typed(&graph, limits(typed));
-                    assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
-                    for short in shorts(typed) {
-                        crate::limit::assert_typed_limit(&analyze_typed(&graph, limits(short)));
-                    }
+#[track_caller]
+fn assert_absent_modules_cost_a_constant(
+    test: &str,
+    prefix: &'static str,
+    absent: &'static [&'static str],
+    pinned: [(usize, usize, usize); 4],
+) {
+    installed(test, |request| {
+        for name in ["ma", "mb", "mc"] {
+            fs::write(
+                request.entry.with_file_name(format!("{name}.rill")),
+                format!("export function {name}(): i32 {{ return 1i32; }}\n"),
+            )
+            .unwrap();
+        }
+        for request in modes(&request) {
+            for (count, typed) in pinned.into_iter().enumerate() {
+                let context = format!("test_mode {} modules {count}", request.test_mode);
+                let imports: String = ["ma", "mb", "mc"][..count]
+                    .iter()
+                    .map(|name| format!("import {name}::{name};\n"))
+                    .collect();
+                fs::write(&request.entry, format!("{prefix}{imports}")).unwrap();
+                let graph = loader::load_installed(request.clone()).unwrap();
+                let paths = standard_paths(&graph);
+                for module in absent {
+                    assert!(!paths.contains(module), "{module} {context}");
+                }
+                let report = analyze_typed(&graph, AnalysisLimits::default());
+                assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
+                crate::limit::assert_stats(report.statistics(), statistics(typed), &context);
+                let report = analyze_typed(&graph, limits(typed));
+                assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
+                for short in shorts(typed) {
+                    crate::limit::assert_typed_limit(&analyze_typed(&graph, limits(short)));
                 }
             }
-        },
+        }
+    });
+}
+
+#[test]
+fn an_absent_optional_module_costs_the_same_whatever_the_program_loads() {
+    assert_absent_modules_cost_a_constant(
+        "load_on_use::an_absent_optional_module_costs_the_same_whatever_the_program_loads",
+        "",
+        &["output.rill", "string.rill", "format.rill", "compare.rill"],
+        [
+            (29124, 4937, 6),
+            (29758, 5016, 6),
+            (30784, 5095, 6),
+            (31440, 5174, 6),
+        ],
+    );
+}
+
+#[test]
+fn an_absent_string_module_costs_a_constant_for_a_program_that_loads_result() {
+    assert_absent_modules_cost_a_constant(
+        "load_on_use::an_absent_string_module_costs_a_constant_for_a_program_that_loads_result",
+        "import std::{Error};\n",
+        &["output.rill", "string.rill", "compare.rill"],
+        [
+            (161519, 27063, 12),
+            (163512, 27142, 12),
+            (165321, 27221, 12),
+            (167133, 27300, 12),
+        ],
     );
 }
 
