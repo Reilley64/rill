@@ -346,11 +346,22 @@ pub(crate) enum OptionalStandard {
     Env,
     Output,
     String,
+    Core,
+    Compare,
+    Format,
 }
 
 impl OptionalStandard {
-    pub(crate) const COUNT: usize = 4;
-    const ALL: [Self; Self::COUNT] = [Self::Routine, Self::Env, Self::Output, Self::String];
+    pub(crate) const COUNT: usize = 7;
+    const ALL: [Self; Self::COUNT] = [
+        Self::Routine,
+        Self::Env,
+        Self::Output,
+        Self::String,
+        Self::Core,
+        Self::Compare,
+        Self::Format,
+    ];
 
     fn path(self) -> &'static str {
         match self {
@@ -358,6 +369,9 @@ impl OptionalStandard {
             Self::Env => "env.rill",
             Self::Output => "output.rill",
             Self::String => "string.rill",
+            Self::Core => "core.rill",
+            Self::Compare => "compare.rill",
+            Self::Format => "format.rill",
         }
     }
 }
