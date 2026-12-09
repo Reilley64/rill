@@ -102,12 +102,7 @@ fn render(graph: &loader::Graph, ty: &compiler::analysis::TypeTerm<'_>) -> Strin
     }
 }
 
-pub(super) fn instances(
-    graph: &loader::Graph,
-    report: &GraphReport<'_>,
-    root: &RootReport<'_>,
-) -> Vec<String> {
-    let _ = report;
+pub(super) fn instances(graph: &loader::Graph, root: &RootReport<'_>) -> Vec<String> {
     let typed = analyze_typed(graph, AnalysisLimits::default());
     let module = graph
         .modules()
@@ -173,10 +168,7 @@ fn one_generic_body_serves_every_instance_and_each_call_keeps_its_own_type_argum
                 .map(|root| root.completion())
                 .collect();
             assert_eq!(roots, [Completion::Checked]);
-            assert_eq!(
-                instances(graph, &report, start),
-                ["<string>", "<&string>", "<i32>"]
-            );
+            assert_eq!(instances(graph, start), ["<string>", "<&string>", "<i32>"]);
             assert_eq!(checked(&report, "function keep"), ["drop value: T"]);
         },
     );
@@ -208,7 +200,7 @@ fn a_generic_body_passes_its_parameter_on_and_a_second_use_is_rejected_once() {
                     ]
                 );
                 let root = function(&report, "function relay");
-                assert_eq!(instances(graph, &report, root), ["<U>"]);
+                assert_eq!(instances(graph, root), ["<U>"]);
             } else {
                 let relay = function(&report, "function relay");
                 assert_eq!(relay.completion(), Completion::SourceRejected);
@@ -286,7 +278,7 @@ fn a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_p
             let (prefix, _, instance, expected) = INSTANCES[index];
             let root = function(&report, prefix);
             assert_eq!(root.completion(), Completion::Checked, "{prefix}");
-            assert_eq!(instances(graph, &report, root), [instance], "{prefix}");
+            assert_eq!(instances(graph, root), [instance], "{prefix}");
             let expected: Vec<_> = expected
                 .iter()
                 .filter(|event| !event.is_empty())
@@ -297,42 +289,65 @@ fn a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_p
     );
 }
 
-const GROUPED: [(&str, &str, Triple); 6] = [
-    ("literal", "keep(\"a\");\n", (3885, 94, 5)),
-    ("literal group", "keep((\"a\"));\n", (3893, 96, 6)),
-    ("literal scope", "{ keep(\"a\"); }\n", (3891, 96, 6)),
-    ("borrow", "let s = \"a\";\nkeep(&s);\n", (3999, 148, 6)),
+const CALL: &str = "call function keep<T>(value: T): void";
+
+const GROUPED: [(&str, &str, Triple, &[&str]); 6] = [
+    (
+        "literal",
+        "keep(\"a\");\n",
+        (3885, 94, 5),
+        &["init \"a\"", CALL],
+    ),
+    (
+        "literal group",
+        "keep((\"a\"));\n",
+        (3893, 96, 6),
+        &["init (\"a\")", CALL],
+    ),
+    (
+        "literal scope",
+        "{ keep(\"a\"); }\n",
+        (3891, 96, 6),
+        &["init \"a\"", CALL],
+    ),
+    (
+        "borrow",
+        "let s = \"a\";\nkeep(&s);\n",
+        (3999, 148, 6),
+        &["init s", "borrow s in &s", CALL, "drop s"],
+    ),
     (
         "borrow groups",
         "let s = \"a\";\nkeep(((&s)));\n",
         (4015, 152, 8),
+        &["init s", "borrow s in ((&s))", CALL, "drop s"],
     ),
-    ("move", "let s = \"a\";\nkeep(s);\n", (3988, 144, 5)),
+    (
+        "move",
+        "let s = \"a\";\nkeep(s);\n",
+        (3988, 144, 5),
+        &["init s", "move s into s", CALL],
+    ),
 ];
 
 #[test]
-fn grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_keep_their_receipt() {
+fn grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_lower_to_their_exact_events() {
     let sources: Vec<String> = GROUPED
         .iter()
-        .map(|(_, body, _)| format!("{}\n{KEEP}{body}", super::IMPORTS))
+        .map(|(_, body, _, _)| format!("{}\n{KEEP}{body}", super::IMPORTS))
         .collect();
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(
-        "generic_calls::grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_keep_their_receipt",
+        "generic_calls::grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_lower_to_their_exact_events",
         &sources,
         |index, graph, receipt| {
-            let (name, _, triple) = GROUPED[index];
+            let (name, _, triple, wanted) = GROUPED[index];
             let (module, targeted) = startup_of(graph, receipt);
             assert_eq!(targeted.completion(), Completion::Checked, "{name}");
             assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             let events = sequence(&report, startup(&report).mir().unwrap());
-            let bare = ["literal", "literal group", "literal scope"].contains(&name);
-            let call = "call function keep<T>(value: T): void".to_owned();
-            assert!(events.contains(&call), "{name}: {events:?}");
-            if bare {
-                assert_eq!(events.len(), 2, "{name}: {events:?}");
-            }
+            assert_eq!(events, wanted, "{name}");
             if crate::limit::reporting() {
                 return;
             }

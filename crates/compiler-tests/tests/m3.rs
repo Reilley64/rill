@@ -1442,7 +1442,7 @@ fn real_stdlib(f: &Fixture) {
 }
 
 #[test]
-fn source_only_load_resolves_std_log_and_panic_through_the_facade_table() {
+fn source_only_load_resolves_std_log_and_panic_to_the_output_module() {
     for (source, names) in [
         ("import std::log; log(\"x\");", &["log"][..]),
         (

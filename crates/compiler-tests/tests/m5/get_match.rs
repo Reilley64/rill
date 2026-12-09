@@ -597,7 +597,7 @@ fn the_get_call_carries_the_typed_substitution_of_its_family() {
         |_, graph, receipt| {
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             assert_eq!(
-                instances(graph, &report, startup(&report)),
+                instances(graph, startup(&report)),
                 lines(&["<&List<string>, u64, &string>"])
             );
         },

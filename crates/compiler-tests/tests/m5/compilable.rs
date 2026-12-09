@@ -1,6 +1,7 @@
 use super::roots::fixture_with_main;
 use super::*;
 use compiler::analysis::Statistics;
+use compiler::analysis::compilable::capability::Shape;
 use compiler::analysis::compilable::{
     Blocker, CheckedBody, Compilability, CompilableProgram, ProgramAnalysis, UNSUPPORTED_SHAPE,
     compilable_program,
@@ -123,6 +124,11 @@ fn compilable<'r, 'g>(result: Compilability<'r, 'g>) -> CompilableProgram<'r, 'g
     }
 }
 
+fn assert_shapes(program: &CompilableProgram<'_, '_>, wanted: &[Shape]) {
+    let wanted: std::collections::BTreeSet<_> = wanted.iter().copied().collect();
+    assert_eq!(program.shapes(), &wanted);
+}
+
 fn starts(body: &CheckedBody<'_, '_>) -> String {
     let bytes = body.site().span.bytes();
     let end = bytes.iter().position(|&b| b == b'(').unwrap_or(bytes.len());
@@ -208,7 +214,33 @@ fn assert_template_view_refused(test: &str, body: &str) {
     );
 }
 
-fn assert_literal_view_admitted(test: &str, body: &str) {
+const DIRECT_VIEW_SHAPES: [Shape; 10] = [
+    Shape::Goto,
+    Shape::Return,
+    Shape::FinishStartup,
+    Shape::Nothing,
+    Shape::BorrowStaticText,
+    Shape::Call,
+    Shape::Cleanup,
+    Shape::EndStorage,
+    Shape::TextViewParameter,
+    Shape::VoidResult,
+];
+const BOUND_VIEW_SHAPES: [Shape; 11] = [
+    Shape::Goto,
+    Shape::Return,
+    Shape::FinishStartup,
+    Shape::Nothing,
+    Shape::BorrowStaticText,
+    Shape::CopyInto,
+    Shape::Call,
+    Shape::Cleanup,
+    Shape::EndStorage,
+    Shape::TextViewParameter,
+    Shape::VoidResult,
+];
+
+fn assert_literal_view_admitted(test: &str, body: &str, shapes: &[Shape]) {
     let program = format!("{READY}{body}");
     check(
         &format!("compilable::{test}"),
@@ -216,11 +248,7 @@ fn assert_literal_view_admitted(test: &str, body: &str) {
         "",
         |graph, typed, report| {
             let program = compilable(rule(graph, typed, report));
-            assert!(
-                program
-                    .shapes()
-                    .contains(&compiler::analysis::compilable::capability::Shape::BorrowStaticText)
-            );
+            assert_shapes(&program, shapes);
         },
     );
 }
@@ -246,6 +274,7 @@ fn a_static_view_of_a_string_literal_is_admitted() {
     assert_literal_view_admitted(
         "a_static_view_of_a_string_literal_is_admitted",
         "ready(&\"x\");\n",
+        &DIRECT_VIEW_SHAPES,
     );
 }
 
@@ -254,6 +283,7 @@ fn a_bound_static_view_of_a_string_literal_is_admitted() {
     assert_literal_view_admitted(
         "a_bound_static_view_of_a_string_literal_is_admitted",
         "let view = &\"x\";\nready(view);\n",
+        &BOUND_VIEW_SHAPES,
     );
 }
 
@@ -870,17 +900,24 @@ fn a_generic_function_reached_only_with_strings_is_compilable_and_names_its_shap
             let program = compilable(rule(graph, typed, report));
             let functions: Vec<_> = program.functions().iter().map(starts).collect();
             assert_eq!(functions, ["function keep<T>", "function relay<U>"]);
-            let shapes = program.shapes();
-            assert!(
-                shapes.contains(&compiler::analysis::compilable::capability::Shape::GenericCall)
-            );
-            assert!(
-                shapes.contains(&compiler::analysis::compilable::capability::Shape::TextParameter)
-            );
-            assert!(
-                shapes.contains(
-                    &compiler::analysis::compilable::capability::Shape::TextViewParameter
-                )
+            assert_shapes(
+                &program,
+                &[
+                    Shape::Goto,
+                    Shape::Return,
+                    Shape::FinishStartup,
+                    Shape::Nothing,
+                    Shape::InitializeText,
+                    Shape::BorrowShared,
+                    Shape::MoveInto,
+                    Shape::Call,
+                    Shape::GenericCall,
+                    Shape::Cleanup,
+                    Shape::DropText,
+                    Shape::TextParameter,
+                    Shape::TextViewParameter,
+                    Shape::VoidResult,
+                ],
             );
         },
     );
@@ -946,7 +983,6 @@ log(&greeting);
 
 #[test]
 fn the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_uses() {
-    use compiler::analysis::compilable::capability::Shape;
     let main = format!("{}\n{HELLO}", super::IMPORTS);
     fixture_with_main(
         "compilable::the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_uses",
@@ -975,28 +1011,50 @@ fn the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_use
                     ("output.rill".to_owned(), "implement log".to_owned()),
                 ]
             );
-            for shape in [
-                Shape::Branch,
-                Shape::InitializeInteger,
-                Shape::TestVariant,
-                Shape::TakePayload,
-                Shape::Export,
-                Shape::DisposeListText,
-                Shape::DisposeListBytes,
-                Shape::ReferenceParameter,
-                Shape::ScalarParameter,
-                Shape::AggregateResult,
-                Shape::GenericCall,
-            ] {
-                assert!(program.shapes().contains(&shape), "{shape:?}");
-            }
+            assert_shapes(
+                &program,
+                &[
+                    Shape::Goto,
+                    Shape::Return,
+                    Shape::FinishStartup,
+                    Shape::Nothing,
+                    Shape::InitializeText,
+                    Shape::BorrowStaticText,
+                    Shape::BorrowShared,
+                    Shape::BorrowExclusive,
+                    Shape::ReborrowExclusive,
+                    Shape::CopyInto,
+                    Shape::Call,
+                    Shape::GenericCall,
+                    Shape::WriteLine,
+                    Shape::AppendText,
+                    Shape::Panic,
+                    Shape::Cleanup,
+                    Shape::EndStorage,
+                    Shape::DropText,
+                    Shape::Branch,
+                    Shape::InitializeInteger,
+                    Shape::TestVariant,
+                    Shape::TakePayload,
+                    Shape::Export,
+                    Shape::DisposeListText,
+                    Shape::DisposeListBytes,
+                    Shape::TextParameter,
+                    Shape::TextViewParameter,
+                    Shape::ExclusiveTextParameter,
+                    Shape::ReferenceParameter,
+                    Shape::ScalarParameter,
+                    Shape::AggregateResult,
+                    Shape::VoidResult,
+                    Shape::NeverResult,
+                ],
+            );
         },
     );
 }
 
 #[test]
 fn the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_a_text_drop() {
-    use compiler::analysis::compilable::capability::Shape;
     let program = "import std::panic;\nimport std::env::inputs;\nguard let snapshot = inputs() else { panic(\"a\"); }\n";
     check(
         "compilable::the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_a_text_drop",
@@ -1004,10 +1062,29 @@ fn the_startup_inputs_alone_are_cleaned_by_the_bytes_list_disposal_and_never_by_
         "",
         |graph, typed, report| {
             let program = compilable(rule(graph, typed, report));
-            let shapes = program.shapes();
-            assert!(shapes.contains(&Shape::DisposeListBytes));
-            assert!(!shapes.contains(&Shape::DropText));
-            assert!(!shapes.contains(&Shape::DisposeListText));
+            assert_shapes(
+                &program,
+                &[
+                    Shape::Goto,
+                    Shape::Return,
+                    Shape::FinishStartup,
+                    Shape::Nothing,
+                    Shape::InitializeText,
+                    Shape::BorrowShared,
+                    Shape::Call,
+                    Shape::Panic,
+                    Shape::Cleanup,
+                    Shape::EndStorage,
+                    Shape::Branch,
+                    Shape::TestVariant,
+                    Shape::TakePayload,
+                    Shape::Export,
+                    Shape::DisposeListBytes,
+                    Shape::TextParameter,
+                    Shape::AggregateResult,
+                    Shape::NeverResult,
+                ],
+            );
         },
     );
 }
