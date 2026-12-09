@@ -533,6 +533,7 @@ fn assert_cost(
                 .collect();
             assert_eq!(found, wanted);
         }
+        (Outcome::Other(text), _) => panic!("unexpected outcome at the exact cap: {text}"),
         (other, _) => panic!("unexpected outcome at the exact cap: {other:?}"),
     }
     for short in [limits(work - 1, entries), limits(work, entries - 1)] {
