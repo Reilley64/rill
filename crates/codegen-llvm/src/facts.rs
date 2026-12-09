@@ -156,7 +156,7 @@ impl<'a, 'g> Facts<'a, 'g> {
             .collect()
     }
 
-    pub fn is_text(&self, ty: &Type) -> bool {
+    pub fn is_string_or_bytes(&self, ty: &Type) -> bool {
         *ty == Type::Primitive("string") || self.is_bytes(ty)
     }
 
@@ -209,7 +209,7 @@ impl<'a, 'g> Facts<'a, 'g> {
             Type::Reference {
                 mutable: false,
                 referent,
-            } if self.is_text(referent) => word(Repr::View, 16),
+            } if self.is_string_or_bytes(referent) => word(Repr::View, 16),
             Type::Reference { .. } => word(Repr::Pointer, 8),
             Type::Nominal { declaration, .. } if Some(declaration.ordinal) == self.list => {
                 word(Repr::Pointer, 8)
@@ -231,7 +231,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                                 ))
                             })
                             .collect::<Option<Vec<_>>>()?;
-                        let (members, size, align) = self.place(members, 0)?;
+                        let (members, size, align) = self.lay_out_members(members, 0)?;
                         Some(Layout {
                             repr: Repr::Record(members),
                             size,
@@ -268,7 +268,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                         let mut payload_align = 1;
                         let mut laid = Vec::new();
                         for (declaration, types) in payloads {
-                            let (members, size, align) = self.place(types, 0)?;
+                            let (members, size, align) = self.lay_out_members(types, 0)?;
                             payload_align = payload_align.max(align);
                             laid.push((declaration, members, size));
                         }
@@ -303,7 +303,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         }
     }
 
-    fn place(
+    fn lay_out_members(
         &self,
         types: Vec<(Type, Option<DeclarationOrdinal>)>,
         start: u64,

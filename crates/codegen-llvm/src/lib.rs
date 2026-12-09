@@ -27,9 +27,10 @@ use std::path::Path;
 ///
 /// The object defines exactly two external symbols, `rill_startup` (the
 /// entry module's startup body) and `rill_startup_cleanup`, and needs the
-/// runtime's `rill_rt_allocate`,
-/// `rill_rt_release`, `rill_rt_write_line` and `rill_rt_panic`. Everything
-/// else is internal. The runtime owns `main`.
+/// runtime's `rill_rt_allocate`, `rill_rt_grow`, `rill_rt_release`,
+/// `rill_rt_write_line`, `rill_rt_panic`, `rill_rt_inputs_capture`,
+/// `rill_rt_args_decode`, `rill_rt_list_w24_get` and `rill_rt_list_w24_dispose`.
+/// Everything else is internal. The runtime owns `main`.
 ///
 /// The LLVM verifier checks the module before anything is written: nothing is
 /// written on an error.

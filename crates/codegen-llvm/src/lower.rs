@@ -61,7 +61,7 @@ enum Flow {
     Diverged,
 }
 
-fn emit<T>(result: Result<T, BuilderError>) -> Result<T, BackendError> {
+fn built<T>(result: Result<T, BuilderError>) -> Result<T, BackendError> {
     result.map_err(|error| BackendError::internal(error.to_string()))
 }
 
@@ -357,7 +357,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
     ) -> Result<PointerValue<'ctx>, BackendError> {
         let resume = self.builder.get_insert_block();
         self.builder.position_at_end(frame.entry);
-        let pointer = emit(self.builder.build_alloca(self.storage(layout), "slot"));
+        let pointer = built(self.builder.build_alloca(self.storage(layout), "slot"));
         if let Some(resume) = resume {
             self.builder.position_at_end(resume);
         }
@@ -403,16 +403,16 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 match parameter.passing {
                     Passing::Text => {
                         for index in 0..3 {
-                            emit(self.builder.build_store(self.field(ptr, index)?, next()?))?;
+                            built(self.builder.build_store(self.field(ptr, index)?, next()?))?;
                         }
                     }
                     Passing::View => {
                         for index in 0..2 {
-                            emit(self.builder.build_store(self.field(ptr, index)?, next()?))?;
+                            built(self.builder.build_store(self.field(ptr, index)?, next()?))?;
                         }
                     }
                     _ => {
-                        emit(self.builder.build_store(ptr, next()?))?;
+                        built(self.builder.build_store(ptr, next()?))?;
                     }
                 }
                 ptr
@@ -458,21 +458,21 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             };
             match block.terminator {
                 Terminator::Goto(next) => {
-                    emit(self.builder.build_unconditional_branch(target(next)?))?;
+                    built(self.builder.build_unconditional_branch(target(next)?))?;
                 }
                 Terminator::Branch { yes, no } => {
                     let condition = frame
                         .condition
                         .take()
                         .ok_or_else(|| BackendError::internal("a branch with no test"))?;
-                    emit(self.builder.build_conditional_branch(
+                    built(self.builder.build_conditional_branch(
                         condition,
                         target(yes)?,
                         target(no)?,
                     ))?;
                 }
                 Terminator::Return | Terminator::FinishStartup => {
-                    emit(self.builder.build_return(None))?;
+                    built(self.builder.build_return(None))?;
                 }
                 Terminator::FinishExpectation => {
                     return Err(BackendError::unsupported(block.site, "an expectation"));
@@ -480,7 +480,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             }
         }
         self.builder.position_at_end(entry);
-        emit(self.builder.build_unconditional_branch(first))?;
+        built(self.builder.build_unconditional_branch(first))?;
         Ok(())
     }
 
@@ -492,7 +492,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         );
         self.builder
             .position_at_end(self.context.append_basic_block(function, "entry"));
-        emit(self.builder.build_return(None))?;
+        built(self.builder.build_return(None))?;
         Ok(())
     }
 
@@ -548,7 +548,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
         // SAFETY: every offset comes from a layout of the storage `pointer` addresses.
         unsafe {
-            emit(self.builder.build_gep(
+            built(self.builder.build_gep(
                 self.context.i8_type(),
                 pointer,
                 &[self.word.const_int(bytes, false)],
@@ -586,7 +586,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             )
                         })?;
                         let ty = self.int(bits);
-                        emit(
+                        built(
                             self.builder
                                 .build_store(slot.ptr, ty.const_int(value, false)),
                         )?;
@@ -609,11 +609,11 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let holder = self.place(frame, holder, site)?;
                 let pointer = self.literal(&bytes);
                 let length = self.word.const_int(bytes.len() as u64, false);
-                emit(
+                built(
                     self.builder
                         .build_store(self.field(holder.ptr, 0)?, pointer),
                 )?;
-                emit(self.builder.build_store(self.field(holder.ptr, 1)?, length))?;
+                built(self.builder.build_store(self.field(holder.ptr, 1)?, length))?;
             }
             Operation::Borrow {
                 source,
@@ -624,16 +624,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let holder = self.place(frame, holder, site)?;
                 match (exclusive, &holder.layout.repr) {
                     (false, Repr::View) => {
-                        let pointer = self.load_pointer(self.field(source.ptr, 0)?)?;
-                        let length = self.load_word(self.field(source.ptr, 1)?)?;
-                        emit(
+                        let (pointer, length) = self.load_view(source.ptr)?;
+                        built(
                             self.builder
                                 .build_store(self.field(holder.ptr, 0)?, pointer),
                         )?;
-                        emit(self.builder.build_store(self.field(holder.ptr, 1)?, length))?;
+                        built(self.builder.build_store(self.field(holder.ptr, 1)?, length))?;
                     }
                     (_, Repr::Pointer) => {
-                        emit(self.builder.build_store(holder.ptr, source.ptr))?;
+                        built(self.builder.build_store(holder.ptr, source.ptr))?;
                     }
                     _ => return Err(BackendError::unsupported(site, "a borrow of this type")),
                 }
@@ -646,14 +645,13 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let parent = self.place(frame, parent, site)?;
                 let holder = self.place(frame, holder, site)?;
                 let cell = self.load_pointer(parent.ptr)?;
-                emit(self.builder.build_store(holder.ptr, cell))?;
+                built(self.builder.build_store(holder.ptr, cell))?;
             }
             Operation::AppendText { target, text } => {
                 let target = self.place(frame, target, site)?;
                 let text = self.place(frame, text, site)?;
                 let cell = self.load_pointer(target.ptr)?;
-                let pointer = self.load_pointer(self.field(text.ptr, 0)?)?;
-                let length = self.load_word(self.field(text.ptr, 1)?)?;
+                let (pointer, length) = self.load_view(text.ptr)?;
                 self.append_text(cell, pointer, length)?;
             }
             Operation::Copy {
@@ -694,8 +692,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             } => return self.call(frame, block, callee, arguments, into.as_ref()),
             Operation::WriteLine { text } => {
                 let text = self.place(frame, text, site)?;
-                let pointer = self.load_pointer(self.field(text.ptr, 0)?)?;
-                let length = self.load_word(self.field(text.ptr, 1)?)?;
+                let (pointer, length) = self.load_view(text.ptr)?;
                 self.call_runtime(
                     "rill_rt_write_line",
                     self.context
@@ -706,8 +703,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             }
             Operation::Panic { message } => {
                 let message = self.place(frame, message, site)?;
-                let pointer = self.load_pointer(self.field(message.ptr, 0)?)?;
-                let length = self.load_word(self.field(message.ptr, 1)?)?;
+                let (pointer, length) = self.load_view(message.ptr)?;
                 let function = self.runtime(
                     "rill_rt_panic",
                     self.context
@@ -719,11 +715,11 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     self.context
                         .create_enum_attribute(Attribute::get_named_enum_kind_id("noreturn"), 0),
                 );
-                emit(
+                built(
                     self.builder
                         .build_call(function, &[pointer.into(), length.into()], ""),
                 )?;
-                emit(self.builder.build_unreachable())?;
+                built(self.builder.build_unreachable())?;
                 return Ok(Flow::Diverged);
             }
             Operation::Drop(place) => self.drop_place(frame, place, site)?,
@@ -751,7 +747,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
                 let tag = self.load_tag(&operand)?;
                 let expected = tag.get_type().const_int(index as u64, false);
-                frame.condition = Some(emit(self.builder.build_int_compare(
+                frame.condition = Some(built(self.builder.build_int_compare(
                     IntPredicate::EQ,
                     tag,
                     expected,
@@ -821,11 +817,11 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             return Err(BackendError::internal("a tag of a non-enum"));
         };
         let ty = self.int(tag_bits);
-        Ok(emit(self.builder.build_load(ty, slot.ptr, "tag"))?.into_int_value())
+        Ok(built(self.builder.build_load(ty, slot.ptr, "tag"))?.into_int_value())
     }
 
     fn store_tag(&self, ptr: PointerValue<'ctx>, index: u64) -> Result<(), BackendError> {
-        emit(
+        built(
             self.builder
                 .build_store(ptr, self.context.i8_type().const_int(index, false)),
         )?;
@@ -839,7 +835,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         size: u64,
     ) -> Result<(), BackendError> {
         if size > 0 {
-            emit(
+            built(
                 self.builder
                     .build_memcpy(into, 1, from, 1, self.word.const_int(size, false)),
             )?;
@@ -913,28 +909,30 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             }
             match parameter.passing {
                 Passing::Text => {
-                    words.push(self.load_pointer(self.field(slot.ptr, 0)?)?.into());
-                    words.push(self.load_word(self.field(slot.ptr, 1)?)?.into());
+                    let (pointer, length) = self.load_view(slot.ptr)?;
+                    words.push(pointer.into());
+                    words.push(length.into());
                     words.push(self.load_word(self.field(slot.ptr, 2)?)?.into());
                 }
                 Passing::View => {
-                    words.push(self.load_pointer(self.field(slot.ptr, 0)?)?.into());
-                    words.push(self.load_word(self.field(slot.ptr, 1)?)?.into());
+                    let (pointer, length) = self.load_view(slot.ptr)?;
+                    words.push(pointer.into());
+                    words.push(length.into());
                 }
                 Passing::Pointer => words.push(self.load_pointer(slot.ptr)?.into()),
                 Passing::Storage => words.push(slot.ptr.into()),
                 Passing::Scalar(bits) => {
                     let ty = self.int(bits);
-                    words.push(emit(self.builder.build_load(ty, slot.ptr, "scalar"))?.into());
+                    words.push(built(self.builder.build_load(ty, slot.ptr, "scalar"))?.into());
                 }
             }
         }
-        let called = emit(self.builder.build_call(function, &words, ""))?;
+        let called = built(self.builder.build_call(function, &words, ""))?;
         if let Some(layout) = result {
             called.add_attribute(AttributeLoc::Param(0), self.sret(&layout));
         }
         if signature.never {
-            emit(self.builder.build_unreachable())?;
+            built(self.builder.build_unreachable())?;
             return Ok(Flow::Diverged);
         }
         Ok(Flow::Continue)
@@ -959,9 +957,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     self.pointer.fn_type(&[], false),
                     &[],
                 )?;
-                let failed = emit(self.builder.build_is_null(handle, "failed"))?;
+                let failed = built(self.builder.build_is_null(handle, "failed"))?;
                 let kind = self.context.i8_type().const_zero();
-                self.finish_result(frame, &result, handle, failed, kind, site)
+                self.store_result(frame, &result, handle, failed, kind, site)
             }
             Bridge::DecodeArguments => {
                 let [argument] = arguments else {
@@ -993,7 +991,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         align: 1,
                     },
                 )?;
-                emit(
+                built(
                     self.builder
                         .build_store(error, self.context.i8_type().const_zero()),
                 )?;
@@ -1003,13 +1001,13 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         .fn_type(&[self.pointer.into(), self.pointer.into()], false),
                     &[handle.into(), error.into()],
                 )?;
-                let failed = emit(self.builder.build_is_null(decoded, "failed"))?;
-                let kind = emit(
+                let failed = built(self.builder.build_is_null(decoded, "failed"))?;
+                let kind = built(
                     self.builder
                         .build_load(self.context.i8_type(), error, "kind"),
                 )?
                 .into_int_value();
-                self.finish_result(frame, &result, decoded, failed, kind, site)
+                self.store_result(frame, &result, decoded, failed, kind, site)
             }
             Bridge::ListLookup => {
                 let [list, index] = arguments else {
@@ -1029,7 +1027,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 if !self
                     .facts
                     .is_list(referent)
-                    .is_some_and(|element| self.facts.is_text(element))
+                    .is_some_and(|element| self.facts.is_string_or_bytes(element))
                 {
                     return Err(BackendError::unsupported(site, "a lookup in this list"));
                 }
@@ -1045,14 +1043,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     .ok_or_else(|| BackendError::internal("a Some with no payload"))?;
                 let held = self.load_pointer(list.ptr)?;
                 let handle = self.load_pointer(held)?;
-                let index = emit(self.builder.build_load(self.word, index.ptr, "index"))?;
+                let index = built(self.builder.build_load(self.word, index.ptr, "index"))?;
                 let element = self.call_pointer(
                     "rill_rt_list_w24_get",
                     self.pointer
                         .fn_type(&[self.pointer.into(), self.word.into()], false),
                     &[handle.into(), index.into()],
                 )?;
-                let missing = emit(self.builder.build_is_null(element, "missing"))?;
+                let missing = built(self.builder.build_is_null(element, "missing"))?;
                 let found = self
                     .context
                     .append_basic_block(frame.function, "lookup.some");
@@ -1062,21 +1060,21 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let done = self
                     .context
                     .append_basic_block(frame.function, "lookup.done");
-                emit(self.builder.build_conditional_branch(missing, none, found))?;
+                built(self.builder.build_conditional_branch(missing, none, found))?;
                 self.builder.position_at_end(found);
                 self.store_tag(result.ptr, 0)?;
                 self.copy_bytes(self.offset(result.ptr, some.offset)?, element, 16)?;
-                emit(self.builder.build_unconditional_branch(done))?;
+                built(self.builder.build_unconditional_branch(done))?;
                 self.builder.position_at_end(none);
                 self.store_tag(result.ptr, 1)?;
-                emit(self.builder.build_unconditional_branch(done))?;
+                built(self.builder.build_unconditional_branch(done))?;
                 self.builder.position_at_end(done);
                 Ok(())
             }
         }
     }
 
-    fn finish_result(
+    fn store_result(
         &mut self,
         frame: &Frame<'ctx>,
         result: &Slot<'ctx>,
@@ -1131,17 +1129,17 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let done = self
             .context
             .append_basic_block(frame.function, "result.done");
-        emit(
+        built(
             self.builder
                 .build_conditional_branch(failed, failed_block, succeeded),
         )?;
         self.builder.position_at_end(succeeded);
         self.store_tag(result.ptr, 0)?;
-        emit(
+        built(
             self.builder
                 .build_store(self.offset(result.ptr, held)?, handle),
         )?;
-        emit(self.builder.build_unconditional_branch(done))?;
+        built(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(failed_block);
         self.store_tag(result.ptr, 1)?;
         self.build_error(
@@ -1150,7 +1148,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             kind,
             site,
         )?;
-        emit(self.builder.build_unconditional_branch(done))?;
+        built(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);
         Ok(())
     }
@@ -1175,7 +1173,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 "an error with other fields",
             ));
         };
-        emit(self.builder.build_memset(
+        built(self.builder.build_memset(
             at,
             1,
             self.context.i8_type().const_zero(),
@@ -1190,12 +1188,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let (Some(code), Some(file)) = (payload_members.first(), location_members.first()) else {
             return Err(BackendError::unsupported(site, "an error with empty parts"));
         };
-        emit(
+        built(
             self.builder
                 .build_store(self.offset(at, payload.offset + code.offset)?, kind),
         )?;
         let empty = self.literal(&[]);
-        emit(
+        built(
             self.builder
                 .build_store(self.offset(at, location.offset + file.offset)?, empty),
         )?;
@@ -1217,7 +1215,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
     ) -> Result<(), BackendError> {
         let slot = self.place(frame, place, site)?;
         if let Some(glue) = self.drop_glue(&slot.ty, site)? {
-            emit(self.builder.build_call(glue, &[slot.ptr.into()], ""))?;
+            built(self.builder.build_call(glue, &[slot.ptr.into()], ""))?;
         }
         Ok(())
     }
@@ -1228,11 +1226,11 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         site: Site<'_>,
     ) -> Result<Option<FunctionValue<'ctx>>, BackendError> {
         let name = if let Some(element) = self.facts.is_list(ty) {
-            if !self.facts.is_text(element) {
+            if !self.facts.is_string_or_bytes(element) {
                 return Err(BackendError::unsupported(site, "a drop of this list"));
             }
             format!("rill.drop.list<{}>", self.facts.glue_name(element))
-        } else if self.facts.is_text(ty) {
+        } else if self.facts.is_string_or_bytes(ty) {
             format!("rill.drop.{}", self.facts.glue_name(ty))
         } else {
             return match self.layout(ty)?.repr {
@@ -1272,19 +1270,19 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     glue.as_global_value().as_pointer_value().into(),
                 ],
             )?;
-            emit(self.builder.build_return(None))?;
+            built(self.builder.build_return(None))?;
         } else {
             let pointer = self.load_pointer(self.field(at, 0)?)?;
             let capacity = self.load_word(self.field(at, 2)?)?;
             let release = self.context.append_basic_block(function, "release");
             let done = self.context.append_basic_block(function, "done");
-            let owns = emit(self.builder.build_int_compare(
+            let owns = built(self.builder.build_int_compare(
                 IntPredicate::NE,
                 capacity,
                 self.word.const_zero(),
                 "owns",
             ))?;
-            emit(self.builder.build_conditional_branch(owns, release, done))?;
+            built(self.builder.build_conditional_branch(owns, release, done))?;
             self.builder.position_at_end(release);
             let one = self.word.const_int(1, false);
             self.call_runtime(
@@ -1295,9 +1293,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 ),
                 &[pointer.into(), capacity.into(), one.into()],
             )?;
-            emit(self.builder.build_unconditional_branch(done))?;
+            built(self.builder.build_unconditional_branch(done))?;
             self.builder.position_at_end(done);
-            emit(self.builder.build_return(None))?;
+            built(self.builder.build_return(None))?;
         }
         if let Some(resume) = resume {
             self.builder.position_at_end(resume);
@@ -1317,18 +1315,28 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         cell: PointerValue<'ctx>,
         index: u32,
     ) -> Result<PointerValue<'ctx>, BackendError> {
-        emit(
+        built(
             self.builder
                 .build_struct_gep(self.cell_type(), cell, index, "field"),
         )
     }
 
     fn load_pointer(&self, at: PointerValue<'ctx>) -> Result<PointerValue<'ctx>, BackendError> {
-        Ok(emit(self.builder.build_load(self.pointer, at, "pointer"))?.into_pointer_value())
+        Ok(built(self.builder.build_load(self.pointer, at, "pointer"))?.into_pointer_value())
     }
 
     fn load_word(&self, at: PointerValue<'ctx>) -> Result<IntValue<'ctx>, BackendError> {
-        Ok(emit(self.builder.build_load(self.word, at, "word"))?.into_int_value())
+        Ok(built(self.builder.build_load(self.word, at, "word"))?.into_int_value())
+    }
+
+    fn load_view(
+        &self,
+        at: PointerValue<'ctx>,
+    ) -> Result<(PointerValue<'ctx>, IntValue<'ctx>), BackendError> {
+        Ok((
+            self.load_pointer(self.field(at, 0)?)?,
+            self.load_word(self.field(at, 1)?)?,
+        ))
     }
 
     fn call_pointer(
@@ -1338,7 +1346,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         arguments: &[BasicMetadataValueEnum<'ctx>],
     ) -> Result<PointerValue<'ctx>, BackendError> {
         let function = self.runtime(name, ty);
-        match emit(self.builder.build_call(function, arguments, name))?.try_as_basic_value() {
+        match built(self.builder.build_call(function, arguments, name))?.try_as_basic_value() {
             ValueKind::Basic(value) => Ok(value.into_pointer_value()),
             ValueKind::Instruction(_) => {
                 Err(BackendError::internal("a runtime call returned no pointer"))
@@ -1358,25 +1366,25 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let pointer = self.load_pointer(self.field(cell, 0)?)?;
         let length = self.load_word(self.field(cell, 1)?)?;
         let capacity = self.load_word(self.field(cell, 2)?)?;
-        let needed = emit(self.builder.build_int_add(length, text_length, "needed"))?;
+        let needed = built(self.builder.build_int_add(length, text_length, "needed"))?;
         let fits =
-            emit(
+            built(
                 self.builder
                     .build_int_compare(IntPredicate::ULE, needed, capacity, "fits"),
             )?;
         let current = self.context.append_basic_block(function, "append.current");
         let grow = self.context.append_basic_block(function, "append.grow");
         let copy = self.context.append_basic_block(function, "append.copy");
-        emit(self.builder.build_conditional_branch(fits, current, grow))?;
+        built(self.builder.build_conditional_branch(fits, current, grow))?;
         self.builder.position_at_end(grow);
-        let doubled = emit(self.builder.build_int_add(capacity, capacity, "doubled"))?;
+        let doubled = built(self.builder.build_int_add(capacity, capacity, "doubled"))?;
         let larger =
-            emit(
+            built(
                 self.builder
                     .build_int_compare(IntPredicate::UGT, doubled, needed, "larger"),
             )?;
         let grown =
-            emit(self.builder.build_select(larger, doubled, needed, "grown"))?.into_int_value();
+            built(self.builder.build_select(larger, doubled, needed, "grown"))?.into_int_value();
         let one = self.word.const_int(1, false);
         let function_grow = self.runtime(
             "rill_rt_grow",
@@ -1390,7 +1398,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 false,
             ),
         );
-        let moved = match emit(self.builder.build_call(
+        let moved = match built(self.builder.build_call(
             function_grow,
             &[pointer.into(), capacity.into(), one.into(), grown.into()],
             "grown",
@@ -1402,26 +1410,26 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 return Err(BackendError::internal("the allocator returned no pointer"));
             }
         };
-        emit(self.builder.build_unconditional_branch(copy))?;
+        built(self.builder.build_unconditional_branch(copy))?;
         self.builder.position_at_end(current);
-        emit(self.builder.build_unconditional_branch(copy))?;
+        built(self.builder.build_unconditional_branch(copy))?;
         self.builder.position_at_end(copy);
-        let backing = emit(self.builder.build_phi(self.pointer, "backing"))?;
+        let backing = built(self.builder.build_phi(self.pointer, "backing"))?;
         backing.add_incoming(&[(&pointer, current), (&moved, grow)]);
-        let room = emit(self.builder.build_phi(self.word, "room"))?;
+        let room = built(self.builder.build_phi(self.word, "room"))?;
         room.add_incoming(&[(&capacity, current), (&grown, grow)]);
         let backing = backing.as_basic_value().into_pointer_value();
         // SAFETY: `backing` holds at least `needed` bytes, so `length` bytes in is in bounds.
         let at = unsafe {
-            emit(
+            built(
                 self.builder
                     .build_gep(self.context.i8_type(), backing, &[length], "end"),
             )?
         };
-        emit(self.builder.build_memcpy(at, 1, text, 1, text_length))?;
-        emit(self.builder.build_store(self.field(cell, 0)?, backing))?;
-        emit(self.builder.build_store(self.field(cell, 1)?, needed))?;
-        emit(
+        built(self.builder.build_memcpy(at, 1, text, 1, text_length))?;
+        built(self.builder.build_store(self.field(cell, 0)?, backing))?;
+        built(self.builder.build_store(self.field(cell, 1)?, needed))?;
+        built(
             self.builder
                 .build_store(self.field(cell, 2)?, room.as_basic_value().into_int_value()),
         )?;
@@ -1441,7 +1449,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         arguments: &[BasicMetadataValueEnum<'ctx>],
     ) -> Result<(), BackendError> {
         let function = self.runtime(name, ty);
-        emit(self.builder.build_call(function, arguments, ""))?;
+        built(self.builder.build_call(function, arguments, ""))?;
         Ok(())
     }
 
@@ -1484,12 +1492,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     .fn_type(&[self.word.into(), self.word.into()], false),
                 &[length.into(), one.into()],
             )?;
-            emit(self.builder.build_memcpy(pointer, 1, source, 1, length))?;
+            built(self.builder.build_memcpy(pointer, 1, source, 1, length))?;
             (pointer, length)
         };
-        emit(self.builder.build_store(self.field(at, 0)?, pointer))?;
-        emit(self.builder.build_store(self.field(at, 1)?, length))?;
-        emit(self.builder.build_store(self.field(at, 2)?, capacity))?;
+        built(self.builder.build_store(self.field(at, 0)?, pointer))?;
+        built(self.builder.build_store(self.field(at, 1)?, length))?;
+        built(self.builder.build_store(self.field(at, 2)?, capacity))?;
         Ok(())
     }
 }

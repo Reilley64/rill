@@ -11,6 +11,7 @@ struct Program {
     test: &'static str,
     source: String,
     status: i32,
+    stdout: &'static str,
     stderr: &'static str,
     covers: &'static [Shape],
 }
@@ -21,6 +22,7 @@ fn programs() -> Vec<Program> {
             test: "a_string_literal_is_initialized_and_logged",
             source: format!("{LOG}log(\"hello\");\n"),
             status: 0,
+            stdout: "hello\n",
             stderr: "",
             covers: &[
                 Shape::Goto,
@@ -43,6 +45,7 @@ fn programs() -> Vec<Program> {
                 "{LOG}function hi(s: &string): void {{ log(s); }}\nhi(&\"through\");\n"
             ),
             status: 0,
+            stdout: "through\n",
             stderr: "",
             covers: &[
                 Shape::BorrowStaticText,
@@ -55,6 +58,7 @@ fn programs() -> Vec<Program> {
             test: "a_named_string_is_moved_into_log",
             source: format!("{LOG}let s = \"moved\";\nlog(s);\n"),
             status: 0,
+            stdout: "moved\n",
             stderr: "",
             covers: &[Shape::MoveInto],
         },
@@ -62,6 +66,7 @@ fn programs() -> Vec<Program> {
             test: "an_exclusive_string_grows_through_append",
             source: format!("{LOG}{APPEND}let mut s = \"a\";\nappend(&mut s, &\"b\");\nlog(&s);\n"),
             status: 0,
+            stdout: "ab\n",
             stderr: "",
             covers: &[
                 Shape::BorrowExclusive,
@@ -75,6 +80,7 @@ fn programs() -> Vec<Program> {
             source: "function keep<T>(value: T): void {}\nfunction relay<U>(value: U): void { keep(value); }\nlet s = \"b\";\nkeep(\"a\");\nkeep(&s);\nrelay(\"c\");\nkeep(\"d\");\n"
                 .to_string(),
             status: 0,
+            stdout: "",
             stderr: "",
             covers: &[Shape::GenericCall],
         },
@@ -82,6 +88,7 @@ fn programs() -> Vec<Program> {
             test: "the_acceptance_program_lowers_every_construct_it_uses",
             source: support::HELLO.to_string(),
             status: 0,
+            stdout: "Hello world\n",
             stderr: "",
             covers: &[
                 Shape::Branch,
@@ -100,6 +107,7 @@ fn programs() -> Vec<Program> {
             test: "a_panic_ends_the_program_with_status_101",
             source: format!("{PANIC}panic(\"x\");\n"),
             status: 101,
+            stdout: "",
             stderr: "panic: x\n",
             covers: &[Shape::Panic, Shape::NeverResult],
         },
@@ -118,6 +126,7 @@ fn lowers(test: &str) {
     assert!(built.object().exists());
     let output = built.run();
     assert_eq!(output.status.code(), Some(program.status), "{output:?}");
+    assert_eq!(output.stdout, program.stdout.as_bytes(), "{output:?}");
     assert_eq!(output.stderr, program.stderr.as_bytes(), "{output:?}");
     let found: BTreeSet<_> = built.shapes.iter().map(String::as_str).collect();
     for shape in program.covers {
