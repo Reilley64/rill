@@ -62,22 +62,22 @@ depends = ["doctor"]
 run = "python tools/ci_head.py"
 
 [tasks."repin:report"]
-description = "Run every compiler test in its own process, two at a time, and write each moved pin and each failure that is not a pin to target/repin/report.json (mise run repin:report -- --bin m5 --filter <text> --jobs <n>)"
+description = "Run every compiler test in its own process, two at a time, and write each moved pin, each cap now short, each old cap that still holds and each failure that is not a pin to target/repin/report.json, with a cluster table (mise run repin:report -- --bin m5 --filter <text> --jobs <n>); repin:count writes the same file"
 depends = ["doctor"]
 run = "python tools/repin.py report"
 
 [tasks."repin:apply"]
-description = "Rewrite the numeric pins that target/repin/report.json lists in the test sources; refuses outcome changes and old caps, commits nothing"
+description = "Rewrite the numeric pins that target/repin/report.json lists, for the clusters (--cluster=<dw>,<de>,<dd>) and keys (--residual <bin>::<test>#<ordinal>) you name; with neither it applies nothing and prints the cluster table; refuses unnamed pins, caps now short, outcome changes and old caps, commits nothing"
 depends = ["doctor"]
 run = "python tools/repin.py apply"
 
 [tasks."repin:count"]
-description = "Run the repin:report pass and print only counts per family (moved, rising, falling, work change, depth changes), for use before a ticket is briefed"
+description = "Run the repin:report pass, write target/repin/report.json as repin:report does and print the counts per family (moved, rising, falling, work change, depth changes), the cap-now-short, old-cap and stopped-test counts and the cluster table, for use before a ticket is briefed"
 depends = ["doctor"]
 run = "python tools/repin.py count"
 
 [tasks."probe:m5"]
-description = "Print the ownership pipeline's verdicts for the `=== name` sections of a sources file in both load modes (mise run probe:m5 -- <sources file>)"
+description = "Print the typed and graph verdicts and statistics (work, entries, depth) for the `=== name` sections of a sources file in both load modes (mise run probe:m5 -- <sources file>)"
 depends = ["doctor"]
 env = { RILL_M5_PROBE_VERBOSE = "1" }
 run = "sh -c 'RILL_M5_PROBE_SOURCES=$(cd \"$(dirname \"$1\")\" && pwd)/$(basename \"$1\") cargo test --locked --no-default-features -p compiler-tests --test m5 -- --ignored probe_sources --nocapture --test-threads=1' probe:m5"
