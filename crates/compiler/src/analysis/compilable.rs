@@ -679,11 +679,11 @@ fn decide<'r, 'g>(
         budget,
     )?;
     let mut shapes = Shapes::default();
-    for (node, body) in &bodies {
+    for (at, (node, body)) in bodies.iter().enumerate() {
         budget.step(1)?;
         let unadmitted = match node {
             Node::Disposer(_) => Some(body.site()),
-            Node::Source(_) => first_unadmitted(body, &facts, &mut shapes, budget)?,
+            Node::Source(_) => first_unadmitted(body, at, &facts, &mut shapes, budget)?,
         };
         if let Some(site) = unadmitted {
             return Ok(Compilability::Blocked(Blocker::Incomplete { site }));

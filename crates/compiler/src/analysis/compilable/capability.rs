@@ -139,6 +139,7 @@ pub(super) struct Facts<'a, 'g> {
     graph: &'a Graph,
     typed: &'a TypedReport<'g>,
     modules: Vec<&'g ModuleKey>,
+    body_modules: Vec<usize>,
     nodes: Vec<BTreeMap<NodeId, &'a NodeFacts<'g>>>,
     functions: keyed::PathMap<&'g DeclarationId, &'a DeclarationFacts<'g>>,
 }
@@ -151,16 +152,26 @@ impl<'a, 'g> Facts<'a, 'g> {
         budget: &mut Budget,
     ) -> Work<Self> {
         let mut modules: Vec<&'g ModuleKey> = Vec::new();
+        let mut body_modules = Vec::new();
         let mut nodes = Vec::new();
         let mut width = 0usize;
         for module in bodies {
             budget.step(modules.len().max(1))?;
-            if !modules.iter().any(|known| std::ptr::eq(*known, module)) {
-                budget.reserve(2)?;
-                width = width.max(module.path.len().checked_add(1).ok_or(())?);
-                modules.push(module);
-                nodes.push(BTreeMap::new());
-            }
+            budget.reserve(1)?;
+            let at = match modules
+                .iter()
+                .position(|known| std::ptr::eq(*known, module))
+            {
+                Some(at) => at,
+                None => {
+                    budget.reserve(2)?;
+                    width = width.max(module.path.len().checked_add(1).ok_or(())?);
+                    modules.push(module);
+                    nodes.push(BTreeMap::new());
+                    modules.len() - 1
+                }
+            };
+            body_modules.push(at);
         }
         for fact in typed.bodies().typed_nodes() {
             budget.step(modules.len().max(1))?;
@@ -193,51 +204,49 @@ impl<'a, 'g> Facts<'a, 'g> {
             graph,
             typed,
             modules,
+            body_modules,
             nodes,
             functions,
         })
     }
 
-    fn expression(
+    fn table(
         &self,
-        site: Site<'g>,
-        budget: &mut Budget,
-    ) -> Work<Option<&'a crate::analysis::scalars::ExpressionFacts<'g>>> {
-        budget.step(self.modules.len().max(1))?;
-        let Some(at) = self
-            .modules
-            .iter()
-            .position(|known| std::ptr::eq(*known, site.module))
-        else {
-            return Ok(None);
-        };
-        budget.step(self.nodes[at].len().max(1).ilog2() as usize + 1)?;
-        Ok(
-            match self.nodes[at].get(&site.node).map(|fact| &fact.kind) {
-                Some(NodeFactKind::Expression(expression)) => Some(expression),
-                _ => None,
-            },
-        )
+        body: usize,
+        module: &ModuleKey,
+    ) -> Option<&BTreeMap<NodeId, &'a NodeFacts<'g>>> {
+        let at = *self.body_modules.get(body)?;
+        std::ptr::eq(self.modules[at], module).then(|| &self.nodes[at])
     }
 
-    fn string_literal(&self, site: Site<'g>, budget: &mut Budget) -> Work<bool> {
-        Ok(self.expression(site, budget)?.is_some_and(|expression| {
+    fn expression(
+        &self,
+        body: usize,
+        site: Site<'g>,
+    ) -> Option<&'a crate::analysis::scalars::ExpressionFacts<'g>> {
+        match self.table(body, site.module)?.get(&site.node)?.kind {
+            NodeFactKind::Expression(ref expression) => Some(expression),
+            _ => None,
+        }
+    }
+
+    fn string_literal(&self, body: usize, site: Site<'g>) -> bool {
+        self.expression(body, site).is_some_and(|expression| {
             matches!(expression.ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "string")
                 && expression
                     .literal
                     .is_some_and(|literal| literal.value == LiteralValue::Decoded)
-        }))
+        })
     }
 
-    fn plain_call(&self, site: Site<'g>, budget: &mut Budget) -> Work<bool> {
-        Ok(self
-            .expression(site, budget)?
+    fn plain_call(&self, body: usize, site: Site<'g>) -> bool {
+        self.expression(body, site)
             .and_then(|expression| expression.call.as_deref())
-            .is_some_and(|call| call.pipe_input.is_none() && call.defaults.is_empty()))
+            .is_some_and(|call| call.pipe_input.is_none() && call.defaults.is_empty())
     }
 
-    fn integer_literal(&self, site: Site<'g>, budget: &mut Budget) -> Work<bool> {
-        Ok(self.expression(site, budget)?.is_some_and(|expression| {
+    fn integer_literal(&self, body: usize, site: Site<'g>) -> bool {
+        self.expression(body, site).is_some_and(|expression| {
             matches!(expression.ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "u64")
                 && expression.literal.is_some_and(|literal| {
                     matches!(
@@ -248,7 +257,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                         } if u64::try_from(magnitude).is_ok()
                     )
                 })
-        }))
+        })
     }
 
     fn is_bridge(&self, id: &DeclarationId, budget: &mut Budget) -> Work<bool> {
@@ -261,27 +270,18 @@ impl<'a, 'g> Facts<'a, 'g> {
         }
     }
 
-    fn argument_type(
-        &self,
-        module: &ModuleKey,
-        node: NodeId,
-        budget: &mut Budget,
-    ) -> Work<Option<Type<'g>>> {
-        budget.step(self.modules.len().max(1))?;
-        let Some(at) = self.modules.iter().position(|known| **known == *module) else {
-            return Ok(None);
-        };
-        budget.step(self.nodes[at].len().max(1).ilog2() as usize + 1)?;
-        Ok(match self.nodes[at].get(&node).map(|fact| &fact.kind) {
-            Some(NodeFactKind::Expression(expression)) => Some(expression.ty.clone()),
+    fn argument_type(&self, body: usize, module: &ModuleKey, node: NodeId) -> Option<Type<'g>> {
+        match self.table(body, module)?.get(&node)?.kind {
+            NodeFactKind::Expression(ref expression) => Some(expression.ty.clone()),
             _ => None,
-        })
+        }
     }
 
     fn derive(
         &self,
         callee: &DeclarationId,
         call: &crate::analysis::scalars::CallFacts<'g>,
+        body: usize,
         module: &ModuleKey,
         instance: &[Type<'g>],
         budget: &mut Budget,
@@ -299,7 +299,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         let mut found: Vec<Option<Type<'g>>> = vec![None; header.binders.len()];
         for (parameter, &argument) in parameters.iter().zip(&call.arguments) {
             budget.step(1)?;
-            let Some(actual) = self.argument_type(module, argument, budget)? else {
+            let Some(actual) = self.argument_type(body, module, argument) else {
                 return Ok(None);
             };
             let Some(actual) = resolve(&actual, instance, budget)? else {
@@ -667,6 +667,7 @@ impl Shapes {
 
 pub(super) fn first_unadmitted<'g>(
     body: &CheckedBody<'_, 'g>,
+    at_body: usize,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
     budget: &mut Budget,
@@ -690,7 +691,7 @@ pub(super) fn first_unadmitted<'g>(
         if std::mem::replace(&mut seen[at], true) {
             continue;
         }
-        if !operation(block, &mut slots, facts, shapes, budget)? {
+        if !operation(block, at_body, &mut slots, facts, shapes, budget)? {
             return Ok(Some(match &block.operation {
                 Operation::BorrowStatic { literal, .. } => *literal,
                 _ => block.site,
@@ -859,7 +860,7 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
                 continue;
             };
             let Some(call) = facts
-                .expression(block.site, budget)?
+                .expression(at, block.site)
                 .and_then(|expression| expression.call.as_deref())
             else {
                 return Ok(Some(block.site));
@@ -900,7 +901,7 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
                 }
                 None => {
                     let Some(arguments) =
-                        facts.derive(callee, call, block.site.module, &instance, budget)?
+                        facts.derive(callee, call, at, block.site.module, &instance, budget)?
                     else {
                         return Ok(Some(block.site));
                     };
@@ -1014,6 +1015,7 @@ fn plain(place: &Place<'_>) -> bool {
 
 fn operation<'g>(
     block: &Block<'g>,
+    body: usize,
     slots: &mut Slots<'_, 'g>,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
@@ -1025,11 +1027,11 @@ fn operation<'g>(
         Operation::Initialize(place) => {
             if !plain(place) {
                 None
-            } else if facts.string_literal(site, budget)? {
+            } else if facts.string_literal(body, site) {
                 Some(Shape::InitializeText)
             } else {
                 facts
-                    .integer_literal(site, budget)?
+                    .integer_literal(body, site)
                     .then_some(Shape::InitializeInteger)
             }
         }
@@ -1042,7 +1044,7 @@ fn operation<'g>(
         }
         Operation::Export(place) => plain(place).then_some(Shape::Export),
         Operation::BorrowStatic { holder, literal } => {
-            if plain(holder) && facts.string_literal(*literal, budget)? {
+            if plain(holder) && facts.string_literal(body, *literal) {
                 Some(Shape::BorrowStaticText)
             } else {
                 None
@@ -1074,7 +1076,7 @@ fn operation<'g>(
             from,
             into: Some(into),
         } => (plain(from) && plain(into)).then_some(Shape::MoveInto),
-        Operation::Call { .. } => facts.plain_call(site, budget)?.then_some(Shape::Call),
+        Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
         Operation::WriteLine { text } => plain(text).then_some(Shape::WriteLine),
         Operation::Panic { message } => plain(message).then_some(Shape::Panic),
         Operation::Cleanup(actions) => {
