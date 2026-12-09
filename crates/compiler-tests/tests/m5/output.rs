@@ -440,9 +440,11 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
             let (name, _, expected, triple) = PANICS[index];
             let (module, targeted) = startup_report(graph, receipt);
             assert_eq!(targeted.completion(), Completion::Incomplete, "{name}");
+            let blocked = targeted.blocked_at().unwrap();
+            assert_eq!(blocked.module.path, "output.rill", "{name}");
             assert_eq!(
-                targeted.blocked_at().unwrap().module.path,
-                "output.rill",
+                blocked.span.bytes(),
+                include_bytes!("../../../../stdlib/output.rill"),
                 "{name}"
             );
             assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
