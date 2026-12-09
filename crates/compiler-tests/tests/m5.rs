@@ -18,6 +18,8 @@ mod cancellation;
 mod captures;
 #[path = "m5/compilable.rs"]
 mod compilable;
+#[path = "m5/constant_branches.rs"]
+mod constant_branches;
 #[path = "m5/dead_regions.rs"]
 mod dead_regions;
 #[path = "m5/declaration_ordinal.rs"]

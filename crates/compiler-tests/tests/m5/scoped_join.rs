@@ -1936,7 +1936,8 @@ fn grouped_reference_children_charge_depth_and_keep_the_written_escape() {
         function grouped(input: &i32): [&i32,&i32] {
             return join((((([((() => (((input))))), ((() => { let local=((2i32)); return ((&((local)))); }))])))));
         }
-        function skipped(input: &i32): [&i32,&i32] {if(false) { return join([() => { let local=2i32; return &local; }, () => input]); } return [input,input];}
+        function inConstantDeadBranch(input: &i32): [&i32,&i32] {if(false) { return join([() => { let local=2i32; return &local; }, () => input]); } return [input,input];}
+        function afterReturn(input: &i32): [&i32,&i32] {return [input,input]; return join([() => { let local=2i32; return &local; }, () => input]);}
     "#,
         |_, module, receipt| {
             let run = |name: &str, limit| {
@@ -1964,7 +1965,16 @@ fn grouped_reference_children_charge_depth_and_keep_the_written_escape() {
                 },
             );
             crate::limit::assert_body_limit(&capped);
-            assert!(run("skipped", default).mir().is_some());
+            let dead = run("inConstantDeadBranch", default);
+            assert_eq!(dead.completion(), Completion::SourceRejected);
+            assert!(dead.mir().is_none());
+            let [dead_finding] = dead.findings() else {
+                panic!("one failed child export in the constant dead branch")
+            };
+            assert_eq!(dead_finding.code(), "R0202");
+            assert_eq!(dead_finding.site.span.bytes(), b"return &local;");
+            assert_eq!(dead_finding.related.span.bytes(), b"local");
+            assert!(run("afterReturn", default).mir().is_some());
         },
     );
 }

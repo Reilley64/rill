@@ -448,13 +448,13 @@ fwcap-literal	test	main.rill#Startup	6b50f463bb1e2213
 fwcap-literal	test	standard	60bb31f0201d7105
 fwcap-outer-guard	normal	graph	9b003792fff2ded2
 fwcap-outer-guard	normal	main.rill#Function:middle	eec42b59b44041ac
-fwcap-outer-guard	normal	main.rill#Function:outer	c6f163a00c06a385
+fwcap-outer-guard	normal	main.rill#Function:outer	fe396a70e2d66836
 fwcap-outer-guard	normal	main.rill#Function:unsafeBody	5b90b2b372059625
 fwcap-outer-guard	normal	main.rill#Startup	857e5d1e00e3a60f
 fwcap-outer-guard	normal	standard	60bb31f0201d7105
 fwcap-outer-guard	test	graph	9b003792fff2ded2
 fwcap-outer-guard	test	main.rill#Function:middle	eec42b59b44041ac
-fwcap-outer-guard	test	main.rill#Function:outer	c6f163a00c06a385
+fwcap-outer-guard	test	main.rill#Function:outer	fe396a70e2d66836
 fwcap-outer-guard	test	main.rill#Function:unsafeBody	5b90b2b372059625
 fwcap-outer-guard	test	main.rill#Startup	857e5d1e00e3a60f
 fwcap-outer-guard	test	standard	60bb31f0201d7105
@@ -676,12 +676,12 @@ result-order	test	main.rill#Startup	5cd7fb81489758fd
 result-order	test	standard	6b363ae219043f35
 retaining-rc	normal	disposer main.rill#Implementation@2007	a8ae8b1519037f36
 retaining-rc	normal	graph	7dd7409a42662380
-retaining-rc	normal	main.rill#Function:alwaysOuter	0980ec198f88f6f6
+retaining-rc	normal	main.rill#Function:alwaysOuter	0f1135f69fe5ecc7
 retaining-rc	normal	main.rill#Function:backedgeOuter	fdc8caf173c31df5
 retaining-rc	normal	main.rill#Function:bad	63162d73d783f66f
 retaining-rc	normal	main.rill#Function:badCall	8d7d1652530de28d
 retaining-rc	normal	main.rill#Function:badLoop	c1e8ea0d5f202bb3
-retaining-rc	normal	main.rill#Function:breakOnly	00109fec032a0b26
+retaining-rc	normal	main.rill#Function:breakOnly	e8d8244967f37b80
 retaining-rc	normal	main.rill#Function:callerOfNestedBody	f5ae9b0c357e6e9b
 retaining-rc	normal	main.rill#Function:computedOuter	92a28447fe030b42
 retaining-rc	normal	main.rill#Function:constantCaller	9107a4a8c43244b4
@@ -704,7 +704,7 @@ retaining-rc	normal	main.rill#Function:recurse	49531390568d8ed0
 retaining-rc	normal	main.rill#Function:repairInElse	a2eab80fe475309d
 retaining-rc	normal	main.rill#Function:safeBody	359b8e71ba89cd0f
 retaining-rc	normal	main.rill#Function:safeWithOwner	54661c202ca70621
-retaining-rc	normal	main.rill#Function:skippedOuter	4aae2b16e9a5970f
+retaining-rc	normal	main.rill#Function:skippedOuter	165b530eb42379de
 retaining-rc	normal	main.rill#Function:unknownOuter	63f0a096c923d697
 retaining-rc	normal	main.rill#Function:unsafeBody	e3014d6819395adb
 retaining-rc	normal	main.rill#Function:unsafeWithNested	0936a2415881ed17
@@ -713,12 +713,12 @@ retaining-rc	normal	main.rill#Startup	b0cab1f8c41644b9
 retaining-rc	normal	standard	60bb31f0201d7105
 retaining-rc	test	disposer main.rill#Implementation@2007	a8ae8b1519037f36
 retaining-rc	test	graph	7dd7409a42662380
-retaining-rc	test	main.rill#Function:alwaysOuter	0980ec198f88f6f6
+retaining-rc	test	main.rill#Function:alwaysOuter	0f1135f69fe5ecc7
 retaining-rc	test	main.rill#Function:backedgeOuter	fdc8caf173c31df5
 retaining-rc	test	main.rill#Function:bad	63162d73d783f66f
 retaining-rc	test	main.rill#Function:badCall	8d7d1652530de28d
 retaining-rc	test	main.rill#Function:badLoop	c1e8ea0d5f202bb3
-retaining-rc	test	main.rill#Function:breakOnly	00109fec032a0b26
+retaining-rc	test	main.rill#Function:breakOnly	e8d8244967f37b80
 retaining-rc	test	main.rill#Function:callerOfNestedBody	f5ae9b0c357e6e9b
 retaining-rc	test	main.rill#Function:computedOuter	92a28447fe030b42
 retaining-rc	test	main.rill#Function:constantCaller	9107a4a8c43244b4
@@ -741,7 +741,7 @@ retaining-rc	test	main.rill#Function:recurse	49531390568d8ed0
 retaining-rc	test	main.rill#Function:repairInElse	a2eab80fe475309d
 retaining-rc	test	main.rill#Function:safeBody	359b8e71ba89cd0f
 retaining-rc	test	main.rill#Function:safeWithOwner	54661c202ca70621
-retaining-rc	test	main.rill#Function:skippedOuter	4aae2b16e9a5970f
+retaining-rc	test	main.rill#Function:skippedOuter	165b530eb42379de
 retaining-rc	test	main.rill#Function:unknownOuter	63f0a096c923d697
 retaining-rc	test	main.rill#Function:unsafeBody	e3014d6819395adb
 retaining-rc	test	main.rill#Function:unsafeWithNested	0936a2415881ed17

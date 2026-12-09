@@ -530,8 +530,8 @@ function run(): void {
             "10: cleanup [drop held]",
             "goto 8",
         ],
-        targeted: (6585, 752, 8),
-        graph: (194513, 5711, 8),
+        targeted: (6589, 753, 8),
+        graph: (194517, 5712, 8),
     },
     Row {
         name: "exit_panic",

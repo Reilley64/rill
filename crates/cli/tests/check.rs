@@ -234,6 +234,46 @@ fn the_same_use_after_move_on_a_path_that_runs_is_reported_at_its_site() {
     });
 }
 
+const CONSTANT_DEAD_SHAPES: [(&str, &str); 5] = [
+    (
+        "if-false",
+        "let s = \"a\";\nif (false) {\nlog(s);\nlog(s);\n}\n",
+    ),
+    (
+        "if-grouped-false",
+        "let s = \"a\";\nif ((false)) {\nlog(s);\nlog(s);\n}\n",
+    ),
+    (
+        "dead-else",
+        "let s = \"a\";\nif (true) {\nlog(\"a\");\n} else {\nlog(s);\nlog(s);\n}\n",
+    ),
+    (
+        "after-if-true-return",
+        "function f(): void {\nlet s = \"a\";\nif (true) {\nreturn;\n}\nlog(s);\nlog(s);\n}\nf();\n",
+    ),
+    (
+        "move-in-dead-then-live-use",
+        "let s = \"a\";\nif (false) {\nlog(s);\n}\nlog(s);\n",
+    ),
+];
+
+#[test]
+fn a_use_after_move_in_a_branch_only_a_constant_condition_makes_dead_is_reported_at_its_site() {
+    for (name, body) in CONSTANT_DEAD_SHAPES {
+        let source = format!("{STD_IMPORT}{body}");
+        let lines: Vec<&str> = source.lines().collect();
+        let line = lines.iter().rposition(|line| *line == USED_AGAIN).unwrap() + 1;
+        assert_reports(&format!("constant-dead-{name}"), &source, |installation| {
+            diagnostic(
+                installation,
+                ("R0200", "value used after it was moved"),
+                (line, USED_AGAIN),
+                (5, 1),
+            )
+        });
+    }
+}
+
 #[test]
 fn a_typed_error_that_no_edge_reaches_is_still_reported() {
     let line = "function f(): i32 { panic(\"boom\"); return true; }";

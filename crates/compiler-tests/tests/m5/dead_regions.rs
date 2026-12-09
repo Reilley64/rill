@@ -12,7 +12,7 @@ struct Case {
     region: &'static str,
 }
 
-const UNREACHED: [Case; 8] = [
+const UNREACHED: [Case; 6] = [
     Case {
         name: "after a panic",
         body: "panic(\"boom\");\nlet s = \"a\"; log(s); log(s);\n",
@@ -41,16 +41,6 @@ const UNREACHED: [Case; 8] = [
     Case {
         name: "after branches that all return",
         body: "function f(c: bool): void {\n if (c) { return; } else { return; }\n let s = \"a\"; log(s); log(s);\n}\nf(true);\n",
-        region: MOVED_TWICE,
-    },
-    Case {
-        name: "in a branch that cannot be taken",
-        body: "if (false) { let s = \"a\"; log(s); log(s); }\n",
-        region: MOVED_TWICE,
-    },
-    Case {
-        name: "in the else of a condition that is always true",
-        body: "if (true) { log(\"a\"); } else { let s = \"a\"; log(s); log(s); }\n",
         region: MOVED_TWICE,
     },
 ];
@@ -233,6 +223,21 @@ fn dead_code_in_a_branch_that_cannot_be_taken_hides_no_unused_result() {
         "dead_regions::dead_code_in_a_branch_that_cannot_be_taken_hides_no_unused_result",
         "if (false) { check(); }\n",
     );
+}
+
+#[test]
+fn dead_code_in_a_constant_dead_branch_hides_no_unused_result() {
+    for body in [
+        "if ((false)) { check(); }\n",
+        "if (true) { log(\"a\"); } else { check(); }\n",
+        "function f(): void { if (true) { return; } check(); }\n",
+        "while (false) { check(); }\n",
+    ] {
+        assert_unused_result(
+            "dead_regions::dead_code_in_a_constant_dead_branch_hides_no_unused_result",
+            body,
+        );
+    }
 }
 
 #[test]

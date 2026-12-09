@@ -446,8 +446,8 @@ const SIBLINGS: [Sibling; 10] = [
         body: "function run(): void {\n  while (true) { guard let snapshot = inputs() else { continue; } }\n}",
         root: "run",
         blocked: "guard let snapshot = inputs() else { continue; }",
-        targeted: (1952, 15, 4),
-        graph: (203553, 5919, 6),
+        targeted: (1956, 16, 4),
+        graph: (203557, 5920, 6),
     },
     Sibling {
         name: "an error binding over Result<Inputs, EnvError>",

@@ -62,7 +62,7 @@ function maskedCaller(value: Owner): void { dispose(value); }
 function constantOuter(enter: bool): void { bad(false); }
 function guardedOuter(enter: bool): void { if (enter) {} else { bad(enter); } }
 function alwaysOuter(enter: bool): void { if (true) { bad(enter); } }
-function skippedOuter(enter: bool): void { if (false) { bad(enter); } }
+function constantDeadOuter(enter: bool): void { if (false) { bad(enter); } }
 function unknownOuter(enter: bool): void { let gate = enter; bad(gate); }
 function recurse(enter: bool): void { recurse(enter); }
 function deeper(enter: bool): void { nestedCaller(enter); }
@@ -130,7 +130,7 @@ function repairInElse(slot: &mut &bool, input: &bool, enter: bool): void {
     while (enter) { continue; }
     *slot = input;
 }
-function breakOnly(slot: &mut &bool, input: &bool, enter: bool): void {
+function breakOnlyBeforeConstantDeadCall(slot: &mut &bool, input: &bool, enter: bool): void {
     let flag = true;
     *slot = &flag;
     while (enter) { break; }
@@ -246,9 +246,12 @@ fn installed_selected_delivery_and_unresolved_contexts() {
                     "{name}"
                 );
             }
-            let skipped = named("skippedOuter");
-            assert!(skipped.dependencies().is_empty());
-            assert!(matches!(skipped.forwarded_call(), Delivery::Unresolved));
+            let constant_dead = named("constantDeadOuter");
+            assert!(!constant_dead.dependencies().is_empty());
+            assert!(matches!(
+                constant_dead.forwarded_call(),
+                Delivery::Unresolved
+            ));
             assert!(matches!(
                 named("infeasibleMiddle").selected_call(),
                 Delivery::Proved(_)
@@ -265,14 +268,10 @@ fn installed_selected_delivery_and_unresolved_contexts() {
                 assert!(matches!(nonfun.selected_call(), Delivery::Unresolved));
                 assert!(matches!(nonfun.forwarded_call(), Delivery::Unresolved));
             }
-            let breaks = named("breakOnly");
-            let Delivery::Proved(proof) = breaks.enabled_frame() else {
-                panic!("expected entry-only proof")
-            };
-            assert!(
-                (0..breaks.mir().unwrap().blocks.len())
-                    .all(|block| proof.successor(block).is_none())
-            );
+            assert!(matches!(
+                named("breakOnlyBeforeConstantDeadCall").enabled_frame(),
+                Delivery::Unresolved
+            ));
             assert_good_proofs(&report, module);
             assert_forwarded_proof(&report, module);
             check_limits(request.test_mode, receipt, &report);
@@ -455,7 +454,7 @@ function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
     for (source, target_cap, graph_cap, expected_graph, pre_equality_graph, old_graph) in [
         (retaining.replace("ARG", "false"), (7585,935,6), (195340,5857,6), GraphCompletion::SourceRejected, (190151,4842,6), (194979,5796,6)),
         (retaining.replace("ARG", "((false))"), (7605,941,7), (195472,5859,7), GraphCompletion::SourceRejected, (190283,4844,7), (195111,5798,7)),
-        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7665,975,7), (195588,5891,7), GraphCompletion::SourceRejected, (190399,4876,7), (195227,5830,7)),
+        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7673,979,7), (195595,5895,7), GraphCompletion::SourceRejected, (190399,4876,7), (195227,5830,7)),
         ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), (4038,162,5), (191354,5141,5), GraphCompletion::Incomplete, (186093,4126,5), (190993,5080,5)),
     ] {
         probe("graph::delivery::unsupported_forwarders_keep_the_original_frame_budgets", &source, |_, module, receipt| {
@@ -660,8 +659,8 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
                 },
             ));
             let graph_cap = AnalysisLimits {
-                max_work: 251707,
-                max_entries: 15551,
+                max_work: 252130,
+                max_entries: 15706,
                 max_depth: 11,
             };
             let graph = analyze_ownership(receipt, graph_cap);
@@ -669,7 +668,7 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
             let stats = graph.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (251707, 15551, 11)
+                (252130, 15706, 11)
             );
             assert_graph_one_short(receipt, graph_cap);
             let outer = root(&graph, b"function infeasibleOuter");

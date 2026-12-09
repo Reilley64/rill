@@ -883,7 +883,7 @@ function reborrowed(): i32 {
 }
 "#,
     typed_stats: (481097, 63127, 12),
-    graph: (GraphCompletion::SourceRejected, (232974, 12419, 7)),
+    graph: (GraphCompletion::SourceRejected, (233037, 12464, 7)),
     roots: &[
         Root {
             name: "disjoint",
@@ -971,7 +971,7 @@ function reborrowed(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3390, 662, 7),
+            stats: (3453, 707, 7),
         },
         Root {
             name: "assignThrough",
