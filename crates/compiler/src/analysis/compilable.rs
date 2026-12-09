@@ -21,9 +21,11 @@ use super::{
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
 };
-use crate::loader::{DeclarationId, Graph, ModuleKey, Origin, keyed::PathMap};
+use crate::loader::{DeclarationId, Graph, ModuleKey, Origin, keyed, keyed::PathMap};
 use crate::source::Span;
-use capability::{Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance};
+use capability::{
+    Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance, same_declaration,
+};
 use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsStr;
 
@@ -257,7 +259,7 @@ fn first_blocking_site<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work
         .map(|pending| pending.site);
     let mut first: Option<Site<'g>> = None;
     for site in obligations.chain(conditional).chain(pending) {
-        budget.step(1)?;
+        keyed::charge_probes(site.module, 1, budget)?;
         if first.is_none_or(|known| site_order(&site) < site_order(&known)) {
             first = Some(site);
         }
@@ -428,14 +430,12 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             if registration.family != constructor.id {
                 continue;
             }
-            budget.step(graph.modules().len())?;
-            let Some(module) = graph
-                .modules()
-                .iter()
-                .find(|module| module.key == registration.declaration.module)
+            let Some(at) =
+                keyed::module_position(graph.modules(), &registration.declaration.module, budget)?
             else {
                 continue;
             };
+            let module = &graph.modules()[at];
             add(
                 &mut findings,
                 budget,
@@ -586,12 +586,12 @@ fn decide<'r, 'g>(
     for (at, root) in report.roots().iter().enumerate() {
         budget.step(1)?;
         let module = root.site().module;
-        if root.owner() == BodyOwner::Startup
-            && module.origin == Origin::Application
-            && Some(OsStr::new(&module.path)) == entry
-        {
-            start = Some(at);
-            break;
+        if root.owner() == BodyOwner::Startup && module.origin == Origin::Application {
+            keyed::charge_probes(module, 1, budget)?;
+            if Some(OsStr::new(&module.path)) == entry {
+                start = Some(at);
+                break;
+            }
         }
     }
     let start = start.expect("a finished graph report has a startup root for the entry module");
@@ -635,7 +635,10 @@ fn decide<'r, 'g>(
                         element: ElementDisposal::Owner(owner),
                         ..
                     } = dependency.contract
-                        && typed.bytes_role().map(|role| &role.id) != Some(owner)
+                        && !match typed.bytes_role() {
+                            Some(role) => same_declaration(&role.id, owner, budget)?,
+                            None => false,
+                        }
                     {
                         return Ok(Compilability::Blocked(Blocker::Incomplete {
                             site: dependency.site,

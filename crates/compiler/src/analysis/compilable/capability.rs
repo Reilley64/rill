@@ -251,12 +251,14 @@ impl<'a, 'g> Facts<'a, 'g> {
         }))
     }
 
-    fn is_bridge(&self, id: &DeclarationId) -> bool {
-        self.typed.env_bridge(id).is_some()
-            || self
-                .typed
-                .list_lookup_bridge()
-                .is_some_and(|bridge| bridge.id == *id)
+    fn is_bridge(&self, id: &DeclarationId, budget: &mut Budget) -> Work<bool> {
+        if self.typed.env_bridge(id).is_some() {
+            return Ok(true);
+        }
+        match self.typed.list_lookup_bridge() {
+            Some(bridge) => same_declaration(&bridge.id, id, budget),
+            None => Ok(false),
+        }
     }
 
     fn argument_type(
@@ -314,26 +316,37 @@ impl<'a, 'g> Facts<'a, 'g> {
             .collect())
     }
 
-    fn is_bytes(&self, ty: &Type<'g>) -> bool {
-        matches!(ty.as_ref(), TypeTerm::Nominal { declaration, .. }
-            if self.typed.bytes_role().is_some_and(|role| role.id == **declaration))
+    fn is_bytes(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<bool> {
+        match (ty.as_ref(), self.typed.bytes_role()) {
+            (TypeTerm::Nominal { declaration, .. }, Some(role)) => {
+                same_declaration(&role.id, declaration, budget)
+            }
+            _ => Ok(false),
+        }
     }
 
-    fn is_text(&self, ty: &Type<'g>) -> bool {
-        matches!(ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string") || self.is_bytes(ty)
+    fn is_text(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<bool> {
+        if matches!(ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "string") {
+            return Ok(true);
+        }
+        self.is_bytes(ty, budget)
     }
 
-    fn list_element(&self, ty: &Type<'g>) -> Option<Type<'g>> {
-        let role = self.typed.list_role()?;
+    fn list_element(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<Option<Type<'g>>> {
+        let Some(role) = self.typed.list_role() else {
+            return Ok(None);
+        };
         match ty.as_ref() {
             TypeTerm::Nominal {
                 declaration,
                 arguments,
-            } if **declaration == role.declaration.id => match arguments.as_slice() {
-                [element] => Some(element.clone()),
-                _ => None,
-            },
-            _ => None,
+            } if same_declaration(declaration, &role.declaration.id, budget)? => {
+                Ok(match arguments.as_slice() {
+                    [element] => Some(element.clone()),
+                    _ => None,
+                })
+            }
+            _ => Ok(None),
         }
     }
 
@@ -362,7 +375,7 @@ impl<'a, 'g> Facts<'a, 'g> {
             TypeTerm::Reference {
                 mutable: false,
                 referent,
-            } => self.is_text(referent) || self.laid_out(referent, depth + 1, budget)?,
+            } => self.is_text(referent, budget)? || self.laid_out(referent, depth + 1, budget)?,
             TypeTerm::Reference {
                 mutable: true,
                 referent,
@@ -371,10 +384,10 @@ impl<'a, 'g> Facts<'a, 'g> {
                 declaration,
                 arguments,
             } => {
-                if let Some(element) = self.list_element(ty) {
-                    return Ok(self.is_text(&element));
+                if let Some(element) = self.list_element(ty, budget)? {
+                    return self.is_text(&element, budget);
                 }
-                if self.is_bytes(ty) {
+                if self.is_bytes(ty, budget)? {
                     return Ok(true);
                 }
                 let Some(facts) = self
@@ -452,7 +465,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                 mutable: false,
                 referent,
             } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
-                && !self.is_text(referent)
+                && !self.is_text(referent, budget)?
                 && self.laid_out(ty, 0, budget)? =>
             {
                 Some(Shape::ReferenceParameter)
@@ -464,8 +477,8 @@ impl<'a, 'g> Facts<'a, 'g> {
     fn other_result(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<Option<Shape>> {
         Ok(match ty.as_ref() {
             TypeTerm::Nominal { .. }
-                if !self.is_text(ty)
-                    && self.list_element(ty).is_none()
+                if !self.is_text(ty, budget)?
+                    && self.list_element(ty, budget)?.is_none()
                     && self.laid_out(ty, 0, budget)? =>
             {
                 Some(Shape::AggregateResult)
@@ -506,7 +519,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         };
         for candidate in &family.implementations {
             budget.step(1)?;
-            if candidate.source.declaration == *id {
+            if same_declaration(&candidate.source.declaration, id, budget)? {
                 return Ok(Some(&candidate.header));
             }
         }
@@ -709,6 +722,44 @@ pub(super) fn first_unadmitted<'g>(
     Ok(None)
 }
 
+pub(super) fn same_declaration(
+    left: &DeclarationId,
+    right: &DeclarationId,
+    budget: &mut Budget,
+) -> Work<bool> {
+    keyed::charge_probes(&left.module, 1, budget)?;
+    Ok(left == right)
+}
+
+fn type_width(ty: &TypeTerm<'_>) -> usize {
+    let path = |declaration: &DeclarationId| declaration.module.path.len().saturating_add(1);
+    match ty {
+        TypeTerm::Primitive(_) => 1,
+        TypeTerm::Parameter { declaration, .. } => path(declaration),
+        TypeTerm::Reference { referent, .. } => type_width(referent).saturating_add(1),
+        TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } => arguments.iter().fold(path(declaration), |sum, argument| {
+            sum.saturating_add(type_width(argument))
+        }),
+        TypeTerm::Variant {
+            parent,
+            declaration,
+        } => path(declaration).saturating_add(type_width(parent)),
+        TypeTerm::Tuple(elements) => elements
+            .iter()
+            .fold(1, |sum, element| sum.saturating_add(type_width(element))),
+        TypeTerm::Callable {
+            parameters, result, ..
+        } => parameters
+            .iter()
+            .fold(type_width(result), |sum, parameter| {
+                sum.saturating_add(type_width(parameter))
+            }),
+    }
+}
+
 fn lowered_argument(ty: &Type<'_>) -> bool {
     let string = |ty: &TypeTerm<'_>| matches!(ty, TypeTerm::Primitive(p) if p.name() == "string");
     string(ty)
@@ -813,14 +864,16 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
             else {
                 return Ok(Some(block.site));
             };
-            if facts.is_bridge(callee) {
+            if facts.is_bridge(callee, budget)? {
                 continue;
             }
-            let published = if call.callee == *callee {
+            let published = if same_declaration(&call.callee, callee, budget)? {
                 Some(&call.substitution)
             } else {
                 match &call.selection {
-                    Some(selection) if selection.implementation == *callee => {
+                    Some(selection)
+                        if same_declaration(&selection.implementation, callee, budget)? =>
+                    {
                         Some(&selection.substitution)
                     }
                     _ => None,
@@ -860,7 +913,8 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
             if !arguments.is_empty() {
                 shapes.note(Shape::GenericCall, budget)?;
             }
-            budget.step(seen.len().saturating_mul(arguments.len().max(1)))?;
+            let width: usize = arguments.iter().map(|ty| type_width(ty)).sum();
+            budget.step(seen.len().saturating_mul(width.max(1)))?;
             if seen
                 .iter()
                 .any(|(at, known)| *at == target && *known == arguments)
@@ -886,7 +940,10 @@ fn unify<'g>(
     budget.step(1)?;
     Ok(match (term.as_ref(), actual.as_ref()) {
         (TypeTerm::Parameter { position, .. }, _) => match found.get_mut(*position) {
-            Some(Some(known)) => known == actual,
+            Some(Some(known)) => {
+                budget.step(type_width(actual))?;
+                known == actual
+            }
             Some(slot) => {
                 *slot = Some(actual.clone());
                 true
@@ -1123,16 +1180,16 @@ fn cleanup<'g>(
             operand,
             element: ElementDisposal::Owner(owner),
             ..
-        } => (operand.projection.is_none()
-            || matches!(operand.projection, Some(Projection::Field(_))))
-        .then_some(())
-        .filter(|()| {
-            facts
-                .typed
-                .bytes_role()
-                .is_some_and(|role| role.id == **owner)
-        })
-        .map(|()| Shape::DisposeListBytes),
+        } => {
+            let direct = operand.projection.is_none()
+                || matches!(operand.projection, Some(Projection::Field(_)));
+            match facts.typed.bytes_role() {
+                Some(role) if direct && same_declaration(&role.id, owner, budget)? => {
+                    Some(Shape::DisposeListBytes)
+                }
+                _ => None,
+            }
+        }
         Cleanup::DropFreshResultError { .. }
         | Cleanup::DropOptionPayload { .. }
         | Cleanup::DropCapture { .. }
