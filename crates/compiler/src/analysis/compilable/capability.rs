@@ -300,10 +300,10 @@ impl<'a, 'g> Facts<'a, 'g> {
             let Some(actual) = self.argument_type(module, argument, budget)? else {
                 return Ok(None);
             };
-            let Some(actual) = resolve(&actual, instance) else {
+            let Some(actual) = resolve(&actual, instance, budget)? else {
                 return Ok(None);
             };
-            if !unify(&parameter.ty, &actual, &mut found) {
+            if !unify(&parameter.ty, &actual, &mut found, budget)? {
                 return Ok(None);
             }
         }
@@ -422,7 +422,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                 }
                 for member in &members {
                     budget.step(1)?;
-                    let Some(member) = resolve(member, arguments) else {
+                    let Some(member) = resolve(member, arguments, budget)? else {
                         return Ok(false);
                     };
                     if !self.laid_out(&member, depth + 1, budget)? {
@@ -590,7 +590,8 @@ impl<'a, 'g> Facts<'a, 'g> {
         };
         for parameter in parameters {
             budget.step(1)?;
-            let shape = match resolve(&parameter.ty, arguments).as_deref() {
+            let resolved = resolve(&parameter.ty, arguments, budget)?;
+            let shape = match resolved.as_deref() {
                 Some(TypeTerm::Primitive(ty)) if ty.name() == "string" => Shape::TextParameter,
                 Some(TypeTerm::Reference {
                     mutable: false,
@@ -599,7 +600,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                     Shape::TextViewParameter
                 }
                 _ => {
-                    let Some(resolved) = resolve(&parameter.ty, arguments) else {
+                    let Some(resolved) = resolved else {
                         return Ok(false);
                     };
                     match self.other_parameter(&resolved, budget)? {
@@ -611,11 +612,12 @@ impl<'a, 'g> Facts<'a, 'g> {
             shapes.note(shape, budget)?;
         }
         budget.step(1)?;
-        let shape = match resolve(result, arguments).as_deref() {
+        let resolved = resolve(result, arguments, budget)?;
+        let shape = match resolved.as_deref() {
             Some(TypeTerm::Primitive(ty)) if ty.name() == "void" => Shape::VoidResult,
             Some(TypeTerm::Primitive(ty)) if ty.name() == "never" => Shape::NeverResult,
             _ => {
-                let Some(resolved) = resolve(result, arguments) else {
+                let Some(resolved) = resolved else {
                     return Ok(false);
                 };
                 match self.other_result(&resolved, budget)? {
@@ -713,32 +715,66 @@ fn lowered_argument(ty: &Type<'_>) -> bool {
         || matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent } if string(referent))
 }
 
-fn resolve<'g>(ty: &Type<'g>, arguments: &[Type<'g>]) -> Option<Type<'g>> {
-    Some(match ty.as_ref() {
+fn resolve<'g>(
+    ty: &Type<'g>,
+    arguments: &[Type<'g>],
+    budget: &mut Budget,
+) -> Work<Option<Type<'g>>> {
+    budget.step(1)?;
+    Ok(Some(match ty.as_ref() {
         TypeTerm::Primitive(_) => ty.clone(),
-        TypeTerm::Parameter { position, .. } => arguments.get(*position)?.clone(),
-        TypeTerm::Reference { mutable, referent } => std::sync::Arc::new(TypeTerm::Reference {
-            mutable: *mutable,
-            referent: resolve(referent, arguments)?,
-        }),
+        TypeTerm::Parameter { position, .. } => match arguments.get(*position) {
+            Some(argument) => argument.clone(),
+            None => return Ok(None),
+        },
+        TypeTerm::Reference { mutable, referent } => {
+            let Some(referent) = resolve(referent, arguments, budget)? else {
+                return Ok(None);
+            };
+            budget.reserve(1)?;
+            std::sync::Arc::new(TypeTerm::Reference {
+                mutable: *mutable,
+                referent,
+            })
+        }
         TypeTerm::Nominal {
             declaration,
             arguments: inner,
-        } => std::sync::Arc::new(TypeTerm::Nominal {
-            declaration,
-            arguments: inner
-                .iter()
-                .map(|argument| resolve(argument, arguments))
-                .collect::<Option<_>>()?,
-        }),
-        TypeTerm::Tuple(elements) => std::sync::Arc::new(TypeTerm::Tuple(
-            elements
-                .iter()
-                .map(|element| resolve(element, arguments))
-                .collect::<Option<_>>()?,
-        )),
-        TypeTerm::Variant { .. } | TypeTerm::Callable { .. } => return None,
-    })
+        } => {
+            let Some(inner) = resolve_all(inner, arguments, budget)? else {
+                return Ok(None);
+            };
+            budget.reserve(1)?;
+            std::sync::Arc::new(TypeTerm::Nominal {
+                declaration,
+                arguments: inner,
+            })
+        }
+        TypeTerm::Tuple(elements) => {
+            let Some(elements) = resolve_all(elements, arguments, budget)? else {
+                return Ok(None);
+            };
+            budget.reserve(1)?;
+            std::sync::Arc::new(TypeTerm::Tuple(elements))
+        }
+        TypeTerm::Variant { .. } | TypeTerm::Callable { .. } => return Ok(None),
+    }))
+}
+
+fn resolve_all<'g>(
+    types: &[Type<'g>],
+    arguments: &[Type<'g>],
+    budget: &mut Budget,
+) -> Work<Option<Vec<Type<'g>>>> {
+    budget.reserve(types.len())?;
+    let mut resolved = Vec::with_capacity(types.len());
+    for ty in types {
+        let Some(ty) = resolve(ty, arguments, budget)? else {
+            return Ok(None);
+        };
+        resolved.push(ty);
+    }
+    Ok(Some(resolved))
 }
 
 pub(super) fn first_unadmitted_instance<'r, 'g>(
@@ -795,7 +831,7 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
                     budget.reserve(published.len())?;
                     let mut arguments: Vec<Option<Type<'g>>> = vec![None; published.len()];
                     for entry in published {
-                        let Some(argument) = resolve(&entry.argument, &instance)
+                        let Some(argument) = resolve(&entry.argument, &instance, budget)?
                             .filter(lowered_argument)
                             .filter(|_| entry.position < arguments.len())
                         else {
@@ -841,8 +877,14 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
     Ok(None)
 }
 
-fn unify<'g>(term: &Type<'g>, actual: &Type<'g>, found: &mut [Option<Type<'g>>]) -> bool {
-    match (term.as_ref(), actual.as_ref()) {
+fn unify<'g>(
+    term: &Type<'g>,
+    actual: &Type<'g>,
+    found: &mut [Option<Type<'g>>],
+    budget: &mut Budget,
+) -> Work<bool> {
+    budget.step(1)?;
+    Ok(match (term.as_ref(), actual.as_ref()) {
         (TypeTerm::Parameter { position, .. }, _) => match found.get_mut(*position) {
             Some(Some(known)) => known == actual,
             Some(slot) => {
@@ -861,7 +903,7 @@ fn unify<'g>(term: &Type<'g>, actual: &Type<'g>, found: &mut [Option<Type<'g>>])
                 mutable: right_mutable,
                 referent: right,
             },
-        ) => left_mutable == right_mutable && unify(left, right, found),
+        ) => left_mutable == right_mutable && unify(left, right, found, budget)?,
         (
             TypeTerm::Nominal {
                 declaration: left_declaration,
@@ -872,15 +914,18 @@ fn unify<'g>(term: &Type<'g>, actual: &Type<'g>, found: &mut [Option<Type<'g>>])
                 arguments: right,
             },
         ) => {
-            left_declaration == right_declaration
-                && left.len() == right.len()
-                && left
-                    .iter()
-                    .zip(right)
-                    .all(|(left, right)| unify(left, right, found))
+            if left_declaration != right_declaration || left.len() != right.len() {
+                return Ok(false);
+            }
+            for (left, right) in left.iter().zip(right) {
+                if !unify(left, right, found, budget)? {
+                    return Ok(false);
+                }
+            }
+            true
         }
         _ => false,
-    }
+    })
 }
 
 struct Slots<'m, 'g> {
