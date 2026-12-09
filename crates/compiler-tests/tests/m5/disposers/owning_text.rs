@@ -601,6 +601,12 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
             assert_eq!(target.completion(), Completion::Checked);
             crate::limit::assert_stats(target.statistics(), pinned, "");
             assert_targeted(query("constantDead"), pinned, Completion::Checked);
+            let old = AnalysisLimits {
+                max_work: 6_448,
+                max_entries: 766,
+                max_depth: 4,
+            };
+            crate::limit::assert_body_limit(&query("constantDead")(old));
             let root = graph_root(&graph, module, "constantDead");
             assert_eq!(root.ordinary_completion(), Completion::Checked);
             let active = active_body(&graph, "implement release(value: ConstantDead)");

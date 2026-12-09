@@ -391,7 +391,7 @@ fn unsupported_output_siblings_stay_incomplete_at_their_call_and_only_the_diverg
     );
 }
 
-const PANICS: [(&str, &str, &[&str], Triple); 4] = [
+const PANICS: [(&str, &str, &[&str], Triple, Option<Triple>); 4] = [
     (
         "panic",
         "import std::panic;\npanic(\"boom\");\n",
@@ -400,6 +400,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "call implement panic(message: string): never",
         ],
         (4218, 85, 4),
+        None,
     ),
     (
         "panic group",
@@ -409,6 +410,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "call implement panic(message: string): never",
         ],
         (4224, 86, 5),
+        None,
     ),
     (
         "panic scope",
@@ -418,6 +420,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "call implement panic(message: string): never",
         ],
         (4227, 87, 5),
+        Some((4223, 86, 5)),
     ),
     (
         "panic borrow",
@@ -428,6 +431,7 @@ const PANICS: [(&str, &str, &[&str], Triple); 4] = [
             "call implement panic(message: &string): never",
         ],
         (4286, 114, 5),
+        None,
     ),
 ];
 
@@ -442,7 +446,7 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
         "output::a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup",
         &sources,
         |index, graph, receipt| {
-            let (name, _, expected, triple) = PANICS[index];
+            let (name, _, expected, triple, old) = PANICS[index];
             let (module, targeted) = startup_report(graph, receipt);
             assert_eq!(targeted.completion(), Completion::Incomplete, "{name}");
             let blocked = targeted.blocked_at().unwrap();
@@ -453,6 +457,9 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
                 "{name}"
             );
             assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
+            if let Some(old) = old {
+                assert_old_targeted_cap(receipt, module, BodyOwner::Startup, old);
+            }
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked, "{name}");

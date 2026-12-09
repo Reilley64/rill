@@ -491,7 +491,7 @@ const SIBLINGS: [Sibling; 10] = [
     },
 ];
 
-fn check_siblings(siblings: &'static [Sibling], test: &str) {
+fn check_siblings(siblings: &'static [Sibling], moved: Moved<'_>, test: &str) {
     let sources: Vec<String> = siblings
         .iter()
         .map(|sibling| format!("{HEAD}{}", sibling.body))
@@ -522,6 +522,7 @@ fn check_siblings(siblings: &'static [Sibling], test: &str) {
         assert!(blocked.mir().is_none(), "{}", sibling.name);
         assert_targeted_caps(receipt, graph, sibling.root, sibling.targeted);
         assert_graph_caps(receipt, &report, sibling.graph, sibling.name);
+        assert_old_caps(receipt, graph, sibling.root, sibling.name, moved);
     });
 }
 
@@ -529,6 +530,11 @@ fn check_siblings(siblings: &'static [Sibling], test: &str) {
 fn env_guard_siblings_keep_their_parent_caps_and_blockers() {
     check_siblings(
         &SIBLINGS,
+        &[(
+            "a continue failure block over Result<Inputs, EnvError>",
+            (1_952, 15, 4),
+            (203_553, 5_919, 6),
+        )],
         "guards::env_carriers::env_guard_siblings_keep_their_parent_caps_and_blockers",
     );
 }
@@ -546,6 +552,7 @@ const LENT: [Sibling; 1] = [Sibling {
 fn a_guarded_record_lent_to_a_non_guard_call_stays_incomplete_at_the_lend() {
     check_siblings(
         &LENT,
+        &[],
         "guards::env_carriers::a_guarded_record_lent_to_a_non_guard_call_stays_incomplete_at_the_lend",
     );
 }

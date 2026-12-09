@@ -10,7 +10,7 @@ pub(super) struct Row {
     pub(super) graph: Triple,
 }
 
-pub(super) fn check(rows: &'static [Row], test: &str) {
+pub(super) fn check(rows: &'static [Row], moved: Moved<'_>, test: &str) {
     let sources: Vec<&str> = rows.iter().map(|row| row.source).collect();
     programs(test, &sources, |index, graph, receipt| {
         let row = &rows[index];
@@ -25,6 +25,7 @@ pub(super) fn check(rows: &'static [Row], test: &str) {
         );
         assert_targeted_caps(receipt, graph, row.root, row.targeted);
         assert_graph_caps(receipt, &report, row.graph, row.name);
+        assert_old_caps(receipt, graph, row.root, row.name, moved);
     });
 }
 
@@ -627,6 +628,7 @@ guard let value = first(true) else { fail(); }
 fn guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir() {
     check(
         &ROWS,
+        &[],
         "guards::option::guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir",
     );
 }
@@ -635,6 +637,7 @@ fn guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir() {
 fn b3_an_unbound_failed_value_lives_to_the_end_of_the_failure_block() {
     check(
         &B3_ROWS,
+        &[("exit_continue", (6_585, 752, 8), (194_513, 5_711, 8))],
         "guards::option::b3_an_unbound_failed_value_lives_to_the_end_of_the_failure_block",
     );
 }

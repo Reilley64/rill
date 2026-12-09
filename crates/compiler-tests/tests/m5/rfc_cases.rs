@@ -263,6 +263,29 @@ fn check_typed(
     }
 }
 
+const GRAPH_CAPS_BEFORE_THE_DIVERGENCE_WALK: [(Triple, Triple); 8] = [
+    ((192_416, 5_128, 5), (192_412, 5_127, 5)),
+    ((193_279, 5_049, 5), (193_275, 5_048, 5)),
+    ((198_621, 6_030, 7), (198_617, 6_029, 7)),
+    ((209_258, 8_101, 8), (209_254, 8_100, 8)),
+    ((193_816, 5_305, 7), (193_812, 5_304, 7)),
+    ((198_338, 6_107, 8), (198_326, 6_104, 8)),
+    ((198_293, 6_121, 5), (198_289, 6_120, 5)),
+    ((220_363, 11_032, 8), (220_359, 11_031, 8)),
+];
+
+const ROOT_CAPS_BEFORE_THE_DIVERGENCE_WALK: [(&str, Triple, Triple); 9] = [
+    ("looped", (2_010, 67, 5), (2_006, 66, 5)),
+    ("looped", (2_644, 364, 7), (2_640, 363, 7)),
+    ("loopLocal", (3_182, 526, 8), (3_178, 525, 8)),
+    ("looped", (2_558, 321, 7), (2_554, 320, 7)),
+    ("looped", (2_628, 356, 7), (2_624, 355, 7)),
+    ("loopLocal", (3_020, 445, 8), (3_016, 444, 8)),
+    ("loopLocalReturn", (2_996, 442, 8), (2_992, 441, 8)),
+    ("looped", (2_184, 171, 5), (2_180, 170, 5)),
+    ("looped", (6_797, 1_278, 8), (6_793, 1_277, 8)),
+];
+
 fn check_receipt<'g>(
     context: &str,
     typed: &TypedReport<'g>,
@@ -329,6 +352,17 @@ fn check_receipt<'g>(
         check_limit!(
             context,
             crate::limit::assert_graph_limit(&analyze_ownership(&receipt, short))
+        );
+    }
+    if !crate::limit::reporting()
+        && let Some((_, old)) = GRAPH_CAPS_BEFORE_THE_DIVERGENCE_WALK
+            .iter()
+            .find(|(new, _)| *new == whole_stats)
+    {
+        let (old, _) = limits(statistics(*old));
+        check_limit!(
+            context,
+            crate::limit::assert_graph_limit(&analyze_ownership(&receipt, old))
         );
     }
 
@@ -411,6 +445,14 @@ fn check_receipt<'g>(
         for short in short {
             let limited = query(short);
             check_limit!(context, crate::limit::assert_body_limit(&limited));
+        }
+        if !crate::limit::reporting()
+            && let Some((.., old)) = ROOT_CAPS_BEFORE_THE_DIVERGENCE_WALK
+                .iter()
+                .find(|(name, new, _)| *name == root.name && *new == root.stats)
+        {
+            let (old, _) = limits(statistics(*old));
+            check_limit!(context, crate::limit::assert_body_limit(&query(old)));
         }
 
         let graph_root = ownership
