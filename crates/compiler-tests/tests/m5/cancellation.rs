@@ -1366,9 +1366,9 @@ fn assert_forwarded_cleanup(
 }
 
 #[test]
-fn installed_only_structurally_reached_budget_checks_contribute_delivery_edges() {
+fn installed_bodies_with_a_call_the_proof_does_not_cover_check_without_a_cancellation_proof() {
     probe_with_typed(
-        "cancellation::installed_only_structurally_reached_budget_checks_contribute_delivery_edges",
+        "cancellation::installed_bodies_with_a_call_the_proof_does_not_cover_check_without_a_cancellation_proof",
         r#"
 function leaf(): void {}
 function receives(value: bool): void {}
@@ -1387,10 +1387,7 @@ function outsideSubset(value: bool): void {
 }
         "#,
         |request, module, receipt, _| {
-            for (name, covered) in [
-                ("repairsBeforeConstantDeadCall", false),
-                ("outsideSubset", false),
-            ] {
+            for name in ["repairsBeforeConstantDeadCall", "outsideSubset"] {
                 let declaration = module
                     .declarations
                     .iter()
@@ -1434,24 +1431,17 @@ function outsideSubset(value: bool): void {
                     }
                 }
                 let mir = report.mir().unwrap();
-                assert_eq!(mir.cancellation().is_some(), covered);
-                if let Some(proof) = mir.cancellation() {
-                    assert!((0..mir.blocks.len()).all(|index| proof.successor(index).is_none()));
-                    assert!(
-                        !mir.blocks
-                            .iter()
-                            .any(|block| matches!(block.operation, Operation::Call { .. }))
-                    );
-                }
+                assert!(mir.cancellation().is_none(), "{name}");
             }
         },
     );
 }
 
 #[test]
-fn a_call_in_a_constant_dead_branch_contributes_delivery_edges_and_one_after_a_return_does_not() {
+fn a_call_in_a_constant_dead_branch_is_lowered_and_denies_the_cancellation_proof_and_one_after_a_return_is_not_lowered()
+ {
     probe_with_typed(
-        "cancellation::a_call_in_a_constant_dead_branch_contributes_delivery_edges_and_one_after_a_return_does_not",
+        "cancellation::a_call_in_a_constant_dead_branch_is_lowered_and_denies_the_cancellation_proof_and_one_after_a_return_is_not_lowered",
         r#"
 function leaf(): void {}
 

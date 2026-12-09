@@ -252,6 +252,38 @@ fn a_static_view_of_a_template_is_refused_at_the_template() {
 }
 
 #[test]
+fn a_grouped_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_grouped_static_view_of_a_template_is_refused_at_the_template",
+        "ready(&(`x`));\n",
+    );
+}
+
+#[test]
+fn a_static_view_grouped_after_the_borrow_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_static_view_grouped_after_the_borrow_of_a_template_is_refused_at_the_template",
+        "ready((&`x`));\n",
+    );
+}
+
+#[test]
+fn a_doubly_grouped_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_doubly_grouped_static_view_of_a_template_is_refused_at_the_template",
+        "ready(&((`x`)));\n",
+    );
+}
+
+#[test]
+fn a_bound_grouped_static_view_of_a_template_is_refused_at_the_template() {
+    assert_template_view_refused(
+        "a_bound_grouped_static_view_of_a_template_is_refused_at_the_template",
+        "let view = &(`x`);\nready(view);\n",
+    );
+}
+
+#[test]
 fn a_bound_static_view_of_a_template_is_refused_at_the_template() {
     assert_template_view_refused(
         "a_bound_static_view_of_a_template_is_refused_at_the_template",
@@ -677,8 +709,8 @@ fn the_rule_meters_the_acceptance_program_exactly() {
         "compilable::the_rule_meters_the_acceptance_program_exactly",
         include_str!("../../../../prototypes/00-hello.rill"),
         Verdict::Compilable,
-        (29090, 857),
-        Some((28257, 707)),
+        (29106, 857),
+        Some((29090, 857)),
     );
 }
 
@@ -712,6 +744,26 @@ fn the_rule_meters_a_typed_rejected_program_exactly() {
         Verdict::TypedRejected(&[(Some("R0100"), b"1i32"), (Some("R0100"), b"2i32")]),
         (92, 2),
         Some((36, 2)),
+    );
+}
+
+#[test]
+fn the_rule_meters_a_program_with_a_closed_err_registration_exactly() {
+    assert_typed_rule_cost(
+        "compilable::the_rule_meters_a_program_with_a_closed_err_registration_exactly",
+        CLOSED_ERR,
+        Verdict::TypedRejected(&[
+            (
+                None,
+                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+            ),
+            (
+                None,
+                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+            ),
+        ]),
+        (974, 2),
+        None,
     );
 }
 

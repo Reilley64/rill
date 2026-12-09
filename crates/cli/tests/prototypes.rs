@@ -23,6 +23,11 @@ const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
 const ACCEPTANCE: &str = include_str!("../../../prototypes/00-hello.rill");
 const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
 const TEMPLATE_VIEW: &str = "function ready(text: &string): void {}\nready(&`x`);\n";
+const GROUPED_TEMPLATE_VIEWS: [&str; 3] = [
+    "function ready(text: &string): void {}\nready(&(`x`));\n",
+    "function ready(text: &string): void {}\nready((&`x`));\n",
+    "function ready(text: &string): void {}\nlet view = &((`x`));\nready(view);\n",
+];
 const LITERAL_VIEW: &str = "function ready(text: &string): void {}\nready(&\"x\");\n";
 const GROUPED_VIEW: &str = "function ready(text: &string): void {}\nready(&(\"x\"));\n";
 const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
@@ -701,6 +706,32 @@ fn a_static_view_of_a_template_is_r0605_from_check_build_and_run_alike() {
         (call, "`x`"),
     );
     assert!(!workspace.work.join("app/built").exists());
+}
+
+#[test]
+fn a_grouped_static_view_of_a_template_is_r0605_from_check_build_and_run_alike() {
+    for (index, source) in GROUPED_TEMPLATE_VIEWS.into_iter().enumerate() {
+        let workspace = Workspace::new(&format!("grouped-template-view-{index}"));
+        let entry = workspace.entry("main.rill", source);
+        let identity = workspace.identity(&entry);
+        let before = workspace.files();
+        let (line, text) = source
+            .lines()
+            .enumerate()
+            .find(|(_, text)| text.contains("`x`"))
+            .unwrap();
+        let column = text.find("`x`").unwrap() + 1;
+        for command in ["check", "build", "run"] {
+            workspace.assert_unsupported_shape(
+                &workspace.rill(&[command, &entry]),
+                &identity,
+                (line + 1, column),
+                (text, "`x`"),
+            );
+            assert_eq!(workspace.files(), before, "{source}");
+            workspace.assert_no_scratch();
+        }
+    }
 }
 
 #[test]

@@ -417,6 +417,7 @@ function run(): void {
 fn guard_let_over_a_result_lowers_both_paths_as_one_ordered_mir() {
     check(
         &ROWS,
+        &[("in_loop", (8_978, 790, 8), (202_457, 6_064, 8))],
         "guards::result::guard_let_over_a_result_lowers_both_paths_as_one_ordered_mir",
     );
 }
@@ -425,6 +426,7 @@ fn guard_let_over_a_result_lowers_both_paths_as_one_ordered_mir() {
 fn b3_an_unbound_failed_result_is_cleaned_by_nothing_before_a_panic() {
     check(
         &B3_ROWS,
+        &[],
         "guards::result::b3_an_unbound_failed_result_is_cleaned_by_nothing_before_a_panic",
     );
 }
@@ -498,8 +500,8 @@ function run(): void {
         blocked: r#"guard let value = make(true) else { continue; }"#,
         targeted: (1902, 25, 4),
         graph: (192872, 5282, 5),
-        old: (192507, 5220, 5),
-        old_targeted: None,
+        old: (192868, 5281, 5),
+        old_targeted: Some((1898, 24, 4)),
     },
     Sibling {
         name: "an error binding",

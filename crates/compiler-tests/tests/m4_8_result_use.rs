@@ -1,5 +1,5 @@
 use compiler::analysis::{
-    AnalysisLimits,
+    AnalysisLimits, Statistics,
     typed::{TypedCompletion, analyze_typed},
 };
 use compiler::loader::{self, Graph, InstalledRequest, Limits, Origin};
@@ -1168,6 +1168,37 @@ fn an_unrolled_swap_with_its_own_back_call_is_rejected_only_with_raised_limits()
                     max_depth: 64,
                 },
             );
+            let cost = Statistics {
+                work: 2_128_366,
+                entries: 330_944,
+                max_depth: 51,
+            };
+            limit::assert_stats(raised.statistics(), cost, "");
+            let exact = AnalysisLimits {
+                max_work: cost.work,
+                max_entries: cost.entries,
+                max_depth: cost.max_depth,
+            };
+            assert_eq!(
+                analyze_typed(graph, exact).completion(),
+                TypedCompletion::SourceRejected
+            );
+            for short in [
+                AnalysisLimits {
+                    max_work: exact.max_work - 1,
+                    ..exact
+                },
+                AnalysisLimits {
+                    max_entries: exact.max_entries - 1,
+                    ..exact
+                },
+                AnalysisLimits {
+                    max_depth: exact.max_depth - 1,
+                    ..exact
+                },
+            ] {
+                limit::assert_typed_limit(&analyze_typed(graph, short));
+            }
             let (completion, instances, pending) = discards_and_completion(&raised);
             assert_eq!(completion, TypedCompletion::SourceRejected);
             assert_eq!(pending, Vec::<String>::new());

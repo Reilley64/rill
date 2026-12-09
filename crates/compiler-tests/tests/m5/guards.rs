@@ -235,6 +235,32 @@ pub(super) fn assert_graph_caps(
     }
 }
 
+pub(super) type Moved<'a> = &'a [(&'a str, Triple, Triple)];
+
+pub(super) fn assert_old_caps(
+    receipt: &TypedReceipt<'_, '_>,
+    graph: &loader::Graph,
+    name: &str,
+    row: &str,
+    moved: Moved<'_>,
+) {
+    let Some((_, targeted, whole)) = moved.iter().find(|(moved, ..)| *moved == row) else {
+        return;
+    };
+    let module = graph
+        .modules()
+        .iter()
+        .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+        .unwrap();
+    let declaration = module
+        .declarations
+        .iter()
+        .find(|d| d.name.as_deref() == Some(name));
+    let owner = declaration.map_or(BodyOwner::Startup, |d| BodyOwner::Declaration(&d.id));
+    assert_old_targeted_cap(receipt, module, owner, *targeted);
+    assert_old_graph_cap(receipt, *whole);
+}
+
 pub(super) fn assert_targeted_caps(
     receipt: &TypedReceipt<'_, '_>,
     graph: &loader::Graph,

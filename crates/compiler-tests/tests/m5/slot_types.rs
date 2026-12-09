@@ -231,27 +231,48 @@ fn every_slot_ownership_creates_records_a_type() {
             );
             assert_eq!(kinds(body("cursor")), ["nominal", "i32", "nominal", "i32"]);
             assert_eq!(
-                kinds(body("tuple"))[..8],
+                kinds(body("tuple")),
                 [
-                    "tuple", "tuple", "bool", "string", "tuple", "string", "bool", "string"
+                    "tuple", "tuple", "bool", "string", "tuple", "string", "bool", "string",
+                    "string", "tuple", "tuple", "bool", "string", "tuple", "string", "bool",
+                    "string", "string", "tuple", "string", "bool", "string", "bool", "tuple",
+                    "string", "bool", "tuple", "tuple", "bool", "string", "tuple", "string",
+                    "bool", "string", "string"
                 ]
             );
             assert_eq!(
-                kinds(body("record"))[..8],
+                kinds(body("record")),
                 [
-                    "nominal", "nominal", "string", "bool", "nominal", "string", "bool", "string"
+                    "nominal", "nominal", "string", "bool", "nominal", "string", "bool", "string",
+                    "nominal", "nominal", "string", "bool", "nominal", "string", "bool", "string",
+                    "string", "bool", "string", "nominal", "nominal", "string", "bool", "nominal",
+                    "string", "bool", "string"
+                ]
+            );
+            assert_eq!(
+                kinds(body("joined")),
+                [
+                    "nominal",
+                    "nominal",
+                    "i32",
+                    "i32",
+                    "tuple",
+                    "i32",
+                    "i32",
+                    "primitive",
+                    "tuple",
+                    "i32",
+                    "i32",
+                    "other",
+                    "reference",
+                    "other",
+                    "reference"
                 ]
             );
             let bodies = arrow_bodies(body("joined"));
             assert_eq!(bodies.len(), 2);
             for body in bodies {
-                assert_eq!(
-                    kinds(body)
-                        .iter()
-                        .filter(|kind| **kind == "nominal")
-                        .count(),
-                    1
-                );
+                assert_eq!(kinds(body), ["reference", "i32", "nominal"]);
             }
         },
     );

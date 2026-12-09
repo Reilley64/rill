@@ -135,6 +135,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
 
             assert_pre_equality_graph_cap(receipt, (234_907, 13_094, 9));
             assert_old_graph_cap(receipt, (239_520, 13_999, 9));
+            assert_old_graph_cap(receipt, (239_891, 14_062, 9));
             let graph_stats = stats(242_784, 14_993, 9);
             let (exact, short) = limits(graph_stats);
             let graph = analyze_ownership(receipt, exact);
@@ -596,9 +597,11 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
             "{name}: the branch that skips the loop"
         );
         let entered = walk(mir, &[true, false]);
-        assert_eq!(entered[0], "branch yes", "{name}");
-        assert_eq!(entered[1..=prefix.len()], prefix[..], "{name}");
-        assert_eq!(entered.last().map(String::as_str), Some("return"), "{name}");
+        let expected: Vec<String> = ["branch yes".to_owned()]
+            .into_iter()
+            .chain(expect(exhausted_tail))
+            .collect();
+        assert_eq!(entered, expected, "{name}: the branch that enters the loop");
         return;
     }
     assert_eq!(path(false), expect(exhausted_tail), "{name}: None");

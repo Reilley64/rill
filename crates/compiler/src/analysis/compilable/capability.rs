@@ -944,7 +944,9 @@ fn unify<'g>(
                 arguments: right,
             },
         ) => {
-            if left_declaration != right_declaration || left.len() != right.len() {
+            if !same_declaration(left_declaration, right_declaration, budget)?
+                || left.len() != right.len()
+            {
                 return Ok(false);
             }
             for (left, right) in left.iter().zip(right) {

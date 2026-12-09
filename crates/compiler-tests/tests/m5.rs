@@ -852,6 +852,21 @@ fn assert_old_graph_cap(
     crate::limit::assert_graph_limit(&report);
 }
 
+fn assert_old_targeted_cap(
+    receipt: &TypedReceipt<'_, '_>,
+    module: &loader::Module,
+    owner: compiler::analysis::scalars::BodyOwner<'_>,
+    (work, entries, depth): (usize, usize, usize),
+) {
+    let old = AnalysisLimits {
+        max_work: work,
+        max_entries: entries,
+        max_depth: depth,
+    };
+    let report = compiler::analysis::ownership::lower_root(receipt, module, owner, old).unwrap();
+    crate::limit::assert_body_limit(&report);
+}
+
 fn assert_whole_cleanup(
     receipt: &TypedReceipt<'_, '_>,
     module: &loader::Module,

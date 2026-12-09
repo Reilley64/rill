@@ -420,7 +420,7 @@ fn a_standard_module_that_nothing_uses_moves_no_pin() {
 }
 
 #[track_caller]
-fn assert_absent_modules_cost_a_constant(
+fn assert_absent_modules_stay_unloaded_at_pinned_costs(
     test: &str,
     prefix: &'static str,
     absent: &'static [&'static str],
@@ -461,9 +461,9 @@ fn assert_absent_modules_cost_a_constant(
 }
 
 #[test]
-fn an_absent_optional_module_costs_the_same_whatever_the_program_loads() {
-    assert_absent_modules_cost_a_constant(
-        "load_on_use::an_absent_optional_module_costs_the_same_whatever_the_program_loads",
+fn optional_modules_the_program_does_not_import_stay_unloaded_at_pinned_typed_costs() {
+    assert_absent_modules_stay_unloaded_at_pinned_costs(
+        "load_on_use::optional_modules_the_program_does_not_import_stay_unloaded_at_pinned_typed_costs",
         "",
         &["output.rill", "string.rill", "format.rill", "compare.rill"],
         [
@@ -476,9 +476,9 @@ fn an_absent_optional_module_costs_the_same_whatever_the_program_loads() {
 }
 
 #[test]
-fn an_absent_string_module_costs_a_constant_for_a_program_that_loads_result() {
-    assert_absent_modules_cost_a_constant(
-        "load_on_use::an_absent_string_module_costs_a_constant_for_a_program_that_loads_result",
+fn the_string_module_stays_unloaded_for_a_program_that_loads_result_at_pinned_typed_costs() {
+    assert_absent_modules_stay_unloaded_at_pinned_costs(
+        "load_on_use::the_string_module_stays_unloaded_for_a_program_that_loads_result_at_pinned_typed_costs",
         "import std::{Error};\n",
         &["output.rill", "string.rill", "compare.rill"],
         [

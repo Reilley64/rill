@@ -443,67 +443,131 @@ const LOAN_SELECT: &str = "let name = match (at(view, 1u64)) {
 
 type LoanFinding = Option<(&'static str, &'static str, &'static str)>;
 
-const GENERIC_LOANS: [(&str, &str, LoanFinding); 12] = [
+const GENERIC_LOANS: [(&str, &str, LoanFinding, Triple); 19] = [
     (
         "same moved before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
+        (3955, 606, 7),
     ),
     (
         "same disposed before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\ndispose(arguments);\n{SELECT}log(name);\n",
         Some(("R0203", "dispose(arguments)", "&arguments")),
+        (3999, 619, 7),
     ),
     (
         "identity moved before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
+        (3955, 606, 7),
     ),
     (
         "identity disposed before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\ndispose(arguments);\n{SELECT}log(name);\n",
         Some(("R0203", "dispose(arguments)", "&arguments")),
+        (3999, 619, 7),
     ),
     (
         "same moved after the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\n{SELECT}log(name);\nlet moved = arguments;\n",
         None,
+        (5137, 1153, 7),
     ),
     (
         "identity disposed after the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\n{SELECT}log(name);\ndispose(arguments);\n",
         None,
+        (5260, 1217, 7),
     ),
     (
         "control: a direct borrow moved before the last use",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = &arguments;\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
+        (3859, 552, 7),
     ),
     (
         "control: a direct borrow disposed before the last use",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = &arguments;\ndispose(arguments);\n{SELECT}log(name);\n",
         Some(("R0203", "dispose(arguments)", "&arguments")),
+        (3903, 565, 7),
     ),
     (
         "control: same with a string moved before the last use",
         "let word = \"a\";\nlet view = same(&word);\nlet moved = word;\nlog(view);\n",
         Some(("R0203", "word", "&word")),
+        (2333, 180, 6),
     ),
     (
         "control: identity with a string moved before the last use",
         "let word = \"a\";\nlet view = identity(&word);\nlet moved = word;\nlog(view);\n",
         Some(("R0203", "word", "&word")),
+        (2333, 180, 6),
     ),
     (
         "control: same with a string moved after the last use",
         "let word = \"a\";\nlet view = same(&word);\nlog(view);\nlet moved = word;\n",
         None,
+        (6835, 403, 6),
     ),
     (
         "control: the non-generic call stays unadmitted",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = sameList(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("", "sameList(&arguments)", "")),
+        (3399, 293, 7),
     ),
+    (
+        "grouped argument: same moved before the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = same((&arguments));\nlet moved = arguments;\n{SELECT}log(name);\n",
+        Some(("R0203", "arguments", "&arguments")),
+        (3961, 607, 7),
+    ),
+    (
+        "grouped call: same moved before the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = (same(&arguments));\nlet moved = arguments;\n{SELECT}log(name);\n",
+        Some(("R0203", "arguments", "&arguments")),
+        (3960, 607, 7),
+    ),
+    (
+        "doubly grouped call: identity disposed before the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = ((identity(&arguments)));\ndispose(arguments);\n{SELECT}log(name);\n",
+        Some(("R0203", "dispose(arguments)", "&arguments")),
+        (4009, 621, 8),
+    ),
+    (
+        "grouped argument and call: same moved after the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = (same((&arguments)));\n{SELECT}log(name);\nlet moved = arguments;\n",
+        None,
+        (5148, 1155, 8),
+    ),
+    (
+        "grouped call: identity disposed after the last use of the result",
+        "let arguments = [\"Ada\", \"Lin\"];\nlet view = (identity(&arguments));\n{SELECT}log(name);\ndispose(arguments);\n",
+        None,
+        (5265, 1218, 7),
+    ),
+    (
+        "grouped call: same with a string moved before the last use",
+        "let word = \"a\";\nlet view = (same(&word));\nlet moved = word;\nlog(view);\n",
+        Some(("R0203", "word", "&word")),
+        (2338, 181, 7),
+    ),
+    (
+        "grouped argument: same with a string moved before the last use",
+        "let word = \"a\";\nlet view = same((&word));\nlet moved = word;\nlog(view);\n",
+        Some(("R0203", "word", "&word")),
+        (2339, 181, 7),
+    ),
+];
+
+const GROUPED_LOANS: [(usize, usize, bool); 7] = [
+    (12, 0, false),
+    (13, 0, false),
+    (14, 3, true),
+    (15, 4, true),
+    (16, 5, false),
+    (17, 8, true),
+    (18, 8, true),
 ];
 
 // docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
@@ -511,7 +575,7 @@ const GENERIC_LOANS: [(&str, &str, LoanFinding); 12] = [
 fn a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument() {
     let sources: Vec<String> = GENERIC_LOANS
         .iter()
-        .map(|(_, tail, _)| {
+        .map(|(_, tail, ..)| {
             format!(
                 "{}\n{LOAN_HEAD}{}",
                 super::IMPORTS,
@@ -523,8 +587,10 @@ fn a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument() {
     programs(
         "generic_calls::a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument",
         &sources,
-        |index, _, receipt| {
-            let (name, _, expected) = GENERIC_LOANS[index];
+        |index, graph, receipt| {
+            let (name, _, expected, triple) = GENERIC_LOANS[index];
+            let (module, targeted) = startup_of(graph, receipt);
+            assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
             let report = analyze_ownership(receipt, AnalysisLimits::default());
             let root = startup(&report);
             let findings: Vec<_> = report
@@ -563,4 +629,19 @@ fn a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument() {
             }
         },
     );
+}
+
+#[test]
+fn a_grouped_generic_call_is_deeper_than_its_bare_form_and_keeps_its_loan() {
+    for (grouped, bare, sets_depth) in GROUPED_LOANS {
+        let (name, _, expected, (_, _, depth)) = GENERIC_LOANS[grouped];
+        let (bare_name, _, bare_expected, (_, _, bare_depth)) = GENERIC_LOANS[bare];
+        assert_eq!(expected, bare_expected, "{name} against {bare_name}");
+        let context = format!("{name}: {depth} against {bare_name}: {bare_depth}");
+        if sets_depth {
+            assert!(depth > bare_depth, "{context}");
+        } else {
+            assert!(depth >= bare_depth, "{context}");
+        }
+    }
 }
