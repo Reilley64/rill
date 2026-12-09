@@ -176,14 +176,9 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
         }
     }
 
-    /// Decide compilability once for the whole front end. A typed report with
-    /// no receipt blocks without reading ownership: `ResourceLimit` as itself,
-    /// `TypedRejected` with its located findings (also when typed analysis
-    /// could not finish, because a finding takes precedence over a site it
-    /// cannot check), and `Incomplete` at the earliest site the typed report
-    /// publishes (an unsupported body obligation, a pending Result use or a
-    /// conditional finding) when there is no finding. With a receipt, the
-    /// result is [`compilable_program`] on the ownership report.
+    /// Decide compilability once for the whole front end: the typed report's
+    /// own blocker when it grants no receipt, otherwise [`compilable_program`]
+    /// on the ownership report.
     pub fn compilability(&self) -> Compilability<'_, 'g> {
         match &self.ownership {
             Some(report) => compilable_program(self.graph, self.typed, report, self.limits),

@@ -155,10 +155,8 @@ impl<'g> Mir<'g> {
         self.slot_types.len()
     }
 
-    /// The slot types keyed by node, built in one pass over
-    /// [`Mir::slot_types`]: [`SlotIndex::get`] answers what [`Mir::slot_type`]
-    /// answers without a scan. A consumer that probes more than once per body
-    /// builds this once; [`Mir::slot_type_count`] is its size.
+    /// The slot types keyed by node: [`SlotIndex::get`] answers what
+    /// [`Mir::slot_type`] answers.
     pub fn slot_index(&self) -> SlotIndex<'_, 'g> {
         let mut first = BTreeMap::new();
         for (node, ty) in &self.slot_types {
@@ -457,13 +455,9 @@ pub struct Place<'g> {
     pub projection: Option<Projection<'g>>,
 }
 
-/// The most argument places a call holds in the operation itself, with no
-/// charge to the budget.
 pub const INLINE_ARGUMENTS: usize = 4;
 
-/// The places a call reads its arguments from, in argument order. A list of up
-/// to `INLINE_ARGUMENTS` places is held in the operation itself; a longer list
-/// is one vector.
+/// The places a call reads its arguments from, in argument order.
 pub enum CallArguments<'g> {
     Inline {
         len: usize,
