@@ -60,6 +60,8 @@ mod o05_field_arithmetic;
 mod o15_arithmetic;
 #[path = "m5/o16_join_order.rs"]
 mod o16_join_order;
+#[path = "m5/optional_module_scan.rs"]
+mod optional_module_scan;
 #[path = "m5/output.rs"]
 mod output;
 #[path = "support/path_pair.rs"]

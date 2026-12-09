@@ -206,7 +206,7 @@ pub(in crate::analysis::typed) fn check_show<'g>(
     inventory: &OrdinaryAnalysis<'g>,
     budget: &mut Budget,
 ) -> Work<Option<&'g Declaration>> {
-    match pinned_module(inventory.graph(), "format.rill", budget)? {
+    match optional_module(inventory.graph(), OptionalStandard::Format, budget)? {
         Some(module) => check_family(inventory, module, PrimitiveRole::Show, budget),
         None => Ok(None),
     }
@@ -319,7 +319,7 @@ impl<'g> PrimitiveCore<'g> {
         budget: &mut Budget,
     ) -> Work<()> {
         let graph = inventory.graph();
-        if let Some(module) = pinned_module(graph, "core.rill", budget)? {
+        if let Some(module) = optional_module(graph, OptionalStandard::Core, budget)? {
             for (role, prelude) in [
                 (PrimitiveRole::Copy, &graph.prelude().copy),
                 (PrimitiveRole::Dispose, &graph.prelude().dispose),
@@ -336,17 +336,17 @@ impl<'g> PrimitiveCore<'g> {
                 }
             }
         }
-        if let Some(module) = pinned_module(graph, "compare.rill", budget)? {
+        if let Some(module) = optional_module(graph, OptionalStandard::Compare, budget)? {
             self.equality = check_family(inventory, module, PrimitiveRole::Equality, budget)?;
             if let Some(eq) = self.equality {
                 self.check_providers(inventory, module, eq, PrimitiveRole::Equality, budget)?;
             }
         }
         if let Some(show) = show {
-            let module = pinned_module(graph, "format.rill", budget)?.unwrap();
+            let module = optional_module(graph, OptionalStandard::Format, budget)?.unwrap();
             self.check_providers(inventory, module, show, PrimitiveRole::Show, budget)?;
         }
-        if let Some(module) = pinned_module(graph, "output.rill", budget)? {
+        if let Some(module) = optional_module(graph, OptionalStandard::Output, budget)? {
             for (family, name, operation, result) in [
                 ("log", "writeLine", PrimitiveOperation::WriteLine, "void"),
                 ("panic", "panicText", PrimitiveOperation::Panic, "never"),
@@ -370,7 +370,7 @@ impl<'g> PrimitiveCore<'g> {
                 self.output.push((&family.id, operation));
             }
         }
-        if let Some(module) = pinned_module(graph, "string.rill", budget)?
+        if let Some(module) = optional_module(graph, OptionalStandard::String, budget)?
             && let Some(bridge) = check_append_binding(inventory, module, budget)?
         {
             budget.reserve(1)?;

@@ -291,7 +291,7 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
         OUTSIDE_SLICE,
         |request, module, receipt| {
             let typed_stats = Statistics {
-                work: 446_097,
+                work: 446_002,
                 entries: 57_737,
                 max_depth: 12,
             };

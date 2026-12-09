@@ -502,7 +502,7 @@ function shifted(point: Point): Point {
 expect shifted(Point { x: 2, y: 3 }).x == 3i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (439239, 56289, 12),
+        typed_stats: (439144, 56289, 12),
         graph: (GraphCompletion::Incomplete, (195700, 6065, 6)),
         pre_equality_graph: Some((181846, 4044, 6)),
         roots: &[
@@ -544,7 +544,7 @@ function selected(): i32 {
 expect selected() == 9i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (439826, 56477, 12),
+        typed_stats: (439731, 56477, 12),
         graph: (GraphCompletion::Incomplete, (195267, 5885, 6)),
         pre_equality_graph: Some((182404, 4043, 6)),
         roots: &[
@@ -581,7 +581,7 @@ function carried(): i32 {
 expect carried() == 42i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (437043, 56063, 12),
+        typed_stats: (436948, 56063, 12),
         graph: (GraphCompletion::Incomplete, (192389, 5290, 6)),
         pre_equality_graph: Some((188845, 4370, 5)),
         roots: &[
@@ -616,7 +616,7 @@ function invalidMove(): string {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (434330, 55758, 12),
+        typed_stats: (434235, 55758, 12),
         graph: (GraphCompletion::SourceRejected, (190829, 5067, 5)),
         pre_equality_graph: Some((185568, 4052, 3)),
         roots: &[Root {
@@ -646,7 +646,7 @@ function separate(): i32 {
 expect separate() == 6i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (438295, 56329, 12),
+        typed_stats: (438200, 56329, 12),
         graph: (GraphCompletion::Incomplete, (194983, 6169, 5)),
         pre_equality_graph: Some((187506, 4084, 3)),
         roots: &[
@@ -749,7 +749,7 @@ function wholeReadWhileLive(): i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (461992, 60062, 12),
+        typed_stats: (461897, 60062, 12),
         graph: (GraphCompletion::SourceRejected, (219201, 10615, 5)),
         pre_equality_graph: Some((205449, 5349, 5)),
         roots: &[
@@ -860,7 +860,7 @@ function result(): i32 {
 expect result() == 3i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (439721, 56191, 12),
+        typed_stats: (439626, 56191, 12),
         graph: (GraphCompletion::Incomplete, (194037, 5580, 6)),
         pre_equality_graph: Some((180449, 4011, 6)),
         roots: &[
@@ -903,7 +903,7 @@ function overlap(): i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (436827, 56130, 12),
+        typed_stats: (436732, 56130, 12),
         graph: (GraphCompletion::SourceRejected, (192393, 5259, 5)),
         pre_equality_graph: Some((186712, 4049, 3)),
         roots: &[Root {
@@ -939,7 +939,7 @@ function poison(slot: &mut &Point): void {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (441853, 56746, 12),
+        typed_stats: (441758, 56746, 12),
         graph: (GraphCompletion::SourceRejected, (197026, 6152, 6)),
         pre_equality_graph: Some((184219, 4268, 6)),
         roots: &[
@@ -987,7 +987,7 @@ function local(dst: &mut List<&User>): void {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (443050, 56957, 12),
+        typed_stats: (442955, 56957, 12),
         graph: (GraphCompletion::SourceRejected, (195328, 5522, 6)),
         pre_equality_graph: Some((189147, 4103, 3)),
         roots: &[
@@ -1021,7 +1021,7 @@ function extract(users: List<&User>): Option<&User> {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (436437, 56089, 12),
+            typed_stats: (436342, 56089, 12),
             graph: (GraphCompletion::Incomplete, (192982, 5493, 6)),
             pre_equality_graph: Some((187721, 4478, 3)),
             roots: &[Root {
@@ -1039,7 +1039,7 @@ type User = { id: i32 };
 function slot(users: List<&User>): Option<&&User> { return get(&users, 0u64); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438651, 56313, 12),
+            typed_stats: (438556, 56313, 12),
             graph: (GraphCompletion::SourceRejected, (192259, 5244, 5)),
             pre_equality_graph: Some((186999, 4229, 5)),
             roots: &[Root {
@@ -1061,7 +1061,7 @@ type User = { id: i32 };
 function indexed(users: List<&User>, index: u64): Option<&&User> { return get(&users, index); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438548, 56275, 12),
+            typed_stats: (438453, 56275, 12),
             graph: (GraphCompletion::SourceRejected, (192343, 5255, 5)),
             pre_equality_graph: Some((187082, 4240, 5)),
             roots: &[Root {
@@ -1092,7 +1092,7 @@ function exclusive(users: List<&mut User>): Option<&mut User> {
             signals: &[
                 r####"pending Storage @ for (let user of users) { return Option.Some(user); }"####,
             ],
-            stats: (432780, 55260, 12),
+            stats: (432685, 55260, 12),
         },
     },
     Source {
@@ -1107,7 +1107,7 @@ function scalar(users: List<&i32>): Option<&i32> {
             signals: &[
                 r####"pending Storage @ for (let number of users) { return Option.Some(number); }"####,
             ],
-            stats: (431929, 55192, 12),
+            stats: (431834, 55192, 12),
         },
     },
 ];
@@ -1124,7 +1124,7 @@ function bound(users: List<&User>): Option<&&User> { let found = get(&users, 0u6
 function discarded(users: List<&User>): void { get(&users, 0u64); }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (459306, 59335, 12),
+        typed_stats: (459211, 59335, 12),
         graph: (GraphCompletion::Incomplete, (196041, 5129, 5)),
         pre_equality_graph: Some((190775, 4114, 3)),
         roots: &[
@@ -1186,7 +1186,7 @@ type User = { id: i32 };
 function mutable(users: List<&mut User>): Option<&&mut User> { return get(&users, 0u64); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438651, 56313, 12),
+            typed_stats: (438556, 56313, 12),
             graph: (GraphCompletion::Incomplete, (191046, 4992, 5)),
             pre_equality_graph: None,
             roots: &[Root {
@@ -1205,7 +1205,7 @@ import std::collection::get;
 function scalar(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (437795, 56243, 12),
+            typed_stats: (437700, 56243, 12),
             graph: (GraphCompletion::Incomplete, (190980, 4991, 5)),
             pre_equality_graph: None,
             roots: &[Root {
@@ -1225,7 +1225,7 @@ type User = { id: i32 };
 function owned(users: List<User>): Option<&User> { return get(&users, 0u64); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438562, 56276, 12),
+            typed_stats: (438467, 56276, 12),
             graph: (GraphCompletion::Incomplete, (190922, 4990, 5)),
             pre_equality_graph: None,
             roots: &[Root {
@@ -1245,7 +1245,7 @@ type User = { id: i32 };
 function grouped(users: List<&User>): Option<&&User> { return get(&(users), 0u64); }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438436, 56262, 12),
+            typed_stats: (438341, 56262, 12),
             graph: (GraphCompletion::Incomplete, (191129, 4999, 5)),
             pre_equality_graph: None,
             roots: &[Root {
@@ -1279,7 +1279,7 @@ function ordered(input: List<i32>): i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (442481, 56818, 12),
+        typed_stats: (442386, 56818, 12),
         graph: (GraphCompletion::SourceRejected, (195326, 5481, 6)),
         pre_equality_graph: Some((189575, 4219, 5)),
         roots: &[
@@ -1315,7 +1315,7 @@ function count(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438754, 56246, 12),
+            typed_stats: (438659, 56246, 12),
             graph: (GraphCompletion::Incomplete, (192765, 5029, 5)),
             pre_equality_graph: Some((187486, 4014, 4)),
             roots: &[Root {
@@ -1339,7 +1339,7 @@ function shared(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438928, 56294, 12),
+            typed_stats: (438833, 56294, 12),
             graph: (GraphCompletion::Incomplete, (192951, 5032, 5)),
             pre_equality_graph: Some((187672, 4017, 4)),
             roots: &[Root {
@@ -1363,7 +1363,7 @@ function grouped(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (439504, 56366, 12),
+            typed_stats: (439409, 56366, 12),
             graph: (GraphCompletion::Incomplete, (193014, 5033, 5)),
             pre_equality_graph: Some((187735, 4018, 4)),
             roots: &[Root {
@@ -1390,7 +1390,7 @@ function looped(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (439015, 56335, 12),
+            typed_stats: (438920, 56335, 12),
             graph: (GraphCompletion::Incomplete, (193275, 5048, 5)),
             pre_equality_graph: Some((187996, 4033, 4)),
             roots: &[Root {
@@ -1440,7 +1440,7 @@ function escaped(input: List<i32>): &i32 {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (453800, 58282, 12),
+        typed_stats: (453705, 58282, 12),
         graph: (GraphCompletion::SourceRejected, (199481, 5901, 6)),
         pre_equality_graph: None,
         roots: &[
@@ -1510,7 +1510,7 @@ function stored(): void {
 function literal(): &string { return &"static"; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (441537, 56388, 12),
+        typed_stats: (441442, 56388, 12),
         graph: (GraphCompletion::SourceRejected, (196117, 5973, 9)),
         pre_equality_graph: Some((188491, 4251, 4)),
         roots: &[
@@ -1563,7 +1563,7 @@ function loops(flag: bool, left: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (440166, 56497, 12),
+            typed_stats: (440071, 56497, 12),
             graph: (GraphCompletion::SourceRejected, (195047, 5912, 6)),
             pre_equality_graph: Some((189777, 4897, 6)),
             roots: &[
@@ -1604,7 +1604,7 @@ function joined(flag: bool, left: string, right: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (446694, 57372, 12),
+            typed_stats: (446599, 57372, 12),
             graph: (GraphCompletion::SourceRejected, (196641, 5978, 8)),
             pre_equality_graph: Some((189687, 4102, 3)),
             roots: &[
@@ -1657,7 +1657,7 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (453993, 57777, 12),
+        typed_stats: (453898, 57777, 12),
         graph: (GraphCompletion::SourceRejected, (208544, 8450, 8)),
         pre_equality_graph: None,
         roots: &[
@@ -1725,7 +1725,7 @@ function released(flag: bool, left: string, right: string, seed: &string): void 
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (453959, 58298, 12),
+        typed_stats: (453864, 58298, 12),
         graph: (GraphCompletion::SourceRejected, (205309, 7451, 8)),
         pre_equality_graph: None,
         roots: &[
@@ -1762,7 +1762,7 @@ function gated(flag: bool, left: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (441912, 56895, 12),
+            typed_stats: (441817, 56895, 12),
             graph: (GraphCompletion::Incomplete, (193637, 5055, 5)),
             pre_equality_graph: Some((188671, 4174, 5)),
             roots: &[Root {
@@ -1787,7 +1787,7 @@ function triple(left: string, middle: string, right: string, seed: &string): voi
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (444803, 57653, 12),
+            typed_stats: (444708, 57653, 12),
             graph: (GraphCompletion::Incomplete, (194145, 5067, 5)),
             pre_equality_graph: Some((189178, 4186, 5)),
             roots: &[Root {
@@ -1812,7 +1812,7 @@ function grouped(left: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (441734, 56777, 12),
+            typed_stats: (441639, 56777, 12),
             graph: (GraphCompletion::Incomplete, (193440, 5048, 5)),
             pre_equality_graph: Some((188475, 4167, 5)),
             roots: &[Root {
@@ -1845,7 +1845,7 @@ function stale(old: Owner, next: string): void {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (441689, 56473, 12),
+        typed_stats: (441594, 56473, 12),
         graph: (GraphCompletion::SourceRejected, (198614, 6256, 5)),
         pre_equality_graph: Some((192262, 5227, 4)),
         roots: &[
@@ -1884,7 +1884,7 @@ function counter(): i32 {
 expect counter() == 12i32;
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (436346, 56199, 12),
+        typed_stats: (436251, 56199, 12),
         graph: (GraphCompletion::Incomplete, (192932, 5377, 6)),
         pre_equality_graph: Some((187543, 4297, 6)),
         roots: &[
@@ -1921,7 +1921,7 @@ function joinedOrder(): bool {
 expect joinedOrder();
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (452644, 58617, 12),
+        typed_stats: (452546, 58617, 12),
         graph: (GraphCompletion::Incomplete, (231836, 26739, 10)),
         pre_equality_graph: Some((225238, 25046, 10)),
         roots: &[
@@ -1963,7 +1963,7 @@ function exclusiveCopy(seed: bool): once () => &mut bool {
                 r####"pending TypedInput @ copy(&job)"####,
                 r####"pending TypedInput @ return copy(&job);"####,
             ],
-            stats: (436485, 56150, 12),
+            stats: (436390, 56150, 12),
         },
     },
     Source {
@@ -1975,7 +1975,7 @@ function repeated(left: string, right: string): [string, string] {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (436031, 56038, 12),
+            typed_stats: (435936, 56038, 12),
             graph: (GraphCompletion::SourceRejected, (192661, 5381, 5)),
             pre_equality_graph: Some((187399, 4366, 5)),
             roots: &[Root {
@@ -2002,7 +2002,7 @@ function plain(value: Plain): string { return value.keep; }
 function custom(value: Custom): string { return value.keep; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (442250, 56274, 12),
+        typed_stats: (442155, 56274, 12),
         graph: (GraphCompletion::SourceRejected, (192955, 5267, 5)),
         pre_equality_graph: Some((187610, 4238, 3)),
         roots: &[
@@ -2038,7 +2038,7 @@ function ordered(seed: &string): void {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (439251, 56213, 12),
+        typed_stats: (439156, 56213, 12),
         graph: (GraphCompletion::Incomplete, (194404, 5689, 5)),
         pre_equality_graph: Some((186874, 4059, 3)),
         roots: &[Root {
@@ -2056,7 +2056,7 @@ type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${outer.value}-${outer.value}`; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (437618, 56258, 12),
+        typed_stats: (437523, 56258, 12),
         graph: (GraphCompletion::Incomplete, (191604, 5192, 5)),
         pre_equality_graph: Some((186048, 4042, 3)),
         roots: &[Root {
@@ -2081,7 +2081,7 @@ implement release(value: LockGuard<Payload>): void { }
             signals: &[
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (436696, 55890, 12),
+            stats: (436601, 55890, 12),
         },
     },
     Source {
@@ -2096,7 +2096,7 @@ implement release(value: LockGuard<Payload>): void { let text = "a"; let view = 
             signals: &[
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { let text = \"a\"; let view = &text; release(view); } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (437417, 56035, 12),
+            stats: (437322, 56035, 12),
         },
     },
     Source {
@@ -2115,7 +2115,7 @@ function ended(owner: string): void {
             signals: &[
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (438962, 56071, 12),
+            stats: (438867, 56071, 12),
         },
     },
     Source {
@@ -2132,7 +2132,7 @@ implement release(value: LockGuard<Payload>): void { let mut text = "a"; let vie
                 r####"pending TypedInput @ release(view)"####,
                 r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { let mut text = \"a\"; let view = &mut text; release(view); } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
             ],
-            stats: (434273, 55295, 12),
+            stats: (434178, 55295, 12),
         },
     },
 ];
@@ -2159,7 +2159,7 @@ function ended(owner: string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438624, 56216, 12),
+            typed_stats: (438529, 56216, 12),
             graph: (GraphCompletion::SourceRejected, (193236, 5450, 5)),
             pre_equality_graph: Some((187969, 4435, 5)),
             roots: &[
@@ -2192,7 +2192,7 @@ function aliased(owner: string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (435359, 55896, 12),
+            typed_stats: (435264, 55896, 12),
             graph: (GraphCompletion::SourceRejected, (191306, 5121, 5)),
             pre_equality_graph: Some((186043, 4106, 4)),
             roots: &[Root {
@@ -2221,7 +2221,7 @@ function released(owner: string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (438311, 56082, 12),
+            typed_stats: (438216, 56082, 12),
             graph: (GraphCompletion::SourceRejected, (193414, 5328, 5)),
             pre_equality_graph: Some((188140, 4313, 5)),
             roots: &[
@@ -2259,7 +2259,7 @@ function concrete(): i32 { return onlyOwned(1i32); }
             r####"pending TypedInput @ onlyOwned(value)"####,
             r####"pending TypedInput @ return onlyOwned(value);"####,
         ],
-        stats: (438142, 56008, 12),
+        stats: (438047, 56008, 12),
     },
 }];
 
@@ -2285,7 +2285,7 @@ function childLocal(input: &i32): [&i32, &i32] {
 }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (459912, 59565, 12),
+        typed_stats: (459814, 59565, 12),
         graph: (GraphCompletion::SourceRejected, (229481, 22047, 10)),
         pre_equality_graph: Some((224187, 21032, 10)),
         roots: &[
@@ -2333,7 +2333,7 @@ function bump(value: &mut i64): void { *value += 1i64; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value += 1i64;"####],
-            stats: (430840, 54929, 12),
+            stats: (430745, 54929, 12),
         },
     },
     Source {
@@ -2346,7 +2346,7 @@ function bump(value: &i32): void { *value += 1i32; }
                 r####"finding ReadOnly @ *value += 1i32;"####,
                 r####"pending Storage @ *value += 1i32;"####,
             ],
-            stats: (431124, 54924, 12),
+            stats: (431029, 54924, 12),
         },
     },
     Source {
@@ -2356,7 +2356,7 @@ function bump(value: &mut i32): void { *value = 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value = 1i32;"####],
-            stats: (430839, 54929, 12),
+            stats: (430744, 54929, 12),
         },
     },
     Source {
@@ -2366,7 +2366,7 @@ function bump(value: &mut i32): void { *value -= 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value -= 1i32;"####],
-            stats: (430838, 54929, 12),
+            stats: (430743, 54929, 12),
         },
     },
     Source {
@@ -2376,7 +2376,7 @@ function bump(value: &mut i32): void { *value *= 2i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *value *= 2i32;"####],
-            stats: (430838, 54929, 12),
+            stats: (430743, 54929, 12),
         },
     },
     Source {
@@ -2387,7 +2387,7 @@ function bump(value: &mut Pair): void { value.x += 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ value.x += 1i32;"####],
-            stats: (432276, 55032, 12),
+            stats: (432181, 55032, 12),
         },
     },
 ];
@@ -2405,7 +2405,7 @@ function computed(value: &mut i32, step: i32): void { *value += step; }
 function viaLocal(value: &mut i32): void { let view = value; *view += 1i32; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (449715, 56997, 12),
+        typed_stats: (449620, 56997, 12),
         graph: (GraphCompletion::Incomplete, (197781, 5739, 5)),
         pre_equality_graph: Some((190538, 4622, 5)),
         roots: &[
@@ -2493,7 +2493,7 @@ function dead(): bool { return false; return mk().x == 2i32; }
 function looped(flag: bool): bool { while (flag) { return mk().x == 2i32; } return false; }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (456507, 57398, 12),
+        typed_stats: (456412, 57398, 12),
         graph: (GraphCompletion::Incomplete, (202861, 6837, 6)),
         pre_equality_graph: Some((193367, 4510, 5)),
         roots: &[
@@ -2996,7 +2996,7 @@ function nonList(input: Box): i32 {
   return *view;
 }
 "####,
-                        typed_stats: (439537, 56295, 12),
+                        typed_stats: (439442, 56295, 12),
                         graph: (GraphCompletion::Incomplete, (193564, 5147, 5)),
                         roots: &[Root {
                             name: "nonList",
@@ -3017,7 +3017,7 @@ function scalar(input: i32): i32 {
   return *view;
 }
 "####,
-                        typed_stats: (438676, 56222, 12),
+                        typed_stats: (438581, 56222, 12),
                         graph: (GraphCompletion::Incomplete, (192789, 5030, 5)),
                         roots: &[Root {
                             name: "scalar",
@@ -3047,7 +3047,7 @@ function stop(): never { while (true) {} }
 function id(x: i32): i32 { return x; }
 function decidedLeft(a: i32, b: i32): bool { return id(if (true) stop() else 1i32) == b && a == b; }
 "####,
-                    typed_stats: (439692, 56139, 12),
+                    typed_stats: (439597, 56139, 12),
                     graph: (GraphCompletion::Incomplete, (192412, 5127, 5)),
                     roots: &[Root {
                         name: "decidedLeft",
@@ -3076,7 +3076,7 @@ function stop(): never { while (true) {} }
 function id(x: i32): i32 { return x; }
 function decidedRight(a: i32, b: i32): bool { return a == b && id(if (true) stop() else 1i32) == b; }
 "####,
-                    typed_stats: (439699, 56145, 12),
+                    typed_stats: (439604, 56145, 12),
                     graph: (GraphCompletion::Incomplete, (192412, 5127, 5)),
                     roots: &[Root {
                         name: "decidedRight",
@@ -3804,7 +3804,7 @@ fn field_through_reference_charges_its_local_probe() {
                 &[const {
                     o12::Case {
                         text: FIELD_THROUGH_REFERENCE,
-                        typed_stats: (437939, 56096, 12),
+                        typed_stats: (437844, 56096, 12),
                         graph: (GraphCompletion::Incomplete, (192242, 5278, 5)),
                         roots: &[
                             record_contents::checked("viaParam", (2022, 88, 3)),
@@ -3844,7 +3844,7 @@ fn call_field_equality_reserves_its_scratch() {
                 &[const {
                     o12::Case {
                         text: CALL_FIELD_SCRATCH,
-                        typed_stats: (443590, 56454, 12),
+                        typed_stats: (443495, 56454, 12),
                         graph: (GraphCompletion::Incomplete, (196419, 6009, 5)),
                         roots: &[
                             record_contents::checked("a", (2432, 176, 4)),

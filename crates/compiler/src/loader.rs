@@ -340,13 +340,48 @@ pub enum Lookup {
     Ambiguous(Vec<Target>),
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum OptionalStandard {
+    Routine,
+    Env,
+    Output,
+    String,
+    Core,
+    Compare,
+    Format,
+}
+
+impl OptionalStandard {
+    pub(crate) const COUNT: usize = 7;
+    const ALL: [Self; Self::COUNT] = [
+        Self::Routine,
+        Self::Env,
+        Self::Output,
+        Self::String,
+        Self::Core,
+        Self::Compare,
+        Self::Format,
+    ];
+
+    fn path(self) -> &'static str {
+        match self {
+            Self::Routine => "routine.rill",
+            Self::Env => "env.rill",
+            Self::Output => "output.rill",
+            Self::String => "string.rill",
+            Self::Core => "core.rill",
+            Self::Compare => "compare.rill",
+            Self::Format => "format.rill",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Graph {
     id: GraphId,
     request: Request,
     modules: Vec<Module>,
-    routine_index: Option<usize>,
-    env_index: Option<usize>,
+    optional_index: [Option<usize>; OptionalStandard::COUNT],
     declaration_count: usize,
     implementation_at: Vec<Option<usize>>,
     prelude: PreludeIdentities,
@@ -384,12 +419,16 @@ impl Graph {
                 .is_some()
     }
 
+    pub(crate) fn optional_standard(&self, which: OptionalStandard) -> Option<&Module> {
+        self.optional_index[which as usize].map(|index| &self.modules[index])
+    }
+
     pub(crate) fn installed_routine_source(&self) -> Option<&Module> {
-        self.routine_index.map(|index| &self.modules[index])
+        self.optional_standard(OptionalStandard::Routine)
     }
 
     pub(crate) fn installed_env_source(&self) -> Option<&Module> {
-        self.env_index.map(|index| &self.modules[index])
+        self.optional_standard(OptionalStandard::Env)
     }
 
     pub(crate) fn installed_source_keys(&self) -> Option<impl Iterator<Item = &'static str>> {

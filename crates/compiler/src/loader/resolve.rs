@@ -59,8 +59,7 @@ pub(super) fn load(
         .as_deref()
         .and_then(Path::parent)
         .and_then(Path::parent);
-    let mut routine_index = None;
-    let mut env_index = None;
+    let mut optional_index = [None; OptionalStandard::COUNT];
     match engine.run(prefix) {
         Ok((bindings, implementations, prelude, ownership_archive)) => Ok(Graph {
             id: engine.id,
@@ -70,23 +69,17 @@ pub(super) fn load(
                 .into_values()
                 .enumerate()
                 .map(|(index, module)| {
-                    if installed.is_some()
-                        && module.key.origin == Origin::Standard
-                        && module.key.path == "routine.rill"
-                    {
-                        routine_index = Some(index);
-                    }
-                    if installed.is_some()
-                        && module.key.origin == Origin::Standard
-                        && module.key.path == "env.rill"
-                    {
-                        env_index = Some(index);
+                    if installed.is_some() && module.key.origin == Origin::Standard {
+                        for which in OptionalStandard::ALL {
+                            if module.key.path == which.path() {
+                                optional_index[which as usize] = Some(index);
+                            }
+                        }
                     }
                     module
                 })
                 .collect(),
-            routine_index,
-            env_index,
+            optional_index,
             declaration_count: engine.next_ordinal,
             implementation_at: {
                 let mut at = vec![None; engine.next_ordinal];

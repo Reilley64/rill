@@ -17,6 +17,12 @@ pub(in crate::analysis) struct InstalledOrdinaryScope<'g> {
     output: Vec<&'g DeclarationId>,
 }
 
+#[derive(Clone, Copy)]
+enum Source {
+    Path(&'static str),
+    Optional(OptionalStandard),
+}
+
 struct Steps<'a, F>(&'a mut F);
 
 impl<F: FnMut(usize) -> Work<()>> crate::loader::keyed::Meter for Steps<'_, F> {
@@ -181,9 +187,12 @@ fn written_providers(
             core.show,
             present.format,
             [
-                ("format.rill", Primitive::ALL.len() + 2),
-                ("result.rill", 1),
-                ("error.rill", 1),
+                (
+                    Source::Optional(OptionalStandard::Format),
+                    Primitive::ALL.len() + 2,
+                ),
+                (Source::Path("result.rill"), 1),
+                (Source::Path("error.rill"), 1),
             ]
             .as_slice(),
         ),
@@ -191,30 +200,39 @@ fn written_providers(
             core.primitives.equality,
             present.compare,
             &[
-                ("compare.rill", Primitive::ALL.len() - 1),
-                ("number.rill", 2),
-                ("char.rill", 1),
+                (
+                    Source::Optional(OptionalStandard::Compare),
+                    Primitive::ALL.len() - 1,
+                ),
+                (Source::Path("number.rill"), 2),
+                (Source::Path("char.rill"), 1),
             ],
         ),
         (
             result.and_then(|result| result.display),
             present.result,
             &[
-                ("error.rill", Primitive::ALL.len() + 1),
-                ("number.rill", 2),
-                ("char.rill", 1),
-                ("string.rill", 1),
+                (Source::Path("error.rill"), Primitive::ALL.len() + 1),
+                (Source::Path("number.rill"), 2),
+                (Source::Path("char.rill"), 1),
+                (Source::Optional(OptionalStandard::String), 1),
             ],
         ),
         (
             result.and_then(|result| result.origin),
             present.result,
-            &[("result.rill", 1), ("error.rill", 1)],
+            &[
+                (Source::Path("result.rill"), 1),
+                (Source::Path("error.rill"), 1),
+            ],
         ),
         (
             result.and_then(|result| result.observe_cause),
             present.result,
-            &[("result.rill", 1), ("error.rill", 1)],
+            &[
+                (Source::Path("result.rill"), 1),
+                (Source::Path("error.rill"), 1),
+            ],
         ),
     ] {
         let Some(family) = family.and_then(|family| inventory.captured_family(&family.id)) else {
@@ -223,8 +241,12 @@ fn written_providers(
             }
             continue;
         };
-        for &(key, required) in sources {
-            let Some(module) = pinned_module(inventory.graph(), key, budget)? else {
+        for &(source, required) in sources {
+            let module = match source {
+                Source::Path(path) => pinned_module(inventory.graph(), path, budget)?,
+                Source::Optional(which) => optional_module(inventory.graph(), which, budget)?,
+            };
+            let Some(module) = module else {
                 continue;
             };
             let mut found = 0;

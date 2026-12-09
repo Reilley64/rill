@@ -489,7 +489,7 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
         &source,
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
-            let (stats, exact, short) = pinned((438_644, 56_009, 12));
+            let (stats, exact, short) = pinned((438_549, 56_009, 12));
             let typed = crate::limit::measured(
                 "analyze_typed",
                 "typed",
