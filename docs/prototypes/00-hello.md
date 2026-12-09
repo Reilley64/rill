@@ -15,7 +15,7 @@ Read the source in [`prototypes/00-hello.rill`](../../prototypes/00-hello.rill).
 | standard output a pipe whose reader has exited, `rill run` | empty | `panic: standard output is not writable\n` | 101 | `run_with_a_standard_output_whose_reader_has_exited_panics_with_status_101` |
 | an unsupported shape (a loop over the arguments) | no executable | `R0605` naming the loop | 1 | `a_loop_over_the_arguments_is_an_unsupported_shape_with_no_executable` |
 
-`rill run` with standard output closed is not a case: the program's write succeeds and the run exits 0.
+`rill run` with standard output closed has no case: the program's write succeeds and the run exits 0, where story 10 asks for a panic with status 101. This is a known defect, `ri-qlh.84`, not scope.
 
 ## Cleanup cases under the checking allocator
 
@@ -28,6 +28,6 @@ Read the source in [`prototypes/00-hello.rill`](../../prototypes/00-hello.rill).
 
 ## Arguments and the entry stack
 
-`run_logs_argument_zero_as_the_entry_file_then_the_next_argument` logs argument zero (the entry file as passed) and argument one, and `a_non_utf8_argument_makes_args_return_its_error_and_the_program_panics_from_its_guard` shows the guard's panic. Logging every argument needs a loop over `List<string>`, which the compiler does not compile yet: the loop case above reports `R0605`.
+`run_logs_argument_zero_as_the_entry_file_then_the_supplied_arguments_in_order` logs argument zero (the entry file as passed), then the supplied arguments in order, and `a_non_utf8_argument_makes_args_return_its_error_and_the_program_panics_from_its_guard` shows the guard's panic. Logging every argument needs a loop over `List<string>`, which the compiler does not compile yet: the loop case above reports `R0605`.
 
 `startups_log_write_runs_inside_the_managed_entry_stack` links the built program with a `write` that reports whether its own stack frame lies inside the entry stack the runtime reports, and checks that the real write still happens.

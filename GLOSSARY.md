@@ -53,7 +53,7 @@ Construction of a new error wrapper that retains the original failure as its cau
 _Avoid_: error mapping, propagation report
 
 **Compilable program**:
-A program whose entry startup and every body reachable from it are `Checked`, with their MIR and active disposers, although the whole ownership graph has no complete state. The compiler decides this in one place; a valid program that is not compilable fails with the unsupported-shape diagnostic R0605, which names the first blocking span. A source finding or a resource limit is never reported as R0605.
+A program whose entry startup and every body reachable from it are `Checked`, although the whole ownership graph has no complete state, where every edge the walk meets is one it follows, every construct in those bodies is one the backend lowers and no active disposer is reached. The compiler decides this in one place; a valid program that is not compilable fails with the unsupported-shape diagnostic R0605, which names the first blocking span. A source finding or a resource limit is never reported as R0605.
 _Avoid_: complete graph, fully checked program, supported program
 
 **Controlled TCP view**:

@@ -20,6 +20,8 @@ The [prototype status table](../../crates/compiler-tests/tests/m5/prototype-stat
 
 Number groups consecutively by the authored date of their first source-addition commit in main's history. A consolidated example takes the earliest date of its constituent programs, not its merge or rename date. For equal dates, retain the original numeric order, then sort by filename. Renaming a group does not restart its chronology.
 
+Exception (2026-12-09): `00-hello` takes the number 00 by name, not by date. The name is the owner's story 1 for M6 slice 1, which makes it the acceptance program that comes first.
+
 Keep a group's source and case-note numbers aligned. Update the index, references and checker commands together when renumbering. Prototype numbers order examples; they are not issue, ADR or RFC IDs.
 
 <a id="early-syntax-studies"></a>
