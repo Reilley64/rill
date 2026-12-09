@@ -599,8 +599,8 @@ fn the_rule_meters_a_compilable_program_exactly() {
         "compilable::the_rule_meters_a_compilable_program_exactly",
         &format!("{READY}ready(&\"x\");\n"),
         Verdict::Compilable,
-        (15375, 352),
-        Some((15370, 352)),
+        (15383, 360),
+        Some((15375, 352)),
     );
 }
 
@@ -610,8 +610,8 @@ fn the_rule_meters_the_acceptance_program_exactly() {
         "compilable::the_rule_meters_the_acceptance_program_exactly",
         include_str!("../../../../prototypes/00-hello.rill"),
         Verdict::Compilable,
-        (28257, 707),
-        None,
+        (29090, 857),
+        Some((28257, 707)),
     );
 }
 
@@ -621,8 +621,8 @@ fn the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly()
         "compilable::the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly",
         &format!("{GENERIC_KEEP}let mut s = \"a\";\nkeep(\"a\");\nkeep(&mut s);\n"),
         Verdict::Incomplete(b"keep(&mut s)"),
-        (15592, 367),
-        None,
+        (15646, 390),
+        Some((15592, 367)),
     );
 }
 
