@@ -244,8 +244,15 @@ fn place_order<'a>(module: &'a ModuleKey, span: &Span) -> SiteOrder<'a> {
     (module.origin, &module.path, span.start(), span.end())
 }
 
-fn charge_sort(len: usize, budget: &mut Budget) -> Work<()> {
-    budget.step(len.saturating_mul(len.max(1).ilog2() as usize + 1))
+fn charge_sort<'a>(
+    modules: impl ExactSizeIterator<Item = &'a ModuleKey>,
+    budget: &mut Budget,
+) -> Work<()> {
+    let len = modules.len();
+    for module in modules {
+        keyed::charge(module, len, budget)?;
+    }
+    Ok(())
 }
 
 fn first_blocking_site<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Option<Site<'g>>> {
@@ -450,7 +457,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             )?;
         }
     }
-    charge_sort(findings.len(), budget)?;
+    charge_sort(findings.iter().map(|finding| finding.site.module), budget)?;
     findings.sort_by(|a, b| {
         (place_order(a.site.module, a.site.span), a.code)
             .cmp(&(place_order(b.site.module, b.site.span), b.code))
@@ -573,7 +580,7 @@ fn decide<'r, 'g>(
             let found = report.findings();
             budget.reserve(found.len())?;
             let mut findings: Vec<&Finding<'g>> = found.iter().collect();
-            charge_sort(findings.len(), budget)?;
+            charge_sort(findings.iter().map(|finding| finding.site.module), budget)?;
             findings.sort_by(|a, b| {
                 (site_order(&a.site), a.code()).cmp(&(site_order(&b.site), b.code()))
             });
