@@ -100,12 +100,12 @@ slot-escape-good	-	graph	test	Incomplete	238969	21438	7
 slot-escape-good	main.rill#Function:joined	body	test	Checked	26409	15659	7
 slot-escape-good	main.rill#Function:joined	graph-root	test	Checked/Checked	-	-	-
 grouped	-	standard-modules	normal	18	-	-	-
-grouped	-	typed	normal	Checked	511069	65307	13
+grouped	-	typed	normal	Checked	511125	65307	13
 grouped	-	graph	normal	Incomplete	239347	21444	11
 grouped	main.rill#Function:joined	body	normal	Checked	26427	15665	11
 grouped	main.rill#Function:joined	graph-root	normal	Checked/Checked	-	-	-
 grouped	-	standard-modules	test	18	-	-	-
-grouped	-	typed	test	Checked	511069	65307	13
+grouped	-	typed	test	Checked	511125	65307	13
 grouped	-	graph	test	Incomplete	239347	21444	11
 grouped	main.rill#Function:joined	body	test	Checked	26427	15665	11
 grouped	main.rill#Function:joined	graph-root	test	Checked/Checked	-	-	-

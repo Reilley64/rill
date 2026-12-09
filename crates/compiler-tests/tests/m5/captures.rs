@@ -4627,31 +4627,35 @@ fn declared_once_siblings_keep_their_outcomes_and_blockers() {
     let caller = |body: &str| {
         format!("function caller(flag: &bool, seed: bool): [&bool, bool] {{ {body} }}\n")
     };
-    for (name, source, site, caps) in [
+    for (name, source, site, caps, old) in [
         (
             "grouped-actual",
             wrapper.clone() + &caller("return invoke((() => [flag, seed]));"),
             "job()",
-            (435_179, 55_409, 12),
+            (435_181, 55_409, 12),
+            Some((435_179, 55_409, 12)),
         ),
         (
             "grouped-call",
             wrapper.clone() + &caller("return (invoke(() => [flag, seed]));"),
             "job()",
             (435_083, 55_402, 12),
+            None,
         ),
         (
             "grouped-receiver",
             wrapper.replace("return job();", "return (job)();")
                 + &caller("return invoke(() => [flag, seed]);"),
             "(job)()",
-            (435_097, 55_399, 12),
+            (435_120, 55_401, 12),
+            Some((435_097, 55_399, 12)),
         ),
         (
             "scoped",
             wrapper.clone() + &caller("{ return invoke(() => [flag, seed]); }"),
             "job()",
             (434_982, 55_394, 12),
+            None,
         ),
         (
             "loop",
@@ -4661,12 +4665,14 @@ fn declared_once_siblings_keep_their_outcomes_and_blockers() {
                 ),
             "job()",
             (435_360, 55_505, 12),
+            None,
         ),
         (
             "bound",
             wrapper.clone() + &caller("let out = invoke(() => [flag, seed]); return out;"),
             "job()",
             (434_935, 55_406, 12),
+            None,
         ),
     ] {
         probe_report(
@@ -4694,6 +4700,18 @@ fn declared_once_siblings_keep_their_outcomes_and_blockers() {
                 crate::limit::assert_stats(replay.statistics(), used, name);
                 for short in short_capture_limits(exact) {
                     let limited = analyze_typed(&graph, short);
+                    crate::limit::assert_typed_limit(&limited);
+                    assert!(limited.receipt().is_none(), "{name}");
+                }
+                if let Some((max_work, max_entries, max_depth)) = old {
+                    let limited = analyze_typed(
+                        &graph,
+                        AnalysisLimits {
+                            max_work,
+                            max_entries,
+                            max_depth,
+                        },
+                    );
                     crate::limit::assert_typed_limit(&limited);
                     assert!(limited.receipt().is_none(), "{name}");
                 }

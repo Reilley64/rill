@@ -1166,7 +1166,7 @@ function bound(users: List<&User>): Option<&&User> { let found = get(&users, 0u6
 function discarded(users: List<&User>): void { get(&users, 0u64); }
 "#,
     outcome: Outcome::Receipt {
-        typed_stats: (459211, 59335, 12),
+        typed_stats: (458563, 59204, 12),
         graph: (GraphCompletion::Incomplete, (196041, 5129, 5)),
         old_graph: Some((190775, 4114, 3)),
         roots: &[
@@ -1405,7 +1405,7 @@ function grouped(input: List<i32>): i32 {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (439409, 56366, 12),
+            typed_stats: (439428, 56366, 12),
             graph: (GraphCompletion::Incomplete, (193014, 5033, 5)),
             old_graph: Some((187735, 4018, 4)),
             roots: &[Root {
@@ -1854,7 +1854,7 @@ function grouped(left: string, seed: &string): void {
 }
 "#,
         outcome: Outcome::Receipt {
-            typed_stats: (441639, 56777, 12),
+            typed_stats: (441665, 56777, 12),
             graph: (GraphCompletion::Incomplete, (193440, 5048, 5)),
             old_graph: Some((188475, 4167, 5)),
             roots: &[Root {
@@ -3273,6 +3273,30 @@ fn o13_unsupported_family_store_siblings_stay_incomplete_at_their_calls() {
     run(
         "rfc_cases::o13_unsupported_family_store_siblings_stay_incomplete_at_their_calls",
         O13_SIBLINGS,
+    );
+}
+
+#[test]
+fn o11_o13_grouped_typed_caps_before_operand_peeling_now_give_resource_limit() {
+    installed(
+        "rfc_cases::o11_o13_grouped_typed_caps_before_operand_peeling_now_give_resource_limit",
+        |request| {
+            for (source, pinned) in [
+                (&O11_SIBLINGS[2], (439409, 56366, 12)),
+                (&O13_SIBLINGS[2], (441639, 56777, 12)),
+            ] {
+                fs::write(&request.entry, format!("{IMPORTS}\n{}", source.text)).unwrap();
+                for test_mode in [false, true] {
+                    let request = InstalledRequest {
+                        test_mode,
+                        ..request.clone()
+                    };
+                    let graph = loader::load_installed(request).unwrap();
+                    let (old, _) = limits(statistics(pinned));
+                    crate::limit::assert_typed_limit(&analyze_typed(&graph, old));
+                }
+            }
+        },
     );
 }
 

@@ -782,7 +782,7 @@ fn family_list_destination_forms() {
                     const {
                         Case {
                             text: FAMILY_FORMS,
-                            typed_stats: (449157, 57859, 12),
+                            typed_stats: (448505, 57756, 12),
                             graph: (GraphCompletion::Incomplete, (198621, 6030, 7)),
                             roots: &[
                                 checked("twice", (2922, 488, 5)),
@@ -1020,7 +1020,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: GROUPED,
-                            typed_stats: (440476, 56596, 12),
+                            typed_stats: (439824, 56493, 12),
                             graph: (GraphCompletion::Incomplete, (193092, 5027, 5)),
                             roots: &[incomplete(
                                 "grouped",

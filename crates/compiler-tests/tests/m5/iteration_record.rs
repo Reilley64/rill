@@ -117,7 +117,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
         SOURCE,
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
-            let receipt_stats = stats(504_672, 64_665, 12);
+            let receipt_stats = stats(504_679, 64_665, 12);
             crate::limit::assert_stats(receipt.statistics(), receipt_stats, "");
             let (exact, short) = limits(receipt_stats);
             let at = crate::limit::measured(
@@ -132,6 +132,8 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                 let limited = analyze_typed(&capture, cap);
                 crate::limit::assert_typed_limit(&limited);
             }
+            let (old, _) = limits(stats(504_672, 64_665, 12));
+            crate::limit::assert_typed_limit(&analyze_typed(&capture, old));
 
             assert_pre_equality_graph_cap(receipt, (234_907, 13_094, 9));
             assert_old_graph_cap(receipt, (239_520, 13_999, 9));

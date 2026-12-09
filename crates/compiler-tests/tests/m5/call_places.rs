@@ -144,22 +144,29 @@ fn a_grouped_borrow_in_a_grouped_let_bound_call_writes_the_place_the_later_copy_
 
 type Triple = (usize, usize, usize);
 
+const OLD_LOOKUPS: [Option<Triple>; 4] = [
+    None,
+    Some((461368, 57220, 12)),
+    Some((461987, 57300, 12)),
+    Some((461427, 57242, 12)),
+];
+
 const LOOKUPS: [(&str, &str, [Triple; 2]); 4] = [
     ("bare", "at(&arguments, 1u64)", [(460772, 57141, 12); 2]),
     (
         "borrow group",
         "at((&arguments), 1u64)",
-        [(461368, 57220, 12); 2],
+        [(461377, 57220, 12); 2],
     ),
     (
         "borrow groups",
         "at(((&arguments)), 1u64)",
-        [(461987, 57300, 12); 2],
+        [(462009, 57300, 12); 2],
     ),
     (
         "grouped call",
         "(at((&arguments), 1u64))",
-        [(461427, 57242, 12); 2],
+        [(461436, 57242, 12); 2],
     ),
 ];
 
@@ -168,7 +175,7 @@ fn a_grouped_borrow_in_a_lookup_is_typed_and_stops_one_short_of_its_exact_cost()
     installed(
         "call_places::a_grouped_borrow_in_a_lookup_is_typed_and_stops_one_short_of_its_exact_cost",
         |request| {
-            for (name, lookup, pins) in LOOKUPS {
+            for ((name, lookup, pins), old) in LOOKUPS.into_iter().zip(OLD_LOOKUPS) {
                 let source = format!("{}\n{HEAD}let found = {lookup};\n", super::IMPORTS);
                 fs::write(&request.entry, source).unwrap();
                 for test_mode in [false, true] {
@@ -222,6 +229,13 @@ fn a_grouped_borrow_in_a_lookup_is_typed_and_stops_one_short_of_its_exact_cost()
                         },
                     ] {
                         crate::limit::assert_typed_limit(&at(short));
+                    }
+                    if let Some((max_work, max_entries, max_depth)) = old {
+                        crate::limit::assert_typed_limit(&at(AnalysisLimits {
+                            max_work,
+                            max_entries,
+                            max_depth,
+                        }));
                     }
                 }
             }

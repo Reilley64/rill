@@ -261,7 +261,7 @@ fn check_sources(entry: &Path) {
             "shared-grouped",
             format!("{shared}{}", SHARED_CALLER.replace("run(&f)", "run((&f))")),
             Incomplete,
-            Some((434164, 55310, 12)),
+            Some((434104, 55301, 12)),
         ),
         (
             "shared-scoped",

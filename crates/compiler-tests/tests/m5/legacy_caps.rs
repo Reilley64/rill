@@ -123,6 +123,37 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
 }
 
 #[test]
+fn the_grouped_typed_cap_before_operand_peeling_gives_resource_limit() {
+    installed(
+        "legacy_caps::the_grouped_typed_cap_before_operand_peeling_gives_resource_limit",
+        |request| {
+            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
+            let app = request.entry.parent().unwrap();
+            for stale in fs::read_dir(app).unwrap() {
+                fs::remove_file(stale.unwrap().path()).unwrap();
+            }
+            for file in fs::read_dir(fixtures.join("grouped")).unwrap() {
+                let file = file.unwrap();
+                fs::copy(file.path(), app.join(file.file_name())).unwrap();
+            }
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let old = AnalysisLimits {
+                    max_work: 511069,
+                    max_entries: 65307,
+                    max_depth: 13,
+                };
+                crate::limit::assert_typed_limit(&analyze_typed(&graph, old));
+            }
+        },
+    );
+}
+
+#[test]
 fn pre_equality_graph_caps_give_resource_limit() {
     graph_caps_give_resource_limit(
         "legacy_caps::pre_equality_graph_caps_give_resource_limit",

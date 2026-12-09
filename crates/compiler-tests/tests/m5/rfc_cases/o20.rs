@@ -192,7 +192,7 @@ fn admitted_interpolation_forms_check() {
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${(outer.value)}-${((outer.value))}`; }
 "#,
-                typed_stats: (437668, 56311, 12),
+                typed_stats: (437669, 56311, 12),
                 graph: (GraphCompletion::Incomplete, (191796, 5195, 6)),
                 roots: &[Root {
                     name: "render",
