@@ -1173,7 +1173,7 @@ fn an_unrolled_swap_with_its_own_back_call_is_rejected_only_with_raised_limits()
                 entries: 330_944,
                 max_depth: 51,
             };
-            limit::assert_stats(raised.statistics(), cost, "");
+            limit::assert_stats(&raised, cost, "");
             let exact = AnalysisLimits {
                 max_work: cost.work,
                 max_entries: cost.entries,

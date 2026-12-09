@@ -145,7 +145,7 @@ pub(super) fn assert_limits(
         entries,
         max_depth,
     };
-    crate::limit::assert_stats(report.statistics(), stats, "");
+    crate::limit::assert_stats(report, stats, "");
     if crate::limit::reporting() {
         return;
     }
@@ -155,7 +155,7 @@ pub(super) fn assert_limits(
         max_depth,
     };
     let exact = lower_root(receipt, module, owner, limits).unwrap();
-    crate::limit::assert_stats(exact.statistics(), stats, "");
+    crate::limit::assert_stats(&exact, stats, "");
     assert_eq!(exact.completion(), report.completion());
     assert_eq!(exact.mir().is_some(), report.mir().is_some());
     assert_eq!(exact.findings().len(), report.findings().len());

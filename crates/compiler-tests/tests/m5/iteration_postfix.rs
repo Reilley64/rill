@@ -189,10 +189,7 @@ fn installed_postfix_with_live_string_cursor() {
             let stats = receipt.statistics();
             let (exact, short) = limits(stats);
             crate::limit::assert_stats(
-                analyze_typed(&capture, exact)
-                    .receipt()
-                    .unwrap()
-                    .statistics(),
+                &analyze_typed(&capture, exact).receipt().unwrap(),
                 stats,
                 "",
             );
@@ -228,7 +225,7 @@ fn installed_postfix_with_live_string_cursor() {
                 let stats = run(AnalysisLimits::default()).statistics();
                 let (exact, short) = limits(stats);
                 let body = run(exact);
-                crate::limit::assert_stats(body.statistics(), stats, "");
+                crate::limit::assert_stats(&body, stats, "");
                 assert_eq!(
                     body.completion(),
                     Completion::Checked,
@@ -295,16 +292,12 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
                 entries: 57_737,
                 max_depth: 12,
             };
-            crate::limit::assert_stats(receipt.statistics(), typed_stats, "");
+            crate::limit::assert_stats(receipt, typed_stats, "");
             let capture = loader::load_installed(request.clone()).unwrap();
             let (exact, short) = limits(typed_stats);
-            let at = crate::limit::measured(
-                "analyze_typed",
-                "receipt",
-                exact,
-                |limits| analyze_typed(&capture, limits),
-                |report| report.statistics(),
-            );
+            let at = crate::limit::measured("analyze_typed", "receipt", exact, |limits| {
+                analyze_typed(&capture, limits)
+            });
             assert!(at.receipt().is_some());
             for cap in short {
                 let report = analyze_typed(&capture, cap);
@@ -320,7 +313,7 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
             };
             let (exact, short) = limits(graph_stats);
             let graph = analyze_ownership(receipt, exact);
-            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
+            crate::limit::assert_stats(&graph, graph_stats, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
             for cap in short {
@@ -346,7 +339,7 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
                 let (exact, short) = limits(stats);
                 let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
                 let at = run(exact);
-                crate::limit::assert_stats(at.statistics(), stats, name);
+                crate::limit::assert_stats(&at, stats, name);
                 assert_eq!(at.completion(), Completion::Incomplete, "{name}");
                 assert!(at.mir().is_none() && at.findings().is_empty());
                 let blocker = at.blocked_at().unwrap();
@@ -397,7 +390,7 @@ function siblingPostfix(xs: List<string>, unrelated: List<string>, gate: Option<
             let (exact, short) = limits(graph_stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
+            crate::limit::assert_stats(&graph, graph_stats, "");
             assert!(graph.findings().is_empty());
             for cap in short {
                 let limited = analyze_ownership(receipt, cap);
@@ -419,7 +412,7 @@ function siblingPostfix(xs: List<string>, unrelated: List<string>, gate: Option<
                 let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
                 let report = run(exact);
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
-                crate::limit::assert_stats(report.statistics(), stats, "");
+                crate::limit::assert_stats(&report, stats, "");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 let blocker = report.blocked_at().unwrap();
                 assert_eq!(blocker.span.bytes(), b"xs: List<string>");

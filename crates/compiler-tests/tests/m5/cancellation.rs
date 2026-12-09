@@ -28,7 +28,7 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(196691, 5821, 6)));
             let graph = analyze_ownership(receipt, limits(197052, 5882, 6));
             crate::limit::assert_stats(
-                graph.statistics(),
+                &graph,
                 compiler::analysis::Statistics {
                     work: 197052,
                     entries: 5882,
@@ -273,7 +273,6 @@ fn installed_list_backing_on_budget_delivery() {
 
 #[test]
 fn installed_guard_release_on_budget_delivery() {
-    use compiler::analysis::Statistics;
     use compiler::analysis::ownership::{Delivery, GraphReport, analyze_ownership};
     use compiler::analysis::typed::{NativeOwnershipAction, OwnershipCoverage, OwnershipRule};
 
@@ -431,14 +430,13 @@ fn installed_guard_release_on_budget_delivery() {
                     },
                 ]
             };
-            let stats = |s: Statistics| (s.work, s.entries, s.max_depth);
             for (name, (work, entries, depth)) in [
                 ("hold", (2282, 203, 4)),
                 ("released", (2324, 223, 4)),
                 ("moved", (2342, 223, 4)),
             ] {
-                let measured = lower(name, AnalysisLimits::default()).statistics();
-                crate::limit::assert_triple(stats(measured), (work, entries, depth), name);
+                let measured = lower(name, AnalysisLimits::default());
+                crate::limit::assert_triple(&measured, (work, entries, depth), name);
                 let exact = limits(work, entries, depth);
                 assert!(
                     lower(name, exact).mir().unwrap().cancellation().is_some(),
@@ -451,7 +449,7 @@ fn installed_guard_release_on_budget_delivery() {
             }
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(193400, 5455, 5)));
             let (work, entries, depth) = (193761, 5516, 5);
-            crate::limit::assert_triple(stats(graph.statistics()), (work, entries, depth), "");
+            crate::limit::assert_triple(&graph, (work, entries, depth), "");
             let exact = limits(work, entries, depth);
             let exact_graph = analyze_ownership(receipt, exact);
             for name in ["hold", "released"] {

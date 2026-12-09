@@ -594,8 +594,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
     ] {
         installed(&root, name, source, None, |report| {
             check(report);
-            let stats = report.statistics();
-            crate::limit::assert_triple((stats.work, stats.entries, stats.max_depth), exact, name);
+            crate::limit::assert_triple(report, exact, name);
         });
     }
 
@@ -605,8 +604,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
     ] {
         installed(&root, name, source, None, |report| {
             checked(report);
-            let stats = report.statistics();
-            crate::limit::assert_triple((stats.work, stats.entries, stats.max_depth), exact, name);
+            crate::limit::assert_triple(report, exact, name);
         });
     }
 
@@ -642,8 +640,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
     ] {
         installed(&root, name, &source, None, |report| {
             checked(report);
-            let stats = report.statistics();
-            crate::limit::assert_triple((stats.work, stats.entries, stats.max_depth), exact, name);
+            crate::limit::assert_triple(report, exact, name);
         });
     }
 
@@ -666,12 +663,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
                     Outcome::Unpaid => unpaid(report),
                     Outcome::Storage => pending_storage(report, name),
                 }
-                let stats = report.statistics();
-                crate::limit::assert_triple(
-                    (stats.work, stats.entries, stats.max_depth),
-                    exact,
-                    name,
-                );
+                crate::limit::assert_triple(report, exact, name);
             },
         );
     });
@@ -1013,7 +1005,6 @@ fn installed_over_parent(
                     max_depth,
                 },
                 |limits| analyze_typed(&graph, limits),
-                |report| report.statistics(),
             );
             check(&fixed);
         }
@@ -1071,7 +1062,7 @@ fn replay_exact(
         max_depth: stats.max_depth,
     };
     let replay = analyze_typed(graph, exact);
-    crate::limit::assert_stats(replay.statistics(), stats, name);
+    crate::limit::assert_stats(&replay, stats, name);
     check(&replay);
     exact
 }
@@ -1107,8 +1098,7 @@ fn installed_read_only(
             assert_eq!(found, [(ScalarFindingKind::ReadOnly, write)], "{name}");
             assert_eq!(report.completion(), TypedCompletion::Incomplete, "{name}");
             assert!(report.receipt().is_none(), "{name}");
-            let stats = report.statistics();
-            crate::limit::assert_triple((stats.work, stats.entries, stats.max_depth), exact, name);
+            crate::limit::assert_triple(report, exact, name);
         };
         check(&report);
         exact_and_one_short(&graph, &report, name, &check);

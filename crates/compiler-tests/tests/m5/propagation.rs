@@ -2014,11 +2014,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
 
                 let stats = report.statistics();
                 if name == "wrapsAfterRhs" {
-                    crate::limit::assert_triple(
-                        (stats.work, stats.entries, stats.max_depth),
-                        (12_738, 2_472, 6),
-                        "",
-                    );
+                    crate::limit::assert_triple(&report, (12_738, 2_472, 6), "");
                 }
                 let limits = AnalysisLimits {
                     max_work: stats.work,

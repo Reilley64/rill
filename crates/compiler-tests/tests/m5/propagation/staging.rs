@@ -293,7 +293,7 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 ),
             ] {
                 let report = lower(name, default);
-                crate::limit::assert_stats(report.statistics(), pinned, name);
+                crate::limit::assert_stats(&report, pinned, name);
                 assert_eq!(
                     report.completion(),
                     completion,
@@ -497,7 +497,7 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
 
             assert_pre_equality_graph_cap(receipt, (240_330, 13_996, 10));
             let whole = stats(245_642, 15_011, 10);
-            crate::limit::assert_stats(graph.statistics(), whole, "");
+            crate::limit::assert_stats(&graph, whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
             for short in one_short(whole) {
@@ -548,7 +548,7 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 ),
             ] {
                 let report = lower(name, default);
-                crate::limit::assert_stats(report.statistics(), pinned, name);
+                crate::limit::assert_stats(&report, pinned, name);
                 assert_eq!(
                     report.completion(),
                     completion,
@@ -737,7 +737,7 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
 
             assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));
             let whole = stats(226_793, 10_864, 9);
-            crate::limit::assert_stats(graph.statistics(), whole, "");
+            crate::limit::assert_stats(&graph, whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
             crate::limit::assert_graph_limit(&analyze_ownership(
@@ -773,7 +773,7 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
             assert_old_graph_cap(receipt, (198_126, 5_775, 5));
             let graph_stats = stats(198_487, 5_836, 5);
             let graph = analyze_ownership(receipt, exact(graph_stats));
-            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
+            crate::limit::assert_stats(&graph, graph_stats, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
             for short in one_short(graph_stats) {

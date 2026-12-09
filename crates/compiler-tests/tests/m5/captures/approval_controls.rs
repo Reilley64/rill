@@ -24,7 +24,7 @@ fn assert_pinned(test: &str, pin: &Pin) {
     probe_report(test, pin.source, |request, module, typed| {
         assert_eq!(typed.completion(), pin.completion, "{}", pin.source);
         assert_ne!(typed.completion(), TypedCompletion::SourceRejected);
-        crate::limit::assert_stats(typed.statistics(), pin.used, pin.source);
+        crate::limit::assert_stats(typed, pin.used, pin.source);
         assert_eq!(
             typed.receipt().is_some(),
             pin.completion == TypedCompletion::Checked
@@ -62,15 +62,11 @@ fn assert_pinned(test: &str, pin: &Pin) {
             max_entries: pin.used.entries,
             max_depth: pin.used.max_depth,
         };
-        let bounded = crate::limit::measured(
-            "analyze_typed",
-            pin.source,
-            exact,
-            |limits| analyze_typed(&graph, limits),
-            |report| report.statistics(),
-        );
+        let bounded = crate::limit::measured("analyze_typed", pin.source, exact, |limits| {
+            analyze_typed(&graph, limits)
+        });
         assert_eq!(bounded.completion(), pin.completion);
-        crate::limit::assert_stats(bounded.statistics(), pin.used, pin.source);
+        crate::limit::assert_stats(&bounded, pin.used, pin.source);
         for short in short_capture_limits(exact) {
             let limited = analyze_typed(&graph, short);
             crate::limit::assert_typed_limit(&limited);

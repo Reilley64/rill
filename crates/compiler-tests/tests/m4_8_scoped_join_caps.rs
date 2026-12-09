@@ -421,7 +421,7 @@ fn exact_replay(graph: &loader::Graph) -> (AnalysisLimits, TypedReport<'_>) {
     };
     let replay = analyze_typed(graph, exact);
     assert_eq!(replay.completion(), report.completion());
-    crate::limit::assert_stats(replay.statistics(), stats, "");
+    crate::limit::assert_stats(&replay, stats, "");
     for short in [
         AnalysisLimits {
             max_work: exact.max_work - 1,

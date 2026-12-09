@@ -516,7 +516,7 @@ fn string_error_cases_keep_their_outcomes_at_exact_caps() {
                 let (exact, short) = limits(targeted);
                 let target = run(exact);
                 assert_eq!(target.completion(), expected, "{source}");
-                crate::limit::assert_stats(target.statistics(), targeted, source);
+                crate::limit::assert_stats(&target, targeted, source);
                 assert_eq!(target.mir().is_some(), expected == Completion::Checked);
                 for cap in short {
                     let limited = run(cap);
@@ -534,7 +534,7 @@ fn string_error_cases_keep_their_outcomes_at_exact_caps() {
                 assert_old_graph_cap(receipt, old);
                 let (exact, short) = limits(whole);
                 let graph = analyze_ownership(receipt, exact);
-                crate::limit::assert_stats(graph.statistics(), whole, source);
+                crate::limit::assert_stats(&graph, whole, source);
                 let root = graph
                     .roots()
                     .iter()

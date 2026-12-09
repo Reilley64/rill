@@ -96,7 +96,7 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
                     max_depth: 0,
                 };
                 let report = run(name, limits(stats).0);
-                crate::limit::assert_stats(report.statistics(), stats, "");
+                crate::limit::assert_stats(&report, stats, "");
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none());
                 assert_eq!(

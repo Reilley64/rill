@@ -56,7 +56,7 @@ fn assert_pinned(
 ) {
     let report = analyze_typed(graph, limits(typed));
     assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
-    crate::limit::assert_stats(report.statistics(), statistics(typed), context);
+    crate::limit::assert_stats(&report, statistics(typed), context);
     for short in shorts(typed) {
         crate::limit::assert_typed_limit(&analyze_typed(graph, limits(short)));
     }
@@ -67,7 +67,7 @@ fn assert_pinned(
         GraphCompletion::Incomplete,
         "{context}"
     );
-    crate::limit::assert_stats(report.statistics(), statistics(ownership), context);
+    crate::limit::assert_stats(&report, statistics(ownership), context);
     for short in shorts(ownership) {
         crate::limit::assert_graph_limit(&analyze_ownership(&receipt, limits(short)));
     }
@@ -449,7 +449,7 @@ fn assert_absent_modules_stay_unloaded_at_pinned_costs(
                 }
                 let report = analyze_typed(&graph, AnalysisLimits::default());
                 assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
-                crate::limit::assert_stats(report.statistics(), statistics(typed), &context);
+                crate::limit::assert_stats(&report, statistics(typed), &context);
                 let report = analyze_typed(&graph, limits(typed));
                 assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
                 for short in shorts(typed) {
@@ -516,7 +516,7 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                     limits((before.work + 1856 + 2721, before.entries + 158 + 662, 5)),
                 ));
                 crate::limit::assert_stats(
-                    report.statistics(),
+                    &report,
                     statistics((
                         before.work + 1856 + 2721 + 361,
                         before.entries + 158 + 662 + 61,
@@ -584,7 +584,7 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                     limits((before.work + 2721, before.entries + 662, 5)),
                 ));
                 crate::limit::assert_stats(
-                    report.statistics(),
+                    &report,
                     statistics((before.work + 2721 + 361, before.entries + 662 + 61, 5)),
                     &context,
                 );

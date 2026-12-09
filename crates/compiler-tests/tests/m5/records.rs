@@ -181,7 +181,7 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
             let custom_root = lower("customRoot", default);
             assert_eq!(custom_root.completion(), Completion::Checked);
             crate::limit::assert_stats(
-                custom_root.statistics(),
+                &custom_root,
                 compiler::analysis::Statistics {
                     work: 5_941,
                     entries: 559,
@@ -2359,11 +2359,7 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                         ("R0501", b"saved.child".as_slice(), b"saved".as_slice())
                     );
                     let pinned = report.statistics();
-                    crate::limit::assert_triple(
-                        (pinned.work, pinned.entries, pinned.max_depth),
-                        (4_051, 607, 5),
-                        "",
-                    );
+                    crate::limit::assert_triple(&report, (4_051, 607, 5), "");
                     let exact = AnalysisLimits {
                         max_work: pinned.work,
                         max_entries: pinned.entries,

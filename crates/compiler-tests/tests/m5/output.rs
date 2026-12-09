@@ -850,13 +850,12 @@ fn the_hello_prototype_pins_its_typed_cost_exact_and_one_short() {
                         max_depth: pinned.max_depth,
                     },
                     at,
-                    |report| report.statistics(),
                 );
                 assert_eq!(
                     exact.completion(),
                     compiler::analysis::typed::TypedCompletion::Checked
                 );
-                crate::limit::assert_stats(exact.statistics(), pinned, "");
+                crate::limit::assert_stats(&exact, pinned, "");
                 for limited in [
                     AnalysisLimits {
                         max_work: pinned.work - 1,

@@ -70,7 +70,7 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_equality_body(root.ordinary_mir().unwrap());
 
             crate::limit::assert_stats(
-                target.statistics(),
+                &target,
                 Statistics {
                     work: 2444,
                     entries: 310,
@@ -165,7 +165,7 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
             };
             let [exact, short_work, short_entries, short_depth] = caps(after);
             let report = analyze_ownership(receipt, exact);
-            crate::limit::assert_stats(report.statistics(), after, "");
+            crate::limit::assert_stats(&report, after, "");
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             for short in [short_work, short_entries, short_depth] {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
@@ -191,7 +191,7 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
                 };
                 let target = run(exact);
                 assert_eq!(target.completion(), Completion::Incomplete);
-                crate::limit::assert_stats(target.statistics(), target_stats, "");
+                crate::limit::assert_stats(&target, target_stats, "");
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),

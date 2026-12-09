@@ -118,16 +118,12 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
             let receipt_stats = stats(504_679, 64_665, 12);
-            crate::limit::assert_stats(receipt.statistics(), receipt_stats, "");
+            crate::limit::assert_stats(receipt, receipt_stats, "");
             let (exact, short) = limits(receipt_stats);
-            let at = crate::limit::measured(
-                "analyze_typed",
-                "receipt",
-                exact,
-                |limits| analyze_typed(&capture, limits),
-                |report| report.statistics(),
-            );
-            crate::limit::assert_stats(at.receipt().unwrap().statistics(), receipt_stats, "");
+            let at = crate::limit::measured("analyze_typed", "receipt", exact, |limits| {
+                analyze_typed(&capture, limits)
+            });
+            crate::limit::assert_stats(&at.receipt().unwrap(), receipt_stats, "");
             for cap in short {
                 let limited = analyze_typed(&capture, cap);
                 crate::limit::assert_typed_limit(&limited);
@@ -141,7 +137,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
             let graph_stats = stats(242_784, 14_993, 9);
             let (exact, short) = limits(graph_stats);
             let graph = analyze_ownership(receipt, exact);
-            crate::limit::assert_stats(graph.statistics(), graph_stats, "");
+            crate::limit::assert_stats(&graph, graph_stats, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert!(graph.inventory_complete());
             assert_eq!(graph.test_mode(), request.test_mode);
@@ -191,7 +187,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                     .unwrap();
                 let (exact, short) = limits(cap);
                 let body = run(exact);
-                crate::limit::assert_stats(body.statistics(), cap, name);
+                crate::limit::assert_stats(&body, cap, name);
                 assert_eq!(body.completion(), expected, "{name}");
                 assert_eq!(root.ordinary_completion(), expected, "{name}");
                 for cap in short {
@@ -681,7 +677,7 @@ fn string_on_break_keeps_its_cap() {
             let cap = stats(2_867, 457, 6);
             let (exact, short) = limits(cap);
             let body = lower_body(receipt, module, &function.id, exact).unwrap();
-            crate::limit::assert_stats(body.statistics(), cap, "");
+            crate::limit::assert_stats(&body, cap, "");
             assert_eq!(body.completion(), Completion::Checked);
             for cap in short {
                 let limited = lower_body(receipt, module, &function.id, cap).unwrap();

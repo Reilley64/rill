@@ -201,12 +201,7 @@ fn grouped_ordinary_call_keeps_its_cap_with_the_join_group_loaded() {
             };
             let local = lower_body(&receipt, module, &d.id, cap).unwrap();
             assert!(local.mir().is_some());
-            let s = local.statistics();
-            crate::limit::assert_triple(
-                (s.work, s.entries, s.max_depth),
-                (cap.max_work, cap.max_entries, cap.max_depth),
-                "",
-            );
+            crate::limit::assert_triple(&local, (cap.max_work, cap.max_entries, cap.max_depth), "");
         },
     );
 }
@@ -1530,11 +1525,9 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                                 .contains(&GraphObligation::MaskingAndJoin)
                         );
                     }
-                    let observed =
-                        |s: compiler::analysis::Statistics| (s.work, s.entries, s.max_depth);
                     let typed_stats = typed.statistics();
                     crate::limit::assert_triple(
-                        observed(typed_stats),
+                        &typed,
                         if live {
                             (513278, 65914, 12)
                         } else {
@@ -3118,7 +3111,7 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
             };
             let (exact, graph_short) = budget_caps(graph_cost);
             let graph = analyze_ownership(receipt, exact);
-            crate::limit::assert_stats(graph.statistics(), graph_cost, "");
+            crate::limit::assert_stats(&graph, graph_cost, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(
                 graph
@@ -3222,7 +3215,7 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
                 };
                 let (exact, short) = budget_caps(body_cost);
                 let local = lower_body(receipt, module, &d.id, exact).unwrap();
-                crate::limit::assert_stats(local.statistics(), body_cost, "");
+                crate::limit::assert_stats(&local, body_cost, "");
                 let root = graph
                     .roots()
                     .iter()
@@ -3263,15 +3256,11 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(typed_cost);
-            let checked = crate::limit::measured(
-                "analyze_typed",
-                "checked",
-                exact,
-                |limits| analyze_typed(&loaded, limits),
-                |report| report.statistics(),
-            );
+            let checked = crate::limit::measured("analyze_typed", "checked", exact, |limits| {
+                analyze_typed(&loaded, limits)
+            });
             assert!(checked.receipt().is_some());
-            crate::limit::assert_stats(checked.statistics(), typed_cost, "");
+            crate::limit::assert_stats(&checked, typed_cost, "");
             for cap in short {
                 let limited = analyze_typed(&loaded, cap);
                 crate::limit::assert_typed_limit(&limited);
@@ -3639,14 +3628,10 @@ fn an_unproved_join_does_not_invent_a_discard() {
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(cost);
-            let typed = crate::limit::measured(
-                "analyze_typed",
-                "typed",
-                exact,
-                |l| analyze_typed(&loaded, l),
-                |r| r.statistics(),
-            );
-            crate::limit::assert_stats(typed.statistics(), cost, "");
+            let typed = crate::limit::measured("analyze_typed", "typed", exact, |l| {
+                analyze_typed(&loaded, l)
+            });
+            crate::limit::assert_stats(&typed, cost, "");
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             assert!(typed.receipt().is_none());
             let uses = typed.result_use().unwrap();
@@ -3768,15 +3753,11 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
                 max_depth: 12,
             };
             let (exact, short) = budget_caps(pinned);
-            let typed = crate::limit::measured(
-                "analyze_typed",
-                "typed",
-                exact,
-                |l| analyze_typed(&graph, l),
-                |r| r.statistics(),
-            );
+            let typed = crate::limit::measured("analyze_typed", "typed", exact, |l| {
+                analyze_typed(&graph, l)
+            });
             assert_eq!(typed.completion(), TypedCompletion::Checked);
-            crate::limit::assert_stats(typed.statistics(), pinned, "");
+            crate::limit::assert_stats(&typed, pinned, "");
             let module = app(&graph);
             let call = call_node(module, "join([");
             assert!(
@@ -3805,7 +3786,7 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
                 );
                 crate::limit::assert_typed_limit(&limited);
                 crate::limit::assert_stats(
-                    limited.statistics(),
+                    &limited,
                     compiler::analysis::Statistics {
                         work: stopped.0,
                         entries: stopped.1,

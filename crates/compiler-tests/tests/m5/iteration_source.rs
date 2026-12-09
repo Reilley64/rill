@@ -78,7 +78,7 @@ fn installed_list_source_can_propagate_before_cursor_commitment() {
                 let (exact, short) = limits(stats);
                 assert!(lower_body(receipt, foreign, &function.id, exact).is_err());
                 let body = run(exact);
-                crate::limit::assert_stats(body.statistics(), stats, "");
+                crate::limit::assert_stats(&body, stats, "");
                 for cap in short {
                     let limited = run(cap);
                     crate::limit::assert_body_limit(&limited);
@@ -440,7 +440,7 @@ fn unproved_list_sources_keep_their_old_caps() {
             };
             let (exact, short) = limits(stats);
             let graph = analyze_ownership(receipt, exact);
-            crate::limit::assert_stats(graph.statistics(), stats, "");
+            crate::limit::assert_stats(&graph, stats, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             for cap in short {
                 let limited = analyze_ownership(receipt, cap);
@@ -478,7 +478,7 @@ fn unproved_list_sources_keep_their_old_caps() {
                 };
                 let (exact, short) = limits(stats);
                 let body = lower_body(receipt, module, &function.id, exact).unwrap();
-                crate::limit::assert_stats(body.statistics(), stats, "");
+                crate::limit::assert_stats(&body, stats, "");
                 let root = graph
                     .roots()
                     .iter()
@@ -564,7 +564,7 @@ function elementDisposer(gate: Option<Owner>, first: Owner, last: Owner): Option
             let (exact, short) = limits(stats);
             let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
             let body = run(exact);
-            crate::limit::assert_stats(body.statistics(), stats, "");
+            crate::limit::assert_stats(&body, stats, "");
             assert_eq!(body.completion(), Completion::Incomplete);
             assert_eq!(
                 body.blocked_at().unwrap().span.bytes(),

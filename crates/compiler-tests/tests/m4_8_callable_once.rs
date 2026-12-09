@@ -354,11 +354,7 @@ fn check_sources(entry: &Path) {
                 );
             }
             if let Some(fixed) = fixed {
-                crate::limit::assert_triple(
-                    (stats.work, stats.entries, stats.max_depth),
-                    fixed,
-                    format!("{name} {test_mode}"),
-                );
+                crate::limit::assert_triple(&report, fixed, format!("{name} {test_mode}"));
             }
             let exact = AnalysisLimits {
                 max_work: stats.work,
@@ -367,7 +363,7 @@ fn check_sources(entry: &Path) {
             };
             let replay = analyze_typed(&graph, exact);
             assert_eq!(replay.completion(), completion, "{name} {test_mode}");
-            crate::limit::assert_stats(replay.statistics(), stats, "");
+            crate::limit::assert_stats(&replay, stats, "");
             for short in [
                 AnalysisLimits {
                     max_work: exact.max_work - 1,

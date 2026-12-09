@@ -299,9 +299,9 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 entries: 57_331,
                 max_depth: 12,
             };
-            crate::limit::assert_stats(typed.statistics(), pinned, "");
+            crate::limit::assert_stats(typed, pinned, "");
             let (exact, short) = limits(pinned);
-            crate::limit::assert_stats(analyze_typed(&capture, exact).statistics(), pinned, "");
+            crate::limit::assert_stats(&analyze_typed(&capture, exact), pinned, "");
             for cap in short {
                 crate::limit::assert_typed_limit(&analyze_typed(&capture, cap));
             }
@@ -315,7 +315,7 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
             let (exact, short) = limits(stats);
             let graph = analyze_ownership(receipt, exact);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            crate::limit::assert_stats(graph.statistics(), stats, "");
+            crate::limit::assert_stats(&graph, stats, "");
             assert!(graph.findings().is_empty());
             for cap in short {
                 let limited = analyze_ownership(receipt, cap);
@@ -341,7 +341,7 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
                 let report = run(exact);
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
-                crate::limit::assert_stats(report.statistics(), stats, "");
+                crate::limit::assert_stats(&report, stats, "");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 let blocker = report.blocked_at().unwrap();
                 assert_eq!(blocker.span.bytes(), b"xs: List<Option<string>>");
@@ -380,9 +380,9 @@ function dead(xs: List<Option<string>>): Option<bool> {
                 entries: 55_242,
                 max_depth: 12,
             };
-            crate::limit::assert_stats(typed.statistics(), pinned, "");
+            crate::limit::assert_stats(typed, pinned, "");
             let (exact, short) = limits(pinned);
-            crate::limit::assert_stats(analyze_typed(&capture, exact).statistics(), pinned, "");
+            crate::limit::assert_stats(&analyze_typed(&capture, exact), pinned, "");
             for cap in short {
                 crate::limit::assert_typed_limit(&analyze_typed(&capture, cap));
             }
@@ -510,7 +510,7 @@ fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
                 let run = |cap| lower_body(receipt, module, &f.id, cap).unwrap();
                 let target = run(exact);
                 assert_eq!(target.completion(), expected, "{source}");
-                crate::limit::assert_stats(target.statistics(), targeted, source);
+                crate::limit::assert_stats(&target, targeted, source);
                 assert!(target.mir().is_none());
                 for cap in short {
                     let limited = run(cap);
@@ -520,7 +520,7 @@ fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
                 assert_old_graph_cap(receipt, old);
                 let (exact, short) = limits(whole);
                 let graph = analyze_ownership(receipt, exact);
-                crate::limit::assert_stats(graph.statistics(), whole, source);
+                crate::limit::assert_stats(&graph, whole, source);
                 let root = graph
                     .roots()
                     .iter()

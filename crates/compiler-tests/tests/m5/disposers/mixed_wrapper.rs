@@ -188,7 +188,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 let target = query(name)(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
-                crate::limit::assert_stats(target.statistics(), pinned, name);
+                crate::limit::assert_stats(&target, pinned, name);
                 let mut expected = implicit.clone();
                 expected[0].1 = format!("view: &Plain -> {value}");
                 expected[1].1 = value.into();
@@ -206,7 +206,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             let target = query("mixedExplicit")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.findings().is_empty());
-            crate::limit::assert_stats(target.statistics(), pinned, "");
+            crate::limit::assert_stats(&target, pinned, "");
             let explicit = owned_events(&[
                 ("move", "owned: Plain.plainLock -> held"),
                 ("release", "held"),
@@ -228,7 +228,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             let pinned = stats(2_223, 174, 3);
             let target = query("guardBesideView")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
-            crate::limit::assert_stats(target.statistics(), pinned, "");
+            crate::limit::assert_stats(&target, pinned, "");
             let beside = owned_events(&[
                 ("copy", "view: &Plain -> view"),
                 ("export", "view"),
@@ -246,7 +246,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             let pinned = stats(5_887, 639, 3);
             let target = query("disposedWrapperForward")(AnalysisLimits::default());
             assert_eq!(target.completion(), Completion::Checked);
-            crate::limit::assert_stats(target.statistics(), pinned, "");
+            crate::limit::assert_stats(&target, pinned, "");
             assert_eq!(
                 sequence(target.mir().unwrap()),
                 owned_events(&[
@@ -265,7 +265,7 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
 
             assert_pre_equality_graph_cap(receipt, (198_204, 5_550, 5));
             let pinned = stats(203_461, 6_579, 5);
-            crate::limit::assert_stats(graph.statistics(), pinned, "");
+            crate::limit::assert_stats(&graph, pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             let (exact, short) = caps(pinned);
             let replay = analyze_ownership(receipt, exact);
@@ -311,7 +311,7 @@ fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
                 let id = &named(module, name).id;
                 let query = |limits| lower_body(receipt, module, id, limits).unwrap();
                 let target = query(AnalysisLimits::default());
-                crate::limit::assert_stats(target.statistics(), pinned, name);
+                crate::limit::assert_stats(&target, pinned, name);
                 assert!(target.findings().is_empty());
                 let root = graph_root(&graph, module, name);
                 match blocked {
