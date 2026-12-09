@@ -64,6 +64,8 @@ mod o16_join_order;
 mod optional_module_scan;
 #[path = "m5/output.rs"]
 mod output;
+#[path = "m5/ownership_name_scan.rs"]
+mod ownership_name_scan;
 #[path = "support/path_pair.rs"]
 mod path_pair;
 #[path = "m5/patterns.rs"]
