@@ -68,6 +68,54 @@ fn blocked<'r, 'g>(result: Compilability<'r, 'g>) -> Blocker<'r, 'g> {
     }
 }
 
+fn typed_findings_present(typed: &TypedReport<'_>) -> Vec<&'static str> {
+    let mut present = Vec::new();
+    let lists = [
+        (typed.bodies().findings().len(), "body"),
+        (
+            typed.bodies().annotations().findings().count(),
+            "annotation",
+        ),
+        (typed.public_interface_findings().len(), "public interface"),
+        (
+            typed.result_use().map_or(0, |uses| uses.discards().len()),
+            "result discard",
+        ),
+        (typed.inventory().declaration_issues().len(), "declaration"),
+        (typed.ownership_overlaps().len(), "ownership overlap"),
+        (typed.collection_overlaps().len(), "collection overlap"),
+    ];
+    for (count, name) in lists {
+        if count > 0 {
+            present.push(name);
+        }
+    }
+    present
+}
+
+fn unsupported_site<'r, 'g>(
+    typed: &TypedReport<'g>,
+    result: Compilability<'r, 'g>,
+) -> compiler::analysis::scalars::Site<'g> {
+    assert!(
+        matches!(
+            typed.completion(),
+            TypedCompletion::Checked | TypedCompletion::Incomplete
+        ),
+        "a source finding is present: typed completion {:?}",
+        typed.completion()
+    );
+    let present = typed_findings_present(typed);
+    assert!(
+        present.is_empty(),
+        "a source finding is present: typed analysis published {present:?} findings"
+    );
+    match blocked(result) {
+        Blocker::Incomplete { site } => site,
+        other => panic!("expected the unsupported-shape blocker, found {other:?}"),
+    }
+}
+
 fn compilable<'r, 'g>(result: Compilability<'r, 'g>) -> CompilableProgram<'r, 'g> {
     match result {
         Compilability::Compilable(program) => program,
@@ -153,9 +201,7 @@ fn assert_template_view_refused(test: &str, body: &str) {
                 root_of(report, b"function ready").completion(),
                 Completion::Checked
             );
-            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
-                panic!("expected Incomplete")
-            };
+            let site = unsupported_site(typed, rule(graph, typed, report));
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"`x`");
         },
@@ -219,9 +265,7 @@ fn a_reachable_incomplete_function_blocks_with_its_span() {
         &program,
         "",
         |graph, typed, report| {
-            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
-                panic!("expected Incomplete")
-            };
+            let site = unsupported_site(typed, rule(graph, typed, report));
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"a - b");
         },
@@ -252,9 +296,7 @@ fn a_body_reached_only_through_a_callable_transfer_blocks_although_the_startup_i
             ));
             let forward = root_of(report, b"function forward(");
             assert_eq!(forward.completion(), Completion::Incomplete);
-            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
-                panic!("expected Incomplete")
-            };
+            let site = unsupported_site(typed, rule(graph, typed, report));
             assert_eq!(
                 site.span.bytes(),
                 forward.blocked_at().unwrap().span.bytes()
@@ -294,9 +336,7 @@ fn a_program_that_reaches_a_custom_disposer_is_not_compilable_at_its_construct()
                 Completion::Incomplete
             );
             assert_eq!(report.active_disposers().len(), 1);
-            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
-                panic!("expected Incomplete")
-            };
+            let site = unsupported_site(typed, rule(graph, typed, report));
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"\"kept\"");
         },
@@ -527,11 +567,43 @@ fn the_program_analysis_blocks_on_an_ownership_blocker() {
         "compilable::the_program_analysis_blocks_on_an_ownership_blocker",
         &program,
         AnalysisLimits::default(),
-        |_, result| {
-            let Blocker::Incomplete { site } = blocked(result) else {
-                panic!("expected Incomplete")
-            };
+        |typed, result| {
+            let site = unsupported_site(typed, result);
             assert_eq!(site.span.bytes(), b"a - b");
+        },
+    );
+}
+
+#[test]
+fn the_unsupported_shape_helper_refuses_a_program_with_a_masked_finding() {
+    let program = "import std::{log, panic};
+import std::env::{inputs, args, Inputs, EnvError};
+import std::collection::{get as at};
+import std::string::append;
+import std::option::Option;
+function decode(source: &Inputs): Result<List<string>, EnvError> { return args(source); }
+guard let snapshot = inputs() else { panic(\"a\"); }
+guard let arguments = decode(&snapshot) else { panic(\"b\"); }
+let name = match (at(&arguments, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &\"world\",
+};
+";
+    analysis(
+        "compilable::the_unsupported_shape_helper_refuses_a_program_with_a_masked_finding",
+        program,
+        AnalysisLimits::default(),
+        |typed, result| {
+            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                unsupported_site(typed, result);
+            }))
+            .expect_err("the helper accepted a program with a source finding");
+            let message = refused
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| refused.downcast_ref::<&str>().copied())
+                .unwrap_or_default();
+            assert!(message.contains("a source finding is present"), "{message}");
         },
     );
 }
@@ -568,9 +640,7 @@ fn a_shape_typed_analysis_cannot_check_blocks_at_its_site() {
         |typed, result| {
             assert!(typed.receipt().is_none());
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
-            let Blocker::Incomplete { site } = blocked(result) else {
-                panic!("expected Incomplete")
-            };
+            let site = unsupported_site(typed, result);
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"point.x += 1;");
         },
@@ -828,9 +898,7 @@ fn a_generic_function_reached_with_a_type_the_backend_does_not_lower_blocks_at_t
                 root_of(report, b"function keep").completion(),
                 Completion::Checked
             );
-            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
-                panic!("expected Incomplete")
-            };
+            let site = unsupported_site(typed, rule(graph, typed, report));
             assert_eq!(site.span.bytes(), b"keep(&mut s)");
         },
     );
@@ -847,9 +915,7 @@ fn a_generic_function_instantiated_with_a_parameter_type_the_backend_does_not_lo
         &program,
         "",
         |graph, typed, report| {
-            let Blocker::Incomplete { site } = blocked(rule(graph, typed, report)) else {
-                panic!("expected Incomplete")
-            };
+            let site = unsupported_site(typed, rule(graph, typed, report));
             assert_eq!(site.span.bytes(), b"wrap(&view)");
         },
     );
