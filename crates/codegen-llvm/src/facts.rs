@@ -1,6 +1,7 @@
 use crate::error::BackendError;
 use crate::syntax;
 use crate::types::{Layout, Member, Passing, Repr, Type, Variant};
+use compiler::analysis::ownership::{Mir, Place, Projection};
 use compiler::analysis::scalars::{CallFacts, LiteralEvidence, LiteralValue, NodeFactKind, Site};
 use compiler::analysis::typed::{PrimitiveOperation, TypedReport};
 use compiler::analysis::{DeclarationFacts, DeclarationShape, Payload, Substitution, TypeTerm};
@@ -85,12 +86,42 @@ impl<'a, 'g> Facts<'a, 'g> {
         matches!(ty, Type::Nominal { declaration, .. } if Some(declaration.ordinal) == self.bytes)
     }
 
+    pub fn place_type(
+        &self,
+        mir: &Mir<'_>,
+        place: &Place<'_>,
+        substitution: &[Type],
+    ) -> Result<Type, BackendError> {
+        let root = mir
+            .slot_type(place.root.node)
+            .and_then(|term| Type::resolve(term, substitution))
+            .ok_or_else(|| BackendError::internal("a place whose type the MIR does not record"))?;
+        match place.projection {
+            None => Ok(root),
+            Some(Projection::Field(field)) => {
+                let Some(Repr::Record(members)) = self.layout(&root).map(|layout| layout.repr)
+                else {
+                    return Err(BackendError::unsupported(
+                        place.root,
+                        "a field of a non-record",
+                    ));
+                };
+                members
+                    .into_iter()
+                    .find(|member| member.declaration == Some(field.id.ordinal))
+                    .map(|member| member.ty)
+                    .ok_or_else(|| BackendError::internal("a field the record does not have"))
+            }
+            Some(_) => Err(BackendError::unsupported(place.root, "a projected place")),
+        }
+    }
+
     pub fn substitution(
         &self,
-        module: &Module,
         call: &CallFacts<'_>,
         callee: &DeclarationId,
         caller: &[Type],
+        arguments: &[Type],
         site: Site<'_>,
     ) -> Result<Vec<Type>, BackendError> {
         let named = call.callee == callee
@@ -109,9 +140,8 @@ impl<'a, 'g> Facts<'a, 'g> {
             return Err(BackendError::internal("a callee that is not a function"));
         };
         let mut found: Vec<Option<Type>> = vec![None; facts.binders.len()];
-        for (parameter, &argument) in parameters.iter().zip(&call.arguments) {
-            let actual = self.node_type(module, argument, caller)?;
-            if !unify(&parameter.ty, &actual, &mut found) {
+        for (parameter, actual) in parameters.iter().zip(arguments) {
+            if !unify(&parameter.ty, actual, &mut found) {
                 return Err(BackendError::unsupported(
                     site,
                     "a call whose arguments do not match the callee's parameters",
@@ -293,51 +323,6 @@ impl<'a, 'g> Facts<'a, 'g> {
             offset += layout.size;
         }
         Some((members, offset.next_multiple_of(align), align))
-    }
-
-    pub fn node_type(
-        &self,
-        module: &Module,
-        node: NodeId,
-        substitution: &[Type],
-    ) -> Result<Type, BackendError> {
-        let parent = module
-            .syntax
-            .nodes
-            .iter()
-            .position(|candidate| candidate.children.contains(&node));
-        let children = module
-            .syntax
-            .nodes
-            .get(node)
-            .map(|node| node.children.clone())
-            .unwrap_or_default();
-        for at in std::iter::once(node).chain(children).chain(parent) {
-            let facts =
-                self.typed.bodies().node(module, at).map_err(|_| {
-                    BackendError::internal("a node the typed report does not cover")
-                })?;
-            let term = facts.and_then(|facts| match &facts.kind {
-                NodeFactKind::Expression(expression) => Some(&expression.ty),
-                NodeFactKind::Binding(binding) => binding.ty.as_ref(),
-                NodeFactKind::Pattern(pattern) => match pattern.binders.as_slice() {
-                    [binder] => Some(&binder.ty),
-                    _ => None,
-                },
-                _ => None,
-            });
-            if let Some(ty) = term.and_then(|term| Type::resolve(term, substitution)) {
-                return Ok(ty);
-            }
-        }
-        Err(BackendError::internal(format!(
-            "a place whose type the typed report omits: {:?}",
-            module
-                .syntax
-                .nodes
-                .get(node)
-                .map(|n| (n.kind, String::from_utf8_lossy(n.span.bytes()).into_owned()))
-        )))
     }
 
     pub fn signature(

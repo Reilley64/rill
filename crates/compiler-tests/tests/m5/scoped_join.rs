@@ -1536,9 +1536,9 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                     crate::limit::assert_triple(
                         observed(typed_stats),
                         if live {
-                            (513385, 65914, 12)
+                            (513278, 65914, 12)
                         } else {
-                            (513386, 65916, 12)
+                            (513279, 65916, 12)
                         },
                         "",
                     );
@@ -3248,7 +3248,7 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let typed_cost = Statistics {
-                work: 462_765,
+                work: 462_667,
                 entries: 59_917,
                 max_depth: 12,
             };
@@ -3624,7 +3624,7 @@ fn an_unproved_join_does_not_invent_a_discard() {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
             let cost = Statistics {
-                work: 443_799,
+                work: 443_701,
                 entries: 56_774,
                 max_depth: 12,
             };
@@ -3753,7 +3753,7 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
             let pinned = compiler::analysis::Statistics {
-                work: 446_964,
+                work: 446_866,
                 entries: 57_606,
                 max_depth: 12,
             };
@@ -3782,9 +3782,9 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
                 crate::limit::assert_typed_limit(&limited);
             }
             for (max_entries, stopped) in [
-                (52407, (360209, 52407, 12)),
-                (52405, (360205, 52404, 12)),
-                (52402, (360200, 52402, 12)),
+                (52407, (360143, 52407, 12)),
+                (52405, (360139, 52404, 12)),
+                (52402, (360134, 52402, 12)),
             ] {
                 let limited = analyze_typed(
                     &graph,

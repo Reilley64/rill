@@ -49,7 +49,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             element,
         };
         let slot = self.allocate_slot(
-            node,
+            (node, &parameter.ty),
             true,
             StorageCleanup::DisposeListOptionText {
                 disposal,
@@ -143,7 +143,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 &iteration.yielded,
                 depth + 1,
             )?;
-            let slot = self.allocate_slot(staged.literal, true, StorageCleanup::Unlowered, None)?;
+            let slot = self.allocate_slot(
+                (staged.literal, &actual.ty),
+                true,
+                StorageCleanup::Unlowered,
+                None,
+            )?;
             let literal = staged.literal;
             record_source = Some((staged, element));
             (literal, slot, None)
@@ -163,7 +168,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 element,
             };
             let slot = self.allocate_slot(
-                staged.literal,
+                (staged.literal, &actual.ty),
                 true,
                 StorageCleanup::DisposeListText(disposal),
                 None,
@@ -337,7 +342,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             self.program.slots[item].cleanup = StorageCleanup::DropYieldedOptionText(element);
         }
-        let cursor = self.allocate_slot(node, true, cursor_cleanup, None)?;
+        let cursor = self.allocate_slot((node, &iteration.iterator), true, cursor_cleanup, None)?;
         let retire = self.cleanup_scope(node, &[cursor], next)?;
         let return_retire = exits
             .returning

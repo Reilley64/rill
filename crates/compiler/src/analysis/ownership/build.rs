@@ -42,8 +42,10 @@ mod option_calls;
 mod patterns;
 mod program;
 mod propagation;
+mod slots;
 pub(super) use iteration::Disposals;
 pub(super) use program::Program;
+pub(super) use slots::Slots;
 mod types;
 pub(super) use types::TypeQueries;
 mod scoped_result;
@@ -636,8 +638,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if self.types.is_list_shared_record_reference(ty) {
             let disposal = self.types.list_disposal(node, self.budget)?;
-            let slot =
-                self.allocate_slot(node, true, StorageCleanup::DisposeListI32(disposal), None)?;
+            let slot = self.allocate_slot(
+                (node, ty),
+                true,
+                StorageCleanup::DisposeListI32(disposal),
+                None,
+            )?;
             self.budget.reserve(1)?;
             self.budget.step(1)?;
             self.bindings.named.insert(&parameter.declaration.id, slot);
@@ -751,7 +757,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             variant: &variant.declaration.id,
             index: 0,
         };
-        let slot = self.aggregate(node, None, std::iter::once((projection, payload)))?;
+        let slot = self.aggregate(node, ty, None, std::iter::once((projection, payload)))?;
         self.budget.reserve(1)?;
         self.bindings.narrow_variant_parameters.insert(
             std::ptr::from_ref(&parameter.declaration.id),
@@ -778,7 +784,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if self.types.outer_disposer(node, ty, self.budget)?.is_some() {
             return Err(Stop::Pending(node));
         }
-        let root = self.aggregate_root(node, None, 0)?;
+        let root = self.aggregate_root(node, ty, None, 0)?;
         for (outer, element) in elements.iter().enumerate() {
             self.budget.step(1)?;
             let child = if let TypeTerm::Tuple(inner) = element.as_ref() {
@@ -791,6 +797,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 self.aggregate(
                     node,
+                    element,
                     None,
                     inner
                         .iter()
@@ -822,7 +829,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Ok(None);
         }
         let disposer = self.types.outer_disposer(node, ty, self.budget)?;
-        let root = self.aggregate_root(node, disposer, 0)?;
+        let root = self.aggregate_root(node, ty, disposer, 0)?;
         for outer in fields {
             self.budget.step(1)?;
             let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_)) {
@@ -845,6 +852,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 self.aggregate(
                     node,
+                    &outer.ty,
                     None,
                     inner_fields.iter().map(|inner| {
                         (
@@ -992,6 +1000,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let disposer = self.types.outer_disposer(node, ty, self.budget)?;
                 return self.aggregate(
                     node,
+                    ty,
                     disposer,
                     fields
                         .iter()
@@ -1004,6 +1013,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 return self.aggregate(
                     node,
+                    ty,
                     None,
                     elements
                         .iter()
@@ -1013,7 +1023,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             _ => return Err(Stop::Pending(node)),
         };
-        self.allocate_slot(node, moves, cleanup, reference_option)
+        self.allocate_slot((node, ty), moves, cleanup, reference_option)
     }
 
     fn forwarded_result_slot(&mut self, value: NodeId, ty: &Type<'g>) -> ResultOf<Option<Slot>> {
@@ -1033,19 +1043,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.ungroup(value)?;
         self.types
             .prove_no_variant_disposer(value, ty, [role.ok, role.err], self.budget)?;
-        self.allocate_slot(value, true, StorageCleanup::Unlowered, None)
+        self.allocate_slot((value, ty), true, StorageCleanup::Unlowered, None)
             .map(Some)
     }
 
     fn allocate_slot(
         &mut self,
-        node: NodeId,
+        (node, ty): (NodeId, &Type<'g>),
         moves: bool,
         cleanup: StorageCleanup<'g>,
         reference_option: Option<ReferenceOption>,
     ) -> ResultOf<Slot> {
         self.program
-            .allocate_slot(node, moves, cleanup, reference_option, self.budget)
+            .allocate_slot((node, ty), moves, cleanup, reference_option, self.budget)
     }
 
     fn primitive_tuple_width(
@@ -1207,39 +1217,44 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     fn aggregate_root(
         &mut self,
         node: NodeId,
+        ty: &Type<'g>,
         custom_disposer: Option<&'g DeclarationId>,
         members: usize,
     ) -> ResultOf<Slot> {
         self.budget.reserve(1 + members)?;
         let root = self.program.slots.len();
-        self.program.slots.push(Local {
-            node,
-            owner: root,
-            projection: None,
-            members,
-            reference_member: false,
-            has_guard_field: false,
-            custom_disposer,
-            scalar_borrow_temporary: false,
-            exclusive_field_reborrow: false,
-            exclusive_member: false,
-            reference_option: None,
-            moves: custom_disposer.is_some(),
-            cleanup: StorageCleanup::End,
-        });
+        self.program.slots.push(
+            Local {
+                node,
+                owner: root,
+                projection: None,
+                members,
+                reference_member: false,
+                has_guard_field: false,
+                custom_disposer,
+                scalar_borrow_temporary: false,
+                exclusive_field_reborrow: false,
+                exclusive_member: false,
+                reference_option: None,
+                moves: custom_disposer.is_some(),
+                cleanup: StorageCleanup::End,
+            },
+            ty.clone(),
+        );
         Ok(root)
     }
 
     fn aggregate<'t>(
         &mut self,
         node: NodeId,
+        ty: &Type<'g>,
         custom_disposer: Option<&'g DeclarationId>,
         members: impl ExactSizeIterator<Item = (Projection<'g>, &'t Type<'g>)>,
     ) -> ResultOf<Slot>
     where
         'g: 't,
     {
-        let root = self.aggregate_root(node, custom_disposer, members.len())?;
+        let root = self.aggregate_root(node, ty, custom_disposer, members.len())?;
         let mut observed = false;
         for (projection, ty) in members {
             self.budget.step(1)?;
@@ -1272,21 +1287,24 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             let moves = cleanup != StorageCleanup::End || exclusive_member;
             self.program.slots[root].moves |= moves;
-            self.program.slots.push(Local {
-                node,
-                owner: root,
-                projection: Some(projection),
-                members: 0,
-                reference_member,
-                has_guard_field: false,
-                custom_disposer: None,
-                scalar_borrow_temporary: false,
-                exclusive_field_reborrow: false,
-                exclusive_member: false,
-                reference_option: None,
-                moves,
-                cleanup,
-            });
+            self.program.slots.push(
+                Local {
+                    node,
+                    owner: root,
+                    projection: Some(projection),
+                    members: 0,
+                    reference_member,
+                    has_guard_field: false,
+                    custom_disposer: None,
+                    scalar_borrow_temporary: false,
+                    exclusive_field_reborrow: false,
+                    exclusive_member: false,
+                    reference_option: None,
+                    moves,
+                    cleanup,
+                },
+                ty.clone(),
+            );
         }
         if observed && custom_disposer.is_some() {
             self.budget.reserve(1)?;

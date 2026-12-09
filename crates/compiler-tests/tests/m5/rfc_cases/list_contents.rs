@@ -701,7 +701,7 @@ fn r1_known_conservative_rejection_of_a_callee_that_stores_nothing() {
                 &[const {
                     Case {
                         text: CONSERVATIVE,
-                        typed_stats: (440201, 56559, 12),
+                        typed_stats: (440106, 56559, 12),
                         graph: (GraphCompletion::SourceRejected, (193789, 5300, 6)),
                         roots: &[rejected(
                             "local",
@@ -735,7 +735,7 @@ fn direct_list_destination_checks_parameters_and_rejects_locals() {
                 &[const {
                     Case {
                         text: DIRECT,
-                        typed_stats: (444993, 56932, 12),
+                        typed_stats: (444898, 56932, 12),
                         graph: (GraphCompletion::SourceRejected, (198191, 6248, 6)),
                         roots: &[
                             checked("retain", (2154, 149, 1)),
@@ -782,7 +782,7 @@ fn family_list_destination_forms() {
                     const {
                         Case {
                             text: FAMILY_FORMS,
-                            typed_stats: (449252, 57859, 12),
+                            typed_stats: (449157, 57859, 12),
                             graph: (GraphCompletion::Incomplete, (198617, 6029, 7)),
                             roots: &[
                                 checked("twice", (2922, 488, 5)),
@@ -795,7 +795,7 @@ fn family_list_destination_forms() {
                     const {
                         Case {
                             text: PAIR,
-                            typed_stats: (440033, 56637, 12),
+                            typed_stats: (439938, 56637, 12),
                             graph: (GraphCompletion::Incomplete, (194017, 5295, 5)),
                             roots: &[checked("both", (2549, 312, 5))],
                         }
@@ -803,7 +803,7 @@ fn family_list_destination_forms() {
                     const {
                         Case {
                             text: ALONE,
-                            typed_stats: (439060, 56203, 12),
+                            typed_stats: (438965, 56203, 12),
                             graph: (GraphCompletion::Incomplete, (192926, 5139, 5)),
                             roots: &[checked("forwarded", (2190, 156, 5))],
                         }
@@ -811,7 +811,7 @@ fn family_list_destination_forms() {
                     const {
                         Case {
                             text: AFTER_RETAIN,
-                            typed_stats: (443632, 57047, 12),
+                            typed_stats: (443537, 57047, 12),
                             graph: (GraphCompletion::Incomplete, (195793, 5688, 5)),
                             roots: &[
                                 checked("reuse", (2547, 322, 5)),
@@ -852,7 +852,7 @@ fn local_sources_escape_through_every_route_to_the_list() {
                 &[const {
                     Case {
                         text: ESCAPES,
-                        typed_stats: (464513, 60281, 12),
+                        typed_stats: (464418, 60281, 12),
                         graph: (GraphCompletion::SourceRejected, (208830, 7902, 8)),
                         roots: &[
                             rejected(
@@ -918,7 +918,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: NAMED,
-                            typed_stats: (439779, 56450, 12),
+                            typed_stats: (439684, 56450, 12),
                             graph: (GraphCompletion::Incomplete, (193088, 5024, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -930,7 +930,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: NESTED,
-                            typed_stats: (440824, 56520, 12),
+                            typed_stats: (440729, 56520, 12),
                             graph: (GraphCompletion::Incomplete, (193154, 5025, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -942,7 +942,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: ENUM,
-                            typed_stats: (439555, 56489, 12),
+                            typed_stats: (439460, 56489, 12),
                             graph: (GraphCompletion::Incomplete, (192964, 5022, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -954,7 +954,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: FLAG,
-                            typed_stats: (440311, 56601, 12),
+                            typed_stats: (440216, 56601, 12),
                             graph: (GraphCompletion::Incomplete, (193289, 5034, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -966,7 +966,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: GENERIC,
-                            typed_stats: (440279, 56526, 12),
+                            typed_stats: (440184, 56526, 12),
                             graph: (GraphCompletion::Incomplete, (193274, 5027, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -978,7 +978,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: OWNED,
-                            typed_stats: (439482, 56391, 12),
+                            typed_stats: (439387, 56391, 12),
                             graph: (GraphCompletion::Incomplete, (192901, 5021, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -990,7 +990,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: EXCLUSIVE,
-                            typed_stats: (439543, 56420, 12),
+                            typed_stats: (439448, 56420, 12),
                             graph: (GraphCompletion::Incomplete, (193025, 5023, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -1002,7 +1002,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: SHARED_DESTINATION,
-                            typed_stats: (439543, 56420, 12),
+                            typed_stats: (439448, 56420, 12),
                             graph: (GraphCompletion::Incomplete, (193025, 5023, 5)),
                             roots: &[incomplete(
                                 "forwarded",
@@ -1014,7 +1014,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: GROUPED,
-                            typed_stats: (440571, 56596, 12),
+                            typed_stats: (440476, 56596, 12),
                             graph: (GraphCompletion::Incomplete, (193092, 5027, 5)),
                             roots: &[incomplete(
                                 "grouped",
@@ -1026,7 +1026,7 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
                     const {
                         Case {
                             text: LOCAL_DESTINATION,
-                            typed_stats: (440256, 56570, 12),
+                            typed_stats: (440161, 56570, 12),
                             graph: (GraphCompletion::Incomplete, (193191, 5020, 5)),
                             roots: &[incomplete("fresh", "users", (1916, 38, 1))],
                         }
@@ -1055,7 +1055,7 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: NAMED_BORROW,
-                            typed_stats: (445266, 56903, 12),
+                            typed_stats: (445171, 56903, 12),
                             graph: (GraphCompletion::Incomplete, (196848, 5203, 5)),
                             roots: &[
                                 checked("touch", (2026, 91, 1)),
@@ -1067,7 +1067,7 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: NAMED_LONE,
-                            typed_stats: (445557, 56837, 12),
+                            typed_stats: (445462, 56837, 12),
                             graph: (GraphCompletion::Incomplete, (196065, 5142, 5)),
                             roots: &[
                                 checked("touch", (2012, 84, 1)),
@@ -1079,7 +1079,7 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: NAMED_FORWARDED,
-                            typed_stats: (445818, 56954, 12),
+                            typed_stats: (445723, 56954, 12),
                             graph: (GraphCompletion::Incomplete, (196261, 5149, 5)),
                             roots: &[
                                 checked("touch", (2018, 87, 1)),
@@ -1091,7 +1091,7 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: NAMED_FORWARDED_PIPE,
-                            typed_stats: (445827, 56958, 12),
+                            typed_stats: (445732, 56958, 12),
                             graph: (GraphCompletion::Incomplete, (196263, 5149, 5)),
                             roots: &[
                                 checked("touch", (2018, 87, 1)),
@@ -1103,7 +1103,7 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: NAMED_DIRECT_EMPTY,
-                            typed_stats: (445051, 56730, 12),
+                            typed_stats: (444956, 56730, 12),
                             graph: (GraphCompletion::Incomplete, (196133, 5145, 5)),
                             roots: &[
                                 checked("touch", (2014, 85, 1)),
@@ -1115,7 +1115,7 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: NAMED_DIRECT_PAIR,
-                            typed_stats: (445273, 56796, 12),
+                            typed_stats: (445178, 56796, 12),
                             graph: (GraphCompletion::Incomplete, (196330, 5153, 5)),
                             roots: &[
                                 checked("touch", (2020, 88, 1)),
@@ -1127,7 +1127,7 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: NAMED_PIPED_PAIR,
-                            typed_stats: (445282, 56800, 12),
+                            typed_stats: (445187, 56800, 12),
                             graph: (GraphCompletion::Incomplete, (196330, 5150, 5)),
                             roots: &[
                                 checked("touch", (2020, 88, 1)),
@@ -1153,7 +1153,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: NESTED_BORROW,
-                            typed_stats: (446426, 57017, 12),
+                            typed_stats: (446331, 57017, 12),
                             graph: (GraphCompletion::Incomplete, (197336, 5263, 5)),
                             roots: &[
                                 checked("touch", (2030, 93, 1)),
@@ -1165,7 +1165,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: NESTED_LONE,
-                            typed_stats: (446618, 56907, 12),
+                            typed_stats: (446523, 56907, 12),
                             graph: (GraphCompletion::Incomplete, (196131, 5143, 5)),
                             roots: &[
                                 checked("touch", (2014, 85, 1)),
@@ -1177,7 +1177,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: NESTED_FORWARDED,
-                            typed_stats: (446878, 57024, 12),
+                            typed_stats: (446783, 57024, 12),
                             graph: (GraphCompletion::Incomplete, (196327, 5150, 5)),
                             roots: &[
                                 checked("touch", (2020, 88, 1)),
@@ -1189,7 +1189,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: NESTED_FORWARDED_PIPE,
-                            typed_stats: (446887, 57028, 12),
+                            typed_stats: (446792, 57028, 12),
                             graph: (GraphCompletion::Incomplete, (196329, 5150, 5)),
                             roots: &[
                                 checked("touch", (2020, 88, 1)),
@@ -1201,7 +1201,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: NESTED_DIRECT_EMPTY,
-                            typed_stats: (446112, 56800, 12),
+                            typed_stats: (446017, 56800, 12),
                             graph: (GraphCompletion::Incomplete, (196199, 5146, 5)),
                             roots: &[
                                 checked("touch", (2016, 86, 1)),
@@ -1213,7 +1213,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: NESTED_DIRECT_PAIR,
-                            typed_stats: (446333, 56866, 12),
+                            typed_stats: (446238, 56866, 12),
                             graph: (GraphCompletion::Incomplete, (196396, 5154, 5)),
                             roots: &[
                                 checked("touch", (2022, 89, 1)),
@@ -1225,7 +1225,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: NESTED_PIPED_PAIR,
-                            typed_stats: (446342, 56870, 12),
+                            typed_stats: (446247, 56870, 12),
                             graph: (GraphCompletion::Incomplete, (196396, 5151, 5)),
                             roots: &[
                                 checked("touch", (2022, 89, 1)),
@@ -1237,7 +1237,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: ENUM_BORROW,
-                            typed_stats: (444818, 56844, 12),
+                            typed_stats: (444723, 56844, 12),
                             graph: (GraphCompletion::Incomplete, (196235, 5137, 5)),
                             roots: &[
                                 checked("touch", (2018, 87, 1)),
@@ -1249,7 +1249,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: ENUM_LONE,
-                            typed_stats: (445264, 56836, 12),
+                            typed_stats: (445169, 56836, 12),
                             graph: (GraphCompletion::Incomplete, (195941, 5140, 5)),
                             roots: &[
                                 checked("touch", (2008, 82, 1)),
@@ -1261,7 +1261,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: ENUM_FORWARDED,
-                            typed_stats: (445594, 56993, 12),
+                            typed_stats: (445499, 56993, 12),
                             graph: (GraphCompletion::Incomplete, (196137, 5147, 5)),
                             roots: &[
                                 checked("touch", (2014, 85, 1)),
@@ -1273,7 +1273,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: ENUM_FORWARDED_PIPE,
-                            typed_stats: (445603, 56997, 12),
+                            typed_stats: (445508, 56997, 12),
                             graph: (GraphCompletion::Incomplete, (196139, 5147, 5)),
                             roots: &[
                                 checked("touch", (2014, 85, 1)),
@@ -1285,7 +1285,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: ENUM_DIRECT_EMPTY,
-                            typed_stats: (444758, 56729, 12),
+                            typed_stats: (444663, 56729, 12),
                             graph: (GraphCompletion::Incomplete, (196009, 5143, 5)),
                             roots: &[
                                 checked("touch", (2010, 83, 1)),
@@ -1297,7 +1297,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: ENUM_DIRECT_PAIR,
-                            typed_stats: (444977, 56795, 12),
+                            typed_stats: (444882, 56795, 12),
                             graph: (GraphCompletion::Incomplete, (196206, 5151, 5)),
                             roots: &[
                                 checked("touch", (2016, 86, 1)),
@@ -1309,7 +1309,7 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() 
                     const {
                         Case {
                             text: ENUM_PIPED_PAIR,
-                            typed_stats: (444986, 56799, 12),
+                            typed_stats: (444891, 56799, 12),
                             graph: (GraphCompletion::Incomplete, (196206, 5148, 5)),
                             roots: &[
                                 checked("touch", (2016, 86, 1)),
@@ -1331,7 +1331,7 @@ fn r1_direct_function_retain_checks_with_its_sequence() {
         const {
             Case {
                 text: DIRECT_CALL,
-                typed_stats: (437747, 56059, 12),
+                typed_stats: (437652, 56059, 12),
                 graph: (GraphCompletion::Incomplete, (192316, 5268, 5)),
                 roots: &[
                     checked("retain", (2060, 102, 1)),
@@ -1371,7 +1371,7 @@ fn r1_two_calls_check_with_their_sequence() {
         const {
             Case {
                 text: TWO_CALLS,
-                typed_stats: (440720, 56678, 12),
+                typed_stats: (440625, 56678, 12),
                 graph: (GraphCompletion::Incomplete, (194310, 5432, 5)),
                 roots: &[checked("twice", (2842, 448, 5))],
             }
@@ -1402,7 +1402,7 @@ fn r1_call_in_a_loop_checks_with_its_sequence() {
         const {
             Case {
                 text: LOOPED,
-                typed_stats: (439658, 56453, 12),
+                typed_stats: (439563, 56453, 12),
                 graph: (GraphCompletion::Incomplete, (193812, 5304, 7)),
                 roots: &[checked("looped", (2554, 320, 7))],
             }
@@ -1434,7 +1434,7 @@ fn r1_pair_of_user_sources_checks_with_its_sequence() {
         const {
             Case {
                 text: PAIR,
-                typed_stats: (440033, 56637, 12),
+                typed_stats: (439938, 56637, 12),
                 graph: (GraphCompletion::Incomplete, (194017, 5295, 5)),
                 roots: &[checked("both", (2549, 312, 5))],
             }
@@ -1462,7 +1462,7 @@ fn r1_lone_destination_checks_with_its_sequence() {
         const {
             Case {
                 text: ALONE,
-                typed_stats: (439060, 56203, 12),
+                typed_stats: (438965, 56203, 12),
                 graph: (GraphCompletion::Incomplete, (192926, 5139, 5)),
                 roots: &[checked("forwarded", (2190, 156, 5))],
             }
@@ -1488,7 +1488,7 @@ fn r1_source_read_after_the_call_checks_with_its_sequence() {
         const {
             Case {
                 text: AFTER_READ,
-                typed_stats: (439813, 56464, 12),
+                typed_stats: (439718, 56464, 12),
                 graph: (GraphCompletion::Incomplete, (193798, 5289, 5)),
                 roots: &[checked("reuse", (2515, 306, 5))],
             }
@@ -1517,7 +1517,7 @@ fn r1_keep_list_parameter_without_a_call_is_pinned() {
         const {
             Case {
                 text: DIRECT,
-                typed_stats: (444993, 56932, 12),
+                typed_stats: (444898, 56932, 12),
                 graph: (GraphCompletion::SourceRejected, (198191, 6248, 6)),
                 roots: &[
                     rejected(
@@ -1556,7 +1556,7 @@ fn r1_loop_body_local_source_retained_into_dst_rejects() {
                 &[const {
                     Case {
                         text: LOOP_LOCAL,
-                        typed_stats: (446925, 57598, 12),
+                        typed_stats: (446830, 57598, 12),
                         graph: (GraphCompletion::SourceRejected, (198326, 6104, 8)),
                         roots: &[
                             checked("looped", (2624, 355, 7)),
@@ -1592,7 +1592,7 @@ fn r1_stored_source_outlives_the_call_loan() {
                 &[const {
                     Case {
                         text: OUTLIVES,
-                        typed_stats: (450623, 58112, 12),
+                        typed_stats: (450528, 58112, 12),
                         graph: (GraphCompletion::SourceRejected, (200649, 6419, 6)),
                         roots: &[
                             rejected(
@@ -1635,7 +1635,7 @@ fn r1_old_contents_survive_a_later_retain() {
                 &[const {
                     Case {
                         text: OLD_CONTENTS,
-                        typed_stats: (448403, 57870, 12),
+                        typed_stats: (448308, 57870, 12),
                         graph: (GraphCompletion::SourceRejected, (198893, 6271, 6)),
                         roots: &[
                             checked("forward", (2442, 270, 5)),
@@ -1671,7 +1671,7 @@ fn r1_local_then_parameter_reports_the_storing_call() {
                 &[const {
                     Case {
                         text: ORDER,
-                        typed_stats: (446181, 57645, 12),
+                        typed_stats: (446086, 57645, 12),
                         graph: (GraphCompletion::SourceRejected, (197493, 6053, 6)),
                         roots: &[
                             rejected(
@@ -1706,7 +1706,7 @@ fn r1_two_local_stores_report_the_first_storing_call() {
                 &[const {
                     Case {
                         text: TWO_LOCALS,
-                        typed_stats: (460014, 60105, 12),
+                        typed_stats: (459919, 60105, 12),
                         graph: (GraphCompletion::SourceRejected, (207040, 8345, 8)),
                         roots: &[
                             rejected(
@@ -1755,7 +1755,7 @@ fn r1_view_stored_on_two_branches_reports_the_first_branch_call() {
                 &[const {
                     Case {
                         text: VIEW_BRANCHES,
-                        typed_stats: (452080, 58737, 12),
+                        typed_stats: (451985, 58737, 12),
                         graph: (GraphCompletion::SourceRejected, (205627, 9013, 7)),
                         roots: &[
                             rejected(
@@ -1790,7 +1790,7 @@ fn r1_split_stores_that_repair_cost_more_and_their_parent_caps_give_resource_lim
                 &[const {
                     Case {
                         text: SPLIT_STORES,
-                        typed_stats: (462542, 58928, 12),
+                        typed_stats: (462447, 58928, 12),
                         graph: (GraphCompletion::Incomplete, (225651, 15911, 9)),
                         roots: &[
                             checked("c1_splitThenRepair", (13261, 3765, 7)),
@@ -1835,7 +1835,7 @@ fn r1_assignment_stores_report_the_assigning_statement() {
                 &[const {
                     Case {
                         text: ASSIGNED_STORES,
-                        typed_stats: (456825, 58373, 12),
+                        typed_stats: (456730, 58373, 12),
                         graph: (GraphCompletion::SourceRejected, (206704, 7895, 6)),
                         roots: &[
                             rejected(
@@ -1898,7 +1898,7 @@ fn r1_the_storing_call_is_a_premise_of_the_state() {
                 &[const {
                     Case {
                         text: STORE_PREMISES,
-                        typed_stats: (449786, 57587, 12),
+                        typed_stats: (449691, 57587, 12),
                         graph: (GraphCompletion::SourceRejected, (203375, 7882, 7)),
                         roots: &[
                             rejected(
@@ -1940,7 +1940,7 @@ fn r1_owned_parameter_and_temporary_sources_do_not_escape() {
                 &[const {
                     Case {
                         text: OWNED_SOURCES,
-                        typed_stats: (454534, 58639, 12),
+                        typed_stats: (454439, 58639, 12),
                         graph: (GraphCompletion::SourceRejected, (202100, 6752, 8)),
                         roots: &[
                             rejected(
@@ -1987,7 +1987,7 @@ fn r1_owned_parameter_and_temporary_sources_do_not_escape() {
                 &[const {
                     Case {
                         text: TEMPORARY_SOURCES,
-                        typed_stats: (445216, 57120, 12),
+                        typed_stats: (445121, 57120, 12),
                         graph: (GraphCompletion::Incomplete, (194911, 5182, 6)),
                         roots: &[
                             checked("make", (2388, 154, 4)),
@@ -2011,7 +2011,7 @@ fn r1_pair_with_one_body_local_source_rejects() {
                 &[const {
                     Case {
                         text: PAIR_LOCAL,
-                        typed_stats: (444785, 57549, 12),
+                        typed_stats: (444690, 57549, 12),
                         graph: (GraphCompletion::SourceRejected, (196710, 5765, 6)),
                         roots: &[
                             rejected(
@@ -2046,7 +2046,7 @@ fn r1_lone_destination_keeps_a_stored_local_rejected() {
                 &[const {
                     Case {
                         text: LONE_LOCAL,
-                        typed_stats: (448462, 57661, 12),
+                        typed_stats: (448367, 57661, 12),
                         graph: (GraphCompletion::SourceRejected, (198599, 5887, 6)),
                         roots: &[
                             rejected(
@@ -2079,13 +2079,13 @@ fn r1_caller_provided_exclusive_source_stops_typed() {
             for (module, stats, pending, findings) in [
                 (
                     EXCLUSIVE_SOURCE,
-                    (436902, 55788, 12),
+                    (436807, 55788, 12),
                     &[(ResultUseBlocker::Storage, "source.id = 2;")][..],
                     &[][..],
                 ),
                 (
                     EXCLUSIVE_PASSED,
-                    (436078, 55577, 12),
+                    (435983, 55577, 12),
                     &[
                         (ResultUseBlocker::TypedInput, "retain(dst, source)"),
                         (ResultUseBlocker::Storage, "source.id = 2;"),
@@ -2345,7 +2345,7 @@ fn list_reference_parameter_charges_its_insert() {
                 &[const {
                     Case {
                         text: LIST_REFERENCE_PARAMETERS,
-                        typed_stats: (437277, 56005, 12),
+                        typed_stats: (437182, 56005, 12),
                         graph: (GraphCompletion::Incomplete, (191570, 5079, 5)),
                         roots: &[
                             checked("keep", (1939, 44, 1)),

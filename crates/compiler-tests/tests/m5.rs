@@ -60,6 +60,8 @@ mod o05_field_arithmetic;
 mod o15_arithmetic;
 #[path = "m5/o16_join_order.rs"]
 mod o16_join_order;
+#[path = "m5/optional_module_scan.rs"]
+mod optional_module_scan;
 #[path = "m5/output.rs"]
 mod output;
 #[path = "support/path_pair.rs"]
@@ -88,6 +90,8 @@ mod roots;
 mod scoped_jobs;
 #[path = "m5/scoped_join.rs"]
 mod scoped_join;
+#[path = "m5/slot_types.rs"]
+mod slot_types;
 #[path = "m5/std_boundaries.rs"]
 mod std_boundaries;
 #[path = "m5/std_records.rs"]

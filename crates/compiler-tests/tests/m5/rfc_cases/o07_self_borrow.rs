@@ -22,7 +22,7 @@ function writeWhileMemberLive(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; h.v = 2i32; let n = *h.r; return n;
 }
 "#,
-    typed_stats: (454025, 58781, 12),
+    typed_stats: (453930, 58781, 12),
     graph: (GraphCompletion::SourceRejected, (210110, 8559, 6)),
     roots: &[
         Root {
@@ -101,7 +101,7 @@ function returnTheRecord(): Own2 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return h;
 }
 "#,
-    typed_stats: (444009, 57038, 12),
+    typed_stats: (443914, 57038, 12),
     graph: (GraphCompletion::SourceRejected, (200297, 6744, 5)),
     roots: &[
         Root {
@@ -160,7 +160,7 @@ function p13MoveWhileBorrowed(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; let g = h; return *k;
 }
 "#,
-    typed_stats: (444762, 57182, 12),
+    typed_stats: (444667, 57182, 12),
     graph: (GraphCompletion::SourceRejected, (199612, 6579, 5)),
     roots: &[
         Root {
@@ -229,7 +229,7 @@ function deadLoanBeforeCopy(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; let k = &h.v; return take2(h);
 }
 "#,
-    typed_stats: (455537, 58549, 12),
+    typed_stats: (455442, 58549, 12),
     graph: (GraphCompletion::Incomplete, (210503, 8604, 5)),
     roots: &[
         Root {
@@ -383,7 +383,7 @@ function p14MoveAfterLoanDied(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; return takeS(h);
 }
 "#,
-    typed_stats: (438757, 56256, 12),
+    typed_stats: (438662, 56256, 12),
     graph: (GraphCompletion::Incomplete, (194101, 5676, 5)),
     roots: &[Root {
         name: "p14MoveAfterLoanDied",
@@ -432,7 +432,7 @@ function p16StoreIntoBox(): Box1 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return store(h);
 }
 "#,
-    typed_stats: (447885, 57385, 12),
+    typed_stats: (447790, 57385, 12),
     graph: (GraphCompletion::Incomplete, (199943, 5935, 5)),
     roots: &[
         Root {
@@ -517,7 +517,7 @@ function ownMutMember(): i32 {
   h.m = &mut h.v; return takeOwn(h);
 }
 "#,
-    typed_stats: (469555, 60415, 12),
+    typed_stats: (469460, 60415, 12),
     graph: (GraphCompletion::SourceRejected, (218556, 9746, 5)),
     roots: &[
         Root {
@@ -710,7 +710,7 @@ function moveMatchWrapper(): i32 {
   let n = match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }; return n;
 }
 "#,
-    typed_stats: (482400, 63152, 12),
+    typed_stats: (482305, 63152, 12),
     graph: (GraphCompletion::Incomplete, (221653, 6997, 5)),
     roots: &[
         Root {
@@ -894,7 +894,7 @@ function q1StoreIntoCallerBox(): i32 {
         "pending Storage @ slot.r = o.r;",
         "pending Storage @ &mut b",
     ],
-    stats: (437940, 55815, 12),
+    stats: (437845, 55815, 12),
 };
 
 const STORE_INTO_CALLER_REFERENCE: TypedForm = TypedForm {
@@ -906,7 +906,7 @@ function q2StoreIntoCallerReference(): i32 {
 }
 "#,
     signals: &["pending Storage @ *slot = o.r;", "pending Storage @ &mut b"],
-    stats: (436340, 55660, 12),
+    stats: (436245, 55660, 12),
 };
 
 #[test]
@@ -928,7 +928,7 @@ function p19DisposeTheOriginal(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (434828, 55517, 12),
+    stats: (434733, 55517, 12),
 };
 
 const DISPOSE_PLAIN: TypedForm = TypedForm {
@@ -942,7 +942,7 @@ function disposePlain(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (433251, 55194, 12),
+    stats: (433156, 55194, 12),
 };
 
 #[test]
@@ -965,7 +965,7 @@ function captured(): i32 {
 }
 "#,
     signals: &["pending Containment @ () => h"],
-    stats: (433720, 55447, 12),
+    stats: (433625, 55447, 12),
 };
 
 #[test]

@@ -207,7 +207,7 @@ fn the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key() {
                 let used = typed.statistics();
                 crate::limit::assert_triple(
                     (used.work, used.entries, used.max_depth),
-                    (345_879, 49_521, 12),
+                    (345_796, 49_521, 12),
                     test_mode,
                 );
                 let exact = AnalysisLimits {

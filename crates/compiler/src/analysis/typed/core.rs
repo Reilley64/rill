@@ -4,7 +4,7 @@ use crate::analysis::{
     Binder, Declaration, DeclarationFacts, DeclarationShape, Payload, Type, TypeTerm,
 };
 use crate::loader::keyed::{DeclarationTable, compare_declarations};
-use crate::loader::{DeclarationKind, Module, Namespace, Target};
+use crate::loader::{DeclarationKind, Module, Namespace, OptionalStandard, Target};
 
 mod inventories;
 mod result;
@@ -272,6 +272,17 @@ pub(super) fn pinned_module<'g>(
     Ok(None)
 }
 
+pub(super) fn optional_module<'g>(
+    graph: &'g Graph,
+    which: OptionalStandard,
+    budget: &mut Budget,
+) -> Work<Option<&'g Module>> {
+    budget.step(1)?;
+    Ok(graph
+        .optional_standard(which)
+        .filter(|module| graph.is_pinned_standard_source(module)))
+}
+
 fn binder_is(term: &Type<'_>, binder: &Binder<'_>) -> bool {
     matches!(term.as_ref(), TypeTerm::Parameter { declaration, position }
         if **declaration == binder.declaration.id && *position == binder.position)
@@ -363,6 +374,7 @@ fn checked_inspection<'g>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analysis::installed_probe;
     use crate::loader::{Limits, Prelude, Request, Selector, load};
     use std::{collections::BTreeMap, fs};
 
@@ -443,5 +455,63 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn one_optional_lookup_costs_one_step_whether_the_module_is_present_or_absent() {
+        const WHICH: [OptionalStandard; 7] = [
+            OptionalStandard::Routine,
+            OptionalStandard::Env,
+            OptionalStandard::Output,
+            OptionalStandard::String,
+            OptionalStandard::Core,
+            OptionalStandard::Compare,
+            OptionalStandard::Format,
+        ];
+        let Some(root) = installed_probe::probe_root() else {
+            return installed_probe::installed_probe(
+                module_path!(),
+                "one_optional_lookup_costs_one_step_whether_the_module_is_present_or_absent",
+                "",
+            );
+        };
+        let (mut present, mut absent) = (0, 0);
+        for source in [
+            "",
+            "import std::log;\n",
+            "import std::convert::into;\n",
+            "import std::routine::join;\n",
+            "import std::env::args;\n",
+        ] {
+            fs::write(root.join("main.rill"), source).unwrap();
+            for test_mode in [false, true] {
+                let graph = crate::loader::load_installed(crate::loader::InstalledRequest {
+                    entry: root.join("main.rill"),
+                    target: env!("RILL_ANALYSIS_TARGET").into(),
+                    options: BTreeMap::new(),
+                    test_mode,
+                    limits: Limits::default(),
+                })
+                .unwrap();
+                for which in WHICH {
+                    let mut budget = Budget {
+                        limits: AnalysisLimits::default(),
+                        statistics: Default::default(),
+                    };
+                    let found = optional_module(&graph, which, &mut budget).unwrap();
+                    assert_eq!(
+                        budget.statistics.work, 1,
+                        "{source:?} test_mode {test_mode} {which:?}"
+                    );
+                    assert_eq!(budget.statistics.entries, 0);
+                    if found.is_some() {
+                        present += 1;
+                    } else {
+                        absent += 1;
+                    }
+                }
+            }
+        }
+        assert!(present > 0 && absent > 0, "{present} {absent}");
     }
 }

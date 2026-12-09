@@ -79,7 +79,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.types
             .prove_no_variant_disposer(node, ty, [role.some, role.none], self.budget)?;
         self.allocate_slot(
-            node,
+            (node, ty),
             false,
             StorageCleanup::End,
             Some(ReferenceOption::Shared),

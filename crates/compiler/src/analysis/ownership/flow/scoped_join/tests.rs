@@ -1,9 +1,8 @@
 use super::*;
+use crate::analysis::installed_probe::{installed_probe, probe_root};
 use crate::analysis::typed::analyze_typed;
 use crate::loader::{self, InstalledRequest, Origin};
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
 const SOURCE: &str = r#"
 import std::{List, Result, Err};
@@ -519,7 +518,7 @@ fn check_bounds<'g>(stage: impl Fn(&mut Budget) -> ResultOf<Staged<'g>>) {
 
 #[test]
 fn real_frames_drive_the_scoped_join_transitions() {
-    if let Some(root) = std::env::var_os("RILL_JOIN_PROBE_ROOT") {
+    if let Some(root) = probe_root() {
         for test_mode in [false, true] {
             let graph = loader::load_installed(InstalledRequest {
                 entry: PathBuf::from(&root).join("main.rill"),
@@ -606,13 +605,18 @@ fn real_frames_drive_the_scoped_join_transitions() {
         return;
     }
 
-    installed_probe("real_frames_drive_the_scoped_join_transitions", SOURCE);
+    installed_probe(
+        module_path!(),
+        "real_frames_drive_the_scoped_join_transitions",
+        SOURCE,
+    );
 }
 
 #[test]
 fn moved_second_capture_precedes_first_child_export() {
-    let Some(root) = std::env::var_os("RILL_JOIN_PROBE_ROOT") else {
+    let Some(root) = probe_root() else {
         return installed_probe(
+            module_path!(),
             "moved_second_capture_precedes_first_child_export",
             &format!(
                 "{SOURCE}\nimport std::routine::join;\nfunction swapped(input: &i32): [&i32,&i32] {{ return join([() => {{ let local=2i32; return &local; }}, () => input]); }}"
@@ -686,65 +690,5 @@ fn moved_second_capture_precedes_first_child_export() {
         };
         assert_eq!(module.syntax.nodes[site].span.bytes(), b"input");
         assert_eq!(related, moved_at);
-    }
-}
-
-fn installed_probe(name: &str, source: &str) {
-    let root = std::env::temp_dir().join(format!("j{}-{name}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = Temp(&root);
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let lib = root.join("lib/rill");
-    let stdlib = lib.join("std");
-    let runtime = lib.join(concat!("runtime/", env!("RILL_ANALYSIS_TARGET")));
-    for path in [&stdlib, &runtime, &root.join("bin")] {
-        fs::create_dir_all(path).unwrap();
-    }
-    for name in include_str!("../../../../../../../tests/installed/typed/stdlib-sources.txt")
-        .lines()
-        .chain(
-            include_str!("../../../../../../../tests/installed/typed/routine-sources.txt").lines(),
-        )
-    {
-        fs::copy(repo.join("stdlib").join(name), stdlib.join(name)).unwrap();
-    }
-    fs::copy(
-        env!("RILL_OWNERSHIP_ARCHIVE"),
-        runtime.join("librill_ownership.rlib"),
-    )
-    .unwrap();
-    fs::copy(
-        repo.join("runtime/error/src/lib.rs"),
-        runtime.join("error.rs"),
-    )
-    .unwrap();
-    fs::write(root.join("main.rill"), source).unwrap();
-    let executable = root.join("bin/probe");
-    let test = format!("{}::{name}", module_path!());
-    rill_test_support::stage_current_exe(&executable).unwrap();
-    let output = rill_test_support::run_staged(
-        Command::new(executable)
-            .env("RILL_JOIN_PROBE_ROOT", &root)
-            .current_dir(&root)
-            .args([
-                "--exact",
-                test.strip_prefix("compiler::").unwrap(),
-                "--nocapture",
-            ]),
-    )
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-}
-
-struct Temp<'a>(&'a Path);
-impl Drop for Temp<'_> {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.0);
     }
 }

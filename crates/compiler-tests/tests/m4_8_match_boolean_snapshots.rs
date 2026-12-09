@@ -47,17 +47,17 @@ fn installed_boolean_matches() {
     };
 
     let cases = [
-        ("wildcard", "_ => {}", Some((438231, 56717))),
-        ("unused binder", "v => {}", Some((438591, 56917))),
+        ("wildcard", "_ => {}", Some((438136, 56717))),
+        ("unused binder", "v => {}", Some((438496, 56917))),
         (
             "acknowledged binder",
             "v => { let _ = v; }",
-            Some((438993, 57057)),
+            Some((438898, 57057)),
         ),
         (
             "literal arms",
             "true => {}, false => {}",
-            Some((440073, 57337)),
+            Some((439978, 57337)),
         ),
         ("local copy", "v => { let copy = v; let _ = copy; }", None),
     ];
@@ -83,17 +83,17 @@ fn installed_boolean_matches() {
         (
             "discarded literal result",
             "let _ = match (b@) { true => true, false => false };",
-            (441262, 57516),
+            (441167, 57516),
         ),
         (
             "discarded binder result",
             "let _ = match (b@) { v => v };",
-            (438692, 56986),
+            (438597, 56986),
         ),
         (
             "unused expression result",
             "match (b@) { v => v };",
-            (438672, 56986),
+            (438577, 56986),
         ),
     ] {
         let parameters = (0..10)
@@ -108,13 +108,13 @@ fn installed_boolean_matches() {
         installed(&root, name, &source, Some((fixed.0, fixed.1, 12)), checked);
     }
     for (n, pattern, helper, innermost, fixed) in [
-        (11, "_", "", "", Some((438925, 56941, 46))),
+        (11, "_", "", "", Some((438830, 56941, 46))),
         (
             10,
             "_",
             "function noop(): void {}\n",
             "noop();",
-            Some((440249, 56875, 45)),
+            Some((440154, 56875, 45)),
         ),
         (
             10,
@@ -142,14 +142,14 @@ fn installed_boolean_matches() {
         );
     }
     for (name, before, scrutinee, body, fixed) in [
-        ("call14", "", "b@", "noop();", (446849, 57930, 12)),
-        ("split14", "", "b@", "if (common) {}", (443559, 58000, 12)),
+        ("call14", "", "b@", "noop();", (446754, 57930, 12)),
+        ("split14", "", "b@", "if (common) {}", (443464, 58000, 12)),
         (
             "known14",
             "let known = true;",
             "known",
             "if (common) {}",
-            (443790, 58115, 12),
+            (443695, 58115, 12),
         ),
     ] {
         let parameters = (0..14).map(|i| format!(", b{i}: bool")).collect::<String>();
@@ -539,7 +539,7 @@ function probe(flag: bool): void {
   else { if (!copy) { let _ = debt; } }
 }
 ",
-            (445515, 57292, 12),
+            (445417, 57292, 12),
             checked as fn(&TypedReport<'_>),
         ),
         (
@@ -556,7 +556,7 @@ function probe(flag: bool, outer: bool): void {
   } };
 }
 ",
-            (446262, 57487, 16),
+            (446164, 57487, 16),
             checked,
         ),
         (
@@ -570,7 +570,7 @@ function probe(flag: bool, gate: bool): void {
     else { if (!copy) { let _ = debt; } }
 }
 ",
-            (446506, 57561, 12),
+            (446408, 57561, 12),
             checked,
         ),
         (
@@ -579,7 +579,7 @@ function probe(flag: bool, gate: bool): void {
 import std::routine::join;
 function probe(flag: bool): void { let debt = Err<bool,i32>(61i32); let before = flag; let copy = match (flag) { _ => before }; if (flag) { if (copy) { let _ = debt; } } else { if (!copy) { let _ = debt; } } }
 ",
-            (445622, 57333, 12),
+            (445524, 57333, 12),
             checked,
         ),
         (
@@ -588,7 +588,7 @@ function probe(flag: bool): void { let debt = Err<bool,i32>(61i32); let before =
 import std::routine::join;
 function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); match (*(if (gate) &flag else &flag)) { true if flag => { let _ = debt; }, false if !flag => { let _ = debt; }, _ => {} }; }
 ",
-            (446606, 57533, 12),
+            (446508, 57533, 12),
             checked,
         ),
     ] {
@@ -610,22 +610,22 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         (
             "pre: bare control",
             pre("let before = flag;", "before"),
-            (436949, 56361, 12),
+            (436854, 56361, 12),
         ),
         (
             "pre: grouped initializer",
             pre("let before = (flag);", "before"),
-            (436981, 56373, 12),
+            (436886, 56373, 12),
         ),
         (
             "pre: grouped binder",
             pre("let (before) = flag;", "before"),
-            (436974, 56373, 12),
+            (436879, 56373, 12),
         ),
         (
             "pre: grouped arm body",
             pre("let before = flag;", "(before)"),
-            (437019, 56378, 12),
+            (436924, 56378, 12),
         ),
         (
             "computed: grouped scrutinee",
@@ -633,7 +633,7 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
                 "match (*(if (gate) &flag else &flag))",
                 "match (((*(if (gate) &flag else &flag))))",
             ),
-            (438040, 56600, 12),
+            (437945, 56600, 12),
         ),
     ] {
         installed(&root, name, &source, None, |report| {
@@ -677,13 +677,13 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
             "pre: immutable local source reassigned after the copy",
             "let before = current; current = !flag;",
             b"current = !flag;".as_slice(),
-            (434247, 55831, 12),
+            (434152, 55831, 12),
         ),
         (
             "pre: immutable local source, its parameter written after the copy",
             "let before = current; flag = !flag;",
             b"flag = !flag;".as_slice(),
-            (434080, 55765, 12),
+            (433985, 55765, 12),
         ),
     ] {
         let source = MUTABLE_SOURCE
@@ -739,7 +739,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
             at: &["parameter", "mutable", "none", "none"],
             source: pre("let mut before = flag;", "before"),
             parent: Some((436991, 56361, 12)),
-            exact: (436991, 56361, 12),
+            exact: (436896, 56361, 12),
             outcome: Outcome::Checked,
         },
         Cell {
@@ -747,7 +747,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
             at: &["mutable local", "immutable", "none", "none"],
             source: MUTABLE_SOURCE.to_owned(),
             parent: Some((436842, 56371, 12)),
-            exact: (436842, 56371, 12),
+            exact: (436747, 56371, 12),
             outcome: Outcome::Checked,
         },
         Cell {
@@ -755,7 +755,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
             at: &["immutable local", "immutable", "none", "none"],
             source: MUTABLE_SOURCE.replace("let mut current", "let current"),
             parent: Some((436792, 56371, 12)),
-            exact: (436792, 56371, 12),
+            exact: (436697, 56371, 12),
             outcome: Outcome::Checked,
         },
         Cell {
@@ -763,7 +763,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
             at: &["other parameter", "immutable", "none", "none"],
             source: pre("let before = other;", "before"),
             parent: Some((436976, 56379, 12)),
-            exact: (436976, 56379, 12),
+            exact: (436881, 56379, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -771,7 +771,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
             at: &["parameter", "mutable", "write copy", "none"],
             source: pre("let mut before = flag; before = !flag;", "before"),
             parent: Some((437746, 56697, 12)),
-            exact: (437746, 56697, 12),
+            exact: (437651, 56697, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -782,7 +782,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 "let before = current; current = !flag;",
             ),
             parent: Some((437653, 56711, 12)),
-            exact: (437653, 56711, 12),
+            exact: (437558, 56711, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -793,7 +793,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 "let mut before = current; let r = &mut before;",
             ),
             parent: Some((437026, 56473, 12)),
-            exact: (437026, 56473, 12),
+            exact: (436931, 56473, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -804,7 +804,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 "let before = current; current = !flag; let mut z = flag; z = !flag;",
             ),
             parent: Some((438342, 56975, 12)),
-            exact: (438342, 56975, 12),
+            exact: (438247, 56975, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -815,7 +815,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 "let before = current; current = !flag; let mut z = flag; let w = &mut z;",
             ),
             parent: Some((438298, 56975, 12)),
-            exact: (438298, 56975, 12),
+            exact: (438203, 56975, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -826,7 +826,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 "let before = current; let r = &mut current; let mut z = flag; z = !flag;",
             ),
             parent: Some((438322, 56965, 12)),
-            exact: (438322, 56965, 12),
+            exact: (438227, 56965, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -837,7 +837,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 "let mut before = current; let r = &mut before; let mut z = flag; z = !flag;",
             ),
             parent: Some((438322, 56965, 12)),
-            exact: (438322, 56965, 12),
+            exact: (438227, 56965, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -845,7 +845,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
             at: &["computed alias to other place", "immutable", "none", "none"],
             source: COMPUTED.replace("&flag else &flag", "&flag else &other"),
             parent: Some((438150, 56638, 12)),
-            exact: (438150, 56638, 12),
+            exact: (438055, 56638, 12),
             outcome: Outcome::Unpaid,
         },
         Cell {
@@ -856,7 +856,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 pre("let mut before = flag; flip(&mut before);", "before")
             ),
             parent: None,
-            exact: (435788, 55794, 12),
+            exact: (435693, 55794, 12),
             outcome: Outcome::Storage,
         },
         Cell {
@@ -870,7 +870,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 )
             ),
             parent: None,
-            exact: (435613, 55804, 12),
+            exact: (435518, 55804, 12),
             outcome: Outcome::Storage,
         },
         Cell {
@@ -884,7 +884,7 @@ fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
                 )
             ),
             parent: Some((436886, 56209, 12)),
-            exact: (436886, 56209, 12),
+            exact: (436791, 56209, 12),
             outcome: Outcome::Storage,
         },
     ]
