@@ -410,7 +410,7 @@ struct Sibling {
 
 const SIBLINGS: [Sibling; 10] = [
     Sibling {
-        name: "a List<string> guard binder outside startup (ri-mavmt)",
+        name: "a List<string> guard binder outside startup",
         body: "function run(source: &Inputs): void {\n  guard let arguments = args(source) else { panic(\"x\"); }\n}",
         root: "run",
         blocked: "guard let arguments = args(source) else { panic(\"x\"); }",
@@ -418,7 +418,7 @@ const SIBLINGS: [Sibling; 10] = [
         graph: (203681, 5926, 6),
     },
     Sibling {
-        name: "a grouped List<string> guard binder outside startup (ri-mavmt)",
+        name: "a grouped List<string> guard binder outside startup",
         body: "function run(source: &Inputs): void {\n  guard let arguments = (args(source)) else { panic(\"x\"); }\n}",
         root: "run",
         blocked: "guard let arguments = (args(source)) else { panic(\"x\"); }",

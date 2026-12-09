@@ -703,6 +703,7 @@ fn a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed() {
                 let error = loader::load_installed(request).unwrap_err();
                 assert_eq!(error.kind, loader::FailureKind::SourceRejected, "{context}");
                 assert_eq!(error.path, None, "{context}");
+                assert!(!error.findings.is_empty(), "{context}: {error:?}");
                 assert!(
                     error
                         .findings

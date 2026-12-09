@@ -609,9 +609,9 @@ fn a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership() {
 }
 
 #[test]
-fn the_standard_error_root_is_the_one_root_whose_cost_moves() {
+fn the_standard_error_root_pins_its_blocker_and_its_targeted_triple() {
     installed(
-        "std_records::the_standard_error_root_is_the_one_root_whose_cost_moves",
+        "std_records::the_standard_error_root_pins_its_blocker_and_its_targeted_triple",
         |request| {
             fs::write(&request.entry, format!("{}\n", super::IMPORTS)).unwrap();
             for test_mode in [false, true] {
@@ -638,7 +638,7 @@ fn the_standard_error_root_is_the_one_root_whose_cost_moves() {
                 assert_eq!(report.completion(), Completion::Incomplete);
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), b"message");
                 super::roots::assert_limits(&receipt, module, owner, &report, (2431, 279, 4));
-                let parent = lower_root(
+                let old = lower_root(
                     &receipt,
                     module,
                     owner,
@@ -649,7 +649,7 @@ fn the_standard_error_root_is_the_one_root_whose_cost_moves() {
                     },
                 )
                 .unwrap();
-                crate::limit::assert_body_limit(&parent);
+                crate::limit::assert_body_limit(&old);
             }
         },
     );

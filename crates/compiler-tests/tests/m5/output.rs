@@ -562,16 +562,26 @@ fn output_rill_loads_only_when_a_program_imports_log_or_panic() {
 }
 
 #[test]
-fn importing_log_adds_exactly_the_declarations_of_output_rill() {
+fn importing_log_adds_exactly_the_declarations_of_the_modules_it_loads() {
     installed(
-        "output::importing_log_adds_exactly_the_declarations_of_output_rill",
+        "output::importing_log_adds_exactly_the_declarations_of_the_modules_it_loads",
         |request| {
             fs::write(&request.entry, "").unwrap();
-            let graph = loader::load_installed(request.clone()).unwrap();
-            let without = graph.declaration_count();
+            let without = loader::load_installed(request.clone()).unwrap();
             fs::write(&request.entry, "import std::log;\n").unwrap();
             let graph = loader::load_installed(request).unwrap();
-            assert_eq!(graph.declaration_count() - without, 18);
+            let added: Vec<_> = graph
+                .modules()
+                .iter()
+                .filter(|m| !without.modules().iter().any(|before| before.key == m.key))
+                .collect();
+            let paths: Vec<_> = added.iter().map(|m| m.key.path.as_str()).collect();
+            assert_eq!(paths, ["output.rill", "std.rill"]);
+            let declarations: usize = added.iter().map(|m| m.declarations.len()).sum();
+            assert_eq!(
+                graph.declaration_count() - without.declaration_count(),
+                declarations
+            );
         },
     );
 }

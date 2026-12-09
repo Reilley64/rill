@@ -446,7 +446,7 @@ struct Sibling {
     root: &'static str,
     blocked: &'static str,
     targeted: Triple,
-    parent: Triple,
+    graph: Triple,
     old: Triple,
     old_targeted: Option<Triple>,
 }
@@ -463,7 +463,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { return; }"#,
         targeted: (1888, 20, 2),
-        parent: (192678, 5277, 5),
+        graph: (192678, 5277, 5),
         old: (192317, 5216, 5),
         old_targeted: None,
     },
@@ -480,7 +480,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { break; }"#,
         targeted: (1898, 24, 4),
-        parent: (192868, 5281, 5),
+        graph: (192868, 5281, 5),
         old: (192507, 5220, 5),
         old_targeted: None,
     },
@@ -497,7 +497,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { continue; }"#,
         targeted: (1898, 24, 4),
-        parent: (192868, 5281, 5),
+        graph: (192868, 5281, 5),
         old: (192507, 5220, 5),
         old_targeted: None,
     },
@@ -513,7 +513,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else (failure) { panic("no"); }"#,
         targeted: (1934, 22, 2),
-        parent: (200566, 5640, 6),
+        graph: (200566, 5640, 6),
         old: (200201, 5579, 6),
         old_targeted: None,
     },
@@ -529,7 +529,7 @@ function run(): void {
         root: "run",
         blocked: r#"Result.Ok("a")"#,
         targeted: (6588, 616, 6),
-        parent: (202054, 5938, 6),
+        graph: (202054, 5938, 6),
         old: (200433, 5568, 6),
         old_targeted: Some((1934, 22, 2)),
     },
@@ -545,7 +545,7 @@ function run(): void {
         root: "run",
         blocked: r#"Result.Ok("a")"#,
         targeted: (6586, 616, 6),
-        parent: (202052, 5938, 6),
+        graph: (202052, 5938, 6),
         old: (200431, 5568, 6),
         old_targeted: Some((1934, 22, 2)),
     },
@@ -561,12 +561,12 @@ function run(): void {
         root: "run",
         blocked: r#"Result.Ok(1i32)"#,
         targeted: (5474, 419, 6),
-        parent: (200940, 5741, 6),
+        graph: (200940, 5741, 6),
         old: (199319, 5371, 6),
         old_targeted: Some((1934, 22, 2)),
     },
     Sibling {
-        name: "a Result<List<string>, i32> (ri-mavmt)",
+        name: "a Result<List<string>, i32>",
         source: r#"
 import std::panic;
 function make(flag: bool): Result<List<string>, i32> { return Result.Ok(["a"]); }
@@ -577,7 +577,7 @@ function run(): void {
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
         targeted: (1938, 24, 2),
-        parent: (199443, 5373, 6),
+        graph: (199443, 5373, 6),
         old: (199078, 5312, 6),
         old_targeted: None,
     },
@@ -594,17 +594,17 @@ function run(): void {
         root: "run",
         blocked: r#"Result.Ok(true)"#,
         targeted: (5478, 421, 6),
-        parent: (201006, 5742, 6),
+        graph: (201006, 5742, 6),
         old: (199385, 5372, 6),
         old_targeted: Some((1936, 23, 2)),
     },
 ];
 
 #[test]
-fn result_guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blockers() {
+fn result_guard_siblings_that_stay_unsupported_pin_their_blockers_and_graph_caps() {
     let sources: Vec<&str> = SIBLINGS.iter().map(|sibling| sibling.source).collect();
     programs(
-        "guards::result::result_guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blockers",
+        "guards::result::result_guard_siblings_that_stay_unsupported_pin_their_blockers_and_graph_caps",
         &sources,
         |index, graph, receipt| {
             let sibling = &SIBLINGS[index];
@@ -630,7 +630,7 @@ fn result_guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blocke
             );
             assert!(blocked.mir().is_none(), "{}", sibling.name);
             assert_targeted_caps(receipt, graph, sibling.root, sibling.targeted);
-            assert_graph_caps(receipt, &report, sibling.parent, sibling.name);
+            assert_graph_caps(receipt, &report, sibling.graph, sibling.name);
             assert_old_graph_cap(receipt, sibling.old);
             if let Some((work, entries, max_depth)) = sibling.old_targeted {
                 let module = graph
