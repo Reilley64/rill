@@ -8,11 +8,6 @@
 # sets depth 5 in every whole graph. m5::legacy_caps::pre_equality_graph_caps_give_resource_limit holds the old caps.
 # The shared, alias and competing graph rows were re-pinned again under rule 11, D2 (b) (ri-e9t8): `joinedOrder` becomes a checked root, +1,313 work
 # and +678 entries, depth unchanged (set by `joined`); its expectation adds nothing. m5::o16_join_order holds the old caps.
-# Every graph row was re-pinned again under rule 11, D2 (b) (ri-qlh.22.11): the get and first implementations of collection.rill become proved roots
-# (copy and dispose stay blocked at their frame check), +2,721 to +2,781 work and +662 to +674 entries per graph, depth unchanged.
-# Every graph row was re-pinned again under rule 11, D2 (b) (ri-qlh.22.36, 2026-12-02): ownership now admits an owned record from any module and an owned Bytes, so the standard roots that stopped at a
-# Bytes, Inputs or EnvError parameter (into<Bytes>, tryInto on &Bytes, takeBytes, args and inputs) proceed, +361 to +371 work and +61 to +63 entries per graph, depth unchanged.
-# m5::legacy_caps::graph_caps_before_std_records_give_resource_limit holds the old caps.
 # fixture	subject	query	mode	outcome	work	entries	depth
 baseline	-	standard-modules	normal	17	-	-	-
 baseline	-	typed	normal	Checked	494459	62869	12

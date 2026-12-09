@@ -1,4 +1,4 @@
-# Prototype slices: the M6 slice (1 to 7) or left-out bucket (D, E) that owns each program, from the owner's done list on ri-qlh (Q9, Q14 of 2026-11-24); a program that list places in a bucket and no slice reads the bucket (A, B).
+# Prototype slices: the M6 slice (1 to 7) or left-out bucket (D, E) that owns each program, from the owner's done list; a program that list places in a bucket and no slice reads the bucket (A, B).
 # Columns: program, slice or bucket, missing feature (- for a slice; D and E name the feature the program needs). Joined by prototype_status::committed_table_matches_the_pipeline; a program without a row, or a row without a program, fails it.
 program	slice	missing_feature
 hello-world	1	-
