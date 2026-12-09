@@ -1,8 +1,8 @@
 # Pin design: where should exact metering pins live? (bead ci-8u47e)
 
-Feasibility spike plus a replay of history. Branch `prototype/pin-design`, `experiments/pin-design/` (README has every command). Base `a0f110e2`. Nothing outside `experiments/` changed.
+Feasibility spike plus a replay of history. Branch `prototype/pin-design`, `experiments/pin-design/` (README has every command). Base `a0f110e2`. Nothing else changed.
 
-**Answer: (b), the baseline delta, is worth adopting for whole-graph and typed pins, but it is not "one row". It collapses re-pins whose cause is a fixed load cost (a standard-library or root addition) from hundreds of rows to about ten. It does almost nothing for re-pins whose cause is a per-use charge. (a) alone changes where rows live, not how many move. Recommend (b) with a pinned baseline row per load set, plus a cluster summary in `repin:apply`.**
+**Answer: (b), the baseline delta, is worth adopting for whole-graph and typed pins, but it is not "one row". It collapses re-pins caused by a fixed load cost (a standard-library or root addition) from hundreds of rows to tens. It does almost nothing for a per-use charge. (a) alone changes where rows live, not how many move. Recommend (b) with a pinned baseline row per load set, plus a cluster summary in `repin:apply`.**
 
 ## The 19 commits
 
@@ -28,7 +28,7 @@ The other 12 commits move at most 30 rows each.
 
 - **Today.** 3,674 rows over 25 to 52 files per commit; about 2 diff lines per row.
 - **(a) snapshot.** Rows to rewrite: 3,674, written by a tool. Hand edits: 0, which `repin:apply` already gives for the pins it reaches. Files: 1 per family (the Rust files stop changing). A reviewer still reads 3,674 rows; they do not shrink.
-- **(b) baseline delta.** Rows that move: the baseline rows plus every row the shift does not explain. "Baseline = empty only" and "one baseline per load set" are cluster bounds. The three "(measured)" cells come from probes (next section). Measured: d135ba57 and 81f0e011 fall by a factor of 5 to 6 or more; 7e4f8eea moves 1,808 rows to about 1,520. The cluster bounds suggest the same order of magnitude for 5fea4852, c41c97b0 and 78690dae, and little for 009e0163.
+- **(b) baseline delta.** Rows that move: the baseline rows plus every row the shift does not explain. "Baseline = empty only" and "one baseline per load set" are cluster bounds. The three "(measured)" cells come from probes (next section). Measured: d135ba57 and 81f0e011 fall by a factor of 5 to 6 or more; 7e4f8eea moves 1,808 rows to about 1,520. Cluster bounds suggest the same for 5fea4852, c41c97b0 and 78690dae, and little for 009e0163.
 - **Cluster summary (d).** `repin:apply` prints "N rows moved by exactly (dw, de, dd)": 11 clusters for d135ba57, 8 for 81f0e011, 129 for 7e4f8eea, 79 for 009e0163. No storage change needed.
 
 ## Is cost additive over a baseline? Measured, not assumed
@@ -56,12 +56,12 @@ Two traps the measurement found:
 - **(a).**
   - Nothing by itself; `shorts()` already derives one-short.
   - If it also derives or rewrites old caps, it loses rules 2 and 11: those are historical absolutes, "measured at the parent". Mutation: an admission spends +40 work before its screen rejects an unsupported sibling; the parent cap is regenerated to the new cost and the guard passes. `repin:apply` refuses old and parent literals today; the generator must too.
-  - Blind blessing of a +1 regression inside a 1,800-row rewrite: the same hole `repin:apply` has today.
+  - Blind blessing of a +1 regression inside a 1,800-row rewrite: `repin:apply` has the same hole today.
 - **(b).**
   - A shared-path charge moves one baseline row, not N fixture rows; the "reaches every program" signal is gone.
   - **Slip-through, concrete:** a load set with no pinned baseline row. If `guards/*` measured their `std::panic` baseline only at run time, a +24 regression on the `std::panic` load path shifts fixture and baseline together, the delta is unchanged and nothing fails. Every load set needs an absolute pinned row.
   - A change that makes a fixture's own cost depend on std size still moves its delta (the 7e4f8eea case), so it is caught.
-- **Today's pins** miss a cost moved from a baseline path to a fixture path with an unchanged total; delta plus a pinned baseline catches it.
+- **Today's pins** miss a cost moved from baseline to fixture with an unchanged total; delta plus a pinned baseline catches it.
 
 ## Spike (design b)
 
@@ -75,7 +75,7 @@ Three real tests, rewritten as delta pins (`spike/delta_spike.rs`, pins in `spik
 
 - The (b) numbers for 5fea4852, c41c97b0, 009e0163 and 78690dae are cluster-count estimates. Only d135ba57, 81f0e011 and 7e4f8eea were probed, on 11 fixtures, none with a second app module. `legacy-caps` fixtures (with `checks.rill`) moved -104 / -107 / -113 apart from the main cluster in 81f0e011; I did not probe them.
 - 1,143 of 7e4f8eea's 1,808 rows are targeted (`lower_body`, `lower_root`) or digest-like rows that (b) does not touch. 826 of them moved by exactly 16 (122 by 32, 59 by 48), which looks like a per-use charge; I did not find the code.
-- The spike covers 3 tests, not the 28 `o15_arithmetic.rs` rows of 7e4f8eea. No full suite, no macOS/Linux comparison, no timing: "30% of time" is the retro's estimate, and I did not measure whether delta pins shorten `repin:report`.
+- The spike covers 3 tests, not the 28 `o15_arithmetic.rs` rows of 7e4f8eea. No full suite, no macOS/Linux comparison, no timing; "30% of time" is the retro's estimate.
 
 ## Recommendation (the owner can accept or refuse)
 
@@ -85,4 +85,4 @@ Three real tests, rewritten as delta pins (`spike/delta_spike.rs`, pins in `spik
 4. **Expect little on per-use charges** (7e4f8eea, 009e0163): the reviewer reads the same rows.
 5. **Do not** derive whole-graph pins as a sum of per-root pins.
 
-Rerun: `experiments/pin-design/README.md`. Logs: `experiments/pin-design/logs/`.
+Rerun: `experiments/pin-design/README.md`.
