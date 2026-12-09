@@ -21,7 +21,6 @@ pub(super) enum Route {
     Scalar,
 }
 
-/// Reads the output family table, charging one step per entry it visits.
 pub(super) fn output_family(
     typed: &TypedReport<'_>,
     family: &DeclarationId,
