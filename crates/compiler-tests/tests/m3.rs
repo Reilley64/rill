@@ -732,7 +732,15 @@ fn host_failures_are_not_missing_candidates() {
         load(f.request()).unwrap_err().kind,
         FailureKind::InputFailure
     );
-    let _socket = UnixListener::bind(f.0.join("app/special.rill")).unwrap();
+    let short = PathBuf::from("/tmp").join(format!(
+        "rill-m3-sock-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::os::unix::fs::symlink(f.0.join("app"), &short).unwrap();
+    let socket = UnixListener::bind(short.join("special.rill"));
+    fs::remove_file(&short).unwrap();
+    let _socket = socket.unwrap();
     f.write("app/main.rill", "import special;");
     assert_eq!(
         load(f.request()).unwrap_err().kind,
