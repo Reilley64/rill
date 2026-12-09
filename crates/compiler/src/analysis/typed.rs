@@ -48,7 +48,7 @@ pub use result_use::{
     PendingResultUse, ResultComponent, ResultDiscard, ResultDiscardKind, ResultInstance,
     ResultUseBlocker, ResultUseReport, ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot,
 };
-pub use route::ImplementationRoute;
+pub(in crate::analysis) use route::ImplementationRoute;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CoreBlocker {
@@ -187,16 +187,14 @@ impl<'g> TypedReport<'g> {
             .find_map(|&(id, operation)| (id == family).then_some(operation))
     }
 
-    /// The route that the typed facts admit for a standard-library implementation, or `None` when no typed fact admits one.
-    pub fn implementation_route(
+    pub(in crate::analysis) fn implementation_route(
         &self,
         implementation: &crate::loader::DeclarationId,
     ) -> Option<ImplementationRoute> {
         self.inventory.headers().get(implementation)?.route()
     }
 
-    /// The operation that a `log` or `panic` family of the pinned output module stands for, read from the family's own fact.
-    pub fn output_family_fact(
+    pub(in crate::analysis) fn output_family_fact(
         &self,
         family: &crate::loader::DeclarationId,
     ) -> Option<PrimitiveOperation> {

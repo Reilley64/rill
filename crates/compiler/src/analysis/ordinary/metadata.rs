@@ -47,11 +47,21 @@ impl<'g> HeaderMetadata<'g> {
     }
 
     pub(in crate::analysis) fn stamp_route(&self, route: ImplementationRoute) {
+        let held = self.route.get();
+        debug_assert!(
+            held.is_none_or(|held| held == route),
+            "a header holds one route: {held:?} then {route:?}"
+        );
         self.route
-            .set(Some(ImplementationRoute::stamped(self.route.get(), route)));
+            .set(Some(ImplementationRoute::stamped(held, route)));
     }
 
     pub(in crate::analysis) fn stamp_output(&self, operation: PrimitiveOperation) {
+        let held = self.output.get();
+        debug_assert!(
+            held.is_none_or(|held| held == operation),
+            "a header holds one output operation: {held:?} then {operation:?}"
+        );
         self.output.set(Some(operation));
     }
 

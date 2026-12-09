@@ -1,6 +1,5 @@
-/// The ownership route a standard-library implementation takes, named by the typed fact that admits it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ImplementationRoute {
+pub(in crate::analysis) enum ImplementationRoute {
     Collection,
     Equality,
     Output,
