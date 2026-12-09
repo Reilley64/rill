@@ -21,13 +21,30 @@ pub(super) enum Route {
     Scalar,
 }
 
+/// Reads the output family table, charging one step per entry it visits.
+pub(super) fn output_family(
+    typed: &TypedReport<'_>,
+    family: &DeclarationId,
+    budget: &mut Budget,
+) -> ResultOf<Option<PrimitiveOperation>> {
+    for &(id, operation) in typed.output_families() {
+        budget.step(1)?;
+        if id == family {
+            return Ok(Some(operation));
+        }
+    }
+    Ok(None)
+}
+
 pub(super) fn admitted_route(
     typed: &TypedReport<'_>,
     declaration: &Declaration,
     family: &DeclarationId,
-) -> Option<Route> {
-    if typed.collection_protection().any(|scope| {
-        scope.winner() == Some(&declaration.id)
+    budget: &mut Budget,
+) -> ResultOf<Option<Route>> {
+    for scope in typed.collection_protection() {
+        budget.step(1)?;
+        if scope.winner() == Some(&declaration.id)
             && matches!(
                 scope.operation,
                 CollectionOperation::Get
@@ -35,21 +52,24 @@ pub(super) fn admitted_route(
                     | CollectionOperation::CopyList
                     | CollectionOperation::DisposeList
             )
-    }) {
-        return Some(Route::Collection);
+        {
+            return Ok(Some(Route::Collection));
+        }
     }
-    if typed.output_family(family).is_some() {
-        return Some(Route::Output);
+    if output_family(typed, family, budget)?.is_some() {
+        return Ok(Some(Route::Output));
     }
-    let provider = typed
-        .primitive_providers()
-        .iter()
-        .find(|provider| std::ptr::eq(provider.implementation, declaration))?;
-    match (provider.role, provider.primitive) {
-        (PrimitiveRole::Equality, Primitive::I32) => Some(Route::Equality),
-        (PrimitiveRole::Copy | PrimitiveRole::Dispose, _) => Some(Route::Scalar),
-        _ => None,
+    for provider in typed.primitive_providers() {
+        budget.step(1)?;
+        if std::ptr::eq(provider.implementation, declaration) {
+            return Ok(match (provider.role, provider.primitive) {
+                (PrimitiveRole::Equality, Primitive::I32) => Some(Route::Equality),
+                (PrimitiveRole::Copy | PrimitiveRole::Dispose, _) => Some(Route::Scalar),
+                _ => None,
+            });
+        }
     }
+    Ok(None)
 }
 
 #[derive(Default)]
@@ -144,8 +164,17 @@ impl<'a, 'g> TargetIndex<'a, 'g> {
             .bodies
             .get(&implementation.source.body_node)
             .ok_or(Stop::Pending(declaration.node))?;
-        let frame =
-            implementation_frame(typed, module, declaration, implementation, facts, budget)?;
+        let route = admitted_route(typed, declaration, &implementation.source.family, budget)?
+            .ok_or(Stop::Pending(declaration.node))?;
+        let frame = implementation_frame(
+            typed,
+            module,
+            declaration,
+            implementation,
+            facts,
+            route,
+            budget,
+        )?;
         Ok(lower(
             typed,
             module,
@@ -215,13 +244,11 @@ pub(super) fn implementation_frame<'g>(
     declaration: &'g Declaration,
     implementation: &ImplementationFacts<'g>,
     body: &BodyFacts<'g>,
+    route: Route,
     budget: &mut Budget,
 ) -> ResultOf<Frame> {
     let pending = Stop::Pending(declaration.node);
     let source = implementation.source;
-    let Some(route) = admitted_route(typed, declaration, &source.family) else {
-        return Err(pending);
-    };
     budget.step(1)?;
     if source.declaration != declaration.id
         || declaration.scope.is_some()

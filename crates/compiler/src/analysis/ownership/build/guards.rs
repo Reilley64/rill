@@ -21,7 +21,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         &mut self,
         node: NodeId,
     ) -> ResultOf<Option<AdmittedGuard<'a, 'g>>> {
-        let Some((guard, success)) = self.guard_shape(node) else {
+        let Some((guard, success)) = self.guard_shape(node)? else {
             return Ok(None);
         };
         let Some(success) = success.filter(|success| self.types.guard_payload_is_record(success))
@@ -41,17 +41,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         Ok(admitted)
     }
 
-    fn guard_shape(&self, node: NodeId) -> Option<(AdmittedGuard<'a, 'g>, Option<Type<'g>>)> {
+    fn guard_shape(
+        &mut self,
+        node: NodeId,
+    ) -> ResultOf<Option<(AdmittedGuard<'a, 'g>, Option<Type<'g>>)>> {
         let nodes = &self.module.syntax.nodes;
         let syntax = &nodes[node];
         let [binding, failure] = syntax.children[..] else {
-            return None;
+            return Ok(None);
         };
         if syntax.kind != NodeKind::Guard || nodes[binding].kind != NodeKind::GuardBinding {
-            return None;
+            return Ok(None);
         }
         let [pattern, operand] = nodes[binding].children[..] else {
-            return None;
+            return Ok(None);
         };
         let binder = match (
             nodes[pattern].kind,
@@ -65,9 +68,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             {
                 facts.binders.first()
             }
-            _ => return None,
+            _ => return Ok(None),
         };
-        let ty = &self.value(operand).ok()?.ty;
+        let Ok(operand_facts) = self.value(operand) else {
+            return Ok(None);
+        };
+        let ty = &operand_facts.ty;
         let mut result = None;
         let carrier = if self.types.admitted_option(ty).is_some_and(|(_, payload)| {
             matches!(payload, OptionPayload::Bool | OptionPayload::Text(_))
@@ -79,14 +85,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             result = Some((role, success.clone()));
             GuardCarrier::Result
         } else {
-            return None;
+            return Ok(None);
         };
         let diverges = self
             .fact(&failure)
             .is_some_and(|fact| !fact.flow.normal && !fact.flow.pending)
-            && self.failure_ends_path(failure, carrier);
+            && self.failure_ends_path(failure, carrier)?;
         let root = self.written_root(operand);
-        let source = self.value(root).ok()?;
+        let Ok(source) = self.value(root) else {
+            return Ok(None);
+        };
         let named_or_called = match nodes[root].kind {
             NodeKind::ValueReference => source
                 .path
@@ -99,7 +107,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             _ => false,
         };
         if !(diverges && named_or_called) {
-            return None;
+            return Ok(None);
         }
         let (result, success) = match result {
             Some((role, success)) => (Some(role), Some(success)),
@@ -113,13 +121,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             operand,
             failure,
         };
-        Some((guard, success))
+        Ok(Some((guard, success)))
     }
 
-    fn failure_ends_path(&self, block: NodeId, carrier: GuardCarrier) -> bool {
+    fn failure_ends_path(&mut self, block: NodeId, carrier: GuardCarrier) -> ResultOf<bool> {
         let nodes = &self.module.syntax.nodes;
         if nodes[block].kind != NodeKind::Block {
-            return false;
+            return Ok(false);
         }
         for &statement in &nodes[block].children {
             let admitted = match (nodes[statement].kind, nodes[statement].children[..].len()) {
@@ -142,30 +150,33 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                         .all(|&argument| self.plain_value(argument))
                             })
                         })
-                        && (self.output_call(call) || self.diverging_call_statement(call).is_some())
+                        && (self.output_call(call)?
+                            || self.diverging_call_statement(call).is_some())
                 }
                 _ => false,
             };
             if !admitted {
-                return false;
+                return Ok(false);
             }
             if self
                 .fact(&statement)
                 .is_some_and(|fact| !fact.flow.normal && !fact.flow.pending)
             {
-                return true;
+                return Ok(true);
             }
         }
-        false
+        Ok(false)
     }
 
-    fn output_call(&self, node: NodeId) -> bool {
-        self.value(node).is_ok_and(|facts| {
-            facts
-                .call
-                .as_deref()
-                .is_some_and(|call| self.output_operation(call.callee).is_some())
-        })
+    fn output_call(&mut self, node: NodeId) -> ResultOf<bool> {
+        let Some(call) = self
+            .value(node)
+            .ok()
+            .and_then(|facts| facts.call.as_deref())
+        else {
+            return Ok(false);
+        };
+        Ok(self.output_operation(call.callee)?.is_some())
     }
     fn plain_value(&self, node: NodeId) -> bool {
         let nodes = &self.module.syntax.nodes;

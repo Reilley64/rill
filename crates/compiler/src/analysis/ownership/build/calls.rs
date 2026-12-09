@@ -795,21 +795,34 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     }
 
     pub(super) fn output_call_statement(
-        &self,
+        &mut self,
         node: NodeId,
-    ) -> Option<(&'a ExpressionFacts<'g>, &'a CallFacts<'g>)> {
-        let facts = self.value(node).ok()?;
-        let call = facts.call.as_deref()?;
-        (matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never")
-            && self.output_operation(call.callee) == Some(PrimitiveOperation::Panic))
-        .then_some((facts, call))
+    ) -> ResultOf<Option<(&'a ExpressionFacts<'g>, &'a CallFacts<'g>)>> {
+        let Some(facts) = self.value(node).ok() else {
+            return Ok(None);
+        };
+        let Some(call) = facts.call.as_deref() else {
+            return Ok(None);
+        };
+        Ok(
+            (matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never")
+                && self.output_operation(call.callee)? == Some(PrimitiveOperation::Panic))
+            .then_some((facts, call)),
+        )
     }
 
-    pub(super) fn output_operation(&self, callee: &DeclarationId) -> Option<PrimitiveOperation> {
+    pub(super) fn output_operation(
+        &mut self,
+        callee: &DeclarationId,
+    ) -> ResultOf<Option<PrimitiveOperation>> {
         let typed = self.types.typed;
-        typed
-            .output_bridge(callee)
-            .or_else(|| typed.output_family(callee))
+        if let Some(operation) = typed.output_bridge(callee) {
+            return Ok(Some(operation));
+        }
+        if callee.module.origin != Origin::Standard || callee.kind != DeclarationKind::Family {
+            return Ok(None);
+        }
+        scalar::output_family(typed, callee, self.budget)
     }
 
     fn append_callee(
@@ -1128,7 +1141,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             return self.written_scalar_copy(node, facts, call, into, next, depth);
         }
-        if checked_carrier.is_none() && self.output_operation(call.callee).is_some() {
+        if checked_carrier.is_none() && self.output_operation(call.callee)?.is_some() {
             return self.call_output(node, facts, call, into, next, depth);
         }
         if checked_carrier.is_none() && self.append_callee(facts, call)? {

@@ -201,6 +201,12 @@ impl<'g> TypedReport<'g> {
             })
     }
 
+    pub(in crate::analysis) fn output_families(
+        &self,
+    ) -> &[(&'g crate::loader::DeclarationId, PrimitiveOperation)] {
+        &self.core.primitives.output
+    }
+
     pub(in crate::analysis) fn output_count(&self) -> usize {
         self.core.primitives.output.len()
     }
