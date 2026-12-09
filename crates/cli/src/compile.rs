@@ -1,4 +1,4 @@
-use crate::check::{self, INVOCATION_ERROR, escape, report_failure};
+use crate::check::{self, HOST_TARGET, INVOCATION_ERROR, escape, report_failure};
 use crate::interrupt;
 use crate::native_libs::NATIVE_LIBS;
 use compiler::analysis::compilable::CompilableProgram;
@@ -14,8 +14,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const HOST_TARGET: &str = env!("RILL_HOST_TARGET");
-const SIGNAL_STATUS: u8 = 128;
+pub const SIGNAL_STATUS: u8 = 128;
 const CHECKING_ARCHIVE: &str = "librill_runtime_checking.a";
 const PRODUCT_ARCHIVE: &str = "librill_runtime.a";
 

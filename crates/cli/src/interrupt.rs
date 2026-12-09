@@ -1,3 +1,4 @@
+use crate::compile::SIGNAL_STATUS;
 use std::ffi::c_int;
 use std::io;
 use std::mem;
@@ -53,7 +54,7 @@ pub fn exit_on_signals() -> io::Result<()> {
             if let Some(scratch) = &state.scratch {
                 let _ = std::fs::remove_dir_all(scratch);
             }
-            std::process::exit(128 + signal);
+            std::process::exit(i32::from(SIGNAL_STATUS) + signal);
         }
     })?;
     Ok(())

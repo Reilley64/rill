@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
-const HOST_TARGET: &str = env!("RILL_HOST_TARGET");
+pub const HOST_TARGET: &str = env!("RILL_HOST_TARGET");
 const PRIMARY_REPORT_LIMIT: usize = 20;
 pub const SOURCE_FAILURE: u8 = 1;
 pub const INVOCATION_ERROR: u8 = 2;
@@ -178,7 +178,7 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
         return;
     };
     let identity = escape(span.snapshot().identity());
-    let Some((start, end)) = span.coordinates() else {
+    let Some((start, _)) = span.coordinates() else {
         let _ = writeln!(report, " --> {identity}:byte {}", span.start());
         return;
     };
@@ -201,7 +201,6 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
     let marked_end = span.end().min(line_end);
     let marked = escape(&String::from_utf8_lossy(&bytes[span.start()..marked_end]));
     let width = marked.chars().count().max(1);
-    let _ = end;
     let _ = writeln!(report, "{gutter} |");
     let _ = writeln!(report, "{number} | {}", escape(&line));
     let _ = writeln!(
