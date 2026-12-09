@@ -195,6 +195,14 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                     let limited = run(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
+                if name == "constantDeadBranch" {
+                    let old = AnalysisLimits {
+                        max_work: 2_768,
+                        max_entries: 456,
+                        max_depth: 4,
+                    };
+                    crate::limit::assert_body_limit(&run(old));
+                }
                 match expected {
                     Completion::Checked => {
                         for mir in [body.mir().unwrap(), root.ordinary_mir().unwrap()] {

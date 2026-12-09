@@ -708,6 +708,12 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 b"dispose(value.child.text)"
             );
 
+            let old = AnalysisLimits {
+                max_work: 222_801,
+                max_entries: 9_424,
+                max_depth: 5,
+            };
+            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
             let pinned = stats(224_051, 9_596, 5);
             crate::limit::assert_stats(graph.statistics(), pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
