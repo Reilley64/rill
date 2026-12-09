@@ -391,7 +391,15 @@ fn unsupported_output_siblings_stay_incomplete_at_their_call_and_only_the_diverg
     );
 }
 
-const PANICS: [(&str, &str, &[&str], Triple, Option<Triple>); 4] = [
+type Panic = (
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+    Triple,
+    Option<Triple>,
+);
+
+const PANICS: [Panic; 4] = [
     (
         "panic",
         "import std::panic;\npanic(\"boom\");\n",
