@@ -459,7 +459,8 @@ impl<'r, 'g> Checker<'r, 'g> {
         let mut consistent = self.source_equations(inference, &call, binders, &mut slots)?;
         for argument in &call.fact.arguments {
             self.elab.step(1)?;
-            let actual = inference.slots[argument]
+            let leaf = self.source_leaf(module, *argument)?;
+            let actual = inference.slots[&leaf]
                 .ty
                 .as_ref()
                 .filter(|t| primitive_name(t) != Some("never"));
@@ -817,6 +818,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         inference: &Inference<'g>,
         argument: NodeId,
     ) -> Work<bool> {
+        let argument = self.source_leaf(inference.module, argument)?;
         let nodes = &inference.module.syntax.nodes;
         let borrow = &nodes[argument];
         let Some(&written) = borrow.children.first() else {
