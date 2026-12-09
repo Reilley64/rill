@@ -4621,7 +4621,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
 }
 
 #[test]
-fn declared_once_siblings_keep_their_parent_typed_caps() {
+fn declared_once_siblings_keep_their_outcomes_and_blockers() {
     use compiler::analysis::typed::TypedCompletion;
     let wrapper = format!("{DECLARED_ONCE}\n");
     let caller = |body: &str| {
@@ -4670,7 +4670,7 @@ fn declared_once_siblings_keep_their_parent_typed_caps() {
         ),
     ] {
         probe_report(
-            "captures::declared_once_siblings_keep_their_parent_typed_caps",
+            "captures::declared_once_siblings_keep_their_outcomes_and_blockers",
             &source,
             |request, _, typed| {
                 assert_eq!(typed.completion(), TypedCompletion::Incomplete, "{name}");
