@@ -13,6 +13,9 @@ mod numeric;
 mod ownership;
 mod primitive;
 mod result_use;
+mod route;
+#[cfg(test)]
+mod route_stamps;
 pub(in crate::analysis) use collections::CollectionCore;
 pub use collections::{
     CollectionOperation, CollectionOverlap, CollectionProtection, CollectionProvider,
@@ -45,6 +48,7 @@ pub use result_use::{
     PendingResultUse, ResultComponent, ResultDiscard, ResultDiscardKind, ResultInstance,
     ResultUseBlocker, ResultUseReport, ScopedJoinCall, ScopedJoinReference, ScopedJoinSlot,
 };
+pub(in crate::analysis) use route::ImplementationRoute;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CoreBlocker {
@@ -181,6 +185,20 @@ impl<'g> TypedReport<'g> {
             .output
             .iter()
             .find_map(|&(id, operation)| (id == family).then_some(operation))
+    }
+
+    pub(in crate::analysis) fn implementation_route(
+        &self,
+        implementation: &crate::loader::DeclarationId,
+    ) -> Option<ImplementationRoute> {
+        self.inventory.headers().get(implementation)?.route()
+    }
+
+    pub(in crate::analysis) fn output_family_fact(
+        &self,
+        family: &crate::loader::DeclarationId,
+    ) -> Option<PrimitiveOperation> {
+        self.inventory.headers().get(family)?.output()
     }
 
     /// The operation of a private `writeLine` or `panicText` binding in the pinned output module.
@@ -347,10 +365,19 @@ impl<'g> TypedReport<'g> {
     pub fn bodies(&self) -> &GenericReport<'g> {
         &self.bodies
     }
+
+    #[cfg(test)]
+    fn into_inventory(self) -> OrdinaryAnalysis<'g> {
+        self.inventory
+    }
 }
 
 pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
-    let mut inventory = analyze_typed_inventory(graph, limits);
+    typed_over(analyze_typed_inventory(graph, limits), limits)
+}
+
+fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -> TypedReport<'g> {
+    let graph = inventory.graph();
     let mut budget = Budget {
         limits,
         statistics: inventory.statistics(),

@@ -9,18 +9,11 @@ use crate::analysis::{
     },
     typed::{CollectionOperation, Primitive, PrimitiveCoverage, PrimitiveOperation, PrimitiveRole},
 };
-use crate::loader::Origin;
 
 mod compare;
-pub(super) use compare::{i32_equality_header, lower_i32_equality};
+pub(super) use compare::lower_i32_equality;
 
-pub(super) fn standard_module(module: &Module) -> bool {
-    module.key.origin == Origin::Standard
-        && matches!(
-            module.key.path.as_str(),
-            "core.rill" | "compare.rill" | "output.rill" | "collection.rill"
-        )
-}
+pub(super) use crate::analysis::typed::ImplementationRoute as Route;
 
 #[derive(Default)]
 pub(super) struct TargetIndex<'a, 'g> {
@@ -188,17 +181,16 @@ pub(super) fn implementation_frame<'g>(
     budget: &mut Budget,
 ) -> ResultOf<Frame> {
     let pending = Stop::Pending(declaration.node);
-    if module.key.path == "compare.rill" && !i32_equality_header(module, declaration) {
-        return Err(pending);
-    }
-    budget.step(1)?;
     let source = implementation.source;
-    if !standard_module(module)
-        || source.declaration != declaration.id
+    let Some(route) = typed.implementation_route(&declaration.id) else {
+        return Err(pending);
+    };
+    budget.step(1)?;
+    if source.declaration != declaration.id
         || declaration.scope.is_some()
         || !std::ptr::eq(implementation.header.declaration, declaration)
         || implementation.compatibility != Compatibility::Compatible
-        || (!implementation.header.binders.is_empty() && module.key.path != "collection.rill")
+        || (!implementation.header.binders.is_empty() && route != Route::Collection)
         || !std::ptr::eq(body.site.module, &module.key)
         || body.site.node != source.body_node
         || body.flow.pending
@@ -210,17 +202,14 @@ pub(super) fn implementation_frame<'g>(
     {
         return Err(pending);
     }
-    if module.key.path == "compare.rill" {
-        if body.flow.diverges {
-            return Err(pending);
+    match route {
+        Route::Equality if body.flow.diverges => return Err(pending),
+        Route::Equality => {
+            return compare::implementation_frame(typed, implementation, body, budget);
         }
-        return compare::implementation_frame(typed, implementation, body, budget);
-    }
-    if module.key.path == "output.rill" {
-        return output_frame(typed, implementation, body, budget);
-    }
-    if module.key.path == "collection.rill" {
-        return collection_frame(typed, implementation, body, budget);
+        Route::Output => return output_frame(typed, implementation, body, budget),
+        Route::Collection => return collection_frame(typed, implementation, body, budget),
+        Route::Scalar => {}
     }
     if body.flow.diverges {
         return Err(pending);

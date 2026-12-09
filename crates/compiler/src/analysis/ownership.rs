@@ -2043,15 +2043,17 @@ fn lower_implementation<'a, 'g>(
 
     let site = declaration.node;
     budget.step(1)?;
-    let standard = scalar::standard_module(module);
-    if (module.key.origin != Origin::Application && !standard)
-        || (standard
-            && module.key.path == "compare.rill"
-            && !scalar::i32_equality_header(module, declaration))
-    {
-        return Err(Stop::Pending(site));
-    }
+    let standard = module.key.origin == Origin::Standard;
     let inventory = typed.inventory();
+    let route = if standard {
+        Some(
+            typed
+                .implementation_route(&declaration.id)
+                .ok_or(Stop::Pending(site))?,
+        )
+    } else {
+        None
+    };
     let mut attachment = None;
     for candidate in inventory.graph().implementations() {
         budget.step(1)?;
@@ -2078,7 +2080,7 @@ fn lower_implementation<'a, 'g>(
         .iter()
         .find(|body| std::ptr::eq(body.source, source))
         .ok_or(Stop::Pending(site))?;
-    let body = if standard && module.key.path == "collection.rill" {
+    let body = if route == Some(scalar::Route::Collection) {
         implementation.source.body_node
     } else {
         concrete_implementation_body(implementation)?

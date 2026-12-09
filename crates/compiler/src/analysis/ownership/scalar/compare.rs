@@ -5,33 +5,6 @@ use crate::analysis::scalars::{
 };
 use crate::parser::NodeKind;
 
-pub(in crate::analysis::ownership) fn i32_equality_header(
-    module: &Module,
-    declaration: &Declaration,
-) -> bool {
-    let nodes = &module.syntax.nodes;
-    let named = |node: NodeId, name: &[u8]| {
-        nodes[node].kind == NodeKind::NamedType && nodes[node].span.bytes() == name
-    };
-    let shared_i32 = |parameter: &NodeId| match nodes[*parameter].children.as_slice() {
-        [_, ty] => match (nodes[*ty].kind, nodes[*ty].children.as_slice()) {
-            (NodeKind::ReferenceType { mutable: false }, [referent]) => named(*referent, b"i32"),
-            _ => false,
-        },
-        _ => false,
-    };
-    let [signature, _] = nodes[declaration.node].children.as_slice() else {
-        return false;
-    };
-    let [_, parameters, result] = nodes[*signature].children.as_slice() else {
-        return false;
-    };
-    nodes[*parameters].kind == NodeKind::ValueParameters
-        && nodes[*parameters].children.len() == 2
-        && nodes[*parameters].children.iter().all(shared_i32)
-        && named(*result, b"bool")
-}
-
 pub(super) fn implementation_frame<'g>(
     typed: &TypedReport<'g>,
     implementation: &ImplementationFacts<'g>,

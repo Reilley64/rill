@@ -801,9 +801,52 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let facts = self.value(node).ok()?;
         let call = facts.call.as_deref()?;
         (matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "never")
-            && call.callee.module.origin == Origin::Standard
-            && call.callee.module.path == "output.rill")
-            .then_some((facts, call))
+            && self.output_operation(call.callee) == Some(PrimitiveOperation::Panic))
+        .then_some((facts, call))
+    }
+
+    pub(super) fn output_operation(&self, callee: &DeclarationId) -> Option<PrimitiveOperation> {
+        let typed = self.types.typed;
+        typed
+            .output_bridge(callee)
+            .or_else(|| typed.output_family_fact(callee))
+    }
+
+    fn append_callee(
+        &mut self,
+        facts: &ExpressionFacts<'g>,
+        call: &CallFacts<'g>,
+    ) -> ResultOf<bool> {
+        let typed = self.types.typed;
+        if typed.append_bridge(call.callee) {
+            return Ok(true);
+        }
+        if call.callee.module.origin != Origin::Standard
+            || call.callee.kind != DeclarationKind::Function
+            || !Self::append_shape(facts, call)
+        {
+            return Ok(false);
+        }
+        let graph = typed.inventory().graph();
+        Ok(graph
+            .optional_standard(crate::loader::OptionalStandard::String)
+            .filter(|module| graph.is_pinned_standard_source(module))
+            .is_some_and(|module| module.key == call.callee.module))
+    }
+
+    fn append_shape(facts: &ExpressionFacts<'g>, call: &CallFacts<'g>) -> bool {
+        call.arguments.len() == 2
+            && matches!(
+                call.callee.kind,
+                DeclarationKind::Family | DeclarationKind::Function
+            )
+            && call.substitution.is_empty()
+            && call.selection.is_none()
+            && call.pipe_input.is_none()
+            && call.defaults.is_empty()
+            && call.scoped_join.is_none()
+            && call.list_arrows.is_none()
+            && matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "void")
     }
 
     pub(super) fn diverging_call_statement(&self, node: NodeId) -> Option<&'a ExpressionFacts<'g>> {
@@ -913,15 +956,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(pending());
         };
         let bridge = call.callee.kind == DeclarationKind::Family;
-        if !(bridge || call.callee.kind == DeclarationKind::Function)
-            || !call.substitution.is_empty()
-            || call.selection.is_some()
-            || call.pipe_input.is_some()
-            || !call.defaults.is_empty()
-            || call.scoped_join.is_some()
-            || call.list_arrows.is_some()
-            || !matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "void")
-        {
+        if !Self::append_shape(facts, call) {
             return Err(pending());
         }
         let target_ty = self.value(*target)?.ty.clone();
@@ -1093,16 +1128,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             return self.written_scalar_copy(node, facts, call, into, next, depth);
         }
-        if checked_carrier.is_none()
-            && call.callee.module.origin == Origin::Standard
-            && call.callee.module.path == "output.rill"
-        {
+        if checked_carrier.is_none() && self.output_operation(call.callee).is_some() {
             return self.call_output(node, facts, call, into, next, depth);
         }
-        if checked_carrier.is_none()
-            && call.callee.module.origin == Origin::Standard
-            && call.callee.module.path == "string.rill"
-        {
+        if checked_carrier.is_none() && self.append_callee(facts, call)? {
             return self.call_append(node, facts, call, into, next, depth);
         }
         if checked_carrier.is_none()
