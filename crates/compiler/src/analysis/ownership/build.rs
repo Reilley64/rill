@@ -1963,7 +1963,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if let Some(facts) = self.fact(&control)
                 && !facts.flow.normal
                 && !facts.flow.pending
-                && self.structurally_diverges(control)
+                && self.structurally_diverges(control, depth + 1)?
             {
                 prefix = index + 1;
                 ends_program = matches!(
@@ -2448,7 +2448,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let cond = children[0];
                 let facts = self.value(cond)?;
                 let (can_be_true, _) = Self::feasible_outcomes(facts);
-                let exits_loop = !self.is_true_token(cond);
+                let exits_loop = !(facts.boolean == Some(BooleanSet::TRUE)
+                    && self.is_true_token(cond, depth + 1)?);
                 let yes = if can_be_true {
                     let parent = self.delivery.retaining_gate_values;
                     self.delivery
@@ -2839,30 +2840,47 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .map_or((true, true), |b| (b.can_be_true(), b.can_be_false()))
     }
 
-    fn structurally_diverges(&self, node: NodeId) -> bool {
+    fn structurally_diverges(&mut self, node: NodeId, depth: usize) -> ResultOf<bool> {
         let nodes = &self.module.syntax.nodes;
-        let Some(facts) = self.fact(&node) else {
-            return true;
-        };
-        if facts.flow.normal {
-            return false;
-        }
         let children = nodes[node].children.as_slice();
         match nodes[node].kind {
-            NodeKind::Block => children
-                .iter()
-                .any(|&child| self.structurally_diverges(child)),
+            NodeKind::Block => {
+                self.depth(depth)?;
+                for &child in children {
+                    if self.child_diverges(child, depth + 1)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
             NodeKind::IfStatement => {
-                self.fact(&children[0]).is_some_and(|f| !f.flow.normal)
-                    || (children.len() == 3
-                        && self.structurally_diverges(children[1])
-                        && self.structurally_diverges(children[2]))
+                self.depth(depth)?;
+                self.budget.step(1)?;
+                if self.fact(&children[0]).is_some_and(|f| !f.flow.normal) {
+                    return Ok(true);
+                }
+                Ok(children.len() == 3
+                    && self.child_diverges(children[1], depth + 1)?
+                    && self.child_diverges(children[2], depth + 1)?)
             }
             NodeKind::While => {
-                self.fact(&children[0]).is_some_and(|f| !f.flow.normal)
-                    || self.is_true_token(children[0])
+                self.depth(depth)?;
+                self.budget.step(1)?;
+                if self.fact(&children[0]).is_some_and(|f| !f.flow.normal) {
+                    return Ok(true);
+                }
+                self.is_true_token(children[0], depth + 1)
             }
-            _ => true,
+            _ => Ok(true),
+        }
+    }
+
+    fn child_diverges(&mut self, child: NodeId, depth: usize) -> ResultOf<bool> {
+        self.budget.step(1)?;
+        match self.fact(&child) {
+            None => Ok(true),
+            Some(facts) if facts.flow.normal => Ok(false),
+            Some(_) => self.structurally_diverges(child, depth),
         }
     }
 
@@ -2873,9 +2891,17 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
     }
 
-    fn is_true_token(&self, node: NodeId) -> bool {
-        let node = &self.module.syntax.nodes[self.written_root(node)];
-        node.kind == NodeKind::Literal && node.span.bytes() == b"true"
+    fn is_true_token(&mut self, mut node: NodeId, mut depth: usize) -> ResultOf<bool> {
+        while self.module.syntax.nodes[node].kind == NodeKind::Group {
+            self.depth(depth)?;
+            node = self.module.syntax.nodes[node].children[0];
+            depth += 1;
+        }
+        if self.module.syntax.nodes[node].kind != NodeKind::Literal {
+            return Ok(false);
+        }
+        let literal = self.normal_value(node)?.literal;
+        Ok(literal.map(|literal| literal.value) == Some(LiteralValue::Boolean(true)))
     }
 
     fn condition(&mut self, node: NodeId, yes: Pc, no: Pc, depth: usize) -> ResultOf<Pc> {
