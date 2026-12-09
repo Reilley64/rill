@@ -2850,12 +2850,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Ok(true);
         }
         self.budget.step(1)?;
-        if let Some(&diverges) = self.divergence.get(&node) {
+        if let Some(&(diverges, reached_at)) = self.divergence.get(&node) {
+            debug_assert_eq!(
+                depth, reached_at,
+                "a hit charges no depth, so a node must be reached from one depth only"
+            );
             return Ok(diverges);
         }
         let diverges = self.walk_divergence(node, depth)?;
         self.budget.reserve(1)?;
-        self.divergence.insert(node, diverges);
+        self.divergence.insert(node, (diverges, depth));
         Ok(diverges)
     }
 

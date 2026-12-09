@@ -2964,7 +2964,7 @@ struct Build<'a, 'g, 'b> {
     in_failure: bool,
     result_call: Option<NodeId>,
     admitted_results: BTreeMap<NodeId, Option<build::AdmittedGuard<'a, 'g>>>,
-    divergence: BTreeMap<NodeId, bool>,
+    divergence: BTreeMap<NodeId, (bool, usize)>,
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,
