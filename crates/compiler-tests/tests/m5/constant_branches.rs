@@ -621,20 +621,25 @@ fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_p
 
 #[test]
 fn a_nest_of_blocks_pays_the_divergence_walk_once_per_node() {
-    let work_of = |layers: usize| {
-        let source = format!(
-            "function f(c: bool): void {{ {} let after = 1i32; }}\n",
-            nested_blocks(layers)
-        );
-        let mut spent = None;
-        probe_with_typed(
-            "constant_branches::a_nest_of_blocks_pays_the_divergence_walk_once_per_node",
-            &source,
-            |_, module, receipt, _| {
+    let source: String = [10, 20, 40]
+        .iter()
+        .map(|layers| {
+            format!(
+                "function f{layers}(c: bool): void {{ {} let after = 1i32; }}\n",
+                nested_blocks(*layers)
+            )
+        })
+        .collect();
+    probe_with_typed(
+        "constant_branches::a_nest_of_blocks_pays_the_divergence_walk_once_per_node",
+        &source,
+        |_, module, receipt, _| {
+            let measure = |layers: usize| {
+                let name = format!("f{layers}");
                 let id = &module
                     .declarations
                     .iter()
-                    .find(|d| d.name.as_deref() == Some("f"))
+                    .find(|d| d.name.as_deref() == Some(name.as_str()))
                     .unwrap()
                     .id;
                 let run = |limits| lower_body(receipt, module, id, limits).unwrap();
@@ -663,22 +668,21 @@ fn a_nest_of_blocks_pays_the_divergence_walk_once_per_node() {
                 ] {
                     crate::limit::assert_body_limit(&run(short));
                 }
-                spent = Some(exact);
-            },
-        );
-        spent.unwrap()
-    };
-    let (ten, twenty, forty) = (work_of(10), work_of(20), work_of(40));
-    assert_eq!(
-        forty.work - twenty.work,
-        2 * (twenty.work - ten.work),
-        "work grows by the same amount per layer"
+                exact
+            };
+            let (ten, twenty, forty) = (measure(10), measure(20), measure(40));
+            assert_eq!(
+                forty.work - twenty.work,
+                2 * (twenty.work - ten.work),
+                "work grows by the same amount per layer"
+            );
+            assert_eq!(
+                forty.entries - twenty.entries,
+                2 * (twenty.entries - ten.entries),
+                "entries grow by the same amount per layer"
+            );
+            assert_eq!(forty.max_depth - twenty.max_depth, 20);
+            assert_eq!(twenty.max_depth - ten.max_depth, 10);
+        },
     );
-    assert_eq!(
-        forty.entries - twenty.entries,
-        2 * (twenty.entries - ten.entries),
-        "entries grow by the same amount per layer"
-    );
-    assert_eq!(forty.max_depth - twenty.max_depth, 20);
-    assert_eq!(twenty.max_depth - ten.max_depth, 10);
 }
