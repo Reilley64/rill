@@ -1513,6 +1513,221 @@ fn a_grouped_call_argument_runs_as_its_ungrouped_control() {
     }
 }
 
+fn grouped(text: &str, layers: usize) -> String {
+    format!("{}{text}{}", "(".repeat(layers), ")".repeat(layers))
+}
+
+fn grouped_lookup(
+    borrow: usize,
+    key: usize,
+    callee: usize,
+    initializer: usize,
+    scrutinee: usize,
+) -> String {
+    let call = format!(
+        "{}({}, {})",
+        grouped("at", callee),
+        grouped("&arguments", borrow),
+        grouped("1u64", key)
+    );
+    let found = if initializer > 0 {
+        format!(
+            "let found = {};\n{}",
+            grouped(&call, initializer),
+            pick(&grouped("found", scrutinee))
+        )
+    } else {
+        pick(&grouped(&call, scrutinee))
+    };
+    format!(
+        "{}{found}log(name);\n",
+        startup("inputs()", "args(&snapshot)")
+    )
+}
+
+fn assert_check_and_build_as_its_control(name: &str, control: &str, variant: &str) {
+    let workspace = Workspace::new(name);
+    let control = workspace.entry("control.rill", control);
+    let variant = workspace.entry("variant.rill", variant);
+    let wanted = workspace.rill(&["check", &control]);
+    let output = workspace.rill(&["check", &variant]);
+    assert_eq!(wanted.status.code(), Some(0), "{}", stderr(&wanted));
+    assert!(
+        wanted.stdout.is_empty() && wanted.stderr.is_empty(),
+        "{wanted:?}"
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, wanted.stdout);
+    assert_eq!(output.stderr, wanted.stderr);
+    for (built, entry) in [
+        ("app/control-built", &control),
+        ("app/variant-built", &variant),
+    ] {
+        let output = workspace.rill(&["build", "--check-allocations", entry, "-o", built]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+        for (arguments, expected) in [(&["Ada"][..], &b"Ada\n"[..]), (&[][..], &b"world\n"[..])] {
+            let ran = workspace.command(&workspace.work.join(built), arguments, None);
+            assert_eq!(ran.status.code(), Some(0), "{}", stderr(&ran));
+            assert_eq!(ran.stdout, expected);
+            assert_eq!(stderr(&ran), "live allocations: 0\n");
+        }
+    }
+    workspace.assert_no_scratch();
+}
+
+fn assert_grouped_lookup_runs_as_its_control(
+    name: &str,
+    [borrow, key, callee, initializer, scrutinee]: [usize; 5],
+) {
+    let control = grouped_lookup(0, 0, 0, 0, 1);
+    assert_eq!(control, printed("(at(&arguments, 1u64))"));
+    let variant = grouped_lookup(borrow, key, callee, initializer, scrutinee);
+    assert_runs_as_its_control(name, &control, &variant, false);
+    assert_check_and_build_as_its_control(name, &control, &variant);
+}
+
+#[test]
+fn a_grouped_borrow_of_the_list_runs_as_its_ungrouped_control() {
+    for layers in [1, 2] {
+        assert_grouped_lookup_runs_as_its_control(
+            &format!("grouped-borrow-{layers}"),
+            [layers, 0, 0, 0, 1],
+        );
+    }
+}
+
+#[test]
+fn a_grouped_key_runs_as_its_ungrouped_control() {
+    for layers in [1, 2] {
+        assert_grouped_lookup_runs_as_its_control(
+            &format!("grouped-key-{layers}"),
+            [0, layers, 0, 0, 1],
+        );
+    }
+}
+
+#[test]
+fn a_grouped_callee_runs_as_its_ungrouped_control() {
+    for layers in [1, 2] {
+        assert_grouped_lookup_runs_as_its_control(
+            &format!("grouped-callee-{layers}"),
+            [0, 0, layers, 0, 1],
+        );
+    }
+}
+
+#[test]
+fn a_grouped_initializer_runs_as_its_ungrouped_control() {
+    for layers in [1, 2] {
+        assert_grouped_lookup_runs_as_its_control(
+            &format!("grouped-initializer-{layers}"),
+            [0, 0, 0, layers, 1],
+        );
+    }
+}
+
+#[test]
+fn a_grouped_scrutinee_of_the_lookup_runs_as_its_ungrouped_control() {
+    for layers in [2, 3] {
+        assert_grouped_lookup_runs_as_its_control(
+            &format!("grouped-lookup-scrutinee-{layers}"),
+            [0, 0, 0, 0, layers],
+        );
+    }
+}
+
+#[test]
+fn a_grouped_borrow_under_every_other_grouped_layer_runs_as_its_ungrouped_control() {
+    for layers in [1, 2] {
+        assert_grouped_lookup_runs_as_its_control(
+            &format!("grouped-every-layer-{layers}"),
+            [layers, layers, layers, layers, layers + 1],
+        );
+    }
+}
+
+#[test]
+fn a_grouped_borrow_in_a_grouped_call_bound_by_a_let_runs_as_its_ungrouped_control() {
+    let variant = format!(
+        "{}let found = (at((&arguments), 1u64));\n{}log(name);\n",
+        startup("inputs()", "args(&snapshot)"),
+        pick("(found)")
+    );
+    assert_runs_as_its_control(
+        "grouped-borrow-let",
+        &printed("(at(&arguments, 1u64))"),
+        &variant,
+        false,
+    );
+    assert_check_and_build_as_its_control(
+        "grouped-borrow-let-check",
+        &printed("(at(&arguments, 1u64))"),
+        &variant,
+    );
+}
+
+#[test]
+fn a_grouped_borrow_in_a_doubly_grouped_scrutinee_runs_as_its_ungrouped_control() {
+    let variant = format!(
+        "{}{}log(name);\n",
+        startup("inputs()", "args(&snapshot)"),
+        pick("((at((&arguments), 1u64)))")
+    );
+    assert_runs_as_its_control(
+        "grouped-borrow-scrutinee",
+        &printed("(at(&arguments, 1u64))"),
+        &variant,
+        false,
+    );
+    assert_check_and_build_as_its_control(
+        "grouped-borrow-scrutinee-check",
+        &printed("(at(&arguments, 1u64))"),
+        &variant,
+    );
+}
+
+const LIST_LITERAL_LINE: &str = "let list = [\"a\", \"b\"];";
+
+fn over_a_list_literal(statements: &str) -> String {
+    format!("{CALL_PLACES_IMPORTS}{LIST_LITERAL_LINE}\n{statements}log(name);\n")
+}
+
+#[test]
+fn a_grouped_borrow_of_a_list_literal_is_refused_as_its_ungrouped_control_is() {
+    let control = over_a_list_literal(&pick("(at(&list, 1u64))"));
+    let variants = [
+        over_a_list_literal(&pick("(at((&list), 1u64))")),
+        over_a_list_literal(&pick("((at((&list), 1u64)))")),
+        over_a_list_literal(&format!(
+            "let found = (at((&list), 1u64));\n{}",
+            pick("(found)")
+        )),
+        over_a_list_literal(&format!(
+            "let found = ((at(((&list)), ((1u64)))));\n{}",
+            pick("(found)")
+        )),
+    ];
+    let workspace = Workspace::new("grouped-list-literal");
+    let line = CALL_PLACES_IMPORTS.lines().count() + 1;
+    for (index, source) in std::iter::once(control).chain(variants).enumerate() {
+        let entry = workspace.entry(&format!("literal-{index}.rill"), &source);
+        let identity = workspace.identity(&entry);
+        for command in ["check", "build", "run"] {
+            workspace.assert_unsupported_shape(
+                &workspace.rill(&[command, &entry]),
+                &identity,
+                (line, 12),
+                (LIST_LITERAL_LINE, "[\"a\", \"b\"]"),
+            );
+        }
+    }
+    workspace.assert_no_scratch();
+}
+
 fn call_with_arguments(count: usize) -> (String, String) {
     let letters = ["a", "b", "c", "d", "e", "f"];
     let parameters = (0..count)
