@@ -1,5 +1,6 @@
 use super::output::programs;
 use super::*;
+use compiler::analysis::compilable::ProgramAnalysis;
 use compiler::analysis::ownership::analyze_ownership;
 use compiler::analysis::typed::TypedCompletion;
 
@@ -260,6 +261,27 @@ fn assert_typed_completion(test: &str, body: &str, expected: TypedCompletion) {
     });
 }
 
+fn assert_typed_incomplete_at_its_blocker(test: &str, body: &str) {
+    installed(test, |request| {
+        fs::write(&request.entry, format!("{IMPORT}{POINT}{body}")).unwrap();
+        for test_mode in [false, true] {
+            let request = InstalledRequest {
+                test_mode,
+                ..request.clone()
+            };
+            let graph = loader::load_installed(request).unwrap();
+            let limits = AnalysisLimits::default();
+            let typed = analyze_typed(&graph, limits);
+            assert_eq!(typed.completion(), TypedCompletion::Incomplete, "{test}");
+            assert!(typed.receipt().is_none());
+            let analysis = ProgramAnalysis::new(&graph, &typed, limits);
+            let site =
+                super::compilable::unsupported_site(&graph, &typed, analysis.compilability());
+            assert_eq!(site.span.bytes(), b"point.x += 1i32;", "{test}");
+        }
+    });
+}
+
 fn shift(body: &str) -> String {
     format!("function shift(point: &mut Point): void {{ {body} }}\n")
 }
@@ -275,27 +297,24 @@ fn a_typed_control_without_the_unsupported_construct_is_checked() {
 
 #[test]
 fn a_typed_unsupported_construct_on_a_path_that_runs_leaves_typed_incomplete() {
-    assert_typed_completion(
+    assert_typed_incomplete_at_its_blocker(
         "dead_regions::a_typed_unsupported_construct_on_a_path_that_runs_leaves_typed_incomplete",
         &shift("point.x += 1i32; panic(\"boom\");"),
-        TypedCompletion::Incomplete,
     );
 }
 
 #[test]
 fn a_typed_unsupported_construct_after_a_panic_leaves_typed_incomplete() {
-    assert_typed_completion(
+    assert_typed_incomplete_at_its_blocker(
         "dead_regions::a_typed_unsupported_construct_after_a_panic_leaves_typed_incomplete",
         &shift("panic(\"boom\"); point.x += 1i32;"),
-        TypedCompletion::Incomplete,
     );
 }
 
 #[test]
 fn a_typed_unsupported_construct_after_a_return_leaves_typed_incomplete() {
-    assert_typed_completion(
+    assert_typed_incomplete_at_its_blocker(
         "dead_regions::a_typed_unsupported_construct_after_a_return_leaves_typed_incomplete",
         &shift("return; point.x += 1i32;"),
-        TypedCompletion::Incomplete,
     );
 }

@@ -1,10 +1,12 @@
 use compiler::analysis::AnalysisLimits;
-use compiler::analysis::typed::{TypedCompletion, analyze_typed};
-use compiler::loader::{self, Prelude, Request, Selector};
+use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis};
+use compiler::analysis::typed::analyze_typed;
+use compiler::loader::{self, InstalledRequest};
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Output,
+    process::{Command, Output},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 pub(crate) const TARGET: &str = env!("RILL_HOST_TARGET");
@@ -77,52 +79,94 @@ pub(crate) fn assert_unsupported_shape(
     );
 }
 
-pub(crate) fn assert_typed_publishes_no_finding(prefix: &Path, entry: &Path) {
+const PROBE_ENTRY: &str = "RILL_CLI_PROBE_ENTRY";
+const PROBE_TEST: &str = "support::the_installed_analysis_of_the_entry_is_printed";
+
+#[test]
+#[ignore = "runs only as the staged child of installed_analysis"]
+fn the_installed_analysis_of_the_entry_is_printed() {
+    let Some(entry) = std::env::var_os(PROBE_ENTRY) else {
+        return;
+    };
     for test_mode in [false, true] {
-        let selector = |name: &str| Selector {
-            module: "core.rill".into(),
-            name: name.into(),
-        };
-        let graph = loader::load(Request {
-            entry: entry.into(),
-            standard_root: prefix.join("lib/rill/std"),
-            prelude: Prelude {
-                copy: selector("copy"),
-                dispose: selector("dispose"),
-            },
+        let limits = AnalysisLimits::default();
+        let request = InstalledRequest {
+            entry: entry.clone().into(),
             target: TARGET.into(),
             options: Default::default(),
             test_mode,
             limits: Default::default(),
-        })
-        .unwrap_or_else(|error| panic!("a source finding is reported: the load failed: {error:?}"));
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
-        let completion = typed.completion();
-        let published = [
-            (typed.bodies().findings().len(), "body"),
-            (
-                typed.bodies().annotations().findings().count(),
-                "annotation",
-            ),
-            (typed.public_interface_findings().len(), "public interface"),
-            (
-                typed.result_use().map_or(0, |uses| uses.discards().len()),
-                "result discard",
-            ),
-            (typed.inventory().declaration_issues().len(), "declaration"),
-            (typed.ownership_overlaps().len(), "ownership overlap"),
-            (typed.collection_overlaps().len(), "collection overlap"),
-        ]
-        .into_iter()
-        .filter(|(count, _)| *count > 0)
-        .map(|(_, name)| name)
-        .collect::<Vec<_>>();
+        };
+        let graph = match loader::load_installed(request) {
+            Ok(graph) => graph,
+            Err(error) => {
+                println!(
+                    "analysis test_mode={test_mode} load failed: {:?} {}",
+                    error.kind, error.message
+                );
+                continue;
+            }
+        };
+        let typed = analyze_typed(&graph, limits);
+        let analysis = ProgramAnalysis::new(&graph, &typed, limits);
+        let findings = match analysis.compilability() {
+            Compilability::Blocked(Blocker::TypedRejected { findings }) => findings
+                .iter()
+                .map(|finding| format!("{:?} {}", finding.code, finding.description))
+                .collect::<Vec<_>>(),
+            Compilability::Blocked(Blocker::SourceRejected { findings }) => findings
+                .iter()
+                .map(|finding| format!("{:?}", finding.code()))
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        println!(
+            "analysis test_mode={test_mode} completion={:?} findings={findings:?}",
+            typed.completion()
+        );
+    }
+}
+
+pub(crate) fn installed_analysis(prefix: &Path, entry: &Path) -> Vec<String> {
+    static STAGED: AtomicUsize = AtomicUsize::new(0);
+    let staged = prefix.join("bin").join(format!(
+        "analysis-{}-{}",
+        std::process::id(),
+        STAGED.fetch_add(1, Ordering::Relaxed)
+    ));
+    rill_test_support::stage_current_exe(&staged).unwrap();
+    let output = rill_test_support::run_staged(
+        Command::new(&staged)
+            .args(["--exact", PROBE_TEST, "--include-ignored", "--nocapture"])
+            .env(PROBE_ENTRY, entry),
+    )
+    .expect("run the staged analysis");
+    let _ = fs::remove_file(&staged);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let lines: Vec<String> = stdout
+        .lines()
+        .filter(|line| line.starts_with("analysis test_mode="))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(lines.len(), 2, "the staged analysis ran no test: {stdout}");
+    lines
+}
+
+pub(crate) fn assert_typed_publishes_no_finding(prefix: &Path, entry: &Path) {
+    for line in installed_analysis(prefix, entry) {
         assert!(
-            matches!(
-                completion,
-                TypedCompletion::Checked | TypedCompletion::Incomplete
-            ) && published.is_empty(),
-            "a source finding is present (test_mode {test_mode}): typed completion {completion:?}, findings {published:?}"
+            !line.contains("load failed"),
+            "a source finding is reported: {line}"
+        );
+        assert!(
+            (line.contains("completion=Checked") || line.contains("completion=Incomplete"))
+                && line.ends_with("findings=[]"),
+            "a source finding is present: {line}"
         );
     }
 }

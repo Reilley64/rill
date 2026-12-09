@@ -3,7 +3,9 @@ use std::process::{Command, Output};
 
 mod support;
 
-use support::{Installation, assert_typed_publishes_no_finding, assert_unsupported_shape};
+use support::{
+    Installation, assert_typed_publishes_no_finding, assert_unsupported_shape, installed_analysis,
+};
 
 impl Installation {
     fn check(&self, source: &str) -> Output {
@@ -626,5 +628,24 @@ fn the_unsupported_shape_assertion_refuses_a_program_that_uses_a_value_after_it_
     assert_the_assertion_refuses(
         "the_unsupported_shape_assertion_refuses_a_program_that_uses_a_value_after_it_moved",
         "import std::log;\nlet s = \"a\";\nlog(s);\nlog(s);\n",
+    );
+}
+
+#[test]
+fn the_unsupported_shape_assertion_reads_a_clean_program_as_checked() {
+    let installation = Installation::stage("assertion-reads-a-clean-program");
+    let entry = installation.root.join("app/main.rill");
+    fs::write(
+        &entry,
+        "function ready(text: &string): void {}\nready(&\"x\");\n",
+    )
+    .unwrap();
+    let analysis = installed_analysis(&installation.root, &fs::canonicalize(&entry).unwrap());
+    assert_eq!(
+        analysis,
+        [
+            "analysis test_mode=false completion=Checked findings=[]",
+            "analysis test_mode=true completion=Checked findings=[]"
+        ]
     );
 }

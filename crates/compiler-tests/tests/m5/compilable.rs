@@ -69,32 +69,7 @@ fn blocked<'r, 'g>(result: Compilability<'r, 'g>) -> Blocker<'r, 'g> {
     }
 }
 
-fn typed_findings_present(typed: &TypedReport<'_>) -> Vec<&'static str> {
-    let mut present = Vec::new();
-    let lists = [
-        (typed.bodies().findings().len(), "body"),
-        (
-            typed.bodies().annotations().findings().count(),
-            "annotation",
-        ),
-        (typed.public_interface_findings().len(), "public interface"),
-        (
-            typed.result_use().map_or(0, |uses| uses.discards().len()),
-            "result discard",
-        ),
-        (typed.inventory().declaration_issues().len(), "declaration"),
-        (typed.ownership_overlaps().len(), "ownership overlap"),
-        (typed.collection_overlaps().len(), "collection overlap"),
-    ];
-    for (count, name) in lists {
-        if count > 0 {
-            present.push(name);
-        }
-    }
-    present
-}
-
-fn assert_no_source_finding(typed: &TypedReport<'_>) {
+fn assert_no_source_finding<'g>(graph: &'g loader::Graph, typed: &TypedReport<'g>) {
     assert!(
         matches!(
             typed.completion(),
@@ -103,18 +78,29 @@ fn assert_no_source_finding(typed: &TypedReport<'_>) {
         "a source finding is present: typed completion {:?}",
         typed.completion()
     );
-    let present = typed_findings_present(typed);
-    assert!(
-        present.is_empty(),
-        "a source finding is present: typed analysis published {present:?} findings"
-    );
+    let analysis = ProgramAnalysis::new(graph, typed, AnalysisLimits::default());
+    match analysis.compilability() {
+        Compilability::Blocked(Blocker::TypedRejected { findings }) => {
+            let found: Vec<_> = findings
+                .iter()
+                .map(|finding| (finding.code, finding.description))
+                .collect();
+            panic!("a source finding is present: typed analysis rejected the source: {found:?}");
+        }
+        Compilability::Blocked(Blocker::SourceRejected { findings }) => {
+            let found: Vec<_> = findings.iter().map(|finding| finding.code()).collect();
+            panic!("a source finding is present: ownership rejected the source: {found:?}");
+        }
+        _ => {}
+    }
 }
 
-fn unsupported_site<'r, 'g>(
+pub(super) fn unsupported_site<'r, 'g>(
+    graph: &'g loader::Graph,
     typed: &TypedReport<'g>,
     result: Compilability<'r, 'g>,
 ) -> compiler::analysis::scalars::Site<'g> {
-    assert_no_source_finding(typed);
+    assert_no_source_finding(graph, typed);
     match blocked(result) {
         Blocker::Incomplete { site } => site,
         other => panic!("expected the unsupported-shape blocker, found {other:?}"),
@@ -211,7 +197,7 @@ fn assert_template_view_refused(test: &str, body: &str) {
                 root_of(report, b"function ready").completion(),
                 Completion::Checked
             );
-            let site = unsupported_site(typed, rule(graph, typed, report));
+            let site = unsupported_site(graph, typed, rule(graph, typed, report));
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"`x`");
         },
@@ -299,7 +285,7 @@ fn a_reachable_incomplete_function_blocks_with_its_span() {
         &program,
         "",
         |graph, typed, report| {
-            let site = unsupported_site(typed, rule(graph, typed, report));
+            let site = unsupported_site(graph, typed, rule(graph, typed, report));
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"a - b");
         },
@@ -330,7 +316,7 @@ fn a_body_reached_only_through_a_callable_transfer_blocks_although_the_startup_i
             ));
             let forward = root_of(report, b"function forward(");
             assert_eq!(forward.completion(), Completion::Incomplete);
-            let site = unsupported_site(typed, rule(graph, typed, report));
+            let site = unsupported_site(graph, typed, rule(graph, typed, report));
             assert_eq!(
                 site.span.bytes(),
                 forward.blocked_at().unwrap().span.bytes()
@@ -370,7 +356,7 @@ fn a_program_that_reaches_a_custom_disposer_is_not_compilable_at_its_construct()
                 Completion::Incomplete
             );
             assert_eq!(report.active_disposers().len(), 1);
-            let site = unsupported_site(typed, rule(graph, typed, report));
+            let site = unsupported_site(graph, typed, rule(graph, typed, report));
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"\"kept\"");
         },
@@ -638,7 +624,7 @@ fn assert_rule_cost(
             return;
         }
         if matches!(verdict, Verdict::Incomplete(_)) {
-            assert_no_source_finding(typed);
+            assert_no_source_finding(graph, typed);
         }
         let report = analyze_ownership(receipt, AnalysisLimits::default());
         assert_cost(
@@ -663,7 +649,7 @@ fn assert_typed_rule_cost(
         let typed = analyze_typed(&graph, AnalysisLimits::default());
         assert!(typed.receipt().is_none());
         if matches!(verdict, Verdict::Incomplete(_)) {
-            assert_no_source_finding(&typed);
+            assert_no_source_finding(&graph, &typed);
         }
         assert_cost(
             |limits| outcome(ProgramAnalysis::new(&graph, &typed, limits).compilability()),
@@ -744,12 +730,23 @@ fn analysis(
     limits: AnalysisLimits,
     verify: impl for<'g, 't> Fn(&'t TypedReport<'g>, Compilability<'t, 'g>),
 ) {
+    analysis_of_graph(test, program, limits, |_, typed, result| {
+        verify(typed, result)
+    });
+}
+
+fn analysis_of_graph(
+    test: &str,
+    program: &str,
+    limits: AnalysisLimits,
+    verify: impl for<'g, 't> Fn(&'g loader::Graph, &'t TypedReport<'g>, Compilability<'t, 'g>),
+) {
     installed(test, |request| {
         fs::write(&request.entry, program).unwrap();
         let graph = loader::load_installed(request).unwrap();
         let typed = analyze_typed(&graph, limits);
         let analysis = ProgramAnalysis::new(&graph, &typed, limits);
-        verify(&typed, analysis.compilability());
+        verify(&graph, &typed, analysis.compilability());
     });
 }
 
@@ -775,12 +772,12 @@ fn the_program_analysis_blocks_on_an_ownership_blocker() {
         "{}\n{READY}{MINUS}ready(&\"x\");\nlet n = minus(3i32, 1i32);\n",
         super::IMPORTS
     );
-    analysis(
+    analysis_of_graph(
         "compilable::the_program_analysis_blocks_on_an_ownership_blocker",
         &program,
         AnalysisLimits::default(),
-        |typed, result| {
-            let site = unsupported_site(typed, result);
+        |graph, typed, result| {
+            let site = unsupported_site(graph, typed, result);
             assert_eq!(site.span.bytes(), b"a - b");
         },
     );
@@ -801,13 +798,13 @@ let name = match (at(&arguments, 1u64)) {
   Option.None => &\"world\",
 };
 ";
-    analysis(
+    analysis_of_graph(
         "compilable::the_unsupported_shape_helper_refuses_a_program_with_a_masked_finding",
         program,
         AnalysisLimits::default(),
-        |typed, result| {
+        |graph, typed, result| {
             let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                unsupported_site(typed, result);
+                unsupported_site(graph, typed, result);
             }))
             .expect_err("the helper accepted a program with a source finding");
             let message = refused
@@ -845,14 +842,14 @@ fn a_typed_finding_blocks_as_a_located_typed_rejection() {
 
 #[test]
 fn a_shape_typed_analysis_cannot_check_blocks_at_its_site() {
-    analysis(
+    analysis_of_graph(
         "compilable::a_shape_typed_analysis_cannot_check_blocks_at_its_site",
         "type Point = { x: i32; y: i32 };\nfunction shift(point: &mut Point): void { point.x += 1; }\n",
         AnalysisLimits::default(),
-        |typed, result| {
+        |graph, typed, result| {
             assert!(typed.receipt().is_none());
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
-            let site = unsupported_site(typed, result);
+            let site = unsupported_site(graph, typed, result);
             assert_eq!(site.module.path, "main.rill");
             assert_eq!(site.span.bytes(), b"point.x += 1;");
         },
@@ -1117,7 +1114,7 @@ fn a_generic_function_reached_with_a_type_the_backend_does_not_lower_blocks_at_t
                 root_of(report, b"function keep").completion(),
                 Completion::Checked
             );
-            let site = unsupported_site(typed, rule(graph, typed, report));
+            let site = unsupported_site(graph, typed, rule(graph, typed, report));
             assert_eq!(site.span.bytes(), b"keep(&mut s)");
         },
     );
@@ -1134,7 +1131,7 @@ fn a_generic_function_instantiated_with_a_parameter_type_the_backend_does_not_lo
         &program,
         "",
         |graph, typed, report| {
-            let site = unsupported_site(typed, rule(graph, typed, report));
+            let site = unsupported_site(graph, typed, rule(graph, typed, report));
             assert_eq!(site.span.bytes(), b"wrap(&view)");
         },
     );
@@ -1282,7 +1279,7 @@ fn assert_helper_refusal_names(test: &str, program: &str, names: &str) {
         let graph = loader::load_installed(request).unwrap();
         let typed = analyze_typed(&graph, AnalysisLimits::default());
         let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assert_no_source_finding(&typed);
+            assert_no_source_finding(&graph, &typed);
         }))
         .expect_err("the helper accepted a program with a source finding");
         let message = refused
