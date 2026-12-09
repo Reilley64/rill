@@ -98,7 +98,7 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(436_840, 55_541, 12),
+            stats(436_745, 55_541, 12),
         ),
         (
             r#"
@@ -114,7 +114,7 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(436_615, 55_441, 12),
+            stats(436_520, 55_441, 12),
         ),
     ] {
         assert_pinned(
@@ -162,7 +162,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &control,
             completion: TypedCompletion::Checked,
-            used: stats(448_612, 58_125, 12),
+            used: stats(448_514, 58_125, 12),
             obligations: &[],
         },
     );
@@ -171,7 +171,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &guarded,
             completion: TypedCompletion::Incomplete,
-            used: stats(445_650, 57_159, 13),
+            used: stats(445_552, 57_159, 13),
             obligations: &[
                 (
                     FamilySelection,
@@ -190,7 +190,7 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &format!("{JOIN}\n{direct}\n"),
             completion: TypedCompletion::Incomplete,
-            used: stats(442_478, 56_544, 12),
+            used: stats(442_380, 56_544, 12),
             obligations: &[(
                 FamilySelection,
                 "join([() => true, () => { let _ = lease; return true; }])",
@@ -204,8 +204,8 @@ fn guard_capture_requirements_are_incomplete_at_the_call() {
     const TEST: &str =
         "captures::approval_controls::guard_capture_requirements_are_incomplete_at_the_call";
     for (predicate, used) in [
-        ("sendable", stats(433_486, 55_192, 12)),
-        ("shareable", stats(433_487, 55_192, 12)),
+        ("sendable", stats(433_391, 55_192, 12)),
+        ("shareable", stats(433_392, 55_192, 12)),
     ] {
         let source = format!(
             "function need<T>(value: T): bool where {predicate}(T) {{ let _ = value; return true; }}

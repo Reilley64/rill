@@ -83,7 +83,7 @@ fn an_empty_program_loads_core_rill_alone_and_pins_its_statistics() {
                 let context = format!("test_mode {}", request.test_mode);
                 let graph = loader::load_installed(request).unwrap();
                 assert_eq!(standard_paths(&graph), ["core.rill"], "{context}");
-                assert_pinned(&graph, (29129, 4937, 6), (12941, 1501, 3), &context);
+                assert_pinned(&graph, (29124, 4937, 6), (12941, 1501, 3), &context);
             }
         },
     );

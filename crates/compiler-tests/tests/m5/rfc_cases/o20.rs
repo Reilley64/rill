@@ -192,7 +192,7 @@ fn admitted_interpolation_forms_check() {
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${(outer.value)}-${((outer.value))}`; }
 "#,
-                typed_stats: (437763, 56311, 12),
+                typed_stats: (437668, 56311, 12),
                 graph: (GraphCompletion::Incomplete, (191796, 5195, 6)),
                 roots: &[Root {
                     name: "render",
@@ -206,7 +206,7 @@ function render(outer: Outer): string { return `${(outer.value)}-${((outer.value
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return (`${outer.value}-${outer.value}`); }
 "#,
-                typed_stats: (437695, 56274, 12),
+                typed_stats: (437600, 56274, 12),
                 graph: (GraphCompletion::Incomplete, (191669, 5193, 5)),
                 roots: &[Root {
                     name: "render",
@@ -220,7 +220,7 @@ function render(outer: Outer): string { return (`${outer.value}-${outer.value}`)
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { let text = `${outer.value}`; return text; }
 "#,
-                typed_stats: (436770, 56081, 12),
+                typed_stats: (436675, 56081, 12),
                 graph: (GraphCompletion::Incomplete, (191659, 5222, 5)),
                 roots: &[Root {
                     name: "render",
@@ -234,7 +234,7 @@ function render(outer: Outer): string { let text = `${outer.value}`; return text
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): void { `${outer.value}`; }
 "#,
-                typed_stats: (436686, 56042, 12),
+                typed_stats: (436591, 56042, 12),
                 graph: (GraphCompletion::Incomplete, (191402, 5152, 5)),
                 roots: &[Root {
                     name: "render",
@@ -248,7 +248,7 @@ function render(outer: Outer): void { `${outer.value}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(again: bool, outer: Outer): string { while (again) { return `${outer.value}`; } return "none"; }
 "#,
-                typed_stats: (437118, 56135, 12),
+                typed_stats: (437023, 56135, 12),
                 graph: (GraphCompletion::Incomplete, (192029, 5297, 6)),
                 roots: &[Root {
                     name: "render",
@@ -261,7 +261,7 @@ function render(again: bool, outer: Outer): string { while (again) { return `${o
                 text: r#"
 function render(value: i32): string { return `${value}-${1i32}`; }
 "#,
-                typed_stats: (435793, 56097, 12),
+                typed_stats: (435698, 56097, 12),
                 graph: (GraphCompletion::Incomplete, (190823, 5098, 5)),
                 roots: &[Root {
                     name: "render",
@@ -284,7 +284,7 @@ fn unsupported_holes_keep_their_parent_caps() {
 type Flagged = { lock: LockGuard<i32>; ready: bool; }
 function render(outer: Flagged): string { return `${outer.ready}`; }
 "#,
-                typed_stats: (436699, 56044, 12),
+                typed_stats: (436604, 56044, 12),
                 graph: (GraphCompletion::Incomplete, (191182, 5055, 5)),
                 roots: &[Root {
                     name: "render",
@@ -300,7 +300,7 @@ function render(outer: Flagged): string { return `${outer.ready}`; }
 type Named = { lock: LockGuard<i32>; name: string; }
 function render(outer: Named): string { return `${outer.name}`; }
 "#,
-                typed_stats: (436702, 56044, 12),
+                typed_stats: (436607, 56044, 12),
                 graph: (GraphCompletion::Incomplete, (191182, 5055, 5)),
                 roots: &[Root {
                     name: "render",
@@ -316,7 +316,7 @@ function render(outer: Named): string { return `${outer.name}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${outer.value + outer.value}`; }
 "#,
-                typed_stats: (437097, 56102, 12),
+                typed_stats: (437002, 56102, 12),
                 graph: (GraphCompletion::Incomplete, (191368, 5058, 5)),
                 roots: &[Root {
                     name: "render",
@@ -333,7 +333,7 @@ type Outer = { lock: LockGuard<i32>; value: i32; }
 function twice(value: i32): i32 { return value; }
 function render(outer: Outer): string { return `${twice(outer.value)}`; }
 "#,
-                typed_stats: (438751, 56168, 12),
+                typed_stats: (438656, 56168, 12),
                 graph: (GraphCompletion::Incomplete, (191893, 5132, 5)),
                 roots: &[
                     Root {
@@ -357,7 +357,7 @@ function render(outer: Outer): string { return `${twice(outer.value)}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: &Outer): string { return `${outer.value}`; }
 "#,
-                typed_stats: (436684, 56053, 12),
+                typed_stats: (436589, 56053, 12),
                 graph: (GraphCompletion::Incomplete, (190875, 4997, 5)),
                 roots: &[Root {
                     name: "render",

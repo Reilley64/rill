@@ -138,7 +138,7 @@ function withTextOverlap(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (440309, 56496, 12),
+    typed_stats: (440214, 56496, 12),
     graph: (GraphCompletion::SourceRejected, (194373, 5655, 5)),
     roots: &[
         Root {
@@ -218,7 +218,7 @@ function writeOwnerWhileLive(): i32 {
   return readFirst(h);
 }
 "#,
-    typed_stats: (450042, 57685, 12),
+    typed_stats: (449947, 57685, 12),
     graph: (GraphCompletion::SourceRejected, (204287, 7242, 5)),
     roots: &[
         Root {
@@ -347,7 +347,7 @@ function makeLocalBound(q: &i32): Holder {
   return h;
 }
 "#,
-    typed_stats: (442471, 56758, 12),
+    typed_stats: (442376, 56758, 12),
     graph: (GraphCompletion::SourceRejected, (196679, 5842, 5)),
     roots: &[
         Root {
@@ -439,7 +439,7 @@ function nestedLiteral(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (446791, 57467, 12),
+    typed_stats: (446696, 57467, 12),
     graph: (GraphCompletion::Incomplete, (197187, 5398, 5)),
     roots: &[
         Root {
@@ -529,7 +529,7 @@ function tupleForm(): i32 {
                         r####"pending TypedInput @ [&mut a, &b]"####,
                         r####"pending Storage @ let t = [&mut a, &b];"####,
                     ],
-                    (431269, 55050, 12),
+                    (431174, 55050, 12),
                 );
             }
         },
@@ -591,7 +591,7 @@ function localReferent(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (453357, 58846, 12),
+    typed_stats: (453262, 58846, 12),
     graph: (GraphCompletion::SourceRejected, (209329, 8652, 6)),
     roots: &[
         Root {
@@ -744,7 +744,7 @@ function recordUpdateOverlap(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (443276, 57156, 12),
+    typed_stats: (443181, 57156, 12),
     graph: (GraphCompletion::Incomplete, (197892, 6102, 6)),
     roots: &[
         Root {
