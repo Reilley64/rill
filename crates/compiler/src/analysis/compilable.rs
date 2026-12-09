@@ -433,7 +433,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
     if let Some(constructor) = unprotected_result_constructor {
         for registration in graph.implementations() {
             budget.step(1)?;
-            if registration.family != constructor.id {
+            if !same_declaration(&registration.family, &constructor.id, budget)? {
                 continue;
             }
             let Some(at) =
