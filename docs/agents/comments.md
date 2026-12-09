@@ -57,7 +57,8 @@ Code that needs a comment to excuse it is a defect, not a documented limitation.
 
 ## Reviewing
 
-`mise run check:comments` decides form, not substance. A reviewer makes these two checks on every diff that touches a comment:
+`mise run check:comments` decides form, not substance. A reviewer makes these three checks on every diff that touches a comment:
 
 1. A surviving doc comment is a contract a caller can rely on, not narration on a `pub` item. The check reads `pub` and cannot tell whether a caller outside the crate sees the item, so ask of each doc comment: what may a caller rely on? Refuse one that describes how the item is built, which test calls it or how a future edit is caught.
 2. A comment that names a bead is a finding; the bead names the site instead.
+3. A bead that records an unresolved behavior gap stays open until its root cause is fixed through that bead. Moving a workaround's prose to a bead is not a fix, and re-running a test that pins `Incomplete` does not close it. Refuse a change that reports the gap as resolved because its comment became a bead.
