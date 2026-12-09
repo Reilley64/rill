@@ -1775,6 +1775,368 @@ fn a_grouped_borrow_of_a_list_literal_is_refused_as_its_ungrouped_control_is() {
     workspace.assert_no_scratch();
 }
 
+const OPERAND_IMPORTS: &str = "import std::{log, List, Result, Err};
+import std::channel::{Receiver, Sender};
+import std::convert::{into, tryInto};
+import std::error::formatError;
+import std::iter::iterate;
+import std::mutex::LockGuard;
+import std::number::ParseError;
+import std::option::{Option, map as mapOption};
+import std::result::{isOk, map as mapResult};
+import std::shared::Shared;
+import std::routine::join;
+import std::collection::{get as at};
+";
+
+struct Operand {
+    name: &'static str,
+    body: &'static str,
+    operand: &'static str,
+    refused: Option<&'static str>,
+}
+
+const fn runs(name: &'static str, body: &'static str, operand: &'static str) -> Operand {
+    Operand {
+        name,
+        body,
+        operand,
+        refused: None,
+    }
+}
+
+const fn refused(
+    name: &'static str,
+    body: &'static str,
+    operand: &'static str,
+    construct: &'static str,
+) -> Operand {
+    Operand {
+        name,
+        body,
+        operand,
+        refused: Some(construct),
+    }
+}
+
+fn operand_program(row: &Operand, layers: usize) -> String {
+    let body = row.body.replace("{op}", &grouped(row.operand, layers));
+    format!("{OPERAND_IMPORTS}{body}\n")
+}
+
+fn assert_grouped_program_as_its_control(
+    workspace: &Workspace,
+    row: &str,
+    control: &str,
+    variant: &str,
+) {
+    let control = workspace.entry("control.rill", control);
+    let variant = workspace.entry("variant.rill", variant);
+    let observe = |entry: &str, built: &str| {
+        let check = workspace.rill(&["check", entry]);
+        let run = workspace.rill(&["run", "--check-allocations", entry]);
+        let build = workspace.rill(&["build", "--check-allocations", entry, "-o", built]);
+        let ran = workspace.command(&workspace.work.join(built), &[], None);
+        [check, run, build, ran].map(|output| {
+            let report = stderr(&output);
+            (output.status.code(), output.stdout, report)
+        })
+    };
+    let wanted = observe(&control, "app/control-built");
+    for (code, stdout, report) in &wanted {
+        assert_eq!(*code, Some(0), "{row}: {report}");
+        assert!(stdout.is_empty(), "{row}");
+    }
+    assert_eq!(wanted[1].2, "live allocations: 0\n", "{row}");
+    assert_eq!(wanted[3].2, "live allocations: 0\n", "{row}");
+    assert_eq!(observe(&variant, "app/variant-built"), wanted, "{row}");
+}
+
+fn assert_grouped_program_refused_as_its_control_is(
+    workspace: &Workspace,
+    row: &Operand,
+    layers: usize,
+) {
+    let construct = row.refused.unwrap();
+    for (index, layers) in [0, layers].into_iter().enumerate() {
+        let source = operand_program(row, layers);
+        let marked = construct.replace("{op}", &grouped(row.operand, layers));
+        let (line, column, text) = source
+            .lines()
+            .enumerate()
+            .find_map(|(line, text)| Some((line + 1, text.find(&marked)? + 1, text)))
+            .unwrap_or_else(|| panic!("{}: no line holds {marked}", row.name));
+        let entry = workspace.entry(&format!("refused-{index}.rill"), &source);
+        let identity = workspace.identity(&entry);
+        for command in ["check", "build", "run"] {
+            workspace.assert_unsupported_shape(
+                &workspace.rill(&[command, &entry]),
+                &identity,
+                (line, column),
+                (text, &marked),
+            );
+        }
+    }
+}
+
+fn assert_grouped_operands_as_their_controls(name: &str, rows: &[Operand]) {
+    let workspace = Workspace::new(name);
+    for row in rows {
+        for layers in [1, 2] {
+            if row.refused.is_some() {
+                assert_grouped_program_refused_as_its_control_is(&workspace, row, layers);
+            } else {
+                assert_grouped_program_as_its_control(
+                    &workspace,
+                    &format!("{} at {layers} layer(s)", row.name),
+                    &operand_program(row, 0),
+                    &operand_program(row, layers),
+                );
+            }
+        }
+    }
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_grouped_formatting_operand_behaves_as_its_ungrouped_control() {
+    assert_grouped_operands_as_their_controls(
+        "grouped-formatting",
+        &[
+            runs(
+                "copy of a string borrow",
+                "function f(text: string): string { return copy({op}); }",
+                "&text",
+            ),
+            runs(
+                "copy of a list borrow",
+                "function f(values: List<i32>): void { let c = copy({op}); dispose(c); }",
+                "&values",
+            ),
+            runs(
+                "dispose of a list",
+                "function f(values: List<i32>): void { dispose({op}); }",
+                "values",
+            ),
+            runs(
+                "copy of a shared value",
+                "function retain(source: &Shared<i32>): Shared<i32> { return copy({op}); }",
+                "source",
+            ),
+            runs(
+                "dispose of a shared value",
+                "function release(counted: Shared<i32>): void { dispose({op}); }",
+                "counted",
+            ),
+            refused(
+                "copy of a string borrow called from the startup",
+                "let s = \"hi\";\nlet c = copy({op});\nlog(&c);",
+                "&s",
+                "copy({op})",
+            ),
+            refused(
+                "dispose of a string called from the startup",
+                "let s = \"hi\";\ndispose({op});",
+                "s",
+                "dispose({op})",
+            ),
+            refused(
+                "copy of a callable",
+                "function f(): i32 { let a = () => 1i32; let b = copy({op}); return 0i32; }",
+                "&a",
+                "let b = copy({op});",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_grouped_conversion_operand_behaves_as_its_ungrouped_control() {
+    assert_grouped_operands_as_their_controls(
+        "grouped-conversion",
+        &[
+            runs(
+                "into with a numeric operand",
+                "function f(v: u8): i32 { return into<i32>({op}); }",
+                "v",
+            ),
+            runs(
+                "into with a literal",
+                "function f(): i64 { return into<i64>({op}); }",
+                "5u8",
+            ),
+            runs(
+                "into with both types written",
+                "function f(v: u8): i64 { return into<i64, u8>({op}); }",
+                "v",
+            ),
+            runs(
+                "tryInto of a borrowed string",
+                "function f(input: &string): Result<i32, ParseError> { return tryInto<i32>({op}); }",
+                "input",
+            ),
+            refused(
+                "into called from the startup",
+                "let v = 5u8;\nlet w: i32 = into<i32>({op});\nlog(&\"ok\");",
+                "v",
+                "into<i32>({op})",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_grouped_generic_call_operand_behaves_as_its_ungrouped_control() {
+    assert_grouped_operands_as_their_controls(
+        "grouped-generic",
+        &[
+            runs(
+                "a generic that returns its operand",
+                "function id<T>(x: T): T { return x; }\nfunction f(v: i32): i32 { return id({op}); }",
+                "v",
+            ),
+            runs(
+                "a generic that borrows its operand",
+                "function first<A>(x: &A): bool { return true; }\nfunction f(v: i32): bool { return first({op}); }",
+                "&v",
+            ),
+            runs(
+                "formatError",
+                "function render(input: &Err<i32>): string { return formatError<i32>({op}); }",
+                "input",
+            ),
+            runs(
+                "map of an option, grouped value",
+                "function f(value: Option<Result<bool>.Ok>): Option<bool> { return mapOption({op}, (item: Result<bool>.Ok) => isOk(&item)); }",
+                "value",
+            ),
+            runs(
+                "map of an option, grouped callback",
+                "function f(value: Option<Result<bool>.Ok>): Option<bool> { return mapOption(value, {op}); }",
+                "(item: Result<bool>.Ok) => isOk(&item)",
+            ),
+            runs(
+                "map of a result",
+                "function f(value: Result<bool, i32>): Result<bool, i32> { return mapResult({op}, (item: bool) => !item); }",
+                "value",
+            ),
+            runs(
+                "isOk of a borrow",
+                "function f(value: Result<bool, i32>): bool { return isOk({op}); }",
+                "&value",
+            ),
+            refused(
+                "isOk called from the startup",
+                "let r: Result<bool, i32> = Result.Ok(true);\nlet b = isOk({op});",
+                "&r",
+                "isOk({op})",
+            ),
+            runs(
+                "join of two arrows",
+                "function f(input: &i32, other: &i32): [&i32, &i32] { return join({op}); }",
+                "[ (() => input), (() => other) ]",
+            ),
+            runs(
+                "two arrow jobs",
+                "function runTwo<W, R>(jobs: W): R;\nimplement<F, G, A, B> runTwo<[F, G], [A, B]>(jobs: [F, G]): [A, B] where callableOnce(F, [], A), callableOnce(G, [], B), sendable(F), sendable(G), sendable(A), sendable(B) { return [jobs[0](), jobs[1]()]; }\nfunction f(): [i32, i32] { return runTwo({op}); }",
+                "[() => 5i32, () => 6i32]",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_grouped_ordinary_call_or_iteration_operand_behaves_as_its_ungrouped_control() {
+    assert_grouped_operands_as_their_controls(
+        "grouped-ordinary",
+        &[
+            runs(
+                "a lookup in a borrowed list",
+                "function f(users: List<i32>): Option<&i32> { return at({op}, 0u64); }",
+                "&users",
+            ),
+            runs(
+                "iterate",
+                "function f(values: List<i32>): void { let it = iterate({op}); dispose(it); }",
+                "values",
+            ),
+            runs(
+                "for over a list",
+                "function f(values: List<i32>): void { for (let _ of {op}) { continue; } }",
+                "values",
+            ),
+            runs(
+                "an arrow called through its name",
+                "function f(): i32 { let a = () => 1i32; return {op}(); }",
+                "a",
+            ),
+            runs(
+                "an arrow called with an argument",
+                "function f(): i32 { let g = (x: i32) => x; return g({op}); }",
+                "1i32",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_grouped_propagated_operand_behaves_as_its_ungrouped_control() {
+    assert_grouped_operands_as_their_controls(
+        "grouped-propagation",
+        &[
+            runs(
+                "an option propagated with a question mark",
+                "function f(gate: Option<bool>): Option<bool> { let bit = {op}?; return Option.Some(bit); }",
+                "gate",
+            ),
+            runs(
+                "a result propagated with a question mark",
+                "function f(gate: Result<bool, i32>): Result<bool, i32> { let bit = {op}?; return Result.Ok(bit); }",
+                "gate",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_grouped_operand_at_other_inference_sites_behaves_as_its_ungrouped_control() {
+    assert_grouped_operands_as_their_controls(
+        "grouped-other-sites",
+        &[
+            runs(
+                "a let with no annotation",
+                "function f(v: i32): i32 { let w = {op}; return w; }",
+                "v",
+            ),
+            runs(
+                "a let with an annotation",
+                "function f(v: i32): i32 { let w: i32 = {op}; return w; }",
+                "v",
+            ),
+            runs(
+                "a returned value",
+                "function f(v: i32): i32 { return {op}; }",
+                "v",
+            ),
+            runs(
+                "a list element",
+                "function f(v: i32): List<i32> { return [{op}]; }",
+                "v",
+            ),
+            runs(
+                "a record field",
+                "type P = { x: i32 };\nfunction f(v: i32): P { return P { x: {op} }; }",
+                "v",
+            ),
+            runs(
+                "a template placeholder",
+                "function f(v: i32): string { return `${{op}}`; }",
+                "v",
+            ),
+        ],
+    );
+}
+
 fn call_with_arguments(count: usize) -> (String, String) {
     let letters = ["a", "b", "c", "d", "e", "f"];
     let parameters = (0..count)

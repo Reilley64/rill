@@ -42,6 +42,8 @@ mod get_match;
 mod get_match_siblings;
 #[path = "m5/graph.rs"]
 mod graph;
+#[path = "m5/grouped_operands.rs"]
+mod grouped_operands;
 #[path = "m5/guards.rs"]
 mod guards;
 #[path = "m5/iteration.rs"]
@@ -62,6 +64,8 @@ mod o05_field_arithmetic;
 mod o15_arithmetic;
 #[path = "m5/o16_join_order.rs"]
 mod o16_join_order;
+#[path = "m5/operand_slot_scan.rs"]
+mod operand_slot_scan;
 #[path = "m5/optional_module_scan.rs"]
 mod optional_module_scan;
 #[path = "m5/output.rs"]
