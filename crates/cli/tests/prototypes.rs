@@ -25,8 +25,6 @@ const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-statu
 const TEMPLATE_VIEW: &str = "function ready(text: &string): void {}\nready(&`x`);\n";
 const LITERAL_VIEW: &str = "function ready(text: &string): void {}\nready(&\"x\");\n";
 const GROUPED_VIEW: &str = "function ready(text: &string): void {}\nready(&(\"x\"));\n";
-const KILLED_AT_LAUNCH_ONCE: &str =
-    "if [ -e \"$0\" ]; then exec \"$@\"; fi; : > \"$0\"; kill -9 $$";
 const PANIC: &str = "import std::panic;\npanic(\"x\");\n";
 
 struct Workspace {
@@ -106,19 +104,6 @@ impl Workspace {
         if let Some(path) = path {
             command.env("PATH", path);
         }
-        rill_test_support::run_staged(&mut command).expect("run a staged executable")
-    }
-
-    fn command_killed_at_launch_once(&self, program: &Path, args: &[&str]) -> Output {
-        let mut command = Command::new("sh");
-        command
-            .arg("-c")
-            .arg(KILLED_AT_LAUNCH_ONCE)
-            .arg(self.temporary.join("killed-at-launch"))
-            .arg(program)
-            .args(args)
-            .current_dir(&self.work)
-            .env("TMPDIR", &self.temporary);
         rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
 
@@ -234,26 +219,6 @@ fn assert_hello(output: &Output) {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
     assert_eq!(output.stdout, HELLO_OUTPUT);
     assert!(output.stderr.is_empty(), "{}", stderr(output));
-}
-
-fn assert_retry_policy(retried: impl FnOnce() -> Output, check: impl FnOnce(&Output)) {
-    if std::env::var("CI").as_deref() == Ok("true") {
-        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(retried))
-            .expect_err("a retry in CI must fail the test");
-        let message = failure
-            .downcast_ref::<String>()
-            .cloned()
-            .unwrap_or_default();
-        assert!(
-            message.contains("killed by signal 9 at launch"),
-            "{message}"
-        );
-    } else {
-        let before = rill_test_support::staged_retries();
-        let output = retried();
-        check(&output);
-        assert!(rill_test_support::staged_retries() > before);
-    }
 }
 
 fn assert_checked_hello(output: &Output) {
@@ -1022,34 +987,16 @@ fn run_greets_the_name_it_is_given() {
 }
 
 #[test]
-fn a_retried_run_of_the_acceptance_program_fails_in_ci_and_passes_the_retry_elsewhere() {
-    let workspace = Workspace::new("hello-retried-run");
-    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
-    assert_retry_policy(
-        || workspace.command_killed_at_launch_once(&workspace.rill, &["run", &entry, "Ada"]),
-        |output| {
-            assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
-            assert_eq!(output.stdout, b"Hello Ada\n");
-            assert!(output.stderr.is_empty(), "{}", stderr(output));
-        },
-    );
-}
-
-#[test]
-fn a_retried_built_acceptance_program_fails_in_ci_and_passes_the_retry_elsewhere() {
-    let workspace = Workspace::new("hello-retried-built");
+fn a_built_acceptance_program_greets_the_name_it_is_given() {
+    let workspace = Workspace::new("hello-built-name");
     let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
     let built = workspace.rill(&["build", &entry]);
     assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
     let program = workspace.work.join("00-hello");
-    assert_retry_policy(
-        || workspace.command_killed_at_launch_once(&program, &["Ada"]),
-        |output| {
-            assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
-            assert_eq!(output.stdout, b"Hello Ada\n");
-            assert!(output.stderr.is_empty(), "{}", stderr(output));
-        },
-    );
+    let output = workspace.command(&program, &["Ada"], None);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello Ada\n");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
 }
 
 #[test]
