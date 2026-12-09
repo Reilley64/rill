@@ -1,7 +1,7 @@
 use crate::error::BackendError;
 use crate::syntax;
 use crate::types::{Layout, Member, Passing, Repr, Type, Variant};
-use compiler::analysis::ownership::{Mir, Place, Projection};
+use compiler::analysis::ownership::{Place, Projection, SlotIndex};
 use compiler::analysis::scalars::{CallFacts, LiteralEvidence, LiteralValue, NodeFactKind, Site};
 use compiler::analysis::typed::{PrimitiveOperation, TypedReport};
 use compiler::analysis::{DeclarationFacts, DeclarationShape, Payload, Substitution, TypeTerm};
@@ -88,12 +88,12 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     pub fn place_type(
         &self,
-        mir: &Mir<'_>,
+        slots: &SlotIndex<'_, '_>,
         place: &Place<'_>,
         substitution: &[Type],
     ) -> Result<Type, BackendError> {
-        let root = mir
-            .slot_type(place.root.node)
+        let root = slots
+            .get(place.root.node)
             .and_then(|term| Type::resolve(term, substitution))
             .ok_or_else(|| BackendError::internal("a place whose type the MIR does not record"))?;
         match place.projection {

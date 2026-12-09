@@ -120,6 +120,18 @@ impl<'g> Report<'g> {
     }
 }
 
+/// A node's slot type, for every node ownership created a slot for.
+#[derive(Debug)]
+pub struct SlotIndex<'m, 'g>(BTreeMap<NodeId, &'m Type<'g>>);
+
+impl<'m, 'g> SlotIndex<'m, 'g> {
+    /// The type [`Mir::slot_type`] returns for `node`: the first slot
+    /// ownership created for it.
+    pub fn get(&self, node: NodeId) -> Option<&'m Type<'g>> {
+        self.0.get(&node).copied()
+    }
+}
+
 #[derive(Debug)]
 pub struct Mir<'g> {
     pub entry: usize,
@@ -141,6 +153,18 @@ impl<'g> Mir<'g> {
     /// How many slots ownership created.
     pub fn slot_type_count(&self) -> usize {
         self.slot_types.len()
+    }
+
+    /// The slot types keyed by node, built in one pass over
+    /// [`Mir::slot_types`]: [`SlotIndex::get`] answers what [`Mir::slot_type`]
+    /// answers without a scan. A consumer that probes more than once per body
+    /// builds this once; [`Mir::slot_type_count`] is its size.
+    pub fn slot_index(&self) -> SlotIndex<'_, 'g> {
+        let mut first = BTreeMap::new();
+        for (node, ty) in &self.slot_types {
+            first.entry(*node).or_insert(ty);
+        }
+        SlotIndex(first)
     }
 
     /// The type of the storage a place rooted at `node` names, as ownership

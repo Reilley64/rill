@@ -21,9 +21,11 @@ use super::{
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
 };
-use crate::loader::{DeclarationId, Graph, ModuleKey, Origin, keyed::PathMap};
+use crate::loader::{DeclarationId, Graph, ModuleKey, Origin, keyed, keyed::PathMap};
 use crate::source::Span;
-use capability::{Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance};
+use capability::{
+    Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance, same_declaration,
+};
 use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsStr;
 
@@ -242,8 +244,15 @@ fn place_order<'a>(module: &'a ModuleKey, span: &Span) -> SiteOrder<'a> {
     (module.origin, &module.path, span.start(), span.end())
 }
 
-fn charge_sort(len: usize, budget: &mut Budget) -> Work<()> {
-    budget.step(len.saturating_mul(len.max(1).ilog2() as usize + 1))
+fn charge_sort<'a>(
+    modules: impl ExactSizeIterator<Item = &'a ModuleKey>,
+    budget: &mut Budget,
+) -> Work<()> {
+    let len = modules.len();
+    for module in modules {
+        keyed::charge(module, len, budget)?;
+    }
+    Ok(())
 }
 
 fn first_blocking_site<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Option<Site<'g>>> {
@@ -257,7 +266,7 @@ fn first_blocking_site<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work
         .map(|pending| pending.site);
     let mut first: Option<Site<'g>> = None;
     for site in obligations.chain(conditional).chain(pending) {
-        budget.step(1)?;
+        keyed::charge_probes(site.module, 1, budget)?;
         if first.is_none_or(|known| site_order(&site) < site_order(&known)) {
             first = Some(site);
         }
@@ -428,14 +437,12 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             if registration.family != constructor.id {
                 continue;
             }
-            budget.step(graph.modules().len())?;
-            let Some(module) = graph
-                .modules()
-                .iter()
-                .find(|module| module.key == registration.declaration.module)
+            let Some(at) =
+                keyed::module_position(graph.modules(), &registration.declaration.module, budget)?
             else {
                 continue;
             };
+            let module = &graph.modules()[at];
             add(
                 &mut findings,
                 budget,
@@ -450,7 +457,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             )?;
         }
     }
-    charge_sort(findings.len(), budget)?;
+    charge_sort(findings.iter().map(|finding| finding.site.module), budget)?;
     findings.sort_by(|a, b| {
         (place_order(a.site.module, a.site.span), a.code)
             .cmp(&(place_order(b.site.module, b.site.span), b.code))
@@ -573,7 +580,7 @@ fn decide<'r, 'g>(
             let found = report.findings();
             budget.reserve(found.len())?;
             let mut findings: Vec<&Finding<'g>> = found.iter().collect();
-            charge_sort(findings.len(), budget)?;
+            charge_sort(findings.iter().map(|finding| finding.site.module), budget)?;
             findings.sort_by(|a, b| {
                 (site_order(&a.site), a.code()).cmp(&(site_order(&b.site), b.code()))
             });
@@ -586,12 +593,12 @@ fn decide<'r, 'g>(
     for (at, root) in report.roots().iter().enumerate() {
         budget.step(1)?;
         let module = root.site().module;
-        if root.owner() == BodyOwner::Startup
-            && module.origin == Origin::Application
-            && Some(OsStr::new(&module.path)) == entry
-        {
-            start = Some(at);
-            break;
+        if root.owner() == BodyOwner::Startup && module.origin == Origin::Application {
+            keyed::charge_probes(module, 1, budget)?;
+            if Some(OsStr::new(&module.path)) == entry {
+                start = Some(at);
+                break;
+            }
         }
     }
     let start = start.expect("a finished graph report has a startup root for the entry module");
@@ -635,7 +642,10 @@ fn decide<'r, 'g>(
                         element: ElementDisposal::Owner(owner),
                         ..
                     } = dependency.contract
-                        && typed.bytes_role().map(|role| &role.id) != Some(owner)
+                        && !match typed.bytes_role() {
+                            Some(role) => same_declaration(&role.id, owner, budget)?,
+                            None => false,
+                        }
                     {
                         return Ok(Compilability::Blocked(Blocker::Incomplete {
                             site: dependency.site,
@@ -676,11 +686,11 @@ fn decide<'r, 'g>(
         budget,
     )?;
     let mut shapes = Shapes::default();
-    for (node, body) in &bodies {
+    for (at, (node, body)) in bodies.iter().enumerate() {
         budget.step(1)?;
         let unadmitted = match node {
             Node::Disposer(_) => Some(body.site()),
-            Node::Source(_) => first_unadmitted(body, &facts, &mut shapes, budget)?,
+            Node::Source(_) => first_unadmitted(body, at, &facts, &mut shapes, budget)?,
         };
         if let Some(site) = unadmitted {
             return Ok(Compilability::Blocked(Blocker::Incomplete { site }));

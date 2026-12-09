@@ -429,40 +429,168 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
     );
 }
 
-fn assert_rule_cost(test: &str, program: &str, work: usize, entries: usize, old: (usize, usize)) {
+#[derive(Clone, Copy)]
+enum Verdict<'a> {
+    Compilable,
+    Incomplete(&'a [u8]),
+    SourceRejected(&'a [(&'a str, &'a [u8])]),
+    TypedRejected(&'a [(Option<&'a str>, &'a [u8])]),
+}
+
+#[derive(Debug)]
+enum Outcome {
+    Compilable(Statistics),
+    Incomplete(Vec<u8>),
+    SourceRejected(Vec<(&'static str, Vec<u8>)>),
+    TypedRejected(Vec<(Option<&'static str>, Vec<u8>)>),
+    ResourceLimit(Statistics),
+    Other(String),
+}
+
+fn outcome(result: Compilability<'_, '_>) -> Outcome {
+    match result {
+        Compilability::Compilable(program) => Outcome::Compilable(program.statistics()),
+        Compilability::Blocked(Blocker::Incomplete { site }) => {
+            Outcome::Incomplete(site.span.bytes().to_vec())
+        }
+        Compilability::Blocked(Blocker::SourceRejected { findings }) => Outcome::SourceRejected(
+            findings
+                .iter()
+                .map(|finding| (finding.code(), finding.site.span.bytes().to_vec()))
+                .collect(),
+        ),
+        Compilability::Blocked(Blocker::TypedRejected { findings }) => Outcome::TypedRejected(
+            findings
+                .iter()
+                .map(|finding| (finding.code, finding.site.span.bytes().to_vec()))
+                .collect(),
+        ),
+        Compilability::Blocked(Blocker::ResourceLimit { statistics }) => {
+            Outcome::ResourceLimit(statistics)
+        }
+        other => Outcome::Other(format!("{other:?}")),
+    }
+}
+
+fn assert_cost(
+    decide: impl Fn(AnalysisLimits) -> Outcome,
+    verdict: Verdict<'_>,
+    cost: (usize, usize),
+    old: Option<(usize, usize)>,
+) {
+    let (work, entries) = cost;
+    let default = AnalysisLimits::default();
+    let reaches = |limits| !matches!(decide(limits), Outcome::ResourceLimit(_));
+    let least = |ceiling: usize, at: &dyn Fn(usize) -> AnalysisLimits| {
+        assert!(reaches(at(ceiling)), "the rule is spent at the default cap");
+        let (mut low, mut high) = (0, ceiling);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if reaches(at(middle)) {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        low
+    };
+    let measured = (
+        least(default.max_work, &|work| AnalysisLimits {
+            max_work: work,
+            ..default
+        }),
+        least(default.max_entries, &|entries| AnalysisLimits {
+            max_entries: entries,
+            ..default
+        }),
+    );
+    assert_eq!(measured, cost, "the rule's measured (work, entries)");
+    match (decide(limits(work, entries)), verdict) {
+        (Outcome::Compilable(statistics), Verdict::Compilable) => {
+            assert_eq!(
+                statistics,
+                Statistics {
+                    work,
+                    entries,
+                    max_depth: 0
+                }
+            );
+        }
+        (Outcome::Incomplete(site), Verdict::Incomplete(blocked_at)) => {
+            assert_eq!(site, blocked_at)
+        }
+        (Outcome::SourceRejected(found), Verdict::SourceRejected(wanted)) => {
+            let wanted: Vec<_> = wanted
+                .iter()
+                .map(|(code, span)| (*code, span.to_vec()))
+                .collect();
+            assert_eq!(found, wanted);
+        }
+        (Outcome::TypedRejected(found), Verdict::TypedRejected(wanted)) => {
+            let wanted: Vec<_> = wanted
+                .iter()
+                .map(|(code, span)| (*code, span.to_vec()))
+                .collect();
+            assert_eq!(found, wanted);
+        }
+        (Outcome::Other(text), _) => panic!("unexpected outcome at the exact cap: {text}"),
+        (other, _) => panic!("unexpected outcome at the exact cap: {other:?}"),
+    }
+    for short in [limits(work - 1, entries), limits(work, entries - 1)] {
+        let Outcome::ResourceLimit(statistics) = decide(short) else {
+            panic!("expected ResourceLimit at {short:?}")
+        };
+        assert!(statistics.work <= short.max_work && statistics.entries <= short.max_entries);
+    }
+    if let Some(old) = old {
+        let old = limits(old.0, old.1);
+        let Outcome::ResourceLimit(statistics) = decide(old) else {
+            panic!("the old cap must give ResourceLimit: {old:?}")
+        };
+        assert!(statistics.work <= old.max_work && statistics.entries <= old.max_entries);
+    }
+}
+
+fn assert_rule_cost(
+    test: &str,
+    program: &str,
+    verdict: Verdict<'_>,
+    cost: (usize, usize),
+    old: Option<(usize, usize)>,
+) {
     let main = format!("{}\n{program}", super::IMPORTS);
     fixture_with_main(test, &main, &[""], |_, request, graph, receipt, typed| {
         if request.test_mode {
             return;
         }
         let report = analyze_ownership(receipt, AnalysisLimits::default());
-        let decide = |limits| compilable_program(graph, typed, &report, limits);
-        let exact = limits(work, entries);
-        match decide(exact) {
-            Compilability::Compilable(program) => {
-                assert_eq!(
-                    program.statistics(),
-                    Statistics {
-                        work,
-                        entries,
-                        max_depth: 0
-                    }
-                );
-            }
-            other => panic!("not compilable at the exact cap: {other:?}"),
-        }
-        for short in [limits(work - 1, entries), limits(work, entries - 1)] {
-            let Compilability::Blocked(Blocker::ResourceLimit { statistics }) = decide(short)
-            else {
-                panic!("expected ResourceLimit at {short:?}")
-            };
-            assert!(statistics.work <= short.max_work && statistics.entries <= short.max_entries);
-        }
-        let old = limits(old.0, old.1);
-        let Compilability::Blocked(Blocker::ResourceLimit { statistics }) = decide(old) else {
-            panic!("the old cap must give ResourceLimit: {old:?}")
-        };
-        assert!(statistics.work <= old.max_work && statistics.entries <= old.max_entries);
+        assert_cost(
+            |limits| outcome(compilable_program(graph, typed, &report, limits)),
+            verdict,
+            cost,
+            old,
+        );
+    });
+}
+
+fn assert_typed_rule_cost(
+    test: &str,
+    program: &str,
+    verdict: Verdict<'_>,
+    cost: (usize, usize),
+    old: Option<(usize, usize)>,
+) {
+    installed(test, |request| {
+        fs::write(&request.entry, program).unwrap();
+        let graph = loader::load_installed(request).unwrap();
+        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        assert!(typed.receipt().is_none());
+        assert_cost(
+            |limits| outcome(ProgramAnalysis::new(&graph, &typed, limits).compilability()),
+            verdict,
+            cost,
+            old,
+        );
     });
 }
 
@@ -471,9 +599,53 @@ fn the_rule_meters_a_compilable_program_exactly() {
     assert_rule_cost(
         "compilable::the_rule_meters_a_compilable_program_exactly",
         &format!("{READY}ready(&\"x\");\n"),
-        15375,
-        352,
-        (15370, 352),
+        Verdict::Compilable,
+        (15383, 360),
+        Some((15375, 352)),
+    );
+}
+
+#[test]
+fn the_rule_meters_the_acceptance_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_the_acceptance_program_exactly",
+        include_str!("../../../../prototypes/00-hello.rill"),
+        Verdict::Compilable,
+        (29090, 857),
+        Some((28257, 707)),
+    );
+}
+
+#[test]
+fn the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly",
+        &format!("{GENERIC_KEEP}let mut s = \"a\";\nkeep(\"a\");\nkeep(&mut s);\n"),
+        Verdict::Incomplete(b"keep(&mut s)"),
+        (15646, 390),
+        Some((15592, 367)),
+    );
+}
+
+#[test]
+fn the_rule_meters_a_source_rejected_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_source_rejected_program_exactly",
+        &format!("{READY}{REUSE}{REUSE_AGAIN}ready(&\"x\");\n"),
+        Verdict::SourceRejected(&[("R0200", b"value"), ("R0200", b"item")]),
+        (62, 2),
+        Some((6, 2)),
+    );
+}
+
+#[test]
+fn the_rule_meters_a_typed_rejected_program_exactly() {
+    assert_typed_rule_cost(
+        "compilable::the_rule_meters_a_typed_rejected_program_exactly",
+        "function f(): bool { return 1i32; }\nfunction g(): bool { return 2i32; }\n",
+        Verdict::TypedRejected(&[(Some("R0100"), b"1i32"), (Some("R0100"), b"2i32")]),
+        (92, 2),
+        Some((36, 2)),
     );
 }
 

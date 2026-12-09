@@ -128,6 +128,7 @@ fn callees(
     let body = bodies
         .get(&instance.body)
         .ok_or_else(|| BackendError::internal("a reached body the program does not carry"))?;
+    let slots = body.mir().slot_index();
     let mut callees = Vec::new();
     for (_, block) in reachable(body)? {
         if let Operation::Call {
@@ -148,7 +149,7 @@ fn callees(
             let module = syntax::module(graph, block.site.module)?;
             let argument_types = arguments
                 .iter()
-                .map(|argument| facts.place_type(body.mir(), argument, &instance.substitution))
+                .map(|argument| facts.place_type(&slots, argument, &instance.substitution))
                 .collect::<Result<Vec<_>, _>>()?;
             let substitution = facts.substitution(
                 facts.call(module, block.site.node)?,
