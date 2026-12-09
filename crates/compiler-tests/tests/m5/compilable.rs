@@ -94,10 +94,7 @@ fn typed_findings_present(typed: &TypedReport<'_>) -> Vec<&'static str> {
     present
 }
 
-fn unsupported_site<'r, 'g>(
-    typed: &TypedReport<'g>,
-    result: Compilability<'r, 'g>,
-) -> compiler::analysis::scalars::Site<'g> {
+fn assert_no_source_finding(typed: &TypedReport<'_>) {
     assert!(
         matches!(
             typed.completion(),
@@ -111,6 +108,13 @@ fn unsupported_site<'r, 'g>(
         present.is_empty(),
         "a source finding is present: typed analysis published {present:?} findings"
     );
+}
+
+fn unsupported_site<'r, 'g>(
+    typed: &TypedReport<'g>,
+    result: Compilability<'r, 'g>,
+) -> compiler::analysis::scalars::Site<'g> {
+    assert_no_source_finding(typed);
     match blocked(result) {
         Blocker::Incomplete { site } => site,
         other => panic!("expected the unsupported-shape blocker, found {other:?}"),
@@ -633,6 +637,9 @@ fn assert_rule_cost(
         if request.test_mode {
             return;
         }
+        if matches!(verdict, Verdict::Incomplete(_)) {
+            assert_no_source_finding(typed);
+        }
         let report = analyze_ownership(receipt, AnalysisLimits::default());
         assert_cost(
             |limits| outcome(compilable_program(graph, typed, &report, limits)),
@@ -655,6 +662,9 @@ fn assert_typed_rule_cost(
         let graph = loader::load_installed(request).unwrap();
         let typed = analyze_typed(&graph, AnalysisLimits::default());
         assert!(typed.receipt().is_none());
+        if matches!(verdict, Verdict::Incomplete(_)) {
+            assert_no_source_finding(&typed);
+        }
         assert_cost(
             |limits| outcome(ProgramAnalysis::new(&graph, &typed, limits).compilability()),
             verdict,
