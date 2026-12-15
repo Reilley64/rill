@@ -1,0 +1,272 @@
+=== base:empty
+
+=== base:collection::get
+import std::collection::get;
+=== var:alias:1
+function aliased0(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+=== var:render:1
+function render0(value: i32): string { return `${value}-${1i32}`; }
+=== var:get:1
+import std::collection::get;
+function scalar0(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+=== var:alias:2
+function aliased0(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased1(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+=== var:render:2
+function render0(value: i32): string { return `${value}-${1i32}`; }
+function render1(value: i32): string { return `${value}-${1i32}`; }
+=== var:get:2
+import std::collection::get;
+function scalar0(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar1(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+=== var:alias:4
+function aliased0(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased1(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased2(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased3(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+=== var:render:4
+function render0(value: i32): string { return `${value}-${1i32}`; }
+function render1(value: i32): string { return `${value}-${1i32}`; }
+function render2(value: i32): string { return `${value}-${1i32}`; }
+function render3(value: i32): string { return `${value}-${1i32}`; }
+=== var:get:4
+import std::collection::get;
+function scalar0(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar1(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar2(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar3(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+=== var:alias:8
+function aliased0(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased1(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased2(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased3(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased4(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased5(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased6(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased7(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+=== var:render:8
+function render0(value: i32): string { return `${value}-${1i32}`; }
+function render1(value: i32): string { return `${value}-${1i32}`; }
+function render2(value: i32): string { return `${value}-${1i32}`; }
+function render3(value: i32): string { return `${value}-${1i32}`; }
+function render4(value: i32): string { return `${value}-${1i32}`; }
+function render5(value: i32): string { return `${value}-${1i32}`; }
+function render6(value: i32): string { return `${value}-${1i32}`; }
+function render7(value: i32): string { return `${value}-${1i32}`; }
+=== var:get:8
+import std::collection::get;
+function scalar0(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar1(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar2(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar3(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar4(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar5(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar6(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar7(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+=== var:alias:16
+function aliased0(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased1(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased2(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased3(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased4(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased5(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased6(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased7(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased8(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased9(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased10(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased11(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased12(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased13(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased14(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+function aliased15(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+=== var:render:16
+function render0(value: i32): string { return `${value}-${1i32}`; }
+function render1(value: i32): string { return `${value}-${1i32}`; }
+function render2(value: i32): string { return `${value}-${1i32}`; }
+function render3(value: i32): string { return `${value}-${1i32}`; }
+function render4(value: i32): string { return `${value}-${1i32}`; }
+function render5(value: i32): string { return `${value}-${1i32}`; }
+function render6(value: i32): string { return `${value}-${1i32}`; }
+function render7(value: i32): string { return `${value}-${1i32}`; }
+function render8(value: i32): string { return `${value}-${1i32}`; }
+function render9(value: i32): string { return `${value}-${1i32}`; }
+function render10(value: i32): string { return `${value}-${1i32}`; }
+function render11(value: i32): string { return `${value}-${1i32}`; }
+function render12(value: i32): string { return `${value}-${1i32}`; }
+function render13(value: i32): string { return `${value}-${1i32}`; }
+function render14(value: i32): string { return `${value}-${1i32}`; }
+function render15(value: i32): string { return `${value}-${1i32}`; }
+=== var:get:16
+import std::collection::get;
+function scalar0(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar1(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar2(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar3(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar4(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar5(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar6(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar7(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar8(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar9(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar10(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar11(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar12(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar13(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar14(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+function scalar15(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }

@@ -1,0 +1,162 @@
+=== base:empty
+
+=== base:collection::get
+import std::collection::get;
+=== base:collection::{get,_first}
+import std::collection::{get, first};
+=== base:core::dispose_as_release
+import std::core::dispose as release;
+=== base:core::dispose_as_release+mutex::LockGuard
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+=== base:routine::join
+import std::routine::join;
+=== fx00
+let before = current; flag = !flag;
+=== fx01
+function stop(): never { while (true) {} }
+function id(x: i32): i32 { return x; }
+function decidedRight(a: i32, b: i32): bool { return a == b && id(if (true) stop() else 1i32) == b; }
+=== fx02
+import std::routine::join;
+function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); match (*(if (gate) &flag else &flag)) { true if flag => { let _ = debt; }, false if !flag => { let _ = debt; }, _ => {} }; }
+=== fx03
+type Outer = { lock: LockGuard<i32>; value: i32; }
+function render(outer: Outer): void { `${outer.value}`; }
+=== fx04
+type Outer = { lock: LockGuard<i32>; value: i32; }
+function render(outer: Outer): string { return `${outer.value + outer.value}`; }
+=== fx05
+type User = { id: i32 };
+function extract(users: List<&User>): Option<&User> {
+  for (let user of users) { return Option.Some(user); }
+  return Option.None;
+}
+=== fx06
+function viewOf<L>(item: L): &i32;
+implement viewOf(item: &mut i32): &i32 { while (true) {} }
+function scalar(input: i32): i32 {
+  let mut owned = input;
+  let view = viewOf(&mut owned);
+  return *view;
+}
+=== fx07
+function editAndView<L>(list: L): &i32;
+implement editAndView(list: &mut List<i32>): &i32 { while (true) {} }
+function grouped(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView((&mut owned));
+  return *view;
+}
+=== fx08
+import std::core::dispose as release;
+type Holder = { view: &string; }
+implement release(value: Holder): void { let seen = value.view; }
+function ordered(seed: &string): void {
+  let mut holder = Holder { view: seed };
+  let source = "later";
+  holder = Holder { view: &source };
+}
+=== fx09
+function bump(value: &i32): void { *value += 1i32; }
+=== fx10
+function bump(value: &mut i32): void { *value -= 1i32; }
+=== fx11
+import std::collection::get;
+function scalar(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+=== fx12
+type Plain = { v: i32 };
+function disposePlain(): i32 {
+  let h = Plain { v: 1i32 }; dispose(h); return 0i32;
+}
+=== fx13
+import std::collection::get;
+type User = { id: i32 };
+function grouped(users: List<&User>): Option<&&User> { return get(&(users), 0u64); }
+=== fx14
+import std::collection::get;
+type User = { id: i32 };
+function mutable(users: List<&mut User>): Option<&&mut User> { return get(&users, 0u64); }
+=== fx15
+function identity<T>(value: T): T { return value; }
+function carried(): i32 {
+  let owner = 42i32;
+  let view = identity(&owner);
+  return *view;
+}
+expect carried() == 42i32;
+=== fx16
+function onlyOwned<T>(value: T): T where noBorrow(T) { return value; }
+function generic<T>(value: T): T { return onlyOwned(value); }
+function concrete(): i32 { return onlyOwned(1i32); }
+=== fx17
+function change(value: &mut i32): void { *value += 1i32; }
+function twice(value: &mut i32): void {
+  change(value);
+  change(value);
+}
+function result(): i32 {
+  let mut value = 1i32;
+  twice(&mut value);
+  return value;
+}
+expect result() == 3i32;
+=== fx18
+let before = current; flag = !flag;
+=== fx19
+    enum Shape { Circle, Square }
+    function remember(slot: &mut &Shape, source: &Shape): void {
+      *slot = source;
+    }
+    function selected(a: &Shape, b: &Shape): i32 {
+      let mut view = a;
+      remember(&mut view, b);
+      return 1i32;
+    }
+    
+=== fx20
+import std::routine::join;
+function probe(flag: bool): void { let debt = Err<bool,i32>(61i32); let before = flag; let copy = match (flag) { _ => before }; if (flag) { if (copy) { let _ = debt; } } else { if (!copy) { let _ = debt; } } }
+=== fx21
+type Pair = { x: i32; y: i32 };
+function bump(value: &mut Pair): void { value.x += 1i32; }
+=== fx22
+type User = { id: i32 };
+function retain<D, S>(dst: D, source: S): void;
+implement retain(dst: &mut List<&User>, source: &User): void { while (true) {} }
+function forwarded(dst: &mut List<&User>, source: &User): void { retain(dst, source); }
+function local(dst: &mut List<&User>): void {
+  let user = User { id: 1 };
+  retain(dst, &user);
+}
+=== fx23
+import std::collection::get;
+type User = { id: i32 };
+function slot(users: List<&User>): Option<&&User> { return get(&users, 0u64); }
+=== fx24
+function remember<D, S>(slot: D, source: S): void;
+implement remember(slot: &mut &string, source: &string): void { while (true) {} }
+function grouped(left: string, seed: &string): void {
+  let mut slot = seed;
+  remember((&mut slot), &left);
+  dispose(left);
+  let last = slot;
+}
+=== fx25
+function remember<D, S, G>(slot: D, source: S, gate: G): void;
+implement remember(slot: &mut &string, source: &string, gate: bool): void { while (true) {} }
+function gated(flag: bool, left: string, seed: &string): void {
+  let mut slot = seed;
+  remember(&mut slot, &left, flag);
+  dispose(left);
+  let last = slot;
+}
+=== fx26
+import std::collection::{get, first};
+type User = { id: i32 };
+function computed(users: List<&User>, index: u64): Option<&&User> { return get(&users, index + 1u64); }
+function grouped(users: List<&User>): Option<&&User> { return get(&users, (0u64)); }
+function view(users: &List<&User>): Option<&&User> { return get(users, 0u64); }
+function head(users: List<&User>): Option<&&User> { return first(&users); }
+function bound(users: List<&User>): Option<&&User> { let found = get(&users, 0u64); return found; }
+function discarded(users: List<&User>): void { get(&users, 0u64); }

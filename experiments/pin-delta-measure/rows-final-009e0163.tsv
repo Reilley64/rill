@@ -1,0 +1,284 @@
+file	line	family	old	new	delta	load set	set baseline delta	residual	status
+m4_8_callable_once.rs	149	typed	(430109, 53000, 12)	(432071, 54962, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	155	typed	(429651, 52916, 12)	(431616, 54881, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	161	typed	(429071, 53070, 12)	(433836, 55686, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m4_8_callable_once.rs	163	typed	(428978, 53125, 12)	(433743, 55741, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m4_8_callable_once.rs	190	typed	(432511, 53433, 12)	(434485, 55407, 12)	(1974, 1974, 0)	base:empty	(4745, 2596, 0)	(-2771, -622, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	202	typed	(430372, 53132, 12)	(432334, 55094, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	208	typed	(430893, 53158, 12)	(435662, 55778, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m4_8_callable_once.rs	214	typed	(426939, 52725, 12)	(428895, 54681, 12)	(1956, 1956, 0)	base:empty	(4745, 2596, 0)	(-2789, -640, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	220	typed	(431224, 53280, 12)	(433189, 55245, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	226	typed	(433715, 53430, 12)	(438496, 56062, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m4_8_callable_once.rs	234	typed	(432264, 53139, 12)	(434235, 55110, 12)	(1971, 1971, 0)	base:empty	(4745, 2596, 0)	(-2774, -625, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	242	typed	(429805, 53032, 12)	(431770, 54997, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	248	typed	(429651, 52982, 12)	(431616, 54947, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	254	typed	(429877, 53010, 12)	(431842, 54975, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	262	typed	(429656, 52986, 12)	(431621, 54951, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	270	typed	(429835, 53050, 12)	(431800, 55015, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	278	typed	(431192, 53206, 12)	(433160, 55174, 12)	(1968, 1968, 0)	base:empty	(4745, 2596, 0)	(-2777, -628, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_callable_once.rs	284	typed	(429276, 52899, 12)	(431238, 54861, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_match_boolean_snapshots.rs	577	typed	(438144, 54310, 12)	(443124, 56986, 12)	(4980, 2676, 0)	base:routine::join	(4964, 2660, 0)	(16, 16, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	594	typed	(438881, 54501, 16)	(443865, 57181, 16)	(4984, 2680, 0)	base:routine::join	(4964, 2660, 0)	(20, 20, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	608	typed	(439124, 54575, 12)	(444108, 57255, 12)	(4984, 2680, 0)	base:routine::join	(4964, 2660, 0)	(20, 20, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	617	typed	(438246, 54347, 12)	(443230, 57027, 12)	(4984, 2680, 0)	base:routine::join	(4964, 2660, 0)	(20, 20, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	626	typed	(439234, 54551, 12)	(444214, 57227, 12)	(4980, 2676, 0)	base:routine::join	(4964, 2660, 0)	(16, 16, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	786	typed	(429831, 53435, 12)	(434600, 56055, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	794	typed	(429679, 53445, 12)	(434448, 56065, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	802	typed	(429629, 53445, 12)	(434398, 56065, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	810	typed	(429816, 53453, 12)	(434585, 56073, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	818	typed	(430584, 53771, 12)	(435353, 56391, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	829	typed	(430488, 53785, 12)	(435257, 56405, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	840	typed	(429858, 53543, 12)	(434631, 56167, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	851	typed	(431170, 54045, 12)	(435943, 56669, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	862	typed	(431123, 54041, 12)	(435900, 56669, 12)	(4777, 2628, 0)	base:empty	(4745, 2596, 0)	(32, 32, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	873	typed	(431147, 54031, 12)	(435924, 56659, 12)	(4777, 2628, 0)	base:empty	(4745, 2596, 0)	(32, 32, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	884	typed	(431147, 54031, 12)	(435924, 56659, 12)	(4777, 2628, 0)	base:empty	(4745, 2596, 0)	(32, 32, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	892	typed	(430994, 53716, 12)	(435759, 56332, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	903	typed	(431431, 53524, 12)	(433402, 55495, 12)	(1971, 1971, 0)	base:empty	(4745, 2596, 0)	(-2774, -625, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_match_boolean_snapshots.rs	917	typed	(431253, 53534, 12)	(433224, 55505, 12)	(1971, 1971, 0)	base:empty	(4745, 2596, 0)	(-2774, -625, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_match_boolean_snapshots.rs	931	typed	(432520, 53936, 12)	(434494, 55910, 12)	(1974, 1974, 0)	base:empty	(4745, 2596, 0)	(-2771, -622, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_scoped_join_caps.rs	179	typed	(440292, 54557, 12)	(442305, 56570, 12)	(2013, 2013, 0)	base:routine::join	(4964, 2660, 0)	(-2951, -647, 0)	moves: outcome (typed Incomplete: no baseline share)
+m4_8_scoped_join_caps.rs	190	typed	(499653, 61215, 12)	(501792, 63354, 12)	(2139, 2139, 0)	base:routine::join	(4964, 2660, 0)	(-2825, -521, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures.rs	4328	typed	(431986, 53285, 12)	(436755, 55905, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/captures.rs	4425	typed	(443255, 54633, 12)	(448076, 57305, 12)	(4821, 2672, 0)	base:empty	(4745, 2596, 0)	(76, 76, 0)	moves: per-use charge
+m5/captures.rs	4533	typed	(430109, 53000, 12)	(432071, 54962, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures.rs	4574	typed	(430917, 53127, 12)	(432882, 55092, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures.rs	4580	typed	(430821, 53120, 12)	(432786, 55085, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures.rs	4587	typed	(430835, 53117, 12)	(432800, 55082, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures.rs	4593	typed	(430720, 53112, 12)	(432685, 55077, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures.rs	4602	typed	(431095, 53223, 12)	(433060, 55188, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures.rs	4608	typed	(430669, 53121, 12)	(432637, 55089, 12)	(1968, 1968, 0)	base:empty	(4745, 2596, 0)	(-2777, -628, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/approval_controls.rs	113	typed	(432427, 53229, 12)	(434404, 55206, 12)	(1977, 1977, 0)	base:empty	(4745, 2596, 0)	(-2768, -619, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/approval_controls.rs	129	typed	(432207, 53132, 12)	(434181, 55106, 12)	(1974, 1974, 0)	base:empty	(4745, 2596, 0)	(-2771, -622, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/approval_controls.rs	180	typed	(441187, 55101, 12)	(446171, 57781, 12)	(4984, 2680, 0)	base:routine::join	(4964, 2660, 0)	(20, 20, 0)	moves: per-use charge
+m5/captures/approval_controls.rs	208	typed	(438052, 54206, 12)	(440053, 56207, 12)	(2001, 2001, 0)	base:routine::join	(4964, 2660, 0)	(-2963, -659, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/borrowed_invocation.rs	252	typed	(429076, 53075, 12)	(433841, 55691, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/captures/borrowed_invocation.rs	264	typed	(427259, 52882, 12)	(429221, 54844, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/borrowed_invocation.rs	280	typed	(431615, 53375, 12)	(433595, 55355, 12)	(1980, 1980, 0)	base:empty	(4745, 2596, 0)	(-2765, -616, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/declared_shared.rs	110	typed	(430893, 53158, 12)	(435662, 55778, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/captures/declared_shared.rs	200	typed	(439999, 54220, 12)	(444812, 56884, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/captures/declared_shared.rs	277	typed	(429593, 52972, 12)	(431558, 54937, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/declared_shared.rs	285	typed	(429687, 53011, 12)	(431655, 54979, 12)	(1968, 1968, 0)	base:empty	(4745, 2596, 0)	(-2777, -628, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/captures/declared_shared.rs	293	typed	(430858, 52948, 12)	(432823, 54913, 12)	(1965, 1965, 0)	base:empty	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/graph/inventory.rs	196	typed	(507656, 62690, 12)	(512982, 65574, 12)	(5326, 2884, 0)	base:routine::join	(4964, 2660, 0)	(362, 224, 0)	moves: per-use charge
+m5/iteration_option_text.rs	298	typed	(437371, 54365, 12)	(442180, 57025, 12)	(4809, 2660, 0)	base:empty	(4745, 2596, 0)	(64, 64, 0)	moves: per-use charge
+m5/iteration_option_text.rs	378	typed	(427717, 52984, 12)	(429676, 54943, 12)	(1959, 1959, 0)	base:empty	(4745, 2596, 0)	(-2786, -637, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/iteration_postfix.rs	294	typed	(438901, 54767, 12)	(443714, 57431, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/iteration_record.rs	123	typed	(497309, 61387, 12)	(502430, 64359, 12)	(5121, 2972, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(376, 376, 0)	moves: per-use charge
+m5/propagation/exclusive_option_caller.rs	522	typed	(434263, 53724, 12)	(436249, 55710, 12)	(1986, 1986, 0)	base:empty	(4745, 2596, 0)	(-2759, -610, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	569	typed	(432631, 53531, 12)	(437420, 56171, 12)	(4789, 2640, 0)	base:empty	(4745, 2596, 0)	(44, 44, 0)	moves: per-use charge
+m5/rfc_cases.rs	606	typed	(429866, 53133, 12)	(434639, 55757, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases.rs	651	typed	(427181, 52844, 12)	(431938, 55452, 12)	(4757, 2608, 0)	base:empty	(4745, 2596, 0)	(12, 12, 0)	moves: per-use charge
+m5/rfc_cases.rs	681	typed	(431125, 53395, 12)	(435902, 56023, 12)	(4777, 2628, 0)	base:empty	(4745, 2596, 0)	(32, 32, 0)	moves: per-use charge
+m5/rfc_cases.rs	787	typed	(454613, 56968, 12)	(459550, 59756, 12)	(4937, 2788, 0)	base:empty	(4745, 2596, 0)	(192, 192, 0)	moves: per-use charge
+m5/rfc_cases.rs	902	typed	(432539, 53261, 12)	(437312, 55885, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases.rs	945	typed	(429665, 53204, 12)	(434434, 55824, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/rfc_cases.rs	984	typed	(434639, 53788, 12)	(439440, 56440, 12)	(4801, 2652, 0)	base:empty	(4745, 2596, 0)	(56, 56, 0)	moves: per-use charge
+m5/rfc_cases.rs	1036	typed	(435799, 53973, 12)	(440608, 56633, 12)	(4809, 2660, 0)	base:empty	(4745, 2596, 0)	(64, 64, 0)	moves: per-use charge
+m5/rfc_cases.rs	1070	typed	(429277, 53167, 12)	(434042, 55783, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases.rs	1088	typed	(431476, 53377, 12)	(436237, 55989, 12)	(4761, 2612, 0)	base:collection::get	(4745, 2596, 0)	(16, 16, 0)	moves: per-use charge
+m5/rfc_cases.rs	1110	typed	(431368, 53335, 12)	(436133, 55951, 12)	(4765, 2616, 0)	base:collection::get	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases.rs	1143	typed	(428436, 52999, 12)	(430398, 54961, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	1158	typed	(427600, 52937, 12)	(429556, 54893, 12)	(1956, 1956, 0)	base:empty	(4745, 2596, 0)	(-2789, -640, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	1181	typed	(452083, 56351, 12)	(456892, 59011, 12)	(4809, 2660, 0)	base:collection::{get,_first}	(4745, 2596, 0)	(64, 64, 0)	moves: per-use charge
+m5/rfc_cases.rs	1253	typed	(430465, 53189, 12)	(432424, 55148, 12)	(1959, 1959, 0)	base:collection::get	(4745, 2596, 0)	(-2786, -637, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	1268	typed	(429632, 53127, 12)	(431585, 55080, 12)	(1953, 1953, 0)	base:collection::get	(4745, 2596, 0)	(-2792, -643, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	1284	typed	(430388, 53152, 12)	(432347, 55111, 12)	(1959, 1959, 0)	base:collection::get	(4745, 2596, 0)	(-2786, -637, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	1300	typed	(430170, 53106, 12)	(432129, 55065, 12)	(1959, 1959, 0)	base:collection::get	(4745, 2596, 0)	(-2786, -637, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	1324	typed	(435233, 53834, 12)	(440042, 56494, 12)	(4809, 2660, 0)	base:empty	(4745, 2596, 0)	(64, 64, 0)	moves: per-use charge
+m5/rfc_cases.rs	1364	typed	(431553, 53290, 12)	(436334, 55922, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases.rs	1388	typed	(431727, 53338, 12)	(436508, 55970, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases.rs	1412	typed	(432299, 53410, 12)	(437080, 56042, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases.rs	1439	typed	(431814, 53379, 12)	(436595, 56011, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases.rs	1490	typed	(446456, 55250, 12)	(451313, 57958, 12)	(4857, 2708, 0)	base:empty	(4745, 2596, 0)	(112, 112, 0)	moves: per-use charge
+m5/rfc_cases.rs	1560	typed	(434336, 53446, 12)	(439121, 56082, 12)	(4785, 2636, 0)	base:empty	(4745, 2596, 0)	(40, 40, 0)	moves: per-use charge
+m5/rfc_cases.rs	1613	typed	(432976, 53543, 12)	(437773, 56191, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases.rs	1654	typed	(439441, 54384, 12)	(444254, 57048, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/rfc_cases.rs	1710	typed	(446728, 54775, 12)	(451573, 57471, 12)	(4845, 2696, 0)	base:empty	(4745, 2596, 0)	(100, 100, 0)	moves: per-use charge
+m5/rfc_cases.rs	1780	typed	(446661, 55286, 12)	(451498, 57974, 12)	(4837, 2688, 0)	base:empty	(4745, 2596, 0)	(92, 92, 0)	moves: per-use charge
+m5/rfc_cases.rs	1822	typed	(434681, 53907, 12)	(439494, 56571, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/rfc_cases.rs	1847	typed	(437551, 54649, 12)	(442380, 57329, 12)	(4829, 2680, 0)	base:empty	(4745, 2596, 0)	(84, 84, 0)	moves: per-use charge
+m5/rfc_cases.rs	1872	typed	(434512, 53805, 12)	(439309, 56453, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases.rs	1905	typed	(434479, 53515, 12)	(439280, 56167, 12)	(4801, 2652, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(56, 56, 0)	moves: per-use charge
+m5/rfc_cases.rs	1944	typed	(429162, 53255, 12)	(433931, 55875, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/rfc_cases.rs	1981	typed	(445193, 55577, 12)	(450193, 58273, 12)	(5000, 2696, 0)	base:routine::join	(4964, 2660, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases.rs	2023	typed	(429295, 53196, 12)	(434056, 55808, 12)	(4761, 2612, 0)	base:empty	(4745, 2596, 0)	(16, 16, 0)	moves: per-use charge
+m5/rfc_cases.rs	2035	typed	(428848, 53084, 12)	(433609, 55696, 12)	(4761, 2612, 0)	base:empty	(4745, 2596, 0)	(16, 16, 0)	moves: per-use charge
+m5/rfc_cases.rs	2062	typed	(435051, 53320, 12)	(439848, 55968, 12)	(4797, 2648, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases.rs	2098	typed	(432071, 53275, 12)	(436852, 55907, 12)	(4781, 2632, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases.rs	2116	typed	(430444, 53336, 12)	(435209, 55952, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases.rs	2141	typed	(429541, 52972, 12)	(434302, 55584, 12)	(4761, 2612, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(16, 16, 0)	moves: per-use charge
+m5/rfc_cases.rs	2160	typed	(430250, 53109, 12)	(435019, 55729, 12)	(4769, 2620, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/rfc_cases.rs	2179	typed	(431788, 53141, 12)	(436561, 55765, 12)	(4773, 2624, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases.rs	2199	typed	(429905, 53013, 12)	(431870, 54978, 12)	(1965, 1965, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(-2780, -631, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2240	typed	(431440, 53274, 12)	(436225, 55910, 12)	(4785, 2636, 0)	base:empty	(4745, 2596, 0)	(40, 40, 0)	moves: per-use charge
+m5/rfc_cases.rs	2273	typed	(428203, 52974, 12)	(432968, 55590, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases.rs	2302	typed	(431142, 53152, 12)	(435915, 55776, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases.rs	2340	typed	(430959, 53078, 12)	(435732, 55702, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases.rs	2366	typed	(452403, 56485, 12)	(457443, 59221, 12)	(5040, 2736, 0)	base:routine::join	(4964, 2660, 0)	(76, 76, 0)	moves: per-use charge
+m5/rfc_cases.rs	2417	typed	(426511, 52677, 12)	(428464, 54630, 12)	(1953, 1953, 0)	base:empty	(4745, 2596, 0)	(-2792, -643, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2430	typed	(426792, 52672, 12)	(428745, 54625, 12)	(1953, 1953, 0)	base:empty	(4745, 2596, 0)	(-2792, -643, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2440	typed	(426510, 52677, 12)	(428463, 54630, 12)	(1953, 1953, 0)	base:empty	(4745, 2596, 0)	(-2792, -643, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2450	typed	(426509, 52677, 12)	(428462, 54630, 12)	(1953, 1953, 0)	base:empty	(4745, 2596, 0)	(-2792, -643, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2460	typed	(426509, 52677, 12)	(428462, 54630, 12)	(1953, 1953, 0)	base:empty	(4745, 2596, 0)	(-2792, -643, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2471	typed	(427935, 52771, 12)	(429897, 54733, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2497	typed	(442466, 54011, 12)	(447295, 56691, 12)	(4829, 2680, 0)	base:empty	(4745, 2596, 0)	(84, 84, 0)	moves: per-use charge
+m5/rfc_cases.rs	2590	typed	(449202, 54424, 12)	(454019, 57092, 12)	(4817, 2668, 0)	base:empty	(4745, 2596, 0)	(72, 72, 0)	moves: per-use charge
+m5/rfc_cases.rs	2921	typed	(428436, 52999, 12)	(430398, 54961, 12)	(1962, 1962, 0)	base:empty	(4745, 2596, 0)	(-2783, -634, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	2960	typed	(430465, 53189, 12)	(432424, 55148, 12)	(1959, 1959, 0)	base:empty	(4745, 2596, 0)	(-2786, -637, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases.rs	3098	typed	(432319, 53331, 12)	(437108, 55971, 12)	(4789, 2640, 0)	base:empty	(4745, 2596, 0)	(44, 44, 0)	moves: per-use charge
+m5/rfc_cases.rs	3119	typed	(431475, 53266, 12)	(436256, 55898, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases.rs	3155	typed	(432521, 53213, 12)	(437290, 55833, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/rfc_cases.rs	3184	typed	(432528, 53219, 12)	(437297, 55839, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/rfc_cases.rs	3931	typed	(430758, 53154, 12)	(435543, 55790, 12)	(4785, 2636, 0)	base:empty	(4745, 2596, 0)	(40, 40, 0)	moves: per-use charge
+m5/rfc_cases.rs	3973	typed	(436387, 53516, 12)	(441168, 56148, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	719	typed	(432976, 53587, 12)	(437773, 56235, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	757	typed	(437740, 53954, 12)	(442561, 56626, 12)	(4821, 2672, 0)	base:empty	(4745, 2596, 0)	(76, 76, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	807	typed	(441938, 54843, 12)	(446779, 57535, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	820	typed	(432794, 53649, 12)	(437607, 56313, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	828	typed	(431855, 53247, 12)	(436636, 55879, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	836	typed	(436376, 54063, 12)	(441185, 56723, 12)	(4809, 2660, 0)	base:empty	(4745, 2596, 0)	(64, 64, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	882	typed	(457073, 57209, 12)	(461970, 59957, 12)	(4897, 2748, 0)	base:empty	(4745, 2596, 0)	(152, 152, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	948	typed	(432555, 53474, 12)	(437356, 56126, 12)	(4801, 2652, 0)	base:empty	(4745, 2596, 0)	(56, 56, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	960	typed	(433565, 53536, 12)	(438374, 56196, 12)	(4809, 2660, 0)	base:empty	(4745, 2596, 0)	(64, 64, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	972	typed	(432327, 53513, 12)	(437128, 56165, 12)	(4801, 2652, 0)	base:empty	(4745, 2596, 0)	(56, 56, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	984	typed	(433076, 53613, 12)	(437889, 56277, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	996	typed	(433059, 53550, 12)	(437860, 56202, 12)	(4801, 2652, 0)	base:empty	(4745, 2596, 0)	(56, 56, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1008	typed	(432260, 53419, 12)	(437057, 56067, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1020	typed	(432321, 53448, 12)	(437118, 56096, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1032	typed	(432321, 53448, 12)	(437118, 56096, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1044	typed	(433344, 53624, 12)	(438141, 56272, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1056	typed	(433030, 53598, 12)	(437827, 56246, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1085	typed	(438010, 53901, 12)	(442855, 56597, 12)	(4845, 2696, 0)	base:empty	(4745, 2596, 0)	(100, 100, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1097	typed	(438285, 53825, 12)	(443122, 56513, 12)	(4837, 2688, 0)	base:empty	(4745, 2596, 0)	(92, 92, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1109	typed	(438541, 53938, 12)	(443382, 56630, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1121	typed	(438551, 53942, 12)	(443392, 56634, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1133	typed	(437802, 53736, 12)	(442639, 56424, 12)	(4837, 2688, 0)	base:empty	(4745, 2596, 0)	(92, 92, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1145	typed	(438019, 53798, 12)	(442860, 56490, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1157	typed	(438029, 53802, 12)	(442870, 56494, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1183	typed	(439135, 54007, 12)	(443988, 56711, 12)	(4853, 2704, 0)	base:empty	(4745, 2596, 0)	(108, 108, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1195	typed	(439311, 53887, 12)	(444156, 56583, 12)	(4845, 2696, 0)	base:empty	(4745, 2596, 0)	(100, 100, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1207	typed	(439566, 54000, 12)	(444415, 56700, 12)	(4849, 2700, 0)	base:empty	(4745, 2596, 0)	(104, 104, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1219	typed	(439576, 54004, 12)	(444425, 56704, 12)	(4849, 2700, 0)	base:empty	(4745, 2596, 0)	(104, 104, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1231	typed	(438828, 53798, 12)	(443673, 56494, 12)	(4845, 2696, 0)	base:empty	(4745, 2596, 0)	(100, 100, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1243	typed	(439044, 53860, 12)	(443893, 56560, 12)	(4849, 2700, 0)	base:empty	(4745, 2596, 0)	(104, 104, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1255	typed	(439054, 53864, 12)	(443903, 56564, 12)	(4849, 2700, 0)	base:empty	(4745, 2596, 0)	(104, 104, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1267	typed	(437558, 53842, 12)	(442403, 56538, 12)	(4845, 2696, 0)	base:empty	(4745, 2596, 0)	(100, 100, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1279	typed	(437988, 53824, 12)	(442825, 56512, 12)	(4837, 2688, 0)	base:empty	(4745, 2596, 0)	(92, 92, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1366	typed	(430566, 53125, 12)	(435343, 55753, 12)	(4777, 2628, 0)	base:empty	(4745, 2596, 0)	(32, 32, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1408	typed	(433485, 53702, 12)	(438286, 56354, 12)	(4801, 2652, 0)	base:empty	(4745, 2596, 0)	(56, 56, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1441	typed	(432436, 53481, 12)	(437233, 56129, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1475	typed	(432794, 53649, 12)	(437607, 56313, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1505	typed	(431855, 53247, 12)	(436636, 55879, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1533	typed	(432592, 53492, 12)	(437389, 56140, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1566	typed	(437740, 53954, 12)	(442561, 56626, 12)	(4821, 2672, 0)	base:empty	(4745, 2596, 0)	(76, 76, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1613	typed	(439645, 54602, 12)	(444466, 57274, 12)	(4821, 2672, 0)	base:empty	(4745, 2596, 0)	(76, 76, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1663	typed	(443319, 55096, 12)	(448160, 57788, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1712	typed	(441102, 54866, 12)	(445931, 57546, 12)	(4829, 2680, 0)	base:empty	(4745, 2596, 0)	(84, 84, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1755	typed	(438901, 54653, 12)	(443718, 57321, 12)	(4817, 2668, 0)	base:empty	(4745, 2596, 0)	(72, 72, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1796	typed	(452625, 57073, 12)	(457482, 59781, 12)	(4857, 2708, 0)	base:empty	(4745, 2596, 0)	(112, 112, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1851	typed	(444745, 55721, 12)	(449586, 58413, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1894	typed	(455224, 55930, 12)	(460065, 58622, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1946	typed	(449489, 55327, 12)	(454378, 58067, 12)	(4889, 2740, 0)	base:empty	(4745, 2596, 0)	(144, 144, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2016	typed	(442520, 54593, 12)	(447357, 57281, 12)	(4837, 2688, 0)	base:empty	(4745, 2596, 0)	(92, 92, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2066	typed	(447185, 55607, 12)	(452042, 58315, 12)	(4857, 2708, 0)	base:empty	(4745, 2596, 0)	(112, 112, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2113	typed	(437960, 54140, 12)	(442765, 56796, 12)	(4805, 2656, 0)	base:empty	(4745, 2596, 0)	(60, 60, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2140	typed	(437509, 54545, 12)	(442338, 57225, 12)	(4829, 2680, 0)	base:empty	(4745, 2596, 0)	(84, 84, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2180	typed	(441169, 54657, 12)	(445998, 57337, 12)	(4829, 2680, 0)	base:empty	(4745, 2596, 0)	(84, 84, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2225	typed	(432502, 53485, 12)	(434488, 55471, 12)	(1986, 1986, 0)	base:empty	(4745, 2596, 0)	(-2759, -610, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/list_contents.rs	2231	typed	(431681, 53274, 12)	(433667, 55260, 12)	(1986, 1986, 0)	base:empty	(4745, 2596, 0)	(-2759, -610, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/list_contents.rs	2506	typed	(430100, 53071, 12)	(434877, 55699, 12)	(4777, 2628, 0)	base:empty	(4745, 2596, 0)	(32, 32, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	57	typed	(432453, 53441, 12)	(437246, 56085, 12)	(4793, 2644, 0)	base:empty	(4745, 2596, 0)	(48, 48, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	142	typed	(442874, 55017, 12)	(447739, 57733, 12)	(4865, 2716, 0)	base:empty	(4745, 2596, 0)	(120, 120, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	330	typed	(463616, 57917, 12)	(468593, 60745, 12)	(4977, 2828, 0)	base:empty	(4745, 2596, 0)	(232, 232, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	455	typed	(431630, 53359, 12)	(436411, 55991, 12)	(4781, 2632, 0)	base:empty	(4745, 2596, 0)	(36, 36, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	568	typed	(452876, 57531, 12)	(457813, 60319, 12)	(4937, 2788, 0)	base:empty	(4745, 2596, 0)	(192, 192, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	661	typed	(432434, 53480, 12)	(437223, 56120, 12)	(4789, 2640, 0)	base:empty	(4745, 2596, 0)	(44, 44, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	784	typed	(436231, 53719, 12)	(441048, 56387, 12)	(4817, 2668, 0)	base:empty	(4745, 2596, 0)	(72, 72, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	964	typed	(473651, 59925, 12)	(478696, 62821, 12)	(5045, 2896, 0)	base:empty	(4745, 2596, 0)	(300, 300, 0)	moves: per-use charge
+m5/rfc_cases/o07.rs	1133	typed	(440696, 53997, 12)	(445533, 56685, 12)	(4837, 2688, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(92, 92, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	156	typed	(433111, 53542, 12)	(437908, 56190, 12)	(4797, 2648, 0)	base:empty	(4745, 2596, 0)	(52, 52, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	243	typed	(442742, 54675, 12)	(447595, 57379, 12)	(4853, 2704, 0)	base:empty	(4745, 2596, 0)	(108, 108, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	378	typed	(435241, 53788, 12)	(440054, 56452, 12)	(4813, 2664, 0)	base:empty	(4745, 2596, 0)	(68, 68, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	474	typed	(439476, 54449, 12)	(444337, 57161, 12)	(4861, 2712, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(116, 116, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	568	typed	(426928, 52792, 12)	(428887, 54751, 12)	(1959, 1959, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(-2786, -637, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/o07_forms.rs	641	typed	(446049, 55808, 12)	(450930, 58540, 12)	(4881, 2732, 0)	base:empty	(4745, 2596, 0)	(136, 136, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	804	typed	(436037, 54174, 12)	(440862, 56850, 12)	(4825, 2676, 0)	base:empty	(4745, 2596, 0)	(80, 80, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	36	typed	(446760, 55775, 12)	(451609, 58475, 12)	(4849, 2700, 0)	base:empty	(4745, 2596, 0)	(104, 104, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	120	typed	(436785, 54072, 12)	(441594, 56732, 12)	(4809, 2660, 0)	base:empty	(4745, 2596, 0)	(64, 64, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	182	typed	(437536, 54208, 12)	(442353, 56876, 12)	(4817, 2668, 0)	base:empty	(4745, 2596, 0)	(72, 72, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	255	typed	(448235, 55523, 12)	(453104, 58243, 12)	(4869, 2720, 0)	base:empty	(4745, 2596, 0)	(124, 124, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	414	typed	(431573, 53314, 12)	(436358, 55950, 12)	(4785, 2636, 0)	base:empty	(4745, 2596, 0)	(40, 40, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	465	typed	(440634, 54407, 12)	(445455, 57079, 12)	(4821, 2672, 0)	base:empty	(4745, 2596, 0)	(76, 76, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	555	typed	(462146, 57309, 12)	(467095, 60109, 12)	(4949, 2800, 0)	base:empty	(4745, 2596, 0)	(204, 204, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	756	typed	(474857, 59958, 12)	(479858, 62810, 12)	(5001, 2852, 0)	base:empty	(4745, 2596, 0)	(256, 256, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	945	typed	(433567, 53533, 12)	(435550, 55516, 12)	(1983, 1983, 0)	base:empty	(4745, 2596, 0)	(-2762, -613, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/o07_self_borrow.rs	957	typed	(431976, 53384, 12)	(433953, 55361, 12)	(1977, 1977, 0)	base:empty	(4745, 2596, 0)	(-2768, -619, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/o07_self_borrow.rs	988	typed	(430460, 53232, 12)	(432428, 55200, 12)	(1968, 1968, 0)	base:empty	(4745, 2596, 0)	(-2777, -628, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/o07_self_borrow.rs	1002	typed	(428889, 52918, 12)	(430848, 54877, 12)	(1959, 1959, 0)	base:empty	(4745, 2596, 0)	(-2786, -637, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/o07_self_borrow.rs	1030	typed	(429334, 53144, 12)	(431302, 55112, 12)	(1968, 1968, 0)	base:empty	(4745, 2596, 0)	(-2777, -628, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/o12.rs	304	typed	(430746, 53144, 12)	(435519, 55768, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases/o12.rs	387	typed	(455218, 55379, 14)	(460075, 58087, 14)	(4857, 2708, 0)	base:empty	(4745, 2596, 0)	(112, 112, 0)	moves: per-use charge
+m5/rfc_cases/o12.rs	506	typed	(440808, 54181, 12)	(445613, 56837, 12)	(4805, 2656, 0)	base:empty	(4745, 2596, 0)	(60, 60, 0)	moves: per-use charge
+m5/rfc_cases/o12.rs	585	typed	(432182, 53165, 12)	(436955, 55789, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases/o12.rs	672	typed	(434621, 53268, 12)	(439398, 55896, 12)	(4777, 2628, 0)	base:core::dispose_as_release	(4745, 2596, 0)	(32, 32, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	214	typed	(430589, 53389, 12)	(435354, 56005, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	228	typed	(430521, 53352, 12)	(435286, 55968, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	242	typed	(429588, 53155, 12)	(434357, 55775, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	256	typed	(429509, 53120, 12)	(434274, 55736, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	270	typed	(429938, 53209, 12)	(434707, 55829, 12)	(4769, 2620, 0)	base:empty	(4745, 2596, 0)	(24, 24, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	283	typed	(428655, 53187, 12)	(433408, 55791, 12)	(4753, 2604, 0)	base:empty	(4745, 2596, 0)	(8, 8, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	311	typed	(429522, 53122, 12)	(434287, 55738, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	327	typed	(429525, 53122, 12)	(434290, 55738, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	343	typed	(429921, 53180, 12)	(434686, 55796, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	360	typed	(431560, 53238, 12)	(436333, 55862, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	384	typed	(429507, 53131, 12)	(434272, 55747, 12)	(4765, 2616, 0)	base:empty	(4745, 2596, 0)	(20, 20, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	47	typed	(440108, 54028, 12)	(444937, 56708, 12)	(4829, 2680, 0)	base:empty	(4745, 2596, 0)	(84, 84, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	97	typed	(434392, 53381, 12)	(439181, 56021, 12)	(4789, 2640, 0)	base:empty	(4745, 2596, 0)	(44, 44, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	110	typed	(430495, 53043, 12)	(435268, 55667, 12)	(4773, 2624, 0)	base:empty	(4745, 2596, 0)	(28, 28, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	259	typed	(454709, 56964, 12)	(459610, 59716, 12)	(4901, 2752, 0)	base:empty	(4745, 2596, 0)	(156, 156, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	325	typed	(439130, 54198, 12)	(443967, 56886, 12)	(4837, 2688, 0)	base:empty	(4745, 2596, 0)	(92, 92, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	411	typed	(435015, 53905, 12)	(439816, 56557, 12)	(4801, 2652, 0)	base:empty	(4745, 2596, 0)	(56, 56, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	429	typed	(434488, 53903, 12)	(439293, 56559, 12)	(4805, 2656, 0)	base:empty	(4745, 2596, 0)	(60, 60, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	490	typed	(431034, 53276, 12)	(433011, 55253, 12)	(1977, 1977, 0)	base:empty	(4745, 2596, 0)	(-2768, -619, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/record_contents.rs	514	typed	(432700, 53521, 12)	(434686, 55507, 12)	(1986, 1986, 0)	base:empty	(4745, 2596, 0)	(-2759, -610, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/record_contents.rs	532	typed	(429888, 53044, 12)	(431865, 55021, 12)	(1977, 1977, 0)	base:empty	(4745, 2596, 0)	(-2768, -619, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/record_contents.rs	555	typed	(430960, 53274, 12)	(432937, 55251, 12)	(1977, 1977, 0)	base:empty	(4745, 2596, 0)	(-2768, -619, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/record_contents.rs	578	typed	(430942, 53256, 12)	(432919, 55233, 12)	(1977, 1977, 0)	base:empty	(4745, 2596, 0)	(-2768, -619, 0)	moves: outcome (typed Incomplete: no baseline share)
+m5/rfc_cases/record_contents.rs	643	typed	(437720, 53703, 12)	(442561, 56395, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	655	typed	(437730, 53707, 12)	(442571, 56399, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	667	typed	(438740, 53765, 12)	(443589, 56465, 12)	(4849, 2700, 0)	base:empty	(4745, 2596, 0)	(104, 104, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	679	typed	(437422, 53700, 12)	(442263, 56392, 12)	(4841, 2692, 0)	base:empty	(4745, 2596, 0)	(96, 96, 0)	moves: per-use charge
+m4_8_callable_once.rs	137	typed	(427461, 52776, 12)	(429417, 54732, 12)	(1956, 1956, 0)	-	-	-	unassigned: another module or a directory fixture
+m4_8_callable_once.rs	143	typed	(426939, 52722, 12)	(428895, 54678, 12)	(1956, 1956, 0)	-	-	-	unassigned: no source literal in reach
+m4_8_callable_once.rs	291	typed	(487012, 59722, 12)	(492082, 62506, 12)	(5070, 2784, 0)	-	-	-	unassigned: another module or a directory fixture
+m4_8_match_boolean_snapshots.rs	652	typed	(429789, 53435, 12)	(434558, 56055, 12)	(4769, 2620, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	657	typed	(429821, 53447, 12)	(434590, 56067, 12)	(4769, 2620, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	662	typed	(429814, 53447, 12)	(434583, 56067, 12)	(4769, 2620, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	667	typed	(429859, 53452, 12)	(434628, 56072, 12)	(4769, 2620, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	675	typed	(430884, 53678, 12)	(435649, 56294, 12)	(4765, 2616, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	724	typed	(429896, 53567, 12)	(431861, 55532, 12)	(1965, 1965, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	730	typed	(429729, 53501, 12)	(431694, 55466, 12)	(1965, 1965, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_ownership.rs	1801	typed	(487012, 59722, 12)	(492082, 62506, 12)	(5070, 2784, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/captures/approval_controls.rs	189	typed	(441204, 54809, 13)	(443217, 56822, 13)	(2013, 2013, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m5/captures/approval_controls.rs	224	typed	(429121, 52913, 12)	(431083, 54875, 12)	(1962, 1962, 0)	-	-	-	unassigned: calls `join(` but no import of std::routine::join in reach (the fixture is composed elsewhere)
+m5/captures/approval_controls.rs	225	typed	(429122, 52913, 12)	(431084, 54875, 12)	(1962, 1962, 0)	-	-	-	unassigned: calls `join(` but no import of std::routine::join in reach (the fixture is composed elsewhere)
+m5/declaration_ordinal.rs	90	typed	(432182, 53165, 12)	(436955, 55789, 12)	(4773, 2624, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/env.rs	215	typed	(426041, 53700, 12)	(430845, 56352, 12)	(4804, 2652, 0)	-	-	-	unassigned: window spans several fixtures
+m5/graph/inventory.rs	185	typed	(487012, 59722, 12)	(492082, 62506, 12)	(5070, 2784, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/rfc_cases.rs	522	typed	(432054, 53351, 12)	(436835, 55983, 12)	(4781, 2632, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1291	typed	(438313, 53977, 12)	(443154, 56669, 12)	(4841, 2692, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1303	typed	(438323, 53981, 12)	(443164, 56673, 12)	(4841, 2692, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1315	typed	(437505, 53735, 12)	(442342, 56423, 12)	(4837, 2688, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1327	typed	(437719, 53797, 12)	(442560, 56489, 12)	(4841, 2692, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1339	typed	(437729, 53801, 12)	(442570, 56493, 12)	(4841, 2692, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/o12.rs	666	typed	(433750, 53260, 12)	(438527, 55888, 12)	(4777, 2628, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::core::dispose as release;)
+m5/scoped_join.rs	1541	typed	(505561, 62668, 12)	(510883, 65548, 12)	(5322, 2880, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	1543	typed	(505562, 62670, 12)	(510884, 65550, 12)	(5322, 2880, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	1973	typed	(500017, 61177, 12)	(502162, 63322, 12)	(2145, 2145, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3208	typed	(455480, 56889, 12)	(460468, 59573, 12)	(4988, 2684, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m5/scoped_join.rs	3586	typed	(439404, 54439, 12)	(441402, 56437, 12)	(1998, 1998, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3719	typed	(439551, 54590, 12)	(444527, 57262, 12)	(4976, 2672, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3753	typed	(357720, 50402, 12)	(359724, 52406, 12)	(2004, 2004, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3754	typed	(357717, 50399, 12)	(359721, 52403, 12)	(2004, 2004, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3755	typed	(357689, 50396, 12)	(359693, 52400, 12)	(2004, 2004, 0)	-	-	-	unassigned: another module or a directory fixture

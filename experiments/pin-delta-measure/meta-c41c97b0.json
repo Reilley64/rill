@@ -1,0 +1,311 @@
+{
+ "bases": {
+  "base:empty": [],
+  "base:collection::get": [
+   "import std::collection::get;"
+  ],
+  "base:collection::{get,_first}": [
+   "import std::collection::{get, first};"
+  ],
+  "base:core::dispose_as_release": [
+   "import std::core::dispose as release;"
+  ],
+  "base:core::dispose_as_release+mutex::LockGuard": [
+   "import std::core::dispose as release;",
+   "import std::mutex::LockGuard;"
+  ],
+  "base:routine::join": [
+   "import std::routine::join;"
+  ]
+ },
+ "fixtures": {
+  "fx00": {
+   "file": "m5/captures.rs",
+   "line": 4608,
+   "old": [
+    448006,
+    48457,
+    12
+   ],
+   "new": [
+    447846,
+    48457,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx01": {
+   "file": "m5/rfc_cases.rs",
+   "line": 681,
+   "old": [
+    448527,
+    48724,
+    12
+   ],
+   "new": [
+    448367,
+    48724,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx02": {
+   "file": "m5/rfc_cases/o07.rs",
+   "line": 330,
+   "old": [
+    481742,
+    52896,
+    12
+   ],
+   "new": [
+    481582,
+    52896,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx03": {
+   "file": "m4_8_match_boolean_snapshots.rs",
+   "line": 730,
+   "old": [
+    447107,
+    48844,
+    12
+   ],
+   "new": [
+    446945,
+    48844,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx04": {
+   "file": "m5/rfc_cases/o20.rs",
+   "line": 242,
+   "old": [
+    447046,
+    48498,
+    12
+   ],
+   "new": [
+    446884,
+    48498,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx05": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1905,
+   "old": [
+    452189,
+    48802,
+    12
+   ],
+   "new": [
+    452027,
+    48802,
+    12
+   ],
+   "class": "typed",
+   "base": "base:core::dispose_as_release"
+  },
+  "fx06": {
+   "file": "m5/rfc_cases.rs",
+   "line": 2273,
+   "old": [
+    445609,
+    48324,
+    12
+   ],
+   "new": [
+    445448,
+    48324,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx07": {
+   "file": "m4_8_match_boolean_snapshots.rs",
+   "line": 594,
+   "old": [
+    456258,
+    49735,
+    16
+   ],
+   "new": [
+    456097,
+    49735,
+    16
+   ],
+   "class": "typed",
+   "base": "base:routine::join"
+  },
+  "fx08": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1490,
+   "old": [
+    463872,
+    50439,
+    12
+   ],
+   "new": [
+    463711,
+    50439,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx09": {
+   "file": "m5/rfc_cases/o20.rs",
+   "line": 283,
+   "old": [
+    446013,
+    48558,
+    12
+   ],
+   "new": [
+    445849,
+    48558,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx10": {
+   "file": "m5/rfc_cases/o20.rs",
+   "line": 214,
+   "old": [
+    448023,
+    48739,
+    12
+   ],
+   "new": [
+    447859,
+    48739,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx11": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1710,
+   "old": [
+    464278,
+    49985,
+    12
+   ],
+   "new": [
+    464114,
+    49985,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx12": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1268,
+   "old": [
+    446908,
+    48498,
+    12
+   ],
+   "new": [
+    446726,
+    48498,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  },
+  "fx13": {
+   "file": "m5/rfc_cases/o07_self_borrow.rs",
+   "line": 1002,
+   "old": [
+    446295,
+    48275,
+    12
+   ],
+   "new": [
+    446132,
+    48275,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx14": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1088,
+   "old": [
+    448832,
+    48734,
+    12
+   ],
+   "new": [
+    448651,
+    48734,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  },
+  "fx15": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1110,
+   "old": [
+    448752,
+    48685,
+    12
+   ],
+   "new": [
+    448575,
+    48685,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  },
+  "fx16": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1181,
+   "old": [
+    469501,
+    51624,
+    12
+   ],
+   "new": [
+    469216,
+    51624,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::{get,_first}"
+  },
+  "fx17": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1300,
+   "old": [
+    447538,
+    48463,
+    12
+   ],
+   "new": [
+    447359,
+    48463,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  }
+ }
+}

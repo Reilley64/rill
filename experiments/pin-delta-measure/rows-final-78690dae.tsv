@@ -1,0 +1,273 @@
+file	line	family	old	new	delta	load set	set baseline delta	residual	status
+m5/captures.rs	4451	graph	(192618, 5220, 6)	(192979, 5281, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/captures.rs	4565	graph	(199894, 6345, 6)	(200255, 6406, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	237	graph	(196958, 5924, 6)	(197319, 5985, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	329	graph	(192861, 5138, 6)	(193222, 5199, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	346	graph	(191859, 5003, 5)	(192220, 5064, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	362	graph	(191574, 4987, 5)	(191935, 5048, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/disposers/mixed_wrapper.rs	268	graph	(203090, 6516, 5)	(203461, 6579, 5)	(371, 63, 0)	base:core::dispose_as_release	(361, 61, 0)	(10, 2, 0)	moves: per-use charge
+m5/disposers/owning_text.rs	297	graph	(203765, 6819, 5)	(204156, 6886, 5)	(391, 67, 0)	base:core::dispose_as_release	(361, 61, 0)	(30, 6, 0)	moves: per-use charge
+m5/disposers/owning_text.rs	692	graph	(222380, 9351, 5)	(222801, 9424, 5)	(421, 73, 0)	base:core::dispose_as_release	(361, 61, 0)	(60, 12, 0)	moves: per-use charge
+m5/graph/closed_release.rs	665	graph	(190341, 4992, 5)	(190702, 5053, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/graph/inventory.rs	172	graph	(207624, 5825, 5)	(207986, 5886, 5)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/graph/inventory.rs	183	graph	(249470, 27592, 10)	(249833, 27653, 10)	(363, 61, 0)	base:routine::join	(362, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/guards/option.rs	204	graph	(200107, 5723, 6)	(200472, 5784, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	66	graph	(202058, 6012, 6)	(202423, 6073, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	92	graph	(201540, 5930, 6)	(201905, 5991, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	123	graph	(202054, 6010, 6)	(202419, 6071, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	149	graph	(201540, 5930, 6)	(201905, 5991, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	180	graph	(202184, 6014, 8)	(202549, 6075, 8)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	206	graph	(201666, 5932, 8)	(202031, 5993, 8)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	236	graph	(201889, 5952, 7)	(202254, 6013, 7)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	268	graph	(202092, 6003, 8)	(202457, 6064, 8)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	288	graph	(200474, 5614, 6)	(200839, 5675, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	318	graph	(201682, 5902, 6)	(202047, 5963, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	348	graph	(200172, 5724, 6)	(200537, 5785, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	380	graph	(202818, 6086, 6)	(203183, 6147, 6)	(365, 61, 0)	base:panic	(365, 61, 0)	(0, 0, 0)	stays
+m5/guards/result.rs	411	graph	(202340, 6060, 7)	(202705, 6121, 7)	(365, 61, 0)	base:{log,_panic}	(365, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	55	graph	(229849, 25969, 10)	(230211, 26030, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	62	graph	(229663, 25966, 10)	(230025, 26027, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	69	graph	(229539, 25964, 10)	(229901, 26025, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	76	graph	(230159, 25974, 10)	(230521, 26035, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	83	graph	(228852, 25887, 10)	(229214, 25948, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	90	graph	(229348, 25895, 10)	(229710, 25956, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	97	graph	(229580, 25960, 10)	(229942, 26021, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	104	graph	(229711, 25964, 10)	(230073, 26025, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	111	graph	(228771, 25886, 10)	(229133, 25947, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	118	graph	(229645, 26021, 10)	(230007, 26082, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	125	graph	(228901, 25895, 10)	(229263, 25956, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	132	graph	(229095, 25904, 10)	(229457, 25965, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	139	graph	(229219, 25906, 10)	(229581, 25967, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	146	graph	(229087, 25898, 10)	(229449, 25959, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	153	graph	(229087, 25898, 10)	(229449, 25959, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	160	graph	(228944, 25881, 10)	(229306, 25942, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	167	graph	(228944, 25881, 10)	(229306, 25942, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	174	graph	(228944, 25881, 10)	(229306, 25942, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	181	graph	(228510, 25874, 10)	(228872, 25935, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	188	graph	(228618, 25887, 10)	(228980, 25948, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	198	graph	(230426, 26426, 10)	(230788, 26487, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	231	graph	(230379, 26428, 10)	(230741, 26489, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	264	graph	(230070, 26327, 10)	(230432, 26388, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	295	graph	(229328, 26080, 10)	(229690, 26141, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	310	graph	(230078, 26329, 10)	(230440, 26390, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	341	graph	(230326, 26331, 10)	(230688, 26392, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	381	graph	(230326, 26331, 10)	(230688, 26392, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	421	graph	(230097, 26240, 10)	(230459, 26301, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	448	graph	(229765, 26247, 10)	(230127, 26308, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	473	graph	(229863, 26186, 10)	(230225, 26247, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	500	graph	(229227, 26045, 10)	(229589, 26106, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	524	graph	(229364, 26088, 10)	(229726, 26149, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	549	graph	(228965, 26014, 10)	(229327, 26075, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	571	graph	(229364, 26088, 10)	(229726, 26149, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	596	graph	(229428, 26089, 10)	(229790, 26150, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	621	graph	(229883, 26240, 10)	(230245, 26301, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	656	graph	(229661, 26067, 10)	(230023, 26128, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	671	graph	(229631, 26091, 10)	(229993, 26152, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	959	graph	(231474, 26678, 10)	(231836, 26739, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	1001	graph	(249470, 27592, 10)	(249833, 27653, 10)	(363, 61, 0)	base:routine::join	(362, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/o16_join_order.rs	1002	graph	(249470, 27592, 10)	(249833, 27653, 10)	(363, 61, 0)	base:routine::join	(362, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/o16_join_order.rs	1003	graph	(220487, 7203, 10)	(220850, 7264, 10)	(363, 61, 0)	base:routine::join	(362, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/o16_join_order.rs	1181	graph	(230070, 26327, 10)	(230432, 26388, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/o16_join_order.rs	1183	graph	(230326, 26331, 10)	(230688, 26392, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/propagation/closeout.rs	113	graph	(207946, 8299, 6)	(208307, 8360, 6)	(361, 61, 0)	base:result::Err_as_fail	(361, 61, 0)	(0, 0, 0)	stays
+m5/propagation/staging.rs	499	graph	(245281, 14950, 10)	(245642, 15011, 10)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/propagation/staging.rs	737	graph	(226424, 10801, 9)	(226785, 10862, 9)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	548	graph	(194906, 5824, 6)	(195267, 5885, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	585	graph	(192028, 5229, 6)	(192389, 5290, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	620	graph	(190468, 5006, 5)	(190829, 5067, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	650	graph	(194622, 6108, 5)	(194983, 6169, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	753	graph	(218840, 10554, 5)	(219201, 10615, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	864	graph	(193676, 5519, 6)	(194037, 5580, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	907	graph	(192032, 5198, 5)	(192393, 5259, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	943	graph	(196665, 6091, 6)	(197026, 6152, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	991	graph	(194966, 5461, 6)	(195328, 5522, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1025	graph	(192621, 5432, 6)	(192982, 5493, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1043	graph	(191898, 5183, 5)	(192259, 5244, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1065	graph	(191982, 5194, 5)	(192343, 5255, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1129	graph	(195680, 5068, 5)	(196041, 5129, 5)	(361, 61, 0)	base:collection::{get,_first}	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1192	graph	(190685, 4931, 5)	(191046, 4992, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1211	graph	(190619, 4930, 5)	(190980, 4991, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1231	graph	(190561, 4929, 5)	(190922, 4990, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1251	graph	(190768, 4938, 5)	(191129, 4999, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1285	graph	(194964, 5420, 6)	(195326, 5481, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1322	graph	(192403, 4968, 5)	(192765, 5029, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1346	graph	(192589, 4971, 5)	(192951, 5032, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1370	graph	(192652, 4972, 5)	(193014, 5033, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1397	graph	(192913, 4987, 5)	(193275, 5048, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1447	graph	(199119, 5840, 6)	(199481, 5901, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1517	graph	(195756, 5912, 9)	(196117, 5973, 9)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1570	graph	(194686, 5851, 6)	(195047, 5912, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1611	graph	(196279, 5917, 8)	(196641, 5978, 8)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1664	graph	(208183, 8389, 8)	(208544, 8450, 8)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1732	graph	(204947, 7390, 8)	(205309, 7451, 8)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1770	graph	(193275, 4994, 5)	(193637, 5055, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1795	graph	(193783, 5006, 5)	(194145, 5067, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1820	graph	(193078, 4987, 5)	(193440, 5048, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1853	graph	(198243, 6193, 5)	(198614, 6256, 5)	(371, 63, 0)	base:core::dispose_as_release	(361, 61, 0)	(10, 2, 0)	moves: per-use charge
+m5/rfc_cases.rs	1892	graph	(192571, 5316, 6)	(192932, 5377, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1929	graph	(231474, 26678, 10)	(231836, 26739, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1983	graph	(192300, 5320, 5)	(192661, 5381, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2010	graph	(192584, 5204, 5)	(192955, 5267, 5)	(371, 63, 0)	base:core::dispose_as_release	(361, 61, 0)	(10, 2, 0)	moves: per-use charge
+m5/rfc_cases.rs	2046	graph	(194033, 5626, 5)	(194404, 5689, 5)	(371, 63, 0)	base:core::dispose_as_release	(361, 61, 0)	(10, 2, 0)	moves: per-use charge
+m5/rfc_cases.rs	2064	graph	(191243, 5131, 5)	(191604, 5192, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2167	graph	(192875, 5389, 5)	(193236, 5450, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2200	graph	(190945, 5060, 5)	(191306, 5121, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2229	graph	(193053, 5267, 5)	(193414, 5328, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2293	graph	(229119, 21986, 10)	(229481, 22047, 10)	(362, 61, 0)	base:routine::join	(362, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2415	graph	(197420, 5678, 5)	(197781, 5739, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2504	graph	(202500, 6776, 6)	(202861, 6837, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3007	graph	(193202, 5086, 5)	(193564, 5147, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	3028	graph	(192427, 4969, 5)	(192789, 5030, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	3058	graph	(192051, 5066, 5)	(192412, 5127, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3087	graph	(192051, 5066, 5)	(192412, 5127, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3694	graph	(206474, 7436, 7)	(206865, 7503, 7)	(391, 67, 0)	base:core::dispose_as_release	(361, 61, 0)	(30, 6, 0)	moves: per-use charge
+m5/rfc_cases.rs	3817	graph	(191881, 5217, 5)	(192242, 5278, 5)	(361, 61, 0)	base:core::dispose_as_release	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3857	graph	(196058, 5948, 5)	(196419, 6009, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	740	graph	(197830, 6187, 6)	(198191, 6248, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	788	graph	(198255, 5968, 7)	(198617, 6029, 7)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	801	graph	(193655, 5234, 5)	(194017, 5295, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	809	graph	(192564, 5078, 5)	(192926, 5139, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	817	graph	(195431, 5627, 5)	(195793, 5688, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	858	graph	(208468, 7841, 8)	(208830, 7902, 8)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	924	graph	(192726, 4963, 5)	(193088, 5024, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	936	graph	(192792, 4964, 5)	(193154, 5025, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	948	graph	(192602, 4961, 5)	(192964, 5022, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	960	graph	(192927, 4973, 5)	(193289, 5034, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	972	graph	(192912, 4966, 5)	(193274, 5027, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	984	graph	(192539, 4960, 5)	(192901, 5021, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	996	graph	(192663, 4962, 5)	(193025, 5023, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1008	graph	(192663, 4962, 5)	(193025, 5023, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1020	graph	(192730, 4966, 5)	(193092, 5027, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1032	graph	(192829, 4959, 5)	(193191, 5020, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1061	graph	(196485, 5142, 5)	(196848, 5203, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1073	graph	(195702, 5081, 5)	(196065, 5142, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1085	graph	(195898, 5088, 5)	(196261, 5149, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1097	graph	(195900, 5088, 5)	(196263, 5149, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1109	graph	(195770, 5084, 5)	(196133, 5145, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1121	graph	(195967, 5092, 5)	(196330, 5153, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1133	graph	(195967, 5089, 5)	(196330, 5150, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1159	graph	(196973, 5202, 5)	(197336, 5263, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1171	graph	(195768, 5082, 5)	(196131, 5143, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1183	graph	(195964, 5089, 5)	(196327, 5150, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1195	graph	(195966, 5089, 5)	(196329, 5150, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1207	graph	(195836, 5085, 5)	(196199, 5146, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1219	graph	(196033, 5093, 5)	(196396, 5154, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1231	graph	(196033, 5090, 5)	(196396, 5151, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1243	graph	(195872, 5076, 5)	(196235, 5137, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1255	graph	(195578, 5079, 5)	(195941, 5140, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1337	graph	(191955, 5207, 5)	(192316, 5268, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1377	graph	(193948, 5371, 5)	(194310, 5432, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1408	graph	(193450, 5243, 7)	(193812, 5304, 7)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1440	graph	(193655, 5234, 5)	(194017, 5295, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1468	graph	(192564, 5078, 5)	(192926, 5139, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1494	graph	(193436, 5228, 5)	(193798, 5289, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1523	graph	(197830, 6187, 6)	(198191, 6248, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1562	graph	(197964, 6043, 8)	(198326, 6104, 8)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1599	graph	(200287, 6358, 6)	(200649, 6419, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1642	graph	(198531, 6210, 6)	(198893, 6271, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1678	graph	(197131, 5992, 6)	(197493, 6053, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1713	graph	(206678, 8284, 8)	(207040, 8345, 8)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1762	graph	(205265, 8952, 7)	(205627, 9013, 7)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1797	graph	(225290, 15850, 9)	(225651, 15911, 9)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1842	graph	(206343, 7834, 6)	(206704, 7895, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1905	graph	(203014, 7821, 7)	(203375, 7882, 7)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1948	graph	(201738, 6691, 8)	(202100, 6752, 8)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	1995	graph	(194549, 5121, 6)	(194911, 5182, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2019	graph	(196348, 5704, 6)	(196710, 5765, 6)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2054	graph	(198236, 5826, 6)	(198599, 5887, 6)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/list_contents.rs	2354	graph	(191209, 5018, 5)	(191570, 5079, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	124	graph	(201464, 6544, 6)	(201825, 6605, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	192	graph	(201464, 6544, 6)	(201825, 6605, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	292	graph	(219659, 9434, 6)	(220020, 9495, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	412	graph	(193819, 5528, 5)	(194180, 5589, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	513	graph	(217226, 9895, 5)	(217587, 9956, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	601	graph	(193835, 5527, 6)	(194196, 5588, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	714	graph	(196353, 5810, 7)	(196714, 5871, 7)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	889	graph	(232613, 12358, 7)	(232974, 12419, 7)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	1053	graph	(195330, 5264, 5)	(195701, 5327, 5)	(371, 63, 0)	base:core::dispose_as_release	(361, 61, 0)	(10, 2, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	222	graph	(203926, 7181, 5)	(204287, 7242, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	352	graph	(196318, 5781, 5)	(196679, 5842, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	445	graph	(196826, 5337, 5)	(197187, 5398, 5)	(361, 61, 0)	base:core::dispose_as_release	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	598	graph	(208968, 8591, 6)	(209329, 8652, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	752	graph	(197531, 6041, 6)	(197892, 6102, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	105	graph	(199936, 6683, 5)	(200297, 6744, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	164	graph	(199251, 6518, 5)	(199612, 6579, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	233	graph	(210142, 8543, 5)	(210503, 8604, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	387	graph	(193740, 5615, 5)	(194101, 5676, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	436	graph	(199582, 5874, 5)	(199943, 5935, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	522	graph	(218195, 9685, 5)	(218556, 9746, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	715	graph	(221292, 6936, 5)	(221653, 6997, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o10_owned_lists.rs	30	graph	(190524, 4934, 5)	(190885, 4995, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o10_owned_lists.rs	49	graph	(190619, 4930, 5)	(190980, 4991, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o10_owned_lists.rs	79	graph	(190433, 4927, 5)	(190794, 4988, 5)	(361, 61, 0)	base:collection::first	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o10_owned_lists.rs	98	graph	(190557, 4929, 5)	(190918, 4990, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o10_owned_lists.rs	117	graph	(190619, 4930, 5)	(190980, 4991, 5)	(361, 61, 0)	base:collection::get	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	284	graph	(193156, 5486, 7)	(193517, 5547, 7)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	362	graph	(210622, 8272, 11)	(210983, 8333, 11)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	473	graph	(195921, 5385, 5)	(196282, 5446, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	552	graph	(192003, 5097, 5)	(192364, 5158, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	639	graph	(192303, 5092, 5)	(192674, 5155, 5)	(371, 63, 0)	base:core::dispose_as_release	(361, 61, 0)	(10, 2, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	196	graph	(191435, 5134, 6)	(191796, 5195, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	210	graph	(191308, 5132, 5)	(191669, 5193, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	224	graph	(191298, 5161, 5)	(191659, 5222, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	238	graph	(191041, 5091, 5)	(191402, 5152, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	252	graph	(191668, 5236, 6)	(192029, 5297, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	265	graph	(190462, 5037, 5)	(190823, 5098, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	289	graph	(190821, 4994, 5)	(191182, 5055, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	305	graph	(190821, 4994, 5)	(191182, 5055, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	321	graph	(191007, 4997, 5)	(191368, 5058, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	338	graph	(191532, 5071, 5)	(191893, 5132, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o20.rs	362	graph	(190514, 4936, 5)	(190875, 4997, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	79	graph	(192830, 5061, 5)	(193191, 5122, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	92	graph	(191149, 5041, 5)	(191510, 5102, 5)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	234	graph	(218612, 10353, 8)	(218973, 10414, 8)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	296	graph	(199437, 6407, 6)	(199798, 6468, 6)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	371	graph	(197527, 6378, 8)	(197888, 6439, 8)	(361, 61, 0)	base:empty	(361, 61, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	389	graph	(194023, 5102, 5)	(194385, 5163, 5)	(362, 61, 0)	base:empty	(361, 61, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	601	graph	(195657, 5087, 5)	(196020, 5148, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	613	graph	(195657, 5084, 5)	(196020, 5145, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	625	graph	(195723, 5088, 5)	(196086, 5149, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	637	graph	(195533, 5085, 5)	(195896, 5146, 5)	(363, 61, 0)	base:empty	(361, 61, 0)	(2, 0, 0)	moves: per-use charge
+m5/captures/declared_shared.rs	155	graph	(191766, 5122, 6)	(192127, 5183, 6)	(361, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/disposers/owning_text.rs	753	graph	(198093, 6101, 5)	(198474, 6166, 5)	(381, 65, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::core::dispose as release;)
+m5/get_match.rs	347	graph	(201335, 6127, 8)	(201700, 6188, 8)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/get_match.rs	359	graph	(201400, 6128, 8)	(201765, 6189, 8)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/get_match.rs	371	graph	(201398, 6128, 9)	(201763, 6189, 9)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/get_match.rs	383	graph	(201399, 6128, 9)	(201764, 6189, 9)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/get_match.rs	395	graph	(201526, 6130, 8)	(201891, 6191, 8)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/get_match.rs	407	graph	(201400, 6128, 9)	(201765, 6189, 9)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/get_match.rs	421	graph	(201393, 6126, 9)	(201758, 6187, 9)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/get_match.rs	435	graph	(203029, 6677, 8)	(203394, 6738, 8)	(365, 61, 0)	-	-	-	unassigned: calls `log(` but no import of std::log in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	61	graph	(201983, 6003, 6)	(202348, 6064, 6)	(365, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/guards/option.rs	87	graph	(201460, 5917, 6)	(201825, 5978, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	119	graph	(202016, 6023, 6)	(202381, 6084, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	146	graph	(201481, 5932, 6)	(201846, 5993, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	174	graph	(201674, 5932, 6)	(202039, 5993, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	235	graph	(202109, 6005, 8)	(202474, 6066, 8)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	261	graph	(201586, 5919, 8)	(201951, 5980, 8)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	293	graph	(202142, 6025, 8)	(202507, 6086, 8)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	324	graph	(202263, 6050, 7)	(202628, 6111, 7)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	352	graph	(201875, 5944, 6)	(202240, 6005, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	366	graph	(191093, 4953, 5)	(191454, 5014, 5)	(361, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	396	graph	(201814, 5943, 7)	(202179, 6004, 7)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	432	graph	(202153, 6032, 8)	(202518, 6093, 8)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	469	graph	(194480, 5778, 6)	(194841, 5839, 6)	(361, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	502	graph	(194163, 5660, 8)	(194524, 5721, 8)	(361, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	534	graph	(194152, 5650, 8)	(194513, 5711, 8)	(361, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	564	graph	(201958, 5989, 6)	(202323, 6050, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	596	graph	(202743, 6077, 6)	(203108, 6138, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/option.rs	622	graph	(201978, 5925, 6)	(202343, 5986, 6)	(365, 61, 0)	-	-	-	unassigned: calls `first(` but no import of std::collection in reach (the fixture is composed elsewhere)
+m5/guards/result.rs	35	graph	(202054, 6010, 6)	(202419, 6071, 6)	(365, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases.rs	506	graph	(195339, 6004, 6)	(195700, 6065, 6)	(361, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	706	graph	(193427, 5239, 6)	(193789, 5300, 6)	(362, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1267	graph	(195774, 5086, 5)	(196137, 5147, 5)	(363, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1279	graph	(195776, 5086, 5)	(196139, 5147, 5)	(363, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1291	graph	(195646, 5082, 5)	(196009, 5143, 5)	(363, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1303	graph	(195843, 5090, 5)	(196206, 5151, 5)	(363, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1315	graph	(195843, 5087, 5)	(196206, 5148, 5)	(363, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/o07.rs	49	graph	(193108, 5295, 5)	(193469, 5356, 5)	(361, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/o07_forms.rs	142	graph	(194012, 5594, 5)	(194373, 5655, 5)	(361, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/o07_self_borrow.rs	26	graph	(209749, 8498, 6)	(210110, 8559, 6)	(361, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/o10_owned_lists.rs	11	graph	(190495, 4928, 5)	(190856, 4989, 5)	(361, 61, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/o12.rs	633	graph	(192302, 5092, 5)	(192673, 5155, 5)	(371, 63, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::core::dispose as release;)
+m5/rfc_cases/record_contents.rs	36	graph	(197928, 6059, 5)	(198289, 6120, 5)	(361, 61, 0)	-	-	-	unassigned: no source literal in reach

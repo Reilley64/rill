@@ -1,0 +1,10 @@
+   Compiling compiler v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/tmp/probe-8307081d/crates/compiler)
+   Compiling rill-error-storage v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/tmp/probe-8307081d/runtime/error)
+   Compiling rill-collection v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/tmp/probe-8307081d/runtime/collection)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 43.05s
+     Running tests/m5.rs (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/target-probe/debug/deps/m5-1b33a6f4d3d953d5)
+
+thread 'probe::probe_sources' (924050863) panicked at crates/compiler/tests/m5.rs:977:69:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `-p compiler --test m5`

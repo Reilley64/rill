@@ -1,0 +1,336 @@
+
+running 1 test
+test probe::probe_sources ... 
+running 1 test
+=== base:empty
+run: typed Checked typed-stats 442813 48106 12, graph Incomplete, work 187613 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 442813 48106 12, graph Incomplete, work 187613 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:collection::get
+run: typed Checked typed-stats 443677 48113 12, graph Incomplete, work 187614 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 443677 48113 12, graph Incomplete, work 187614 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== var:alias:1
+run: typed Checked typed-stats 445609 48324 12, graph SourceRejected, work 188888 entries 4240 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+test: typed Checked typed-stats 445609 48324 12, graph SourceRejected, work 188888 entries 4240 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+=== var:render:1
+run: typed Checked typed-stats 446013 48558 12, graph Incomplete, work 188405 entries 4217 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+test: typed Checked typed-stats 446013 48558 12, graph Incomplete, work 188405 entries 4217 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+=== var:get:1
+run: typed Incomplete typed-stats 446908 48498 12, no receipt
+test: typed Incomplete typed-stats 446908 48498 12, no receipt
+=== var:alias:2
+run: typed Checked typed-stats 448288 48542 12, graph SourceRejected, work 190163 entries 4389 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+test: typed Checked typed-stats 448288 48542 12, graph SourceRejected, work 190163 entries 4389 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+=== var:render:2
+run: typed Checked typed-stats 449098 49010 12, graph Incomplete, work 189197 entries 4343 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+test: typed Checked typed-stats 449098 49010 12, graph Incomplete, work 189197 entries 4343 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+=== var:get:2
+run: typed Incomplete typed-stats 450867 49049 12, no receipt
+test: typed Incomplete typed-stats 450867 49049 12, no receipt
+=== var:alias:4
+run: typed Checked typed-stats 453662 48978 12, graph SourceRejected, work 192713 entries 4687 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  root main.rill Function:aliased2 SourceRejected mir no blocked -
+  root main.rill Function:aliased3 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@809 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@931 "dispose(owner)" related "&owner"
+test: typed Checked typed-stats 453662 48978 12, graph SourceRejected, work 192713 entries 4687 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  root main.rill Function:aliased2 SourceRejected mir no blocked -
+  root main.rill Function:aliased3 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@809 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@931 "dispose(owner)" related "&owner"
+=== var:render:4
+run: typed Checked typed-stats 455274 49914 12, graph Incomplete, work 190781 entries 4595 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+  root main.rill Function:render2 Checked mir yes blocked -
+    use Copy value@666
+  root main.rill Function:render3 Checked mir yes blocked -
+    use Copy value@734
+test: typed Checked typed-stats 455274 49914 12, graph Incomplete, work 190781 entries 4595 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+  root main.rill Function:render2 Checked mir yes blocked -
+    use Copy value@666
+  root main.rill Function:render3 Checked mir yes blocked -
+    use Copy value@734
+=== var:get:4
+run: typed Incomplete typed-stats 458824 50151 12, no receipt
+test: typed Incomplete typed-stats 458824 50151 12, no receipt
+=== var:alias:8
+run: typed Checked typed-stats 464455 49850 12, graph SourceRejected, work 198093 entries 5283 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  root main.rill Function:aliased2 SourceRejected mir no blocked -
+  root main.rill Function:aliased3 SourceRejected mir no blocked -
+  root main.rill Function:aliased4 SourceRejected mir no blocked -
+  root main.rill Function:aliased5 SourceRejected mir no blocked -
+  root main.rill Function:aliased6 SourceRejected mir no blocked -
+  root main.rill Function:aliased7 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@809 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@931 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1053 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1175 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1297 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1419 "dispose(owner)" related "&owner"
+test: typed Checked typed-stats 464455 49850 12, graph SourceRejected, work 198093 entries 5283 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  root main.rill Function:aliased2 SourceRejected mir no blocked -
+  root main.rill Function:aliased3 SourceRejected mir no blocked -
+  root main.rill Function:aliased4 SourceRejected mir no blocked -
+  root main.rill Function:aliased5 SourceRejected mir no blocked -
+  root main.rill Function:aliased6 SourceRejected mir no blocked -
+  root main.rill Function:aliased7 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@809 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@931 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1053 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1175 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1297 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1419 "dispose(owner)" related "&owner"
+=== var:render:8
+run: typed Checked typed-stats 467663 51722 12, graph Incomplete, work 194229 entries 5099 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+  root main.rill Function:render2 Checked mir yes blocked -
+    use Copy value@666
+  root main.rill Function:render3 Checked mir yes blocked -
+    use Copy value@734
+  root main.rill Function:render4 Checked mir yes blocked -
+    use Copy value@802
+  root main.rill Function:render5 Checked mir yes blocked -
+    use Copy value@870
+  root main.rill Function:render6 Checked mir yes blocked -
+    use Copy value@938
+  root main.rill Function:render7 Checked mir yes blocked -
+    use Copy value@1006
+test: typed Checked typed-stats 467663 51722 12, graph Incomplete, work 194229 entries 5099 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+  root main.rill Function:render2 Checked mir yes blocked -
+    use Copy value@666
+  root main.rill Function:render3 Checked mir yes blocked -
+    use Copy value@734
+  root main.rill Function:render4 Checked mir yes blocked -
+    use Copy value@802
+  root main.rill Function:render5 Checked mir yes blocked -
+    use Copy value@870
+  root main.rill Function:render6 Checked mir yes blocked -
+    use Copy value@938
+  root main.rill Function:render7 Checked mir yes blocked -
+    use Copy value@1006
+=== var:get:8
+run: typed Incomplete typed-stats 474934 52355 12, no receipt
+test: typed Incomplete typed-stats 474934 52355 12, no receipt
+=== var:alias:16
+run: typed Checked typed-stats 486315 51594 12, graph SourceRejected, work 208293 entries 6475 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  root main.rill Function:aliased2 SourceRejected mir no blocked -
+  root main.rill Function:aliased3 SourceRejected mir no blocked -
+  root main.rill Function:aliased4 SourceRejected mir no blocked -
+  root main.rill Function:aliased5 SourceRejected mir no blocked -
+  root main.rill Function:aliased6 SourceRejected mir no blocked -
+  root main.rill Function:aliased7 SourceRejected mir no blocked -
+  root main.rill Function:aliased8 SourceRejected mir no blocked -
+  root main.rill Function:aliased9 SourceRejected mir no blocked -
+  root main.rill Function:aliased10 SourceRejected mir no blocked -
+  root main.rill Function:aliased11 SourceRejected mir no blocked -
+  root main.rill Function:aliased12 SourceRejected mir no blocked -
+  root main.rill Function:aliased13 SourceRejected mir no blocked -
+  root main.rill Function:aliased14 SourceRejected mir no blocked -
+  root main.rill Function:aliased15 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@809 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@931 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1053 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1175 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1297 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1419 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1541 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1663 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1786 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1909 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2032 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2155 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2278 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2401 "dispose(owner)" related "&owner"
+test: typed Checked typed-stats 486315 51594 12, graph SourceRejected, work 208293 entries 6475 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased0 SourceRejected mir no blocked -
+  root main.rill Function:aliased1 SourceRejected mir no blocked -
+  root main.rill Function:aliased2 SourceRejected mir no blocked -
+  root main.rill Function:aliased3 SourceRejected mir no blocked -
+  root main.rill Function:aliased4 SourceRejected mir no blocked -
+  root main.rill Function:aliased5 SourceRejected mir no blocked -
+  root main.rill Function:aliased6 SourceRejected mir no blocked -
+  root main.rill Function:aliased7 SourceRejected mir no blocked -
+  root main.rill Function:aliased8 SourceRejected mir no blocked -
+  root main.rill Function:aliased9 SourceRejected mir no blocked -
+  root main.rill Function:aliased10 SourceRejected mir no blocked -
+  root main.rill Function:aliased11 SourceRejected mir no blocked -
+  root main.rill Function:aliased12 SourceRejected mir no blocked -
+  root main.rill Function:aliased13 SourceRejected mir no blocked -
+  root main.rill Function:aliased14 SourceRejected mir no blocked -
+  root main.rill Function:aliased15 SourceRejected mir no blocked -
+  finding R0203 main.rill@565 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@687 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@809 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@931 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1053 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1175 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1297 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1419 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1541 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1663 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1786 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@1909 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2032 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2155 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2278 "dispose(owner)" related "&owner"
+  finding R0203 main.rill@2401 "dispose(owner)" related "&owner"
+=== var:render:16
+run: typed Checked typed-stats 492603 55338 12, graph Incomplete, work 200565 entries 6107 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+  root main.rill Function:render2 Checked mir yes blocked -
+    use Copy value@666
+  root main.rill Function:render3 Checked mir yes blocked -
+    use Copy value@734
+  root main.rill Function:render4 Checked mir yes blocked -
+    use Copy value@802
+  root main.rill Function:render5 Checked mir yes blocked -
+    use Copy value@870
+  root main.rill Function:render6 Checked mir yes blocked -
+    use Copy value@938
+  root main.rill Function:render7 Checked mir yes blocked -
+    use Copy value@1006
+  root main.rill Function:render8 Checked mir yes blocked -
+    use Copy value@1074
+  root main.rill Function:render9 Checked mir yes blocked -
+    use Copy value@1142
+  root main.rill Function:render10 Checked mir yes blocked -
+    use Copy value@1211
+  root main.rill Function:render11 Checked mir yes blocked -
+    use Copy value@1280
+  root main.rill Function:render12 Checked mir yes blocked -
+    use Copy value@1349
+  root main.rill Function:render13 Checked mir yes blocked -
+    use Copy value@1418
+  root main.rill Function:render14 Checked mir yes blocked -
+    use Copy value@1487
+  root main.rill Function:render15 Checked mir yes blocked -
+    use Copy value@1556
+test: typed Checked typed-stats 492603 55338 12, graph Incomplete, work 200565 entries 6107 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render0 Checked mir yes blocked -
+    use Copy value@530
+  root main.rill Function:render1 Checked mir yes blocked -
+    use Copy value@598
+  root main.rill Function:render2 Checked mir yes blocked -
+    use Copy value@666
+  root main.rill Function:render3 Checked mir yes blocked -
+    use Copy value@734
+  root main.rill Function:render4 Checked mir yes blocked -
+    use Copy value@802
+  root main.rill Function:render5 Checked mir yes blocked -
+    use Copy value@870
+  root main.rill Function:render6 Checked mir yes blocked -
+    use Copy value@938
+  root main.rill Function:render7 Checked mir yes blocked -
+    use Copy value@1006
+  root main.rill Function:render8 Checked mir yes blocked -
+    use Copy value@1074
+  root main.rill Function:render9 Checked mir yes blocked -
+    use Copy value@1142
+  root main.rill Function:render10 Checked mir yes blocked -
+    use Copy value@1211
+  root main.rill Function:render11 Checked mir yes blocked -
+    use Copy value@1280
+  root main.rill Function:render12 Checked mir yes blocked -
+    use Copy value@1349
+  root main.rill Function:render13 Checked mir yes blocked -
+    use Copy value@1418
+  root main.rill Function:render14 Checked mir yes blocked -
+    use Copy value@1487
+  root main.rill Function:render15 Checked mir yes blocked -
+    use Copy value@1556
+=== var:get:16
+run: typed Incomplete typed-stats 507746 56763 12, no receipt
+test: typed Incomplete typed-stats 507746 56763 12, no receipt
+
+test probe::probe_sources ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 590 filtered out; finished in 4.58s
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 590 filtered out; finished in 5.24s
+

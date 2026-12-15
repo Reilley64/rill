@@ -1,0 +1,9 @@
+fixture row                                base set                                   fx-base @B         fx-base @C           change    step3 resid  agree
+fx00   closed_release.rs:665              empty                                    (671, 81, 0)       (671, 81, 0)        (0, 0, 0)      (0, 0, 0)    yes
+fx01   rfc_cases.rs:2229                  empty                                  (3383, 356, 0)     (3383, 356, 0)        (0, 0, 0)      (0, 0, 0)    yes
+fx02   rfc_cases.rs:1192                  collection::get                         (1014, 20, 0)      (1014, 20, 0)        (0, 0, 0)      (0, 0, 0)    yes
+fx05   rfc_cases.rs:1447                  empty                                  (9449, 929, 1)     (9450, 929, 1)        (1, 0, 0)      (1, 0, 0)    yes
+fx09   rfc_cases.rs:2046                  core::dispose_as_release               (4362, 715, 0)     (4372, 717, 0)       (10, 2, 0)     (10, 2, 0)    yes
+fx11   rfc_cases.rs:1129                  collection::{get,_first}               (6009, 157, 0)     (6009, 157, 0)        (0, 0, 0)      (0, 0, 0)    yes
+fx12   o10_owned_lists.rs:79              collection::first                        (762, 16, 0)       (762, 16, 0)        (0, 0, 0)      (0, 0, 0)    yes
+7/7 agree

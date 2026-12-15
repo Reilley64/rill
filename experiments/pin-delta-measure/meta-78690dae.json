@@ -1,0 +1,243 @@
+{
+ "bases": {
+  "base:empty": [],
+  "base:collection::first": [
+   "import std::collection::first;"
+  ],
+  "base:collection::get": [
+   "import std::collection::get;"
+  ],
+  "base:collection::{get,_first}": [
+   "import std::collection::{get, first};"
+  ],
+  "base:core::dispose_as_release": [
+   "import std::core::dispose as release;"
+  ],
+  "base:core::dispose_as_release+mutex::LockGuard": [
+   "import std::core::dispose as release;",
+   "import std::mutex::LockGuard;"
+  ],
+  "base:panic": [
+   "import std::panic;"
+  ],
+  "base:result::Err_as_fail": [
+   "import std::result::Err as fail;"
+  ],
+  "base:routine::join": [
+   "import std::routine::join;"
+  ],
+  "base:{log,_panic}": [
+   "import std::{log, panic};"
+  ]
+ },
+ "fixtures": {
+  "fx00": {
+   "file": "m5/graph/closed_release.rs",
+   "line": 665,
+   "old": [
+    190341,
+    4992,
+    5
+   ],
+   "new": [
+    190702,
+    5053,
+    5
+   ],
+   "class": "graph",
+   "base": "base:empty"
+  },
+  "fx01": {
+   "file": "m5/rfc_cases.rs",
+   "line": 2229,
+   "old": [
+    193053,
+    5267,
+    5
+   ],
+   "new": [
+    193414,
+    5328,
+    5
+   ],
+   "class": "graph",
+   "base": "base:empty"
+  },
+  "fx02": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1192,
+   "old": [
+    190685,
+    4931,
+    5
+   ],
+   "new": [
+    191046,
+    4992,
+    5
+   ],
+   "class": "graph",
+   "base": "base:collection::get"
+  },
+  "fx03": {
+   "file": "m5/o16_join_order.rs",
+   "line": 181,
+   "old": [
+    228510,
+    25874,
+    10
+   ],
+   "new": [
+    228872,
+    25935,
+    10
+   ],
+   "class": "graph",
+   "base": "base:routine::join"
+  },
+  "fx04": {
+   "file": "m5/o16_join_order.rs",
+   "line": 473,
+   "old": [
+    229863,
+    26186,
+    10
+   ],
+   "new": [
+    230225,
+    26247,
+    10
+   ],
+   "class": "graph",
+   "base": "base:routine::join"
+  },
+  "fx05": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1447,
+   "old": [
+    199119,
+    5840,
+    6
+   ],
+   "new": [
+    199481,
+    5901,
+    6
+   ],
+   "class": "graph",
+   "base": "base:empty"
+  },
+  "fx06": {
+   "file": "m5/get_match.rs",
+   "line": 359,
+   "old": [
+    201400,
+    6128,
+    8
+   ],
+   "new": [
+    201765,
+    6189,
+    8
+   ],
+   "class": "graph",
+   "base": "base:empty"
+  },
+  "fx07": {
+   "file": "m5/get_match.rs",
+   "line": 407,
+   "old": [
+    201400,
+    6128,
+    9
+   ],
+   "new": [
+    201765,
+    6189,
+    9
+   ],
+   "class": "graph",
+   "base": "base:empty"
+  },
+  "fx08": {
+   "file": "m5/get_match.rs",
+   "line": 435,
+   "old": [
+    203029,
+    6677,
+    8
+   ],
+   "new": [
+    203394,
+    6738,
+    8
+   ],
+   "class": "graph",
+   "base": "base:empty"
+  },
+  "fx09": {
+   "file": "m5/rfc_cases.rs",
+   "line": 2046,
+   "old": [
+    194033,
+    5626,
+    5
+   ],
+   "new": [
+    194404,
+    5689,
+    5
+   ],
+   "class": "graph",
+   "base": "base:core::dispose_as_release"
+  },
+  "fx10": {
+   "file": "m5/disposers/owning_text.rs",
+   "line": 297,
+   "old": [
+    203765,
+    6819,
+    5
+   ],
+   "new": [
+    204156,
+    6886,
+    5
+   ],
+   "class": "graph",
+   "base": "base:core::dispose_as_release"
+  },
+  "fx11": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1129,
+   "old": [
+    195680,
+    5068,
+    5
+   ],
+   "new": [
+    196041,
+    5129,
+    5
+   ],
+   "class": "graph",
+   "base": "base:collection::{get,_first}"
+  },
+  "fx12": {
+   "file": "m5/rfc_cases/o10_owned_lists.rs",
+   "line": 79,
+   "old": [
+    190433,
+    4927,
+    5
+   ],
+   "new": [
+    190794,
+    4988,
+    5
+   ],
+   "class": "graph",
+   "base": "base:collection::first"
+  }
+ }
+}

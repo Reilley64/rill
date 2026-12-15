@@ -1,0 +1,359 @@
+{
+ "bases": {
+  "base:empty": [],
+  "base:collection::get": [
+   "import std::collection::get;"
+  ],
+  "base:collection::{get,_first}": [
+   "import std::collection::{get, first};"
+  ],
+  "base:core::dispose_as_release": [
+   "import std::core::dispose as release;"
+  ],
+  "base:core::dispose_as_release+mutex::LockGuard": [
+   "import std::core::dispose as release;",
+   "import std::mutex::LockGuard;"
+  ],
+  "base:routine::join": [
+   "import std::routine::join;"
+  ]
+ },
+ "fixtures": {
+  "fx00": {
+   "file": "m5/captures.rs",
+   "line": 4608,
+   "old": [
+    324809,
+    48439,
+    12
+   ],
+   "new": [
+    325005,
+    48439,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx01": {
+   "file": "m5/rfc_cases/o07.rs",
+   "line": 455,
+   "old": [
+    325937,
+    48663,
+    12
+   ],
+   "new": [
+    326133,
+    48663,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx02": {
+   "file": "m5/rfc_cases/o07.rs",
+   "line": 330,
+   "old": [
+    354921,
+    52878,
+    12
+   ],
+   "new": [
+    355117,
+    52878,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx03": {
+   "file": "m4_8_match_boolean_snapshots.rs",
+   "line": 730,
+   "old": [
+    324560,
+    48826,
+    12
+   ],
+   "new": [
+    324758,
+    48826,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx04": {
+   "file": "m5/rfc_cases/o20.rs",
+   "line": 242,
+   "old": [
+    324322,
+    48480,
+    12
+   ],
+   "new": [
+    324520,
+    48480,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx05": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1981,
+   "old": [
+    434074,
+    50764,
+    12
+   ],
+   "new": [
+    434272,
+    50764,
+    12
+   ],
+   "class": "typed",
+   "base": "base:routine::join"
+  },
+  "fx06": {
+   "file": "m5/rfc_cases.rs",
+   "line": 2273,
+   "old": [
+    322737,
+    48306,
+    12
+   ],
+   "new": [
+    322934,
+    48306,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx07": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1822,
+   "old": [
+    328343,
+    49155,
+    12
+   ],
+   "new": [
+    328540,
+    49155,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx08": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1490,
+   "old": [
+    338144,
+    50421,
+    12
+   ],
+   "new": [
+    338341,
+    50421,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx09": {
+   "file": "m5/rfc_cases/o07_self_borrow.rs",
+   "line": 1002,
+   "old": [
+    323749,
+    48257,
+    12
+   ],
+   "new": [
+    323948,
+    48257,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx10": {
+   "file": "m4_8_match_boolean_snapshots.rs",
+   "line": 594,
+   "old": [
+    427618,
+    49716,
+    16
+   ],
+   "new": [
+    427817,
+    49716,
+    16
+   ],
+   "class": "typed",
+   "base": "base:routine::join"
+  },
+  "fx11": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1780,
+   "old": [
+    337589,
+    50492,
+    12
+   ],
+   "new": [
+    337788,
+    50492,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx12": {
+   "file": "m5/rfc_cases/o20.rs",
+   "line": 283,
+   "old": [
+    323361,
+    48540,
+    12
+   ],
+   "new": [
+    323561,
+    48540,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx13": {
+   "file": "m5/rfc_cases/o20.rs",
+   "line": 214,
+   "old": [
+    325298,
+    48721,
+    12
+   ],
+   "new": [
+    325498,
+    48721,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx14": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1710,
+   "old": [
+    336837,
+    49967,
+    12
+   ],
+   "new": [
+    337037,
+    49967,
+    12
+   ],
+   "class": "typed",
+   "base": "base:empty"
+  },
+  "fx15": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1268,
+   "old": [
+    324345,
+    48480,
+    12
+   ],
+   "new": [
+    324563,
+    48480,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  },
+  "fx16": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1088,
+   "old": [
+    325755,
+    48716,
+    12
+   ],
+   "new": [
+    325972,
+    48716,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  },
+  "fx17": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1110,
+   "old": [
+    325678,
+    48667,
+    12
+   ],
+   "new": [
+    325891,
+    48667,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  },
+  "fx18": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1181,
+   "old": [
+    342727,
+    51606,
+    12
+   ],
+   "new": [
+    343048,
+    51606,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::{get,_first}"
+  },
+  "fx19": {
+   "file": "m5/rfc_cases.rs",
+   "line": 1300,
+   "old": [
+    324976,
+    48445,
+    12
+   ],
+   "new": [
+    325191,
+    48445,
+    12
+   ],
+   "class": "typed",
+   "base": "base:collection::get"
+  },
+  "fx20": {
+   "file": "m5/rfc_cases.rs",
+   "line": 2098,
+   "old": [
+    326274,
+    48579,
+    12
+   ],
+   "new": [
+    326471,
+    48579,
+    12
+   ],
+   "class": "typed",
+   "base": "base:core::dispose_as_release"
+  }
+ }
+}

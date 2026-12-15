@@ -1,0 +1,283 @@
+file	line	family	old	new	delta	load set	set baseline delta	residual	status
+m4_8_callable_once.rs	148	typed	(324325, 48332, 12)	(324521, 48332, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	154	typed	(324323, 48241, 12)	(324519, 48241, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	160	typed	(323909, 48402, 12)	(324105, 48402, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	162	typed	(323643, 48457, 12)	(323839, 48457, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	189	typed	(326652, 48737, 12)	(326848, 48737, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	201	typed	(324578, 48464, 12)	(324774, 48464, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	207	typed	(325092, 48483, 12)	(325288, 48483, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	213	typed	(321564, 48071, 12)	(321760, 48071, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	219	typed	(325431, 48605, 12)	(325627, 48605, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	225	typed	(327473, 48734, 12)	(327669, 48734, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	233	typed	(326011, 48450, 12)	(326207, 48450, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	241	typed	(323980, 48357, 12)	(324176, 48357, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	247	typed	(323826, 48307, 12)	(324022, 48307, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	253	typed	(324052, 48335, 12)	(324248, 48335, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	261	typed	(323831, 48311, 12)	(324027, 48311, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	269	typed	(324010, 48375, 12)	(324206, 48375, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	277	typed	(325169, 48524, 12)	(325365, 48524, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	283	typed	(323454, 48231, 12)	(323650, 48231, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_match_boolean_snapshots.rs	577	typed	(426550, 49532, 12)	(426749, 49532, 12)	(199, 0, 0)	base:routine::join	(197, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	594	typed	(427618, 49716, 16)	(427817, 49716, 16)	(199, 0, 0)	base:routine::join	(197, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	608	typed	(428245, 49790, 12)	(428444, 49790, 12)	(199, 0, 0)	base:routine::join	(197, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	617	typed	(426747, 49562, 12)	(426946, 49562, 12)	(199, 0, 0)	base:routine::join	(197, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	626	typed	(427828, 49773, 12)	(428027, 49773, 12)	(199, 0, 0)	base:routine::join	(197, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	786	typed	(324551, 48760, 12)	(324749, 48760, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	794	typed	(324403, 48770, 12)	(324601, 48770, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	802	typed	(324353, 48770, 12)	(324551, 48770, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	810	typed	(324536, 48778, 12)	(324734, 48778, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	818	typed	(325304, 49096, 12)	(325502, 49096, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	829	typed	(325212, 49110, 12)	(325410, 49110, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	840	typed	(324581, 48861, 12)	(324779, 48861, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	851	typed	(325893, 49363, 12)	(326091, 49363, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	862	typed	(325845, 49352, 12)	(326043, 49352, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	873	typed	(325869, 49342, 12)	(326067, 49342, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	884	typed	(325869, 49342, 12)	(326067, 49342, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	892	typed	(325711, 49048, 12)	(325909, 49048, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	903	typed	(325704, 48835, 12)	(325902, 48835, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	917	typed	(325530, 48845, 12)	(325728, 48845, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_match_boolean_snapshots.rs	931	typed	(326616, 49240, 12)	(326814, 49240, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m4_8_scoped_join_caps.rs	179	typed	(428210, 49765, 12)	(428407, 49765, 12)	(197, 0, 0)	base:routine::join	(197, 0, 0)	(0, 0, 0)	stays
+m4_8_scoped_join_caps.rs	190	typed	(486385, 56124, 12)	(486616, 56124, 12)	(231, 0, 0)	base:routine::join	(197, 0, 0)	(34, 0, 0)	moves: per-use charge
+m5/captures.rs	4328	typed	(326151, 48610, 12)	(326347, 48610, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures.rs	4425	typed	(335815, 49867, 12)	(336012, 49867, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/captures.rs	4533	typed	(324325, 48332, 12)	(324521, 48332, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures.rs	4574	typed	(325058, 48452, 12)	(325254, 48452, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures.rs	4580	typed	(324962, 48445, 12)	(325158, 48445, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures.rs	4587	typed	(324886, 48442, 12)	(325082, 48442, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures.rs	4593	typed	(324861, 48437, 12)	(325057, 48437, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures.rs	4602	typed	(325236, 48548, 12)	(325432, 48548, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures.rs	4608	typed	(324809, 48439, 12)	(325005, 48439, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/approval_controls.rs	113	typed	(326777, 48526, 12)	(326974, 48526, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/captures/approval_controls.rs	129	typed	(326558, 48436, 12)	(326755, 48436, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/captures/approval_controls.rs	180	typed	(429638, 50316, 12)	(429836, 50316, 12)	(198, 0, 0)	base:routine::join	(197, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/captures/approval_controls.rs	208	typed	(425942, 49442, 12)	(426139, 49442, 12)	(197, 0, 0)	base:routine::join	(197, 0, 0)	(0, 0, 0)	stays
+m5/captures/borrowed_invocation.rs	252	typed	(323914, 48407, 12)	(324110, 48407, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/borrowed_invocation.rs	264	typed	(321948, 48214, 12)	(322144, 48214, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/borrowed_invocation.rs	280	typed	(325807, 48665, 12)	(326003, 48665, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	110	typed	(325092, 48483, 12)	(325288, 48483, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	200	typed	(332854, 49468, 12)	(333050, 49468, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	277	typed	(323768, 48297, 12)	(323964, 48297, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	285	typed	(323861, 48329, 12)	(324057, 48329, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/captures/declared_shared.rs	293	typed	(324657, 48273, 12)	(324853, 48273, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/graph/inventory.rs	196	typed	(495577, 57543, 12)	(495809, 57543, 12)	(232, 0, 0)	base:routine::join	(197, 0, 0)	(35, 0, 0)	moves: per-use charge
+m5/iteration_option_text.rs	298	typed	(331264, 49620, 12)	(331472, 49620, 12)	(208, 0, 0)	base:empty	(196, 0, 0)	(12, 0, 0)	moves: per-use charge
+m5/iteration_option_text.rs	378	typed	(322444, 48323, 12)	(322644, 48323, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/iteration_postfix.rs	294	typed	(332725, 50015, 12)	(332937, 50015, 12)	(212, 0, 0)	base:empty	(196, 0, 0)	(16, 0, 0)	moves: per-use charge
+m5/iteration_record.rs	123	typed	(384101, 56096, 12)	(384367, 56096, 12)	(266, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(70, 0, 0)	moves: per-use charge
+m5/propagation/exclusive_option_caller.rs	522	typed	(327886, 49000, 12)	(328082, 49000, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	569	typed	(326776, 48821, 12)	(326972, 48821, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	606	typed	(323890, 48451, 12)	(324086, 48451, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	651	typed	(321942, 48190, 12)	(322138, 48190, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	681	typed	(325589, 48706, 12)	(325785, 48706, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	787	typed	(347068, 51999, 12)	(347264, 51999, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	902	typed	(325935, 48579, 12)	(326131, 48579, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	945	typed	(324416, 48529, 12)	(324612, 48529, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	984	typed	(328583, 49057, 12)	(328779, 49057, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1036	typed	(329240, 49228, 12)	(329436, 49228, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1070	typed	(323986, 48499, 12)	(324186, 48499, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1088	typed	(325755, 48716, 12)	(325972, 48716, 12)	(217, 0, 0)	base:collection::get	(196, 0, 0)	(21, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1110	typed	(325678, 48667, 12)	(325891, 48667, 12)	(213, 0, 0)	base:collection::get	(196, 0, 0)	(17, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1143	typed	(323145, 48331, 12)	(323345, 48331, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1158	typed	(322315, 48283, 12)	(322515, 48283, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1181	typed	(342727, 51606, 12)	(343048, 51606, 12)	(321, 0, 0)	base:collection::{get,_first}	(196, 0, 0)	(125, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1253	typed	(325172, 48528, 12)	(325390, 48528, 12)	(218, 0, 0)	base:collection::get	(196, 0, 0)	(22, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1268	typed	(324345, 48480, 12)	(324563, 48480, 12)	(218, 0, 0)	base:collection::get	(196, 0, 0)	(22, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1284	typed	(325103, 48491, 12)	(325321, 48491, 12)	(218, 0, 0)	base:collection::get	(196, 0, 0)	(22, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1300	typed	(324976, 48445, 12)	(325191, 48445, 12)	(215, 0, 0)	base:collection::get	(196, 0, 0)	(19, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1324	typed	(328690, 49089, 12)	(328886, 49089, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1364	typed	(325530, 48594, 12)	(325726, 48594, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1388	typed	(325696, 48642, 12)	(325892, 48642, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1412	typed	(326228, 48714, 12)	(326424, 48714, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1439	typed	(325783, 48683, 12)	(325979, 48683, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1490	typed	(338144, 50421, 12)	(338341, 50421, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1560	typed	(327954, 48743, 12)	(328150, 48743, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1613	typed	(326772, 48819, 12)	(326970, 48819, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1654	typed	(331969, 49632, 12)	(332166, 49632, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1710	typed	(336837, 49967, 12)	(337037, 49967, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1780	typed	(337589, 50492, 12)	(337788, 50492, 12)	(199, 0, 0)	base:empty	(196, 0, 0)	(3, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1822	typed	(328343, 49155, 12)	(328540, 49155, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1847	typed	(331109, 49869, 12)	(331306, 49869, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1872	typed	(328150, 49081, 12)	(328347, 49081, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1905	typed	(328196, 48784, 12)	(328394, 48784, 12)	(198, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	1944	typed	(323509, 48580, 12)	(323705, 48580, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	1981	typed	(434074, 50764, 12)	(434272, 50764, 12)	(198, 0, 0)	base:routine::join	(197, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2023	typed	(324140, 48535, 12)	(324337, 48535, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2035	typed	(323526, 48423, 12)	(323722, 48423, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2062	typed	(329004, 48596, 12)	(329201, 48596, 12)	(197, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2098	typed	(326274, 48579, 12)	(326471, 48579, 12)	(197, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2116	typed	(325153, 48668, 12)	(325353, 48668, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2141	typed	(324130, 48311, 12)	(324327, 48311, 12)	(197, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2160	typed	(324617, 48434, 12)	(324814, 48434, 12)	(197, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2179	typed	(325890, 48459, 12)	(326087, 48459, 12)	(197, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2199	typed	(324487, 48338, 12)	(324689, 48338, 12)	(202, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(6, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2240	typed	(325268, 48571, 12)	(325465, 48571, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2273	typed	(322737, 48306, 12)	(322934, 48306, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2302	typed	(324973, 48470, 12)	(325170, 48470, 12)	(197, 0, 0)	base:empty	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2340	typed	(325048, 48396, 12)	(325244, 48396, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2366	typed	(441761, 51602, 12)	(441960, 51602, 12)	(199, 0, 0)	base:routine::join	(197, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2417	typed	(321265, 48030, 12)	(321461, 48030, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2430	typed	(321653, 48025, 12)	(321849, 48025, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2440	typed	(321264, 48030, 12)	(321460, 48030, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2450	typed	(321263, 48030, 12)	(321459, 48030, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2460	typed	(321263, 48030, 12)	(321459, 48030, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2471	typed	(322687, 48103, 12)	(322883, 48103, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2497	typed	(335114, 49231, 12)	(335310, 49231, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2590	typed	(339875, 49665, 12)	(340071, 49665, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	2921	typed	(323145, 48331, 12)	(323345, 48331, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	2960	typed	(325172, 48528, 12)	(325390, 48528, 12)	(218, 0, 0)	base:empty	(196, 0, 0)	(22, 0, 0)	moves: per-use charge
+m5/rfc_cases.rs	3098	typed	(326272, 48621, 12)	(326468, 48621, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3119	typed	(325434, 48570, 12)	(325630, 48570, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3155	typed	(326574, 48538, 12)	(326770, 48538, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3184	typed	(326581, 48544, 12)	(326777, 48544, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3931	typed	(325240, 48451, 12)	(325436, 48451, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases.rs	3973	typed	(329581, 48820, 12)	(329777, 48820, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	719	typed	(326921, 48863, 12)	(327117, 48863, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	757	typed	(330676, 49188, 12)	(330872, 49188, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	807	typed	(334348, 50042, 12)	(334544, 50042, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	820	typed	(326727, 48897, 12)	(326923, 48897, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	828	typed	(325836, 48551, 12)	(326032, 48551, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	836	typed	(329599, 49318, 12)	(329795, 49318, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	882	typed	(347321, 52310, 12)	(347517, 52310, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	948	typed	(326516, 48743, 12)	(326712, 48743, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	960	typed	(327520, 48791, 12)	(327716, 48791, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	972	typed	(326168, 48782, 12)	(326364, 48782, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	984	typed	(327017, 48861, 12)	(327213, 48861, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	996	typed	(327035, 48819, 12)	(327231, 48819, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1008	typed	(326225, 48695, 12)	(326421, 48695, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1020	typed	(326278, 48724, 12)	(326474, 48724, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1032	typed	(326278, 48724, 12)	(326474, 48724, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1044	typed	(327261, 48900, 12)	(327457, 48900, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1056	typed	(326974, 48874, 12)	(327170, 48874, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1085	typed	(331068, 49093, 12)	(331264, 49093, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1097	typed	(331108, 49031, 12)	(331304, 49031, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1109	typed	(331355, 49137, 12)	(331551, 49137, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1121	typed	(331365, 49141, 12)	(331561, 49141, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1133	typed	(330675, 48942, 12)	(330871, 48942, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1145	typed	(330883, 48997, 12)	(331079, 48997, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1157	typed	(330893, 49001, 12)	(331089, 49001, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1183	typed	(332187, 49185, 12)	(332383, 49185, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1195	typed	(332128, 49079, 12)	(332324, 49079, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1207	typed	(332374, 49185, 12)	(332570, 49185, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1219	typed	(332384, 49189, 12)	(332580, 49189, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1231	typed	(331695, 48990, 12)	(331891, 48990, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1243	typed	(331902, 49045, 12)	(332098, 49045, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1255	typed	(331912, 49049, 12)	(332108, 49049, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1267	typed	(330496, 49034, 12)	(330692, 49034, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1279	typed	(330691, 49030, 12)	(330887, 49030, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1366	typed	(324851, 48436, 12)	(325047, 48436, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1408	typed	(327203, 48971, 12)	(327399, 48971, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1441	typed	(326393, 48757, 12)	(326589, 48757, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1475	typed	(326727, 48897, 12)	(326923, 48897, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1505	typed	(325836, 48551, 12)	(326032, 48551, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1533	typed	(326549, 48768, 12)	(326745, 48768, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1566	typed	(330676, 49188, 12)	(330872, 49188, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1613	typed	(332570, 49836, 12)	(332766, 49836, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1663	typed	(335978, 50295, 12)	(336174, 50295, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1712	typed	(333599, 50086, 12)	(333795, 50086, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1755	typed	(331852, 49894, 12)	(332048, 49894, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1796	typed	(343413, 52244, 12)	(343609, 52244, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1851	typed	(336042, 50920, 12)	(336238, 50920, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1894	typed	(340926, 51129, 12)	(341122, 51129, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	1946	typed	(341084, 50442, 12)	(341280, 50442, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2016	typed	(334335, 49799, 12)	(334531, 49799, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2066	typed	(338880, 50778, 12)	(339076, 50778, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2113	typed	(330974, 49402, 12)	(331170, 49402, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2140	typed	(330905, 49765, 12)	(331101, 49765, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2180	typed	(333523, 49877, 12)	(333719, 49877, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2225	typed	(326439, 48761, 12)	(326635, 48761, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2231	typed	(325972, 48550, 12)	(326168, 48550, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/list_contents.rs	2502	typed	(324583, 48382, 12)	(324779, 48382, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	57	typed	(326934, 48724, 12)	(327130, 48724, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	142	typed	(336565, 50174, 12)	(336761, 50174, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	330	typed	(354921, 52878, 12)	(355117, 52878, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	455	typed	(325937, 48663, 12)	(326133, 48663, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	568	typed	(346312, 52562, 12)	(346508, 52562, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	661	typed	(326723, 48770, 12)	(326919, 48770, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	784	typed	(329993, 48960, 12)	(330189, 48960, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	964	typed	(364573, 54767, 12)	(364769, 54767, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07.rs	1133	typed	(334113, 49203, 12)	(334310, 49203, 12)	(197, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/o07_forms.rs	156	typed	(327600, 48818, 12)	(327796, 48818, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	243	typed	(335044, 49853, 12)	(335240, 49853, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	378	typed	(329000, 49036, 12)	(329196, 49036, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	474	typed	(333412, 49613, 12)	(333608, 49613, 12)	(196, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	568	typed	(321795, 48131, 12)	(321991, 48131, 12)	(196, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	641	typed	(339499, 50937, 12)	(339695, 50937, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_forms.rs	804	typed	(330254, 49401, 12)	(330450, 49401, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	36	typed	(340041, 50960, 12)	(340237, 50960, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	120	typed	(330569, 49327, 12)	(330765, 49327, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	182	typed	(331331, 49449, 12)	(331527, 49449, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	255	typed	(340647, 50673, 12)	(340843, 50673, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	414	typed	(325888, 48611, 12)	(326084, 48611, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	465	typed	(333802, 49641, 12)	(333998, 49641, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	555	typed	(353543, 52319, 12)	(353739, 52319, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	756	typed	(365380, 54877, 12)	(365576, 54877, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	945	typed	(327859, 48816, 12)	(328055, 48816, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	957	typed	(326274, 48681, 12)	(326470, 48681, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o07_self_borrow.rs	988	typed	(325318, 48550, 12)	(325517, 48550, 12)	(199, 0, 0)	base:empty	(196, 0, 0)	(3, 0, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	1002	typed	(323749, 48257, 12)	(323948, 48257, 12)	(199, 0, 0)	base:empty	(196, 0, 0)	(3, 0, 0)	moves: per-use charge
+m5/rfc_cases/o07_self_borrow.rs	1030	typed	(324082, 48462, 12)	(324278, 48462, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	304	typed	(325063, 48462, 12)	(325259, 48462, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	383	typed	(345401, 50550, 14)	(345597, 50550, 14)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	502	typed	(333602, 49443, 12)	(333802, 49443, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases/o12.rs	581	typed	(326067, 48483, 12)	(326263, 48483, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/o12.rs	668	typed	(327965, 48579, 12)	(328162, 48579, 12)	(197, 0, 0)	base:core::dispose_as_release	(196, 0, 0)	(1, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	214	typed	(325298, 48721, 12)	(325498, 48721, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	228	typed	(325230, 48684, 12)	(325430, 48684, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	242	typed	(324322, 48480, 12)	(324520, 48480, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	256	typed	(324244, 48452, 12)	(324442, 48452, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	270	typed	(324668, 48534, 12)	(324866, 48534, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	283	typed	(323361, 48540, 12)	(323561, 48540, 12)	(200, 0, 0)	base:empty	(196, 0, 0)	(4, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	311	typed	(324257, 48454, 12)	(324455, 48454, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	327	typed	(324260, 48454, 12)	(324458, 48454, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	343	typed	(324656, 48512, 12)	(324854, 48512, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	360	typed	(325852, 48556, 12)	(326050, 48556, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/o20.rs	384	typed	(324238, 48463, 12)	(324436, 48463, 12)	(198, 0, 0)	base:empty	(196, 0, 0)	(2, 0, 0)	moves: per-use charge
+m5/rfc_cases/record_contents.rs	47	typed	(333296, 49248, 12)	(333492, 49248, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	97	typed	(328345, 48671, 12)	(328541, 48671, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	110	typed	(324980, 48361, 12)	(325176, 48361, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	259	typed	(346590, 52058, 12)	(346786, 52058, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	325	typed	(332562, 49404, 12)	(332758, 49404, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	411	typed	(329013, 49174, 12)	(329209, 49174, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	429	typed	(328468, 49165, 12)	(328664, 49165, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	490	typed	(325332, 48573, 12)	(325528, 48573, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	514	typed	(326996, 48797, 12)	(327192, 48797, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	532	typed	(324050, 48341, 12)	(324246, 48341, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	555	typed	(325258, 48571, 12)	(325454, 48571, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	578	typed	(325245, 48553, 12)	(325441, 48553, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	643	typed	(330559, 48902, 12)	(330755, 48902, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	655	typed	(330569, 48906, 12)	(330765, 48906, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	667	typed	(331573, 48950, 12)	(331769, 48950, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m5/rfc_cases/record_contents.rs	679	typed	(330141, 48899, 12)	(330337, 48899, 12)	(196, 0, 0)	base:empty	(196, 0, 0)	(0, 0, 0)	stays
+m4_8_callable_once.rs	136	typed	(322066, 48122, 12)	(322262, 48122, 12)	(196, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m4_8_callable_once.rs	142	typed	(321568, 48068, 12)	(321764, 48068, 12)	(196, 0, 0)	-	-	-	unassigned: no source literal in reach
+m4_8_callable_once.rs	290	typed	(371984, 54755, 12)	(372214, 54755, 12)	(230, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m4_8_match_boolean_snapshots.rs	652	typed	(324509, 48760, 12)	(324707, 48760, 12)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	657	typed	(324541, 48772, 12)	(324739, 48772, 12)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	662	typed	(324534, 48772, 12)	(324732, 48772, 12)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	667	typed	(324579, 48777, 12)	(324777, 48777, 12)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	675	typed	(325601, 49010, 12)	(325799, 49010, 12)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	724	typed	(324727, 48892, 12)	(324925, 48892, 12)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_match_boolean_snapshots.rs	730	typed	(324560, 48826, 12)	(324758, 48826, 12)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m4_8_ownership.rs	1800	typed	(371984, 54755, 12)	(372214, 54755, 12)	(230, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/captures/approval_controls.rs	189	typed	(429702, 50017, 13)	(429900, 50017, 13)	(198, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m5/captures/approval_controls.rs	224	typed	(323654, 48245, 12)	(323850, 48245, 12)	(196, 0, 0)	-	-	-	unassigned: calls `join(` but no import of std::routine::join in reach (the fixture is composed elsewhere)
+m5/captures/approval_controls.rs	225	typed	(323655, 48245, 12)	(323851, 48245, 12)	(196, 0, 0)	-	-	-	unassigned: calls `join(` but no import of std::routine::join in reach (the fixture is composed elsewhere)
+m5/declaration_ordinal.rs	90	typed	(326067, 48483, 12)	(326263, 48483, 12)	(196, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/graph/inventory.rs	185	typed	(371984, 54755, 12)	(372214, 54755, 12)	(230, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/rfc_cases.rs	522	typed	(326069, 48655, 12)	(326265, 48655, 12)	(196, 0, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1291	typed	(331007, 49176, 12)	(331203, 49176, 12)	(196, 0, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1303	typed	(331017, 49180, 12)	(331213, 49180, 12)	(196, 0, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1315	typed	(330258, 48941, 12)	(330454, 48941, 12)	(196, 0, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1327	typed	(330463, 48996, 12)	(330659, 48996, 12)	(196, 0, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/list_contents.rs	1339	typed	(330473, 49000, 12)	(330669, 49000, 12)	(196, 0, 0)	-	-	-	unassigned: no source literal in reach
+m5/rfc_cases/o12.rs	662	typed	(327094, 48571, 12)	(327291, 48571, 12)	(197, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::core::dispose as release;)
+m5/scoped_join.rs	1541	typed	(493406, 57528, 12)	(493639, 57528, 12)	(233, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	1543	typed	(493407, 57530, 12)	(493640, 57530, 12)	(233, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	1973	typed	(487043, 56072, 12)	(487274, 56072, 12)	(231, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3208	typed	(445191, 52097, 12)	(445392, 52097, 12)	(201, 0, 0)	-	-	-	unassigned: composed in the test body (the enclosing fn or its users add imports the window lacks: import std::routine::join;)
+m5/scoped_join.rs	3586	typed	(427423, 49682, 12)	(427624, 49682, 12)	(201, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3719	typed	(427468, 49819, 12)	(427665, 49819, 12)	(197, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3753	typed	(405915, 45631, 12)	(406112, 45631, 12)	(197, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3754	typed	(405912, 45628, 12)	(406109, 45628, 12)	(197, 0, 0)	-	-	-	unassigned: another module or a directory fixture
+m5/scoped_join.rs	3755	typed	(405884, 45625, 12)	(406081, 45625, 12)	(197, 0, 0)	-	-	-	unassigned: another module or a directory fixture

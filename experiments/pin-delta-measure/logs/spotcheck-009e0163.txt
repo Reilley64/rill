@@ -1,0 +1,26 @@
+fixture row                                base set                                   fx-base @B         fx-base @C           change    step3 resid  agree
+fx01   rfc_cases.rs:3184                  empty                                  (7068, 498, 0)     (7092, 522, 0)      (24, 24, 0)    (24, 24, 0)    yes
+fx03   o20.rs:256                         empty                                  (4049, 399, 0)     (4069, 419, 0)      (20, 20, 0)    (20, 20, 0)    yes
+fx04   o20.rs:343                         empty                                  (4461, 459, 0)     (4481, 479, 0)      (20, 20, 0)    (20, 20, 0)    yes
+fx05   rfc_cases.rs:1070                  empty                                  (3817, 446, 0)     (3837, 466, 0)      (20, 20, 0)    (20, 20, 0)    yes
+fx06   rfc_cases.rs:3119                  empty                                  (6015, 545, 0)     (6051, 581, 0)      (36, 36, 0)    (36, 36, 0)    yes
+fx07   rfc_cases.rs:1412                  empty                                  (6839, 689, 0)     (6875, 725, 0)      (36, 36, 0)    (36, 36, 0)    yes
+fx08   rfc_cases.rs:2098                  core::dispose_as_release               (5744, 546, 0)     (5780, 582, 0)      (36, 36, 0)    (36, 36, 0)    yes
+fx09   rfc_cases.rs:2430                  empty                                  (1332, -49, 0)   (-1460, -692, 0) (-2792, -643, 0) (-2792, -643, 0)    yes
+fx10   rfc_cases.rs:2450                  empty                                  (1049, -44, 0)   (-1743, -687, 0) (-2792, -643, 0) (-2792, -643, 0)    yes
+fx11   rfc_cases.rs:1268                  collection::get                        (3308, 399, 0)     (516, -244, 0) (-2792, -643, 0) (-2792, -643, 0)    yes
+fx12   o07_self_borrow.rs:1002            empty                                  (3429, 197, 0)     (643, -440, 0) (-2786, -637, 0) (-2786, -637, 0)    yes
+fx13   rfc_cases.rs:1300                  collection::get                        (3846, 378, 0)    (1060, -259, 0) (-2786, -637, 0) (-2786, -637, 0)    yes
+fx14   rfc_cases.rs:1253                  collection::get                        (4141, 461, 0)    (1355, -176, 0) (-2786, -637, 0) (-2786, -637, 0)    yes
+fx15   rfc_cases.rs:606                   empty                                  (4406, 412, 0)     (4434, 440, 0)      (28, 28, 0)    (28, 28, 0)    yes
+fx16   rfc_cases.rs:2340                  empty                                  (5499, 357, 0)     (5527, 385, 0)      (28, 28, 0)    (28, 28, 0)    yes
+fx17   rfc_cases.rs:902                   empty                                  (7079, 540, 0)     (7107, 568, 0)      (28, 28, 0)    (28, 28, 0)    yes
+fx19   record_contents.rs:532             empty                                  (4428, 323, 0)    (1660, -296, 0) (-2768, -619, 0) (-2768, -619, 0)    yes
+fx20   m4_8_match_boolean_sna:617         routine::join                          (4102, 687, 0)     (4122, 707, 0)      (20, 20, 0)    (20, 20, 0)    yes
+fx21   rfc_cases.rs:2471                  empty                                   (2475, 50, 0)    (-308, -584, 0) (-2783, -634, 0) (-2783, -634, 0)    yes
+fx22   rfc_cases.rs:1036                  empty                                (10339, 1252, 0)   (10403, 1316, 0)      (64, 64, 0)    (64, 64, 0)    yes
+fx23   rfc_cases.rs:1088                  collection::get                        (5152, 649, 0)     (5168, 665, 0)      (16, 16, 0)    (16, 16, 0)    yes
+fx24   rfc_cases.rs:1872                  empty                                 (9052, 1084, 0)    (9104, 1136, 0)      (52, 52, 0)    (52, 52, 0)    yes
+fx25   rfc_cases.rs:1822                  empty                                 (9221, 1186, 0)    (9289, 1254, 0)      (68, 68, 0)    (68, 68, 0)    yes
+fx26   rfc_cases.rs:1181                  collection::{get,_first}             (24902, 3618, 0)   (24966, 3682, 0)      (64, 64, 0)    (64, 64, 0)    yes
+24/24 agree

@@ -1,0 +1,240 @@
+=== base:empty
+
+=== base:collection::get
+import std::collection::get;
+=== base:collection::{get,_first}
+import std::collection::{get, first};
+=== base:core::dispose_as_release
+import std::core::dispose as release;
+=== base:core::dispose_as_release+mutex::LockGuard
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+=== base:routine::join
+import std::routine::join;
+=== fx00
+let out = invoke(() => [flag, seed]); return out;
+=== fx01
+type Pair = { left: i32; right: i32 };
+function separate(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  let right = &mut pair.right;
+  *left += 1i32;
+  *right += 2i32;
+  return pair.left + pair.right;
+}
+expect separate() == 6i32;
+=== fx02
+type Pair = { x: &mut i32; y: &mut i32 };
+type Holder = { first: &mut i32; second: &i32 };
+function same(r: &mut i32): &mut i32 { return r; }
+function peek(r: &mut i32): i32 { return *r; }
+function reborrowDirect(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  holder.y = &mut *holder.x;
+  return 0i32;
+}
+function reborrowThenWrite(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  holder.y = &mut *holder.x;
+  *holder.y += 1i32;
+  return 0i32;
+}
+function reborrowLocal(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  let r = &mut *holder.x;
+  holder.y = r;
+  return 0i32;
+}
+function reborrowCall(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  holder.y = same(&mut *holder.x);
+  return 0i32;
+}
+function reborrowParam(h: Pair): i32 {
+  let mut k = h;
+  k.y = &mut *k.x;
+  return 0i32;
+}
+function reborrowShared(): i32 {
+  let mut a = 1i32;
+  let b = 2i32;
+  let mut holder = Holder { first: &mut a, second: &b };
+  holder.second = &*holder.first;
+  return 0i32;
+}
+function siblingReplacedAfter(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  let mut c = 3i32;
+  holder.y = &mut *holder.x;
+  holder.x = &mut c;
+  *holder.x += 1i32;
+  *holder.y += 1i32;
+  return 0i32;
+}
+function reborrowKept(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  let r = &mut *holder.x;
+  return 0i32;
+}
+function reborrowRead(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  let r = &mut *holder.x;
+  return *r;
+}
+function reborrowPassed(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  return peek(&mut *holder.x);
+}
+function reborrowSharedKept(): i32 {
+  let mut a = 1i32;
+  let b = 2i32;
+  let mut holder = Holder { first: &mut a, second: &b };
+  let r = &*holder.first;
+  return *r;
+}
+=== fx03
+let before = current; flag = !flag;
+=== fx04
+type Outer = { lock: LockGuard<i32>; value: i32; }
+function render(outer: Outer): string { let text = `${outer.value}`; return text; }
+=== fx05
+import std::core::dispose as release;
+type Owner = { text: string; }
+implement release(value: Owner): void { dispose(value.text); }
+function replace(old: Owner, next: string): Owner {
+  let mut slot = old;
+  slot = Owner { text: next };
+  return slot;
+}
+function stale(old: Owner, next: string): void {
+  let mut slot = old;
+  let view = &slot;
+  slot = Owner { text: next };
+  let last = view;
+}
+=== fx06
+function aliased(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+=== fx07
+import std::routine::join;
+function probe(flag: bool, outer: bool): void {
+  let debt = Err<bool,i32>(61i32);
+  match (outer) { _ => {
+    match (flag) { _ => {
+      let copy = flag;
+      match (copy) { true if flag => { let _ = debt; }, false if !flag => { let _ = debt; }, _ => {} };
+    } };
+  } };
+}
+=== fx08
+function editAndView<L>(list: L): &i32;
+implement editAndView(list: &mut List<i32>): &i32 { while (true) {} }
+function indexed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let first = (&owned)[0u64];
+  return *view;
+}
+function reborrowed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let again = &mut owned;
+  return *view;
+}
+function disposed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  dispose(owned);
+  return *view;
+}
+function moved(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let other = owned;
+  return *view;
+}
+function escaped(input: List<i32>): &i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  return view;
+}
+=== fx09
+function render(value: i32): string { return `${value}-${1i32}`; }
+=== fx10
+type Outer = { lock: LockGuard<i32>; value: i32; }
+function render(outer: Outer): string { return `${(outer.value)}-${((outer.value))}`; }
+=== fx11
+function remember(slot: &mut &string, source: &string): void { }
+function clear(slot: &mut &string): void { }
+function joined(flag: bool, left: string, right: string, seed: &string): void {
+  let mut slot = seed;
+  if (flag) { remember(&mut slot, &left); } else { remember(&mut slot, &right); }
+  clear(&mut slot);
+  dispose(left);
+  let last = slot;
+}
+function loops(flag: bool, left: string, seed: &string): void {
+  let mut slot = seed;
+  while (flag) { remember(&mut slot, &left); continue; }
+  clear(&mut slot);
+  dispose(left);
+  let last = slot;
+}
+function released(flag: bool, left: string, right: string, seed: &string): void {
+  let mut slot = seed;
+  if (flag) { remember(&mut slot, &left); } else { remember(&mut slot, &right); }
+  clear(&mut slot);
+  let last = slot;
+  dispose(left);
+  dispose(right);
+}
+=== fx12
+import std::collection::get;
+function scalar(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+=== fx13
+type Plain = { v: i32 };
+function disposePlain(): i32 {
+  let h = Plain { v: 1i32 }; dispose(h); return 0i32;
+}
+=== fx14
+import std::collection::get;
+type User = { id: i32 };
+function slot(users: List<&User>): Option<&&User> { return get(&users, 0u64); }
+=== fx15
+import std::collection::get;
+type User = { id: i32 };
+function indexed(users: List<&User>, index: u64): Option<&&User> { return get(&users, index); }
+=== fx16
+import std::collection::{get, first};
+type User = { id: i32 };
+function computed(users: List<&User>, index: u64): Option<&&User> { return get(&users, index + 1u64); }
+function grouped(users: List<&User>): Option<&&User> { return get(&users, (0u64)); }
+function view(users: &List<&User>): Option<&&User> { return get(users, 0u64); }
+function head(users: List<&User>): Option<&&User> { return first(&users); }
+function bound(users: List<&User>): Option<&&User> { let found = get(&users, 0u64); return found; }
+function discarded(users: List<&User>): void { get(&users, 0u64); }
+=== fx17
+import std::collection::get;
+type User = { id: i32 };
+function grouped(users: List<&User>): Option<&&User> { return get(&(users), 0u64); }

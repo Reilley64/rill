@@ -1,0 +1,151 @@
+
+running 1 test
+test probe::probe_sources ... 
+running 1 test
+=== base:empty
+run: typed Checked typed-stats 319955 47439 12, graph Incomplete, work 185088 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 319955 47439 12, graph Incomplete, work 185088 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:collection::get
+run: typed Checked typed-stats 320819 47446 12, graph Incomplete, work 185089 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 320819 47446 12, graph Incomplete, work 185089 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:collection::{get,_first}
+run: typed Checked typed-stats 321676 47451 12, graph Incomplete, work 185089 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 321676 47451 12, graph Incomplete, work 185089 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:core::dispose_as_release
+run: typed Checked typed-stats 320822 47447 12, graph Incomplete, work 185089 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 320822 47447 12, graph Incomplete, work 185089 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:core::dispose_as_release+mutex::LockGuard
+run: typed Checked typed-stats 320841 47453 12, graph Incomplete, work 185090 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 320841 47453 12, graph Incomplete, work 185090 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:routine::join
+run: typed Checked typed-stats 421039 48245 12, graph Incomplete, work 190700 entries 4157 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 421039 48245 12, graph Incomplete, work 190700 entries 4157 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== fx01
+run: typed Checked typed-stats 325279 48005 12, graph SourceRejected, work 189238 entries 4708 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:take Checked mir yes blocked -
+  root main.rill Function:takeAfterReborrow SourceRejected mir no blocked -
+  finding R0201 main.rill@696 "holder.y = &mut *holder.x;" related "&mut *holder.x"
+test: typed Checked typed-stats 325279 48005 12, graph SourceRejected, work 189238 entries 4708 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:take Checked mir yes blocked -
+  root main.rill Function:takeAfterReborrow SourceRejected mir no blocked -
+  finding R0201 main.rill@696 "holder.y = &mut *holder.x;" related "&mut *holder.x"
+=== fx04
+run: typed Checked typed-stats 323667 47825 12, graph Incomplete, work 186786 entries 4341 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+    use Move text@608
+test: typed Checked typed-stats 323667 47825 12, graph Incomplete, work 186786 entries 4341 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+    use Move text@608
+=== fx06
+run: typed Checked typed-stats 322083 47652 12, graph SourceRejected, work 186359 entries 4240 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased SourceRejected mir no blocked -
+  finding R0203 main.rill@564 "dispose(owner)" related "&owner"
+test: typed Checked typed-stats 322083 47652 12, graph SourceRejected, work 186359 entries 4240 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:aliased SourceRejected mir no blocked -
+  finding R0203 main.rill@564 "dispose(owner)" related "&owner"
+=== fx08
+run: typed Checked typed-stats 337467 49744 12, graph SourceRejected, work 198303 entries 5020 depth 6
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:521 Incomplete mir no blocked implement editAndView(list: &mut List<i32>): &i32 { while (true) {} }
+  root main.rill Function:indexed SourceRejected mir no blocked -
+  root main.rill Function:reborrowed SourceRejected mir no blocked -
+  root main.rill Function:disposed SourceRejected mir no blocked -
+  root main.rill Function:moved SourceRejected mir no blocked -
+  root main.rill Function:escaped SourceRejected mir no blocked -
+  finding R0201 main.rill@711 "&owned" related "&mut owned"
+  finding R0201 main.rill@866 "&mut owned" related "&mut owned"
+  finding R0203 main.rill@1004 "dispose(owned)" related "&mut owned"
+  finding R0203 main.rill@1155 "owned" related "&mut owned"
+  finding R0202 main.rill@1288 "return view;" related "owned"
+test: typed Checked typed-stats 337467 49744 12, graph SourceRejected, work 198303 entries 5020 depth 6
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:521 Incomplete mir no blocked implement editAndView(list: &mut List<i32>): &i32 { while (true) {} }
+  root main.rill Function:indexed SourceRejected mir no blocked -
+  root main.rill Function:reborrowed SourceRejected mir no blocked -
+  root main.rill Function:disposed SourceRejected mir no blocked -
+  root main.rill Function:moved SourceRejected mir no blocked -
+  root main.rill Function:escaped SourceRejected mir no blocked -
+  finding R0201 main.rill@711 "&owned" related "&mut owned"
+  finding R0201 main.rill@866 "&mut owned" related "&mut owned"
+  finding R0203 main.rill@1004 "dispose(owned)" related "&mut owned"
+  finding R0203 main.rill@1155 "owned" related "&mut owned"
+  finding R0202 main.rill@1288 "return view;" related "owned"
+=== fx10
+run: typed Checked typed-stats 426948 49046 16, graph Incomplete, work 194021 entries 4412 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:probe Incomplete mir no blocked match (outer) { _ => {\n    match (flag) { _ => {\n      let copy = flag;\n      match (copy) { true if flag => { let _ = debt; }, false if !flag => { let _ = debt; }, _ => {} };\n    } };\n  } }
+test: typed Checked typed-stats 426948 49046 16, graph Incomplete, work 194021 entries 4412 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:probe Incomplete mir no blocked match (outer) { _ => {\n    match (flag) { _ => {\n      let copy = flag;\n      match (copy) { true if flag => { let _ = debt; }, false if !flag => { let _ = debt; }, _ => {} };\n    } };\n  } }
+=== fx12
+run: typed Checked typed-stats 322710 47889 12, graph Incomplete, work 185879 entries 4217 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+    use Copy value@529
+test: typed Checked typed-stats 322710 47889 12, graph Incomplete, work 185879 entries 4217 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+    use Copy value@529
+=== fx14
+run: typed Checked typed-stats 336163 49293 12, graph SourceRejected, work 203549 entries 7569 depth 8
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:remember Checked mir yes blocked -
+  root main.rill Function:clear Checked mir yes blocked -
+  root main.rill Function:joined SourceRejected mir no blocked -
+  root main.rill Function:loops SourceRejected mir no blocked -
+  root main.rill Function:released Checked mir yes blocked -
+    use Copy seed@1135
+    use Copy flag@1147
+    use Copy slot@1256
+    use Copy slot@1256
+  finding R0203 main.rill@798 "dispose(left)" related "&left"
+  finding R0203 main.rill@1000 "dispose(left)" related "&left"
+test: typed Checked typed-stats 336163 49293 12, graph SourceRejected, work 203549 entries 7569 depth 8
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:remember Checked mir yes blocked -
+  root main.rill Function:clear Checked mir yes blocked -
+  root main.rill Function:joined SourceRejected mir no blocked -
+  root main.rill Function:loops SourceRejected mir no blocked -
+  root main.rill Function:released Checked mir yes blocked -
+    use Copy seed@1135
+    use Copy flag@1147
+    use Copy slot@1256
+    use Copy slot@1256
+  finding R0203 main.rill@798 "dispose(left)" related "&left"
+  finding R0203 main.rill@1000 "dispose(left)" related "&left"
+=== fx16
+run: typed Checked typed-stats 325102 48063 12, graph SourceRejected, work 187325 entries 4363 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:slot SourceRejected mir no blocked -
+  finding R0202 main.rill@587 "return get(&users, 0u64);" related "get(&users, 0u64)"
+test: typed Checked typed-stats 325102 48063 12, graph SourceRejected, work 187325 entries 4363 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:slot SourceRejected mir no blocked -
+  finding R0202 main.rill@587 "return get(&users, 0u64);" related "get(&users, 0u64)"
+
+test probe::probe_sources ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 578 filtered out; finished in 2.89s
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 578 filtered out; finished in 3.51s
+

@@ -1,0 +1,191 @@
+{
+ "crates/compiler-tests/tests/m4_3.rs": {
+  "typed": 1
+ },
+ "crates/compiler-tests/tests/m4_8_callable_once.rs": {
+  "typed": 21
+ },
+ "crates/compiler-tests/tests/m4_8_match_boolean_snapshots.rs": {
+  "typed": 34
+ },
+ "crates/compiler-tests/tests/m4_8_ownership.rs": {
+  "typed": 1
+ },
+ "crates/compiler-tests/tests/m4_8_result_use.rs": {
+  "typed": 2
+ },
+ "crates/compiler-tests/tests/m4_8_scoped_join_caps.rs": {
+  "typed": 8
+ },
+ "crates/compiler-tests/tests/m5/call_places.rs": {
+  "typed": 7
+ },
+ "crates/compiler-tests/tests/m5/cancellation.rs": {
+  "graph": 10
+ },
+ "crates/compiler-tests/tests/m5/cancellation/replacement.rs": {
+  "graph": 3
+ },
+ "crates/compiler-tests/tests/m5/captures.rs": {
+  "typed": 11,
+  "graph": 4
+ },
+ "crates/compiler-tests/tests/m5/captures/approval_controls.rs": {
+  "typed": 7
+ },
+ "crates/compiler-tests/tests/m5/captures/borrowed_invocation.rs": {
+  "typed": 3
+ },
+ "crates/compiler-tests/tests/m5/captures/declared_shared.rs": {
+  "typed": 5,
+  "graph": 12
+ },
+ "crates/compiler-tests/tests/m5/declaration_ordinal.rs": {
+  "typed": 1
+ },
+ "crates/compiler-tests/tests/m5/disposers/mixed_wrapper.rs": {
+  "graph": 3
+ },
+ "crates/compiler-tests/tests/m5/disposers/owning_text.rs": {
+  "graph": 6
+ },
+ "crates/compiler-tests/tests/m5/env.rs": {
+  "typed": 1
+ },
+ "crates/compiler-tests/tests/m5/forwarded_results.rs": {
+  "graph": 10
+ },
+ "crates/compiler-tests/tests/m5/get_match.rs": {
+  "graph": 8
+ },
+ "crates/compiler-tests/tests/m5/graph/closed_release.rs": {
+  "graph": 14
+ },
+ "crates/compiler-tests/tests/m5/graph/delivery.rs": {
+  "graph": 37
+ },
+ "crates/compiler-tests/tests/m5/graph/inventory.rs": {
+  "typed": 2,
+  "graph": 5
+ },
+ "crates/compiler-tests/tests/m5/graph/scalar_comparison.rs": {
+  "graph": 3
+ },
+ "crates/compiler-tests/tests/m5/guards/env_carriers.rs": {
+  "graph": 22
+ },
+ "crates/compiler-tests/tests/m5/guards/option.rs": {
+  "graph": 21
+ },
+ "crates/compiler-tests/tests/m5/guards/result.rs": {
+  "graph": 24
+ },
+ "crates/compiler-tests/tests/m5/iteration_option_text.rs": {
+  "typed": 2,
+  "graph": 18
+ },
+ "crates/compiler-tests/tests/m5/iteration_postfix.rs": {
+  "typed": 1,
+  "graph": 6
+ },
+ "crates/compiler-tests/tests/m5/iteration_record.rs": {
+  "typed": 2,
+  "graph": 4
+ },
+ "crates/compiler-tests/tests/m5/iteration_result_use.rs": {
+  "typed": 3
+ },
+ "crates/compiler-tests/tests/m5/iteration_source.rs": {
+  "graph": 6
+ },
+ "crates/compiler-tests/tests/m5/legacy_caps.rs": {
+  "graph": 44,
+  "typed": 2
+ },
+ "crates/compiler-tests/tests/m5/load_on_use.rs": {
+  "graph": 6
+ },
+ "crates/compiler-tests/tests/m5/o05_field_arithmetic.rs": {
+  "graph": 12
+ },
+ "crates/compiler-tests/tests/m5/o15_arithmetic.rs": {
+  "graph": 15
+ },
+ "crates/compiler-tests/tests/m5/o16_join_order.rs": {
+  "graph": 47
+ },
+ "crates/compiler-tests/tests/m5/output.rs": {
+  "typed": 1
+ },
+ "crates/compiler-tests/tests/m5/propagation/closeout.rs": {
+  "graph": 2
+ },
+ "crates/compiler-tests/tests/m5/propagation/exclusive_option_caller.rs": {
+  "graph": 42,
+  "typed": 1
+ },
+ "crates/compiler-tests/tests/m5/propagation/guard_release.rs": {
+  "graph": 2
+ },
+ "crates/compiler-tests/tests/m5/propagation/option_caller.rs": {
+  "graph": 33
+ },
+ "crates/compiler-tests/tests/m5/propagation/result_text.rs": {
+  "graph": 57
+ },
+ "crates/compiler-tests/tests/m5/propagation/staging.rs": {
+  "graph": 7
+ },
+ "crates/compiler-tests/tests/m5/propagation/text_err.rs": {
+  "graph": 73
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases.rs": {
+  "graph": 86,
+  "typed": 81
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs": {
+  "typed": 61,
+  "graph": 69
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/o07.rs": {
+  "typed": 9,
+  "graph": 11
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/o07_forms.rs": {
+  "typed": 7,
+  "graph": 9
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs": {
+  "typed": 13,
+  "graph": 9
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/o10_owned_lists.rs": {
+  "typed": 13,
+  "graph": 6
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/o12.rs": {
+  "graph": 7,
+  "typed": 6
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/o20.rs": {
+  "graph": 12,
+  "typed": 11
+ },
+ "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs": {
+  "typed": 18,
+  "graph": 14
+ },
+ "crates/compiler-tests/tests/m5/scoped_jobs.rs": {
+  "typed": 1
+ },
+ "crates/compiler-tests/tests/m5/scoped_join.rs": {
+  "typed": 14,
+  "graph": 4
+ },
+ "crates/compiler-tests/tests/m5/scoped_join/fresh_result.rs": {
+  "graph": 12
+ },
+ "crates/compiler-tests/tests/m5/std_records.rs": {
+  "graph": 33
+ }
+}

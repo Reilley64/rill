@@ -1,0 +1,5690 @@
+[
+{
+"file": "crates/compiler-tests/tests/m5/captures.rs",
+"line_new": 4451,
+"old": [
+192618,
+5220,
+6
+],
+"new": [
+192979,
+5281,
+6
+],
+"kind": "pin",
+"before": "            let used = graph.statistics();\n            crate::limit::assert_triple(\n                (used.work, used.entries, used.max_depth),\n                (",
+"after": "),\n                \"\",\n            );\n  ",
+"offset_new": 183647
+},
+{
+"file": "crates/compiler-tests/tests/m5/captures.rs",
+"line_new": 4565,
+"old": [
+199894,
+6345,
+6
+],
+"new": [
+200255,
+6406,
+6
+],
+"kind": "pin",
+"before": "            let used = graph.statistics();\n            crate::limit::assert_triple(\n                (used.work, used.entries, used.max_depth),\n                (",
+"after": "),\n                \"\",\n            );\n  ",
+"offset_new": 188925
+},
+{
+"file": "crates/compiler-tests/tests/m5/captures/declared_shared.rs",
+"line_new": 155,
+"old": [
+191766,
+5122,
+6
+],
+"new": [
+192127,
+5183,
+6
+],
+"kind": "pin",
+"before": "            let used = graph.statistics();\n            crate::limit::assert_triple(\n                (used.work, used.entries, used.max_depth),\n                (",
+"after": "),\n                \"\",\n            );\n  ",
+"offset_new": 6410
+},
+{
+"file": "crates/compiler-tests/tests/m5/captures/declared_shared.rs",
+"line_new": 237,
+"old": [
+196958,
+5924,
+6
+],
+"new": [
+197319,
+5985,
+6
+],
+"kind": "pin",
+"before": "            let used = graph.statistics();\n            crate::limit::assert_triple(\n                (used.work, used.entries, used.max_depth),\n                (",
+"after": "),\n                \"\",\n            );\n  ",
+"offset_new": 10281
+},
+{
+"file": "crates/compiler-tests/tests/m5/captures/declared_shared.rs",
+"line_new": 329,
+"old": [
+192861,
+5138,
+6
+],
+"new": [
+193222,
+5199,
+6
+],
+"kind": "pin",
+"before": "receipt, (187_616, 4_040, 3));\n            assert_parent_graph_cap(receipt, (189_791, 4_332, 5));\n            assert_graph_incomplete_at_caps(receipt, &graph, (",
+"after": "));\n        },\n    );\n    probe(\n       ",
+"offset_new": 14723
+},
+{
+"file": "crates/compiler-tests/tests/m5/captures/declared_shared.rs",
+"line_new": 346,
+"old": [
+191859,
+5003,
+5
+],
+"new": [
+192220,
+5064,
+5
+],
+"kind": "pin",
+"before": "(1_927, 46, 3),\n            );\n            assert_parent_graph_cap(receipt, (186_959, 4_049, 3));\n            assert_graph_incomplete_at_caps(receipt, &graph, (",
+"after": "));\n        },\n    );\n    probe(\n       ",
+"offset_new": 15629
+},
+{
+"file": "crates/compiler-tests/tests/m5/captures/declared_shared.rs",
+"line_new": 362,
+"old": [
+191574,
+4987,
+5
+],
+"new": [
+191935,
+5048,
+5
+],
+"kind": "pin",
+"before": "at, caps);\n            }\n            assert_pre_equality_graph_cap(receipt, (186_671, 4_033, 5));\n            assert_graph_incomplete_at_caps(receipt, &graph, (",
+"after": "));\n        },\n    );\n}\n\nfn assert_paren",
+"offset_new": 16518
+},
+{
+"file": "crates/compiler-tests/tests/m5/disposers/mixed_wrapper.rs",
+"line_new": 268,
+"old": [
+203090,
+6516,
+5
+],
+"new": [
+203461,
+6579,
+5
+],
+"kind": "pin",
+"before": "(edge.contract, DependencyContract::ActiveDisposer)));\n\n            assert_pre_equality_graph_cap(receipt, (198_204, 5_550, 5));\n            let pinned = stats(",
+"after": ");\n            crate::limit::assert_stat",
+"offset_new": 10991
+},
+{
+"file": "crates/compiler-tests/tests/m5/disposers/owning_text.rs",
+"line_new": 297,
+"old": [
+203765,
+6819,
+5
+],
+"new": [
+204156,
+6886,
+5
+],
+"kind": "old",
+"before": "63,\n                max_depth: 5,\n            };\n            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));\n            let pinned = stats(",
+"after": ");\n            crate::limit::assert_stat",
+"offset_new": 11090
+},
+{
+"file": "crates/compiler-tests/tests/m5/disposers/owning_text.rs",
+"line_new": 692,
+"old": [
+222380,
+9351,
+5
+],
+"new": [
+222801,
+9424,
+5
+],
+"kind": "pin",
+"before": "ssert_eq!(\n                root.blocked_at().unwrap().span.bytes(),\n                b\"dispose(value.child.text)\"\n            );\n\n            let pinned = stats(",
+"after": ");\n            crate::limit::assert_stat",
+"offset_new": 29239
+},
+{
+"file": "crates/compiler-tests/tests/m5/disposers/owning_text.rs",
+"line_new": 753,
+"old": [
+198093,
+6101,
+5
+],
+"new": [
+198474,
+6166,
+5
+],
+"kind": "pin",
+"before": "tches!(active.dependencies(), [edge]\n                    if edge.contract == DependencyContract::BuiltinDispose));\n            }\n            let pinned = stats(",
+"after": ");\n            crate::limit::assert_stat",
+"offset_new": 32281
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 347,
+"old": [
+201335,
+6127,
+8
+],
+"new": [
+201700,
+6188,
+8
+],
+"kind": "pin",
+"before": "= match (at(&arguments, 1u64)) {\n  Option.Some(given) => given,\n  Option.None => &\\\"world\\\",\n};\nlog(name);\n\",\n        targeted: (4468, 853, 8),\n        graph: (",
+"after": "),\n    },\n    Form {\n        name: \"list",
+"offset_new": 13221
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 359,
+"old": [
+201400,
+6128,
+8
+],
+"new": [
+201765,
+6189,
+8
+],
+"kind": "pin",
+"before": "= match (at(&arguments, 1u64)) {\n  Option.Some(given) => given,\n  Option.None => &\\\"world\\\",\n};\nlog(name);\n\",\n        targeted: (4473, 854, 8),\n        graph: (",
+"after": "),\n    },\n    Form {\n        name: \"borr",
+"offset_new": 13507
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 371,
+"old": [
+201398,
+6128,
+9
+],
+"new": [
+201763,
+6189,
+9
+],
+"kind": "pin",
+"before": "match (at(&(arguments), 1u64)) {\n  Option.Some(given) => given,\n  Option.None => &\\\"world\\\",\n};\nlog(name);\n\",\n        targeted: (4471, 854, 9),\n        graph: (",
+"after": "),\n    },\n    Form {\n        name: \"scru",
+"offset_new": 13795
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 383,
+"old": [
+201399,
+6128,
+9
+],
+"new": [
+201764,
+6189,
+9
+],
+"kind": "pin",
+"before": "match ((at(&arguments, 1u64))) {\n  Option.Some(given) => given,\n  Option.None => &\\\"world\\\",\n};\nlog(name);\n\",\n        targeted: (4472, 854, 9),\n        graph: (",
+"after": "),\n    },\n    Form {\n        name: \"arm ",
+"offset_new": 14086
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 395,
+"old": [
+201526,
+6130,
+8
+],
+"new": [
+201891,
+6191,
+8
+],
+"kind": "pin",
+"before": "h (at(&arguments, 1u64)) {\n  Option.Some(given) => (given),\n  Option.None => (&(\\\"world\\\")),\n};\nlog(name);\n\",\n        targeted: (4479, 856, 8),\n        graph: (",
+"after": "),\n    },\n    Form {\n        name: \"matc",
+"offset_new": 14376
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 407,
+"old": [
+201400,
+6128,
+9
+],
+"new": [
+201765,
+6189,
+9
+],
+"kind": "pin",
+"before": "(match (at(&arguments, 1u64)) {\n  Option.Some(given) => given,\n  Option.None => &\\\"world\\\",\n});\nlog(name);\n\",\n        targeted: (4473, 854, 9),\n        graph: (",
+"after": "),\n    },\n    Form {\n        name: \"scop",
+"offset_new": 14663
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 421,
+"old": [
+201393,
+6126,
+9
+],
+"new": [
+201758,
+6187,
+9
+],
+"kind": "pin",
+"before": "t(&arguments, 1u64)) {\n    Option.Some(given) => given,\n    Option.None => &\\\"world\\\",\n  };\n  log(name);\n}\n\",\n        targeted: (4468, 852, 9),\n        graph: (",
+"after": "),\n    },\n    Form {\n        name: \"gree",
+"offset_new": 14958
+},
+{
+"file": "crates/compiler-tests/tests/m5/get_match.rs",
+"line_new": 435,
+"old": [
+203029,
+6677,
+8
+],
+"new": [
+203394,
+6738,
+8
+],
+"kind": "pin",
+"before": "Option.None => &\\\"world\\\",\n};\nlet mut greeting = \\\"Hello \\\";\nappend(&mut greeting, name);\nlog(&greeting);\n\",\n        targeted: (5580, 1401, 8),\n        graph: (",
+"after": "),\n    },\n];\n\n#[test]\nfn grouped_and_sco",
+"offset_new": 15306
+},
+{
+"file": "crates/compiler-tests/tests/m5/graph/closed_release.rs",
+"line_new": 665,
+"old": [
+190341,
+4992,
+5
+],
+"new": [
+190702,
+5053,
+5
+],
+"kind": "pin",
+"before": "  entries: 76,\n                    max_depth: 3,\n                },\n                \"\",\n            );\n            let exact = AnalysisLimits {\n                ",
+"after": ",\n            };\n            crate::limi",
+"offset_new": 25761
+},
+{
+"file": "crates/compiler-tests/tests/m5/graph/inventory.rs",
+"line_new": 172,
+"old": [
+207624,
+5825,
+5
+],
+"new": [
+207986,
+5886,
+5
+],
+"kind": "pin",
+"before": "      name: \"baseline\",\n            main: BASELINE_MAIN.into(),\n            standard_modules: 17,\n            typed: [494_563, 62_869, 12],\n            graph: [",
+"after": "],\n            pre_equality_graph: [202_",
+"offset_new": 5608
+},
+{
+"file": "crates/compiler-tests/tests/m5/graph/inventory.rs",
+"line_new": 183,
+"old": [
+249470,
+27592,
+10
+],
+"new": [
+249833,
+27653,
+10
+],
+"kind": "pin",
+"before": ": \"shared\",\n            main: format!(\"{BASELINE_MAIN}{JOIN}\"),\n            standard_modules: 18,\n            typed: [515_494, 65_940, 12],\n            graph: [",
+"after": "],\n            pre_equality_graph: [243_",
+"offset_new": 6000
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 61,
+"old": [
+201983,
+6003,
+6
+],
+"new": [
+202348,
+6064,
+6
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (8987, 790, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"text_",
+"offset_new": 1895
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 87,
+"old": [
+201460,
+5917,
+6
+],
+"new": [
+201825,
+5978,
+6
+],
+"kind": "pin",
+"before": "all implement panic(message: string): never\",\n            \"8: none\",\n            \"finish startup\",\n        ],\n        targeted: (8799, 710, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"bool_",
+"offset_new": 2679
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 119,
+"old": [
+202016,
+6023,
+6
+],
+"new": [
+202381,
+6084,
+6
+],
+"kind": "pin",
+"before": " \"10: call implement panic(message: string): never\",\n            \"11: none\",\n            \"return\",\n        ],\n        targeted: (9016, 808, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"bool_",
+"offset_new": 3589
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 146,
+"old": [
+201481,
+5932,
+6
+],
+"new": [
+201846,
+5993,
+6
+],
+"kind": "pin",
+"before": "all implement panic(message: string): never\",\n            \"9: none\",\n            \"finish startup\",\n        ],\n        targeted: (8820, 725, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"wild_",
+"offset_new": 4400
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 174,
+"old": [
+201674,
+5932,
+6
+],
+"new": [
+202039,
+5993,
+6
+],
+"kind": "pin",
+"before": "   \"7: call implement panic(message: string): never\",\n            \"8: none\",\n            \"return\",\n        ],\n        targeted: (8850, 716, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"param",
+"offset_new": 5185
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 204,
+"old": [
+200107,
+5723,
+6
+],
+"new": [
+200472,
+5784,
+6
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (5741, 494, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"group",
+"offset_new": 5987
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 235,
+"old": [
+202109,
+6005,
+8
+],
+"new": [
+202474,
+6066,
+8
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (8999, 794, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"group",
+"offset_new": 6871
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 261,
+"old": [
+201586,
+5919,
+8
+],
+"new": [
+201951,
+5980,
+8
+],
+"kind": "pin",
+"before": "all implement panic(message: string): never\",\n            \"8: none\",\n            \"finish startup\",\n        ],\n        targeted: (8811, 714, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"group",
+"offset_new": 7665
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 293,
+"old": [
+202142,
+6025,
+8
+],
+"new": [
+202507,
+6086,
+8
+],
+"kind": "pin",
+"before": " \"10: call implement panic(message: string): never\",\n            \"11: none\",\n            \"return\",\n        ],\n        targeted: (9028, 812, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"else_",
+"offset_new": 8585
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 324,
+"old": [
+202263,
+6050,
+7
+],
+"new": [
+202628,
+6111,
+7
+],
+"kind": "pin",
+"before": " \"10: call implement panic(message: string): never\",\n            \"11: none\",\n            \"return\",\n        ],\n        targeted: (9208, 838, 7),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"else_",
+"offset_new": 9521
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 352,
+"old": [
+201875,
+5944,
+6
+],
+"new": [
+202240,
+6005,
+6
+],
+"kind": "pin",
+"before": "   \"7: call implement panic(message: string): never\",\n            \"8: none\",\n            \"return\",\n        ],\n        targeted: (8878, 731, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"guard",
+"offset_new": 10338
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 366,
+"old": [
+191093,
+4953,
+5
+],
+"new": [
+191454,
+5014,
+5
+],
+"kind": "pin",
+"before": "ard let value = first(true) else { return; }\n}\n\"#,\n        root: \"run\",\n        trace: &[\"0: none\", \"return\"],\n        targeted: (1898, 26, 2),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"neste",
+"offset_new": 10708
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 396,
+"old": [
+201814,
+5943,
+7
+],
+"new": [
+202179,
+6004,
+7
+],
+"kind": "pin",
+"before": "   \"7: call implement panic(message: string): never\",\n            \"8: none\",\n            \"return\",\n        ],\n        targeted: (8875, 729, 7),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"in_if",
+"offset_new": 11521
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 432,
+"old": [
+202153,
+6032,
+8
+],
+"new": [
+202518,
+6093,
+8
+],
+"kind": "pin",
+"before": "g): never\",\n            \"11: none\",\n            \"return\",\n            \"no:\",\n            \"goto 7\",\n        ],\n        targeted: (9042, 821, 8),\n        graph: (",
+"after": "),\n    },\n];\n\nconst B3_ROWS: [Row; 6] = ",
+"offset_new": 12510
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 469,
+"old": [
+194480,
+5778,
+6
+],
+"new": [
+194841,
+5839,
+6
+],
+"kind": "pin",
+"before": "ore\",\n            \"12: end empty first(flag)\",\n            \"13: cleanup []\",\n            \"goto 8\",\n        ],\n        targeted: (6854, 881, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"exit_",
+"offset_new": 13565
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 502,
+"old": [
+194163,
+5660,
+8
+],
+"new": [
+194524,
+5721,
+8
+],
+"kind": "pin",
+"before": "first(true)\",\n            \"10: cleanup [drop held]\",\n            \"11: none\",\n            \"return\",\n        ],\n        targeted: (6596, 762, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"exit_",
+"offset_new": 14460
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 534,
+"old": [
+194152,
+5650,
+8
+],
+"new": [
+194513,
+5711,
+8
+],
+"kind": "pin",
+"before": "          \"9: end empty first(true)\",\n            \"10: cleanup [drop held]\",\n            \"goto 8\",\n        ],\n        targeted: (6585, 752, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"exit_",
+"offset_new": 15337
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 564,
+"old": [
+201958,
+5989,
+6
+],
+"new": [
+202323,
+6050,
+6
+],
+"kind": "pin",
+"before": "   \"8: call implement panic(message: string): never\",\n            \"9: none\",\n            \"return\",\n        ],\n        targeted: (8961, 776, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"never",
+"offset_new": 16197
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 596,
+"old": [
+202743,
+6077,
+6
+],
+"new": [
+203108,
+6138,
+6
+],
+"kind": "pin",
+"before": "   \"9: call function fail(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (11137, 893, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"never",
+"offset_new": 17134
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/option.rs",
+"line_new": 622,
+"old": [
+201978,
+5925,
+6
+],
+"new": [
+202343,
+5986,
+6
+],
+"kind": "pin",
+"before": "           \"6: call function fail(): never\",\n            \"7: none\",\n            \"finish startup\",\n        ],\n        targeted: (10816, 739, 6),\n        graph: (",
+"after": "),\n    },\n];\n\n#[test]\nfn guard_let_over_",
+"offset_new": 17912
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 35,
+"old": [
+202054,
+6010,
+6
+],
+"new": [
+202419,
+6071,
+6
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (9001, 798, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"bool_",
+"offset_new": 986
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 66,
+"old": [
+202058,
+6012,
+6
+],
+"new": [
+202423,
+6073,
+6
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (9001, 798, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"bool_",
+"offset_new": 1875
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 92,
+"old": [
+201540,
+5930,
+6
+],
+"new": [
+201905,
+5991,
+6
+],
+"kind": "pin",
+"before": "all implement panic(message: string): never\",\n            \"8: none\",\n            \"finish startup\",\n        ],\n        targeted: (8822, 724, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"text_",
+"offset_new": 2666
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 123,
+"old": [
+202054,
+6010,
+6
+],
+"new": [
+202419,
+6071,
+6
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (9001, 798, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"text_",
+"offset_new": 3565
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 149,
+"old": [
+201540,
+5930,
+6
+],
+"new": [
+201905,
+5991,
+6
+],
+"kind": "pin",
+"before": "all implement panic(message: string): never\",\n            \"8: none\",\n            \"finish startup\",\n        ],\n        targeted: (8822, 724, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"group",
+"offset_new": 4366
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 180,
+"old": [
+202184,
+6014,
+8
+],
+"new": [
+202549,
+6075,
+8
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (9013, 802, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"group",
+"offset_new": 5260
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 206,
+"old": [
+201666,
+5932,
+8
+],
+"new": [
+202031,
+5993,
+8
+],
+"kind": "pin",
+"before": "all implement panic(message: string): never\",\n            \"8: none\",\n            \"finish startup\",\n        ],\n        targeted: (8834, 728, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"neste",
+"offset_new": 6056
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 236,
+"old": [
+201889,
+5952,
+7
+],
+"new": [
+202254,
+6013,
+7
+],
+"kind": "pin",
+"before": "   \"7: call implement panic(message: string): never\",\n            \"8: none\",\n            \"return\",\n        ],\n        targeted: (8889, 737, 7),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"in_lo",
+"offset_new": 6876
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 268,
+"old": [
+202092,
+6003,
+8
+],
+"new": [
+202457,
+6064,
+8
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (8978, 790, 8),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"dead_",
+"offset_new": 7751
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 288,
+"old": [
+200474,
+5614,
+6
+],
+"new": [
+200839,
+5675,
+6
+],
+"kind": "pin",
+"before": "   \"1: call implement panic(message: string): never\",\n            \"2: none\",\n            \"return\",\n        ],\n        targeted: (4296, 103, 4),\n        graph: (",
+"after": "),\n    },\n];\n\nconst B3_ROWS: [Row; 4] = ",
+"offset_new": 8270
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 318,
+"old": [
+201682,
+5902,
+6
+],
+"new": [
+202047,
+5963,
+6
+],
+"kind": "pin",
+"before": "   \"6: call implement panic(message: string): never\",\n            \"7: none\",\n            \"return\",\n        ],\n        targeted: (8797, 685, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"param",
+"offset_new": 9061
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 348,
+"old": [
+200172,
+5724,
+6
+],
+"new": [
+200537,
+5785,
+6
+],
+"kind": "pin",
+"before": "  \"9: call implement panic(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (5747, 495, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"never",
+"offset_new": 9879
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 380,
+"old": [
+202818,
+6086,
+6
+],
+"new": [
+203183,
+6147,
+6
+],
+"kind": "pin",
+"before": "   \"9: call function fail(message: string): never\",\n            \"10: none\",\n            \"return\",\n        ],\n        targeted: (11153, 902, 6),\n        graph: (",
+"after": "),\n    },\n    Row {\n        name: \"else_",
+"offset_new": 10827
+},
+{
+"file": "crates/compiler-tests/tests/m5/guards/result.rs",
+"line_new": 411,
+"old": [
+202340,
+6060,
+7
+],
+"new": [
+202705,
+6121,
+7
+],
+"kind": "pin",
+"before": " \"10: call implement panic(message: string): never\",\n            \"11: none\",\n            \"return\",\n        ],\n        targeted: (9222, 846, 7),\n        graph: (",
+"after": "),\n    },\n];\n\n#[test]\nfn guard_let_over_",
+"offset_new": 11770
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 59,
+"old": [
+249470,
+27592,
+10
+],
+"new": [
+249833,
+27653,
+10
+],
+"kind": "tsv",
+"before": "\ttyped\ttest\tIncomplete\t495404\t62354\t12\nshared\t-\tstandard-modules\tnormal\t18\t-\t-\t-\nshared\t-\ttyped\tnormal\tChecked\t515494\t65940\t12\nshared\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nshared\tmain.rill#Function:joined\tbody\tn",
+"offset_new": 4439
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 64,
+"old": [
+249470,
+27592,
+10
+],
+"new": [
+249833,
+27653,
+10
+],
+"kind": "tsv",
+"before": "ined\tgraph-root\tnormal\tChecked/Checked\t-\t-\t-\nshared\t-\tstandard-modules\ttest\t18\t-\t-\t-\nshared\t-\ttyped\ttest\tChecked\t515494\t65940\t12\nshared\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nshared\tmain.rill#Function:joined\tbody\tt",
+"offset_new": 4711
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 69,
+"old": [
+249470,
+27592,
+10
+],
+"new": [
+249833,
+27653,
+10
+],
+"kind": "tsv",
+"before": "ned\tgraph-root\ttest\tChecked/Checked\t-\t-\t-\nalias\t-\tstandard-modules\tnormal\t18\t-\t-\t-\nalias\t-\ttyped\tnormal\tChecked\t515498\t65941\t12\nalias\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nalias\tmain.rill#Function:joined\tbody\tno",
+"offset_new": 4982
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 74,
+"old": [
+249470,
+27592,
+10
+],
+"new": [
+249833,
+27653,
+10
+],
+"kind": "tsv",
+"before": ":joined\tgraph-root\tnormal\tChecked/Checked\t-\t-\t-\nalias\t-\tstandard-modules\ttest\t18\t-\t-\t-\nalias\t-\ttyped\ttest\tChecked\t515498\t65941\t12\nalias\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nalias\tmain.rill#Function:joined\tbody\tte",
+"offset_new": 5249
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 79,
+"old": [
+220487,
+7203,
+10
+],
+"new": [
+220850,
+7264,
+10
+],
+"kind": "tsv",
+"before": "est\tChecked/Checked\t-\t-\t-\ncompeting\t-\tstandard-modules\tnormal\t18\t-\t-\t-\ncompeting\t-\ttyped\tnormal\tChecked\t515571\t65951\t12\ncompeting\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\ncompeting\tmain.rill#Function:joined\tbod",
+"offset_new": 5534
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 84,
+"old": [
+220487,
+7203,
+10
+],
+"new": [
+220850,
+7264,
+10
+],
+"kind": "tsv",
+"before": "ceRejected/SourceRejected\t-\t-\t-\ncompeting\t-\tstandard-modules\ttest\t18\t-\t-\t-\ncompeting\t-\ttyped\ttest\tChecked\t515571\t65951\t12\ncompeting\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\ncompeting\tmain.rill#Function:joined\tbod",
+"offset_new": 5842
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 89,
+"old": [
+215364,
+6148,
+10
+],
+"new": [
+215727,
+6209,
+10
+],
+"kind": "tsv",
+"before": "ourceRejected/SourceRejected\t-\t-\t-\nescape\t-\tstandard-modules\tnormal\t18\t-\t-\t-\nescape\t-\ttyped\tnormal\tChecked\t509396\t64940\t12\nescape\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\nescape\tmain.rill#Function:joined\tbody\tn",
+"offset_new": 6143
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 94,
+"old": [
+215364,
+6148,
+10
+],
+"new": [
+215727,
+6209,
+10
+],
+"kind": "tsv",
+"before": "rmal\tSourceRejected/SourceRejected\t-\t-\t-\nescape\t-\tstandard-modules\ttest\t18\t-\t-\t-\nescape\t-\ttyped\ttest\tChecked\t509396\t64940\t12\nescape\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\nescape\tmain.rill#Function:joined\tbody\tt",
+"offset_new": 6436
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 99,
+"old": [
+238606,
+21377,
+7
+],
+"new": [
+238969,
+21438,
+7
+],
+"kind": "tsv",
+"before": "ed\t-\t-\t-\nslot-escape-good\t-\tstandard-modules\tnormal\t18\t-\t-\t-\nslot-escape-good\t-\ttyped\tnormal\tChecked\t509549\t64913\t12\nslot-escape-good\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nslot-escape-good\tmain.rill#Function:joi",
+"offset_new": 6757
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 104,
+"old": [
+238606,
+21377,
+7
+],
+"new": [
+238969,
+21438,
+7
+],
+"kind": "tsv",
+"before": "/Checked\t-\t-\t-\nslot-escape-good\t-\tstandard-modules\ttest\t18\t-\t-\t-\nslot-escape-good\t-\ttyped\ttest\tChecked\t509549\t64913\t12\nslot-escape-good\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nslot-escape-good\tmain.rill#Function:joi",
+"offset_new": 7077
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 109,
+"old": [
+238984,
+21383,
+11
+],
+"new": [
+239347,
+21444,
+11
+],
+"kind": "tsv",
+"before": "aph-root\ttest\tChecked/Checked\t-\t-\t-\ngrouped\t-\tstandard-modules\tnormal\t18\t-\t-\t-\ngrouped\t-\ttyped\tnormal\tChecked\t511176\t65307\t13\ngrouped\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\ngrouped\tmain.rill#Function:joined\tbody\t",
+"offset_new": 7372
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 114,
+"old": [
+238984,
+21383,
+11
+],
+"new": [
+239347,
+21444,
+11
+],
+"kind": "tsv",
+"before": "d\tgraph-root\tnormal\tChecked/Checked\t-\t-\t-\ngrouped\t-\tstandard-modules\ttest\t18\t-\t-\t-\ngrouped\t-\ttyped\ttest\tChecked\t511176\t65307\t13\ngrouped\t-\tgraph\ttest\tIncomplete\t",
+"after": "\ngrouped\tmain.rill#Function:joined\tbody\t",
+"offset_new": 7649
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 119,
+"old": [
+241409,
+21869,
+7
+],
+"new": [
+241772,
+21930,
+7
+],
+"kind": "tsv",
+"before": "ed/Checked\t-\t-\t-\nrelease-live\t-\tstandard-modules\tnormal\t18\t-\t-\t-\nrelease-live\t-\ttyped\tnormal\tChecked\t513549\t65384\t12\nrelease-live\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\nrelease-live\tmain.rill#Function:joined\t",
+"offset_new": 7947
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 124,
+"old": [
+241409,
+21869,
+7
+],
+"new": [
+241772,
+21930,
+7
+],
+"kind": "tsv",
+"before": "\tChecked/Checked\t-\t-\t-\nrelease-live\t-\tstandard-modules\ttest\t18\t-\t-\t-\nrelease-live\t-\ttyped\ttest\tChecked\t513549\t65384\t12\nrelease-live\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\nrelease-live\tmain.rill#Function:joined\t",
+"offset_new": 8251
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 129,
+"old": [
+242243,
+22151,
+7
+],
+"new": [
+242606,
+22212,
+7
+],
+"kind": "tsv",
+"before": "ked/Checked\t-\t-\t-\nrelease-after\t-\tstandard-modules\tnormal\t18\t-\t-\t-\nrelease-after\t-\ttyped\tnormal\tChecked\t513634\t65424\t12\nrelease-after\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nrelease-after\tmain.rill#Function:joined",
+"offset_new": 8556
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 134,
+"old": [
+242243,
+22151,
+7
+],
+"new": [
+242606,
+22212,
+7
+],
+"kind": "tsv",
+"before": "l\tChecked/Checked\t-\t-\t-\nrelease-after\t-\tstandard-modules\ttest\t18\t-\t-\t-\nrelease-after\t-\ttyped\ttest\tChecked\t513634\t65424\t12\nrelease-after\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nrelease-after\tmain.rill#Function:joined",
+"offset_new": 8861
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 139,
+"old": [
+218135,
+6556,
+10
+],
+"new": [
+218498,
+6617,
+10
+],
+"kind": "tsv",
+"before": "Checked\t-\t-\t-\ndisjoint-live\t-\tstandard-modules\tnormal\t18\t-\t-\t-\ndisjoint-live\t-\ttyped\tnormal\tChecked\t513385\t65914\t12\ndisjoint-live\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\ndisjoint-live\tmain.rill#Function:joined",
+"offset_new": 9172
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 144,
+"old": [
+218135,
+6556,
+10
+],
+"new": [
+218498,
+6617,
+10
+],
+"kind": "tsv",
+"before": "ourceRejected\t-\t-\t-\ndisjoint-live\t-\tstandard-modules\ttest\t18\t-\t-\t-\ndisjoint-live\t-\ttyped\ttest\tChecked\t513385\t65914\t12\ndisjoint-live\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\ndisjoint-live\tmain.rill#Function:joined",
+"offset_new": 9500
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 149,
+"old": [
+254424,
+33834,
+10
+],
+"new": [
+254787,
+33895,
+10
+],
+"kind": "tsv",
+"before": "rceRejected\t-\t-\t-\ndisjoint-dead\t-\tstandard-modules\tnormal\t18\t-\t-\t-\ndisjoint-dead\t-\ttyped\tnormal\tChecked\t513386\t65916\t12\ndisjoint-dead\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\ndisjoint-dead\tmain.rill#Function:joined",
+"offset_new": 9826
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 154,
+"old": [
+254424,
+33834,
+10
+],
+"new": [
+254787,
+33895,
+10
+],
+"kind": "tsv",
+"before": "l\tChecked/Checked\t-\t-\t-\ndisjoint-dead\t-\tstandard-modules\ttest\t18\t-\t-\t-\ndisjoint-dead\t-\ttyped\ttest\tChecked\t513386\t65916\t12\ndisjoint-dead\t-\tgraph\ttest\tIncomplete\t",
+"after": "\ndisjoint-dead\tmain.rill#Function:joined",
+"offset_new": 10133
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 167,
+"old": [
+246103,
+26804,
+11
+],
+"new": [
+246466,
+26865,
+11
+],
+"kind": "tsv",
+"before": "lete\t504645\t63681\t12\nresult-order\t-\tstandard-modules\tnormal\t18\t-\t-\t-\nresult-order\t-\ttyped\tnormal\tChecked\t511532\t65493\t12\nresult-order\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nresult-order\tmain.rill#Function:ordered",
+"offset_new": 10855
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 172,
+"old": [
+246103,
+26804,
+11
+],
+"new": [
+246466,
+26865,
+11
+],
+"kind": "tsv",
+"before": "rmal\tChecked/Checked\t-\t-\t-\nresult-order\t-\tstandard-modules\ttest\t18\t-\t-\t-\nresult-order\t-\ttyped\ttest\tChecked\t511532\t65493\t12\nresult-order\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nresult-order\tmain.rill#Function:ordered",
+"offset_new": 11159
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 181,
+"old": [
+196691,
+5821,
+6
+],
+"new": [
+197052,
+5882,
+6
+],
+"kind": "tsv",
+"before": "Incomplete\t503899\t63372\t12\nfixed-list\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nfixed-list\t-\ttyped\tnormal\tChecked\t447862\t57309\t12\nfixed-list\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nfixed-list\tmain.rill#Startup\troot\tnorma",
+"offset_new": 11677
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 198,
+"old": [
+196691,
+5821,
+6
+],
+"new": [
+197052,
+5882,
+6
+],
+"kind": "tsv",
+"before": "oot\tnormal\tChecked/Checked\t-\t-\t-\nfixed-list\t-\tstandard-modules\ttest\t17\t-\t-\t-\nfixed-list\t-\ttyped\ttest\tChecked\t447862\t57309\t12\nfixed-list\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nfixed-list\tmain.rill#Startup\troot\ttest\t",
+"offset_new": 12821
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 215,
+"old": [
+208629,
+9092,
+5
+],
+"new": [
+209000,
+9155,
+5
+],
+"kind": "tsv",
+"before": "-\t-\t-\nfixed-replacement\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nfixed-replacement\t-\ttyped\tnormal\tChecked\t448672\t56985\t12\nfixed-replacement\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nfixed-replacement\tmain.rill#Startup\troo",
+"offset_new": 13964
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 234,
+"old": [
+208629,
+9092,
+5
+],
+"new": [
+209000,
+9155,
+5
+],
+"kind": "tsv",
+"before": "ecked\t-\t-\t-\nfixed-replacement\t-\tstandard-modules\ttest\t17\t-\t-\t-\nfixed-replacement\t-\ttyped\ttest\tChecked\t448672\t56985\t12\nfixed-replacement\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nfixed-replacement\tmain.rill#Startup\troo",
+"offset_new": 15467
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 253,
+"old": [
+194979,
+5796,
+6
+],
+"new": [
+195340,
+5857,
+6
+],
+"kind": "tsv",
+"before": "Checked\t-\t-\t-\nfwcap-literal\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nfwcap-literal\t-\ttyped\tnormal\tChecked\t440667\t56532\t12\nfwcap-literal\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\nfwcap-literal\tmain.rill#Startup\troot\tno",
+"offset_new": 16936
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 264,
+"old": [
+194979,
+5796,
+6
+],
+"new": [
+195340,
+5857,
+6
+],
+"kind": "tsv",
+"before": "ected/Checked\t-\t-\t-\nfwcap-literal\t-\tstandard-modules\ttest\t17\t-\t-\t-\nfwcap-literal\t-\ttyped\ttest\tChecked\t440667\t56532\t12\nfwcap-literal\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\nfwcap-literal\tmain.rill#Startup\troot\tte",
+"offset_new": 17711
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 275,
+"old": [
+195111,
+5798,
+7
+],
+"new": [
+195472,
+5859,
+7
+],
+"kind": "tsv",
+"before": "Checked\t-\t-\t-\nfwcap-grouped\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nfwcap-grouped\t-\ttyped\tnormal\tChecked\t440930\t56578\t12\nfwcap-grouped\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\nfwcap-grouped\tmain.rill#Startup\troot\tno",
+"offset_new": 18476
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 286,
+"old": [
+195111,
+5798,
+7
+],
+"new": [
+195472,
+5859,
+7
+],
+"kind": "tsv",
+"before": "ected/Checked\t-\t-\t-\nfwcap-grouped\t-\tstandard-modules\ttest\t17\t-\t-\t-\nfwcap-grouped\t-\ttyped\ttest\tChecked\t440930\t56578\t12\nfwcap-grouped\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\nfwcap-grouped\tmain.rill#Startup\troot\tte",
+"offset_new": 19251
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 297,
+"old": [
+190993,
+5080,
+5
+],
+"new": [
+191354,
+5141,
+5
+],
+"kind": "tsv",
+"before": "ecked\t-\t-\t-\nfwcap-unrelated\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nfwcap-unrelated\t-\ttyped\tnormal\tChecked\t436435\t55832\t12\nfwcap-unrelated\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nfwcap-unrelated\tmain.rill#Startup\troot\t",
+"offset_new": 20018
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 306,
+"old": [
+190993,
+5080,
+5
+],
+"new": [
+191354,
+5141,
+5
+],
+"kind": "tsv",
+"before": "ked/Checked\t-\t-\t-\nfwcap-unrelated\t-\tstandard-modules\ttest\t17\t-\t-\t-\nfwcap-unrelated\t-\ttyped\ttest\tChecked\t436435\t55832\t12\nfwcap-unrelated\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nfwcap-unrelated\tmain.rill#Startup\troot\t",
+"offset_new": 20619
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 315,
+"old": [
+195227,
+5830,
+7
+],
+"new": [
+195588,
+5891,
+7
+],
+"kind": "tsv",
+"before": "-\nfwcap-outer-guard\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nfwcap-outer-guard\t-\ttyped\tnormal\tChecked\t440732\t56555\t12\nfwcap-outer-guard\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\nfwcap-outer-guard\tmain.rill#Startup\troo",
+"offset_new": 21224
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 326,
+"old": [
+195227,
+5830,
+7
+],
+"new": [
+195588,
+5891,
+7
+],
+"kind": "tsv",
+"before": "d\t-\t-\t-\nfwcap-outer-guard\t-\tstandard-modules\ttest\t17\t-\t-\t-\nfwcap-outer-guard\t-\ttyped\ttest\tChecked\t440732\t56555\t12\nfwcap-outer-guard\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\nfwcap-outer-guard\tmain.rill#Startup\troo",
+"offset_new": 22043
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 550,
+"old": [
+190145,
+4947,
+5
+],
+"new": [
+190506,
+5008,
+5
+],
+"kind": "tsv",
+"before": "imit.\nd3-implicit-guard\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nd3-implicit-guard\t-\ttyped\tnormal\tChecked\t434420\t55714\t12\nd3-implicit-guard\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nd3-implicit-guard\tmain.rill#Function:im",
+"offset_new": 39086
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 554,
+"old": [
+190145,
+4947,
+5
+],
+"new": [
+190506,
+5008,
+5
+],
+"kind": "tsv",
+"before": "ecked\t-\t-\t-\nd3-implicit-guard\t-\tstandard-modules\ttest\t17\t-\t-\t-\nd3-implicit-guard\t-\ttyped\ttest\tChecked\t434420\t55714\t12\nd3-implicit-guard\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nd3-implicit-guard\tmain.rill#Function:im",
+"offset_new": 39334
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 558,
+"old": [
+203090,
+6516,
+5
+],
+"new": [
+203461,
+6579,
+5
+],
+"kind": "tsv",
+"before": "ed\t-\t-\t-\nd1-mixed-wrapper\t-\tstandard-modules\tnormal\t17\t-\t-\t-\nd1-mixed-wrapper\t-\ttyped\tnormal\tChecked\t458526\t58187\t12\nd1-mixed-wrapper\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nd1-mixed-wrapper\tmain.rill#Function:mix",
+"offset_new": 39583
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 564,
+"old": [
+203090,
+6516,
+5
+],
+"new": [
+203461,
+6579,
+5
+],
+"kind": "tsv",
+"before": "/Checked\t-\t-\t-\nd1-mixed-wrapper\t-\tstandard-modules\ttest\t17\t-\t-\t-\nd1-mixed-wrapper\t-\ttyped\ttest\tChecked\t458526\t58187\t12\nd1-mixed-wrapper\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nd1-mixed-wrapper\tmain.rill#Function:mix",
+"offset_new": 40012
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 573,
+"old": [
+251336,
+15488,
+11
+],
+"new": [
+251707,
+15551,
+11
+],
+"kind": "tsv",
+"before": " foreign-rc rejected flip Checked -> SourceRejected with R0202 at `*slot = &flag;` (RFC 0007,\n# cancellation exits).\nretaining-rc\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\nretaining-rc\tmain.rill#Function:nestedG",
+"offset_new": 40802
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 578,
+"old": [
+204492,
+7899,
+11
+],
+"new": [
+204853,
+7960,
+11
+],
+"kind": "tsv",
+"before": "aph-root\tnormal\tSourceRejected/Checked\t-\t-\t-\nretaining-rc\tmain.rill#Function:infeasibleOuter\troot\tnormal\tChecked\t10661\t2458\t6\nsafe-rc\t-\tgraph\tnormal\tIncomplete\t",
+"after": "\nsafe-rc\tmain.rill#Function:nestedGoodWi",
+"offset_new": 41195
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 580,
+"old": [
+198192,
+6153,
+6
+],
+"new": [
+198553,
+6214,
+6
+],
+"kind": "tsv",
+"before": "graph\tnormal\tIncomplete\t204853\t7960\t11\nsafe-rc\tmain.rill#Function:nestedGoodWithOwner\troot\tnormal\tChecked\t10544\t2355\t6\nforeign-rc\t-\tgraph\tnormal\tSourceRejected\t",
+"after": "\nforeign-rc\tmain.rill#Function:rejected\t",
+"offset_new": 41331
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 583,
+"old": [
+251336,
+15488,
+11
+],
+"new": [
+251707,
+15551,
+11
+],
+"kind": "tsv",
+"before": "normal\tSourceRejected\t7756\t944\t6\nforeign-rc\tmain.rill#Function:rejected\tgraph-root\tnormal\tSourceRejected/Checked\t-\t-\t-\nretaining-rc\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\nretaining-rc\tmain.rill#Function:nestedG",
+"offset_new": 41549
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 588,
+"old": [
+204492,
+7899,
+11
+],
+"new": [
+204853,
+7960,
+11
+],
+"kind": "tsv",
+"before": "ler\tgraph-root\ttest\tSourceRejected/Checked\t-\t-\t-\nretaining-rc\tmain.rill#Function:infeasibleOuter\troot\ttest\tChecked\t10661\t2458\t6\nsafe-rc\t-\tgraph\ttest\tIncomplete\t",
+"after": "\nsafe-rc\tmain.rill#Function:nestedGoodWi",
+"offset_new": 41932
+},
+{
+"file": "crates/compiler-tests/tests/m5/legacy-caps.tsv",
+"line_new": 590,
+"old": [
+198192,
+6153,
+6
+],
+"new": [
+198553,
+6214,
+6
+],
+"kind": "tsv",
+"before": "-rc\t-\tgraph\ttest\tIncomplete\t204853\t7960\t11\nsafe-rc\tmain.rill#Function:nestedGoodWithOwner\troot\ttest\tChecked\t10544\t2355\t6\nforeign-rc\t-\tgraph\ttest\tSourceRejected\t",
+"after": "\nforeign-rc\tmain.rill#Function:rejected\t",
+"offset_new": 42064
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 55,
+"old": [
+229849,
+25969,
+10
+],
+"new": [
+230211,
+26030,
+10
+],
+"kind": "pin",
+"before": "ir[0] == 13i32 || pair[1] == 29i32; }\"####,\n        blocker: r####\"pair[0] == 13i32 || pair[1] == 29i32\"####,\n        targeted: (2416, 137, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 1671
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 62,
+"old": [
+229663,
+25966,
+10
+],
+"new": [
+230025,
+26027,
+10
+],
+"kind": "pin",
+"before": "joined(input); return pair[0] == 13i32 && true; }\"####,\n        blocker: r####\"pair[0] == 13i32 && true\"####,\n        targeted: (2410, 134, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 1992
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 69,
+"old": [
+229539,
+25964,
+10
+],
+"new": [
+229901,
+26025,
+10
+],
+"kind": "pin",
+"before": "32]; let pair = joined(input); return pair[0] != 13i32; }\"####,\n        blocker: r####\"pair[0] != 13i32\"####,\n        targeted: (2406, 132, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 2298
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 76,
+"old": [
+230159,
+25974,
+10
+],
+"new": [
+230521,
+26035,
+10
+],
+"kind": "pin",
+"before": "pair[0] == 1i32; }\"####,\n        blocker: r####\"pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32\"####,\n        targeted: (2426, 142, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 2678
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 83,
+"old": [
+228852,
+25887,
+10
+],
+"new": [
+229214,
+25948,
+10
+],
+"kind": "pin",
+"before": "ist<i32>): bool { return (&input)[0u64] == 13i32; }\"####,\n        blocker: r####\"(&input)[0u64] == 13i32\"####,\n        targeted: (2020, 55, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 2949
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 90,
+"old": [
+229348,
+25895,
+10
+],
+"new": [
+229710,
+25956,
+10
+],
+"kind": "pin",
+"before": "input)[1u64] == 29i32; }\"####,\n        blocker: r####\"(&input)[0u64] == 13i32 && (&input)[1u64] == 29i32\"####,\n        targeted: (2036, 63, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 3278
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 97,
+"old": [
+229580,
+25960,
+10
+],
+"new": [
+229942,
+26021,
+10
+],
+"kind": "pin",
+"before": " pair[1] == 29i32) { } return true; }\"####,\n        blocker: r####\"pair[0] == 13i32 && pair[1] == 29i32\"####,\n        targeted: (2388, 128, 4),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 3588
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 104,
+"old": [
+229711,
+25964,
+10
+],
+"new": [
+230073,
+26025,
+10
+],
+"kind": "pin",
+"before": "i32) { return true; } return false; }\"####,\n        blocker: r####\"pair[0] == 13i32 && pair[1] == 29i32\"####,\n        targeted: (2399, 132, 5),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 3906
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 111,
+"old": [
+228771,
+25886,
+10
+],
+"new": [
+229133,
+25947,
+10
+],
+"kind": "pin",
+"before": "on f(pair: &[i32, i32]): bool { return pair[0] == 13i32; }\"####,\n        blocker: r####\"pair[0] == 13i32\"####,\n        targeted: (1999, 54, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 4162
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 118,
+"old": [
+229645,
+26021,
+10
+],
+"new": [
+230007,
+26082,
+10
+],
+"kind": "pin",
+"before": "i32, i32], i32]): bool { return pair[0][1] == 13i32; }\"####,\n        blocker: r####\"pair[0][1] == 13i32\"####,\n        targeted: (2753, 189, 3),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 4429
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 125,
+"old": [
+228901,
+25895,
+10
+],
+"new": [
+229263,
+25956,
+10
+],
+"kind": "pin",
+"before": "on f(): bool { let input: List<i32> = []; dispose(input); return true; }\"####,\n        blocker: r####\"[]\"####,\n        targeted: (2069, 63, 5),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 4686
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 132,
+"old": [
+229095,
+25904,
+10
+],
+"new": [
+229457,
+25965,
+10
+],
+"kind": "pin",
+"before": "et input: List<i32> = [13i32, a]; dispose(input); return true; }\"####,\n        blocker: r####\"[13i32, a]\"####,\n        targeted: (2082, 72, 5),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 4965
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 139,
+"old": [
+229219,
+25906,
+10
+],
+"new": [
+229581,
+25967,
+10
+],
+"kind": "pin",
+"before": "<i32> = [13i32, a + 1i32]; dispose(input); return true; }\"####,\n        blocker: r####\"[13i32, a + 1i32]\"####,\n        targeted: (2086, 74, 5),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 5256
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 146,
+"old": [
+229087,
+25898,
+10
+],
+"new": [
+229449,
+25959,
+10
+],
+"kind": "pin",
+"before": "st<i32> = [(13i32), 29i32]; dispose(input); return true; }\"####,\n        blocker: r####\"[(13i32), 29i32]\"####,\n        targeted: (2075, 66, 5),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 5543
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 153,
+"old": [
+229087,
+25898,
+10
+],
+"new": [
+229449,
+25959,
+10
+],
+"kind": "pin",
+"before": "List<i32> = [-13i32, 29i32]; dispose(input); return true; }\"####,\n        blocker: r####\"[-13i32, 29i32]\"####,\n        targeted: (2075, 66, 5),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 5824
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 160,
+"old": [
+228944,
+25881,
+10
+],
+"new": [
+229306,
+25942,
+10
+],
+"kind": "pin",
+"before": "let input: List<i64> = [13i64, 29i64]; dispose(input); return true; }\"####,\n        blocker: r####\"input\"####,\n        targeted: (1992, 49, 1),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 6094
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 167,
+"old": [
+228944,
+25881,
+10
+],
+"new": [
+229306,
+25942,
+10
+],
+"kind": "pin",
+"before": "let input: List<bool> = [true, false]; dispose(input); return true; }\"####,\n        blocker: r####\"input\"####,\n        targeted: (1992, 49, 1),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 6365
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 174,
+"old": [
+228944,
+25881,
+10
+],
+"new": [
+229306,
+25942,
+10
+],
+"kind": "pin",
+"before": " let input: List<string> = [\"a\", \"b\"]; dispose(input); return true; }\"####,\n        blocker: r####\"input\"####,\n        targeted: (1992, 49, 1),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 6635
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 181,
+"old": [
+228510,
+25874,
+10
+],
+"new": [
+228872,
+25935,
+10
+],
+"kind": "pin",
+"before": "ce: r####\"function f(): List<i32> { return [13i32, 29i32]; }\"####,\n        blocker: r####\"[13i32, 29i32]\"####,\n        targeted: (1979, 42, 2),\n        graph: (",
+"after": "),\n    },\n    Sibling {\n        label: \"",
+"offset_new": 6877
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 188,
+"old": [
+228618,
+25887,
+10
+],
+"new": [
+228980,
+25948,
+10
+],
+"kind": "pin",
+"before": "ction f(): bool { let input = [13i32, 29i32]; return true; }\"####,\n        blocker: r####\"[13i32, 29i32]\"####,\n        targeted: (2026, 55, 3),\n        graph: (",
+"after": "),\n    },\n];\n\nconst ADMITTED: &[Admitted",
+"offset_new": 7137
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 198,
+"old": [
+230426,
+26426,
+10
+],
+"new": [
+230788,
+26487,
+10
+],
+"kind": "pin",
+"before": "bool { { let ok = pair[0] == 13i32 && pair[1] == 29i32; } return true; }\"####,\n        completion: \"Checked\",\n        targeted: (3233, 594, 6),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Co",
+"offset_new": 7453
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 231,
+"old": [
+230379,
+26428,
+10
+],
+"new": [
+230741,
+26489,
+10
+],
+"kind": "pin",
+"before": "32]): bool { let ok = pair[0] == 13i32 && pair[1] == 29i32; return ok; }\"####,\n        completion: \"Checked\",\n        targeted: (3246, 596, 5),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Co",
+"offset_new": 8824
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 264,
+"old": [
+230070,
+26327,
+10
+],
+"new": [
+230432,
+26388,
+10
+],
+"kind": "pin",
+"before": "pair: [i32, i32]): bool { return pair[0] == 13i32 && pair[1] == 29i32; }\"####,\n        completion: \"Checked\",\n        targeted: (3058, 495, 5),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Co",
+"offset_new": 10174
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 295,
+"old": [
+229328,
+26080,
+10
+],
+"new": [
+229690,
+26141,
+10
+],
+"kind": "pin",
+"before": "e: r####\"function f(pair: [i32, i32]): bool { return pair[0] == 13i32; }\"####,\n        completion: \"Checked\",\n        targeted: (2616, 248, 4),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Co",
+"offset_new": 11381
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 310,
+"old": [
+230078,
+26329,
+10
+],
+"new": [
+230440,
+26390,
+10
+],
+"kind": "pin",
+"before": "pair: [i32, i32]): bool { return 13i32 == pair[0] && 29i32 == pair[1]; }\"####,\n        completion: \"Checked\",\n        targeted: (3066, 497, 5),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 11996
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 341,
+"old": [
+230326,
+26331,
+10
+],
+"new": [
+230688,
+26392,
+10
+],
+"kind": "pin",
+"before": "32, i32]): bool { return ((pair[0] == 13i32)) && ((pair[1] == 29i32)); }\"####,\n        completion: \"Checked\",\n        targeted: (3074, 499, 7),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Co",
+"offset_new": 13225
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 381,
+"old": [
+230326,
+26331,
+10
+],
+"new": [
+230688,
+26392,
+10
+],
+"kind": "pin",
+"before": "32, i32]): bool { return (pair[0]) == (13i32) && (pair[1]) == (29i32); }\"####,\n        completion: \"Checked\",\n        targeted: (3074, 499, 6),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Co",
+"offset_new": 14650
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 421,
+"old": [
+230097,
+26240,
+10
+],
+"new": [
+230459,
+26301,
+10
+],
+"kind": "pin",
+"before": "r: [i32, i32] = [1i32, 2i32]; pair[0] = 5i32; return pair[0] == 13i32; }\"####,\n        completion: \"Checked\",\n        targeted: (2905, 408, 4),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 16094
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 448,
+"old": [
+229765,
+26247,
+10
+],
+"new": [
+230127,
+26308,
+10
+],
+"kind": "pin",
+"before": "tion f(a: i32, b: i32): bool { return a + b == 13i32 && a * 2i32 == b; }\"####,\n        completion: \"Checked\",\n        targeted: (2692, 415, 6),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Ch",
+"offset_new": 17190
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 473,
+"old": [
+229863,
+26186,
+10
+],
+"new": [
+230225,
+26247,
+10
+],
+"kind": "pin",
+"before": "i32; } function f(): bool { return seven() == 7i32 && seven() == 8i32; }\"####,\n        completion: \"Checked\",\n        targeted: (4568, 392, 5),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Ca",
+"offset_new": 18315
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 500,
+"old": [
+229227,
+26045,
+10
+],
+"new": [
+229589,
+26106,
+10
+],
+"kind": "pin",
+"before": "): bool { let input: List<i32> = [13i32]; dispose(input); return true; }\"####,\n        completion: \"Checked\",\n        targeted: (2334, 212, 5),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 19389
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 524,
+"old": [
+229364,
+26088,
+10
+],
+"new": [
+229726,
+26149,
+10
+],
+"kind": "pin",
+"before": " { let input: List<i32> = [13i32, 29i32]; dispose(input); return true; }\"####,\n        completion: \"Checked\",\n        targeted: (2411, 255, 5),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 20314
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 549,
+"old": [
+228965,
+26014,
+10
+],
+"new": [
+229327,
+26075,
+10
+],
+"kind": "pin",
+"before": "nction f(): bool { let input: List<i32> = [13i32, 29i32]; return true; }\"####,\n        completion: \"Checked\",\n        targeted: (2252, 181, 4),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 21289
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 571,
+"old": [
+229364,
+26088,
+10
+],
+"new": [
+229726,
+26149,
+10
+],
+"kind": "pin",
+"before": "et mut input: List<i32> = [13i32, 29i32]; dispose(input); return true; }\"####,\n        completion: \"Checked\",\n        targeted: (2411, 255, 5),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 22100
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 596,
+"old": [
+229428,
+26089,
+10
+],
+"new": [
+229790,
+26150,
+10
+],
+"kind": "pin",
+"before": " let input: List<i32> = [13i32, 29i32]; dispose(input); } return true; }\"####,\n        completion: \"Checked\",\n        targeted: (2415, 256, 6),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 23105
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 621,
+"old": [
+229883,
+26240,
+10
+],
+"new": [
+230245,
+26301,
+10
+],
+"kind": "pin",
+"before": " let input: List<i32> = [13i32, 29i32]; dispose(input); } return true; }\"####,\n        completion: \"Checked\",\n        targeted: (2689, 407, 7),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"Co",
+"offset_new": 24116
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 656,
+"old": [
+229661,
+26067,
+10
+],
+"new": [
+230023,
+26128,
+10
+],
+"kind": "pin",
+"before": "32>): void { dispose(input); } function f(): void { g([13i32, 29i32]); }\"####,\n        completion: \"Checked\",\n        targeted: (4409, 278, 6),\n        graph: (",
+"after": "),\n        sequence: &[\n            (\"In",
+"offset_new": 25525
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 671,
+"old": [
+229631,
+26091,
+10
+],
+"new": [
+229993,
+26152,
+10
+],
+"kind": "pin",
+"before": " = [13i32, 29i32]; dispose(input); dispose(input); return true; }\"####,\n        completion: \"SourceRejected\",\n        targeted: (2437, 258, 5),\n        graph: (",
+"after": "),\n        sequence: &[],\n    },\n];\n\nfn ",
+"offset_new": 26156
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 959,
+"old": [
+231474,
+26678,
+10
+],
+"new": [
+231836,
+26739,
+10
+],
+"kind": "pin",
+"before": "ct::<Vec<_>>(),\n                [\"joinedOrder()\"],\n                \"{context}\"\n            );\n            crate::limit::assert_stats(whole.statistics(), stats((",
+"after": ")), context);\n            assert_eq!(who",
+"offset_new": 35559
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 1001,
+"old": [
+249470,
+27592,
+10
+],
+"new": [
+249833,
+27653,
+10
+],
+"kind": "pin",
+"before": "app = request.entry.parent().unwrap();\n            for (fixture, (max_work, max_entries, max_depth), new) in [\n                (\"shared\", (243522, 26094, 10), (",
+"after": ")),\n                (\"alias\", (243522, 2",
+"offset_new": 37069
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 1002,
+"old": [
+249470,
+27592,
+10
+],
+"new": [
+249833,
+27653,
+10
+],
+"kind": "pin",
+"before": "_work, max_entries, max_depth), new) in [\n                (\"shared\", (243522, 26094, 10), (249833, 27653, 10)),\n                (\"alias\", (243522, 26094, 10), (",
+"after": ")),\n                (\"competing\", (21453",
+"offset_new": 37138
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 1003,
+"old": [
+220487,
+7203,
+10
+],
+"new": [
+220850,
+7264,
+10
+],
+"kind": "pin",
+"before": "3522, 26094, 10), (249833, 27653, 10)),\n                (\"alias\", (243522, 26094, 10), (249833, 27653, 10)),\n                (\"competing\", (214539, 5705, 10), (",
+"after": ")),\n            ] {\n                for ",
+"offset_new": 37210
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 1181,
+"old": [
+230070,
+26327,
+10
+],
+"new": [
+230432,
+26388,
+10
+],
+"kind": "pin",
+"before": "         .collect::<Vec<_>>(),\n                \"{context}\"\n            );\n            let (targeted, graph) = if depth == 5 {\n                ((3058, 495, 5), (",
+"after": "))\n            } else {\n                ",
+"offset_new": 44242
+},
+{
+"file": "crates/compiler-tests/tests/m5/o16_join_order.rs",
+"line_new": 1183,
+"old": [
+230326,
+26331,
+10
+],
+"new": [
+230688,
+26392,
+10
+],
+"kind": "pin",
+"before": "           let (targeted, graph) = if depth == 5 {\n                ((3058, 495, 5), (230432, 26388, 10))\n            } else {\n                ((3074, 499, 7), (",
+"after": "))\n            };\n            replay_cap",
+"offset_new": 44317
+},
+{
+"file": "crates/compiler-tests/tests/m5/propagation/closeout.rs",
+"line_new": 113,
+"old": [
+207946,
+8299,
+6
+],
+"new": [
+208307,
+8360,
+6
+],
+"kind": "pin",
+"before": "         };\n            assert_pre_equality_graph_cap(receipt, (203_035, 7_345, 6));\n            crate::limit::assert_triple((s.work, s.entries, s.max_depth), (",
+"after": "), \"\");\n            let again = analyze_",
+"offset_new": 4463
+},
+{
+"file": "crates/compiler-tests/tests/m5/propagation/staging.rs",
+"line_new": 499,
+"old": [
+245281,
+14950,
+10
+],
+"new": [
+245642,
+15011,
+10
+],
+"kind": "pin",
+"before": "&lower(name, short));\n                }\n            }\n\n            assert_pre_equality_graph_cap(receipt, (240_330, 13_996, 10));\n            let whole = stats(",
+"after": ");\n            crate::limit::assert_stat",
+"offset_new": 19738
+},
+{
+"file": "crates/compiler-tests/tests/m5/propagation/staging.rs",
+"line_new": 737,
+"old": [
+226424,
+10801,
+9
+],
+"new": [
+226785,
+10862,
+9
+],
+"kind": "pin",
+"before": "t(&lower(name, short));\n                }\n            }\n\n            assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));\n            let whole = stats(",
+"after": ");\n            crate::limit::assert_stat",
+"offset_new": 30135
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 506,
+"old": [
+195339,
+6004,
+6
+],
+"new": [
+195700,
+6065,
+6
+],
+"kind": "pin",
+"before": "ed(Point { x: 2, y: 3 }).x == 3i32;\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (439239, 56289, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 16863
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 548,
+"old": [
+194906,
+5824,
+6
+],
+"new": [
+195267,
+5885,
+6
+],
+"kind": "pin",
+"before": "iew.x;\n}\nexpect selected() == 9i32;\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (439826, 56477, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 17983
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 585,
+"old": [
+192028,
+5229,
+6
+],
+"new": [
+192389,
+5290,
+6
+],
+"kind": "pin",
+"before": "*view;\n}\nexpect carried() == 42i32;\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (437043, 56063, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 18959
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 620,
+"old": [
+190468,
+5006,
+5
+],
+"new": [
+190829,
+5067,
+5
+],
+"kind": "pin",
+"before": "cond = first;\n  return first;\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (434330, 55758, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 19858
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 650,
+"old": [
+194622,
+6108,
+5
+],
+"new": [
+194983,
+6169,
+5
+],
+"kind": "pin",
+"before": "right;\n}\nexpect separate() == 6i32;\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (438295, 56329, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 20673
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 753,
+"old": [
+218840,
+10554,
+5
+],
+"new": [
+219201,
+10615,
+5
+],
+"kind": "pin",
+"before": "*left += 1i32;\n  return 1i32;\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (461992, 60062, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((20",
+"offset_new": 23227
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 864,
+"old": [
+193676,
+5519,
+6
+],
+"new": [
+194037,
+5580,
+6
+],
+"kind": "pin",
+"before": "n value;\n}\nexpect result() == 3i32;\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (439721, 56191, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 26661
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 907,
+"old": [
+192032,
+5198,
+5
+],
+"new": [
+192393,
+5259,
+5
+],
+"kind": "pin",
+"before": "i32;\n  return *holder.second;\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (436827, 56130, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 27848
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 943,
+"old": [
+196665,
+6091,
+6
+],
+"new": [
+197026,
+6152,
+6
+],
+"kind": "pin",
+"before": " 1, y: 2 };\n  *slot = &local;\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (441853, 56746, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 28819
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 991,
+"old": [
+194966,
+5461,
+6
+],
+"new": [
+195328,
+5522,
+6
+],
+"kind": "pin",
+"before": "d: 1 };\n  retain(dst, &user);\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (443050, 56957, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 30277
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1025,
+"old": [
+192621,
+5432,
+6
+],
+"new": [
+192982,
+5493,
+6
+],
+"kind": "pin",
+"before": "  return Option.None;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (436437, 56089, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 31228
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1043,
+"old": [
+191898,
+5183,
+5
+],
+"new": [
+192259,
+5244,
+5
+],
+"kind": "pin",
+"before": "et(&users, 0u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438651, 56313, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 31809
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1065,
+"old": [
+191982,
+5194,
+5
+],
+"new": [
+192343,
+5255,
+5
+],
+"kind": "pin",
+"before": "t(&users, index); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438548, 56275, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 32564
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1129,
+"old": [
+195680,
+5068,
+5
+],
+"new": [
+196041,
+5129,
+5
+],
+"kind": "pin",
+"before": "User>): void { get(&users, 0u64); }\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (459306, 59335, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((19",
+"offset_new": 34769
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1192,
+"old": [
+190685,
+4931,
+5
+],
+"new": [
+191046,
+4992,
+5
+],
+"kind": "pin",
+"before": "rn get(&users, 0u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438651, 56313, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 36661
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1211,
+"old": [
+190619,
+4930,
+5
+],
+"new": [
+190980,
+4991,
+5
+],
+"kind": "pin",
+"before": "rn get(&users, 0u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (437795, 56243, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 37271
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1231,
+"old": [
+190561,
+4929,
+5
+],
+"new": [
+190922,
+4990,
+5
+],
+"kind": "pin",
+"before": "rn get(&users, 0u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438562, 56276, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 37899
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1251,
+"old": [
+190768,
+4938,
+5
+],
+"new": [
+191129,
+4999,
+5
+],
+"kind": "pin",
+"before": " get(&(users), 0u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438436, 56262, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 38532
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1285,
+"old": [
+194964,
+5420,
+6
+],
+"new": [
+195326,
+5481,
+6
+],
+"kind": "pin",
+"before": "ole = &owned;\n  return value;\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (442481, 56818, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 39465
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1322,
+"old": [
+192403,
+4968,
+5
+],
+"new": [
+192765,
+5029,
+5
+],
+"kind": "pin",
+"before": "ned);\n  return total;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438754, 56246, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 40524
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1346,
+"old": [
+192589,
+4971,
+5
+],
+"new": [
+192951,
+5032,
+5
+],
+"kind": "pin",
+"before": "ned);\n  return *view;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438928, 56294, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 41264
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1370,
+"old": [
+192652,
+4972,
+5
+],
+"new": [
+193014,
+5033,
+5
+],
+"kind": "pin",
+"before": "ed));\n  return *view;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (439504, 56366, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 42021
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1397,
+"old": [
+192913,
+4987,
+5
+],
+"new": [
+193275,
+5048,
+5
+],
+"kind": "pin",
+"before": "w;\n  }\n  return 0i32;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (439015, 56335, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 42825
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1447,
+"old": [
+199119,
+5840,
+6
+],
+"new": [
+199481,
+5901,
+6
+],
+"kind": "pin",
+"before": "w(&mut owned);\n  return view;\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (453800, 58282, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: None,\n  ",
+"offset_new": 44199
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1517,
+"old": [
+195756,
+5912,
+9
+],
+"new": [
+196117,
+5973,
+9
+],
+"kind": "pin",
+"before": ": &string { return &\"static\"; }\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (441537, 56388, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 46410
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1570,
+"old": [
+194686,
+5851,
+6
+],
+"new": [
+195047,
+5912,
+6
+],
+"kind": "pin",
+"before": " let last = slot;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (440166, 56497, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 47977
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1611,
+"old": [
+196279,
+5917,
+8
+],
+"new": [
+196641,
+5978,
+8
+],
+"kind": "pin",
+"before": " let last = slot;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (446694, 57372, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 49431
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1664,
+"old": [
+208183,
+8389,
+8
+],
+"new": [
+208544,
+8450,
+8
+],
+"kind": "pin",
+"before": "pose(left);\n  dispose(right);\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (453993, 57777, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: None,\n  ",
+"offset_new": 51126
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1732,
+"old": [
+204947,
+7390,
+8
+],
+"new": [
+205309,
+7451,
+8
+],
+"kind": "pin",
+"before": "pose(left);\n  dispose(right);\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (453959, 58298, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: None,\n  ",
+"offset_new": 53215
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1770,
+"old": [
+193275,
+4994,
+5
+],
+"new": [
+193637,
+5055,
+5
+],
+"kind": "pin",
+"before": ");\n  let last = slot;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (441912, 56895, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 54341
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1795,
+"old": [
+193783,
+5006,
+5
+],
+"new": [
+194145,
+5067,
+5
+],
+"kind": "pin",
+"before": ");\n  let last = slot;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (444803, 57653, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 55261
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1820,
+"old": [
+193078,
+4987,
+5
+],
+"new": [
+193440,
+5048,
+5
+],
+"kind": "pin",
+"before": ");\n  let last = slot;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (441734, 56777, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 56090
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1853,
+"old": [
+198243,
+6193,
+5
+],
+"new": [
+198614,
+6256,
+5
+],
+"kind": "pin",
+"before": "t: next };\n  let last = view;\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (441689, 56473, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((19",
+"offset_new": 57035
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1892,
+"old": [
+192571,
+5316,
+6
+],
+"new": [
+192932,
+5377,
+6
+],
+"kind": "pin",
+"before": "econd;\n}\nexpect counter() == 12i32;\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (436346, 56199, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 58077
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1929,
+"old": [
+231474,
+26678,
+10
+],
+"new": [
+231836,
+26739,
+10
+],
+"kind": "pin",
+"before": "] == 29i32;\n}\nexpect joinedOrder();\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (452644, 58617, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((22",
+"offset_new": 59116
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 1983,
+"old": [
+192300,
+5320,
+5
+],
+"new": [
+192661,
+5381,
+5
+],
+"kind": "pin",
+"before": ";\n  return job();\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (436031, 56038, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 60686
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2010,
+"old": [
+192584,
+5204,
+5
+],
+"new": [
+192955,
+5267,
+5
+],
+"kind": "pin",
+"before": ": string { return value.keep; }\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (442250, 56274, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 61608
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2046,
+"old": [
+194033,
+5626,
+5
+],
+"new": [
+194404,
+5689,
+5
+],
+"kind": "pin",
+"before": "older = Holder { view: &source };\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (439251, 56213, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 62676
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2064,
+"old": [
+191243,
+5131,
+5
+],
+"new": [
+191604,
+5192,
+5
+],
+"kind": "pin",
+"before": " `${outer.value}-${outer.value}`; }\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (437618, 56258, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((18",
+"offset_new": 63223
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2167,
+"old": [
+192875,
+5389,
+5
+],
+"new": [
+193236,
+5450,
+5
+],
+"kind": "pin",
+"before": "let last = other;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438624, 56216, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 66785
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2200,
+"old": [
+190945,
+5060,
+5
+],
+"new": [
+191306,
+5121,
+5
+],
+"kind": "pin",
+"before": "let last = other;\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (435359, 55896, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 67771
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2229,
+"old": [
+193053,
+5267,
+5
+],
+"new": [
+193414,
+5328,
+5
+],
+"kind": "pin",
+"before": "  dispose(owner);\n}\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (438311, 56082, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            pre_equality_graph: Some",
+"offset_new": 68573
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2293,
+"old": [
+229119,
+21986,
+10
+],
+"new": [
+229481,
+22047,
+10
+],
+"kind": "pin",
+"before": "l = 2i32; return &local; }]);\n}\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (459912, 59565, 12),\n        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n        pre_equality_graph: Some((22",
+"offset_new": 70609
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2415,
+"old": [
+197420,
+5678,
+5
+],
+"new": [
+197781,
+5739,
+5
+],
+"kind": "pin",
+"before": " let view = value; *view += 1i32; }\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (449715, 56997, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((19",
+"offset_new": 74610
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 2504,
+"old": [
+202500,
+6776,
+6
+],
+"new": [
+202861,
+6837,
+6
+],
+"kind": "pin",
+"before": "n mk().x == 2i32; } return false; }\n\"#,\n    outcome: Outcome::Receipt {\n        typed_stats: (456507, 57398, 12),\n        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n        pre_equality_graph: Some((19",
+"offset_new": 77554
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 3007,
+"old": [
+193202,
+5086,
+5
+],
+"new": [
+193564,
+5147,
+5
+],
+"kind": "pin",
+"before": "f(&mut owned);\n  return *view;\n}\n\"####,\n                        typed_stats: (439537, 56295, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[Roo",
+"offset_new": 93666
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 3028,
+"old": [
+192427,
+4969,
+5
+],
+"new": [
+192789,
+5030,
+5
+],
+"kind": "pin",
+"before": "f(&mut owned);\n  return *view;\n}\n\"####,\n                        typed_stats: (438676, 56222, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[Roo",
+"offset_new": 94470
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 3058,
+"old": [
+192051,
+5066,
+5
+],
+"new": [
+192412,
+5127,
+5
+],
+"kind": "pin",
+"before": "rue) stop() else 1i32) == b && a == b; }\n\"####,\n                    typed_stats: (439692, 56139, 12),\n                    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                    roots: &[Root {\n",
+"offset_new": 95511
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 3087,
+"old": [
+192051,
+5066,
+5
+],
+"new": [
+192412,
+5127,
+5
+],
+"kind": "pin",
+"before": "& id(if (true) stop() else 1i32) == b; }\n\"####,\n                    typed_stats: (439699, 56145, 12),\n                    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                    roots: &[Root {\n",
+"offset_new": 96533
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 3694,
+"old": [
+206474,
+7436,
+7
+],
+"new": [
+206865,
+7503,
+7
+],
+"kind": "pin",
+"before": "              &format!(\"test_mode {test_mode}\"),\n                    &typed,\n                    module,\n                    (GraphCompletion::SourceRejected, (",
+"after": ")),\n                    &[\n             ",
+"offset_new": 119390
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 3817,
+"old": [
+191881,
+5217,
+5
+],
+"new": [
+192242,
+5278,
+5
+],
+"kind": "pin",
+"before": "         text: FIELD_THROUGH_REFERENCE,\n                        typed_stats: (437939, 56096, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 124164
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases.rs",
+"line_new": 3857,
+"old": [
+196058,
+5948,
+5
+],
+"new": [
+196419,
+6009,
+5
+],
+"kind": "pin",
+"before": "              text: CALL_FIELD_SCRATCH,\n                        typed_stats: (443590, 56454, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 125564
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 706,
+"old": [
+193427,
+5239,
+6
+],
+"new": [
+193789,
+5300,
+6
+],
+"kind": "pin",
+"before": "                text: CONSERVATIVE,\n                        typed_stats: (440201, 56559, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[rej",
+"offset_new": 24012
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 740,
+"old": [
+197830,
+6187,
+6
+],
+"new": [
+198191,
+6248,
+6
+],
+"kind": "pin",
+"before": "                      text: DIRECT,\n                        typed_stats: (444993, 56932, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 25096
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 788,
+"old": [
+198255,
+5968,
+7
+],
+"new": [
+198617,
+6029,
+7
+],
+"kind": "pin",
+"before": "            text: FAMILY_FORMS,\n                            typed_stats: (449252, 57859, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 26748
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 801,
+"old": [
+193655,
+5234,
+5
+],
+"new": [
+194017,
+5295,
+5
+],
+"kind": "pin",
+"before": "                    text: PAIR,\n                            typed_stats: (440033, 56637, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 27405
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 809,
+"old": [
+192564,
+5078,
+5
+],
+"new": [
+192926,
+5139,
+5
+],
+"kind": "pin",
+"before": "                   text: ALONE,\n                            typed_stats: (439060, 56203, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 27772
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 817,
+"old": [
+195431,
+5627,
+5
+],
+"new": [
+195793,
+5688,
+5
+],
+"kind": "pin",
+"before": "            text: AFTER_RETAIN,\n                            typed_stats: (443632, 57047, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 28151
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 858,
+"old": [
+208468,
+7841,
+8
+],
+"new": [
+208830,
+7902,
+8
+],
+"kind": "pin",
+"before": "                     text: ESCAPES,\n                        typed_stats: (464513, 60281, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 29599
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 924,
+"old": [
+192726,
+4963,
+5
+],
+"new": [
+193088,
+5024,
+5
+],
+"kind": "pin",
+"before": "                   text: NAMED,\n                            typed_stats: (439779, 56450, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 32216
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 936,
+"old": [
+192792,
+4964,
+5
+],
+"new": [
+193154,
+5025,
+5
+],
+"kind": "pin",
+"before": "                  text: NESTED,\n                            typed_stats: (440824, 56520, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 32741
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 948,
+"old": [
+192602,
+4961,
+5
+],
+"new": [
+192964,
+5022,
+5
+],
+"kind": "pin",
+"before": "                    text: ENUM,\n                            typed_stats: (439555, 56489, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 33264
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 960,
+"old": [
+192927,
+4973,
+5
+],
+"new": [
+193289,
+5034,
+5
+],
+"kind": "pin",
+"before": "                    text: FLAG,\n                            typed_stats: (440311, 56601, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 33787
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 972,
+"old": [
+192912,
+4966,
+5
+],
+"new": [
+193274,
+5027,
+5
+],
+"kind": "pin",
+"before": "                 text: GENERIC,\n                            typed_stats: (440279, 56526, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 34319
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 984,
+"old": [
+192539,
+4960,
+5
+],
+"new": [
+192901,
+5021,
+5
+],
+"kind": "pin",
+"before": "                   text: OWNED,\n                            typed_stats: (439482, 56391, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 34843
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 996,
+"old": [
+192663,
+4962,
+5
+],
+"new": [
+193025,
+5023,
+5
+],
+"kind": "pin",
+"before": "               text: EXCLUSIVE,\n                            typed_stats: (439543, 56420, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 35371
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1008,
+"old": [
+192663,
+4962,
+5
+],
+"new": [
+193025,
+5023,
+5
+],
+"kind": "pin",
+"before": "      text: SHARED_DESTINATION,\n                            typed_stats: (439543, 56420, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 35908
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1020,
+"old": [
+192730,
+4966,
+5
+],
+"new": [
+193092,
+5027,
+5
+],
+"kind": "pin",
+"before": "                 text: GROUPED,\n                            typed_stats: (440571, 56596, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 36434
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1032,
+"old": [
+192829,
+4959,
+5
+],
+"new": [
+193191,
+5020,
+5
+],
+"kind": "pin",
+"before": "       text: LOCAL_DESTINATION,\n                            typed_stats: (440256, 56570, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 36970
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1061,
+"old": [
+196485,
+5142,
+5
+],
+"new": [
+196848,
+5203,
+5
+],
+"kind": "pin",
+"before": "            text: NAMED_BORROW,\n                            typed_stats: (445266, 56903, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 37955
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1073,
+"old": [
+195702,
+5081,
+5
+],
+"new": [
+196065,
+5142,
+5
+],
+"kind": "pin",
+"before": "              text: NAMED_LONE,\n                            typed_stats: (445557, 56837, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 38533
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1085,
+"old": [
+195898,
+5088,
+5
+],
+"new": [
+196261,
+5149,
+5
+],
+"kind": "pin",
+"before": "         text: NAMED_FORWARDED,\n                            typed_stats: (445818, 56954, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 39123
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1097,
+"old": [
+195900,
+5088,
+5
+],
+"new": [
+196263,
+5149,
+5
+],
+"kind": "pin",
+"before": "    text: NAMED_FORWARDED_PIPE,\n                            typed_stats: (445827, 56958, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 39719
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1109,
+"old": [
+195770,
+5084,
+5
+],
+"new": [
+196133,
+5145,
+5
+],
+"kind": "pin",
+"before": "      text: NAMED_DIRECT_EMPTY,\n                            typed_stats: (445051, 56730, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 40315
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1121,
+"old": [
+195967,
+5092,
+5
+],
+"new": [
+196330,
+5153,
+5
+],
+"kind": "pin",
+"before": "       text: NAMED_DIRECT_PAIR,\n                            typed_stats: (445273, 56796, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 40897
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1133,
+"old": [
+195967,
+5089,
+5
+],
+"new": [
+196330,
+5150,
+5
+],
+"kind": "pin",
+"before": "        text: NAMED_PIPED_PAIR,\n                            typed_stats: (445282, 56800, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 41478
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1159,
+"old": [
+196973,
+5202,
+5
+],
+"new": [
+197336,
+5263,
+5
+],
+"kind": "pin",
+"before": "           text: NESTED_BORROW,\n                            typed_stats: (446426, 57017, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 42433
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1171,
+"old": [
+195768,
+5082,
+5
+],
+"new": [
+196131,
+5143,
+5
+],
+"kind": "pin",
+"before": "             text: NESTED_LONE,\n                            typed_stats: (446618, 56907, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 43012
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1183,
+"old": [
+195964,
+5089,
+5
+],
+"new": [
+196327,
+5150,
+5
+],
+"kind": "pin",
+"before": "        text: NESTED_FORWARDED,\n                            typed_stats: (446878, 57024, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 43603
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1195,
+"old": [
+195966,
+5089,
+5
+],
+"new": [
+196329,
+5150,
+5
+],
+"kind": "pin",
+"before": "   text: NESTED_FORWARDED_PIPE,\n                            typed_stats: (446887, 57028, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 44200
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1207,
+"old": [
+195836,
+5085,
+5
+],
+"new": [
+196199,
+5146,
+5
+],
+"kind": "pin",
+"before": "     text: NESTED_DIRECT_EMPTY,\n                            typed_stats: (446112, 56800, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 44797
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1219,
+"old": [
+196033,
+5093,
+5
+],
+"new": [
+196396,
+5154,
+5
+],
+"kind": "pin",
+"before": "      text: NESTED_DIRECT_PAIR,\n                            typed_stats: (446333, 56866, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 45380
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1231,
+"old": [
+196033,
+5090,
+5
+],
+"new": [
+196396,
+5151,
+5
+],
+"kind": "pin",
+"before": "       text: NESTED_PIPED_PAIR,\n                            typed_stats: (446342, 56870, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 45962
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1243,
+"old": [
+195872,
+5076,
+5
+],
+"new": [
+196235,
+5137,
+5
+],
+"kind": "pin",
+"before": "             text: ENUM_BORROW,\n                            typed_stats: (444818, 56844, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 46553
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1255,
+"old": [
+195578,
+5079,
+5
+],
+"new": [
+195941,
+5140,
+5
+],
+"kind": "pin",
+"before": "               text: ENUM_LONE,\n                            typed_stats: (445264, 56836, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 47125
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1267,
+"old": [
+195774,
+5086,
+5
+],
+"new": [
+196137,
+5147,
+5
+],
+"kind": "pin",
+"before": "          text: ENUM_FORWARDED,\n                            typed_stats: (445594, 56993, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 47714
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1279,
+"old": [
+195776,
+5086,
+5
+],
+"new": [
+196139,
+5147,
+5
+],
+"kind": "pin",
+"before": "     text: ENUM_FORWARDED_PIPE,\n                            typed_stats: (445603, 56997, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 48309
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1291,
+"old": [
+195646,
+5082,
+5
+],
+"new": [
+196009,
+5143,
+5
+],
+"kind": "pin",
+"before": "       text: ENUM_DIRECT_EMPTY,\n                            typed_stats: (444758, 56729, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 48904
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1303,
+"old": [
+195843,
+5090,
+5
+],
+"new": [
+196206,
+5151,
+5
+],
+"kind": "pin",
+"before": "        text: ENUM_DIRECT_PAIR,\n                            typed_stats: (444977, 56795, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 49485
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1315,
+"old": [
+195843,
+5087,
+5
+],
+"new": [
+196206,
+5148,
+5
+],
+"kind": "pin",
+"before": "         text: ENUM_PIPED_PAIR,\n                            typed_stats: (444986, 56799, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 50065
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1337,
+"old": [
+191955,
+5207,
+5
+],
+"new": [
+192316,
+5268,
+5
+],
+"kind": "pin",
+"before": "{\n            Case {\n                text: DIRECT_CALL,\n                typed_stats: (437747, 56059, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[\n          ",
+"offset_new": 50819
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1377,
+"old": [
+193948,
+5371,
+5
+],
+"new": [
+194310,
+5432,
+5
+],
+"kind": "pin",
+"before": "t {\n            Case {\n                text: TWO_CALLS,\n                typed_stats: (440720, 56678, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[checked(\"tw",
+"offset_new": 52101
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1408,
+"old": [
+193450,
+5243,
+7
+],
+"new": [
+193812,
+5304,
+7
+],
+"kind": "pin",
+"before": "onst {\n            Case {\n                text: LOOPED,\n                typed_stats: (439658, 56453, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[checked(\"lo",
+"offset_new": 53199
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1440,
+"old": [
+193655,
+5234,
+5
+],
+"new": [
+194017,
+5295,
+5
+],
+"kind": "pin",
+"before": " const {\n            Case {\n                text: PAIR,\n                typed_stats: (440033, 56637, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[checked(\"bo",
+"offset_new": 54315
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1468,
+"old": [
+192564,
+5078,
+5
+],
+"new": [
+192926,
+5139,
+5
+],
+"kind": "pin",
+"before": "const {\n            Case {\n                text: ALONE,\n                typed_stats: (439060, 56203, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[checked(\"fo",
+"offset_new": 55242
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1494,
+"old": [
+193436,
+5228,
+5
+],
+"new": [
+193798,
+5289,
+5
+],
+"kind": "pin",
+"before": " {\n            Case {\n                text: AFTER_READ,\n                typed_stats: (439813, 56464, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[checked(\"re",
+"offset_new": 56081
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1523,
+"old": [
+197830,
+6187,
+6
+],
+"new": [
+198191,
+6248,
+6
+],
+"kind": "pin",
+"before": " {\n            Case {\n                text: DIRECT,\n                typed_stats: (444993, 56932, 12),\n                graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                roots: &[\n          ",
+"offset_new": 57072
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1562,
+"old": [
+197964,
+6043,
+8
+],
+"new": [
+198326,
+6104,
+8
+],
+"kind": "pin",
+"before": "                  text: LOOP_LOCAL,\n                        typed_stats: (446925, 57598, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 58311
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1599,
+"old": [
+200287,
+6358,
+6
+],
+"new": [
+200649,
+6419,
+6
+],
+"kind": "pin",
+"before": "                    text: OUTLIVES,\n                        typed_stats: (450623, 58112, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 59641
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1642,
+"old": [
+198531,
+6210,
+6
+],
+"new": [
+198893,
+6271,
+6
+],
+"kind": "pin",
+"before": "                text: OLD_CONTENTS,\n                        typed_stats: (448403, 57870, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 61211
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1678,
+"old": [
+197131,
+5992,
+6
+],
+"new": [
+197493,
+6053,
+6
+],
+"kind": "pin",
+"before": "                       text: ORDER,\n                        typed_stats: (446181, 57645, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 62484
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1713,
+"old": [
+206678,
+8284,
+8
+],
+"new": [
+207040,
+8345,
+8
+],
+"kind": "pin",
+"before": "                  text: TWO_LOCALS,\n                        typed_stats: (460014, 60105, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 63705
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1762,
+"old": [
+205265,
+8952,
+7
+],
+"new": [
+205627,
+9013,
+7
+],
+"kind": "pin",
+"before": "               text: VIEW_BRANCHES,\n                        typed_stats: (452080, 58737, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 65557
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1797,
+"old": [
+225290,
+15850,
+9
+],
+"new": [
+225651,
+15911,
+9
+],
+"kind": "pin",
+"before": "                    text: SPLIT_STORES,\n                        typed_stats: (462542, 58928, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 66834
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1842,
+"old": [
+206343,
+7834,
+6
+],
+"new": [
+206704,
+7895,
+6
+],
+"kind": "pin",
+"before": "             text: ASSIGNED_STORES,\n                        typed_stats: (456825, 58373, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 68432
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1905,
+"old": [
+203014,
+7821,
+7
+],
+"new": [
+203375,
+7882,
+7
+],
+"kind": "pin",
+"before": "              text: STORE_PREMISES,\n                        typed_stats: (449786, 57587, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 70880
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1948,
+"old": [
+201738,
+6691,
+8
+],
+"new": [
+202100,
+6752,
+8
+],
+"kind": "pin",
+"before": "               text: OWNED_SOURCES,\n                        typed_stats: (454534, 58639, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 72420
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 1995,
+"old": [
+194549,
+5121,
+6
+],
+"new": [
+194911,
+5182,
+6
+],
+"kind": "pin",
+"before": "               text: TEMPORARY_SOURCES,\n                        typed_stats: (445216, 57120, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 74320
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 2019,
+"old": [
+196348,
+5704,
+6
+],
+"new": [
+196710,
+5765,
+6
+],
+"kind": "pin",
+"before": "                  text: PAIR_LOCAL,\n                        typed_stats: (444785, 57549, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 75139
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 2054,
+"old": [
+198236,
+5826,
+6
+],
+"new": [
+198599,
+5887,
+6
+],
+"kind": "pin",
+"before": "                  text: LONE_LOCAL,\n                        typed_stats: (448462, 57661, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 76359
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/list_contents.rs",
+"line_new": 2354,
+"old": [
+191209,
+5018,
+5
+],
+"new": [
+191570,
+5079,
+5
+],
+"kind": "pin",
+"before": "       text: LIST_REFERENCE_PARAMETERS,\n                        typed_stats: (437277, 56005, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 88407
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 49,
+"old": [
+193108,
+5295,
+5
+],
+"new": [
+193469,
+5356,
+5
+],
+"kind": "pin",
+"before": "lder = Reversed { first: &value, second: &mut value };\n  return 0i32;\n}\n\"#,\n    typed_stats: (439651, 56391, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 1651
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 124,
+"old": [
+201464,
+6544,
+6
+],
+"new": [
+201825,
+6605,
+6
+],
+"kind": "pin",
+"before": " a, y: &mut b };\n  while (flag) { holder.y = &mut a; }\n  return 0i32;\n}\n\"#,\n    typed_stats: (450167, 58039, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 3548
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 192,
+"old": [
+201464,
+6544,
+6
+],
+"new": [
+201825,
+6605,
+6
+],
+"kind": "pin",
+"before": "its_parent_caps() {\n    at_parent_caps(\n        \"rfc_cases::o07::member_replacement_overlap_gives_r0201_at_its_parent_caps\",\n        REPLACEMENT.text,\n        (",
+"after": "),\n        &[\n            (\"overlapNoUse",
+"offset_new": 5396
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 292,
+"old": [
+219659,
+9434,
+6
+],
+"new": [
+220020,
+9495,
+6
+],
+"kind": "pin",
+"before": "{ first: &mut a, second: &b };\n  let r = &*holder.first;\n  return *r;\n}\n\"#,\n    typed_stats: (471054, 61051, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 7940
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 412,
+"old": [
+193819,
+5528,
+5
+],
+"new": [
+194180,
+5589,
+5
+],
+"kind": "pin",
+"before": "t a, y: &mut b };\n  holder.y = &mut *holder.x;\n  return take(holder);\n}\n\"#,\n    typed_stats: (438812, 56297, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 11410
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 513,
+"old": [
+217226,
+9895,
+5
+],
+"new": [
+217587,
+9956,
+5
+],
+"kind": "pin",
+"before": "cond = &*h.first;\n  let k = &*o.first;\n  h.second = k;\n  return 0i32;\n}\n\"#,\n    typed_stats: (460235, 60625, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 14083
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 601,
+"old": [
+193835,
+5527,
+6
+],
+"new": [
+194196,
+5588,
+6
+],
+"kind": "pin",
+"before": "t b };\n  holder.y = pickFirst(&mut c, &mut *holder.x);\n  return 0i32;\n}\n\"#,\n    typed_stats: (439621, 56426, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 16738
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 714,
+"old": [
+196353,
+5810,
+7
+],
+"new": [
+196714,
+5871,
+7
+],
+"kind": "pin",
+"before": "ram(p: &mut i32): i32 {\n  let h = Pair { x: p, y: p };\n  return 0i32;\n}\n\"#,\n    typed_stats: (443466, 56693, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 20647
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 889,
+"old": [
+232613,
+12358,
+7
+],
+"new": [
+232974,
+12419,
+7
+],
+"kind": "pin",
+"before": "b };\n  let view = &mut *holder.first;\n  *view += 1i32;\n  return 0i32;\n}\n\"#,\n    typed_stats: (481192, 63127, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 24994
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07.rs",
+"line_new": 1053,
+"old": [
+195330,
+5264,
+5
+],
+"new": [
+195701,
+5327,
+5
+],
+"kind": "pin",
+"before": " {\n  let mut a = 1i32;\n  let h = Guarded { view: &mut a };\n  return 0i32;\n}\n\"#,\n    typed_stats: (447964, 56991, 12),\n    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 29249
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_forms.rs",
+"line_new": 142,
+"old": [
+194012,
+5594,
+5
+],
+"new": [
+194373,
+5655,
+5
+],
+"kind": "pin",
+"before": "der = Named2 { first: &mut a, second: &a, name: \"x\" };\n  return 0i32;\n}\n\"#,\n    typed_stats: (440309, 56496, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 5406
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_forms.rs",
+"line_new": 222,
+"old": [
+203926,
+7181,
+5
+],
+"new": [
+204287,
+7242,
+5
+],
+"kind": "pin",
+"before": "der { first: &mut a, second: &b };\n  a = 5i32;\n  return readFirst(h);\n}\n\"#,\n    typed_stats: (450042, 57685, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 7571
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_forms.rs",
+"line_new": 352,
+"old": [
+196318,
+5781,
+5
+],
+"new": [
+196679,
+5842,
+5
+],
+"kind": "pin",
+"before": " a = 1i32;\n  let h = Holder { first: &mut a, second: q };\n  return h;\n}\n\"#,\n    typed_stats: (442471, 56758, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 11021
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_forms.rs",
+"line_new": 445,
+"old": [
+196826,
+5337,
+5
+],
+"new": [
+197187,
+5398,
+5
+],
+"kind": "pin",
+"before": " { inner: Holder { first: &mut a, second: &b }, n: 1i32 };\n  return 0i32;\n}\n\"#,\n    typed_stats: (446791, 57467, 12),\n    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 13507
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_forms.rs",
+"line_new": 598,
+"old": [
+208968,
+8591,
+6
+],
+"new": [
+209329,
+8652,
+6
+],
+"kind": "pin",
+"before": "ut c = 3i32; holder.y = &mut c; }\n  *holder.y += 1i32;\n  return 0i32;\n}\n\"#,\n    typed_stats: (453357, 58846, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 17611
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_forms.rs",
+"line_new": 752,
+"old": [
+197531,
+6041,
+6
+],
+"new": [
+197892,
+6102,
+6
+],
+"kind": "pin",
+"before": ", y: &mut b };\n  let next = Pair { ...holder, y: &mut a };\n  return 0i32;\n}\n\"#,\n    typed_stats: (443276, 57156, 12),\n    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 22322
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 26,
+"old": [
+209749,
+8498,
+6
+],
+"new": [
+210110,
+8559,
+6
+],
+"kind": "pin",
+"before": "2 { v: 1i32, r: &e }; h.r = &h.v; h.v = 2i32; let n = *h.r; return n;\n}\n\"#,\n    typed_stats: (454025, 58781, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 1108
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 105,
+"old": [
+199936,
+6683,
+5
+],
+"new": [
+200297,
+6744,
+5
+],
+"kind": "pin",
+"before": " e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return h;\n}\n\"#,\n    typed_stats: (444009, 57038, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 3561
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 164,
+"old": [
+199251,
+6518,
+5
+],
+"new": [
+199612,
+6579,
+5
+],
+"kind": "pin",
+"before": " OwnS { v: 1i32, s: \"a\", r: &e }; let k = &h.v; let g = h; return *k;\n}\n\"#,\n    typed_stats: (444762, 57182, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 5363
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 233,
+"old": [
+210142,
+8543,
+5
+],
+"new": [
+210503,
+8604,
+5
+],
+"kind": "pin",
+"before": "5i32; let mut h = Own2 { v: 1i32, r: &e }; let k = &h.v; return take2(h);\n}\n\"#,\n    typed_stats: (455537, 58549, 12),\n    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 7521
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 387,
+"old": [
+193740,
+5615,
+5
+],
+"new": [
+194101,
+5676,
+5
+],
+"kind": "pin",
+"before": "t mut h = OwnS { v: 1i32, s: \"a\", r: &e }; let k = &h.v; return takeS(h);\n}\n\"#,\n    typed_stats: (438757, 56256, 12),\n    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n    roots: &[Root {\n        name: \"p",
+"offset_new": 11953
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 436,
+"old": [
+199582,
+5874,
+5
+],
+"new": [
+199943,
+5935,
+5
+],
+"kind": "pin",
+"before": "= 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return store(h);\n}\n\"#,\n    typed_stats: (447885, 57385, 12),\n    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 13389
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 522,
+"old": [
+218195,
+9685,
+5
+],
+"new": [
+218556,
+9746,
+5
+],
+"kind": "pin",
+"before": "n { v: 1i32, r: &e, m: &mut a };\n  h.m = &mut h.v; return takeOwn(h);\n}\n\"#,\n    typed_stats: (469555, 60415, 12),\n    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 16010
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o07_self_borrow.rs",
+"line_new": 715,
+"old": [
+221292,
+6936,
+5
+],
+"new": [
+221653,
+6997,
+5
+],
+"kind": "pin",
+"before": "ption.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }; return n;\n}\n\"#,\n    typed_stats: (482400, 63152, 12),\n    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n    roots: &[\n        Root {\n       ",
+"offset_new": 21848
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o10_owned_lists.rs",
+"line_new": 11,
+"old": [
+190495,
+4928,
+5
+],
+"new": [
+190856,
+4989,
+5
+],
+"kind": "pin",
+"before": "rn get(&items, 1u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (437711, 56205, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 334
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o10_owned_lists.rs",
+"line_new": 30,
+"old": [
+190524,
+4934,
+5
+],
+"new": [
+190885,
+4995,
+5
+],
+"kind": "pin",
+"before": "rn get(&items, 1u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (437687, 56205, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 936
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o10_owned_lists.rs",
+"line_new": 49,
+"old": [
+190619,
+4930,
+5
+],
+"new": [
+190980,
+4991,
+5
+],
+"kind": "pin",
+"before": "rn get(&items, 1u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (437819, 56243, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 1544
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o10_owned_lists.rs",
+"line_new": 79,
+"old": [
+190433,
+4927,
+5
+],
+"new": [
+190794,
+4988,
+5
+],
+"kind": "pin",
+"before": "return first(&items); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (437150, 56038, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 2509
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o10_owned_lists.rs",
+"line_new": 98,
+"old": [
+190557,
+4929,
+5
+],
+"new": [
+190918,
+4990,
+5
+],
+"kind": "pin",
+"before": " get(&(items), 1u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (437526, 56166, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 3117
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o10_owned_lists.rs",
+"line_new": 117,
+"old": [
+190619,
+4930,
+5
+],
+"new": [
+190980,
+4991,
+5
+],
+"kind": "pin",
+"before": "et(&((items)), 1u64); }\n\"#,\n        outcome: Outcome::Receipt {\n            typed_stats: (437585, 56181, 12),\n            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n            pre_equality_graph: None",
+"offset_new": 3727
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o12.rs",
+"line_new": 284,
+"old": [
+193156,
+5486,
+7
+],
+"new": [
+193517,
+5547,
+7
+],
+"kind": "pin",
+"before": "   &[Case {\n                    text: VIEW,\n                    typed_stats: (437921, 56074, 12),\n                    graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                    roots: &[\n      ",
+"offset_new": 10862
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o12.rs",
+"line_new": 362,
+"old": [
+210622,
+8272,
+11
+],
+"new": [
+210983,
+8333,
+11
+],
+"kind": "pin",
+"before": " }\nfunction literal(): &string { return &\"static\"; }\n\"####,\n            typed_stats: (462551, 58393, 14),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            roots: &[\n              ",
+"offset_new": 14461
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o12.rs",
+"line_new": 473,
+"old": [
+195921,
+5385,
+5
+],
+"new": [
+196282,
+5446,
+5
+],
+"kind": "pin",
+"before": "function flag(b: bool): &string { return &`a${b}`; }\n\"####,\n            typed_stats: (448041, 57143, 12),\n            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n            roots: &[\n              ",
+"offset_new": 18280
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o12.rs",
+"line_new": 552,
+"old": [
+192003,
+5097,
+5
+],
+"new": [
+192364,
+5158,
+5
+],
+"kind": "pin",
+"before": "       &[Case {\n                    text: TEXT,\n                    typed_stats: (439364, 56095, 12),\n                    graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                    roots: &[\n      ",
+"offset_new": 20953
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o12.rs",
+"line_new": 633,
+"old": [
+192302,
+5092,
+5
+],
+"new": [
+192673,
+5155,
+5
+],
+"kind": "pin",
+"before": "                        text: DISPOSER,\n                        typed_stats: (440935, 56194, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: ROOTS",
+"offset_new": 23639
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o12.rs",
+"line_new": 639,
+"old": [
+192303,
+5092,
+5
+],
+"new": [
+192674,
+5155,
+5
+],
+"kind": "pin",
+"before": "\n                        text: ALIASED,\n                        typed_stats: (441813, 56202, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: ROOTS",
+"offset_new": 23905
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 196,
+"old": [
+191435,
+5134,
+6
+],
+"new": [
+191796,
+5195,
+6
+],
+"kind": "pin",
+"before": "g { return `${(outer.value)}-${((outer.value))}`; }\n\"#,\n                typed_stats: (437763, 56311, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 7646
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 210,
+"old": [
+191308,
+5132,
+5
+],
+"new": [
+191669,
+5193,
+5
+],
+"kind": "pin",
+"before": "tring { return (`${outer.value}-${outer.value}`); }\n\"#,\n                typed_stats: (437695, 56274, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 8173
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 224,
+"old": [
+191298,
+5161,
+5
+],
+"new": [
+191659,
+5222,
+5
+],
+"kind": "pin",
+"before": "tring { let text = `${outer.value}`; return text; }\n\"#,\n                typed_stats: (436770, 56081, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 8700
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 238,
+"old": [
+191041,
+5091,
+5
+],
+"new": [
+191402,
+5152,
+5
+],
+"kind": "pin",
+"before": "on render(outer: Outer): void { `${outer.value}`; }\n\"#,\n                typed_stats: (436686, 56042, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 9201
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 252,
+"old": [
+191668,
+5236,
+6
+],
+"new": [
+192029,
+5297,
+6
+],
+"kind": "pin",
+"before": "gain) { return `${outer.value}`; } return \"none\"; }\n\"#,\n                typed_stats: (437118, 56135, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 9757
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 265,
+"old": [
+190462,
+5037,
+5
+],
+"new": [
+190823,
+5098,
+5
+],
+"kind": "pin",
+"before": "(value: i32): string { return `${value}-${1i32}`; }\n\"#,\n                typed_stats: (435793, 56097, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 10216
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 289,
+"old": [
+190821,
+4994,
+5
+],
+"new": [
+191182,
+5055,
+5
+],
+"kind": "pin",
+"before": "uter: Flagged): string { return `${outer.ready}`; }\n\"#,\n                typed_stats: (436699, 56044, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 10911
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 305,
+"old": [
+190821,
+4994,
+5
+],
+"new": [
+191182,
+5055,
+5
+],
+"kind": "pin",
+"before": "r(outer: Named): string { return `${outer.name}`; }\n\"#,\n                typed_stats: (436702, 56044, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 11510
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 321,
+"old": [
+191007,
+4997,
+5
+],
+"new": [
+191368,
+5058,
+5
+],
+"kind": "pin",
+"before": ": string { return `${outer.value + outer.value}`; }\n\"#,\n                typed_stats: (437097, 56102, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 12121
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 338,
+"old": [
+191532,
+5071,
+5
+],
+"new": [
+191893,
+5132,
+5
+],
+"kind": "pin",
+"before": " Outer): string { return `${twice(outer.value)}`; }\n\"#,\n                typed_stats: (438751, 56168, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[\n          ",
+"offset_new": 12790
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/o20.rs",
+"line_new": 362,
+"old": [
+190514,
+4936,
+5
+],
+"new": [
+190875,
+4997,
+5
+],
+"kind": "pin",
+"before": "outer: &Outer): string { return `${outer.value}`; }\n\"#,\n                typed_stats: (436684, 56053, 12),\n                graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                roots: &[Root {\n    ",
+"offset_new": 13680
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 36,
+"old": [
+197928,
+6059,
+5
+],
+"new": [
+198289,
+6120,
+5
+],
+"kind": "pin",
+"before": " {\n                        text: READS,\n                        typed_stats: (447359, 57014, 12),\n                        graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 1103
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 79,
+"old": [
+192830,
+5061,
+5
+],
+"new": [
+193191,
+5122,
+5
+],
+"kind": "pin",
+"before": "           text: READ_SIBLINGS,\n                            typed_stats: (441588, 56327, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 2713
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 92,
+"old": [
+191149,
+5041,
+5
+],
+"new": [
+191510,
+5102,
+5
+],
+"kind": "pin",
+"before": "         text: NAMED_READS,\n                            typed_stats: (437664, 55973, 12),\n                            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                            roots: &",
+"offset_new": 3423
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 234,
+"old": [
+218612,
+10353,
+8
+],
+"new": [
+218973,
+10414,
+8
+],
+"kind": "pin",
+"before": "                       text: FORMS,\n                        typed_stats: (462081, 60022, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 6998
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 296,
+"old": [
+199437,
+6407,
+6
+],
+"new": [
+199798,
+6468,
+6
+],
+"kind": "pin",
+"before": "                      text: POISON,\n                        typed_stats: (446402, 57192, 12),\n                        graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                        roots: &[\n  ",
+"offset_new": 9152
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 371,
+"old": [
+197527,
+6378,
+8
+],
+"new": [
+197888,
+6439,
+8
+],
+"kind": "pin",
+"before": "          text: EMPTY_BODY,\n                            typed_stats: (442227, 56863, 12),\n                            graph: (GraphCompletion::SourceRejected, (",
+"after": ")),\n                            roots: &",
+"offset_new": 11554
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 389,
+"old": [
+194023,
+5102,
+5
+],
+"new": [
+194385,
+5163,
+5
+],
+"kind": "pin",
+"before": "                  text: FAMILY,\n                            typed_stats: (441723, 56883, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 12455
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 601,
+"old": [
+195657,
+5087,
+5
+],
+"new": [
+196020,
+5148,
+5
+],
+"kind": "pin",
+"before": "           text: FORWARD_NAMED,\n                            typed_stats: (444974, 56701, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 19520
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 613,
+"old": [
+195657,
+5084,
+5
+],
+"new": [
+196020,
+5145,
+5
+],
+"kind": "pin",
+"before": "      text: FORWARD_NAMED_PIPE,\n                            typed_stats: (444983, 56705, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 20104
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 625,
+"old": [
+195723,
+5088,
+5
+],
+"new": [
+196086,
+5149,
+5
+],
+"kind": "pin",
+"before": "          text: FORWARD_NESTED,\n                            typed_stats: (446029, 56771, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 20699
+},
+{
+"file": "crates/compiler-tests/tests/m5/rfc_cases/record_contents.rs",
+"line_new": 637,
+"old": [
+195533,
+5085,
+5
+],
+"new": [
+195896,
+5146,
+5
+],
+"kind": "pin",
+"before": "            text: FORWARD_ENUM,\n                            typed_stats: (444680, 56698, 12),\n                            graph: (GraphCompletion::Incomplete, (",
+"after": ")),\n                            roots: &",
+"offset_new": 21277
+}
+]

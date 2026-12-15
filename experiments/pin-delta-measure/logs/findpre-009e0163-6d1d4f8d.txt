@@ -1,0 +1,97 @@
+
+running 1 test
+test probe::probe_sources ... 
+running 1 test
+=== base:empty
+run: typed Checked typed-stats 430205 55317 12, graph Incomplete, work 185093 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 430205 55317 12, graph Incomplete, work 185093 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:collection::get
+run: typed Checked typed-stats 431069 55324 12, graph Incomplete, work 185094 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 431069 55324 12, graph Incomplete, work 185094 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:collection::{get,_first}
+run: typed Checked typed-stats 431926 55329 12, graph Incomplete, work 185094 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 431926 55329 12, graph Incomplete, work 185094 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:core::dispose_as_release
+run: typed Checked typed-stats 431072 55325 12, graph Incomplete, work 185094 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 431072 55325 12, graph Incomplete, work 185094 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:core::dispose_as_release+mutex::LockGuard
+run: typed Checked typed-stats 431091 55331 12, graph Incomplete, work 185095 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 431091 55331 12, graph Incomplete, work 185095 entries 4091 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== base:routine::join
+run: typed Checked typed-stats 439108 56320 12, graph Incomplete, work 190705 entries 4157 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 439108 56320 12, graph Incomplete, work 190705 entries 4157 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== fx00
+run: typed Checked typed-stats 434274 55736 12, graph Incomplete, work 186464 entries 4271 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+test: typed Checked typed-stats 434274 55736 12, graph Incomplete, work 186464 entries 4271 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+=== fx03
+run: typed Checked typed-stats 436256 55898 12, graph Incomplete, work 187834 entries 4149 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:516 Incomplete mir no blocked implement viewOf(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar Incomplete mir no blocked viewOf(&mut owned)
+test: typed Checked typed-stats 436256 55898 12, graph Incomplete, work 187834 entries 4149 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:516 Incomplete mir no blocked implement viewOf(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar Incomplete mir no blocked viewOf(&mut owned)
+=== fx06
+run: typed Incomplete typed-stats 428745 54625 12, no receipt
+test: typed Incomplete typed-stats 428745 54625 12, no receipt
+=== fx09
+run: typed Incomplete typed-stats 430848 54877 12, no receipt
+test: typed Incomplete typed-stats 430848 54877 12, no receipt
+=== fx12
+run: typed Checked typed-stats 434357 55775 12, graph Incomplete, work 186721 entries 4341 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+    use Move text@608
+test: typed Checked typed-stats 434357 55775 12, graph Incomplete, work 186721 entries 4341 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:render Checked mir yes blocked -
+    use Move text@608
+=== fx15
+run: typed Checked typed-stats 434639 55757 12, graph Incomplete, work 186989 entries 4212 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:identity Incomplete mir no blocked function identity<T>(value: T): T { return value; }
+  root main.rill Function:carried Incomplete mir no blocked identity(&owner)
+  root main.rill Expectation:629 Incomplete mir no blocked identity(&owner)
+test: typed Checked typed-stats 434639 55757 12, graph Incomplete, work 186989 entries 4212 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Function:identity Incomplete mir no blocked function identity<T>(value: T): T { return value; }
+  root main.rill Function:carried Incomplete mir no blocked identity(&owner)
+  root main.rill Expectation:629 Incomplete mir no blocked identity(&owner)
+=== fx19
+run: typed Incomplete typed-stats 429897 54733 12, no receipt
+test: typed Incomplete typed-stats 429897 54733 12, no receipt
+=== fx22
+run: typed Checked typed-stats 439309 56453 12, graph Incomplete, work 188485 entries 4167 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:532 Incomplete mir no blocked implement remember(slot: &mut &string, source: &string): void { while (true) {} }
+  root main.rill Function:grouped Incomplete mir no blocked remember((&mut slot), &left)
+test: typed Checked typed-stats 439309 56453 12, graph Incomplete, work 188485 entries 4167 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:532 Incomplete mir no blocked implement remember(slot: &mut &string, source: &string): void { while (true) {} }
+  root main.rill Function:grouped Incomplete mir no blocked remember((&mut slot), &left)
+
+test probe::probe_sources ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 600 filtered out; finished in 3.14s
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 600 filtered out; finished in 3.16s
+

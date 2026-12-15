@@ -1,0 +1,120 @@
+=== base:empty
+
+=== base:collection::first
+import std::collection::first;
+=== base:collection::get
+import std::collection::get;
+=== base:collection::{get,_first}
+import std::collection::{get, first};
+=== base:core::dispose_as_release
+import std::core::dispose as release;
+=== base:core::dispose_as_release+mutex::LockGuard
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+=== base:panic
+import std::panic;
+=== base:result::Err_as_fail
+import std::result::Err as fail;
+=== base:routine::join
+import std::routine::join;
+=== base:{log,_panic}
+import std::{log, panic};
+=== fx00
+function local(lock: LockGuard<i32>): void { let held = lock; }
+=== fx01
+function reused(owner: string): void {
+  let view = &owner;
+  dispose(view);
+  let again = view;
+}
+function released(owner: string): void {
+  let view = &owner;
+  dispose(view);
+  dispose(owner);
+}
+=== fx02
+import std::collection::get;
+type User = { id: i32 };
+function mutable(users: List<&mut User>): Option<&&mut User> { return get(&users, 0u64); }
+=== fx03
+function f(): List<i32> { return [13i32, 29i32]; }
+=== fx04
+function seven(): i32 { return 7i32; } function f(): bool { return seven() == 7i32 && seven() == 8i32; }
+=== fx05
+function editAndView<L>(list: L): &i32;
+implement editAndView(list: &mut List<i32>): &i32 { while (true) {} }
+function indexed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let first = (&owned)[0u64];
+  return *view;
+}
+function reborrowed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let again = &mut owned;
+  return *view;
+}
+function disposed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  dispose(owned);
+  return *view;
+}
+function moved(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let other = owned;
+  return *view;
+}
+function escaped(input: List<i32>): &i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  return view;
+}
+=== fx06
+let arguments = (["Ada", "Lin"]);
+let name = match (at(&arguments, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &"world",
+};
+log(name);
+=== fx07
+let arguments = ["Ada", "Lin"];
+let name = (match (at(&arguments, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &"world",
+});
+log(name);
+=== fx08
+let arguments = ["Ada", "Lin"];
+let name = match (at(&arguments, 1u64)) {
+  Option.Some(given) => given,
+  Option.None => &"world",
+};
+let mut greeting = "Hello ";
+append(&mut greeting, name);
+log(&greeting);
+=== fx09
+import std::core::dispose as release;
+type Holder = { view: &string; }
+implement release(value: Holder): void { let seen = value.view; }
+function ordered(seed: &string): void {
+  let mut holder = Holder { view: seed };
+  let source = "later";
+  holder = Holder { view: &source };
+}
+=== fx10
+implement release(value: Note)
+=== fx11
+import std::collection::{get, first};
+type User = { id: i32 };
+function computed(users: List<&User>, index: u64): Option<&&User> { return get(&users, index + 1u64); }
+function grouped(users: List<&User>): Option<&&User> { return get(&users, (0u64)); }
+function view(users: &List<&User>): Option<&&User> { return get(users, 0u64); }
+function head(users: List<&User>): Option<&&User> { return first(&users); }
+function bound(users: List<&User>): Option<&&User> { let found = get(&users, 0u64); return found; }
+function discarded(users: List<&User>): void { get(&users, 0u64); }
+=== fx12
+import std::collection::first;
+function head(items: List<string>): Option<&string> { return first(&items); }

@@ -1,0 +1,98 @@
+
+running 1 test
+test probe::probe_sources ... 
+running 1 test
+=== base:empty
+run: typed Checked typed-stats 432590 55623 12, graph Incomplete, work 189670 entries 4911 depth 5
+  root main.rill startup Checked mir yes blocked -
+test: typed Checked typed-stats 432590 55623 12, graph Incomplete, work 189670 entries 4911 depth 5
+  root main.rill startup Checked mir yes blocked -
+=== var:generic:1
+run: typed Checked typed-stats 438676 56222 12, graph Incomplete, work 192427 entries 4969 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+test: typed Checked typed-stats 438676 56222 12, graph Incomplete, work 192427 entries 4969 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+=== var:generic:2
+run: typed Checked typed-stats 444739 56803 12, graph Incomplete, work 195204 entries 5027 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+  root main.rill Implementation:726 Incomplete mir no blocked implement viewOf1(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar1 Incomplete mir no blocked viewOf1(&mut owned)
+test: typed Checked typed-stats 444739 56803 12, graph Incomplete, work 195204 entries 5027 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+  root main.rill Implementation:726 Incomplete mir no blocked implement viewOf1(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar1 Incomplete mir no blocked viewOf1(&mut owned)
+=== var:generic:4
+run: typed Checked typed-stats 456980 57965 12, graph Incomplete, work 200818 entries 5143 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+  root main.rill Implementation:726 Incomplete mir no blocked implement viewOf1(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar1 Incomplete mir no blocked viewOf1(&mut owned)
+  root main.rill Implementation:935 Incomplete mir no blocked implement viewOf2(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar2 Incomplete mir no blocked viewOf2(&mut owned)
+  root main.rill Implementation:1144 Incomplete mir no blocked implement viewOf3(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar3 Incomplete mir no blocked viewOf3(&mut owned)
+test: typed Checked typed-stats 456980 57965 12, graph Incomplete, work 200818 entries 5143 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+  root main.rill Implementation:726 Incomplete mir no blocked implement viewOf1(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar1 Incomplete mir no blocked viewOf1(&mut owned)
+  root main.rill Implementation:935 Incomplete mir no blocked implement viewOf2(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar2 Incomplete mir no blocked viewOf2(&mut owned)
+  root main.rill Implementation:1144 Incomplete mir no blocked implement viewOf3(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar3 Incomplete mir no blocked viewOf3(&mut owned)
+=== var:generic:8
+run: typed Checked typed-stats 482757 60289 12, graph Incomplete, work 212286 entries 5375 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+  root main.rill Implementation:726 Incomplete mir no blocked implement viewOf1(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar1 Incomplete mir no blocked viewOf1(&mut owned)
+  root main.rill Implementation:935 Incomplete mir no blocked implement viewOf2(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar2 Incomplete mir no blocked viewOf2(&mut owned)
+  root main.rill Implementation:1144 Incomplete mir no blocked implement viewOf3(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar3 Incomplete mir no blocked viewOf3(&mut owned)
+  root main.rill Implementation:1353 Incomplete mir no blocked implement viewOf4(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar4 Incomplete mir no blocked viewOf4(&mut owned)
+  root main.rill Implementation:1562 Incomplete mir no blocked implement viewOf5(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar5 Incomplete mir no blocked viewOf5(&mut owned)
+  root main.rill Implementation:1771 Incomplete mir no blocked implement viewOf6(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar6 Incomplete mir no blocked viewOf6(&mut owned)
+  root main.rill Implementation:1980 Incomplete mir no blocked implement viewOf7(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar7 Incomplete mir no blocked viewOf7(&mut owned)
+test: typed Checked typed-stats 482757 60289 12, graph Incomplete, work 212286 entries 5375 depth 5
+  root main.rill startup Checked mir yes blocked -
+  root main.rill Implementation:517 Incomplete mir no blocked implement viewOf0(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar0 Incomplete mir no blocked viewOf0(&mut owned)
+  root main.rill Implementation:726 Incomplete mir no blocked implement viewOf1(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar1 Incomplete mir no blocked viewOf1(&mut owned)
+  root main.rill Implementation:935 Incomplete mir no blocked implement viewOf2(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar2 Incomplete mir no blocked viewOf2(&mut owned)
+  root main.rill Implementation:1144 Incomplete mir no blocked implement viewOf3(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar3 Incomplete mir no blocked viewOf3(&mut owned)
+  root main.rill Implementation:1353 Incomplete mir no blocked implement viewOf4(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar4 Incomplete mir no blocked viewOf4(&mut owned)
+  root main.rill Implementation:1562 Incomplete mir no blocked implement viewOf5(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar5 Incomplete mir no blocked viewOf5(&mut owned)
+  root main.rill Implementation:1771 Incomplete mir no blocked implement viewOf6(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar6 Incomplete mir no blocked viewOf6(&mut owned)
+  root main.rill Implementation:1980 Incomplete mir no blocked implement viewOf7(item: &mut i32): &i32 { while (true) {} }
+  root main.rill Function:scalar7 Incomplete mir no blocked viewOf7(&mut owned)
+
+test probe::probe_sources ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 696 filtered out; finished in 0.46s
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 696 filtered out; finished in 0.48s
+

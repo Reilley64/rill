@@ -1,0 +1,90 @@
+origin/integration/m6-upkeep-2 files with typed or graph pins: 57 typed rows 350 graph rows 828 | old/parent literals of that size, left alone: 79 | legacy-caps.tsv rows: {'typed': 72, 'graph': 44}
+  family rfc_cases                      files   9 typed  219 graph  223
+  family propagation                    files   7 typed    1 graph  216
+  family guards                         files   3 typed    0 graph   67
+  family graph                          files   4 typed    2 graph   59
+  family o16_join_order                 files   1 typed    0 graph   47
+  family legacy_caps                    files   1 typed    2 graph   44
+  family captures                       files   4 typed   26 graph   16
+  family m4_8_match_boolean_snapshots   files   1 typed   34 graph    0
+  family std_records                    files   1 typed    0 graph   33
+  family scoped_join                    files   2 typed   14 graph   16
+  family m4_8_callable_once             files   1 typed   21 graph    0
+  family iteration_option_text          files   1 typed    2 graph   18
+  family o15_arithmetic                 files   1 typed    0 graph   15
+  family cancellation                   files   2 typed    0 graph   13
+  family o05_field_arithmetic           files   1 typed    0 graph   12
+  family forwarded_results              files   1 typed    0 graph   10
+  family disposers                      files   2 typed    0 graph    9
+  family m4_8_scoped_join_caps          files   1 typed    8 graph    0
+  family get_match                      files   1 typed    0 graph    8
+  family call_places                    files   1 typed    7 graph    0
+  family iteration_postfix              files   1 typed    1 graph    6
+  family iteration_record               files   1 typed    2 graph    4
+  family iteration_source               files   1 typed    0 graph    6
+  family load_on_use                    files   1 typed    0 graph    6
+  family iteration_result_use           files   1 typed    3 graph    0
+  family m4_8_result_use                files   1 typed    2 graph    0
+  family m4_3                           files   1 typed    1 graph    0
+  family m4_8_ownership                 files   1 typed    1 graph    0
+  family declaration_ordinal            files   1 typed    1 graph    0
+  family env                            files   1 typed    1 graph    0
+  family output                         files   1 typed    1 graph    0
+  family scoped_jobs                    files   1 typed    1 graph    0
+  m5/rfc_cases.rs                                              typed   81 graph   86
+  m5/rfc_cases/list_contents.rs                                typed   61 graph   69
+  m5/propagation/text_err.rs                                   typed    0 graph   73
+  m5/propagation/result_text.rs                                typed    0 graph   57
+  m5/o16_join_order.rs                                         typed    0 graph   47
+  m5/legacy_caps.rs                                            typed    2 graph   44
+  m5/propagation/exclusive_option_caller.rs                    typed    1 graph   42
+  m5/graph/delivery.rs                                         typed    0 graph   37
+  m4_8_match_boolean_snapshots.rs                              typed   34 graph    0
+  m5/propagation/option_caller.rs                              typed    0 graph   33
+  m5/std_records.rs                                            typed    0 graph   33
+  m5/rfc_cases/record_contents.rs                              typed   18 graph   14
+  m5/guards/result.rs                                          typed    0 graph   24
+  m5/rfc_cases/o20.rs                                          typed   11 graph   12
+  m5/guards/env_carriers.rs                                    typed    0 graph   22
+  m5/rfc_cases/o07_self_borrow.rs                              typed   13 graph    9
+  m4_8_callable_once.rs                                        typed   21 graph    0
+  m5/guards/option.rs                                          typed    0 graph   21
+  m5/iteration_option_text.rs                                  typed    2 graph   18
+  m5/rfc_cases/o07.rs                                          typed    9 graph   11
+  m5/rfc_cases/o10_owned_lists.rs                              typed   13 graph    6
+  m5/scoped_join.rs                                            typed   14 graph    4
+  m5/captures/declared_shared.rs                               typed    5 graph   12
+  m5/rfc_cases/o07_forms.rs                                    typed    7 graph    9
+  m5/captures.rs                                               typed   11 graph    4
+  m5/o15_arithmetic.rs                                         typed    0 graph   15
+  m5/graph/closed_release.rs                                   typed    0 graph   14
+  m5/rfc_cases/o12.rs                                          typed    6 graph    7
+  m5/o05_field_arithmetic.rs                                   typed    0 graph   12
+  m5/scoped_join/fresh_result.rs                               typed    0 graph   12
+  m5/cancellation.rs                                           typed    0 graph   10
+  m5/forwarded_results.rs                                      typed    0 graph   10
+  m4_8_scoped_join_caps.rs                                     typed    8 graph    0
+  m5/get_match.rs                                              typed    0 graph    8
+  m5/call_places.rs                                            typed    7 graph    0
+  m5/captures/approval_controls.rs                             typed    7 graph    0
+  m5/graph/inventory.rs                                        typed    2 graph    5
+  m5/iteration_postfix.rs                                      typed    1 graph    6
+  m5/propagation/staging.rs                                    typed    0 graph    7
+  m5/disposers/owning_text.rs                                  typed    0 graph    6
+  m5/iteration_record.rs                                       typed    2 graph    4
+  m5/iteration_source.rs                                       typed    0 graph    6
+  m5/load_on_use.rs                                            typed    0 graph    6
+  m5/cancellation/replacement.rs                               typed    0 graph    3
+  m5/captures/borrowed_invocation.rs                           typed    3 graph    0
+  m5/disposers/mixed_wrapper.rs                                typed    0 graph    3
+  m5/graph/scalar_comparison.rs                                typed    0 graph    3
+  m5/iteration_result_use.rs                                   typed    3 graph    0
+  m4_8_result_use.rs                                           typed    2 graph    0
+  m5/propagation/closeout.rs                                   typed    0 graph    2
+  m5/propagation/guard_release.rs                              typed    0 graph    2
+  m4_3.rs                                                      typed    1 graph    0
+  m4_8_ownership.rs                                            typed    1 graph    0
+  m5/declaration_ordinal.rs                                    typed    1 graph    0
+  m5/env.rs                                                    typed    1 graph    0
+  m5/output.rs                                                 typed    1 graph    0
+  m5/scoped_jobs.rs                                            typed    1 graph    0

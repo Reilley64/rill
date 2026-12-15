@@ -1,0 +1,85 @@
+=== base:empty
+
+=== base:collection::get
+import std::collection::get;
+=== base:collection::{get,_first}
+import std::collection::{get, first};
+=== base:core::dispose_as_release
+import std::core::dispose as release;
+=== base:core::dispose_as_release+mutex::LockGuard
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+=== base:routine::join
+import std::routine::join;
+=== fx01
+type Pair = { left: i32; right: i32 };
+function separate(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  let right = &mut pair.right;
+  *left += 1i32;
+  *right += 2i32;
+  return pair.left + pair.right;
+}
+expect separate() == 6i32;
+=== fx04
+type Outer = { lock: LockGuard<i32>; value: i32; }
+function render(outer: Outer): string { let text = `${outer.value}`; return text; }
+=== fx06
+function aliased(owner: string): void {
+  let view = &owner;
+  let other = view;
+  dispose(owner);
+  let last = other;
+}
+=== fx08
+function editAndView<L>(list: L): &i32;
+implement editAndView(list: &mut List<i32>): &i32 { while (true) {} }
+function indexed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let first = (&owned)[0u64];
+  return *view;
+}
+function reborrowed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let again = &mut owned;
+  return *view;
+}
+function disposed(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  dispose(owned);
+  return *view;
+}
+function moved(input: List<i32>): i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  let other = owned;
+  return *view;
+}
+function escaped(input: List<i32>): &i32 {
+  let mut owned = input;
+  let view = editAndView(&mut owned);
+  return view;
+}
+=== fx10
+type Outer = { lock: LockGuard<i32>; value: i32; }
+function render(outer: Outer): string { return `${(outer.value)}-${((outer.value))}`; }
+=== fx12
+import std::collection::get;
+function scalar(users: List<&i32>): Option<&&i32> { return get(&users, 0u64); }
+=== fx14
+import std::collection::get;
+type User = { id: i32 };
+function slot(users: List<&User>): Option<&&User> { return get(&users, 0u64); }
+=== fx16
+import std::collection::{get, first};
+type User = { id: i32 };
+function computed(users: List<&User>, index: u64): Option<&&User> { return get(&users, index + 1u64); }
+function grouped(users: List<&User>): Option<&&User> { return get(&users, (0u64)); }
+function view(users: &List<&User>): Option<&&User> { return get(users, 0u64); }
+function head(users: List<&User>): Option<&&User> { return first(&users); }
+function bound(users: List<&User>): Option<&&User> { let found = get(&users, 0u64); return found; }
+function discarded(users: List<&User>): void { get(&users, 0u64); }

@@ -1,0 +1,6 @@
+   Compiling compiler v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/tmp/probe-009e0163/crates/compiler)
+   Compiling rill-collection v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/tmp/probe-009e0163/runtime/collection)
+   Compiling rill-error-storage v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/tmp/probe-009e0163/runtime/error)
+   Compiling rill-test-support v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/tmp/probe-009e0163/crates/test-support)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 14s
+     Running tests/m5.rs (/Users/reilley/.t3/projects/rill/worktrees/ci-hihyt/target-probe/debug/deps/m5-061f4936e388634a)

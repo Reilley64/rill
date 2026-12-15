@@ -1,0 +1,112 @@
+{
+ "5fea4852": {
+  "total": 282,
+  "assigned": 250,
+  "unassigned": 32,
+  "sets": 5,
+  "base_moved": 5,
+  "fixture_moving": 80,
+  "causes": {
+   "per-use charge": 80
+  },
+  "lo": 85,
+  "hi": 117,
+  "factor": "2.4 to 3.3",
+  "proto": 50,
+  "excluded": {
+   "old/parent cap": 9,
+   "legacy-caps.tsv": 72,
+   "targeted": 8
+  },
+  "moved_sets": [
+   "base:collection::get",
+   "base:collection::{get,_first}",
+   "base:core::dispose_as_release",
+   "base:empty",
+   "base:routine::join"
+  ]
+ },
+ "c41c97b0": {
+  "total": 268,
+  "assigned": 242,
+  "unassigned": 26,
+  "sets": 5,
+  "base_moved": 5,
+  "fixture_moving": 78,
+  "causes": {
+   "per-use charge": 78
+  },
+  "lo": 83,
+  "hi": 109,
+  "factor": "2.5 to 3.2",
+  "proto": 48,
+  "excluded": {
+   "old/parent cap": 9,
+   "legacy-caps.tsv": 72,
+   "targeted": 10
+  },
+  "moved_sets": [
+   "base:collection::get",
+   "base:collection::{get,_first}",
+   "base:core::dispose_as_release",
+   "base:empty",
+   "base:routine::join"
+  ]
+ },
+ "78690dae": {
+  "total": 272,
+  "assigned": 229,
+  "unassigned": 43,
+  "sets": 9,
+  "base_moved": 9,
+  "fixture_moving": 78,
+  "causes": {
+   "per-use charge": 78
+  },
+  "lo": 87,
+  "hi": 130,
+  "factor": "2.1 to 3.1",
+  "proto": 10,
+  "excluded": {
+   "legacy-caps.tsv": 44
+  },
+  "moved_sets": [
+   "base:collection::first",
+   "base:collection::get",
+   "base:collection::{get,_first}",
+   "base:core::dispose_as_release",
+   "base:empty",
+   "base:panic",
+   "base:result::Err_as_fail",
+   "base:routine::join",
+   "base:{log,_panic}"
+  ]
+ },
+ "009e0163": {
+  "total": 283,
+  "assigned": 250,
+  "unassigned": 33,
+  "sets": 5,
+  "base_moved": 5,
+  "fixture_moving": 250,
+  "causes": {
+   "outcome (typed Incomplete: no baseline share)": 64,
+   "per-use charge": 186
+  },
+  "lo": 255,
+  "hi": 288,
+  "factor": "1.0 to 1.1",
+  "proto": 243,
+  "excluded": {
+   "old/parent cap": 11,
+   "legacy-caps.tsv": 72
+  },
+  "moved_sets": [
+   "base:collection::get",
+   "base:collection::{get,_first}",
+   "base:core::dispose_as_release",
+   "base:empty",
+   "base:routine::join"
+  ]
+ }
+}
