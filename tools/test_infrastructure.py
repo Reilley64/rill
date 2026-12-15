@@ -784,17 +784,17 @@ def run_scope_script(test, script, event, *changed):
 
 
 class WorkflowTriggerTests(unittest.TestCase):
-    def test_workflows_run_on_main_and_integration_pushes_and_on_every_pull_request(self):
+    def test_integration_runs_only_as_a_pr_and_main_still_runs_on_push(self):
         for name in ["check.yml", "native.yml"]:
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
-                self.assertEqual(workflow["on"]["push"], {"branches": ["main", "integration/**"]})
+                self.assertEqual(workflow["on"]["push"], {"branches": ["main"]})
                 self.assertEqual(workflow["on"]["pull_request"], {"types": ["opened", "synchronize", "reopened"]})
                 job = workflow["jobs"][name.removesuffix(".yml")]
                 self.assertNotIn("if", job)
                 self.assertEqual(job["name"], workflow["name"] + " (${{ matrix.os }})")
                 scope = next(step for step in job["steps"] if step.get("id") == "scope")
-                self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' }}")
+                self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}")
                 self.assertIn("workflow_dispatch", workflow["on"])
 
 
@@ -1121,7 +1121,7 @@ class SharedSuiteTests(unittest.TestCase):
 class CargoCacheTests(unittest.TestCase):
     CACHE_PIN = re.compile(r"^actions/cache/(restore|save)@[0-9a-f]{40}$")
     HASH = "${{ hashFiles('Cargo.lock', 'mise.lock') }}"
-    MAIN_OR_INTEGRATION = "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/'))"
+    MAIN_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
     WORKFLOWS = [("check.yml", "check", "check"), ("native.yml", "native", "native")]
     SCOPE_GATES = {"check.yml": "steps.scope.outputs.code == 'true'", "native.yml": "steps.scope.outputs.native == 'true'"}
 
@@ -1176,7 +1176,7 @@ class CargoCacheTests(unittest.TestCase):
                         key = render(restore["with"]["key"], other)
                         self.assertEqual(any(key.startswith(prefix) for prefix in prefixes), system == other)
 
-    def test_only_main_and_integration_runs_save_the_cargo_cache_once_per_lockfile(self):
+    def test_only_main_pushes_save_the_cargo_cache_once_per_lockfile(self):
         for file, job, _ in self.WORKFLOWS:
             with self.subTest(workflow=file):
                 steps, cache = self.cache_steps(file, job)
@@ -1190,7 +1190,7 @@ class CargoCacheTests(unittest.TestCase):
                 self.assertEqual(steps[-1], save)
                 condition = " ".join(save["if"].split())
                 self.assertIn(f"steps.{restore['id']}.outputs.cache-hit != 'true'", condition)
-                self.assertIn(self.MAIN_OR_INTEGRATION, condition)
+                self.assertTrue(condition.endswith(self.MAIN_PUSH), condition)
                 self.assertNotIn("pull_request", condition)
                 self.assertIn(self.SCOPE_GATES[file], condition)
 
@@ -1225,7 +1225,7 @@ class CargoCacheTests(unittest.TestCase):
                 self.assertEqual(prune["needs"], job)
                 condition = " ".join(prune["if"].split())
                 self.assertIn("github.event_name == 'push'", condition)
-                self.assertIn(self.MAIN_OR_INTEGRATION, condition)
+                self.assertEqual(condition, "${{ !cancelled() && " + self.MAIN_PUSH + " }}")
                 self.assertEqual(prune["permissions"], {"actions": "write"})
                 self.assertNotIn("actions", workflow.get("permissions", {}))
                 self.assertNotIn("permissions", build)
@@ -1255,7 +1255,7 @@ class CargoCacheTests(unittest.TestCase):
             gh.chmod(0o755)
             for key, ids in listing.items():
                 (Path(directory) / f"{key}.json").write_text(json.dumps(ids))
-            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}", "GITHUB_REF": "refs/heads/integration/x"}
+            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}", "GITHUB_REF": "refs/heads/main"}
             result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             return [line for line in log.read_text().splitlines() if line.startswith("cache delete")]

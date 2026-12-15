@@ -16,7 +16,8 @@ Policies the owner set for work in this rig. Follow them in every brief and repo
 ## Decisions
 
 5. The chief of staff decides what comes up while a spec is built: planner and subagent questions, review rulings, scope within the spec, deferrals to named beads and changes to rules set for the work. Planners send questions they cannot decide to the chief, not to the owner.
-6. The chief escalates to the owner a change to a goal or to what done means, final acceptance of a spec or milestone, irreversible or public actions (landing on `main`, a release, marking a PR ready, deleting branches or data), and spending or city configuration.
+6. The chief escalates to the owner a change to a goal or to what done means, final acceptance of a spec or milestone, irreversible or public actions (landing on `main`, a release, marking a PR ready outside the planner exception below, deleting branches or data), and spending or city configuration.
+   For a planner-managed spec, the planner may open its integration draft, mark it ready after the exact tip passes review, acceptance and Linux CI, request macOS, and return it to draft for corrections. Only the owner merges. A closed, unmerged PR is not delivery. The exception does not apply to PR #73.
 7. Post each decision with its reason on the bead it concerns.
 
 ## Agents and messages

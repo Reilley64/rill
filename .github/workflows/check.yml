@@ -2,7 +2,7 @@ name: "Test: Scaffold checks"
 
 on:
   push:
-    branches: [main, 'integration/**']
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
@@ -42,7 +42,7 @@ jobs:
       - name: "Setup: Decide whether code paths changed"
         id: scope
         env:
-          FILTER_PATHS: ${{ github.event_name == 'pull_request' }}
+          FILTER_PATHS: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}
         run: |
           code=true
           if [ "$FILTER_PATHS" = true ]; then
@@ -93,7 +93,7 @@ jobs:
         if: >-
           steps.scope.outputs.code == 'true'
           && steps.cargo-cache.outputs.cache-hit != 'true'
-          && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/'))
+          && github.event_name == 'push' && github.ref == 'refs/heads/main'
         timeout-minutes: 5
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
@@ -107,9 +107,7 @@ jobs:
   prune:
     name: "Build: Prune superseded Cargo build caches"
     needs: check
-    if: >-
-      ${{ !cancelled() && github.event_name == 'push'
-      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')) }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 

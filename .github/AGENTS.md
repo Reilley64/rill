@@ -66,7 +66,7 @@ Use the [development guide](../docs/development.md) for task scope and prerequis
 ## Changes and verification
 
 Check required GitHub status contexts before changing job display names.
-Three platforms gate a pull request; four gate an integration branch and `main`. The matrix of `check.yml` and `native.yml` adds `macos-15-intel` only when the event is not a pull request, so no Intel job exists on a pull request, not even a skipped one. Keep the three other job names unchanged: they are required contexts.
+Keep the eight required contexts: `check.yml` and `native.yml` on Ubuntu x64 and ARM64 for PR updates, and a separate `macos.yml` on Apple Silicon and Intel for a fresh `ci:macos` label. Both paths use the suites in `.github/actions/`. Keep the label event out of the automatic workflows. Integration branches get one automatic matrix through the PR, never a duplicate push run. Only main pushes write and prune caches. Verify the event contract with `WorkflowTriggerTests` and `WorkflowMatrixTests` in `tools/test_infrastructure.py`.
 Report unavailable configuration checks rather than assuming they are clear.
 
 For formatting-only edits, compare parsed YAML before and after.
