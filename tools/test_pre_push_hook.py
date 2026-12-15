@@ -17,6 +17,7 @@ FAKE_MISE = textwrap.dedent('''\
             ;;
         exec)
             shift 2
+            echo "$PWD TMPDIR=$TMPDIR CARGO_TARGET_DIR=${CARGO_TARGET_DIR-unset}" >> "$FAKE_MISE_EXEC"
             if [ -n "$FAKE_MISE_REAL" ]; then
                 exec "$@"
             fi
@@ -39,6 +40,7 @@ class PrePushHookTests(unittest.TestCase):
         self.work = root / "work"
         self.remote = root / "remote.git"
         self.log = root / "mise.log"
+        self.exec_log = root / "mise-exec.log"
         bin_dir = root / "bin"
         bin_dir.mkdir()
         mise = bin_dir / "mise"
@@ -48,6 +50,7 @@ class PrePushHookTests(unittest.TestCase):
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "FAKE_MISE_LOG": str(self.log),
+            "FAKE_MISE_EXEC": str(self.exec_log),
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_SYSTEM": os.devnull,
             "GIT_AUTHOR_NAME": "t",
@@ -70,6 +73,7 @@ class PrePushHookTests(unittest.TestCase):
         self.commit("base")
         self.git("push", "-q", "origin", "main")
         self.log.unlink(missing_ok=True)
+        self.exec_log.unlink(missing_ok=True)
 
     def git(self, *args, check=True):
         return subprocess.run(["git", *args], cwd=self.work, env=self.env, check=check, capture_output=True, text=True)
@@ -85,6 +89,9 @@ class PrePushHookTests(unittest.TestCase):
 
     def mise_calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def build_places(self):
+        return [line.split(" ", 1)[0] for line in self.exec_log.read_text().splitlines()] if self.exec_log.exists() else []
 
     def builds(self):
         return [call for call in self.mise_calls() if call.startswith("exec")]
@@ -204,6 +211,113 @@ class PrePushHookTests(unittest.TestCase):
         pushed = self.push("topic")
         self.assertEqual(pushed.returncode, 0, pushed.stderr)
         self.assertTrue(self.remote_has("topic"))
+
+    def clone_of_the_remote(self, name):
+        clone = Path(self.remote).parent / name
+        subprocess.run(["git", "clone", "-q", str(self.remote), str(clone)], check=True, env=self.env, capture_output=True)
+        return clone
+
+    def remote_moves_on_without_the_local_repository(self, branch):
+        other = self.clone_of_the_remote("other")
+        for command in (["checkout", "-q", "-B", branch, "origin/main"], ["commit", "-q", "--allow-empty", "-m", "elsewhere"],
+                        ["push", "-q", "-f", "origin", branch]):
+            subprocess.run(["git", *command], cwd=other, env=self.env, check=True, capture_output=True)
+
+    def test_a_force_push_over_a_remote_commit_that_is_not_local_is_not_refused(self):
+        self.remote_moves_on_without_the_local_repository("topic")
+        self.git("checkout", "-q", "-b", "topic")
+        self.write("src/extra.rs", "pub fn extra() -> u32 {\n    1\n}\n")
+        self.commit("topic")
+        pushed = self.git("push", "--force", "origin", "topic", check=False)
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertEqual(self.builds(), [])
+        self.assertTrue(self.remote_has("topic"))
+
+    def test_a_force_push_over_a_remote_commit_that_is_not_local_checks_the_range_of_a_new_branch(self):
+        self.remote_moves_on_without_the_local_repository("topic")
+        self.merge_main_into_topic()
+        pushed = self.git("push", "--force", "origin", "topic", check=False)
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertEqual(len(self.builds()), 1)
+
+    def test_the_hook_passes_shellcheck_without_a_suppression(self):
+        text = (HOOKS / "pre-push").read_text()
+        self.assertNotIn("shellcheck disable", text)
+        if shutil.which("shellcheck") is None:
+            self.skipTest("shellcheck is not installed")
+        checked = subprocess.run(["shellcheck", str(HOOKS / "pre-push")], capture_output=True, text=True)
+        self.assertEqual(checked.returncode, 0, checked.stdout)
+
+    def test_a_clean_push_of_the_checked_out_commit_builds_in_place(self):
+        self.merge_main_into_topic()
+        self.assertEqual(self.push("topic").returncode, 0)
+        self.assertEqual([Path(place).resolve() for place in self.build_places()], [self.work.resolve()])
+
+    def test_a_push_of_another_branch_builds_that_branch_in_a_detached_worktree_under_target(self):
+        self.merge_main_into_topic()
+        self.git("checkout", "-q", "main")
+        pushed = self.push("topic")
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        (place,) = self.build_places()
+        self.assertTrue(Path(place).resolve().is_relative_to((self.work / "target").resolve()), place)
+        self.assertFalse(Path(place).exists())
+        self.assertEqual(self.git("worktree", "list", "--porcelain").stdout.count("worktree "), 1)
+
+    def test_a_push_with_uncommitted_edits_builds_the_pushed_commit_in_a_detached_worktree(self):
+        self.merge_main_into_topic()
+        self.write("src/extra.rs", "this does not compile\n")
+        pushed = self.push("topic")
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        (place,) = self.build_places()
+        self.assertNotEqual(Path(place).resolve(), self.work.resolve())
+        self.assertTrue(Path(place).resolve().is_relative_to((self.work / "target").resolve()), place)
+        self.assertEqual((self.work / "src/extra.rs").read_text(), "this does not compile\n")
+
+    def test_a_push_with_an_untracked_file_builds_in_a_detached_worktree(self):
+        self.merge_main_into_topic()
+        self.write("notes.txt", "not committed\n")
+        self.assertEqual(self.push("topic").returncode, 0)
+        (place,) = self.build_places()
+        self.assertNotEqual(Path(place).resolve(), self.work.resolve())
+
+    def test_the_worktree_is_removed_when_the_build_fails(self):
+        self.merge_main_into_topic()
+        self.git("checkout", "-q", "main")
+        self.env["FAKE_BUILD_STATUS"] = "1"
+        self.assertNotEqual(self.push("topic").returncode, 0)
+        (place,) = self.build_places()
+        self.assertFalse(Path(place).exists())
+        self.assertEqual(self.git("worktree", "list", "--porcelain").stdout.count("worktree "), 1)
+
+    def test_a_merge_pushed_from_another_checkout_is_what_a_real_cargo_checks(self):
+        self.git("checkout", "-q", "-b", "topic")
+        self.write("src/extra.rs", "pub fn extra() -> u32 {\n    crate::helper::helper(1)\n}\n")
+        self.commit("topic calls helper with one argument")
+        self.git("checkout", "-q", "main")
+        self.write("src/helper.rs", "pub fn helper(x: u32, y: u32) -> u32 {\n    x + y\n}\n")
+        self.commit("main gives helper a second argument")
+        self.git("checkout", "-q", "topic")
+        self.git("merge", "-q", "--no-ff", "-m", "merge main", "main")
+        self.git("checkout", "-q", "main")
+        self.env["FAKE_MISE_REAL"] = "1"
+        pushed = self.push("topic")
+        self.assertNotEqual(pushed.returncode, 0)
+        self.assertIn("this function takes 2 arguments but 1 argument was supplied", pushed.stderr)
+        self.assertFalse(self.remote_has("topic"))
+
+    def test_the_build_gets_a_tmpdir_under_target_and_the_callers_target_directory(self):
+        self.merge_main_into_topic()
+        self.assertEqual(self.push("topic").returncode, 0)
+        (line,) = self.exec_log.read_text().splitlines()
+        _place, tmpdir, target = line.split(" ")
+        self.assertEqual(Path(tmpdir.removeprefix("TMPDIR=")).resolve().parent, (self.work / "target").resolve())
+        self.assertEqual(target, f"CARGO_TARGET_DIR={self.env['CARGO_TARGET_DIR']}")
+
+    def test_a_build_without_a_target_directory_in_the_environment_gets_none(self):
+        self.merge_main_into_topic()
+        del self.env["CARGO_TARGET_DIR"]
+        self.assertEqual(self.push("topic").returncode, 0)
+        self.assertTrue(self.exec_log.read_text().strip().endswith("CARGO_TARGET_DIR=unset"))
 
 
 if __name__ == "__main__":

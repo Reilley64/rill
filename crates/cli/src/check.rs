@@ -10,7 +10,7 @@ use compiler::analysis::{AnalysisLimits, Statistics};
 use compiler::loader::{self, FailureKind, Graph, InstalledRequest, Limits};
 use compiler::source::Span;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 pub const HOST_TARGET: &str = env!("RILL_HOST_TARGET");
@@ -336,33 +336,33 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
         FailureKind::SourceRejected => reject(
             vec![Diagnostic {
                 code: INTERNAL_FAILURE,
-                message: "the loader rejected the program without naming a finding".into(),
+                message: located_message(failure.message, failure.path),
                 help: None,
                 span: None,
             }],
             observer,
         ),
         FailureKind::InputFailure | FailureKind::SourceChanged => {
-            let mut message = failure.message;
-            if let Some(path) = failure.path {
-                let _ = write!(message, ": {}", path.display());
-            }
-            DriverError::io(message).report(SOURCE_FAILURE)
+            DriverError::io(located_message(failure.message, failure.path)).report(SOURCE_FAILURE)
         }
         FailureKind::InvalidRequest => {
             DriverError::invocation(failure.message).report(INVOCATION_ERROR)
         }
         FailureKind::InstallationUnavailable => {
-            let mut message = failure.message;
-            if let Some(path) = failure.path {
-                let _ = write!(message, ": {}", path.display());
-            }
-            DriverError::unavailable(message).report(SOURCE_FAILURE)
+            DriverError::unavailable(located_message(failure.message, failure.path))
+                .report(SOURCE_FAILURE)
         }
         FailureKind::ResourceLimit => {
             limit_reached(&format!("the loader limit ({})", failure.message))
         }
     }
+}
+
+fn located_message(mut message: String, path: Option<PathBuf>) -> String {
+    if let Some(path) = path {
+        let _ = write!(message, ": {}", path.display());
+    }
+    message
 }
 
 fn reject(mut diagnostics: Vec<Diagnostic>, observer: &mut dyn Observer) -> ExitCode {
@@ -576,6 +576,8 @@ mod tests {
         let mut observer = Recording::default();
         let mut failure = load_failure_with("R9000");
         failure.findings.clear();
+        failure.message = "the loader's own words".into();
+        failure.path = Some("/work/app/main.rill".into());
         assert_eq!(
             load_failure(failure, &mut observer),
             ExitCode::from(ANALYSIS_INCOMPLETE)
@@ -583,8 +585,18 @@ mod tests {
         assert_eq!(observer.refused, Vec::<&str>::new());
         assert_eq!(
             observer.failed,
-            vec!["the loader rejected the program without naming a finding"]
+            vec!["the loader's own words: /work/app/main.rill"]
         );
+    }
+
+    #[test]
+    fn a_source_rejection_with_no_finding_and_no_path_keeps_only_the_loader_message() {
+        let mut observer = Recording::default();
+        let mut failure = load_failure_with("R9000");
+        failure.findings.clear();
+        failure.message = "the loader's own words".into();
+        load_failure(failure, &mut observer);
+        assert_eq!(observer.failed, vec!["the loader's own words"]);
     }
 
     #[test]

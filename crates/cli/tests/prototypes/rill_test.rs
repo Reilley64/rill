@@ -1,4 +1,5 @@
 use super::{NOT_WRITABLE, Workspace, stderr};
+use compiler::parser::ParseLimits;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
@@ -414,6 +415,25 @@ fn summary(phase: &str, outcome: &str, counts: &str, extra: &str) -> String {
     format!(
         "\"summary\":{{\"operation\":\"test\",\"phase\":\"{phase}\",\"outcome\":\"{outcome}\",\"analysisComplete\":true,\"reportComplete\":true,\"countsExact\":true,{counts}{extra}}}"
     )
+}
+
+#[test]
+fn a_run_stopped_by_a_loader_limit_leaves_an_empty_report_that_validates() {
+    let workspace = Workspace::new("test-jsonl-loader-limit");
+    let depth = ParseLimits::default().max_nesting + 1;
+    let source = format!("let x = {}1i32{};\n", "(".repeat(depth), ")".repeat(depth));
+    let run = rill_test_jsonl(&workspace, &source);
+    assert_eq!(run.output.status.code(), Some(3), "{}", stderr(&run.output));
+    assert!(run.output.stdout.is_empty(), "{:?}", run.output);
+    assert!(
+        stderr(&run.output).contains("the loader limit"),
+        "{}",
+        stderr(&run.output)
+    );
+    let report = workspace.work.join("report.jsonl");
+    assert!(report.exists());
+    assert_eq!(fs::metadata(&report).unwrap().len(), 0);
+    validate_report(&report);
 }
 
 #[test]
@@ -1366,7 +1386,16 @@ fn max_diagnostics_that_is_not_a_positive_count_exits_2_before_anything_is_check
     let workspace = Workspace::new("test-limit-invalid");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
     let before = workspace.files();
-    for value in ["0", "-1", "many", "", "1.5", "99999999999999999999999"] {
+    for value in [
+        "0",
+        "-1",
+        "+5",
+        "+0",
+        "many",
+        "",
+        "1.5",
+        "99999999999999999999999",
+    ] {
         let output = workspace.rill(&["test", "--max-diagnostics", value, &entry]);
         assert_eq!(
             output.status.code(),
@@ -1444,7 +1473,9 @@ fn a_jsonl_report_keeps_every_failed_expectation_when_the_human_report_stops_at_
     ]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(stderr(&output).contains(&omitted(FAILURES - LIMIT, LIMIT)));
-    let records = fs::read_to_string(workspace.work.join("report.jsonl")).unwrap();
+    let report = workspace.work.join("report.jsonl");
+    validate_report(&report);
+    let records = fs::read_to_string(&report).unwrap();
     assert_eq!(
         records.matches("\"status\":\"failed\"").count(),
         FAILURES,

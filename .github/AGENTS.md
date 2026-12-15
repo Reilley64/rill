@@ -74,7 +74,7 @@ These are the Conventional Commits types this repository uses, by the owner's de
 ## Changes and verification
 
 Check required GitHub status contexts before changing job display names.
-Keep the eight required contexts: `check.yml` and `native.yml` on Ubuntu x64 and ARM64 for PR updates, and a separate `macos.yml` on Apple Silicon and Intel for a fresh `ci:macos` label. Both paths use the suites in `.github/actions/`. Keep the label event out of the automatic workflows. Integration branches get one automatic matrix through the PR, never a duplicate push run. Only main pushes write and prune caches. Verify the event contract with `WorkflowTriggerTests` and `WorkflowMatrixTests` in `tools/test_infrastructure.py`.
+Keep every required context: the jobs of `check.yml` and `native.yml` on Ubuntu x64 and ARM64 for PR updates, those of a separate `macos.yml` on Apple Silicon and Intel for a fresh `ci:macos` label, and the title check once the repository ruleset requires it. Both paths use the suites in `.github/actions/`. Keep the label event out of the automatic workflows. Integration branches get one automatic matrix through the PR, never a duplicate push run. Only main pushes write and prune caches. Verify the event contract with `WorkflowTriggerTests` and `WorkflowMatrixTests` in `tools/test_infrastructure.py`.
 Report unavailable configuration checks rather than assuming they are clear.
 
 For formatting-only edits, compare parsed YAML before and after.
