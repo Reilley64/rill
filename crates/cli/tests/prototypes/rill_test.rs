@@ -1464,7 +1464,9 @@ fn a_jsonl_report_keeps_every_failed_expectation_when_the_human_report_stops_at_
     ]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(stderr(&output).contains(&omitted(FAILURES - LIMIT, LIMIT)));
-    let records = fs::read_to_string(workspace.work.join("report.jsonl")).unwrap();
+    let report = workspace.work.join("report.jsonl");
+    validate_report(&report);
+    let records = fs::read_to_string(&report).unwrap();
     assert_eq!(
         records.matches("\"status\":\"failed\"").count(),
         FAILURES,
