@@ -877,6 +877,34 @@ fn a_parser_resource_limit_is_a_limit_and_publishes_no_finding() {
 }
 
 #[test]
+fn a_work_limit_after_an_import_finding_publishes_no_finding() {
+    let f = Fixture::new();
+    f.write("app/api.rill", "export type X = {};");
+    f.write(
+        "app/main.rill",
+        "import api::{M1}; import api::{M2}; import api::{M3}; import api::{X as Y}; import api::{M4};",
+    );
+    let mut limited = 0;
+    for max_work in 0.. {
+        let mut request = f.request();
+        request.limits.max_work = max_work;
+        let error = load(request).unwrap_err();
+        if error.kind != FailureKind::ResourceLimit {
+            assert_eq!(error.kind, FailureKind::SourceRejected);
+            assert_eq!(error.findings.len(), 4, "{:?}", error.findings);
+            break;
+        }
+        limited += 1;
+        assert!(
+            error.findings.is_empty(),
+            "max_work {max_work}: {:?}",
+            error.findings
+        );
+    }
+    assert!(limited > 3000, "the sweep stopped after {limited} caps");
+}
+
+#[test]
 fn m1_m2_failures_propagate_without_successful_prefixes() {
     let f = Fixture::new();
     f.write("app/main.rill", "");
