@@ -276,7 +276,7 @@ fn finish_expectation_is_admitted_in_test_mode_only() {
         "test_mode::finish_expectation_is_admitted_in_test_mode_only",
         &[&[("main.rill", "expect 1i32 == 1i32;\n")]],
         |_, _, program, tests| {
-            assert_eq!(Shape::TEST_MODE_ONLY, [Shape::FinishExpectation]);
+            assert!(Shape::TEST_MODE_ONLY.is_empty());
             let Compilability::Compilable(program) = program else {
                 panic!("a program with an empty startup is compilable: {program:?}")
             };

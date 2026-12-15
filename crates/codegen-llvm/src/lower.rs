@@ -3,13 +3,13 @@ use crate::facts::{Bridge, Facts, Signature};
 use crate::mono::{self, Instance};
 use crate::syntax;
 use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
-use compiler::analysis::compilable::{CheckedBody, CompilableProgram};
+use compiler::analysis::compilable::{CheckedBody, CompilableProgram, TestProgram};
 use compiler::analysis::ownership::{
     Block, Cleanup, Mir, Operation, Place, Projection, Terminator,
 };
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::TypedReport;
-use compiler::loader::{DeclarationId, Graph};
+use compiler::loader::{DeclarationId, DeclarationKind, Graph};
 use compiler::parser::NodeId;
 use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
@@ -53,6 +53,7 @@ struct Frame<'ctx> {
     slots: BTreeMap<NodeId, Slot<'ctx>>,
     slot_types: BTreeMap<NodeId, Type>,
     substitution: Vec<Type>,
+    expectation: bool,
     result: Option<PointerValue<'ctx>>,
     result_type: Option<Type>,
     condition: Option<IntValue<'ctx>>,
@@ -112,10 +113,7 @@ fn reachable<'r, 'g>(
                 pending.push(no);
                 pending.push(yes);
             }
-            Terminator::Return | Terminator::FinishStartup => {}
-            Terminator::FinishExpectation => {
-                return Err(BackendError::unsupported(block.site, "an expectation"));
-            }
+            Terminator::Return | Terminator::FinishStartup | Terminator::FinishExpectation => {}
         }
     }
     Ok(order)
@@ -191,6 +189,11 @@ fn symbol(id: &DeclarationId, substitution: &[Type]) -> String {
     )
 }
 
+enum Entry {
+    Program,
+    Tests(Vec<Body>),
+}
+
 pub(crate) fn emit_object(
     graph: &Graph,
     typed: &TypedReport<'_>,
@@ -202,10 +205,41 @@ pub(crate) fn emit_object(
     for body in program.functions() {
         bodies.insert(body_key(body), body);
     }
+    emit(graph, typed, &bodies, &Entry::Program, object)
+}
+
+pub(crate) fn emit_test_object(
+    graph: &Graph,
+    typed: &TypedReport<'_>,
+    program: &TestProgram<'_, '_>,
+    object: &Path,
+) -> Result<(), BackendError> {
+    let mut bodies = BTreeMap::new();
+    let mut order = Vec::new();
+    for expectation in program.expectations() {
+        let key = body_key(expectation.body());
+        order.push(key.clone());
+        bodies.insert(key, expectation.body());
+    }
+    for body in program.functions() {
+        bodies.insert(body_key(body), body);
+    }
+    emit(graph, typed, &bodies, &Entry::Tests(order), object)
+}
+
+fn emit(
+    graph: &Graph,
+    typed: &TypedReport<'_>,
+    bodies: &BTreeMap<Body, &CheckedBody<'_, '_>>,
+    entry: &Entry,
+    object: &Path,
+) -> Result<(), BackendError> {
     let facts = Facts::new(graph, typed);
-    let instances = mono::collect(Body::Startup, |instance| {
-        callees(graph, &facts, &bodies, instance)
-    })?;
+    let roots = match entry {
+        Entry::Program => vec![Body::Startup],
+        Entry::Tests(order) => order.clone(),
+    };
+    let instances = mono::collect(roots, |instance| callees(graph, &facts, bodies, instance))?;
 
     Target::initialize_native(&InitializationConfig::default()).map_err(BackendError::Target)?;
     let triple = TargetMachine::get_default_triple();
@@ -247,7 +281,10 @@ pub(crate) fn emit_object(
             .ok_or_else(|| BackendError::internal("an instance without a body"))?;
         emitter.lower(instance, body)?;
     }
-    emitter.define_startup_cleanup()?;
+    match entry {
+        Entry::Program => emitter.define_startup_cleanup()?,
+        Entry::Tests(order) => emitter.define_test_table(order)?,
+    }
 
     emitter
         .module
@@ -279,6 +316,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 Signature {
                     parameters: Vec::new(),
                     result: None,
+                    never: false,
+                },
+            ),
+            Body::Declaration(id) if id.kind == DeclarationKind::Expectation => (
+                symbol(id, &instance.substitution),
+                Some(Linkage::Internal),
+                Signature {
+                    parameters: Vec::new(),
+                    result: Some(Type::Primitive("bool")),
                     never: false,
                 },
             ),
@@ -385,6 +431,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             slots: BTreeMap::new(),
             slot_types: slot_types(body.mir(), &instance.substitution),
             substitution: instance.substitution.clone(),
+            expectation: matches!(&instance.body, Body::Declaration(id) if id.kind == DeclarationKind::Expectation),
             result: None,
             result_type: signature.result.clone(),
             condition: None,
@@ -477,6 +524,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 Terminator::Return | Terminator::FinishStartup => {
                     built(self.builder.build_return(None))?;
                 }
+                Terminator::FinishExpectation if frame.expectation => {
+                    built(self.builder.build_return(None))?;
+                }
                 Terminator::FinishExpectation => {
                     return Err(BackendError::unsupported(block.site, "an expectation"));
                 }
@@ -496,6 +546,58 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         self.builder
             .position_at_end(self.context.append_basic_block(function, "entry"));
         built(self.builder.build_return(None))?;
+        Ok(())
+    }
+
+    fn define_test_table(&self, order: &[Body]) -> Result<(), BackendError> {
+        let i8 = self.context.i8_type();
+        let wrapper_type = self.context.bool_type().fn_type(&[], false);
+        let mut entries = Vec::with_capacity(order.len());
+        for (index, body) in order.iter().enumerate() {
+            let (expectation, _) = self
+                .functions
+                .get(&Instance::plain(body.clone()))
+                .cloned()
+                .ok_or_else(|| BackendError::internal("an expectation that was never declared"))?;
+            let wrapper = self.module.add_function(
+                &format!("rill.test.{index}"),
+                wrapper_type,
+                Some(Linkage::Internal),
+            );
+            wrapper.add_attribute(
+                AttributeLoc::Return,
+                self.context
+                    .create_enum_attribute(Attribute::get_named_enum_kind_id("zeroext"), 0),
+            );
+            self.builder
+                .position_at_end(self.context.append_basic_block(wrapper, "entry"));
+            let result = built(self.builder.build_alloca(i8, "result"))?;
+            built(self.builder.build_call(expectation, &[result.into()], ""))?;
+            let byte = built(self.builder.build_load(i8, result, "boolean"))?.into_int_value();
+            let flag = built(self.builder.build_int_compare(
+                IntPredicate::NE,
+                byte,
+                i8.const_zero(),
+                "flag",
+            ))?;
+            built(self.builder.build_return(Some(&flag)))?;
+            entries.push(wrapper.as_global_value().as_pointer_value());
+        }
+        let count = self.context.i64_type();
+        let count_global = self.module.add_global(count, None, "rill_test_count");
+        count_global.set_initializer(&count.const_int(order.len() as u64, false));
+        count_global.set_constant(true);
+        let table = self.module.add_global(
+            self.pointer.array_type(
+                u32::try_from(order.len()).map_err(|_| {
+                    BackendError::internal("more expectations than a table can hold")
+                })?,
+            ),
+            None,
+            "rill_tests",
+        );
+        table.set_initializer(&self.pointer.const_array(&entries));
+        table.set_constant(true);
         Ok(())
     }
 
