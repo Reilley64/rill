@@ -33,7 +33,7 @@ The parser requires M1's `Complete` status without lexical diagnostics. It also 
 
 Before input validation completes, resource failures use the supplied snapshot's EOF span. They never borrow a span from an unvalidated lexical stream.
 
-Failure returns no accepted prefix or partial syntax tree. The parser inserts no delimiters and performs no editor recovery or incremental parsing. A misplaced expectation rejects as `MisplacedExpectation`; no local test function is invented. `FailureKind::code` gives each category its registry code: R0001 for `Lexical` and `Syntax`, R0102 for `MisplacedExpectation`, and R9000 for `InputMismatch` and `ResourceLimit`, which the loader never prints as a finding.
+Failure returns no accepted prefix or partial syntax tree. The parser inserts no delimiters and performs no editor recovery or incremental parsing. A misplaced expectation rejects as `MisplacedExpectation`; no local test function is invented. `FailureKind::code` gives each category its registry code: R0001 for `Lexical` and `Syntax`, R0102 for `MisplacedExpectation`, and R9000 for `InputMismatch` and `ResourceLimit`. The loader reports a `ResourceLimit` as its own limit failure, never as a finding.
 
 ## Source-preserving syntax results
 
