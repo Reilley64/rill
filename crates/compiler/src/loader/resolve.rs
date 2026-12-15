@@ -481,7 +481,7 @@ impl Engine {
             && Some(bytes.as_slice()) != self.installed.map(|profile| profile.error_storage().1)
         {
             let mut error = failure(
-                FailureKind::InvalidRequest,
+                FailureKind::InstallationUnavailable,
                 "installed error storage differs from toolchain pin",
             );
             error.path = Some(path.clone());
@@ -490,7 +490,7 @@ impl Engine {
         let ownership_archive = if let Some((path, bytes)) = archive {
             if Some(bytes.as_slice()) != installed::OWNERSHIP_ARCHIVE {
                 let mut error = failure(
-                    FailureKind::InvalidRequest,
+                    FailureKind::InstallationUnavailable,
                     "installed ownership archive differs from toolchain pin",
                 );
                 error.path = Some(path);
@@ -547,7 +547,7 @@ impl Engine {
             return changed;
         }
         let mut error = failure(
-            FailureKind::InvalidRequest,
+            FailureKind::InstallationUnavailable,
             "installed source differs from toolchain pin",
         );
         error.path = Some(path);
