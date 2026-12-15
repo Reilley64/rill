@@ -1,10 +1,11 @@
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 const STARTUP: &str = r#"
 #include <stddef.h>
@@ -572,13 +573,17 @@ static void channel(const char *text) {
 
 static volatile uint8_t sink;
 
-static void touch_downwards(size_t bytes) {
-    volatile uint8_t buffer[2 * 1024 * 1024];
-    for (size_t i = bytes; i >= 4096; i -= 4096) {
-        buffer[i - 1] = 1;
+#define TOUCH_DOWNWARDS(name, size) \
+    __attribute__((noinline)) static void name(void) { \
+        volatile uint8_t buffer[size]; \
+        for (size_t i = size; i >= 4096; i -= 4096) { \
+            buffer[i - 1] = 1; \
+        } \
+        sink = buffer[size - 1]; \
     }
-    sink = buffer[bytes - 1];
-}
+
+TOUCH_DOWNWARDS(touch_900_kibibytes, 900 * 1024)
+TOUCH_DOWNWARDS(touch_2_mebibytes, 2 * 1024 * 1024)
 
 #if defined(ORDERED)
 static bool first(void) { channel("ran 0\n"); return true; }
@@ -605,17 +610,26 @@ static bool never(void) { channel("ran 2\n"); return true; }
 const uint64_t rill_test_count = 3;
 bool (*const rill_tests[])(void) = { fine, panics, never };
 #elif defined(WIDE_STACK)
-static bool inside_the_entry_stack(void) { touch_downwards(900 * 1024); return true; }
+static bool inside_the_entry_stack(void) { touch_900_kibibytes(); return true; }
 const uint64_t rill_test_count = 1;
 bool (*const rill_tests[])(void) = { inside_the_entry_stack };
 #elif defined(OVERRUN)
-static bool past_the_entry_stack(void) { touch_downwards(2 * 1024 * 1024); return true; }
+static bool past_the_entry_stack(void) { touch_2_mebibytes(); return true; }
 const uint64_t rill_test_count = 1;
 bool (*const rill_tests[])(void) = { past_the_entry_stack };
 #endif
 "#;
 
 fn test_executable(scenario: &str) -> PathBuf {
+    static BUILT: Mutex<BTreeMap<String, PathBuf>> = Mutex::new(BTreeMap::new());
+    let mut built = BUILT.lock().unwrap();
+    built
+        .entry(scenario.to_string())
+        .or_insert_with(|| build_test_executable(scenario))
+        .clone()
+}
+
+fn build_test_executable(scenario: &str) -> PathBuf {
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("harness-test-entry");
     fs::create_dir_all(&directory).unwrap();
     let source = directory.join("expectations.c");

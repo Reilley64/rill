@@ -4,7 +4,7 @@ This directory owns target-runtime support, including future compiler-required n
 
 ## Native runtime library
 
-`native/` is the package `rill-runtime`: a static library per host target that also links [`collection/`](collection/src/lib.rs) unchanged. It is built twice: the product archive, `librill_runtime.a`, and the checking archive, `librill_runtime_checking.a`, which is the same library built with the cargo feature `checking`. It uses Rust `std`; on macOS its `rustc --print native-static-libs` list is `-liconv -lSystem -lc -lm`. Programs link it through the host `cc`. The [harness](native/tests/harness.rs) builds a C startup file against the archive and checks each behaviour below through the process's streams and status.
+`native/` is the package `rill-runtime`: a static library per host target that also links [`collection/`](collection/src/lib.rs) unchanged. It is built three times: the product archive, `librill_runtime.a`, the checking archive, `librill_runtime_checking.a`, which is the same library built with the cargo feature `checking`, and the test archive, `librill_runtime_test.a`, built with the cargo feature `test-entry` (see [Test entry](#test-entry)). The two features are never enabled together. It uses Rust `std`; on macOS its `rustc --print native-static-libs` list is `-liconv -lSystem -lc -lm`. Programs link it through the host `cc`. The [harness](native/tests/harness.rs) builds a C startup file against the archive and checks each behaviour below through the process's streams and status.
 
 | Symbol | Provided by | Behaviour |
 |---|---|---|
@@ -41,3 +41,27 @@ Cross-component runtime and target acceptance is owned by [`tests/`](../tests/RE
 [ADR 0014](../docs/adr/0014-bounded-stacks-proper-tail-calls-and-backend-gates.md) and [ADR 0006](../docs/adr/0006-whole-program-monomorphization-on-llvm-23.md) record the backend decisions and qualifications. ri-48g retains production/formal ABI, lowering and runtime acceptance. ri-dej completed standalone mechanism experiments, not production integration. Provider-specific gates remain separate.
 
 Existing [experiments](../experiments/README.md) stay in place with their recorded results and limitations. They are not runtime source or passing product suites. Future installed target inputs live under `lib/rill/runtime/<target>/`; [development](../docs/development.md) covers toolchain selection and host prerequisites.
+
+## Test entry
+
+The test archive replaces `main` with a test entry, so `rill test` links it where `rill build` links the product archive. It defines every other `rill_rt_*` symbol of the table above, and none of the test-entry symbols below exists in the product or checking archive.
+
+| Symbol | Provided by | Behaviour |
+|---|---|---|
+| `int main(int argc, char **argv)` | runtime (test archive) | Sets `SIGPIPE` to ignored, captures no arguments and no environment, and on the 1 MiB entry stack writes the header record, calls each `rill_tests[i]` once in order and writes its result record after it returns, then writes the summary record. Returns 0, also when a result was `fail`. It never references `rill_startup` or `rill_startup_cleanup`, and it writes nothing to descriptors 1 and 2. |
+| `const uint64_t rill_test_count` | generated code | The number of expectations. |
+| `bool (*const rill_tests[])(void)` | generated code | One function per expectation in test order. Each evaluates its expression once, runs the expression's cleanup and returns the Boolean, so the record follows the cleanup. |
+
+`rill_rt_arg_count` and `rill_rt_env_count` return 0 in the test archive ([ADR 0019](../docs/adr/0019-owned-startup-environment-and-arguments.md)).
+
+The result channel is file descriptor 3, which the driver makes the write end of a pipe in the test program. The runtime writes each record with one `write` of the whole line, retrying `EINTR` and partial writes; a record is far shorter than `PIPE_BUF`, so the write is atomic. A record write that fails otherwise, including a closed descriptor 3 (`EBADF`) and a pipe with no reader (`EPIPE`), is a panic with the message `test result channel is not writable`. A panic writes its `panic: <message>` line to descriptor 2, sends no further record and ends the process with status 101.
+
+Record format, version 1: ASCII text, one record per line, fields separated by one space, each line ending in `\n`.
+
+| Record | When | Meaning |
+|---|---|---|
+| `rill-test 1` | Once, before any expectation runs. | The format version. |
+| `result <index> pass` or `result <index> fail` | After each expectation, in order. | `<index>` is the zero-based position in test order, in decimal without leading zeros. |
+| `summary <count>` | Once, after the last result. | `<count>` is the number of results sent. |
+
+The format is internal to the toolchain and versioned with it; there is no public schema.
