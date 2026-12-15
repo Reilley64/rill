@@ -119,11 +119,7 @@ fn run_with(test: &str, sources: &[Source], extra: impl Fn(usize, &loader::Graph
                         roots,
                     } => {
                         assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
-                        crate::limit::assert_stats(
-                            typed.statistics(),
-                            statistics(*typed_stats),
-                            &context,
-                        );
+                        crate::limit::assert_stats(&typed, statistics(*typed_stats), &context);
                         check_receipt(&context, &typed, module, *whole, roots);
                         let receipt = typed.receipt().unwrap();
                         if let Some(old_graph) = old_graph {
@@ -251,7 +247,7 @@ fn check_typed(
     assert_eq!(typed.completion(), completion, "{context}");
     assert!(typed.receipt().is_none(), "{context}");
     assert_eq!(signals(typed, module), expected, "{context}");
-    crate::limit::assert_stats(typed.statistics(), statistics(stats), context);
+    crate::limit::assert_stats(typed, statistics(stats), context);
     let (exact, short) = limits(typed.statistics());
     let replay = analyze_typed(graph, exact);
     assert_eq!(replay.completion(), completion, "{context}");
@@ -316,12 +312,12 @@ fn check_receipt<'g>(
         };
     }
     macro_rules! check_stats {
-        ($measured:expr, $pinned:expr, $($message:tt)+) => {
+        ($report:expr, $pinned:expr, $($message:tt)+) => {
             let pinned = $pinned;
             if crate::limit::reporting() && pinned.work != 0 {
-                crate::limit::assert_stats($measured, pinned, format!($($message)+));
+                crate::limit::assert_stats(&$report, pinned, format!($($message)+));
             } else {
-                check_eq!($measured, pinned, $($message)+);
+                check_eq!($report.statistics(), pinned, $($message)+);
             }
         };
     }
@@ -343,7 +339,7 @@ fn check_receipt<'g>(
     let receipt = typed.receipt().unwrap();
     let ownership = analyze_ownership(&receipt, AnalysisLimits::default());
     check_eq!(ownership.completion(), whole, "{context}");
-    check_stats!(ownership.statistics(), statistics(whole_stats), "{context}");
+    check_stats!(ownership, statistics(whole_stats), "{context}");
     let (exact, short) = limits(ownership.statistics());
     let replay = analyze_ownership(&receipt, exact);
     check_eq!(replay.completion(), whole, "{context}");
@@ -391,7 +387,7 @@ fn check_receipt<'g>(
             .unwrap()
         };
         let target = query(AnalysisLimits::default());
-        check_stats!(target.statistics(), statistics(root.stats), "{context}");
+        check_stats!(target, statistics(root.stats), "{context}");
         let findings: Vec<_> = target
             .findings()
             .iter()

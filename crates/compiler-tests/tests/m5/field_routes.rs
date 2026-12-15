@@ -1138,11 +1138,7 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
             assert_eq!(report.completion(), Completion::Checked);
             assert!(report.mir().is_some() && report.findings().is_empty());
             let used = report.statistics();
-            crate::limit::assert_triple(
-                (used.work, used.entries, used.max_depth),
-                (5_167, 605, 5),
-                "",
-            );
+            crate::limit::assert_triple(&report, (5_167, 605, 5), "");
             let exact = AnalysisLimits {
                 max_work: used.work,
                 max_entries: used.entries,

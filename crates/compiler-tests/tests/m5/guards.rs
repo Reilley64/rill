@@ -195,12 +195,7 @@ pub(super) fn assert_graph_caps(
     (work, entries, depth): Triple,
     context: &str,
 ) {
-    let stats = report.statistics();
-    crate::limit::assert_triple(
-        (stats.work, stats.entries, stats.max_depth),
-        (work, entries, depth),
-        context,
-    );
+    crate::limit::assert_triple(report, (work, entries, depth), context);
     if crate::limit::reporting() {
         return;
     }

@@ -21,11 +21,7 @@ fn check(test: &str, cases: &[Case]) {
                 let typed = analyze_typed(&graph, AnalysisLimits::default());
                 let context = format!("case {index}, test_mode {test_mode}");
                 assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
-                crate::limit::assert_stats(
-                    typed.statistics(),
-                    statistics(case.typed_stats),
-                    &context,
-                );
+                crate::limit::assert_stats(&typed, statistics(case.typed_stats), &context);
                 check_receipt(
                     &context,
                     &typed,

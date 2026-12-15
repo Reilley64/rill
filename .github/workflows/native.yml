@@ -91,6 +91,7 @@ jobs:
         if: steps.scope.outputs.native == 'true'
         uses: ./.github/actions/native
         with:
+          os: ${{ matrix.os }}
           llvm: ${{ matrix.llvm }}
 
       - name: "Build and test: Verify the product gates stop at the unavailable build task"
