@@ -470,6 +470,17 @@ mod tests {
     }
 
     #[test]
+    fn a_panic_ends_the_run_early_as_a_panic_and_not_as_a_signal() {
+        assert_eq!(
+            render(
+                &expectations(),
+                &report(&[Outcome::Fail(None)], Ending::Panicked)
+            ),
+            "a.rill:1:8: fail: e1\nrill: 3 discovered, 1 evaluated, 0 passed, 1 failed\nrill: ended early: the test program panicked\nrill: first expectation without a record: a.rill:2:8: e2\n"
+        );
+    }
+
+    #[test]
     fn an_early_end_after_every_record_names_no_expectation() {
         let report = report(
             &[Outcome::Pass, Outcome::Pass, Outcome::Pass],
