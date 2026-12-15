@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -1008,6 +1009,7 @@ class NativeAcceptanceTests(unittest.TestCase):
     TEST_STEP = "Test: Run the prototype acceptance through the staged rill"
     SMOKE_STEP = "Test: Run the LLVM backend smoke"
     CLI_UNIT_STEP = "Test: Run the cli unit tests with LLVM"
+    CLI_INTEGRATION_STEP = "Test: Run the cli integration tests with LLVM"
     RUNTIME_STEP = "Test: Verify native runtime acceptance is unavailable"
     RELEASE_STEP = "Build and test: Verify the product gates stop at the unavailable build task"
     SCOPE = "Setup: Decide whether native paths changed"
@@ -1080,7 +1082,7 @@ class NativeAcceptanceTests(unittest.TestCase):
                 condition = step.get("if", "")
                 self.assertTrue(self.GATE in condition or condition == "github.event_name == 'workflow_dispatch'", condition)
         for name in ["Setup: Restore the Cargo build cache", "Setup: Install the trimmed LLVM",
-                     self.SMOKE_STEP, self.CLI_UNIT_STEP, self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
+                     self.SMOKE_STEP, self.CLI_UNIT_STEP, self.CLI_INTEGRATION_STEP, self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
             with self.subTest(step=name):
                 [step] = [step for step in steps if step["name"] == name]
                 self.assertEqual(step["if"], self.GATE)
@@ -1134,6 +1136,56 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertIn("mkdir -p target/tmp/cli-unit", task["run"])
         tasks = list(mise)
         self.assertEqual(tasks.index("test:cli-unit"), tasks.index("test:prototypes") + 1)
+
+    def test_the_cli_integration_tests_run_with_llvm_right_after_the_cli_unit_tests(self):
+        steps = self.native_steps()
+        names = [step["name"] for step in steps]
+        self.assertEqual(names.count(self.CLI_INTEGRATION_STEP), 1)
+        self.assertEqual(names.index(self.CLI_INTEGRATION_STEP), names.index(self.CLI_UNIT_STEP) + 1)
+        [unit] = [step for step in steps if step["name"] == self.CLI_UNIT_STEP]
+        [step] = [step for step in steps if step["name"] == self.CLI_INTEGRATION_STEP]
+        self.assertEqual(step["run"], "mise run test:cli-integration")
+        self.assertEqual(step["env"], unit["env"])
+        self.assertEqual(step["if"], self.GATE)
+
+    def test_the_cli_integration_task_runs_every_test_target_but_prototypes_with_the_default_features(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        task = mise["test:cli-integration"]
+        self.assertEqual(task["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
+        self.assertEqual(task["env"]["TMPDIR"], "{{ config_root }}/target/tmp/cli-integration")
+        self.assertIn("mkdir -p target/tmp/cli-integration", task["run"])
+        self.assertNotIn("RILL_PROTOTYPES_PREFIX", task["env"])
+        tasks = list(mise)
+        self.assertEqual(tasks.index("test:cli-integration"), tasks.index("test:cli-unit") + 1)
+
+    @staticmethod
+    def cli_test_files():
+        return sorted(path.stem for path in (doctor.ROOT / "crates/cli/tests").glob("*.rs"))
+
+    def test_the_cli_integration_task_selects_its_targets_by_a_rule_not_a_list(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        command = mise["test:cli-integration"]["run"][-1]
+        self.assertIn("cargo metadata", command)
+        self.assertIn("prototypes", command)
+        for name in set(self.cli_test_files()) - {"prototypes"}:
+            with self.subTest(target=name):
+                self.assertNotIn(f"{name}.rs", command)
+                self.assertNotIn(f"--test {name}", command)
+
+    def test_the_cli_integration_task_runs_exactly_the_targets_the_selection_names(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        command = mise["test:cli-integration"]["run"][-1]
+        with tempfile.TemporaryDirectory() as directory:
+            cargo = Path(directory) / "cargo"
+            cargo.write_text('#!/bin/sh\nif [ "$1" = metadata ]; then exec "$REAL_CARGO" "$@"; fi\necho "cargo $*"\n')
+            cargo.chmod(0o755)
+            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+                   "REAL_CARGO": shutil.which("cargo") or "cargo"}
+            result = subprocess.run(["bash", "-e", "-c", command], cwd=doctor.ROOT,
+                                    capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = "".join(f" --test {name}" for name in self.cli_test_files() if name != "prototypes")
+        self.assertEqual(result.stdout.strip(), f"cargo test --locked -p cli{expected}")
 
     PACKAGE_STEP, PUBLISH_STEP = UPLOAD_STEPS
     UPLOAD_GATE = f"{GATE} && ("
