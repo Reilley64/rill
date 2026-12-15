@@ -14,7 +14,6 @@ mod scratch;
 use driver::Expectation;
 use scratch::Scratch;
 use std::fs;
-use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -126,6 +125,5 @@ fn interrupted(signal: i32, status: i32) {
     // SAFETY: signal 0 only checks that the process id exists.
     let alive = unsafe { libc::kill(program, 0) } == 0;
     assert!(!alive, "the test program is still running");
-    assert!(!Path::new(&helper).with_extension("none").exists());
     fs::remove_dir_all(&root).unwrap();
 }

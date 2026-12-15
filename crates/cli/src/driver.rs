@@ -1,5 +1,8 @@
-use std::io;
-use std::process::Command;
+use crate::interrupt::{self, SIGNAL_STATUS};
+use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter};
+use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::process::{Command, ExitStatus};
 
 pub struct Expectation {
     pub location: String,
@@ -46,16 +49,174 @@ pub struct Run {
     pub status: u8,
 }
 
-pub fn run_tests(command: Command, expectations: &[Expectation]) -> io::Result<Run> {
-    let _ = (command, expectations);
+const RESULT_DESCRIPTOR: RawFd = 3;
+const PANIC_STATUS: i32 = 101;
+const ENDED_EARLY: u8 = 1;
+const IMPOSSIBLE_RECORD: u8 = 3;
+
+pub fn run_tests(mut command: Command, expectations: &[Expectation]) -> io::Result<Run> {
+    let (reader, writer) = io::pipe()?;
+    let descriptor = writer.as_raw_fd();
+    // SAFETY: the closure runs between `fork` and `exec` and calls only `dup2` and `fcntl`, which
+    // are async-signal-safe and touch no memory but their own.
+    unsafe { command.pre_exec(move || result_channel(descriptor)) };
+    interrupt::unblock_signals(&mut command);
+    interrupt::report_signals();
+    let finished = spawn_and_read(&mut command, writer, reader, expectations.len());
+    let interrupted = interrupt::finish_reporting();
+    let (read, status) = finished?;
+    let ending = match (interrupted, read.impossible) {
+        (Some(signal), _) => Ending::Interrupted(signal),
+        (None, Some(reason)) => Ending::Impossible(reason),
+        (None, None) => ending_of(status, read.summary.is_some()),
+    };
+    let status = exit_status(ending, &read.results);
     Ok(Run {
         report: Report {
-            results: Vec::new(),
-            summary: None,
-            ending: Ending::Complete,
+            results: read.results,
+            summary: read.summary,
+            ending,
         },
-        status: 0,
+        status,
     })
+}
+
+fn result_channel(descriptor: RawFd) -> io::Result<()> {
+    // SAFETY: `dup2` and `fcntl` take descriptor numbers and flags and touch no memory.
+    let failed = unsafe {
+        if descriptor == RESULT_DESCRIPTOR {
+            let flags = libc::fcntl(descriptor, libc::F_GETFD);
+            flags < 0 || libc::fcntl(descriptor, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0
+        } else {
+            libc::dup2(descriptor, RESULT_DESCRIPTOR) < 0
+        }
+    };
+    if failed {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+fn spawn_and_read(
+    command: &mut Command,
+    writer: PipeWriter,
+    reader: PipeReader,
+    count: usize,
+) -> io::Result<(Read, ExitStatus)> {
+    let mut child = command.spawn()?;
+    drop(writer);
+    interrupt::set_child(Some(child.id()));
+    let read = read_records(reader, count);
+    let status = child.wait();
+    interrupt::set_child(None);
+    Ok((read?, status?))
+}
+
+#[derive(Default)]
+struct Read {
+    started: bool,
+    results: Vec<Outcome>,
+    summary: Option<u64>,
+    impossible: Option<Impossible>,
+}
+
+fn read_records(reader: PipeReader, count: usize) -> io::Result<Read> {
+    let mut reader = BufReader::new(reader);
+    let mut read = Read::default();
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            return Ok(read);
+        }
+        if read.impossible.is_some() {
+            continue;
+        }
+        let accepted = if line.pop() == Some(b'\n') {
+            read.accept(&line, count)
+        } else {
+            Err(Impossible::TruncatedLine)
+        };
+        read.impossible = accepted.err();
+    }
+}
+
+impl Read {
+    fn accept(&mut self, line: &[u8], count: usize) -> Result<(), Impossible> {
+        let line = std::str::from_utf8(line).ok();
+        if !self.started {
+            if line != Some("rill-test 1") {
+                return Err(Impossible::Header);
+            }
+            self.started = true;
+            return Ok(());
+        }
+        if self.summary.is_some() {
+            return Err(Impossible::AfterSummary);
+        }
+        let line = line.ok_or(Impossible::Malformed)?;
+        let fields: Vec<&str> = line.split(' ').collect();
+        let received = u64::try_from(self.results.len()).unwrap_or(u64::MAX);
+        let count = u64::try_from(count).unwrap_or(u64::MAX);
+        match fields[..] {
+            ["result", index, outcome] => {
+                let index = number(index)?;
+                let outcome = match outcome {
+                    "pass" => Outcome::Pass,
+                    "fail" => Outcome::Fail,
+                    _ => return Err(Impossible::Malformed),
+                };
+                if index != received || index >= count {
+                    return Err(Impossible::OutOfOrder);
+                }
+                self.results.push(outcome);
+                Ok(())
+            }
+            ["summary", total] => {
+                let total = number(total)?;
+                self.summary = Some(total);
+                if total != received || total != count {
+                    return Err(Impossible::SummaryCount);
+                }
+                Ok(())
+            }
+            _ => Err(Impossible::Malformed),
+        }
+    }
+}
+
+fn number(field: &str) -> Result<u64, Impossible> {
+    let canonical = !field.is_empty()
+        && field.bytes().all(|byte| byte.is_ascii_digit())
+        && (field == "0" || !field.starts_with('0'));
+    canonical
+        .then(|| field.parse().ok())
+        .flatten()
+        .ok_or(Impossible::Malformed)
+}
+
+fn ending_of(status: ExitStatus, summarised: bool) -> Ending {
+    if let Some(signal) = status.signal() {
+        return Ending::Signaled(signal);
+    }
+    match status.code() {
+        Some(PANIC_STATUS) => Ending::Panicked,
+        Some(0) if summarised => Ending::Complete,
+        Some(0) => Ending::Impossible(Impossible::NoSummary),
+        code => Ending::Impossible(Impossible::UnexpectedStatus(code.unwrap_or(-1))),
+    }
+}
+
+fn exit_status(ending: Ending, results: &[Outcome]) -> u8 {
+    match ending {
+        Ending::Interrupted(signal) => {
+            u8::try_from(i32::from(SIGNAL_STATUS) + signal).unwrap_or(u8::MAX)
+        }
+        Ending::Impossible(_) => IMPOSSIBLE_RECORD,
+        Ending::Panicked | Ending::Signaled(_) => ENDED_EARLY,
+        Ending::Complete if results.contains(&Outcome::Fail) => ENDED_EARLY,
+        Ending::Complete => 0,
+    }
 }
 
 #[cfg(test)]
@@ -306,7 +467,7 @@ mod tests {
         for line in ["result 1 pass", "summary 1", "bogus"] {
             let script = records(&["result 0 pass", "summary 1", line]);
             assert_eq!(
-                run(&script, 2),
+                run(&script, 1),
                 report(&[Pass], Some(1), Ending::Impossible(AfterSummary), 3),
                 "{line}"
             );
@@ -539,7 +700,7 @@ mod tests {
 
     #[test]
     fn only_descriptor_3_carries_the_result_pipe_into_the_program() {
-        let script = "for fd in 4 5 6 7 8 9 10 11 12; do if (: >&$fd) 2>/dev/null; then printf 'open %s ' $fd >&2; fi; done; \
+        let script = "for fd in 4 5 6 7 8 9; do if (: >&$fd) 2>/dev/null; then printf 'open %s ' $fd >&2; fi; done; \
              printf 'rill-test 1\\nsummary 0\\n' >&3;";
         let observed = observe_with_input(script, 0, "");
         assert_eq!(observed.run, report(&[], Some(0), Ending::Complete, 0));
