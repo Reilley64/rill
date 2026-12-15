@@ -24,6 +24,20 @@ pub(super) fn scalar(kind: ScalarFindingKind) -> &'static str {
         ScalarFindingKind::NumericContext => "nothing here gives this number a type",
         ScalarFindingKind::InsufficientContext => "the type cannot be inferred here",
         ScalarFindingKind::InvalidTarget => "this cannot be assigned to",
+        ScalarFindingKind::TransferWithoutLoop => {
+            "a break or continue must be inside a loop of the same function"
+        }
+        ScalarFindingKind::ReturnWithoutFunction => "a return must be inside a function",
+        ScalarFindingKind::PropagationWithoutTarget => {
+            "no enclosing function can receive the failure this ? passes on"
+        }
+        ScalarFindingKind::PropagationOperand => {
+            "a ? needs an owned Result or Option, which this is not"
+        }
+        ScalarFindingKind::GuardErrorOnOption => {
+            "an error name needs a Result, and an Option has no error"
+        }
+        ScalarFindingKind::ErrCauseNotErr => "the cause of an Err must itself be an Err",
         ScalarFindingKind::MissingValue => "the name is not defined",
         ScalarFindingKind::MissingRequirement => "an operation this code needs is not available",
         ScalarFindingKind::NoApplicableImplementation => {
