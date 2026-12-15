@@ -89,18 +89,6 @@ pub struct ConversionFamily<'g> {
     pub issues: Vec<RegistrationIssue<'g>>,
 }
 
-impl ConversionFamily<'_> {
-    pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            issues,
-            premise: _premise,
-            routes: _routes,
-            registrations: _registrations,
-        } = self;
-        issues.is_empty()
-    }
-}
-
 #[derive(Debug)]
 pub struct ConversionReport<'r, 'g> {
     input: &'r OrdinaryAnalysis<'g>,
@@ -128,21 +116,6 @@ impl<'g> ConversionReport<'_, 'g> {
 
     pub fn completion(&self) -> ordinary::Completion {
         ordinary::Completion::Incomplete
-    }
-
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            input: _input,
-            extended: _extended,
-            families,
-            statistics: _statistics,
-        } = self;
-        self.type_facts().publishes_nothing_at_limit()
-            && self.input().publishes_nothing_at_limit()
-            && families
-                .values()
-                .all(ConversionFamily::publishes_nothing_at_limit)
     }
 
     pub fn bodies(

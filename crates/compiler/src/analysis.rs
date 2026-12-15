@@ -359,15 +359,6 @@ pub struct PartialFacts<'g> {
     obligations: PathMap<(&'g ModuleKey, usize, Unsupported), Obligation<'g>>,
 }
 impl<'g> PartialFacts<'g> {
-    pub(crate) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            findings,
-            declarations: _declarations,
-            uses: _uses,
-            obligations: _obligations,
-        } = self;
-        findings.is_empty()
-    }
     pub fn declarations(&self) -> impl Iterator<Item = &DeclarationFacts<'g>> {
         self.declarations.values()
     }

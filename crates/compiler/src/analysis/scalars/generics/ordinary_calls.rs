@@ -57,50 +57,6 @@ pub struct OrdinaryCall<'g> {
     pub output_agreement: OutputAgreement<'g>,
 }
 
-impl OutputAgreement<'_> {
-    fn discloses_finding(&self) -> bool {
-        matches!(self, Self::Disagrees { .. })
-    }
-}
-
-impl<'g> OrdinaryCall<'g> {
-    pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            output_agreement,
-            site: _site,
-            family: _family,
-            checked: _checked,
-            checked_local_disposer: _checked_local_disposer,
-            premise: _premise,
-            routes: _routes,
-            inputs: _inputs,
-            receiving: _receiving,
-            callbacks: _callbacks,
-            explicit: _explicit,
-            defaults: _defaults,
-            candidates: _candidates,
-            blocker: _blocker,
-            outcome: _outcome,
-            goal: _goal,
-            instantiation: _instantiation,
-            instantiated_requirements: _instantiated_requirements,
-            selected_result: _selected_result,
-        } = self;
-        !output_agreement.discloses_finding()
-    }
-}
-
-impl<'g> OrdinaryValue<'g> {
-    pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            output_agreement,
-            goal: _goal,
-            instantiation: _instantiation,
-        } = self;
-        !output_agreement.discloses_finding()
-    }
-}
-
 pub(in crate::analysis::scalars) struct SourceSelection<'g> {
     winner: GoalSelection<'g>,
     argument_pair: Option<evidence::ArgumentPair<'g>>,

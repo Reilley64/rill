@@ -81,56 +81,6 @@ impl<'g> GenericReport<'g> {
         &self.facts.findings
     }
 
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            facts,
-            conditional_findings,
-            declaration_issues,
-            graph: _graph,
-            evidence,
-            statistics: _statistics,
-            exhausted: _exhausted,
-            integrated: _integrated,
-            not_reached: _not_reached,
-            ordinary_calls,
-            ordinary_values,
-            conversion_uses,
-            conditional_conversion_nodes: _conditional_conversion_nodes,
-        } = self;
-        let ScalarFacts {
-            findings,
-            annotations,
-            text_iteration_sources: _text_iteration_sources,
-            bodies: _bodies,
-            nodes: _nodes,
-            obligations: _obligations,
-            arrows: _arrows,
-        } = facts;
-        findings.is_empty()
-            && annotations.publishes_nothing_at_limit()
-            && conditional_findings.is_empty()
-            && declaration_issues.is_empty()
-            && evidence.publishes_nothing_at_limit(&self.conversion_use_goals())
-            && ordinary_calls
-                .values()
-                .all(OrdinaryCall::publishes_nothing_at_limit)
-            && ordinary_values
-                .values()
-                .all(OrdinaryValue::publishes_nothing_at_limit)
-            && conversion_uses
-                .values()
-                .all(ConversionUse::publishes_nothing_at_limit)
-    }
-
-    fn conversion_use_goals(&self) -> Vec<&GoalId> {
-        self.conversion_uses
-            .values()
-            .filter(|use_| use_.premise.is_none())
-            .filter_map(|use_| use_.goal.as_ref())
-            .collect()
-    }
-
     pub fn conditional_findings(&self) -> &[ConditionalFinding<'g>] {
         &self.conditional_findings
     }

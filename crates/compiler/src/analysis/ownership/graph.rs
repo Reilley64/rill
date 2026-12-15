@@ -175,32 +175,6 @@ pub struct RootReport<'g> {
     dependencies: Vec<Dependency<'g>>,
 }
 
-impl RootReport<'_> {
-    fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            ordinary_completion,
-            ordinary_mir,
-            enabled_frame,
-            selected_call,
-            forwarded_call,
-            replacement,
-            site: _site,
-            owner: _owner,
-            blocked_at: _blocked_at,
-            dependencies: _dependencies,
-        } = self;
-        fn rejected<P>(delivery: &Delivery<'_, P>) -> bool {
-            matches!(delivery, Delivery::Rejected { .. })
-        }
-        *ordinary_completion != Completion::SourceRejected
-            && ordinary_mir.is_none()
-            && !rejected(enabled_frame)
-            && !rejected(selected_call)
-            && !rejected(forwarded_call)
-            && !rejected(replacement)
-    }
-}
-
 impl<'g> RootReport<'g> {
     pub fn site(&self) -> Site<'g> {
         self.site
@@ -339,19 +313,6 @@ impl<'g> GraphReport<'g> {
     /// findings. Each canonical witness is recorded once, not once per caller.
     pub fn findings(&self) -> &[Finding<'g>] {
         &self.findings
-    }
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            bodies,
-            findings,
-            context: _context,
-            test_mode: _test_mode,
-            completion: _completion,
-            source_roots: _source_roots,
-            statistics: _statistics,
-        } = self;
-        findings.is_empty() && bodies.iter().all(RootReport::publishes_nothing_at_limit)
     }
     pub fn open_obligations(&self) -> &'static [GraphObligation] {
         &[

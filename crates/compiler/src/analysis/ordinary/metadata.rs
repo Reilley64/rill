@@ -35,17 +35,6 @@ pub struct HeaderMetadata<'g> {
 }
 
 impl<'g> HeaderMetadata<'g> {
-    pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            type_metadata,
-            defaults: _defaults,
-            requirements: _requirements,
-            route: _route,
-            output: _output,
-        } = self;
-        type_metadata.publishes_nothing_at_limit()
-    }
-
     pub(in crate::analysis) fn stamp_route(&self, route: ImplementationRoute) {
         let held = self.route.get();
         debug_assert!(
