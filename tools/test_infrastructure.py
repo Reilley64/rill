@@ -22,19 +22,31 @@ def git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
-MATRIX_EXPRESSION = re.compile(r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$")
+def workflow_file(name):
+    return yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
 
 
 def matrix_entries(name, event):
-    """The matrix entries, as dicts with an `os`, that the workflow's one matrix job runs on `event`."""
-    workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-    (job,) = [job for job in workflow["jobs"].values() if "matrix" in job.get("strategy", {})]
-    matrix = job["strategy"]["matrix"]
-    match = MATRIX_EXPRESSION.match(matrix["os"] if "os" in matrix else matrix["include"])
-    if not match:
-        raise AssertionError(f"{name}: the matrix must choose its platform list by event")
-    entries = json.loads(match[1] if event == "pull_request" else match[2])
-    return [entry if isinstance(entry, dict) else {"os": entry} for entry in entries]
+    workflow = workflow_file("macos.yml" if event == "labeled" else name)
+    matrix = workflow["jobs"][name.removesuffix(".yml")]["strategy"]["matrix"]
+    if "include" in matrix:
+        return matrix["include"]
+    return [{"os": system} for system in matrix["os"]]
+
+
+def suite_steps(workflow, job):
+    """Expand the shared composite at its call site, preserving the caller's scope gate."""
+    steps = []
+    for step in workflow["jobs"][job]["steps"]:
+        if step.get("uses") != f"./.github/actions/{job}":
+            steps.append(step)
+            continue
+        action = yaml.load((doctor.ROOT / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
+        for child in action["runs"]["steps"]:
+            if "if" in child:
+                raise AssertionError(f"unexpected conditional inside {job} suite")
+            steps.append(child | {"if": step["if"]})
+    return steps
 
 
 class DocumentationTests(unittest.TestCase):
@@ -765,7 +777,7 @@ def run_scope_script(test, script, event, *changed):
         git("add", "-A")
         git("commit", "-q", "--allow-empty", "-m", "change")
         output = root / "output"
-        env = {**os.environ, "EVENT_NAME": event, "GITHUB_OUTPUT": str(output)}
+        env = {**os.environ, "FILTER_PATHS": str(event == "pull_request").lower(), "GITHUB_OUTPUT": str(output)}
         result = subprocess.run(["bash", "-e", "-c", script], cwd=root, capture_output=True, text=True, env=env)
         test.assertEqual(result.returncode, 0, result.stderr)
         return output.read_text().strip()
@@ -777,23 +789,46 @@ class WorkflowTriggerTests(unittest.TestCase):
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
                 self.assertEqual(workflow["on"]["push"], {"branches": ["main", "integration/**"]})
-                self.assertIn("pull_request", workflow["on"])
-                self.assertFalse(workflow["on"]["pull_request"], "a pull request filter leaves required checks pending")
+                self.assertEqual(workflow["on"]["pull_request"], {"types": ["opened", "synchronize", "reopened"]})
+                job = workflow["jobs"][name.removesuffix(".yml")]
+                self.assertNotIn("if", job)
+                self.assertEqual(job["name"], workflow["name"] + " (${{ matrix.os }})")
+                scope = next(step for step in job["steps"] if step.get("id") == "scope")
+                self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' }}")
                 self.assertIn("workflow_dispatch", workflow["on"])
 
 
-class WorkflowMatrixTests(unittest.TestCase):
-    BASE = ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]
+    def test_macos_has_a_separate_label_only_workflow_and_preserves_required_names(self):
+        mac = workflow_file("macos.yml")
+        self.assertEqual(mac["name"], "Test: macOS verification")
+        self.assertEqual(mac["on"], {"pull_request": {"types": ["labeled"]}})
+        self.assertEqual(mac["permissions"], {"contents": "read"})
+        self.assertEqual(set(mac["jobs"]), {"check", "native"})
+        for name, job in mac["jobs"].items():
+            linux = workflow_file(name + ".yml")
+            self.assertEqual(job["if"], "github.event.label.name == 'ci:macos'")
+            self.assertEqual(job["name"], linux["name"] +
+                             " (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})")
+            self.assertEqual(mac["env"], linux["env"])
+            self.assertEqual(job["runs-on"], "${{ matrix.os }}")
+            self.assertTrue(all("if" not in step for step in job["steps"]))
+            shared = [s for s in linux["jobs"][name]["steps"] if s.get("uses") == f"./.github/actions/{name}"]
+            self.assertEqual(len(shared), 1)
+            self.assertEqual(job["steps"][-1], {k: v for k, v in shared[0].items() if k != "if"})
+            if name == "native":
+                self.assertEqual(shared[0]["with"], {"llvm": "${{ matrix.llvm }}"})
 
-    def test_a_pull_request_runs_three_platforms_and_a_push_or_dispatch_runs_four(self):
+
+class WorkflowMatrixTests(unittest.TestCase):
+    def test_only_a_label_request_selects_both_macos_profiles_instead_of_linux(self):
         for name in ["check.yml", "native.yml"]:
             with self.subTest(workflow=name):
-                self.assertEqual([entry["os"] for entry in matrix_entries(name, "pull_request")], self.BASE)
-                for event in ["push", "workflow_dispatch"]:
-                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], [*self.BASE, "macos-15-intel"])
+                for event in ["pull_request", "push", "workflow_dispatch"]:
+                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], ["ubuntu-24.04", "ubuntu-24.04-arm"])
+                self.assertEqual([entry["os"] for entry in matrix_entries(name, "labeled")], ["macos-15", "macos-15-intel"])
 
     def test_every_native_entry_names_its_llvm_archive(self):
-        for event in ["pull_request", "push", "workflow_dispatch"]:
+        for event in ["pull_request", "push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 for entry in matrix_entries("native.yml", event):
                     self.assertTrue(entry.get("llvm"), f"{entry['os']} has no llvm value for matrix.llvm")
@@ -817,7 +852,7 @@ class ConcurrencyTests(unittest.TestCase):
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
                 group = workflow["concurrency"]["group"]
-                condition, _, alternative = group.partition(" && ")[2].partition(" || ")
+                condition, _, alternative = group.rpartition(" && ")[2].partition(" || ")
                 self.assertTrue(condition.startswith("format('pr-{0}', github.event.pull_request.number)"), group)
                 self.assertEqual(alternative.rstrip(" }"), "format('run-{0}', github.run_id)")
 
@@ -835,7 +870,7 @@ class ScaffoldScopeTests(unittest.TestCase):
 
     def steps(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
-        return workflow["jobs"]["check"]["steps"]
+        return suite_steps(workflow, "check")
 
     def scope(self, event, *changed):
         script = next(step["run"] for step in self.steps() if step["name"] == self.SCOPE)
@@ -846,13 +881,13 @@ class ScaffoldScopeTests(unittest.TestCase):
         self.assertEqual(self.scope("pull_request"), "code=false")
         for path in ["crates/cli/src/main.rs", "crates/compiler-tests/tests/m5.rs", "stdlib/a.rill", "runtime/a.c", "tests/a.rs",
                      "tools/check_docs.py", "tools/llvm/a.py", "prototypes/21-diagnostics/a.json", "experiments/a/test_a.py",
-                     ".githooks/pre-push", ".github/workflows/check.yml", ".github/workflows/native.yml", "Cargo.toml", "Cargo.lock",
+                     ".githooks/pre-push", ".github/actions/check/action.yml", ".github/workflows/check.yml", ".github/workflows/native.yml", "Cargo.toml", "Cargo.lock",
                      "clippy.toml", "mise.toml", "mise.lock"]:
             with self.subTest(path=path):
                 self.assertEqual(self.scope("pull_request", "docs/a.md", path), "code=true")
 
-    def test_pushes_and_dispatch_always_run_in_full(self):
-        for event in ["push", "workflow_dispatch"]:
+    def test_pushes_dispatch_and_macos_always_run_in_full(self):
+        for event in ["push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 self.assertEqual(self.scope(event, "docs/a.md"), "code=true")
                 self.assertEqual(self.scope(event), "code=true")
@@ -883,11 +918,6 @@ class ScaffoldScopeTests(unittest.TestCase):
         [full] = [step for step in steps if step.get("run") == "mise run check"]
         self.assertEqual(full["if"], self.GATE)
 
-    def test_the_check_job_is_never_skipped_and_a_push_runs_it_on_four_platforms(self):
-        job = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)["jobs"]["check"]
-        self.assertNotIn("if", job)
-        self.assertEqual(len(matrix_entries("check.yml", "push")), 4)
-
     def test_a_rust_file_outside_the_code_paths_is_still_checked_for_comments(self):
         self.assertEqual(self.scope("pull_request", "docs/deep/a.rs"), "code=false")
         [docs] = [step for step in self.steps() if step["name"] == self.DOCS]
@@ -906,7 +936,7 @@ class NativeAcceptanceTests(unittest.TestCase):
 
     def native_steps(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        return workflow["jobs"]["native"]["steps"]
+        return suite_steps(workflow, "native")
 
     def scope(self, event, *changed):
         script = next(step["run"] for step in self.native_steps() if step["name"] == self.SCOPE)
@@ -917,7 +947,7 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.scope("pull_request"), "native=false")
         for path in ["crates/cli/src/main.rs", "stdlib/a.rill", "runtime/a.c", "tests/a.rs", "tools/unavailable.py",
                      "tools/stage_typed_installation.py", "tools/llvm/a.py", "Cargo.toml", "Cargo.lock", "mise.toml", "mise.lock",
-                     ".github/workflows/native.yml"]:
+                     ".github/workflows/native.yml", ".github/workflows/macos.yml", ".github/actions/native/action.yml"]:
             with self.subTest(path=path):
                 self.assertEqual(self.scope("pull_request", "docs/a.md", path), "native=true")
 
@@ -956,8 +986,8 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_a_prototype_change_runs_the_native_steps(self):
         self.assertEqual(self.scope("pull_request", "prototypes/07-modules/a.rill"), "native=true")
 
-    def test_pushes_and_dispatch_always_run_the_heavy_steps(self):
-        for event in ["push", "workflow_dispatch"]:
+    def test_pushes_dispatch_and_macos_always_run_the_heavy_steps(self):
+        for event in ["push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 self.assertEqual(self.scope(event, "docs/a.md"), "native=true")
 
@@ -999,7 +1029,7 @@ class NativeAcceptanceTests(unittest.TestCase):
                 [step] = [step for step in steps if step["name"] == name]
                 self.assertEqual(step["run"], command)
                 self.assertEqual(step["env"]["LLVM_SYS_231_PREFIX"],
-                                 "${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ matrix.llvm }}")
+                                 "${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}")
                 self.assertEqual(step["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
         self.assertLess(names.index(self.BUILD_STEP), names.index(self.TEST_STEP))
         self.assertEqual([step["name"] for step in steps if "test:runtime" in step.get("run", "")], [self.RUNTIME_STEP])
@@ -1069,10 +1099,10 @@ class SharedSuiteTests(unittest.TestCase):
 
     def test_native_acceptance_calls_no_task_that_runs_the_checks_scaffold_checks_runs(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        scripts = "\n".join(step.get("run", "") for step in workflow["jobs"]["native"]["steps"])
+        scripts = "\n".join(step.get("run", "") for step in suite_steps(workflow, "native"))
         self.assertNotRegex(scripts, r"mise run (check|verify:release)\b")
         check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
-        self.assertIn("mise run check", [step.get("run") for step in check["jobs"]["check"]["steps"]])
+        self.assertIn("mise run check", [step.get("run") for step in suite_steps(check, "check")])
 
     def test_scaffold_checks_runs_wherever_native_acceptance_runs(self):
         triggers = {}
@@ -1082,7 +1112,7 @@ class SharedSuiteTests(unittest.TestCase):
         self.assertEqual(triggers["check.yml"], triggers["native.yml"])
 
     def test_scaffold_checks_runs_on_the_platforms_native_acceptance_runs_on(self):
-        for event in ["pull_request", "push", "workflow_dispatch"]:
+        for event in ["pull_request", "push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 self.assertEqual([entry["os"] for entry in matrix_entries("check.yml", event)],
                                  [entry["os"] for entry in matrix_entries("native.yml", event)])
@@ -1100,11 +1130,11 @@ class CargoCacheTests(unittest.TestCase):
         return workflow, workflow["jobs"][job]
 
     def cache_steps(self, file, job):
-        steps = self.load(file, job)[1]["steps"]
+        steps = suite_steps(self.load(file, job)[0], job)
         return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
 
     def systems(self, file, job):
-        return [entry["os"] for entry in matrix_entries(file, "push")]
+        return [entry["os"] for event in ("push", "labeled") for entry in matrix_entries(file, event)]
 
     def test_the_cargo_cache_is_restored_by_every_in_scope_run_and_keyed_by_workflow_platform_and_lockfiles(self):
         for file, job, prefix in self.WORKFLOWS:
