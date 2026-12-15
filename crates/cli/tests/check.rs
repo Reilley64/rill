@@ -572,7 +572,7 @@ fn every_ownership_finding_is_reported_in_source_order() {
     let entry = entry.display();
     let report = |line: usize, source: &str, column: usize, name: &str| {
         format!(
-            "error[R0200]: value used after it was moved\n --> {entry}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
+            "error[R0100]: value used after it was moved\n --> {entry}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
             " ".repeat(column - 1),
             "^".repeat(name.len())
         )
@@ -585,6 +585,34 @@ fn every_ownership_finding_is_reported_in_source_order() {
             report(3, REUSE_AGAIN.trim_end(), 73, "item")
         )
     );
+}
+
+#[test]
+fn a_report_of_exactly_the_limit_omits_nothing_and_one_more_discloses_the_omission() {
+    let findings = |count: usize| -> String {
+        (0..count)
+            .map(|index| format!("function f{index}(): bool {{ return 1i32; }}\n"))
+            .collect()
+    };
+    for (count, omitted) in [
+        (20, None),
+        (21, Some("rill: 1 more reports omitted; the limit is 20\n")),
+    ] {
+        let installation = Installation::stage(&format!("limit-{count}"));
+        let output = installation.check(&findings(count));
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let report = stderr(&output);
+        assert_eq!(report.matches("error[R0100]").count(), 20, "{report}");
+        assert_eq!(
+            report.contains("more reports omitted"),
+            omitted.is_some(),
+            "{report}"
+        );
+        assert!(
+            omitted.is_none_or(|line| report.ends_with(line)),
+            "{report}"
+        );
+    }
 }
 
 #[test]
