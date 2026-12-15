@@ -715,6 +715,44 @@ fn unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_site
     );
 }
 
+const GROUPED_FIELD_LITERAL_SCOPED_SIBLINGS: &str = r#"
+type Pair = { left: i32; right: i32 };
+function scopedGroupedFieldLiteral(pair: Pair, gate: bool): i32 {
+  if (gate) { return ((pair.left)) + (1i32); }
+  return 0i32;
+}
+function loopGroupedFieldLiteral(pair: Pair, again: bool): i32 {
+  while (again) { return ((pair.left)) + (1i32); }
+  return 0i32;
+}
+"#;
+
+#[test]
+fn the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_sites() {
+    keeps_parent_caps(
+        "o05_field_arithmetic::the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_sites",
+        GROUPED_FIELD_LITERAL_SCOPED_SIBLINGS,
+        None,
+        statistics(193_333, 5_169, 5),
+        &[
+            (
+                "scopedGroupedFieldLiteral",
+                2_308,
+                112,
+                5,
+                "((pair.left)) + (1i32)",
+            ),
+            (
+                "loopGroupedFieldLiteral",
+                2_309,
+                113,
+                5,
+                "((pair.left)) + (1i32)",
+            ),
+        ],
+    );
+}
+
 #[test]
 fn a_literal_operand_is_initialized_into_its_own_scratch_and_ended_after_the_add() {
     outline_of(
