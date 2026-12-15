@@ -8,18 +8,27 @@ const CHANNEL: c_int = 3;
 const U64_DIGITS: usize = u64::MAX.ilog10() as usize + 1;
 const I32_WIDTH: usize = 1 + i32::MIN.unsigned_abs().ilog10() as usize + 1;
 const HEADER: &str = "rill-test 1\n";
-const LONGEST_RESULT: usize = "result ".len()
+const RESULT: &str = "result ";
+const PASS: &str = " pass\n";
+const FAIL: &str = " fail";
+const FAIL_LEFT: &str = " left i32 ";
+const FAIL_RIGHT: &str = " right i32 ";
+const SUMMARY: &str = "summary ";
+const END: &str = "\n";
+const LONGEST_RESULT: usize = RESULT.len()
     + U64_DIGITS
-    + " fail left i32 ".len()
+    + FAIL.len()
+    + FAIL_LEFT.len()
     + I32_WIDTH
-    + " right i32 ".len()
+    + FAIL_RIGHT.len()
     + I32_WIDTH
-    + "\n".len();
-const LONGEST_SUMMARY: usize = "summary ".len() + U64_DIGITS + "\n".len();
+    + END.len();
+const LONGEST_SUMMARY: usize = SUMMARY.len() + U64_DIGITS + END.len();
 const LONGEST_RECORD: usize = LONGEST_RESULT;
 const POSIX_PIPE_BUF: usize = 512;
 const _: () = assert!(
-    HEADER.len() <= LONGEST_RECORD
+    RESULT.len() + U64_DIGITS + PASS.len() <= LONGEST_RESULT
+        && HEADER.len() <= LONGEST_RECORD
         && LONGEST_SUMMARY <= LONGEST_RECORD
         && LONGEST_RECORD <= POSIX_PIPE_BUF
 );
@@ -135,16 +144,14 @@ fn send(record: Record) {
     let _ = match record {
         Record::Header => line.write_str(HEADER),
         Record::Result { index, verdict } => match verdict {
-            Verdict::Pass => writeln!(line, "result {index} pass"),
-            Verdict::Fail(None) => writeln!(line, "result {index} fail"),
-            Verdict::Fail(Some((left, right))) => {
-                writeln!(
-                    line,
-                    "result {index} fail left i32 {left} right i32 {right}"
-                )
-            }
+            Verdict::Pass => write!(line, "{RESULT}{index}{PASS}"),
+            Verdict::Fail(None) => write!(line, "{RESULT}{index}{FAIL}{END}"),
+            Verdict::Fail(Some((left, right))) => write!(
+                line,
+                "{RESULT}{index}{FAIL}{FAIL_LEFT}{left}{FAIL_RIGHT}{right}{END}"
+            ),
         },
-        Record::Summary { count } => writeln!(line, "summary {count}"),
+        Record::Summary { count } => write!(line, "{SUMMARY}{count}{END}"),
     };
     if descriptor(CHANNEL)
         .write_all(&line.bytes[..line.length])
