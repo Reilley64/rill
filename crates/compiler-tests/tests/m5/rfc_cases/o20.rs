@@ -18,7 +18,8 @@ fn check(test: &str, cases: &[Case]) {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let context = format!("case {index}, test_mode {test_mode}");
                 assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
                 crate::limit::assert_stats(&typed, statistics(case.typed_stats), &context);
@@ -108,7 +109,8 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 let render = module
@@ -156,7 +158,8 @@ fn incomplete_interpolation_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 let render = module

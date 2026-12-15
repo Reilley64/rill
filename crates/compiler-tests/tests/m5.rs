@@ -755,7 +755,11 @@ fn typed_each<T: Copy>(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                verify(tag, &analyze_typed(&graph, AnalysisLimits::default()));
+                verify(
+                    tag,
+                    &analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes"),
+                );
             }
         }
     });
@@ -818,7 +822,8 @@ fn probe_report_with_modules(
                 ..request.clone()
             };
             let graph = loader::load_installed(request.clone()).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let module = graph
                 .modules()
                 .iter()

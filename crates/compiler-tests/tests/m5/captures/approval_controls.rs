@@ -63,7 +63,7 @@ fn assert_pinned(test: &str, pin: &Pin) {
             max_depth: pin.used.max_depth,
         };
         let bounded = crate::limit::measured("analyze_typed", pin.source, exact, |limits| {
-            analyze_typed(&graph, limits)
+            analyze_typed(&graph, limits).expect_finished("the typed run finishes")
         });
         assert_eq!(bounded.completion(), pin.completion);
         crate::limit::assert_stats(&bounded, pin.used, pin.source);

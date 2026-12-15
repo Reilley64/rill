@@ -54,7 +54,7 @@ fn assert_pinned(
     ownership: (usize, usize, usize),
     context: &str,
 ) {
-    let report = analyze_typed(graph, limits(typed));
+    let report = analyze_typed(graph, limits(typed)).expect_finished("the typed run finishes");
     assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
     crate::limit::assert_stats(&report, statistics(typed), context);
     for short in shorts(typed) {
@@ -387,7 +387,8 @@ fn a_standard_module_that_nothing_uses_moves_no_pin() {
                 .join("lib/rill/std");
             let measure = |request: &InstalledRequest| {
                 let graph = loader::load_installed(request.clone()).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
                 let report = analyze_ownership(&receipt, AnalysisLimits::default());
                 (
@@ -455,10 +456,12 @@ fn assert_absent_modules_stay_unloaded_at_pinned_costs(
                 for module in absent {
                     assert!(!paths.contains(module), "{module} {context}");
                 }
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
                 crate::limit::assert_stats(&report, statistics(typed), &context);
-                let report = analyze_typed(&graph, limits(typed));
+                let report =
+                    analyze_typed(&graph, limits(typed)).expect_finished("the typed run finishes");
                 assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
                 for short in shorts(typed) {
                     crate::limit::assert_typed_limit(&analyze_typed(&graph, limits(short)));
@@ -507,7 +510,8 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
             for request in modes(&request) {
                 let context = format!("test_mode {}", request.test_mode);
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
                 let report = analyze_ownership(&receipt, AnalysisLimits::default());
                 let before = statistics((185093, 4091, 5));
@@ -579,7 +583,8 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
             for request in modes(&request) {
                 let context = format!("test_mode {}", request.test_mode);
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
                 let report = analyze_ownership(&receipt, AnalysisLimits::default());
                 let before = statistics((186949, 4249, 5));
@@ -678,7 +683,8 @@ fn a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed() {
                     let context = format!("{source:?} test_mode {}", request.test_mode);
                     let graph = loader::load_installed(request.clone()).expect(&context);
                     assert_eq!(standard_paths(&graph), present, "{context}");
-                    let report = analyze_typed(&graph, AnalysisLimits::default());
+                    let report = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
 
                     let hidden = std.join("hidden.rill");
@@ -686,7 +692,8 @@ fn a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed() {
                     let graph = loader::load_installed(request).expect(&context);
                     let paths = standard_paths(&graph);
                     assert!(!paths.contains(&absent), "{context}: {paths:?}");
-                    let report = analyze_typed(&graph, AnalysisLimits::default());
+                    let report = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     assert_eq!(
                         report.completion(),
                         TypedCompletion::Incomplete,

@@ -306,7 +306,8 @@ fn protected_overlap_rejection_reports_r0500() {
             .unwrap();
             pipeline::replace_with_source(&app, "main.rill", &source);
             let graph = loader::load_installed(request).expect("the rejection source loads");
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let codes: Vec<String> = typed
                 .ownership_overlaps()
                 .iter()

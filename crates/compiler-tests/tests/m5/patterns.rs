@@ -347,7 +347,8 @@ fn narrow_variant_early_exit_keeps_only_the_reached_owner() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().unwrap();
                     let module = graph.modules().iter().find(|m| m.key.path == file).unwrap();
                     let decl = module

@@ -1,5 +1,5 @@
 use super::*;
-use ordinary::{Completion, OrdinaryAnalysis};
+use ordinary::OrdinaryAnalysis;
 
 pub mod callables;
 mod calls;
@@ -22,7 +22,6 @@ pub enum BodyCompletion {
     Checked,
     SourceRejected,
     Incomplete,
-    ResourceLimit,
 }
 
 #[derive(Debug)]
@@ -127,30 +126,6 @@ impl<'g> GenericReport<'g> {
             .collect()
     }
 
-    pub(in crate::analysis) fn withhold_findings(&mut self) {
-        self.completion = ScalarFailureKind::ResourceLimit;
-        let goals = self
-            .conversion_use_goals()
-            .into_iter()
-            .cloned()
-            .collect::<Vec<_>>();
-        self.evidence
-            .withhold_findings(&goals.iter().collect::<Vec<_>>());
-        for call in self.ordinary_calls.values_mut() {
-            call.withhold_findings();
-        }
-        for value in self.ordinary_values.values_mut() {
-            value.withhold_findings();
-        }
-        for use_ in self.conversion_uses.values_mut() {
-            use_.withhold_findings();
-        }
-        self.facts.findings.clear();
-        self.facts.annotations.withhold_findings();
-        self.conditional_findings.clear();
-        self.declaration_issues.clear();
-    }
-
     pub fn conditional_findings(&self) -> &[ConditionalFinding<'g>] {
         &self.conditional_findings
     }
@@ -251,8 +226,6 @@ impl<'g> GenericReport<'g> {
         };
         let completion = if checked.is_some() {
             BodyCompletion::Checked
-        } else if self.completion == ScalarFailureKind::ResourceLimit {
-            BodyCompletion::ResourceLimit
         } else if self.facts.obligations.iter().any(|o| inside(o.site)) {
             BodyCompletion::Incomplete
         } else if self.facts.findings.iter().any(|f| inside(f.site)) {
@@ -433,11 +406,23 @@ fn body_prerequisites(input: &OrdinaryAnalysis<'_>) -> bool {
         })
 }
 
+/// Bodies that ran out of budget. They keep statistics and no fact.
+#[derive(Debug)]
+pub struct LimitedGeneric {
+    statistics: Statistics,
+}
+
+impl LimitedGeneric {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+}
+
 /// Check supported written bodies without treating a pending ordinary role as admission.
 pub fn analyze_generics<'g>(
     input: &OrdinaryAnalysis<'g>,
     limits: AnalysisLimits,
-) -> GenericReport<'g> {
+) -> Run<GenericReport<'g>, LimitedGeneric> {
     analyze_with_conversions(input, None, limits)
 }
 
@@ -445,16 +430,18 @@ pub(in crate::analysis) fn analyze_with_conversions<'g>(
     input: &OrdinaryAnalysis<'g>,
     conversions: Option<&ConversionReport<'_, 'g>>,
     limits: AnalysisLimits,
-) -> GenericReport<'g> {
+) -> Run<GenericReport<'g>, LimitedGeneric> {
     let budget = declarations::Budget {
         limits,
         statistics: Statistics::default(),
     };
-    let mut report = analyze_bodies(input, conversions, budget, None);
+    let report = analyze_bodies(input, conversions, budget, None);
     if report.completion == ScalarFailureKind::ResourceLimit {
-        report.withhold_findings();
+        return Run::ResourceLimit(LimitedGeneric {
+            statistics: report.statistics,
+        });
     }
-    report
+    Run::Finished(report)
 }
 
 #[derive(Default)]
@@ -507,12 +494,7 @@ fn analyze_bodies<'g>(
         limits,
         true,
     );
-    checker.elab.statistics =
-        if input.completion() == Completion::ResourceLimit && extended.is_none() {
-            input.statistics()
-        } else {
-            budget.statistics
-        };
+    checker.elab.statistics = budget.statistics;
     checker.integrated = integrated;
     checker.option = integration.as_ref().and_then(|core| core.option);
     checker.result = integration.as_ref().and_then(|core| core.result);
@@ -539,7 +521,7 @@ fn analyze_bodies<'g>(
     let mut declaration_issues = Vec::new();
     let exhausted = (|| -> Work<()> {
         use ordinary::DeclarationIssue;
-        for issue in input.metered_issues() {
+        for issue in input.declaration_issues() {
             let extra = match issue {
                 DeclarationIssue::DuplicateMembers { members, .. } => members.len(),
                 DeclarationIssue::InlineCycle { steps } => steps.len(),
@@ -548,10 +530,7 @@ fn analyze_bodies<'g>(
             checker.elab.reserve(1 + extra)?;
             declaration_issues.push(issue.clone());
         }
-        if preflight_exhausted
-            || integration.is_some_and(|core| core.exhausted)
-            || input.completion() == Completion::ResourceLimit
-            || conversions.is_some_and(|r| r.completion() == Completion::ResourceLimit)
+        if preflight_exhausted || integration.is_some_and(|core| core.exhausted) || input.limited()
         {
             return Err(());
         }

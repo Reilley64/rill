@@ -69,14 +69,17 @@ fn primitive_copy_and_dispose(prefix: &Path, test_mode: bool) {
         function pass(value: char): char { return flagged(value); }
     ",
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert_eq!(report.completion(), TypedCompletion::Checked);
     let exact = AnalysisLimits {
         max_work: report.statistics().work,
         ..AnalysisLimits::default()
     };
     assert_eq!(
-        analyze_typed(&graph, exact).statistics(),
+        analyze_typed(&graph, exact)
+            .expect_finished("the typed run finishes")
+            .statistics(),
         report.statistics()
     );
     let short = AnalysisLimits {
@@ -164,6 +167,7 @@ fn source_only_catalogue_is_not_authority(prefix: &Path, test_mode: bool) {
     );
     assert_eq!(
         analyze_typed(&installed, AnalysisLimits::default())
+            .expect_finished("the typed run finishes")
             .primitive_providers()
             .len(),
         58
@@ -185,7 +189,8 @@ fn source_only_catalogue_is_not_authority(prefix: &Path, test_mode: bool) {
         limits: Limits::default(),
     })
     .unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(report.show_role().is_none());
     assert!(report.equality_role().is_none());
     assert!(report.copy_role().is_none());
@@ -205,7 +210,8 @@ fn primitive_equality(prefix: &Path, test_mode: bool) {
         function generic<T>(left: &T, right: &T): bool where same(T) { return same(left, right); }
     ",
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let eq = report.equality_role().unwrap();
     let providers: Vec<_> = report
         .primitive_providers()
@@ -290,7 +296,8 @@ fn general_show(prefix: &Path, test_mode: bool) {
         function exclusive(value: &mut Label): string { return `${value}`; }
     "#,
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let app = graph
         .modules()
         .iter()
@@ -402,7 +409,8 @@ fn protected_primitive_replacement(prefix: &Path, test_mode: bool) {
         function independent(value: &string): string { return clone(value); }
     ",
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let scope = report
         .primitive_protection()
         .iter()
@@ -426,13 +434,6 @@ fn protected_primitive_replacement(prefix: &Path, test_mode: bool) {
         },
     );
     limit::assert_typed_limit(&short);
-    let pending = short
-        .primitive_protection()
-        .iter()
-        .find(|p| p.role == PrimitiveRole::Copy && p.primitive == Primitive::I32)
-        .expect("the i32 copy scope one work short");
-    assert_eq!(pending.coverage, PrimitiveCoverage::Pending);
-    assert!(pending.overlaps.is_empty());
     let app = graph
         .modules()
         .iter()
@@ -473,7 +474,8 @@ fn unavailable_formatter(prefix: &Path, test_mode: bool) {
         function noFallback(value: Box<Marker>): string { return `${value}`; }
     "#,
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let findings: Vec<_> = report
         .bodies()
         .findings()

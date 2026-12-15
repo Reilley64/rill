@@ -3630,7 +3630,12 @@ fn terminal_nested_retained_writes_receive_typed_receipts() {
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            assert!(analyze_typed(&graph, exact).receipt().is_some());
+            assert!(
+                analyze_typed(&graph, exact)
+                    .expect_finished("the typed run finishes")
+                    .receipt()
+                    .is_some()
+            );
             for short in [
                 AnalysisLimits {
                     max_work: exact.max_work - 1,

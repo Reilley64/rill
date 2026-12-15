@@ -73,10 +73,6 @@ impl<'g> HeaderMetadata<'g> {
         self.output.get()
     }
 
-    pub(in crate::analysis) fn withhold_findings(&mut self) {
-        self.type_metadata.withhold_findings();
-    }
-
     pub fn type_metadata(&self) -> &PartialFacts<'g> {
         &self.type_metadata
     }

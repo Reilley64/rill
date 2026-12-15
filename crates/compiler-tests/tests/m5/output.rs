@@ -29,7 +29,8 @@ pub(super) fn programs(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
                 verify(index, &graph, &receipt);
             }
@@ -850,7 +851,8 @@ fn the_hello_prototype_pins_its_typed_cost_exact_and_one_short() {
                         max_depth: pinned.max_depth,
                     },
                     at,
-                );
+                )
+                .expect_finished("the run finishes");
                 assert_eq!(
                     exact.completion(),
                     compiler::analysis::typed::TypedCompletion::Checked

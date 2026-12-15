@@ -22,12 +22,6 @@ pub(in crate::analysis) struct ConversionCore<'g> {
 }
 
 impl<'g> ConversionCore<'g> {
-    pub(super) fn withhold_findings(&mut self) {
-        for family in self.families.values_mut() {
-            family.issues.clear();
-        }
-    }
-
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             families,

@@ -606,14 +606,15 @@ fn deep_binder_groups_keep_the_observed_receipt_at_exact_limits() {
 
 fn replay_exact(request: &InstalledRequest) {
     let graph = loader::load_installed(request.clone()).unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let stats = report.statistics();
     let exact = AnalysisLimits {
         max_work: stats.work,
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    let replay = analyze_typed(&graph, exact);
+    let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
     assert_eq!(replay.statistics(), stats);
     assert_eq!(replay.completion(), report.completion());
     assert_eq!(replay.receipt().is_some(), report.receipt().is_some());
@@ -731,7 +732,8 @@ fn assert_fixed_pending(
             max_entries: entries,
             max_depth: depth,
         },
-    );
+    )
+    .expect_finished("the typed run finishes");
     assert_eq!(
         report.completion(),
         TypedCompletion::Incomplete,

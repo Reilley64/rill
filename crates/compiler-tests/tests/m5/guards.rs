@@ -29,7 +29,8 @@ pub(super) fn programs(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
                 verify(index, &graph, &receipt);
             }

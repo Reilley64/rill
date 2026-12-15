@@ -38,7 +38,8 @@ fn emitted_mir_matches_published_digests() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let mut rows = Vec::new();
                     match typed.receipt() {
                         None => rows.push(("-".to_string(), "no-receipt".to_string())),

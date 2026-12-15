@@ -25,7 +25,8 @@ fn installed_program_gets_a_typed_receipt_on_the_host_target() {
             for test_mode in [false, true] {
                 let request = request(app, HOST, test_mode);
                 let graph = loader::load_installed(request).unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(report.completion(), TypedCompletion::Checked, "{root:?}");
                 assert!(report.receipt().is_some(), "test_mode {test_mode}");
             }
@@ -42,7 +43,8 @@ fn installed_profile_is_the_host_only() {
             .chain(["x86_64-pc-windows-msvc"]);
         for target in elsewhere {
             let graph = loader::load_installed(request(app, target, false)).unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(report.receipt().is_none(), "{target}");
         }
     });

@@ -189,7 +189,10 @@ fn installed_postfix_with_live_string_cursor() {
             let stats = receipt.statistics();
             let (exact, short) = limits(stats);
             crate::limit::assert_stats(
-                &analyze_typed(&capture, exact).receipt().unwrap(),
+                &analyze_typed(&capture, exact)
+                    .expect_finished("the typed run finishes")
+                    .receipt()
+                    .unwrap(),
                 stats,
                 "",
             );
@@ -296,7 +299,7 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
             let capture = loader::load_installed(request.clone()).unwrap();
             let (exact, short) = limits(typed_stats);
             let at = crate::limit::measured("analyze_typed", "receipt", exact, |limits| {
-                analyze_typed(&capture, limits)
+                analyze_typed(&capture, limits).expect_finished("the typed run finishes")
             });
             assert!(at.receipt().is_some());
             for cap in short {

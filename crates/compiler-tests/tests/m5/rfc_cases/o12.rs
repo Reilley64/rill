@@ -21,7 +21,8 @@ pub(super) fn check_cases(request: &InstalledRequest, cases: &[Case]) {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let context = format!("case {index}, test_mode {test_mode}");
             assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
             crate::limit::assert_stats(&typed, statistics(case.typed_stats), &context);
@@ -192,7 +193,8 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 let whole = analyze_ownership(&receipt, AnalysisLimits::default());
@@ -238,7 +240,8 @@ fn incomplete_borrowed_temporary_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 for (name, old) in [
@@ -317,7 +320,8 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 let declaration = module

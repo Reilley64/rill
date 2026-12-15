@@ -16,7 +16,8 @@ fn check(test: &str, case: &Case) {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let context = format!("test_mode {test_mode}");
             assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
             crate::limit::assert_stats(&typed, statistics(case.typed_stats), &context);
@@ -645,7 +646,8 @@ pub(super) fn at_parent_caps(
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert_eq!(typed.completion(), TypedCompletion::Checked);
             let module = graph
                 .modules()

@@ -3,14 +3,12 @@ mod limit;
 
 use compiler::analysis::conversions::{RoleHypothesis, analyze_conversions};
 use compiler::analysis::generics::{
-    BodyCompletion, GenericReport, OutputAgreement, analyze_generics,
+    BodyCompletion, GenericReport, LimitedGeneric, OutputAgreement, analyze_generics,
 };
-use compiler::analysis::ordinary::{
-    Completion as OrdinaryCompletion, InputContract::Established, OrdinaryAnalysis, select_inputs,
-};
-use compiler::analysis::scalars::{BodyOwner, ScalarFailureKind};
+use compiler::analysis::ordinary::{InputContract::Established, OrdinaryAnalysis, select_inputs};
+use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::{TypedCompletion, TypedReport, analyze_typed};
-use compiler::analysis::{AnalysisLimits, Type, TypeTerm};
+use compiler::analysis::{AnalysisLimits, Run, Type, TypeTerm};
 use compiler::loader::{
     Binding, DeclarationKind, Graph, Limits, Origin, Prelude, Request, Selector, load,
 };
@@ -96,6 +94,11 @@ fn standard_export<'g>(graph: &'g Graph, name: &str) -> &'g Binding {
         .unwrap()
 }
 
+fn checked_run(graph: &Graph, run: &Run<GenericReport<'_>, LimitedGeneric>) -> usize {
+    run.as_finished()
+        .map_or(0, |report| checked_bodies(graph, report))
+}
+
 fn checked_bodies(graph: &Graph, report: &GenericReport<'_>) -> usize {
     graph
         .modules()
@@ -132,23 +135,23 @@ fn permits(graph: &Graph, report: &TypedReport<'_>) -> Permits {
     let family = &graph.implementations()[0].family;
     let e = named_type(graph, "E");
     let selection = select_inputs(inventory, family, &[Established(e)], &[], limits)
+        .ok()
+        .and_then(Run::finished)
         .map_or(0, |selection| usize::from(selection.outcome.is_some()));
     let binding = standard_export(graph, "into");
     let conversions =
         analyze_conversions(inventory, &[RoleHypothesis::Infallible(binding)], limits)
-            .map(|conversion| {
-                (
-                    usize::from(conversion.completion() != OrdinaryCompletion::ResourceLimit),
-                    checked_bodies(graph, &conversion.bodies(limits)),
-                )
-            })
-            .unwrap_or_default();
+            .ok()
+            .and_then(Run::finished)
+            .map_or((0, 0), |conversion| {
+                (1, checked_run(graph, &conversion.bodies(limits)))
+            });
     Permits {
         typed_checked: usize::from(report.completion() == TypedCompletion::Checked),
         receipt: usize::from(report.receipt().is_some()),
         typed_bodies: checked_bodies(graph, report.bodies()),
         selection,
-        generics: checked_bodies(graph, &analyze_generics(inventory, limits)),
+        generics: checked_run(graph, &analyze_generics(inventory, limits)),
         conversions: conversions.1,
         conversion_report_open: conversions.0,
     }
@@ -172,7 +175,8 @@ fn sweep(source: &str) {
     let source = format!("import std::convert::into; {source} {TAIL}");
     let fixture = Fixture::new(&source);
     let graph = fixture.load();
-    let full = analyze_typed(&graph, AnalysisLimits::default());
+    let full = analyze_typed(&graph, AnalysisLimits::default())
+        .expect_finished("the default limits finish");
     let stats = full.statistics();
     let exact_permits = permits(&graph, &full);
     let exact = AnalysisLimits {
@@ -193,23 +197,13 @@ fn sweep(source: &str) {
     });
     let mut limited = 0;
     for cap in caps {
-        let report = analyze_typed(&graph, cap);
-        if report.completion() != TypedCompletion::ResourceLimit {
+        let run = analyze_typed(&graph, cap);
+        let Run::Finished(report) = &run else {
+            limited += 1;
+            limit::assert_typed_limit(&run);
             continue;
-        }
-        limited += 1;
-        assert!(report.receipt().is_none(), "a receipt at {cap:?}");
-        assert_eq!(
-            report.inventory().completion(),
-            OrdinaryCompletion::ResourceLimit,
-            "inventory at {cap:?}"
-        );
-        assert_eq!(
-            report.bodies().completion(),
-            ScalarFailureKind::ResourceLimit,
-            "bodies at {cap:?}"
-        );
-        let found = permits(&graph, &report);
+        };
+        let found = permits(&graph, report);
         assert!(
             dominated(&found, &exact_permits),
             "at {cap:?}: {found:?} is more permissive than the exact cap {exact_permits:?}"
@@ -244,7 +238,8 @@ fn a_limited_typed_inventory_reads_resource_limit() {
         "import std::convert::into; type Gone = {{ x: Missing }}; {TAIL}"
     ));
     let graph = fixture.load();
-    let full = analyze_typed(&graph, AnalysisLimits::default());
+    let full = analyze_typed(&graph, AnalysisLimits::default())
+        .expect_finished("the default limits finish");
     let stats = full.statistics();
     let report = analyze_typed(
         &graph,
@@ -254,17 +249,12 @@ fn a_limited_typed_inventory_reads_resource_limit() {
             max_depth: stats.max_depth,
         },
     );
-    assert_eq!(report.completion(), TypedCompletion::ResourceLimit);
-    assert_eq!(
-        report.inventory().completion(),
-        OrdinaryCompletion::ResourceLimit
-    );
     limit::assert_typed_limit(&report);
 }
 
 #[test]
 fn a_limited_selection_names_no_outcome() {
-    use compiler::analysis::ordinary::{Completion, analyze_ordinary};
+    use compiler::analysis::ordinary::analyze_ordinary;
     for source in [
         "enum E { Left, Right } function f<A>(a: A): bool; implement f(a: E): bool { return true; }",
         "enum E { Left, Right } enum G { Up } function f<A>(a: A): bool; implement f(a: G): bool { return true; }",
@@ -273,7 +263,8 @@ fn a_limited_selection_names_no_outcome() {
         let graph = fixture.load();
         let family = &graph.implementations()[0].family;
         let e = named_type(&graph, "E");
-        let full = analyze_ordinary(&graph, AnalysisLimits::default());
+        let full = analyze_ordinary(&graph, AnalysisLimits::default())
+            .expect_finished("the default limits finish");
         let exact = select_inputs(
             &full,
             family,
@@ -281,8 +272,8 @@ fn a_limited_selection_names_no_outcome() {
             &[],
             AnalysisLimits::default(),
         )
-        .unwrap();
-        assert_ne!(exact.completion, Completion::ResourceLimit);
+        .unwrap()
+        .expect_finished("the default limits finish");
         let work = exact.statistics.work;
         let mut limited = 0;
         for max_work in 0..work {
@@ -297,7 +288,7 @@ fn a_limited_selection_names_no_outcome() {
                 },
             )
             .unwrap();
-            if report.completion == Completion::ResourceLimit {
+            if report.as_limited().is_some() {
                 limited += 1;
                 limit::assert_selection_limit(&report);
             }
@@ -327,7 +318,7 @@ fn agreements(graph: &Graph, report: &GenericReport<'_>) -> BTreeMap<(bool, usiz
 }
 
 #[test]
-fn a_limited_report_reads_an_output_disagreement_as_undecided_never_as_agreeing() {
+fn an_output_disagreement_is_published_by_a_finished_run_and_never_by_a_limited_one() {
     let fixture = Fixture::new(
         "import std::convert::into;
          function inner<T,E>(value: T): E;
@@ -343,16 +334,19 @@ fn a_limited_report_reads_an_output_disagreement_as_undecided_never_as_agreeing(
         let inventory = report.inventory();
         let conversions =
             analyze_conversions(inventory, &[RoleHypothesis::Infallible(binding)], limits)
-                .map(|conversion| agreements(&graph, &conversion.bodies(limits)))
+                .ok()
+                .and_then(Run::finished)
+                .and_then(|conversion| conversion.bodies(limits).finished())
+                .map(|bodies| agreements(&graph, &bodies))
                 .unwrap_or_default();
-        [
-            agreements(&graph, report.bodies()),
-            agreements(&graph, &analyze_generics(inventory, limits)),
-            conversions,
-        ]
+        let generics = analyze_generics(inventory, limits)
+            .finished()
+            .map(|bodies| agreements(&graph, &bodies))
+            .unwrap_or_default();
+        [agreements(&graph, report.bodies()), generics, conversions]
     };
-    let full = analyze_typed(&graph, AnalysisLimits::default());
-    assert_ne!(full.completion(), TypedCompletion::ResourceLimit);
+    let full = analyze_typed(&graph, AnalysisLimits::default())
+        .expect_finished("the default limits finish");
     let exact_readers = readers(&full);
     for (reader, exact) in exact_readers.iter().enumerate() {
         assert!(
@@ -377,30 +371,15 @@ fn a_limited_report_reads_an_output_disagreement_as_undecided_never_as_agreeing(
         max_depth: exact.max_depth - 1,
         ..exact
     });
-    let (mut limited, mut undecided) = (0, 0);
+    let mut limited = 0;
     for cap in caps {
-        let report = analyze_typed(&graph, cap);
-        if report.completion() != TypedCompletion::ResourceLimit {
+        let run = analyze_typed(&graph, cap);
+        let Run::Finished(report) = &run else {
+            limited += 1;
+            limit::assert_typed_limit(&run);
             continue;
-        }
-        limited += 1;
-        for (reader, (found, exact)) in readers(&report).iter().zip(&exact_readers).enumerate() {
-            for (site, &agreement) in found {
-                assert_ne!(
-                    agreement, 2,
-                    "reader {reader} publishes Disagrees at {cap:?}"
-                );
-                assert!(
-                    agreement == 0 || exact.get(site) == Some(&1),
-                    "reader {reader} reads {site:?} as agreeing at {cap:?}, the exact cap does not"
-                );
-                undecided += usize::from(agreement == 0 && exact.get(site) == Some(&2));
-            }
-        }
+        };
+        assert_eq!(readers(report), exact_readers, "at {cap:?}");
     }
     assert!(limited > 0, "the sweep saw no limited report");
-    assert!(
-        undecided > 0,
-        "no limited report read the disagreement as undecided"
-    );
 }

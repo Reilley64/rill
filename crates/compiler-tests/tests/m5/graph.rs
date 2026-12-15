@@ -483,7 +483,8 @@ function {caller}(enter: bool): void {{
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("installed typed receipt");
                 let report = analyze_ownership(&receipt, AnalysisLimits::default());
                 assert_eq!(report.completion(), GraphCompletion::SourceRejected);
@@ -946,7 +947,8 @@ fn installed_work_accounts_for_shared_module_path_prefixes() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().expect("installed typed receipt");
                     let full = analyze_ownership(&receipt, AnalysisLimits::default());
                     assert_eq!(full.completion(), GraphCompletion::Incomplete);

@@ -110,7 +110,8 @@ function textBind(): void { let view = &named(); }
                         max_depth,
                     },
                     |limits| analyze_typed(&graph, limits),
-                );
+                )
+                .expect_finished("the run finishes");
                 assert_eq!(exact.completion(), TypedCompletion::Checked);
                 crate::limit::assert_stats(
                     &exact,

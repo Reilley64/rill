@@ -88,31 +88,30 @@ pub struct PairReport<'g> {
     evidence: generics::Evidence<'g>,
 }
 
-impl<'g> PairReport<'g> {
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            completion,
-            outcome,
-            blockers,
-            selected_signature,
-            selected_error,
-            error_agreement,
-            evidence,
-            premise: _premise,
-            matches: _matches,
-            comparisons: _comparisons,
-            statistics: _statistics,
-        } = self;
-        *completion != ordinary::Completion::ResourceLimit
-            || (outcome.is_none()
-                && selected_signature.is_none()
-                && selected_error.is_none()
-                && !matches!(error_agreement, ErrorAgreement::Disagrees { .. })
-                && !blockers.contains(&PairBlocker::Registration)
-                && evidence.publishes_nothing_at_limit(&[]))
+/// A pair query that ran out of budget. It keeps the matches and comparisons found so far, and
+/// no outcome, selected signature or error, agreement, goal or blocker.
+#[derive(Debug)]
+pub struct LimitedPair<'g> {
+    matches: Vec<PairMatch<'g>>,
+    comparisons: Vec<ordinary::Comparison<'g>>,
+    statistics: Statistics,
+}
+
+impl<'g> LimitedPair<'g> {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
     }
 
+    pub fn known_matches(&self) -> Option<&[PairMatch<'g>]> {
+        (!self.matches.is_empty()).then_some(&self.matches)
+    }
+
+    pub fn known_comparisons(&self) -> Option<&[ordinary::Comparison<'g>]> {
+        (!self.comparisons.is_empty()).then_some(&self.comparisons)
+    }
+}
+
+impl<'g> PairReport<'g> {
     pub fn goals(&self) -> &[GoalFacts<'g>] {
         self.evidence.goals()
     }
@@ -128,10 +127,10 @@ impl<'g> ConversionReport<'_, 'g> {
         id: &DeclarationId,
         request: PairRequest<'_, 'g>,
         limits: AnalysisLimits,
-    ) -> Result<PairReport<'g>, QueryError> {
+    ) -> Result<Run<PairReport<'g>, LimitedPair<'g>>, QueryError> {
         let mut output = PairReport {
             premise: None,
-            completion: self.completion,
+            completion: ordinary::Completion::Incomplete,
             outcome: None,
             blockers: Vec::new(),
             matches: Vec::new(),
@@ -150,17 +149,22 @@ impl<'g> ConversionReport<'_, 'g> {
             limits,
             statistics: Statistics::default(),
         };
-        match self.query(id, request, &mut output, &mut budget) {
-            Ok(result) => result?,
-            Err(()) => {
-                output.completion = ordinary::Completion::ResourceLimit;
-                output.outcome = None;
-                output.selected_error = None;
-                output.selected_signature = None;
+        let exhausted = match self.query(id, request, &mut output, &mut budget) {
+            Ok(result) => {
+                result?;
+                false
             }
-        }
+            Err(()) => true,
+        };
         output.statistics = budget.statistics;
-        Ok(output)
+        if exhausted {
+            return Ok(Run::ResourceLimit(LimitedPair {
+                matches: output.matches,
+                comparisons: output.comparisons,
+                statistics: output.statistics,
+            }));
+        }
+        Ok(Run::Finished(output))
     }
 
     fn query(
@@ -183,9 +187,6 @@ impl<'g> ConversionReport<'_, 'g> {
         let error = selection::validate(graph, request.expected_error.into_iter(), budget)?;
         if shape == RequestShape::Invalid || error == RequestShape::Invalid {
             return Ok(Err(QueryError::InvalidRequest));
-        }
-        if self.completion == ordinary::Completion::ResourceLimit {
-            return Err(());
         }
         let Some(family) = self.families.get(id) else {
             budget.reserve(1)?;

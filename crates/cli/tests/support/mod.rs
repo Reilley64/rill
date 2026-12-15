@@ -1,6 +1,6 @@
-use compiler::analysis::AnalysisLimits;
 use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis};
 use compiler::analysis::typed::analyze_typed;
+use compiler::analysis::{AnalysisLimits, Run};
 use compiler::loader::{self, InstalledRequest};
 use std::{
     fs,
@@ -107,7 +107,13 @@ fn the_installed_analysis_of_the_entry_is_printed() {
                 continue;
             }
         };
-        let typed = analyze_typed(&graph, limits);
+        let typed = match analyze_typed(&graph, limits) {
+            Run::Finished(typed) => typed,
+            Run::ResourceLimit(_) => {
+                println!("analysis test_mode={test_mode} completion=ResourceLimit findings=[]");
+                continue;
+            }
+        };
         let analysis = ProgramAnalysis::new(&graph, &typed, limits);
         let findings = match analysis.compilability() {
             Compilability::Blocked(Blocker::TypedRejected { findings }) => findings

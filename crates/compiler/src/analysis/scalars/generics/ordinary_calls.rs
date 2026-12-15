@@ -64,12 +64,6 @@ impl OutputAgreement<'_> {
 }
 
 impl<'g> OrdinaryCall<'g> {
-    pub(in crate::analysis) fn withhold_findings(&mut self) {
-        if self.output_agreement.discloses_finding() {
-            self.output_agreement = OutputAgreement::NotDetermined;
-        }
-    }
-
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             output_agreement,
@@ -97,12 +91,6 @@ impl<'g> OrdinaryCall<'g> {
 }
 
 impl<'g> OrdinaryValue<'g> {
-    pub(in crate::analysis) fn withhold_findings(&mut self) {
-        if self.output_agreement.discloses_finding() {
-            self.output_agreement = OutputAgreement::NotDetermined;
-        }
-    }
-
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             output_agreement,

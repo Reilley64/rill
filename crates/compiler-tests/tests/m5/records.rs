@@ -2663,7 +2663,8 @@ fn owned_record_projections() {
                 ..request.clone()
             })
             .unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(typed.receipt().is_none());
             assert!(
                 typed

@@ -301,7 +301,11 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
             };
             crate::limit::assert_stats(typed, pinned, "");
             let (exact, short) = limits(pinned);
-            crate::limit::assert_stats(&analyze_typed(&capture, exact), pinned, "");
+            crate::limit::assert_stats(
+                &analyze_typed(&capture, exact).expect_finished("the typed run finishes"),
+                pinned,
+                "",
+            );
             for cap in short {
                 crate::limit::assert_typed_limit(&analyze_typed(&capture, cap));
             }
@@ -382,7 +386,11 @@ function dead(xs: List<Option<string>>): Option<bool> {
             };
             crate::limit::assert_stats(typed, pinned, "");
             let (exact, short) = limits(pinned);
-            crate::limit::assert_stats(&analyze_typed(&capture, exact), pinned, "");
+            crate::limit::assert_stats(
+                &analyze_typed(&capture, exact).expect_finished("the typed run finishes"),
+                pinned,
+                "",
+            );
             for cap in short {
                 crate::limit::assert_typed_limit(&analyze_typed(&capture, cap));
             }

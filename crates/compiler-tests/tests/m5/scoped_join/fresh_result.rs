@@ -582,7 +582,8 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
                 })
                 .unwrap();
                 let module = app(&loaded);
-                let typed = analyze_typed(&loaded, AnalysisLimits::default());
+                let typed = analyze_typed(&loaded, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let receipt = typed.receipt().unwrap();
 
@@ -696,7 +697,8 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                 let module = app(&graph);
                 let caller = &module.declarations[named(module, "joined")];
                 let node = call_node(module, "join([");
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let receipt = typed.receipt().unwrap();
                 let target_cost = Statistics {

@@ -38,7 +38,8 @@ fn unsupported_list_arrow_shapes_keep_the_old_caps() {
                     max_entries: 58399,
                     max_depth: 12,
                 },
-            );
+            )
+            .expect_finished("the typed run finishes");
             assert!(typed.receipt().is_some());
             for (name, max_work, max_entries) in [("partial", 2394, 148), ("mixed", 2399, 152)] {
                 let d = module
@@ -911,7 +912,7 @@ fn installed_shared_list_literal_reads() {
             })
             .unwrap();
             for graph in [&source_only, &wrong_target] {
-                let typed = analyze_typed(graph, limits);
+                let typed = analyze_typed(graph, limits).expect_finished("the typed run finishes");
                 assert!(typed.receipt().is_none());
                 assert!(typed.list_operations_artifact().is_none());
                 assert!(typed.collection_representations().next().is_none());

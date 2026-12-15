@@ -148,10 +148,6 @@ impl<'g> ResultUseReport<'g> {
         self.routine_bound
     }
 
-    pub(super) fn withhold_findings(&mut self) {
-        self.discards.clear();
-    }
-
     pub(super) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             discards,

@@ -220,7 +220,8 @@ fn installed_captures_state_the_graph_root_inventory() {
                         ..request.clone()
                     };
                     let graph = loader::load_installed(request).unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().expect("installed M4 receipt");
                     crate::limit::assert_triple(
                         &typed,

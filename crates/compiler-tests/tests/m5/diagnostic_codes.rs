@@ -797,7 +797,7 @@ fn an_incomplete_conversion_signature_is_never_published_as_a_finding() {
             .unwrap();
             let graph = loader::load_installed(request).unwrap();
             let limits = AnalysisLimits::default();
-            let typed = analyze_typed(&graph, limits);
+            let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
             let issues = typed.into_registration_issues().unwrap();
             assert_eq!(
                 issues.iter().map(|issue| issue.kind).collect::<Vec<_>>(),
@@ -830,7 +830,7 @@ fn an_unknown_layout_is_never_published_as_a_finding() {
             .unwrap();
             let graph = loader::load_installed(request).unwrap();
             let limits = AnalysisLimits::default();
-            let typed = analyze_typed(&graph, limits);
+            let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             let issues = typed.inventory().declaration_issues();
             assert!(

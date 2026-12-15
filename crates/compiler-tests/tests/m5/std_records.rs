@@ -600,7 +600,8 @@ fn a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership() {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Incomplete);
                 assert!(typed.receipt().is_none());
             }
@@ -620,7 +621,8 @@ fn the_standard_error_root_pins_its_blocker_and_its_targeted_triple() {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
