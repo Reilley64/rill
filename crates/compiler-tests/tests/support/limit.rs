@@ -312,6 +312,27 @@ pub(crate) fn assert_typed_limit_uses(
 }
 
 #[track_caller]
+fn assert_stopped_at_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>, what: &str) {
+    match result {
+        Err(Run::ResourceLimit(_)) => {}
+        Err(Run::Finished(failure)) => {
+            panic!("{what} finished instead of stopping at its limit: {failure:?}")
+        }
+        Ok(_) => panic!("{what} succeeded instead of stopping at its limit"),
+    }
+}
+
+#[track_caller]
+pub(crate) fn assert_load_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>) {
+    assert_stopped_at_limit(result, "the load");
+}
+
+#[track_caller]
+pub(crate) fn assert_failure_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>) {
+    assert_stopped_at_limit(result, "the run");
+}
+
+#[track_caller]
 pub(crate) fn assert_graph_limit(run: &Run<GraphReport<'_>, LimitedGraph<'_>>) {
     let Run::ResourceLimit(limited) = run else {
         panic!("the run did not stop at its limit: {run:?}");

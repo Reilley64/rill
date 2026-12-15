@@ -36,7 +36,7 @@ PROGRESS_EVERY = 50
 FAMILIES = ("typed", "graph", "body", "root", "limit", "legacy-caps", "unknown")
 RESOURCE_LIMIT = "ResourceLimit"
 KNOWN_COMPLETIONS = ("Checked", "SourceRejected", "Incomplete", RESOURCE_LIMIT)
-EQUALITY_KINDS = ("stats", "triple")
+CAPPED_KINDS = ("analyze_typed",)
 OLD_CAP_MOVED = "old-cap-moved"
 OLD_CAP_REFUSAL = "the literal is named as an old cap"
 NUMBER = r"\d[\d_]*"
@@ -326,7 +326,7 @@ def classify(results, root):
         changes = [record for record in pinned if record["pinned"] != record["measured"]]
         unchanged |= {record["pinned"] for record in pinned if record["pinned"] == record["measured"]}
         for record in pinned:
-            capped = record["kind"] not in EQUALITY_KINDS
+            capped = record["kind"] in CAPPED_KINDS
             holding = known_completion(record["outcome"]) and record["outcome"] != RESOURCE_LIMIT
             if record["pinned"] == record["measured"]:
                 if not known_completion(record["outcome"]):

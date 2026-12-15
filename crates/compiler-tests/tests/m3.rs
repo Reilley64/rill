@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::Run;
 use compiler::loader::{
     FailureKind, Limits, Lookup, Namespace, Origin, Prelude, Request, Selector, Target, load,
@@ -957,7 +960,7 @@ fn finite_limits_are_incomplete_not_source_errors_and_boundaries_are_inclusive()
             5 => request.limits.max_directory_entries = 0,
             _ => request.limits.parser.max_work = 0,
         }
-        assert!(matches!(load(request), Err(Run::ResourceLimit(_))));
+        limit::assert_load_limit(&load(request));
     }
     let main = fs::read(f.0.join("app/main.rill")).unwrap().len();
     let core = fs::read(f.0.join("std/core.rill")).unwrap().len();
@@ -967,15 +970,12 @@ fn finite_limits_are_incomplete_not_source_errors_and_boundaries_are_inclusive()
     request.limits.max_total_bytes = main + core;
     let graph = load(request.clone()).unwrap();
     request.limits.max_total_bytes -= 1;
-    assert!(matches!(load(request), Err(Run::ResourceLimit(_))));
+    limit::assert_load_limit(&load(request));
     let limits = Limits {
         max_work: 0,
         ..Limits::default()
     };
-    assert!(matches!(
-        validate_inputs(&graph, limits),
-        Err(Run::ResourceLimit(_))
-    ));
+    limit::assert_load_limit(&validate_inputs(&graph, limits));
 }
 
 #[test]
@@ -991,20 +991,19 @@ fn a_parser_resource_limit_is_a_limit_and_publishes_no_finding() {
 }
 
 #[test]
-fn a_work_limit_after_an_import_finding_is_a_limit_with_no_finding_to_read() {
+fn a_load_with_import_findings_is_a_limit_below_the_cap_it_finishes_at_with_all_four_findings() {
     let f = Fixture::new();
     f.write("app/api.rill", "export type X = {};");
     f.write(
         "app/main.rill",
         "import api::{M1}; import api::{M2}; import api::{M3}; import api::{X as Y}; import api::{M4};",
     );
-    let mut limited = 0;
     let mut finishing_cap = None;
     for max_work in 0..=Limits::default().max_work {
         let mut request = f.request();
         request.limits.max_work = max_work;
         match load(request).unwrap_err() {
-            Run::ResourceLimit(_) => limited += 1,
+            Run::ResourceLimit(_) => {}
             Run::Finished(error) => {
                 assert_eq!(error.kind, FailureKind::SourceRejected);
                 assert_eq!(error.findings.len(), 4, "{:?}", error.findings);
@@ -1016,11 +1015,6 @@ fn a_work_limit_after_an_import_finding_is_a_limit_with_no_finding_to_read() {
     assert!(
         finishing_cap.is_some_and(|cap| cap > 0),
         "the load finishes only above cap 0, so the sweep exercised the limited variant: {finishing_cap:?}"
-    );
-    assert_eq!(
-        Some(limited),
-        finishing_cap,
-        "a load that finishes at cap W is limited at every cap below W, so the sweep must try each of them and then find W"
     );
 }
 
@@ -1056,7 +1050,7 @@ fn m1_m2_failures_propagate_without_successful_prefixes() {
     );
     let mut request = f.request();
     request.limits.parser.max_nesting = 2;
-    assert!(matches!(load(request), Err(Run::ResourceLimit(_))));
+    limit::assert_load_limit(&load(request));
 }
 
 #[test]
@@ -1227,7 +1221,7 @@ fn parser_work_is_reported_and_constrains_the_shared_loader_budget() {
     let parser_work: usize = graph.modules().iter().map(|m| m.syntax.work).sum();
     let mut request = f.request();
     request.limits.max_work = parser_work - 1;
-    assert!(matches!(load(request), Err(Run::ResourceLimit(_))));
+    limit::assert_load_limit(&load(request));
 }
 
 #[test]
@@ -1263,7 +1257,7 @@ fn long_alias_graphs_terminate_deterministically_and_respect_limits() {
     assert_eq!(inventories(&first), inventories(&second));
     let mut request = f.request();
     request.limits.max_work = 1000;
-    assert!(matches!(load(request), Err(Run::ResourceLimit(_))));
+    limit::assert_load_limit(&load(request));
     f.write("app/m79.rill", "export import m0::{T};");
     let error = load(f.request())
         .unwrap_err()
@@ -1367,7 +1361,7 @@ fn acyclic_link_work_ceiling_is_resource_incomplete_not_a_link_loop() {
         };
         std::os::unix::fs::symlink(target, f.0.join(format!("app/link{index}.rill"))).unwrap();
     }
-    assert!(matches!(load(f.request()), Err(Run::ResourceLimit(_))));
+    limit::assert_load_limit(&load(f.request()));
 }
 
 #[test]
@@ -1591,7 +1585,7 @@ fn grouped_selection_after_long_qualification_has_bounded_resolution_copies() {
     );
     let mut request = f.request();
     request.limits.max_work = 50_000;
-    assert!(matches!(load(request), Err(Run::ResourceLimit(_))));
+    limit::assert_load_limit(&load(request));
 }
 
 #[cfg(unix)]

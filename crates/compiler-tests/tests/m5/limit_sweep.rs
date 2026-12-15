@@ -2,7 +2,7 @@ use super::*;
 use crate::limit::{Measured, Triple};
 use compiler::analysis::conversions::{PairRequest, RoleHypothesis, analyze_conversions};
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
-use compiler::analysis::generics::analyze_generics;
+use compiler::analysis::generics::{GenericReport, OutputAgreement, analyze_generics};
 use compiler::analysis::ordinary::{InputContract::Established, analyze_ordinary, select_inputs};
 use compiler::analysis::ownership::{analyze_ownership, lower_body, lower_root};
 use compiler::analysis::scalars::{BodyOwner, check_scalars};
@@ -30,12 +30,17 @@ fn caps(cost: Triple) -> Vec<AnalysisLimits> {
     work.chain(entries).chain(depth).collect()
 }
 
-fn finished<R: Measured + Debug, L>(run: Run<R, L>) -> Option<String> {
+type Found = (Triple, String);
+
+fn finished<R: Measured + Debug, L>(run: Run<R, L>) -> Option<Found> {
     match run {
-        Run::Finished(report) => Some(format!(
-            "{:?} {} {report:?}",
+        Run::Finished(report) => Some((
             report.measured_triple(),
-            report.measured_completion()
+            format!(
+                "{:?} {} {report:?}",
+                report.measured_triple(),
+                report.measured_completion()
+            ),
         )),
         Run::ResourceLimit(_) => None,
     }
@@ -44,17 +49,24 @@ fn finished<R: Measured + Debug, L>(run: Run<R, L>) -> Option<String> {
 fn finished_with<R: Debug, L>(
     run: Run<R, L>,
     statistics: impl Fn(&R) -> compiler::analysis::Statistics,
-) -> Option<String> {
+) -> Option<Found> {
     match run {
-        Run::Finished(report) => Some(format!("{:?} {report:?}", statistics(&report))),
+        Run::Finished(report) => Some((
+            triple(statistics(&report)),
+            format!("{:?} {report:?}", statistics(&report)),
+        )),
         Run::ResourceLimit(_) => None,
     }
 }
 
-fn checked<R: Debug, F: Debug, L>(result: Result<R, Run<F, L>>) -> Option<String> {
+fn checked<R: Debug, F: Debug, L>(
+    result: Result<R, Run<F, L>>,
+    receipt: impl Fn(&R) -> compiler::analysis::Statistics,
+    failure: impl Fn(&F) -> compiler::analysis::Statistics,
+) -> Option<Found> {
     match result {
-        Ok(receipt) => Some(format!("receipt {receipt:?}")),
-        Err(Run::Finished(failure)) => Some(format!("failure {failure:?}")),
+        Ok(found) => Some((triple(receipt(&found)), format!("receipt {found:?}"))),
+        Err(Run::Finished(found)) => Some((triple(failure(&found)), format!("failure {found:?}"))),
         Err(Run::ResourceLimit(_)) => None,
     }
 }
@@ -76,27 +88,45 @@ impl Sweeps {
         entry: &'static str,
         source: &str,
         cost: Triple,
-        mut run: impl FnMut(AnalysisLimits) -> Option<String>,
+        mut run: impl FnMut(AnalysisLimits) -> Option<Found>,
     ) {
-        let exact = run(AnalysisLimits {
+        let (measured, exact) = run(AnalysisLimits {
             max_work: cost.0,
             max_entries: cost.1,
             max_depth: cost.2,
         })
         .unwrap_or_else(|| panic!("{entry}: the exact cost {cost:?} is limited\n{source}"));
         assert_eq!(
-            run(AnalysisLimits::default()).as_deref(),
-            Some(exact.as_str()),
+            measured, cost,
+            "{entry}: the exact cap's statistics differ from its cost\n{source}"
+        );
+        let (_, default) = run(AnalysisLimits::default())
+            .unwrap_or_else(|| panic!("{entry}: the default limits give a limited run\n{source}"));
+        assert_eq!(
+            default, exact,
             "{entry}: the default limits differ from the exact cap\n{source}"
         );
         for cap in caps(cost) {
             *self.runs.entry(entry).or_default() += 1;
+            let below = cap.max_work < cost.0 || cap.max_entries < cost.1 || cap.max_depth < cost.2;
             match run(cap) {
                 None => *self.limited.entry(entry).or_default() += 1,
-                Some(found) => assert!(
-                    found == exact,
-                    "{entry}: at {cap:?} a run finishes with a report that differs from the exact cap {cost:?}\n{source}"
-                ),
+                Some((used, found)) => {
+                    assert!(
+                        !below,
+                        "{entry}: at {cap:?}, below the exact cost {cost:?} on an axis, a run finishes\n{source}"
+                    );
+                    assert!(
+                        used.0 <= cap.max_work
+                            && used.1 <= cap.max_entries
+                            && used.2 <= cap.max_depth,
+                        "{entry}: a run finishes with statistics {used:?} that exceed its cap {cap:?}\n{source}"
+                    );
+                    assert!(
+                        found == exact,
+                        "{entry}: at {cap:?} a run finishes with a report that differs from the exact cap {cost:?}\n{source}"
+                    );
+                }
             }
         }
     }
@@ -325,6 +355,57 @@ fn library_entries(sweeps: &mut Sweeps, body: &str, known: &mut usize) {
     }
 }
 
+fn publishes_a_disagreement(graph: &Graph, report: &GenericReport<'_>) -> bool {
+    let disagrees =
+        |agreement: &OutputAgreement<'_>| matches!(agreement, OutputAgreement::Disagrees { .. });
+    graph.modules().iter().any(|module| {
+        (0..module.syntax.nodes.len()).any(|node| {
+            report
+                .ordinary_call(module, node)
+                .unwrap()
+                .is_some_and(|call| disagrees(&call.output_agreement))
+                || report
+                    .ordinary_value(module, node)
+                    .unwrap()
+                    .is_some_and(|value| disagrees(&value.output_agreement))
+        })
+    })
+}
+
+#[test]
+fn every_reader_of_a_finished_run_publishes_an_output_disagreement() {
+    let source = format!("import std::convert::into; {} {TAIL}", LIBRARY_SOURCES[4]);
+    let fixture = Fixture::new(&source);
+    let graph = fixture.load();
+    let limits = AnalysisLimits::default();
+
+    let typed = analyze_typed(&graph, limits).expect_finished("the default limits finish");
+    let generics =
+        analyze_generics(typed.inventory(), limits).expect_finished("the default limits finish");
+    let roles = [RoleHypothesis::Infallible(standard_export(&graph, "into"))];
+    let conversions = analyze_conversions(typed.inventory(), &roles, limits)
+        .unwrap()
+        .expect_finished("the default limits finish");
+    let bodies = conversions
+        .bodies(limits)
+        .expect_finished("the default limits finish");
+
+    let silent: Vec<&str> = [
+        ("the typed report's bodies()", typed.bodies()),
+        ("analyze_generics", &generics),
+        ("ConversionReport::bodies", &bodies),
+    ]
+    .into_iter()
+    .filter(|(_, report)| !publishes_a_disagreement(&graph, report))
+    .map(|(reader, _)| reader)
+    .collect();
+    assert_eq!(
+        silent,
+        Vec::<&str>::new(),
+        "readers that lose the disagreement of a finished run"
+    );
+}
+
 const CHECK_SOURCES: [&str; 4] = [
     "type Point = { x: i32 }; function f(p: &mut Point): i32 { p.x = 2; return p.x; }",
     "type Gone = { x: Missing };",
@@ -344,7 +425,11 @@ fn check_entries(sweeps: &mut Sweeps, source: &str) {
         Err(Run::ResourceLimit(_)) => panic!("the default limits finish"),
     };
     sweeps.sweep("analyze_declaration_types", source, triple(cost), |cap| {
-        checked(analyze_declaration_types(&graph, cap))
+        checked(
+            analyze_declaration_types(&graph, cap),
+            |receipt| receipt.statistics(),
+            |failure| failure.statistics,
+        )
     });
     let Ok(types) = types else { return };
 
@@ -355,7 +440,11 @@ fn check_entries(sweeps: &mut Sweeps, source: &str) {
         Err(Run::ResourceLimit(_)) => panic!("the default limits finish"),
     };
     sweeps.sweep("check_declarations", source, triple(cost), |cap| {
-        checked(check_declarations(&types, contracts(&graph), cap))
+        checked(
+            check_declarations(&types, contracts(&graph), cap),
+            |receipt| receipt.statistics(),
+            |failure| failure.statistics,
+        )
     });
     let Ok(declarations) = declarations else {
         return;
@@ -368,7 +457,11 @@ fn check_entries(sweeps: &mut Sweeps, source: &str) {
         Err(Run::ResourceLimit(_)) => panic!("the default limits finish"),
     };
     sweeps.sweep("check_scalars", source, triple(cost), |cap| {
-        checked(check_scalars(&declarations, cap))
+        checked(
+            check_scalars(&declarations, cap),
+            |receipt| receipt.statistics(),
+            |failure| failure.statistics,
+        )
     });
 
     let data = compiler::analysis::data::check_data(&declarations, limits);
@@ -378,7 +471,11 @@ fn check_entries(sweeps: &mut Sweeps, source: &str) {
         Err(Run::ResourceLimit(_)) => panic!("the default limits finish"),
     };
     sweeps.sweep("check_data", source, triple(cost), |cap| {
-        checked(compiler::analysis::data::check_data(&declarations, cap))
+        checked(
+            compiler::analysis::data::check_data(&declarations, cap),
+            |receipt| receipt.statistics(),
+            |failure| failure.statistics,
+        )
     });
 }
 

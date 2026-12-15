@@ -1,4 +1,4 @@
-use crate::pipeline::{self, ModeSummary, Outcome};
+use crate::pipeline::{self, ModeSummary, Outcome, RootCompletion};
 use compiler::analysis::AnalysisLimits;
 use compiler::analysis::ownership::Completion;
 use compiler::analysis::typed::analyze_typed;
@@ -124,7 +124,7 @@ fn row(program: &str, summary: &ModeSummary) -> String {
             "ok".to_owned(),
             typed.clone(),
             graph.as_ref().map(|graph| {
-                let count = |completion: Completion| {
+                let count = |completion: RootCompletion| {
                     graph
                         .roots
                         .iter()
@@ -135,11 +135,14 @@ fn row(program: &str, summary: &ModeSummary) -> String {
                     graph
                         .roots
                         .iter()
-                        .filter(|root| root.completion == Completion::Checked && root.has_mir)
+                        .filter(|root| {
+                            root.completion == RootCompletion::Reached(Completion::Checked)
+                                && root.has_mir
+                        })
                         .count(),
-                    count(Completion::Incomplete),
-                    count(Completion::SourceRejected),
-                    0,
+                    count(RootCompletion::Reached(Completion::Incomplete)),
+                    count(RootCompletion::Reached(Completion::SourceRejected)),
+                    count(RootCompletion::ResourceLimit),
                 ]
             }),
         ),

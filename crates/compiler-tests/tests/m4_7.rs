@@ -261,6 +261,15 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
         if let Run::ResourceLimit(known) = &short {
             limit::assert_pair_limit(&short);
             known_matches += usize::from(known.known_matches().is_some());
+            for found in known.known_matches().into_iter().flatten() {
+                assert_eq!(found.implementation(), pair.matches[0].implementation);
+                assert_eq!(found.alternative(), pair.matches[0].alternative);
+                assert_eq!(found.covers(), pair.matches[0].covers);
+                assert_eq!(
+                    format!("{:?}", found.substitution()),
+                    format!("{:?}", pair.matches[0].substitution)
+                );
+            }
         }
     }
     assert!(known_matches > 0, "no limited pair query knew its match");

@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, check_scalars};
 use compiler::analysis::{AnalysisLimits, Stage, analyze_declaration_types};
@@ -1024,10 +1027,7 @@ fn limits_are_inclusive_and_resource_exhaustion_is_the_limited_variant() {
             ..exact
         },
     ] {
-        assert!(matches!(
-            check_scalars(&declarations, limits),
-            Err(compiler::analysis::Run::ResourceLimit(_))
-        ));
+        limit::assert_failure_limit(&check_scalars(&declarations, limits));
     }
     let source = format!(
         "function bad(): void {{ let x = 128i8; }} function more(): void {{ let x = 1i32{}; }}",
@@ -1038,15 +1038,12 @@ fn limits_are_inclusive_and_resource_exhaustion_is_the_limited_variant() {
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
     let declarations =
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-    assert!(matches!(
-        check_scalars(
-            &declarations,
-            AnalysisLimits {
-                max_work: 1000,
-                ..AnalysisLimits::default()
-            },
-        ),
-        Err(compiler::analysis::Run::ResourceLimit(_))
+    limit::assert_failure_limit(&check_scalars(
+        &declarations,
+        AnalysisLimits {
+            max_work: 1000,
+            ..AnalysisLimits::default()
+        },
     ));
 }
 

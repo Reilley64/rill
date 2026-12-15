@@ -8,8 +8,8 @@ mod output;
 pub(in crate::analysis) mod pairs;
 pub use output::{DeterminationRoute, OutputDetermination};
 pub use pairs::{
-    Applicability, ErrorAgreement, LimitedPair, PairBlocker, PairMatch, PairOutcome, PairReport,
-    PairRequest, PairSignature,
+    Applicability, ErrorAgreement, KnownPairMatch, LimitedPair, PairBlocker, PairMatch,
+    PairOutcome, PairReport, PairRequest, PairSignature,
 };
 pub use scalars::generics::ConversionUse;
 

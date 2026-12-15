@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::data::{DataExpression, check_data};
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::scalars::NodeFactKind;
@@ -835,10 +838,7 @@ fn data_receipts_validate_queries_and_limits_are_inclusive() {
             ..exact
         },
     ] {
-        assert!(matches!(
-            check_data(&declarations, short),
-            Err(compiler::analysis::Run::ResourceLimit(_))
-        ));
+        limit::assert_failure_limit(&check_data(&declarations, short));
     }
     let other = fixture.load();
     assert!(receipt.node(&other.modules()[0], 0).is_err());

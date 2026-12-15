@@ -518,10 +518,7 @@ fn metadata_trigger(root: &Path, profile: &InstalledRequest) {
     );
     let mut short = request.clone();
     short.limits.max_modules = 2;
-    assert!(matches!(
-        loader::load_installed(short),
-        Err(compiler::analysis::Run::ResourceLimit(_))
-    ));
+    limit::assert_load_limit(&loader::load_installed(short));
 
     let installed = root.join("lib/rill/std/option.rill");
     let temporary = installed.with_extension("saved");

@@ -1,6 +1,7 @@
 use super::*;
 use ordinary::selection::{self, RequestShape};
 use scalars::generics::{self, GoalFacts, GoalId};
+use std::fmt;
 
 #[derive(Clone, Copy, Debug)]
 pub struct PairRequest<'a, 'g> {
@@ -88,6 +89,42 @@ pub struct PairReport<'g> {
     evidence: generics::Evidence<'g>,
 }
 
+/// A match a limited pair query found: the implementation, its alternative, whether it covers
+/// the request and the substitution, and no applicability, requirement, signature or error.
+#[derive(Clone, Copy)]
+pub struct KnownPairMatch<'a, 'g> {
+    found: &'a PairMatch<'g>,
+}
+
+impl<'a, 'g> KnownPairMatch<'a, 'g> {
+    pub fn implementation(&self) -> &'g DeclarationId {
+        self.found.implementation
+    }
+
+    pub fn alternative(&self) -> usize {
+        self.found.alternative
+    }
+
+    pub fn covers(&self) -> bool {
+        self.found.covers
+    }
+
+    pub fn substitution(&self) -> &'a [Substitution<'g>] {
+        &self.found.substitution
+    }
+}
+
+impl fmt::Debug for KnownPairMatch<'_, '_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("KnownPairMatch")
+            .field("implementation", &self.found.implementation)
+            .field("alternative", &self.found.alternative)
+            .field("covers", &self.found.covers)
+            .field("substitution", &self.found.substitution)
+            .finish()
+    }
+}
+
 /// A pair query that ran out of budget. It keeps the matches and comparisons found so far, and
 /// no outcome, selected signature or error, agreement, goal or blocker.
 #[derive(Debug)]
@@ -102,8 +139,9 @@ impl<'g> LimitedPair<'g> {
         self.statistics
     }
 
-    pub fn known_matches(&self) -> Option<&[PairMatch<'g>]> {
-        (!self.matches.is_empty()).then_some(&self.matches)
+    pub fn known_matches(&self) -> Option<impl Iterator<Item = KnownPairMatch<'_, 'g>>> {
+        (!self.matches.is_empty())
+            .then(|| self.matches.iter().map(|found| KnownPairMatch { found }))
     }
 
     pub fn known_comparisons(&self) -> Option<&[ordinary::Comparison<'g>]> {

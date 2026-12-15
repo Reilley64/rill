@@ -335,10 +335,7 @@ fn installed_routine_selects_but_does_not_admit_an_ineligible_operation() {
                     exact.limits.max_modules = graph.modules().len();
                     assert!(loader::load_installed(exact.clone()).is_ok());
                     exact.limits.max_modules -= 1;
-                    assert!(matches!(
-                        loader::load_installed(exact),
-                        Err(compiler::analysis::Run::ResourceLimit(_))
-                    ));
+                    crate::limit::assert_load_limit(&loader::load_installed(exact));
                 }
             }
         },

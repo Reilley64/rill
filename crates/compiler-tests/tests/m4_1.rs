@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::{AnalysisLimits, Run, Stage, TypeTerm, analyze_declaration_types};
 use compiler::loader::{
     Declaration, DeclarationKind, Graph, Limits, Module, Prelude, Request, Selector, load,
@@ -232,9 +235,8 @@ fn long_explicit_annotation_inputs_are_bounded_without_expanding_definitions() {
             max_work: 500,
             ..AnalysisLimits::default()
         },
-    )
-    .unwrap_err();
-    assert!(matches!(limited, Run::ResourceLimit(_)));
+    );
+    limit::assert_failure_limit(&limited);
 }
 
 #[test]
@@ -480,9 +482,8 @@ fn annotation_limits_are_inclusive_deterministic_and_keep_known_type_uses() {
             max_work: full_error.statistics.work - 1,
             ..unlimited
         },
-    )
-    .unwrap_err();
-    assert!(matches!(partial, Run::ResourceLimit(_)));
+    );
+    limit::assert_failure_limit(&partial);
 }
 
 #[test]

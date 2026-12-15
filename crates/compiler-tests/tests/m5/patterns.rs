@@ -305,7 +305,12 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                 },
             );
             crate::limit::assert_graph_limit(&shallow);
-            let known = shallow.as_limited().unwrap().known_roots().unwrap();
+            let known: Vec<_> = shallow
+                .as_limited()
+                .unwrap()
+                .known_roots()
+                .unwrap()
+                .collect();
             for name in ["groupedSource", "groupedPattern"] {
                 assert!(
                     known

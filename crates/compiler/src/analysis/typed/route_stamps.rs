@@ -419,8 +419,8 @@ fn an_inventory_reused_across_typed_runs_gives_the_routes_and_outcomes_of_a_fres
                     "{limits:?}"
                 );
                 assert_eq!(
-                    finished.receipt().is_some(),
-                    fresh_full.as_finished().unwrap().receipt().is_some(),
+                    format!("{:?}", finished.receipt()),
+                    format!("{:?}", fresh_full.as_finished().unwrap().receipt()),
                     "{limits:?}"
                 );
                 assert_eq!(stamps(graph, &second), full_stamps, "{limits:?}");
