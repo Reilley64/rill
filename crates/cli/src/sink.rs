@@ -5,6 +5,8 @@ use std::os::fd::AsFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+const NULL_DEVICE: &str = "/dev/null";
+
 pub struct Sink {
     file: File,
     path: PathBuf,
@@ -39,7 +41,8 @@ impl Sink {
         {
             return Err(format!("the report file '{shown}' is the entry file"));
         }
-        if sink.is_stream(io::stdout()) || sink.is_stream(io::stderr()) {
+        if !sink.is_null_device() && (sink.is_stream(io::stdout()) || sink.is_stream(io::stderr()))
+        {
             return Err(format!(
                 "the report file '{shown}' is standard output or standard error; test JSONL needs an explicit non-stdout sink"
             ));
@@ -74,6 +77,10 @@ impl Sink {
         self.file
             .metadata()
             .is_ok_and(|mine| (mine.dev(), mine.ino()) == (other.dev(), other.ino()))
+    }
+
+    fn is_null_device(&self) -> bool {
+        fs::metadata(NULL_DEVICE).is_ok_and(|null| self.is(&null))
     }
 
     fn is_stream(&self, stream: impl AsFd) -> bool {
