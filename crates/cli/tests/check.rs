@@ -498,25 +498,27 @@ fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
     );
 }
 
-const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [&str; 3] = [
-    "01-basics.rill",
-    "21-diagnostics/expect-failures.rill",
-    "21-diagnostics/locations.rill",
+const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 3] = [
+    ("01-basics.rill", "22:12"),
+    ("21-diagnostics/expect-failures.rill", "15:8"),
+    ("21-diagnostics/locations.rill", "3:9"),
 ];
 
 #[test]
 fn the_prototypes_whose_expectations_are_unsupported_exit_one_with_r0605() {
     let prototypes = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prototypes");
-    for name in PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS {
-        let source = fs::read_to_string(prototypes.join(name)).unwrap();
+    for (name, place) in PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS {
+        let source = fs::read(prototypes.join(name)).unwrap();
         let installation = Installation::stage("prototype-expectations");
-        let output = installation.check(&source);
+        let entry = installation.root.join("app/main.rill");
+        fs::write(&entry, source).unwrap();
+        let output = installation.rill(&["check", entry.to_str().unwrap()]);
         let report = stderr(&output);
         assert_eq!(output.status.code(), Some(1), "{name}: {report}");
         assert!(output.stdout.is_empty(), "{name}: {output:?}");
         assert!(
             report.starts_with(&format!(
-                "error[R0605]: valid source whose shape the compiler cannot compile yet\n --> {}:",
+                "error[R0605]: valid source whose shape the compiler cannot compile yet\n --> {}:{place}\n",
                 identity(&installation)
             )),
             "{name}: {report}"

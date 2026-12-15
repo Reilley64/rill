@@ -752,7 +752,7 @@ fn the_test_mode_meters_a_testable_program_exactly() {
         "compilable::the_test_mode_meters_a_testable_program_exactly",
         "function one(): i32 { return 1i32; }\nexpect one() == 1i32;\n",
         Verdict::Compilable,
-        (1, 1),
+        (15671, 363),
         None,
     );
 }
@@ -763,7 +763,7 @@ fn the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly() {
         "compilable::the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly",
         "function minus(a: i32, b: i32): i32 { return a - b; }\nexpect minus(3i32, 1i32) == 2i32;\n",
         Verdict::Incomplete(b"a - b"),
-        (1, 1),
+        (13389, 322),
         None,
     );
 }

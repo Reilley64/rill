@@ -18,7 +18,7 @@ use super::{
     AnalysisLimits, Declaration, Statistics,
     ownership::{
         Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
-        GraphReport, Mir, RootReport, analyze_ownership,
+        GraphReport, Mir, RootReport, Terminator, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
@@ -159,18 +159,22 @@ pub enum TestCompilability<'r, 'g> {
     Blocked(Blocker<'r, 'g>),
 }
 
-/// One expectation of the loaded program, with its checked body.
+/// One expectation of the loaded program, with its checked body and the
+/// expression it asserts.
 #[derive(Debug)]
 pub struct Expectation<'r, 'g> {
     body: CheckedBody<'r, 'g>,
+    expression: Site<'g>,
 }
 
 impl<'r, 'g> Expectation<'r, 'g> {
     pub fn body(&self) -> &CheckedBody<'r, 'g> {
         &self.body
     }
+    /// The span of the expression the expectation asserts, as written
+    /// (grouping included), without `expect` and the semicolon.
     pub fn span(&self) -> &'g Span {
-        self.body.site().span
+        self.expression.span
     }
     pub fn text(&self) -> std::borrow::Cow<'g, str> {
         String::from_utf8_lossy(self.span().bytes())
@@ -984,7 +988,17 @@ fn decide_tests<'r, 'g>(
     let mut functions = Vec::with_capacity(bodies.len() - roots.len());
     for (at, (node, body)) in bodies.into_iter().enumerate() {
         match node {
-            Node::Source(_) if at < roots.len() => expectations.push(Expectation { body }),
+            Node::Source(_) if at < roots.len() => {
+                budget.step(body.mir().blocks.len())?;
+                let expression = body
+                    .mir()
+                    .blocks
+                    .iter()
+                    .find(|block| matches!(block.terminator, Terminator::FinishExpectation))
+                    .expect("a checked expectation ends in FinishExpectation")
+                    .site;
+                expectations.push(Expectation { body, expression })
+            }
             Node::Source(_) => functions.push(body),
             Node::Disposer(_) => unreachable!("a disposer is not admitted"),
         }

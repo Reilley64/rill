@@ -285,3 +285,31 @@ fn finish_expectation_is_admitted_in_test_mode_only() {
         },
     );
 }
+
+#[test]
+fn a_call_that_closes_a_cycle_below_an_expectation_blocks_at_the_call() {
+    let program = "function loop(n: i32): i32 { return loop(n); }\nexpect loop(1i32) == 1i32;\n";
+    analysed(
+        "test_mode::a_call_that_closes_a_cycle_below_an_expectation_blocks_at_the_call",
+        &[&[("main.rill", program)]],
+        |graph, typed, _, tests| {
+            let site = unsupported_test_site(graph, typed, tests);
+            assert_eq!(site.span.bytes(), b"loop(n)");
+        },
+    );
+}
+
+#[test]
+fn a_grouped_expectation_keeps_its_grouping_in_its_text() {
+    analysed(
+        "test_mode::a_grouped_expectation_keeps_its_grouping_in_its_text",
+        &[&[("main.rill", "expect (((true)));\n")]],
+        |_, _, _, tests| {
+            let tests = testable(tests);
+            let [expectation] = tests.expectations() else {
+                panic!("one expectation")
+            };
+            assert_eq!(expectation.text(), "(((true)))");
+        },
+    );
+}
