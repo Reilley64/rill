@@ -28,6 +28,13 @@ runs:
       shell: bash
       run: mise run test:cli-unit
 
+    - name: "Test: Run the cli integration tests with LLVM"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run test:cli-integration
+
     - name: "Build: Stage the prototypes installation"
       env:
         LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
