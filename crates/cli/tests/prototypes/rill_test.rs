@@ -1,4 +1,6 @@
 use super::{Workspace, stderr};
+use std::collections::BTreeSet;
+use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -190,6 +192,428 @@ fn a_panicking_expectation_ends_the_run_early_and_names_the_first_expectation_wi
             "panic: attempt to add with overflow\n{identity}:2:8: pass\nrill: 3 discovered, 1 evaluated, 1 passed, 0 failed\nrill: ended early: the test program panicked\nrill: first expectation without a record: {identity}:3:8: add(2147483647i32, 1) == 0\n"
         )
     );
+    workspace.assert_no_scratch();
+}
+
+const BUDGET: &str = r#""previewBudget":{"maxDepth":"4","maxChildren":"8","maxRenderedBytes":"4096"},"previewIncomplete":false"#;
+
+struct Jsonl {
+    entry: String,
+    output: Output,
+    lines: Vec<String>,
+}
+
+fn rill_test_jsonl(workspace: &Workspace, source: &str) -> Jsonl {
+    let entry = workspace.entry("main.rill", source);
+    let output = workspace.rill(&[
+        "test",
+        "--report-format",
+        "jsonl",
+        "--report-file",
+        "report.jsonl",
+        &entry,
+    ]);
+    let written = fs::read_to_string(workspace.work.join("report.jsonl")).unwrap_or_default();
+    let lines = written.lines().map(str::to_owned).collect();
+    Jsonl {
+        entry,
+        output,
+        lines,
+    }
+}
+
+fn without_the_run_id(lines: &[String]) -> Vec<String> {
+    const KEY: &str = "\"runId\":\"";
+    let mut ids = BTreeSet::new();
+    let normalised = lines
+        .iter()
+        .map(|line| {
+            let from = line.find(KEY).expect("a record names its run") + KEY.len();
+            let length = line[from..].find('"').unwrap();
+            ids.insert(line[from..from + length].to_owned());
+            format!("{}<run>{}", &line[..from], &line[from + length..])
+        })
+        .collect();
+    assert_eq!(ids.len(), 1, "one run id for the whole report: {ids:?}");
+    assert!(!ids.iter().next().unwrap().is_empty());
+    normalised
+}
+
+fn record(sequence: usize, kind: &str, body: &str) -> String {
+    format!(
+        "{{\"schemaVersion\":1,\"runId\":\"<run>\",\"sequence\":\"{sequence}\",\"kind\":\"{kind}\",\"context\":null,{body}}}"
+    )
+}
+
+fn location(
+    identity: &str,
+    digest: &str,
+    bytes: (usize, usize),
+    start: (usize, usize),
+    end: (usize, usize),
+) -> String {
+    format!(
+        "{{\"uri\":\"file://{identity}\",\"sourceSnapshotId\":\"fnv1a64-{digest}\",\"startByte\":\"{}\",\"endByte\":\"{}\",\"start\":{{\"line\":\"{}\",\"column\":\"{}\"}},\"end\":{{\"line\":\"{}\",\"column\":\"{}\"}}}}",
+        bytes.0, bytes.1, start.0, start.1, end.0, end.1
+    )
+}
+
+fn expectation(
+    identity: &str,
+    bytes: (usize, usize),
+    place: &str,
+    text: &str,
+    status: &str,
+    observations: &str,
+) -> String {
+    format!(
+        "\"expectation\":{{\"id\":\"file://{identity}#{}-{}\",\"location\":{place},\"expression\":\"{text}\",\"status\":\"{status}\",\"observations\":[{observations}],{BUDGET}}}",
+        bytes.0, bytes.1
+    )
+}
+
+fn counts(errors: usize, found: usize, evaluated: usize, passed: usize, failed: usize) -> String {
+    format!(
+        "\"counts\":{{\"errors\":\"{errors}\",\"warnings\":\"0\",\"expectationsDiscovered\":\"{found}\",\"expectationsEvaluated\":\"{evaluated}\",\"expectationsPassed\":\"{passed}\",\"expectationsFailed\":\"{failed}\",\"omittedPrimaryReports\":\"0\"}}"
+    )
+}
+
+fn summary(phase: &str, outcome: &str, counts: &str, extra: &str) -> String {
+    format!(
+        "\"summary\":{{\"operation\":\"test\",\"phase\":\"{phase}\",\"outcome\":\"{outcome}\",\"analysisComplete\":true,\"reportComplete\":true,\"countsExact\":true,{counts}{extra}}}"
+    )
+}
+
+#[test]
+fn a_passing_run_writes_one_expectation_result_then_a_passed_summary() {
+    let workspace = Workspace::new("test-jsonl-pass");
+    let run = rill_test_jsonl(&workspace, "expect true;\n");
+    let identity = workspace.identity(&run.entry);
+    assert_eq!(run.output.status.code(), Some(0), "{}", stderr(&run.output));
+    assert!(run.output.stdout.is_empty(), "{:?}", run.output);
+    let place = location(&identity, "21a7bfd284761311", (7, 11), (1, 8), (1, 12));
+    assert_eq!(
+        without_the_run_id(&run.lines),
+        [
+            record(
+                1,
+                "expectationResult",
+                &expectation(&identity, (7, 11), &place, "true", "passed", "")
+            ),
+            record(
+                2,
+                "summary",
+                &summary("expectations", "passed", &counts(0, 1, 1, 1, 0), "")
+            ),
+        ]
+    );
+    assert_eq!(
+        stderr(&run.output),
+        format!("{identity}:1:8: pass\nrill: 1 discovered, 1 evaluated, 1 passed, 0 failed\n"),
+        "the human report still goes to standard error"
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_failure_with_operands_writes_the_left_and_right_observations() {
+    let workspace = Workspace::new("test-jsonl-operands");
+    let source = format!("{ADD}expect add(2, 2) == 5;\n");
+    let run = rill_test_jsonl(&workspace, &source);
+    let identity = workspace.identity(&run.entry);
+    assert_eq!(run.output.status.code(), Some(1), "{}", stderr(&run.output));
+    let digest = "37990f01ed9a3050";
+    let place = location(&identity, digest, (59, 73), (2, 8), (2, 22));
+    let left = location(&identity, digest, (59, 68), (2, 8), (2, 17));
+    let right = location(&identity, digest, (72, 73), (2, 21), (2, 22));
+    let observations = format!(
+        "{{\"expression\":\"add(2, 2)\",\"role\":\"left\",\"status\":\"captured\",\"location\":{left},\"type\":\"i32\",\"rendered\":\"4\"}},{{\"expression\":\"5\",\"role\":\"right\",\"status\":\"captured\",\"location\":{right},\"type\":\"i32\",\"rendered\":\"5\"}}"
+    );
+    assert_eq!(
+        without_the_run_id(&run.lines),
+        [
+            record(
+                1,
+                "expectationResult",
+                &expectation(
+                    &identity,
+                    (59, 73),
+                    &place,
+                    "add(2, 2) == 5",
+                    "failed",
+                    &observations
+                )
+            ),
+            record(
+                2,
+                "summary",
+                &summary("expectations", "failed", &counts(0, 1, 1, 0, 1), "")
+            ),
+        ]
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_refused_run_writes_a_diagnostic_for_its_finding_then_a_rejected_summary() {
+    let workspace = Workspace::new("test-jsonl-refused");
+    let source = format!("{SUB}expect sub(3, 1) == 2;\n");
+    let run = rill_test_jsonl(&workspace, &source);
+    let identity = workspace.identity(&run.entry);
+    workspace.assert_unsupported_shape(&run.output, &identity, (1, 44), (SUB.trim_end(), "a - b"));
+    let place = location(&identity, "9cd15d8710650ac3", (43, 48), (1, 44), (1, 49));
+    let diagnostic = format!(
+        "\"diagnostic\":{{\"code\":\"R0605\",\"severity\":\"error\",\"message\":\"valid source whose shape the compiler cannot compile yet\",\"primary\":{{\"location\":{place},\"label\":\"\"}},\"related\":[],\"notes\":[],\"help\":[],\"suggestions\":[]}}"
+    );
+    assert_eq!(
+        without_the_run_id(&run.lines),
+        [
+            record(1, "diagnostic", &diagnostic),
+            record(
+                2,
+                "summary",
+                &summary("frontEnd", "rejected", &counts(1, 0, 0, 0, 0), "")
+            ),
+        ]
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn an_ended_early_run_writes_the_results_read_and_a_failed_summary_naming_the_first_without_a_record()
+ {
+    let workspace = Workspace::new("test-jsonl-ended-early");
+    let source = format!("{ADD}expect add(1, 2) == 3;\n{OVERFLOW}expect true;\n");
+    let run = rill_test_jsonl(&workspace, &source);
+    let identity = workspace.identity(&run.entry);
+    assert_eq!(run.output.status.code(), Some(1), "{}", stderr(&run.output));
+    let digest = "0f92f676a9e115a0";
+    let first = location(&identity, digest, (59, 73), (2, 8), (2, 22));
+    let next = location(&identity, digest, (82, 108), (3, 8), (3, 34));
+    let unrecorded = format!(
+        ",\"reason\":\"panicked\",\"firstUnrecorded\":{{\"id\":\"file://{identity}#82-108\",\"location\":{next},\"expression\":\"add(2147483647i32, 1) == 0\"}}"
+    );
+    assert_eq!(
+        without_the_run_id(&run.lines),
+        [
+            record(
+                1,
+                "expectationResult",
+                &expectation(&identity, (59, 73), &first, "add(1, 2) == 3", "passed", "")
+            ),
+            record(
+                2,
+                "summary",
+                &summary(
+                    "expectations",
+                    "failed",
+                    &counts(0, 3, 1, 1, 0),
+                    &unrecorded
+                )
+            ),
+        ]
+    );
+    assert!(stderr(&run.output).starts_with("panic: attempt to add with overflow\n"));
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_checks_nothing() {
+    let workspace = Workspace::new("test-jsonl-no-file");
+    let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
+    let before = workspace.files();
+    for args in [
+        vec!["test", "--report-format", "jsonl", &entry],
+        vec![
+            "test",
+            "--report-format",
+            "jsonl",
+            "--report-file",
+            "-",
+            &entry,
+        ],
+        vec!["test", "--report-file", "report.jsonl", &entry],
+        vec![
+            "test",
+            "--report-format",
+            "csv",
+            "--report-file",
+            "report.jsonl",
+            &entry,
+        ],
+        vec!["test", "--report-format", "jsonl", "--report-file"],
+        vec!["test", "--color", "never", &entry],
+        vec!["test", "--max-diagnostics", "5", &entry],
+        vec![
+            "test",
+            "--report-format",
+            "jsonl",
+            "--report-file",
+            "report.jsonl",
+            &entry,
+            "extra",
+        ],
+    ] {
+        let output = workspace.rill(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
+        assert!(stderr(&output).starts_with("rill: "), "{args:?}");
+        workspace.assert_no_scratch();
+        assert_eq!(workspace.files(), before, "{args:?}");
+    }
+    let passing = workspace.entry("passing.rill", "expect true;\n");
+    let control = workspace.rill(&[
+        "test",
+        "--report-format",
+        "jsonl",
+        "--report-file",
+        "report.jsonl",
+        &passing,
+    ]);
+    assert_eq!(control.status.code(), Some(0), "{}", stderr(&control));
+}
+
+#[test]
+fn a_report_file_that_is_the_entry_a_toolchain_file_or_a_directory_exits_2_and_changes_nothing() {
+    let workspace = Workspace::new("test-jsonl-bad-sink");
+    let entry = workspace.entry("main.rill", "expect true;\n");
+    let before = fs::read(workspace.work.join(&entry)).unwrap();
+    let prefix = workspace.rill.parent().and_then(Path::parent).unwrap();
+    let toolchain = prefix.join("lib/rill/report.jsonl");
+    let control = workspace.rill(&[
+        "test",
+        "--report-format",
+        "jsonl",
+        "--report-file",
+        "report.jsonl",
+        &entry,
+    ]);
+    assert_eq!(control.status.code(), Some(0), "{}", stderr(&control));
+    for sink in [
+        entry.clone(),
+        workspace.identity(&entry),
+        "app".to_owned(),
+        toolchain.display().to_string(),
+    ] {
+        let output = workspace.rill(&[
+            "test",
+            "--report-format",
+            "jsonl",
+            "--report-file",
+            &sink,
+            &entry,
+        ]);
+        assert_eq!(output.status.code(), Some(2), "{sink}: {}", stderr(&output));
+        assert!(output.stdout.is_empty(), "{sink}: {output:?}");
+        assert_eq!(stderr(&output).lines().count(), 1, "{sink}");
+        assert_eq!(
+            fs::read(workspace.work.join(&entry)).unwrap(),
+            before,
+            "{sink}"
+        );
+        assert!(!toolchain.exists(), "{sink}");
+        workspace.assert_no_scratch();
+    }
+}
+
+fn expectation_places(lines: &[String]) -> Vec<(String, String)> {
+    lines
+        .iter()
+        .filter(|line| line.contains("\"kind\":\"expectationResult\""))
+        .map(|line| {
+            let id = line
+                .split("\"id\":\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap();
+            let status = line
+                .split("\"status\":\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap();
+            (id.to_owned(), status.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_records() {
+    let workspace = Workspace::new("test-jsonl-two-modules");
+    workspace.entry(
+        "lib.rill",
+        &format!("{TWICE}expect true;\nexpect  ( twice(1) == 3 ) ;\n"),
+    );
+    let main = "import lib::twice;\nexpect twice(2) == 4;\nexpect false;\n";
+    let run = rill_test_jsonl(&workspace, main);
+    let main_identity = workspace.identity(&run.entry);
+    let lib_identity = workspace.identity("app/lib.rill");
+    assert_eq!(run.output.status.code(), Some(1), "{}", stderr(&run.output));
+    let lib_line_two = TWICE.len() + "expect ".len();
+    let lib_line_three = TWICE.len() + "expect true;\n".len() + "expect  ".len();
+    let found = expectation_places(&run.lines);
+    assert_eq!(
+        found,
+        [
+            (
+                format!(
+                    "file://{lib_identity}#{}-{}",
+                    lib_line_two,
+                    lib_line_two + 4
+                ),
+                "passed".to_owned()
+            ),
+            (
+                format!(
+                    "file://{lib_identity}#{}-{}",
+                    lib_line_three,
+                    lib_line_three + 17
+                ),
+                "failed".to_owned()
+            ),
+            (
+                format!(
+                    "file://{main_identity}#{}-{}",
+                    "import lib::twice;\nexpect ".len(),
+                    "import lib::twice;\nexpect ".len() + 13
+                ),
+                "passed".to_owned()
+            ),
+            (
+                format!(
+                    "file://{main_identity}#{}-{}",
+                    "import lib::twice;\nexpect twice(2) == 4;\nexpect ".len(),
+                    "import lib::twice;\nexpect twice(2) == 4;\nexpect ".len() + 5
+                ),
+                "failed".to_owned()
+            ),
+        ]
+    );
+    let passed = found
+        .iter()
+        .filter(|(_, status)| status == "passed")
+        .count();
+    let failed = found.len() - passed;
+    let last = without_the_run_id(&run.lines).pop().unwrap();
+    assert!(
+        last.contains(&counts(0, 4, found.len(), passed, failed)),
+        "{last}"
+    );
+    let sequences: Vec<String> = (1..=run.lines.len())
+        .map(|n| format!("\"sequence\":\"{n}\""))
+        .collect();
+    for (line, sequence) in run.lines.iter().zip(&sequences) {
+        assert!(line.contains(sequence), "{line}");
+    }
     workspace.assert_no_scratch();
 }
 
