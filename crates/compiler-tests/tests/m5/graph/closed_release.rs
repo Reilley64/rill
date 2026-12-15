@@ -176,7 +176,7 @@ fn wrong_text_wrapper_or_missing_guard_archive_cannot_publish_mir() {
                 };
                 fs::write(&core, &wrong).unwrap();
                 let failure = loader::load_installed(request.clone()).unwrap_err();
-                assert_eq!(failure.kind, loader::FailureKind::InvalidRequest);
+                assert_eq!(failure.kind, loader::FailureKind::InstallationUnavailable);
                 assert_eq!(
                     failure.message,
                     "installed source differs from toolchain pin"

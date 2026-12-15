@@ -148,7 +148,7 @@ fn installed_ownership_requires_the_built_archive() {
         fs::write(&facade, [&bytes[..], b"\n// changed pin"].concat()).unwrap();
         assert_eq!(
             loader::load_installed(request.clone()).unwrap_err().kind,
-            FailureKind::InvalidRequest
+            FailureKind::InstallationUnavailable
         );
         fs::write(facade, bytes).unwrap();
         let graph = loader::load_installed(request.clone()).unwrap();
@@ -168,7 +168,7 @@ fn installed_ownership_requires_the_built_archive() {
         );
         assert_eq!(
             loader::load_installed(request.clone()).unwrap_err().kind,
-            FailureKind::InvalidRequest
+            FailureKind::InstallationUnavailable
         );
         fs::write(
             &request.entry,
@@ -180,7 +180,7 @@ fn installed_ownership_requires_the_built_archive() {
         .unwrap();
         assert_eq!(
             loader::load_installed(request.clone()).unwrap_err().kind,
-            FailureKind::InvalidRequest
+            FailureKind::InstallationUnavailable
         );
         fs::write(root.join(ARCHIVE), archive).unwrap();
         let graph = loader::load_installed(request).unwrap();

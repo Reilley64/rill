@@ -319,7 +319,7 @@ fn installed_result_default_is_canonical_without_an_error_binding() {
             fs::write(source, format!("{original}\n// not the installed pin\n")).unwrap();
             assert_eq!(
                 loader::load_installed(request).unwrap_err().kind,
-                loader::FailureKind::InvalidRequest
+                loader::FailureKind::InstallationUnavailable
             );
         },
     );
@@ -717,7 +717,7 @@ fn installed_capture_replays_its_error_storage_input() {
             );
             assert_eq!(
                 loader::load_installed(request.clone()).unwrap_err().kind,
-                loader::FailureKind::InvalidRequest
+                loader::FailureKind::InstallationUnavailable
             );
             fs::remove_file(artifact).unwrap();
             let absent = loader::load_installed(request).unwrap();

@@ -310,7 +310,7 @@ fn altered_or_missing_installed_equality_cannot_reuse_the_pin() {
                         ..request.clone()
                     })
                     .unwrap_err();
-                    assert_eq!(error.kind, loader::FailureKind::InvalidRequest);
+                    assert_eq!(error.kind, loader::FailureKind::InstallationUnavailable);
                     assert_eq!(error.message, "installed source differs from toolchain pin");
                     assert_eq!(error.path.unwrap().file_name().unwrap(), "compare.rill");
                 }

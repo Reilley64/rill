@@ -28,6 +28,7 @@ mod sink;
 #[cfg(feature = "llvm")]
 mod standard_streams;
 
+use check::DriverError;
 use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -46,7 +47,8 @@ Commands:
                    Build an executable, ./<entry stem> by default
   run <entry> [<argument>...]
                    Build and run a program, then delete the executable
-  test [--report-format human|jsonl] [--report-file <path>] <entry>
+  test [--report-format human|jsonl] [--report-file <path>]
+       [--max-diagnostics <count>] <entry>
                    Build and run the expectations, then delete the executable
 
 Commands (not implemented):
@@ -73,8 +75,11 @@ inherited, deletes it and prints a report on standard error: one line for each
 expectation (its location, pass or fail, and for a failure its expression text),
 then the counts discovered, evaluated, passed and failed. A panic or a signal
 that ends the test program is reported as an early end naming the first
-expectation without a result. test takes only --report-format and --report-file,
-both before the entry, and nothing after the entry. --report-format jsonl needs
+expectation without a result. The human report prints at most 20 failed
+expectations or findings, or --max-diagnostics <count> (a positive count, not
+with --report-format jsonl), and says how many it omitted. test takes only
+--report-format, --report-file and --max-diagnostics, all before the entry, and
+nothing after the entry. --report-format jsonl needs
 --report-file <path>, a file that is not the entry, not a file of the
 installation and not standard output or standard error: it receives one JSON
 record per line (version 1 of docs/diagnostic-report.schema.json): an
@@ -98,6 +103,12 @@ invocations and unavailable
 commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
+
+A driver message prints as error[R0603] (an invalid invocation), error[R0604]
+(an input, artifact or report that cannot be read or written) or error[R0602]
+(an unavailable command or toolchain), followed by the message and no location.
+A limit that stops analysis prints a rill: analysis is incomplete line with
+status 3 and no code.
 ";
 
 #[cfg(not(feature = "llvm"))]
@@ -136,6 +147,12 @@ stops at a limit and is incomplete. Invalid invocations and unavailable
 commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
+
+A driver message prints as error[R0603] (an invalid invocation), error[R0604]
+(an input, artifact or report that cannot be read or written) or error[R0602]
+(an unavailable command or toolchain), followed by the message and no location.
+A limit that stops analysis prints a rill: analysis is incomplete line with
+status 3 and no code.
 ";
 
 fn main() -> ExitCode {
@@ -246,14 +263,15 @@ fn build(entry: &str, options: &[&str], check_allocations: bool) -> ExitCode {
 
 #[cfg(feature = "llvm")]
 fn test(rest: &[&str]) -> ExitCode {
-    let (mut format, mut file, mut index) = (None, None, 0);
+    let (mut format, mut file, mut limit, mut index) = (None, None, None, 0);
     while let Some(&option) = rest.get(index) {
         let slot = match option {
             "--report-format" => &mut format,
             "--report-file" => &mut file,
+            "--max-diagnostics" => &mut limit,
             _ if option.starts_with('-') => {
                 return fail(
-                    "command options are not supported besides --report-format and --report-file; use 'rill --help'",
+                    "command options are not supported besides --report-format, --report-file and --max-diagnostics; use 'rill --help'",
                 );
             }
             _ => break,
@@ -266,6 +284,11 @@ fn test(rest: &[&str]) -> ExitCode {
         }
         index += 2;
     }
+    let limit = match limit.map(|count| count.parse::<usize>()) {
+        None => None,
+        Some(Ok(count)) if count > 0 => Some(count),
+        Some(_) => return fail("--max-diagnostics expects a positive count; use 'rill --help'"),
+    };
     let jsonl = match format {
         None | Some("human") => false,
         Some("jsonl") => true,
@@ -280,20 +303,29 @@ fn test(rest: &[&str]) -> ExitCode {
         (false, Some(_)) => return fail("--report-file applies only to --report-format jsonl"),
         (_, file) => file,
     };
+    if jsonl && limit.is_some() {
+        return fail(
+            "--max-diagnostics applies only to the human report, not --report-format jsonl",
+        );
+    }
     match &rest[index..] {
-        [entry] => compile::test(entry, report_file),
+        [entry] => compile::test(
+            entry,
+            report_file,
+            limit.unwrap_or(check::PRIMARY_REPORT_LIMIT),
+        ),
         [] => fail("test expects an entry path; use 'rill --help'"),
         _ => fail("expected at most one entry path, after the options; use 'rill --help'"),
     }
 }
 
 fn unavailable(command: &str) -> ExitCode {
-    fail(&format!(
+    DriverError::unavailable(format!(
         "'{command}' is not implemented in this scaffold; no compiler operation or LSP server was started"
     ))
+    .report(check::INVOCATION_ERROR)
 }
 
 fn fail(message: &str) -> ExitCode {
-    eprintln!("rill: {message}");
-    ExitCode::from(2)
+    DriverError::invocation(message).report(check::INVOCATION_ERROR)
 }

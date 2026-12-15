@@ -257,6 +257,10 @@ pub enum FailureKind {
     InputFailure,
     SourceChanged,
     ResourceLimit,
+    /// The installation or the toolchain cannot supply what the load needs:
+    /// installed bytes differ from the toolchain pin, or the running toolchain
+    /// executable cannot be located inside an installed `bin` directory.
+    InstallationUnavailable,
 }
 
 /// Diagnostic-only evidence at a private path barrier. It does not create a

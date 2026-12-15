@@ -540,7 +540,7 @@ fn pin_mismatch(root: &Path, request: InstalledRequest) {
     )
     .unwrap();
     let rejected = loader::load_installed(request).unwrap_err();
-    assert_eq!(rejected.kind, FailureKind::InvalidRequest);
+    assert_eq!(rejected.kind, FailureKind::InstallationUnavailable);
     assert_eq!(
         loader::validate_inputs(&retained, Limits::default())
             .unwrap_err()

@@ -1,3 +1,5 @@
+use compiler::analysis::AnalysisLimits;
+use compiler::parser::ParseLimits;
 use std::fs;
 use std::process::{Command, Output};
 
@@ -586,13 +588,47 @@ fn every_ownership_finding_is_reported_in_source_order() {
 }
 
 #[test]
+fn a_report_of_exactly_the_limit_omits_nothing_and_one_more_discloses_the_omission() {
+    let findings = |count: usize| -> String {
+        (0..count)
+            .map(|index| format!("function f{index}(): bool {{ return 1i32; }}\n"))
+            .collect()
+    };
+    for (count, omitted) in [
+        (20, None),
+        (21, Some("rill: 1 more reports omitted; the limit is 20\n")),
+    ] {
+        let installation = Installation::stage(&format!("limit-{count}"));
+        let output = installation.check(&findings(count));
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let report = stderr(&output);
+        assert_eq!(report.matches("error[R0100]").count(), 20, "{report}");
+        assert_eq!(
+            report.contains("more reports omitted"),
+            omitted.is_some(),
+            "{report}"
+        );
+        assert!(
+            omitted.is_none_or(|line| report.ends_with(line)),
+            "{report}"
+        );
+    }
+}
+
+#[test]
 fn a_missing_entry_file_exits_two() {
     let installation = Installation::stage("missing-file");
     let missing = installation.root.join("app/absent.rill");
     let output = installation.rill(&["check", missing.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(stderr(&output).starts_with("rill: "), "{}", stderr(&output));
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "error[R0603]: entry '{}' is not a readable file\n",
+            missing.display()
+        )
+    );
 }
 
 #[test]
@@ -600,7 +636,10 @@ fn a_bad_option_exits_two_before_anything_is_read() {
     let installation = Installation::stage("bad-option");
     let output = installation.rill(&["check", "--bogus"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert!(stderr(&output).contains("options are not supported"));
+    assert_eq!(
+        stderr(&output),
+        "error[R0603]: command options are not supported; use 'rill --help'\n"
+    );
 }
 
 #[test]
@@ -613,9 +652,88 @@ fn a_binary_outside_an_installation_fails_without_a_pass() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(
-        stderr(&output).contains("installed bin directory"),
+        stderr(&output).starts_with("error[R0602]: ")
+            && stderr(&output).contains("installed bin directory"),
         "{}",
         stderr(&output)
+    );
+}
+
+fn assert_pin_mismatch_is_unavailable(name: &str, file: &str, message: &str) {
+    let installation = Installation::stage(name);
+    let path = installation.root.join(file);
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.extend_from_slice(b"\n// not the pinned bytes\n");
+    fs::write(&path, bytes).unwrap();
+    let output = installation.check("");
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(
+        stderr(&output).starts_with(&format!("error[R0602]: {message}")),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn an_installed_source_that_differs_from_the_toolchain_pin_exits_one_as_unavailable() {
+    assert_pin_mismatch_is_unavailable(
+        "pin-source",
+        "lib/rill/std/core.rill",
+        "installed source differs from toolchain pin",
+    );
+}
+
+#[test]
+fn an_installed_error_storage_that_differs_from_the_toolchain_pin_exits_one_as_unavailable() {
+    assert_pin_mismatch_is_unavailable(
+        "pin-storage",
+        &format!("lib/rill/runtime/{}/error.rs", support::TARGET),
+        "installed error storage differs from toolchain pin",
+    );
+}
+
+#[test]
+fn an_installed_ownership_archive_that_differs_from_the_toolchain_pin_exits_one_as_unavailable() {
+    assert_pin_mismatch_is_unavailable(
+        "pin-archive",
+        &format!(
+            "lib/rill/runtime/{}/librill_ownership.rlib",
+            support::TARGET
+        ),
+        "installed ownership archive differs from toolchain pin",
+    );
+}
+
+#[test]
+fn an_expression_nested_past_the_parser_limit_exits_three_as_a_loader_limit_with_no_code() {
+    let installation = Installation::stage("loader-limit");
+    let depth = ParseLimits::default().max_nesting + 1;
+    let source = format!("let x = {}1i32{};\n", "(".repeat(depth), ")".repeat(depth));
+    let output = installation.check(&source);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        "rill: analysis is incomplete: reached the loader limit (loader work or storage budget exhausted); this is not a passed check\n"
+    );
+}
+
+#[test]
+fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_code() {
+    let installation = Installation::stage("analysis-limit");
+    let work = AnalysisLimits::default().max_work;
+    let terms = vec!["1i32"; 3000].join(" + ");
+    let output = installation.check(&format!(
+        "function total(): i32 {{ return {terms}; }}\nlet sum = total();\n"
+    ));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "rill: analysis is incomplete: reached work {work} of {work}; this is not a passed check\n"
+        )
     );
 }
 

@@ -118,7 +118,11 @@ fn a_tampered_pinned_source_is_refused_whatever_the_program_imports() {
                 for request in modes(&request) {
                     let context = format!("{name} test_mode {}", request.test_mode);
                     let error = loader::load_installed(request).expect_err(&context);
-                    assert_eq!(error.kind, loader::FailureKind::InvalidRequest, "{context}");
+                    assert_eq!(
+                        error.kind,
+                        loader::FailureKind::InstallationUnavailable,
+                        "{context}"
+                    );
                     assert_eq!(
                         error.message, "installed source differs from toolchain pin",
                         "{context}"
@@ -153,7 +157,11 @@ fn a_tampered_error_storage_is_refused_by_a_program_that_loads_no_error_rill() {
             for request in modes(&request) {
                 let context = format!("test_mode {}", request.test_mode);
                 let error = loader::load_installed(request).expect_err(&context);
-                assert_eq!(error.kind, loader::FailureKind::InvalidRequest, "{context}");
+                assert_eq!(
+                    error.kind,
+                    loader::FailureKind::InstallationUnavailable,
+                    "{context}"
+                );
                 assert_eq!(
                     error.message, "installed error storage differs from toolchain pin",
                     "{context}"
