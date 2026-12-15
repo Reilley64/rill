@@ -1,0 +1,48 @@
+---
+title: "One expectation in the test program: cleanup around a result"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: running
+    lg1: after the result
+    lg2: finished
+    lg3: ended, no cleanup
+  }
+  class lg0 blue
+  class lg1 orange
+  class lg2 teal
+  class lg3 pink
+  s0: Not started
+  s1: Between expectations: no temporaries live
+  s2: Evaluating: temporaries live
+  s3: Ended by a panic (status 101): nothing cleaned, nothing more sent
+  s4: False: temporaries live, nothing sent
+  s5: True: temporaries live, nothing sent
+  s6: False: temporaries cleaned, result not yet sent
+  s7: True: temporaries cleaned, result not yet sent
+  s8: Summary sent
+  s9: Exited with status 0
+  [*] --> s0
+  s0 --> s1: the test program starts, startup is skipped
+  s1 --> s2: the next expectation starts
+  s2 --> s3: a panic begins
+  s2 --> s4: the expression is false
+  s2 --> s5: the expression is true
+  s4 --> s3: a panic begins during cleanup
+  s4 --> s6: the temporaries are cleaned up
+  s5 --> s3: a panic begins during cleanup
+  s5 --> s7: the temporaries are cleaned up
+  s6 --> s1: the program sends one failure
+  s7 --> s1: the program sends a pass
+  s1 --> s8: the program sends its summary [after the last expectation]
+  s8 --> s9: the program exits with status 0
+  class s0 blue
+  class s1 blue
+  class s2 blue
+  class s3 pink
+  class s4 orange
+  class s5 orange
+  class s6 orange
+  class s7 orange
+  class s8 teal
+  class s9 teal
