@@ -1,10 +1,22 @@
 mod check;
 #[cfg(feature = "llvm")]
 mod compile;
-#[cfg(feature = "llvm")]
+#[expect(dead_code, reason = "called by rill test")]
+mod driver;
+#[cfg_attr(
+    not(feature = "llvm"),
+    expect(dead_code, reason = "used by build and run")
+)]
 mod interrupt;
 #[cfg(feature = "llvm")]
 mod native_libs;
+#[cfg_attr(
+    all(not(feature = "llvm"), not(test)),
+    expect(dead_code, reason = "used by build and run")
+)]
+mod scratch;
+#[cfg(feature = "llvm")]
+mod standard_streams;
 
 use std::env;
 use std::ffi::OsString;

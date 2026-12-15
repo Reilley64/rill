@@ -14,6 +14,9 @@ doctest = false
 # The checking archive behind the hidden `--check-allocations`: counts live allocations and reports them
 # at exit, and exports `rill_rt_entry_stack_region` for tests. No product archive enables it.
 checking = []
+# The test archive: a `main` that runs generated expectations and reports each result on file
+# descriptor 3 instead of calling startup. No product or checking archive enables it.
+test-entry = []
 
 [dependencies]
 rill-collection = { path = "../collection" }
