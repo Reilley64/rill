@@ -1,11 +1,11 @@
 use super::compilable::assert_no_source_finding;
 use super::*;
+use compiler::analysis::compilable::capability::Shape;
 use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis, TestCompilability};
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::TypedReport;
 
 const MINUS: &str = "function minus(a: i32, b: i32): i32 { return a - b; }\n";
-const BOOLEAN_HELPER: &str = "function isReady(): bool { return true; }\n";
 const REUSE: &str =
     "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
 
@@ -133,26 +133,9 @@ fn a_program_with_no_expectation_is_testable_whatever_its_startup() {
 
 #[test]
 fn an_unsupported_function_reached_by_an_expectation_blocks_with_its_span() {
-    let program = format!("{BOOLEAN_HELPER}expect isReady();\n");
-    analysed(
-        "test_mode::an_unsupported_function_reached_by_an_expectation_blocks_with_its_span",
-        &[&[("main.rill", &program)]],
-        |graph, typed, _, tests| {
-            let site = unsupported_test_site(graph, typed, tests);
-            assert!(
-                site.span.bytes().starts_with(b"function isReady("),
-                "{:?}",
-                String::from_utf8_lossy(site.span.bytes())
-            );
-        },
-    );
-}
-
-#[test]
-fn an_incomplete_function_reached_by_an_expectation_blocks_with_its_span() {
     let program = format!("{MINUS}expect minus(3i32, 1i32) == 2i32;\n");
     analysed(
-        "test_mode::an_incomplete_function_reached_by_an_expectation_blocks_with_its_span",
+        "test_mode::an_unsupported_function_reached_by_an_expectation_blocks_with_its_span",
         &[&[("main.rill", &program)]],
         |graph, typed, program, tests| {
             assert!(matches!(program, Compilability::Compilable(_)));
@@ -185,6 +168,120 @@ fn a_source_finding_is_reported_as_itself_in_test_mode() {
             };
             assert_eq!(found(&tests), found(&program));
             assert_eq!(found(&tests), [("R0200", b"value".to_vec())]);
+        },
+    );
+}
+
+fn testable<'r, 'g>(
+    result: TestCompilability<'r, 'g>,
+) -> compiler::analysis::compilable::TestProgram<'r, 'g> {
+    match result {
+        TestCompilability::Testable(program) => program,
+        TestCompilability::Blocked(blocker) => panic!("blocked: {blocker:?}"),
+    }
+}
+
+#[test]
+fn the_test_program_lists_the_expectations_in_test_order_in_both_import_orders() {
+    let alpha = "export function one(): i32 { return 1i32; }\nexpect one() == 1i32;\nexpect 2i32 == 2i32;\n";
+    let beta = "export function two(): i32 { return 2i32; }\nexpect two() == 2i32;\n";
+    let alpha_first = "import alpha::one;\nimport beta::two;\nlet first = one();\nlet second = two();\nexpect 3i32 == 3i32;\n";
+    let beta_first = "import beta::two;\nimport alpha::one;\nlet second = two();\nlet first = one();\nexpect 3i32 == 3i32;\n";
+    analysed(
+        "test_mode::the_test_program_lists_the_expectations_in_test_order_in_both_import_orders",
+        &[
+            &[
+                ("alpha.rill", alpha),
+                ("beta.rill", beta),
+                ("main.rill", alpha_first),
+            ],
+            &[
+                ("alpha.rill", alpha),
+                ("beta.rill", beta),
+                ("main.rill", beta_first),
+            ],
+        ],
+        |_, _, _, tests| {
+            let tests = testable(tests);
+            let listed: Vec<_> = tests
+                .expectations()
+                .iter()
+                .map(|expectation| {
+                    let (start, _) = expectation.span().coordinates().unwrap();
+                    (
+                        expectation.body().site().module.path.as_str(),
+                        start.human().unwrap(),
+                        expectation.text().into_owned(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                listed,
+                [
+                    ("alpha.rill", (2, 8), "one() == 1i32".to_owned()),
+                    ("alpha.rill", (3, 8), "2i32 == 2i32".to_owned()),
+                    ("beta.rill", (2, 8), "two() == 2i32".to_owned()),
+                    ("main.rill", (5, 8), "3i32 == 3i32".to_owned()),
+                ]
+            );
+            let functions: Vec<_> = tests
+                .functions()
+                .iter()
+                .map(|body| body.site().module.path.as_str())
+                .collect();
+            assert_eq!(functions, ["alpha.rill", "beta.rill"]);
+        },
+    );
+}
+
+#[test]
+fn an_unsupported_startup_does_not_block_a_supported_expectation() {
+    analysed(
+        "test_mode::an_unsupported_startup_does_not_block_a_supported_expectation",
+        &[&[(
+            "main.rill",
+            "let bad = 3i32 - 1i32;\nexpect 1i32 == 1i32;\n",
+        )]],
+        |_, _, program, tests| {
+            assert_eq!(
+                unsupported_program_site(program).span.bytes(),
+                b"3i32 - 1i32"
+            );
+            let tests = testable(tests);
+            let [expectation] = tests.expectations() else {
+                panic!("one expectation")
+            };
+            assert_eq!(expectation.text(), "1i32 == 1i32");
+        },
+    );
+}
+
+#[test]
+fn an_unsupported_function_no_expectation_reaches_does_not_block_test_mode() {
+    let program = format!("{MINUS}expect 1i32 == 1i32;\n");
+    analysed(
+        "test_mode::an_unsupported_function_no_expectation_reaches_does_not_block_test_mode",
+        &[&[("main.rill", &program)]],
+        |_, _, _, tests| {
+            let tests = testable(tests);
+            assert_eq!(tests.expectations().len(), 1);
+            assert!(tests.functions().is_empty());
+        },
+    );
+}
+
+#[test]
+fn finish_expectation_is_admitted_in_test_mode_only() {
+    analysed(
+        "test_mode::finish_expectation_is_admitted_in_test_mode_only",
+        &[&[("main.rill", "expect 1i32 == 1i32;\n")]],
+        |_, _, program, tests| {
+            assert_eq!(Shape::TEST_MODE_ONLY, [Shape::FinishExpectation]);
+            let Compilability::Compilable(program) = program else {
+                panic!("a program with an empty startup is compilable: {program:?}")
+            };
+            assert!(!program.shapes().contains(&Shape::FinishExpectation));
+            assert!(testable(tests).shapes().contains(&Shape::FinishExpectation));
         },
     );
 }

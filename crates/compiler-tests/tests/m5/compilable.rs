@@ -747,11 +747,22 @@ fn the_rule_meters_the_acceptance_program_exactly() {
 }
 
 #[test]
+fn the_test_mode_meters_a_testable_program_exactly() {
+    assert_test_rule_cost(
+        "compilable::the_test_mode_meters_a_testable_program_exactly",
+        "function one(): i32 { return 1i32; }\nexpect one() == 1i32;\n",
+        Verdict::Compilable,
+        (1, 1),
+        None,
+    );
+}
+
+#[test]
 fn the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly() {
     assert_test_rule_cost(
         "compilable::the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly",
-        "function isReady(): bool { return true; }\nexpect isReady();\n",
-        Verdict::Incomplete(b"function isReady(): bool { return true; }"),
+        "function minus(a: i32, b: i32): i32 { return a - b; }\nexpect minus(3i32, 1i32) == 2i32;\n",
+        Verdict::Incomplete(b"a - b"),
         (1, 1),
         None,
     );

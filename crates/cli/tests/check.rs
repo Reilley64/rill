@@ -429,6 +429,16 @@ fn an_unsupported_expectation_exits_one_with_r0605_and_its_span() {
 }
 
 #[test]
+fn a_supported_expectation_exits_zero_with_no_report() {
+    let installation = Installation::stage("supported-expectation");
+    let output =
+        installation.check("function one(): i32 { return 1i32; }\nexpect one() == 1i32;\n");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
 fn a_site_both_modes_refuse_is_reported_once() {
     let installation = Installation::stage("site-of-both-modes");
     let output = installation.check(&format!(
