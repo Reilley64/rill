@@ -200,7 +200,8 @@ fn the_summary_table_reserves_exactly_one_entry_per_declaration() {
                 ..unlimited
             },
         )
-        .unwrap_err();
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
         stops.insert(failure.statistics.entries);
     }
     let stops: Vec<_> = stops.into_iter().collect();
