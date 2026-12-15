@@ -1523,3 +1523,98 @@ fn the_unsupported_shape_helper_refuses_a_program_that_uses_a_value_after_it_mov
         "import std::log;\nlet s = \"a\";\nlog(s);\nlog(s);\n",
     );
 }
+
+macro_rules! refused_scalar {
+    ($test:ident, $program:expr, $site:expr, $cost:expr, $old:expr) => {
+        #[test]
+        fn $test() {
+            assert_rule_cost(
+                concat!("compilable::", stringify!($test)),
+                $program,
+                Verdict::Incomplete($site),
+                $cost,
+                $old,
+            );
+        }
+    };
+}
+
+refused_scalar!(
+    the_rule_blocks_subtraction_at_its_site_exactly,
+    "function minus(a: i32, b: i32): i32 { return a - b; }\nlet n = minus(3, 1);\n",
+    b"a - b",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_grouped_subtraction_at_its_site_exactly,
+    "function minus(a: i32, b: i32): i32 { return (((a - b))); }\nlet n = minus(3, 1);\n",
+    b"a - b",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_negation_at_its_site_exactly,
+    "function neg(a: i32): i32 { return -a; }\nlet n = neg(3);\n",
+    b"-a",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_match_on_a_number_at_its_site_exactly,
+    "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
+    b"match (a) { 1 => 2, _ => 3 }",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_if_on_a_named_bool_at_its_site_exactly,
+    "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (ok) { ready(&\"x\"); }\n",
+    b"ok",
+    (15355, 360),
+    Some((15340, 354))
+);
+
+refused_scalar!(
+    the_rule_blocks_if_on_a_grouped_named_bool_at_its_site_exactly,
+    "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (((ok))) { ready(&\"x\"); }\n",
+    b"ok",
+    (15359, 362),
+    Some((15344, 356))
+);
+
+refused_scalar!(
+    the_rule_blocks_equality_of_bools_at_its_site_exactly,
+    "let v = true == true;\n",
+    b"true == true",
+    (12993, 317),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_grouped_equality_of_bools_at_its_site_exactly,
+    "let v = (((true == true)));\n",
+    b"true == true",
+    (12993, 317),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_a_bool_result_at_its_site_exactly,
+    "function yes(): bool { return true; }\nlet v = yes();\n",
+    b"function yes(): bool { return true; }",
+    (15355, 346),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_a_sum_of_a_field_and_a_literal_at_its_site_exactly,
+    "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
+    b"pair.left + 1i32",
+    (13103, 319),
+    None
+);
