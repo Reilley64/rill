@@ -20,3 +20,7 @@ libc = "0.2"
 
 [dev-dependencies]
 rill-test-support.workspace = true
+
+[[test]]
+name = "driver_interrupt"
+harness = false
