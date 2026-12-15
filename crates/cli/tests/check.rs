@@ -572,7 +572,7 @@ fn every_ownership_finding_is_reported_in_source_order() {
     let entry = entry.display();
     let report = |line: usize, source: &str, column: usize, name: &str| {
         format!(
-            "error[R0100]: value used after it was moved\n --> {entry}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
+            "error[R0200]: value used after it was moved\n --> {entry}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
             " ".repeat(column - 1),
             "^".repeat(name.len())
         )
