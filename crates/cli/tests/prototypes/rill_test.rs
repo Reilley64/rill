@@ -1,6 +1,7 @@
 use super::{Workspace, stderr};
 use std::io::Read;
-use std::process::{Command, Output, Stdio};
+use std::path::Path;
+use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 const LOG: &str = "import std::log;\n";
@@ -241,6 +242,235 @@ fn a_signal_that_arrives_while_the_report_is_written_waits_for_the_whole_report_
         )),
         "{}",
         &text[text.len().saturating_sub(200)..]
+    );
+    workspace.assert_no_scratch();
+}
+
+const OVERFLOW: &str = "expect add(2147483647i32, 1) == 0;\n";
+const DOUBLINGS: usize = 50;
+
+fn counted(report: &str, word: &str) -> usize {
+    let (before, _) = report
+        .split_once(&format!(" {word}"))
+        .unwrap_or_else(|| panic!("no {word} count: {report}"));
+    let digits: String = before
+        .chars()
+        .rev()
+        .take_while(char::is_ascii_digit)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    digits
+        .parse()
+        .unwrap_or_else(|_| panic!("no {word} count: {report}"))
+}
+
+fn assert_counts(report: &str, counts: [(&str, usize); 4]) {
+    for (word, expected) in counts {
+        assert_eq!(counted(report, word), expected, "{word}: {report}");
+    }
+}
+
+fn assert_has_no_record_at(report: &str, place: &str) {
+    for outcome in ["pass", "fail"] {
+        assert!(
+            !report.contains(&format!("{place}: {outcome}")),
+            "{place} has a record: {report}"
+        );
+    }
+}
+
+#[test]
+fn a_pass_then_an_i32_overflow_panic_then_a_third_expectation_ends_early_with_one_pass() {
+    let workspace = Workspace::new("test-overflow-panic");
+    let source = format!("{ADD}expect add(1, 2) == 3;\n{OVERFLOW}expect true;\n");
+    let (entry, output) = rill_test(&workspace, &source);
+    let identity = workspace.identity(&entry);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(
+        report.contains("panic: attempt to add with overflow"),
+        "{report}"
+    );
+    assert_eq!(report.matches(": pass").count(), 1, "{report}");
+    assert!(report.contains("ended early"), "{report}");
+    assert!(report.contains(&format!("{identity}:3:8")), "{report}");
+    assert_has_no_record_at(&report, &format!("{identity}:3:8"));
+    assert!(!report.contains(&format!("{identity}:4:8")), "{report}");
+    assert_counts(
+        &report,
+        [
+            ("discovered", 3),
+            ("evaluated", 1),
+            ("passed", 1),
+            ("failed", 0),
+        ],
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_failure_followed_by_a_panic_keeps_the_failure_in_the_report() {
+    let workspace = Workspace::new("test-failure-then-panic");
+    let source = format!("{ADD}expect false;\n{OVERFLOW}");
+    let (entry, output) = rill_test(&workspace, &source);
+    let identity = workspace.identity(&entry);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(
+        report.contains("panic: attempt to add with overflow"),
+        "{report}"
+    );
+    assert!(
+        report.contains(&format!("{identity}:2:8: fail")),
+        "{report}"
+    );
+    assert!(report.contains("ended early"), "{report}");
+    assert!(report.contains(&format!("{identity}:3:8")), "{report}");
+    assert_has_no_record_at(&report, &format!("{identity}:3:8"));
+    assert_counts(
+        &report,
+        [
+            ("discovered", 2),
+            ("evaluated", 1),
+            ("passed", 0),
+            ("failed", 1),
+        ],
+    );
+    workspace.assert_no_scratch();
+}
+
+fn children(parent: u32) -> Vec<i32> {
+    let listed = Command::new("pgrep")
+        .args(["-P", &parent.to_string()])
+        .output()
+        .expect("run pgrep");
+    String::from_utf8(listed.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect()
+}
+
+fn command_line(pid: i32) -> String {
+    let shown = Command::new("ps")
+        .args(["-o", "command=", "-p", &pid.to_string()])
+        .output()
+        .expect("run ps");
+    String::from_utf8(shown.stdout).unwrap().trim().to_owned()
+}
+
+struct RunningRillTest(Child);
+
+impl Drop for RunningRillTest {
+    fn drop(&mut self) {
+        for pid in children(self.0.id()) {
+            // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl RunningRillTest {
+    fn test_program(&self, temporary: &Path) -> i32 {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while Instant::now() < deadline {
+            let found: Vec<i32> = children(self.0.id())
+                .into_iter()
+                .filter(|pid| Path::new(&command_line(*pid)).starts_with(temporary))
+                .collect();
+            if let [program] = found[..] {
+                return program;
+            }
+            assert!(found.is_empty(), "more than one test program: {found:?}");
+            std::thread::park_timeout(Duration::from_millis(10));
+        }
+        panic!("rill test started no test program");
+    }
+}
+
+fn never_finishing_suite() -> String {
+    let mut source = String::from("expect true;\nfunction f0(a: i32): i32 { return a; }\n");
+    for step in 1..=DOUBLINGS {
+        let below = step - 1;
+        source.push_str(&format!(
+            "function f{step}(a: i32): i32 {{ let x = f{below}(a); let y = f{below}(a); return x + y; }}\n"
+        ));
+    }
+    source.push_str(&format!("expect f{DOUBLINGS}(0) == 0;\nexpect true;\n"));
+    source
+}
+
+#[test]
+fn a_test_program_killed_by_a_signal_ends_the_run_early_with_status_1() {
+    for (name, signal) in [("kill", libc::SIGKILL), ("term", libc::SIGTERM)] {
+        let workspace = Workspace::new(&format!("test-signal-{name}"));
+        let source = never_finishing_suite();
+        let entry = workspace.entry("main.rill", &source);
+        let identity = workspace.identity(&entry);
+        let second = source.lines().count() - 1;
+        let mut command = Command::new(&workspace.rill);
+        command
+            .args(["test", &entry])
+            .current_dir(&workspace.work)
+            .env("TMPDIR", &workspace.temporary)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut running = RunningRillTest(
+            rill_test_support::spawn_staged(&mut command).expect("start rill test"),
+        );
+        let program = running.test_program(&workspace.temporary);
+        // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+        let sent = unsafe { libc::kill(program, signal) };
+        assert_eq!(sent, 0, "{name}");
+        let mut report = String::new();
+        running
+            .0
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut report)
+            .unwrap();
+        let status = running.0.wait().unwrap();
+        assert_eq!(status.code(), Some(1), "{name}: {status:?}: {report}");
+        assert!(report.contains("ended early"), "{name}: {report}");
+        assert_eq!(counted(&report, "discovered"), 3, "{name}: {report}");
+        assert!(counted(&report, "evaluated") <= 1, "{name}: {report}");
+        assert_eq!(
+            counted(&report, "passed"),
+            counted(&report, "evaluated"),
+            "{name}: {report}"
+        );
+        assert_eq!(counted(&report, "failed"), 0, "{name}: {report}");
+        for place in [second, second + 1] {
+            assert_has_no_record_at(&report, &format!("{identity}:{place}:8"));
+        }
+        workspace.assert_no_scratch();
+    }
+}
+
+#[test]
+fn a_suite_with_no_expectations_reports_zero_tests_and_exits_0() {
+    let workspace = Workspace::new("test-empty-suite");
+    let source = format!("{LOG}log(\"startup\");\n");
+    let (_, output) = rill_test(&workspace, &source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(!report.contains("ended early"), "{report}");
+    assert_counts(
+        &report,
+        [
+            ("discovered", 0),
+            ("evaluated", 0),
+            ("passed", 0),
+            ("failed", 0),
+        ],
     );
     workspace.assert_no_scratch();
 }
