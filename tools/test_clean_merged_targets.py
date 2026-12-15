@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import clean_merged_targets as clean
 
@@ -29,6 +30,19 @@ def build(path, age, payload=b"x" * 100):
     for entry in (target / "debug" / "artifact", target / "debug", target):
         os.utime(entry, (age, age))
     return target
+
+
+def vanishing(name):
+    walk = os.walk
+
+    def listing_then_gone(top, *arguments, **options):
+        for directory, names, files in walk(top, *arguments, **options):
+            for file in files:
+                if file == name:
+                    os.unlink(os.path.join(directory, file))
+            yield directory, names, files
+
+    return mock.patch.object(clean.os, "walk", listing_then_gone)
 
 
 class CleanMergedTargetsTests(unittest.TestCase):
@@ -134,6 +148,39 @@ class CleanMergedTargetsTests(unittest.TestCase):
         self.assertTrue(unborn_target.is_dir())
         self.assertFalse(merged_target.exists())
         self.assertIn(f"skipped {unborn_target}: HEAD does not resolve", self.output)
+
+    def test_a_file_that_vanishes_after_it_is_listed_is_skipped_when_reading_the_newest_write(self):
+        target = build(self.worktree("vanishing", "-b", "vanishing"), OLD)
+        (target / "debug" / "gone").write_bytes(b"x")
+        (target / "debug" / "new").write_bytes(b"x")
+        os.utime(target / "debug" / "new", (FRESH, FRESH))
+        with vanishing("gone"):
+            self.assertEqual(clean.last_written(target), FRESH)
+
+    def test_a_file_that_vanishes_after_it_is_listed_is_skipped_when_measuring_the_size(self):
+        target = build(self.worktree("measured", "-b", "measured"), OLD, b"x" * 70)
+        (target / "debug" / "gone").write_bytes(b"x" * 5)
+        with vanishing("gone"):
+            self.assertEqual(clean.size(target), 70)
+
+    def test_a_target_with_a_vanishing_file_stays_kept_and_the_run_cleans_the_next_worktree(self):
+        busy = build(self.worktree("busy", "-b", "busy"), OLD)
+        (busy / "debug" / "gone").write_bytes(b"x")
+        (busy / "debug" / "new").write_bytes(b"x")
+        os.utime(busy / "debug" / "new", (FRESH, FRESH))
+        merged = build(self.worktree("merged", "-b", "merged"), OLD, b"x" * 40)
+        with vanishing("gone"):
+            self.assertEqual(self.run_clean(), 40)
+        self.assertTrue(busy.is_dir())
+        self.assertFalse(merged.exists())
+        self.assertIn(f"skipped {busy}: written 5 minutes ago", self.output)
+
+    def test_a_vanished_file_does_not_make_an_old_target_recent(self):
+        old = build(self.worktree("old", "-b", "old"), OLD, b"x" * 30)
+        (old / "debug" / "gone").write_bytes(b"x")
+        with vanishing("gone"):
+            self.assertEqual(self.run_clean(), 30)
+        self.assertFalse(old.exists())
 
     def test_the_main_worktree_keeps_its_target(self):
         target = build(self.repo, OLD)

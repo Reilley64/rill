@@ -56,6 +56,12 @@ depends = ["doctor"]
 env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
 run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"]
 
+[tasks."test:repeat"]
+description = "Build one test binary once and run it many times at a high thread count; the target is <package>:<test binary> (the cargo package and the file under its tests/), for example mise run test:repeat -- rill-runtime:harness 150 27; prints a line per failed run and a final count, and exits with the number of failed runs (at most 255); a usage error or failed build exits 2"
+depends = ["doctor"]
+env = { TMPDIR = "{{ config_root }}/target/tmp/repeat" }
+run = ["mkdir -p target/tmp/repeat", "python tools/repeat.py"]
+
 [tasks."ci:head"]
 description = "Print one line per job of both CI workflows for a commit (default: the current branch head on origin) and a verdict line (mise run ci:head -- <sha> [--compare <sha>])"
 depends = ["doctor"]
