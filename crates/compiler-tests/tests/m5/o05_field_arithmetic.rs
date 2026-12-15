@@ -542,7 +542,7 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
-                crate::limit::assert_stats(target.statistics(), stats, name);
+                crate::limit::assert_stats(&target, stats, name);
                 assert!(target.findings().is_empty() && target.blocked_at().is_none());
                 for cap in short {
                     crate::limit::assert_body_limit(&query(cap));
@@ -658,7 +658,7 @@ fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one
                 let (exact, short) = caps(stats);
                 let target = query(exact);
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
-                crate::limit::assert_stats(target.statistics(), stats, name);
+                crate::limit::assert_stats(&target, stats, name);
                 assert!(target.findings().is_empty() && target.blocked_at().is_none());
                 for cap in short {
                     crate::limit::assert_body_limit(&query(cap));
