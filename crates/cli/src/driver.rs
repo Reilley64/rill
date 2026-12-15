@@ -174,10 +174,10 @@ impl Read {
             }
             ["summary", total] => {
                 let total = number(total)?;
-                self.summary = Some(total);
                 if total != received || total != count {
                     return Err(Impossible::SummaryCount);
                 }
+                self.summary = Some(total);
                 Ok(())
             }
             _ => Err(Impossible::Malformed),
