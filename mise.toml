@@ -108,7 +108,7 @@ depends = ["doctor"]
 run = "python tools/check_comments.py --tree"
 
 [tasks."check:repin"]
-description = "Fail a commit in the pull request's range that changes a pin and a path outside crates/*/tests/** or has no message body (--base <commit> --head <commit> select the range)"
+description = "Fail a commit in the pull request's range that changes a pin (a literal under crates/compiler-tests/tests, the tree repin.py reads) and a path outside crates/*/tests/** or has no message body (--base <commit> --head <commit> select the range)"
 depends = ["doctor"]
 run = "python tools/check_repin.py"
 

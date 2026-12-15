@@ -1,12 +1,14 @@
 """Refuse a re-pin commit that changes a path outside the tests trees or has no message body.
 
-A commit changes a pin when a hunk under `crates/*/tests/**` both removes and adds lines carrying pin literals and
+A pin lives only in the tests tree that `repin.py` reads and rewrites, `crates/<repin.PACKAGE>/tests/**`
+(`crates/compiler-tests/tests/**`); a number tuple in another crate's tests, a span in a CLI test for one, is not a pin.
+A commit changes a pin when a hunk under that tree both removes and adds lines carrying pin literals and
 the multiset of pin values on the removed lines differs from that on the added lines. A pin literal is a literal form
 of `repin.py` (`LITERAL_FORMS`: a tuple, the `work:`, `entries:` and `max_depth:` fields, the `max_work:` limits) in a
 `.rs` file, a numeric field of a `legacy-caps.tsv` row, or the digest of a `legacy-mir.tsv` row with the same key.
 A tuple counts wherever it sits, square brackets included (`[1, 2, 3]`), except inside a string literal.
 A hunk that only adds pins, or moves or rewraps a pin with the same numbers, is not a re-pin.
-Such a commit must change no path outside `crates/*/tests/**` and must have a message body.
+Such a commit must change no path outside `crates/*/tests/**`, any crate's, and must have a message body.
 The range is `--base`..`--head`; the head defaults to HEAD and the base to the merge base of `origin/main` and the head.
 Merge commits are skipped. The checkout needs the full history of the base (`fetch-depth: 0`).
 """
@@ -44,6 +46,10 @@ def blob(root, commit, path):
 
 def in_tests_tree(path):
     return bool(TESTS_TREE.fullmatch(path))
+
+
+def in_pin_tree(path):
+    return path.startswith(f"crates/{repin.PACKAGE}/tests/")
 
 
 def merge_base(root, base, head):
@@ -151,10 +157,10 @@ def table_pin_change(name, old_text, new_text):
 
 
 def pin_change(root, commit, pairs):
-    """Where the commit changes a pin under a tests tree, as `path:line` or `path: row`, else None."""
+    """Where the commit changes a pin under the tree `repin.py` reads, as `path:line` or `path: row`, else None."""
     file_hunks = hunks(root, commit)
     for old_path, new_path in pairs:
-        if not (old_path and new_path and in_tests_tree(old_path) and in_tests_tree(new_path)):
+        if not (old_path and new_path and in_pin_tree(old_path) and in_pin_tree(new_path)):
             continue
         name = new_path.rsplit("/", 1)[-1]
         if name in (CAPS_TABLE, MIR_TABLE):
