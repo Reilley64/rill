@@ -135,70 +135,9 @@ pub(in crate::analysis) struct Evidence<'g> {
     assumptions: Vec<GoalId>,
 }
 
-impl<'g> GoalFacts<'g> {
-    fn discloses_finding(&self, conversion_use: bool) -> bool {
-        use crate::analysis::conversions::{PairBlocker, PairOutcome};
-        self.premise.is_none()
-            && (self.state
-                == GoalState::Unresolved(GoalBlocker::ConversionPair(PairBlocker::Registration))
-                || conversion_use
-                    && (self.state == GoalState::Disproved
-                        || matches!(
-                            self.conversion_outcome,
-                            Some(
-                                PairOutcome::NoMatch
-                                    | PairOutcome::NumericGap
-                                    | PairOutcome::Ambiguous
-                            )
-                        )))
-    }
-
-    fn publishes_nothing_at_limit(&self, conversion_use: bool) -> bool {
-        let Self {
-            state: _state,
-            premise: _premise,
-            conversion_outcome: _conversion_outcome,
-            id: _id,
-            judgment: _judgment,
-            site: _site,
-            source: _source,
-            routes: _routes,
-            arrow_origin: _arrow_origin,
-            argument_pair: _argument_pair,
-            hypothetical: _hypothetical,
-            selection: _selection,
-            conversion_parameter: _conversion_parameter,
-            conversion_protection: _conversion_protection,
-            conversion_provider: _conversion_provider,
-            output: _output,
-            defaults: _defaults,
-            equalities: _equalities,
-            assumptions: _assumptions,
-            dependencies: _dependencies,
-            cycle: _cycle,
-        } = self;
-        !self.discloses_finding(conversion_use)
-    }
-}
-
 impl<'g> Evidence<'g> {
     pub(in crate::analysis) fn goals(&self) -> &[GoalFacts<'g>] {
         &self.goals
-    }
-
-    pub(in crate::analysis) fn publishes_nothing_at_limit(
-        &self,
-        conversion_uses: &[&GoalId],
-    ) -> bool {
-        let Self {
-            goals,
-            report: _report,
-            output_equations: _output_equations,
-            assumptions: _assumptions,
-        } = self;
-        goals.iter().enumerate().all(|(index, goal)| {
-            goal.publishes_nothing_at_limit(conversion_uses.iter().any(|id| id.index == index))
-        })
     }
 
     pub(super) fn uses_current_assumptions(&self, goal: &GoalFacts<'g>) -> bool {

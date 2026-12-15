@@ -68,37 +68,6 @@ pub(in crate::analysis) struct PrimitiveCore<'g> {
     pub output: Vec<(&'g DeclarationId, PrimitiveOperation)>,
 }
 
-impl PrimitiveCore<'_> {
-    pub(in crate::analysis::typed) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            protection,
-            copy: _copy,
-            dispose: _dispose,
-            equality: _equality,
-            providers: _providers,
-            bridges: _bridges,
-            output: _output,
-        } = self;
-        protection
-            .iter()
-            .all(PrimitiveProtection::publishes_nothing_at_limit)
-    }
-}
-
-impl PrimitiveProtection<'_> {
-    fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            overlaps,
-            coverage,
-            role: _role,
-            family: _family,
-            primitive: _primitive,
-            required_winner: _required_winner,
-        } = self;
-        overlaps.is_empty() && *coverage != PrimitiveCoverage::Overlap
-    }
-}
-
 impl PrimitiveRole {
     fn name(self) -> &'static str {
         match self {

@@ -99,23 +99,6 @@ impl<'g> Report<'g> {
     pub fn findings(&self) -> &[Finding<'g>] {
         &self.findings
     }
-    /// Whether the report publishes no finding, no verdict that cites one and
-    /// no MIR (metering rule 8).
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            completion,
-            findings,
-            rejected_forwarding_calls,
-            mir,
-            blocked_at: _blocked_at,
-            statistics: _statistics,
-        } = self;
-        *completion != Completion::SourceRejected
-            && findings.is_empty()
-            && rejected_forwarding_calls.is_none()
-            && mir.is_none()
-    }
     /// For a rejected forwarding context, the outer call and the retaining
     /// call, in that order. The finding identifies the actual leaf checkpoint.
     pub fn rejected_forwarding_calls(&self) -> Option<[Site<'g>; 2]> {

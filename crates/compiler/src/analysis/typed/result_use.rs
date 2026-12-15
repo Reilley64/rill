@@ -148,18 +148,6 @@ impl<'g> ResultUseReport<'g> {
         self.routine_bound
     }
 
-    pub(super) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            discards,
-            pending: _pending,
-            pair_calls: _pair_calls,
-            consumed_receivers: _consumed_receivers,
-            routine_bound: _routine_bound,
-            fresh_option_iterators: _fresh_option_iterators,
-        } = self;
-        discards.is_empty()
-    }
-
     pub fn discards(&self) -> &[ResultDiscard<'g>] {
         &self.discards
     }

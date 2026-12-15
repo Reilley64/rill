@@ -135,7 +135,6 @@ pub struct OrdinaryAnalysis<'g> {
     types: PartialFacts<'g>,
     summaries: DeclarationSummaries,
     declaration_issues: Vec<DeclarationIssue<'g>>,
-    withheld_issues: Vec<DeclarationIssue<'g>>,
     unusable: DeclarationTable<'g, ()>,
     headers: metadata::Headers<'g>,
     statistics: Statistics,
@@ -205,29 +204,6 @@ impl<'g> OrdinaryAnalysis<'g> {
 
     pub(super) fn limited(&self) -> bool {
         self.limited
-    }
-
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            types,
-            declaration_issues,
-            headers,
-            summaries: _summaries,
-            graph: _graph,
-            lexical: _lexical,
-            families: _families,
-            withheld_issues: _withheld_issues,
-            unusable: _unusable,
-            statistics: _statistics,
-            limited: _limited,
-            reached_validation: _reached_validation,
-        } = self;
-        types.publishes_nothing_at_limit()
-            && declaration_issues.is_empty()
-            && headers
-                .values()
-                .all(metadata::HeaderMetadata::publishes_nothing_at_limit)
     }
 
     pub(super) fn graph(&self) -> &'g Graph {
@@ -870,7 +846,6 @@ fn analyze_ordinary_types(
         types: analyzer.facts,
         summaries: DeclarationSummaries::default(),
         declaration_issues: Vec::new(),
-        withheld_issues: Vec::new(),
         unusable: DeclarationTable::new(),
         headers,
         statistics: analyzer.statistics,

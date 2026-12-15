@@ -757,35 +757,3 @@ impl<'g> TypedReport<'g> {
         }
     }
 }
-
-impl TypedReport<'_> {
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            inventory,
-            bodies,
-            public_interface_findings,
-            core,
-            ownership,
-            collections,
-            collection_overlaps,
-            result_use,
-            routine: _routine,
-            completion: _completion,
-            protected_violation: _protected_violation,
-            core_blockers: _core_blockers,
-            statistics: _statistics,
-            not_performed: _not_performed,
-        } = self;
-        inventory.publishes_nothing_at_limit()
-            && bodies.publishes_nothing_at_limit()
-            && public_interface_findings.is_empty()
-            && core.publishes_nothing_at_limit()
-            && ownership.publishes_nothing_at_limit()
-            && collections.publishes_nothing_at_limit()
-            && collection_overlaps.is_empty()
-            && result_use
-                .as_ref()
-                .is_none_or(ResultUseReport::publishes_nothing_at_limit)
-    }
-}

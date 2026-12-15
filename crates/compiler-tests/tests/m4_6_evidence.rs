@@ -127,7 +127,24 @@ fn a_limited_generics_report_publishes_no_output_disagreement() {
     let exact = analyze_generics(&ordinary, AnalysisLimits::default())
         .expect_finished("the generics run finishes");
     assert!(
-        limit::conversion_use_flaws(&graph, &exact).contains(&"publishes an output disagreement"),
+        graph.modules().iter().any(|module| {
+            let disagrees = |agreement: &compiler::analysis::generics::OutputAgreement<'_>| {
+                matches!(
+                    agreement,
+                    compiler::analysis::generics::OutputAgreement::Disagrees { .. }
+                )
+            };
+            (0..module.syntax.nodes.len()).any(|node| {
+                exact
+                    .ordinary_call(module, node)
+                    .unwrap()
+                    .is_some_and(|call| disagrees(&call.output_agreement))
+                    || exact
+                        .ordinary_value(module, node)
+                        .unwrap()
+                        .is_some_and(|value| disagrees(&value.output_agreement))
+            })
+        }),
         "the exact run publishes the disagreement"
     );
     let stats = exact.statistics();
