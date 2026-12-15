@@ -134,7 +134,9 @@ fn unsupported_annotation_inputs_never_supply_a_declaration_check_receipt() {
     ] {
         let f = Fixture::new(source);
         let graph = f.load();
-        let failure = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
+        let failure = analyze_declaration_types(&graph, AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the declaration-type analysis finishes within its budget");
         assert_eq!(failure.kind, compiler::analysis::FailureKind::Incomplete);
         assert!(failure.partial.obligations().next().is_some());
     }

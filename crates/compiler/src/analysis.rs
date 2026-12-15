@@ -345,7 +345,6 @@ pub struct Obligation<'g> {
 pub enum FailureKind {
     TypeRejected,
     Incomplete,
-    ResourceLimit,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueryError {
@@ -382,14 +381,49 @@ impl<'g> PartialFacts<'g> {
         self.obligations.values()
     }
 }
+/// A finished run that did not give a receipt: its findings and obligations are the same at
+/// every cap that finishes.
 #[derive(Debug)]
-pub struct Failure<'g> {
+pub struct FinishedFailure<'g> {
     pub kind: FailureKind,
     pub partial: Box<PartialFacts<'g>>,
     pub statistics: Statistics,
     /// Secondary diagnostics can be incomplete, including after a source rejection.
     pub complete_diagnostics: bool,
 }
+
+/// A run that ran out of budget. It keeps the statistics it spent and the declarations and
+/// type uses it had resolved, and no finding or obligation.
+#[derive(Debug)]
+pub struct LimitedFailure<'g> {
+    declarations: DeclarationTable<'g, DeclarationFacts<'g>>,
+    uses: ModuleTables<(usize, NodeId), TypeUse<'g>>,
+    statistics: Statistics,
+}
+
+impl<'g> LimitedFailure<'g> {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+
+    /// The declarations resolved before the stop. `None` when it stopped before resolving any,
+    /// which does not mean the graph has none.
+    pub fn known_declarations(&self) -> Option<impl Iterator<Item = &DeclarationFacts<'g>>> {
+        self.declarations
+            .values()
+            .next()
+            .map(|_| self.declarations.values())
+    }
+
+    /// The type uses resolved before the stop; `None` as for `known_declarations`.
+    pub fn known_type_uses(&self) -> Option<impl Iterator<Item = &TypeUse<'g>>> {
+        self.uses.values().next().map(|_| self.uses.values())
+    }
+}
+
+/// A declaration-type analysis that gave no receipt: it finished with a failure, or ran out of
+/// budget and keeps no finding.
+pub type Failure<'g> = Run<FinishedFailure<'g>, LimitedFailure<'g>>;
 #[derive(Debug)]
 pub struct Receipt<'g> {
     graph: &'g Graph,
@@ -1368,9 +1402,20 @@ pub fn analyze_declaration_types(
     limits: AnalysisLimits,
 ) -> Result<Receipt<'_>, Failure<'_>> {
     let mut analyzer = Analyzer::new(graph, limits, false);
-    let kind = if analyzer.analyze(None).is_err() {
-        Some(FailureKind::ResourceLimit)
-    } else if !analyzer.facts.obligations.is_empty() {
+    if analyzer.analyze(None).is_err() {
+        let PartialFacts {
+            declarations,
+            uses,
+            findings: _,
+            obligations: _,
+        } = analyzer.facts;
+        return Err(Run::ResourceLimit(LimitedFailure {
+            declarations,
+            uses,
+            statistics: analyzer.statistics,
+        }));
+    }
+    let kind = if !analyzer.facts.obligations.is_empty() {
         Some(FailureKind::Incomplete)
     } else if !analyzer.facts.findings.is_empty() {
         Some(FailureKind::TypeRejected)
@@ -1378,12 +1423,12 @@ pub fn analyze_declaration_types(
         None
     };
     if let Some(kind) = kind {
-        Err(Failure {
+        Err(Run::Finished(FinishedFailure {
             kind,
             partial: Box::new(analyzer.facts),
             statistics: analyzer.statistics,
             complete_diagnostics: false,
-        })
+        }))
     } else {
         Ok(Receipt {
             graph,
