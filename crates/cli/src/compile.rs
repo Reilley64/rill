@@ -1,13 +1,19 @@
-use crate::check::{self, HOST_TARGET, INVOCATION_ERROR, escape, report_failure};
+use crate::check::{
+    self, Diagnostic, HOST_TARGET, INVOCATION_ERROR, Observer, escape, report_failure,
+};
 use crate::driver::{self, Expectation};
 use crate::interrupt::{self, SIGNAL_STATUS};
 use crate::native_libs::NATIVE_LIBS;
-use crate::report;
+use crate::report::{self, Located};
 use crate::scratch::Scratch;
+use crate::sink::Sink;
 use crate::standard_streams;
 use compiler::analysis::compilable::{CompilableProgram, TestProgram};
 use compiler::analysis::typed::TypedReport;
-use compiler::loader::Graph;
+use compiler::loader::{DeclarationKind, Graph};
+use compiler::parser::NodeKind;
+use compiler::source::Span;
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fmt::Display;
 use std::fs;
@@ -77,19 +83,110 @@ pub fn run(entry: &str, arguments: &[OsString], check_allocations: bool) -> Exit
     })
 }
 
-pub fn test(entry: &str) -> ExitCode {
+pub fn test(entry: &str, report_file: Option<&str>) -> ExitCode {
+    let sink = match report_file {
+        Some(path) if Path::new(entry).is_file() => {
+            match Sink::open(path, entry, installation_prefix().as_deref()) {
+                Ok(sink) => Some(sink),
+                Err(message) => return report_failure(&message, INVOCATION_ERROR),
+            }
+        }
+        _ => None,
+    };
     if let Err(error) = interrupt::exit_on_signals() {
         return report_failure(
             &format!("cannot take over SIGINT and SIGTERM: {error}"),
             RUN_FAILURE,
         );
     }
-    check::with_test_program(entry, |graph, typed, program| {
-        match test_built(graph, typed, program) {
-            Ok(code) => code,
-            Err(failure) => failure.report(),
+    let reporting = RefCell::new(Reporting {
+        sink,
+        run_id: report::run_id(),
+    });
+    let code =
+        check::with_test_program(
+            entry,
+            &mut &reporting,
+            |graph, typed, program| match test_built(graph, typed, program, &reporting) {
+                Ok(code) => code,
+                Err(failure) => failure.report(),
+            },
+        );
+    if let Some(sink) = reporting.borrow_mut().sink.take() {
+        let _ = sink.write("");
+    }
+    code
+}
+
+struct Reporting {
+    sink: Option<Sink>,
+    run_id: String,
+}
+
+impl Observer for &RefCell<Reporting> {
+    fn loaded(&mut self, graph: &Graph) -> Result<(), String> {
+        let mut reporting = self.borrow_mut();
+        let Some(sink) = &reporting.sink else {
+            return Ok(());
+        };
+        let modules: Vec<String> = graph
+            .modules()
+            .iter()
+            .map(|module| module.snapshot.identity().to_owned())
+            .collect();
+        let guarded = sink.guard(&modules);
+        if guarded.is_err() {
+            reporting.sink = None;
         }
-    })
+        guarded
+    }
+
+    fn refused(&mut self, diagnostics: &[Diagnostic]) {
+        let mut reporting = self.borrow_mut();
+        let Some(sink) = reporting.sink.take() else {
+            return;
+        };
+        let text = report::jsonl_refusal(reporting.run_id.clone(), diagnostics);
+        let sources: Vec<String> = diagnostics
+            .iter()
+            .filter_map(|diagnostic| diagnostic.span.as_ref())
+            .map(|span| span.snapshot().identity().to_owned())
+            .collect();
+        if let Err(message) = sink.guard(&sources).and_then(|()| sink.write(&text)) {
+            eprintln!("rill: {message}");
+        }
+    }
+}
+
+fn located(graph: &Graph, expression: &Span) -> Located {
+    Located {
+        span: expression.clone(),
+        operands: operand_spans(graph, expression),
+    }
+}
+
+fn operand_spans(graph: &Graph, expression: &Span) -> Option<[Span; 2]> {
+    let module = graph
+        .modules()
+        .iter()
+        .find(|module| module.snapshot == *expression.snapshot())?;
+    let nodes = &module.syntax.nodes;
+    let mut node = module
+        .declarations
+        .iter()
+        .filter(|declaration| declaration.id.kind == DeclarationKind::Expectation)
+        .filter_map(|declaration| nodes[declaration.node].children.first())
+        .map(|&expression| &nodes[expression])
+        .find(|node| node.span == *expression)?;
+    while node.kind == NodeKind::Group {
+        node = &nodes[*node.children.first()?];
+    }
+    match (node.kind, &node.children[..]) {
+        (NodeKind::Binary("=="), &[left, right]) => {
+            Some([nodes[left].span.clone(), nodes[right].span.clone()])
+        }
+        _ => None,
+    }
 }
 
 fn default_output(entry: &str) -> PathBuf {
@@ -180,6 +277,7 @@ fn test_built(
     graph: &Graph,
     typed: &TypedReport<'_>,
     program: &TestProgram<'_, '_>,
+    reporting: &RefCell<Reporting>,
 ) -> Result<ExitCode, Failure> {
     let expectations: Vec<Expectation> = program
         .expectations()
@@ -188,6 +286,11 @@ fn test_built(
             location: check::location(expectation.span()),
             expression: escape(&expectation.text()),
         })
+        .collect();
+    let places: Vec<Located> = program
+        .expectations()
+        .iter()
+        .map(|expectation| located(graph, expectation.span()))
         .collect();
     let scratch = Scratch::create().map_err(scratch_failure)?;
     let object = scratch.0.join("tests.o");
@@ -202,7 +305,23 @@ fn test_built(
     let code = match run {
         Ok(run) => {
             let _ = io::stderr().write_all(report::render(&expectations, &run.report).as_bytes());
-            ExitCode::from(run.status)
+            let mut status = run.status;
+            let mut reporting = reporting.borrow_mut();
+            if let Some(sink) = reporting.sink.take() {
+                let text = report::jsonl_run(
+                    reporting.run_id.clone(),
+                    &expectations,
+                    &places,
+                    &run.report,
+                );
+                if let Err(message) = sink.write(&text) {
+                    eprintln!("rill: {message}");
+                    if status == 0 {
+                        status = OUTPUT_FAILURE;
+                    }
+                }
+            }
+            ExitCode::from(status)
         }
         Err(error) => {
             Failure::new(RUN_FAILURE, format!("cannot run the test program: {error}")).report()
@@ -271,11 +390,15 @@ fn link(object: &Path, executable: &Path, archive: &str) -> Result<(), Failure> 
     Err(failure)
 }
 
-fn runtime_archive(name: &str) -> Result<PathBuf, Failure> {
-    let archive = std::env::current_exe()
+fn installation_prefix() -> Option<PathBuf> {
+    std::env::current_exe()
         .and_then(fs::canonicalize)
         .ok()
         .and_then(|executable| Some(executable.parent()?.parent()?.to_path_buf()))
+}
+
+fn runtime_archive(name: &str) -> Result<PathBuf, Failure> {
+    let archive = installation_prefix()
         .map(|prefix| prefix.join("lib/rill/runtime").join(HOST_TARGET).join(name))
         .filter(|archive| archive.is_file());
     archive.ok_or_else(|| {
