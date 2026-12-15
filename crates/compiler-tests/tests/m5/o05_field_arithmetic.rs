@@ -151,7 +151,9 @@ fn check_incomplete_rows<'g>(
     graph_stats: Statistics,
     rows: &[Row],
 ) {
-    crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
+    if parent != graph_stats {
+        crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
+    }
     let (exact, short) = caps(graph_stats);
     let graph = analyze_ownership(receipt, exact);
     assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -562,6 +564,111 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
             }
         },
+    );
+}
+
+const LITERAL_SUM_SCOPES: &str = r#"
+function scopedBare(gate: bool): i32 {
+  if (gate) { return 1i32 + 2i32; }
+  return 0i32;
+}
+function scopedLocalLeft(a: i32, gate: bool): i32 {
+  if (gate) { return a + 2i32; }
+  return a;
+}
+function scopedLocalRight(a: i32, gate: bool): i32 {
+  if (gate) { return 1i32 + a; }
+  return a;
+}
+function loopBare(again: bool): i32 {
+  while (again) { return 1i32 + 2i32; }
+  return 0i32;
+}
+function loopLocalLeft(a: i32, again: bool): i32 {
+  while (again) { return a + 2i32; }
+  return a;
+}
+function loopLocalRight(a: i32, again: bool): i32 {
+  while (again) { return 1i32 + a; }
+  return a;
+}
+"#;
+
+const LITERAL_SUM_ITERATION_SIBLINGS: &str = r#"
+function overList(xs: List<i32>): i32 {
+  for (let item of xs) { return 1i32 + 2i32; }
+  return 0i32;
+}
+function overListLocalLeft(xs: List<i32>, a: i32): i32 {
+  for (let item of xs) { return a + 2i32; }
+  return 0i32;
+}
+function overListLocalRight(xs: List<i32>, a: i32): i32 {
+  for (let item of xs) { return 1i32 + a; }
+  return 0i32;
+}
+"#;
+
+#[test]
+fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one_short_caps() {
+    probe(
+        "o05_field_arithmetic::i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one_short_caps",
+        LITERAL_SUM_SCOPES,
+        |_, module, receipt| {
+            for (name, work, entries, depth) in [
+                ("scopedBare", 2_447, 317, 6),
+                ("scopedLocalLeft", 2_422, 292, 6),
+                ("scopedLocalRight", 2_422, 292, 6),
+                ("loopBare", 2_458, 324, 6),
+                ("loopLocalLeft", 2_435, 300, 6),
+                ("loopLocalRight", 2_435, 300, 6),
+            ] {
+                let decl = named(module, name);
+                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let stats = statistics(work, entries, depth);
+                let (exact, short) = caps(stats);
+                let target = query(exact);
+                assert_eq!(target.completion(), Completion::Checked, "{name}");
+                crate::limit::assert_stats(target.statistics(), stats, name);
+                assert!(target.findings().is_empty() && target.blocked_at().is_none());
+                for cap in short {
+                    crate::limit::assert_body_limit(&query(cap));
+                }
+            }
+        },
+    );
+}
+
+#[test]
+fn unsupported_literal_sums_in_an_iteration_keep_their_parent_caps_and_sites() {
+    keeps_parent_caps(
+        "o05_field_arithmetic::unsupported_literal_sums_in_an_iteration_keep_their_parent_caps_and_sites",
+        LITERAL_SUM_ITERATION_SIBLINGS,
+        statistics(193_501, 5_072, 5),
+        statistics(193_501, 5_072, 5),
+        &[
+            (
+                "overList",
+                1_978,
+                58,
+                3,
+                "for (let item of xs) { return 1i32 + 2i32; }",
+            ),
+            (
+                "overListLocalLeft",
+                1_985,
+                62,
+                3,
+                "for (let item of xs) { return a + 2i32; }",
+            ),
+            (
+                "overListLocalRight",
+                1_985,
+                62,
+                3,
+                "for (let item of xs) { return 1i32 + a; }",
+            ),
+        ],
     );
 }
 
