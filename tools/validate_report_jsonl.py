@@ -1,6 +1,7 @@
 """Validate rill report JSONL against docs/diagnostic-report.schema.json.
 
-Each line of a file is one record. The schema allows unknown optional fields so that the contract
+Each line of a file is one record, and a file with no line is a valid report: a run that stops
+without records leaves it empty. The schema allows unknown optional fields so that the contract
 can grow; this tool does not: it refuses any property the schema does not declare for the object
 that holds it. The schema file itself is read as published and is never closed.
 
@@ -120,8 +121,6 @@ def problems(lines, schema):
         errors = list(validator.iter_errors(item))
         if errors:
             found.append(f"line {number}: {describe(errors)}")
-    if not lines:
-        found.append("no record: a report holds at least its summary")
     return found
 
 

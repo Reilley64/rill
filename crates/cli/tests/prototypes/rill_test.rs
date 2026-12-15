@@ -1,4 +1,5 @@
 use super::{NOT_WRITABLE, Workspace, stderr};
+use compiler::parser::ParseLimits;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
@@ -414,6 +415,25 @@ fn summary(phase: &str, outcome: &str, counts: &str, extra: &str) -> String {
     format!(
         "\"summary\":{{\"operation\":\"test\",\"phase\":\"{phase}\",\"outcome\":\"{outcome}\",\"analysisComplete\":true,\"reportComplete\":true,\"countsExact\":true,{counts}{extra}}}"
     )
+}
+
+#[test]
+fn a_run_stopped_by_a_loader_limit_leaves_an_empty_report_that_validates() {
+    let workspace = Workspace::new("test-jsonl-loader-limit");
+    let depth = ParseLimits::default().max_nesting + 1;
+    let source = format!("let x = {}1i32{};\n", "(".repeat(depth), ")".repeat(depth));
+    let run = rill_test_jsonl(&workspace, &source);
+    assert_eq!(run.output.status.code(), Some(3), "{}", stderr(&run.output));
+    assert!(run.output.stdout.is_empty(), "{:?}", run.output);
+    assert!(
+        stderr(&run.output).contains("the loader limit"),
+        "{}",
+        stderr(&run.output)
+    );
+    let report = workspace.work.join("report.jsonl");
+    assert!(report.exists());
+    assert_eq!(fs::metadata(&report).unwrap().len(), 0);
+    validate_report(&report);
 }
 
 #[test]

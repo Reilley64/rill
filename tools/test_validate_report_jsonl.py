@@ -126,6 +126,9 @@ class AcceptedRecordTests(unittest.TestCase):
         item["context"] = {"id": "c", "snapshotId": "s", "compilerOptions": {"anything": 1}}
         self.assertEqual(validator.problems(lines(item), SCHEMA), [])
 
+    def test_a_report_with_no_record_is_accepted(self):
+        self.assertEqual(validator.problems([], SCHEMA), [])
+
 
 class RefusedRecordTests(unittest.TestCase):
     def refused(self, item, schema=SCHEMA):
@@ -191,9 +194,6 @@ class RefusedRecordTests(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         self.assertTrue(found[0].startswith("line 1: not JSON"), found)
 
-    def test_a_report_with_no_record_is_refused(self):
-        self.assertEqual(len(validator.problems([], SCHEMA)), 1)
-
 
 class SchemaStaysOpenTests(unittest.TestCase):
     def test_the_published_schema_itself_still_allows_unknown_fields(self):
@@ -221,6 +221,12 @@ class CommandLineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             good = self.write(directory, "good.jsonl", [expectation(), summary()])
             self.assertEqual(self.run_main(good), (0, ""))
+
+    def test_an_empty_file_exits_0(self):
+        with tempfile.TemporaryDirectory() as directory:
+            empty = Path(directory) / "empty.jsonl"
+            empty.write_text("", encoding="utf-8")
+            self.assertEqual(self.run_main(str(empty)), (0, ""))
 
     def test_an_invalid_file_exits_1_and_names_the_file_line_and_field(self):
         with tempfile.TemporaryDirectory() as directory:
