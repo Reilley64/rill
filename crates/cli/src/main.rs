@@ -15,6 +15,8 @@ mod native_libs;
     expect(dead_code, reason = "used by build and run")
 )]
 mod scratch;
+#[cfg(feature = "llvm")]
+mod standard_streams;
 
 use std::env;
 use std::ffi::OsString;
