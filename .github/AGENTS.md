@@ -67,9 +67,9 @@ Use the [development guide](../docs/development.md) for task scope and prerequis
 
 A pull request is squash-merged under its title, so `pr-title.yml` (`Test: Pull request title`) refuses a title that is not a conventional commit, `type(scope)!: description`. The scope and the `!` are optional, and the description is non-empty with no leading or trailing space. Run `python3 tools/check_pr_title.py` with the title in `TITLE`; it reads the title from the environment, and the workflow passes it through `env:`, never `${{ }}` in `run:`.
 
-Accepted types: `docs`, `feat`, `fix`, `test`, `merge`, `ci`, `chore`, `style`, `build`.
+Accepted types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
 
-These are the types in `main`'s history (228 subjects: 119 `docs`, 50 `feat`, 23 `fix`, 14 `test`, 7 `merge`, 7 `ci`, 5 `chore`, 2 `style`, 1 `build`). Add a type to `TYPES` in `tools/check_pr_title.py` and to this list together.
+These are the Conventional Commits types this repository uses, by the owner's delegated ruling; `merge` is not one, because `main` is squash-only and no pull request title is a merge. Add a type to `TYPES` in `tools/check_pr_title.py` and to this list together.
 
 ## Changes and verification
 
