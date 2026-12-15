@@ -234,6 +234,12 @@ pub enum ScalarFindingKind {
     NumericContext,
     InsufficientContext,
     InvalidTarget,
+    TransferWithoutLoop,
+    ReturnWithoutFunction,
+    PropagationWithoutTarget,
+    PropagationOperand,
+    GuardErrorOnOption,
+    ErrCauseNotErr,
     MissingValue,
     MissingRequirement,
     NoApplicableImplementation,
@@ -261,7 +267,13 @@ pub enum ScalarFindingKind {
 impl ScalarFindingKind {
     pub fn code(self) -> Option<&'static str> {
         match self {
-            Self::TypeMismatch => Some("R0100"),
+            Self::TypeMismatch
+            | Self::PropagationOperand
+            | Self::GuardErrorOnOption
+            | Self::ErrCauseNotErr => Some("R0100"),
+            Self::TransferWithoutLoop
+            | Self::ReturnWithoutFunction
+            | Self::PropagationWithoutTarget => Some("R0110"),
             Self::LiteralRange => Some("R0002"),
             Self::NumericContext => Some("R0003"),
             Self::MissingValue => Some("R0400"),
@@ -2009,6 +2021,12 @@ impl<'r, 'g> Checker<'r, 'g> {
                             | ScalarFindingKind::PrivateValue
                             | ScalarFindingKind::StartupCapture
                             | ScalarFindingKind::InvalidTarget
+                            | ScalarFindingKind::TransferWithoutLoop
+                            | ScalarFindingKind::ReturnWithoutFunction
+                            | ScalarFindingKind::PropagationWithoutTarget
+                            | ScalarFindingKind::PropagationOperand
+                            | ScalarFindingKind::GuardErrorOnOption
+                            | ScalarFindingKind::ErrCauseNotErr
                     ) {
                         self.facts.findings.swap(end, read);
                         end += 1;
@@ -3522,7 +3540,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         kind = NodeFactKind::Continue { target };
                     }
                 } else {
-                    self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                    self.finding(module, node, ScalarFindingKind::TransferWithoutLoop)?;
                 }
             }
             NodeKind::Return => {
@@ -3550,7 +3568,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     flow.returns |= flow.normal;
                     flow.normal = false;
                 } else {
-                    self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                    self.finding(module, node, ScalarFindingKind::ReturnWithoutFunction)?;
                 }
             }
             _ => self.unsupported(module, node)?,

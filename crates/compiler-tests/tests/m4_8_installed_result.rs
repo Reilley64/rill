@@ -412,7 +412,7 @@ fn installed_invalid_core_operands_do_not_become_pending() {
                     .bodies()
                     .findings()
                     .iter()
-                    .any(|f| f.kind == ScalarFindingKind::InvalidTarget
+                    .any(|f| f.kind == ScalarFindingKind::PropagationOperand
                         && f.site.span.bytes() == b"value?")
             );
             assert!(
@@ -493,8 +493,8 @@ fn installed_postfix_forwards_only_exact_e() {
         assert!(fact.flow.normal && fact.flow.returns);
         for ((node, _), kind) in steps.zip([
             compiler::analysis::scalars::ScalarFindingKind::TypeMismatch,
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::PropagationOperand,
+            compiler::analysis::scalars::ScalarFindingKind::PropagationWithoutTarget,
         ]) {
             assert!(
                 report
@@ -1111,12 +1111,12 @@ fn installed_closed_error_keeps_independent_rejections() {
                     (NumericContext, "471"),
                     (TypeMismatch, r#""not Error""#),
                     (TypeMismatch, "inner"),
-                    (InvalidTarget, "inner"),
+                    (ErrCauseNotErr, "inner"),
                     (MissingRequirement, "inner"),
                     (MissingRequirement, "input ? NoDisplay {}"),
-                    (InvalidTarget, r#"input ? "outer""#),
-                    (InvalidTarget, r#"input ? "borrowed result""#),
-                    (InvalidTarget, r#"input ? "not a Result""#),
+                    (PropagationWithoutTarget, r#"input ? "outer""#),
+                    (PropagationOperand, r#"input ? "borrowed result""#),
+                    (PropagationOperand, r#"input ? "not a Result""#),
                 ] {
                     assert!(
                         findings.contains(&expected),

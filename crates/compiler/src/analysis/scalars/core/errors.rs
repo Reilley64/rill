@@ -127,7 +127,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         });
                     }
                 } else {
-                    self.finding(module, cause, ScalarFindingKind::InvalidTarget)?;
+                    self.finding(module, cause, ScalarFindingKind::ErrCauseNotErr)?;
                     invalid = true;
                 }
             }
@@ -268,7 +268,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             return Ok(());
         };
         let Some([_, payload]) = nominal_args(returned, &role.declaration.id) else {
-            self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+            self.finding(module, node, ScalarFindingKind::PropagationWithoutTarget)?;
             inference.slots.get_mut(&node).unwrap().blocked = true;
             return Ok(());
         };
@@ -290,7 +290,7 @@ impl<'r, 'g> Checker<'r, 'g> {
         };
         let args = nominal_args(container, &role.declaration.id);
         if !left_never && (args.is_none() || left_slot.access != data::Access::Owned) {
-            self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+            self.finding(module, node, ScalarFindingKind::PropagationOperand)?;
             inference.slots.get_mut(&node).unwrap().blocked = true;
             return Ok(());
         }
