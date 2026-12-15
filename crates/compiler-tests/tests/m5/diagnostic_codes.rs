@@ -77,6 +77,7 @@ const NOT_A_FINDING: [&str; 3] = [
 struct CodeFunction {
     path: PathBuf,
     line: usize,
+    owner: String,
     optional: bool,
     uncoded: Vec<String>,
 }
@@ -129,6 +130,7 @@ fn code_functions_in(path: &Path, text: &str) -> Vec<CodeFunction> {
             found.push(CodeFunction {
                 path: path.to_path_buf(),
                 line,
+                owner: String::new(),
                 optional,
                 uncoded,
             });
@@ -147,6 +149,7 @@ fn code_functions_in(path: &Path, text: &str) -> Vec<CodeFunction> {
         found.push(CodeFunction {
             path: path.to_path_buf(),
             line,
+            owner: String::new(),
             optional,
             uncoded,
         });
@@ -370,6 +373,229 @@ fn the_scan_refuses_a_binding_arm_that_answers_for_every_other_kind() {
 #[should_panic(expected = "gives every other kind one answer")]
 fn the_scan_refuses_a_wildcard_arm_that_shares_a_line_with_another_arm() {
     code_functions_in(Path::new("fixture.rs"), WILDCARD_AFTER_AN_ARM);
+}
+
+const CODE_FUNCTION_PARAMETERS: &str = "impl Kind {
+    pub fn code(&self, extra: u8) -> &'static str {
+        match self { Self::Coded => \"R0001\", Self::Other => \"R0002\" }
+    }
+}
+impl Trailing {
+    pub fn code(&self,) -> Option<&'static str> {
+        match self { Self::Coded => Some(\"R0001\"), Self::Missing => None }
+    }
+}
+impl Owned {
+    pub fn code(mut self) -> &'static str {
+        match self { Self::Coded => \"R0001\", Self::Other => \"R0002\" }
+    }
+}
+";
+
+const NOT_A_CODE_FUNCTION: &str = "impl Scanner {
+    fn code(&mut self) {
+        self.at += 1;
+    }
+}
+";
+
+const AFTER_A_RAW_STRING: &str = "const A: &str = r#\"a \" quote\"#;
+const B: &[u8] = br##\"b \"# quote\"##;
+const C: &str = r\"c \\\";
+impl Kind {
+    pub fn code(&self) -> &'static str {
+        match self { Self::Coded => \"R0001\", Self::Other => \"R0002\" }
+    }
+}
+";
+
+const AFTER_A_NESTED_COMMENT: &str =
+    "/* outer /* inner fn code(&self) -> &'static str { \"R0009\" } */ still outer
+fn code(&self) -> &'static str { \"R0008\" } */
+impl Kind {
+    pub fn code(&self) -> &'static str {
+        match self { Self::Coded => \"R0001\", Self::Other => \"R0002\" }
+    }
+}
+";
+
+const NESTED_MATCH_WILDCARD: &str = "impl Kind {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Coded => match self.inner {
+                Inner::First => \"R0001\",
+                _ => \"R0002\",
+            },
+            Self::Other => \"R0003\",
+        }
+    }
+}
+";
+
+const RETURN_NONE_ARM: &str = "impl Kind {
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::Coded => Some(\"R0001\"),
+            Self::Missing => { return None; }
+        }
+    }
+}
+";
+
+const OPTION_NONE_ARM: &str = "impl Kind {
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::Coded => Some(\"R0001\"),
+            Self::Missing => Option::None,
+        }
+    }
+}
+";
+
+const OR_PATTERN_WITH_WILDCARD: &str = "impl Kind {
+    pub fn code(&self) -> &'static str {
+        match self { Self::Coded => \"R0001\", Self::Other | _ => \"R0002\" }
+    }
+}
+";
+
+const PARENTHESISED_WILDCARD: &str = "impl Kind {
+    pub fn code(&self) -> &'static str {
+        match self { Self::Coded => \"R0001\", (_) => \"R0002\" }
+    }
+}
+";
+
+const BODY_WITHOUT_A_MATCH: &str = "impl Kind {
+    pub fn code(&self) -> Option<&'static str> {
+        if let Self::Coded = self { Some(\"R0001\") } else { None }
+    }
+}
+";
+
+const NESTED_IMPLS: &str = "impl<'g> Outer<'g> {
+    pub fn code(&self) -> &'static str { \"R0001\" }
+}
+impl Trait for Inner<'_> {
+    pub fn code(&self) -> &'static str { \"R0002\" }
+}
+";
+
+fn scan(source: &str) -> Vec<CodeFunction> {
+    code_functions_in(Path::new("fixture.rs"), source)
+}
+
+#[test]
+fn the_scan_finds_a_code_function_with_any_parameter_list() {
+    let found = scan(CODE_FUNCTION_PARAMETERS);
+    assert_eq!(found.len(), 3);
+    assert_eq!(
+        found
+            .iter()
+            .map(|function| function.optional)
+            .collect::<Vec<_>>(),
+        [false, true, false]
+    );
+    assert_eq!(found[1].uncoded, ["Self::Missing"]);
+}
+
+#[test]
+fn the_scan_leaves_a_function_that_returns_nothing_alone() {
+    assert!(scan(NOT_A_CODE_FUNCTION).is_empty());
+}
+
+#[test]
+fn the_scan_finds_a_code_function_after_a_raw_string_holding_a_quote() {
+    assert_eq!(scan(AFTER_A_RAW_STRING).len(), 1);
+}
+
+#[test]
+fn the_scan_ignores_a_code_function_inside_a_nested_block_comment() {
+    assert_eq!(scan(AFTER_A_NESTED_COMMENT).len(), 1);
+}
+
+#[test]
+fn the_scan_names_the_type_that_holds_a_code_function() {
+    let owners: Vec<_> = scan(NESTED_IMPLS)
+        .into_iter()
+        .map(|function| function.owner)
+        .collect();
+    assert_eq!(owners, ["Outer", "Inner"]);
+}
+
+#[test]
+#[should_panic(expected = "answers with something other than a code")]
+fn the_scan_refuses_a_nested_match() {
+    scan(NESTED_MATCH_WILDCARD);
+}
+
+#[test]
+#[should_panic(expected = "answers with something other than a code")]
+fn the_scan_refuses_a_return_none_arm() {
+    scan(RETURN_NONE_ARM);
+}
+
+#[test]
+#[should_panic(expected = "answers with something other than a code")]
+fn the_scan_refuses_an_option_none_arm() {
+    scan(OPTION_NONE_ARM);
+}
+
+#[test]
+#[should_panic(expected = "gives every other kind one answer")]
+fn the_scan_refuses_a_wildcard_inside_an_or_pattern() {
+    scan(OR_PATTERN_WITH_WILDCARD);
+}
+
+#[test]
+#[should_panic(expected = "gives every other kind one answer")]
+fn the_scan_refuses_a_parenthesised_wildcard() {
+    scan(PARENTHESISED_WILDCARD);
+}
+
+#[test]
+#[should_panic(expected = "neither one answer nor one match")]
+fn the_scan_refuses_a_body_that_is_not_one_match() {
+    scan(BODY_WITHOUT_A_MATCH);
+}
+
+const CODE_FUNCTIONS: [(&str, &str); 12] = [
+    ("analysis.rs", "FindingKind"),
+    ("analysis/conversions.rs", "RegistrationIssueKind"),
+    ("analysis/ordinary.rs", "DeclarationIssue"),
+    ("analysis/ownership.rs", "Finding"),
+    ("analysis/scalars.rs", "ScalarFindingKind"),
+    ("analysis/typed/collections.rs", "CollectionOverlap"),
+    ("analysis/typed/core/scalar.rs", "PrimitiveOverlap"),
+    ("analysis/typed/interfaces.rs", "PublicInterfaceFinding"),
+    ("analysis/typed/ownership.rs", "OwnershipOverlap"),
+    ("analysis/typed/result_use.rs", "ResultDiscard"),
+    ("lexer.rs", "DiagnosticKind"),
+    ("parser.rs", "FailureKind"),
+];
+
+fn function_names(functions: &[CodeFunction]) -> Vec<String> {
+    let mut names: Vec<String> = functions
+        .iter()
+        .map(|function| {
+            let path = function.path.to_string_lossy();
+            let relative = path
+                .rsplit_once("/compiler/src/")
+                .map_or(&*path, |(_, tail)| tail);
+            format!("{relative} {}", function.owner)
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn the_code_functions_are_exactly_the_ones_the_registry_expects() {
+    let expected: Vec<String> = CODE_FUNCTIONS
+        .iter()
+        .map(|(path, owner)| format!("{path} {owner}"))
+        .collect();
+    assert_eq!(function_names(&code_functions()), expected);
 }
 
 #[test]
