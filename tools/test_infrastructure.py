@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -822,6 +823,44 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertEqual(shared[0]["with"], {"os": "${{ matrix.os }}", "llvm": "${{ matrix.llvm }}"})
 
 
+class PullRequestTitleWorkflowTests(unittest.TestCase):
+    NAME = "Test: Pull request title"
+
+    def workflow(self):
+        return workflow_file("pr-title.yml")
+
+    def test_a_title_edit_reruns_the_check_without_the_scaffold_suite(self):
+        workflow = self.workflow()
+        self.assertEqual(workflow["on"], {"pull_request": {"types": ["opened", "edited", "reopened", "synchronize"]}})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(len(workflow["jobs"]), 1)
+        job = next(iter(workflow["jobs"].values()))
+        self.assertNotIn("strategy", job)
+        self.assertNotIn("if", job)
+        self.assertLessEqual(int(job["timeout-minutes"]), 5)
+
+    def test_the_job_name_is_the_required_status_context(self):
+        workflow = self.workflow()
+        self.assertEqual(workflow["name"], self.NAME)
+        self.assertEqual(next(iter(workflow["jobs"].values()))["name"], self.NAME)
+
+    def test_the_title_reaches_the_tool_only_through_the_environment(self):
+        job = next(iter(self.workflow()["jobs"].values()))
+        checks = [step for step in job["steps"] if "tools/check_pr_title.py" in step.get("run", "")]
+        self.assertEqual(len(checks), 1)
+        self.assertEqual(checks[0]["env"], {"TITLE": "${{ github.event.pull_request.title }}"})
+        for step in job["steps"]:
+            self.assertNotIn("${{", step.get("run", ""), step["name"])
+
+    def test_the_accepted_types_in_the_guide_are_the_tools_types(self):
+        import check_pr_title
+        guide = (doctor.ROOT / ".github/AGENTS.md").read_text()
+        section = guide.split("## Pull request titles", 1)[1].split("\n## ", 1)[0]
+        listed = re.search(r"^Accepted types: (.+)\.$", section, re.M)
+        self.assertIsNotNone(listed, "The guide has no 'Accepted types:' line")
+        self.assertEqual(re.findall(r"`([a-z]+)`", listed.group(1)), list(check_pr_title.TYPES))
+
+
 class WorkflowMatrixTests(unittest.TestCase):
     def test_only_a_label_request_selects_both_macos_profiles_instead_of_linux(self):
         for name in ["check.yml", "native.yml"]:
@@ -1040,9 +1079,21 @@ class NativeAcceptanceTests(unittest.TestCase):
 
     PACKAGE_STEP = "Package: Archive the staged prefix"
     PUBLISH_STEP = "Publish: Upload the staged prefix"
-    PUSH_GATE = f"{GATE} && github.event_name == 'push'"
+    UPLOAD_GATE = f"{GATE} && ("
 
-    def test_the_staged_prefix_is_packaged_and_uploaded_on_pushes_only_right_after_it_is_staged(self):
+    def upload_condition(self, event_name, head_repo=None, head_ref=None):
+        """Evaluate the composite's own upload condition for one event, as GitHub would."""
+        action = yaml.load((doctor.ROOT / ".github/actions/native/action.yml").read_text(), Loader=yaml.BaseLoader)
+        [package] = [step for step in action["runs"]["steps"] if step["name"] == self.PACKAGE_STEP]
+        [publish] = [step for step in action["runs"]["steps"] if step["name"] == self.PUBLISH_STEP]
+        self.assertEqual(package["if"], publish["if"])
+        pull_request = SimpleNamespace(head=SimpleNamespace(repo=SimpleNamespace(full_name=head_repo), ref=head_ref))
+        github = SimpleNamespace(event_name=event_name, repository="owner/rill",
+                                 event=SimpleNamespace(pull_request=pull_request))
+        expression = package["if"].replace("&&", " and ").replace("||", " or ").replace("startsWith(", "starts_with(")
+        return eval(expression, {"__builtins__": {}}, {"github": github, "starts_with": lambda text, prefix: text.lower().startswith(prefix.lower())})
+
+    def test_the_staged_prefix_is_packaged_and_uploaded_right_after_it_is_staged(self):
         steps = self.native_steps()
         names = [step["name"] for step in steps]
         self.assertEqual(names[names.index(self.BUILD_STEP) + 1:][:2], [self.PACKAGE_STEP, self.PUBLISH_STEP])
@@ -1050,7 +1101,20 @@ class NativeAcceptanceTests(unittest.TestCase):
         for name in [self.PACKAGE_STEP, self.PUBLISH_STEP]:
             with self.subTest(step=name):
                 [step] = [step for step in steps if step["name"] == name]
-                self.assertEqual(step["if"], self.PUSH_GATE)
+                self.assertTrue(step["if"].startswith(self.UPLOAD_GATE) and step["if"].endswith(")"), step["if"])
+
+    def test_the_prefix_is_uploaded_for_pushes_and_same_repository_integration_pull_requests_only(self):
+        for label, expected, args in [
+            ("a push to main", True, ("push",)),
+            ("a same-repository integration pull request", True, ("pull_request", "owner/rill", "integration/m6-upkeep-2")),
+            ("a ci:macos label run on the same integration pull request", True, ("pull_request", "owner/rill", "integration/m6-upkeep-2")),
+            ("a fork pull request from an integration head", False, ("pull_request", "fork/rill", "integration/m6-upkeep-2")),
+            ("a same-repository pull request from another head", False, ("pull_request", "owner/rill", "feature/integration/x")),
+            ("a same-repository pull request from the bare name", False, ("pull_request", "owner/rill", "integration")),
+            ("a dispatched run", False, ("workflow_dispatch",)),
+        ]:
+            with self.subTest(event=label):
+                self.assertIs(self.upload_condition(*args), expected)
 
     def test_the_prefix_artifact_is_named_for_the_platform_and_kept_three_days(self):
         [step] = [step for step in self.native_steps() if step["name"] == self.PUBLISH_STEP]
