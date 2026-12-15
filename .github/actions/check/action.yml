@@ -1,0 +1,20 @@
+name: "Test: Scaffold checks"
+description: Run the scaffold checks suite on a provisioned runner.
+runs:
+  using: composite
+  steps:
+    - name: "Test and scan: Check the LLVM-free scaffold"
+      shell: bash
+      run: mise run check
+
+    - name: "Build: Build the CLI scaffold"
+      shell: bash
+      run: mise run build:scaffold
+
+    - name: "Scan: Validate GitHub workflows"
+      shell: bash
+      run: mise run check:ci
+
+    - name: "Policy: Preserve the committed locks"
+      shell: bash
+      run: git diff --exit-code -- Cargo.lock mise.lock tools/python/uv.lock

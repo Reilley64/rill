@@ -67,19 +67,18 @@ fn diagnostic(
     place: (usize, &str),
     mark: (usize, usize),
 ) -> String {
-    located(installation, (Some(code), message), place, mark)
+    located(installation, (code, message), place, mark)
 }
 
 fn located(
     installation: &Installation,
-    (code, message): (Option<&str>, &str),
+    (code, message): (&str, &str),
     (line, source): (usize, &str),
     (column, width): (usize, usize),
 ) -> String {
     let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
-    let heading = code.map_or_else(|| "error".to_owned(), |code| format!("error[{code}]"));
     format!(
-        "{heading}: {message}\n --> {}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
+        "error[{code}]: {message}\n --> {}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
         entry.display(),
         " ".repeat(column - 1),
         "^".repeat(width)
@@ -296,7 +295,7 @@ fn a_typed_error_that_no_edge_reaches_is_still_reported() {
 fn a_declaration_finding_is_reported_in_every_command(
     test: &str,
     line: &str,
-    expected: (Option<&str>, &str),
+    expected: (&str, &str),
     mark: (usize, usize),
 ) {
     let beside = format!("{line}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
@@ -315,7 +314,10 @@ fn a_duplicate_field_is_reported_with_its_span_not_r0605() {
     a_declaration_finding_is_reported_in_every_command(
         "duplicate-field",
         DUPLICATE_FIELD,
-        (None, "another member of this declaration has the same name"),
+        (
+            "R0403",
+            "another member of this declaration has the same name",
+        ),
         (20, 6),
     );
 }
@@ -325,7 +327,7 @@ fn a_missing_type_is_reported_with_its_span_not_r0605() {
     a_declaration_finding_is_reported_in_every_command(
         "missing-type",
         MISSING_TYPE,
-        (None, "the type is not defined"),
+        ("R0400", "the type is not defined"),
         (15, 7),
     );
 }
@@ -336,7 +338,7 @@ fn a_self_recursive_type_is_reported_with_its_code_and_span_not_r0605() {
         "self-recursive",
         SELF_RECURSIVE,
         (
-            Some("R0406"),
+            "R0406",
             "this type contains itself, so no value of it has a finite layout",
         ),
         (12, 4),
@@ -458,7 +460,7 @@ fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
     let installation = Installation::stage("sites-of-either-mode");
     let output = installation.check("let bad = 3i32 - 1i32;\nexpect true == true;\n");
     let unsupported = (
-        Some("R0605"),
+        "R0605",
         "valid source whose shape the compiler cannot compile yet",
     );
     let wanted = format!(
@@ -928,7 +930,7 @@ fn a_guard_that_binds_an_error_on_an_option_is_a_type_mismatch() {
         "import std::option::Option;\nfunction o(): Option<i32> { return Option.Some(1i32); }\nfunction f(): void { guard let x = o() else (e) { return; } }\n",
         (
             "R0100",
-            "an error name needs a Result, and an Option has no error",
+            "an error binding needs a Result; an Option has no error",
         ),
         (3, 46, 1),
     );
@@ -941,5 +943,394 @@ fn an_err_whose_cause_is_not_an_err_is_a_type_mismatch() {
         "import std::result::{Result, Err};\nfunction f(): Result<i32, string> { return Err(\"a\", 1i32); }\n",
         ("R0100", "the cause of an Err must itself be an Err"),
         (2, 53, 4),
+    );
+}
+
+type Place = (usize, usize, usize);
+
+fn assert_findings(test: &str, source: &str, findings: &[(&str, &str, Place)]) {
+    assert_reports(test, source, |installation| {
+        findings
+            .iter()
+            .map(|&(code, message, (line, column, width))| {
+                let text = source.lines().nth(line - 1).unwrap();
+                diagnostic(installation, (code, message), (line, text), (column, width))
+            })
+            .collect()
+    });
+}
+
+fn assert_findings_beside(
+    test: &str,
+    (name, beside): (&str, &str),
+    source: &str,
+    findings: &[(&str, &str, Place)],
+) {
+    let installation = Installation::stage(test);
+    fs::write(installation.root.join("app").join(name), beside).unwrap();
+    let output = installation.check(source);
+    let expected: String = findings
+        .iter()
+        .map(|&(code, message, (line, column, width))| {
+            let text = source.lines().nth(line - 1).unwrap();
+            diagnostic(
+                &installation,
+                (code, message),
+                (line, text),
+                (column, width),
+            )
+        })
+        .collect();
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), expected);
+}
+
+#[test]
+fn a_syntax_error_is_r0001_with_a_readable_message() {
+    assert_findings(
+        "syntax-error-message",
+        "let = ;\n",
+        &[("R0001", "expected pattern", (1, 5, 1))],
+    );
+}
+
+#[test]
+fn a_lexical_error_names_its_problem_in_words() {
+    assert_findings(
+        "lexical-unclosed-literal",
+        "let s = \"abc;\n",
+        &[("R0001", "this literal is not closed", (1, 9, 5))],
+    );
+    assert_findings(
+        "lexical-invalid-number",
+        "let n = 1__2;\n",
+        &[("R0002", "this number is not valid", (1, 9, 4))],
+    );
+}
+
+#[test]
+fn an_expectation_below_module_level_is_a_misplaced_expectation() {
+    let message = "an expect declaration must be at the top level of a module";
+    let cases = [
+        (
+            "expect-in-function",
+            "function f(): void {\n  expect true;\n}\n",
+            (2, 3, 6),
+        ),
+        ("expect-in-block", "{\n  expect true;\n}\n", (2, 3, 6)),
+        (
+            "expect-in-closure",
+            "let f = () => { expect true; };\n",
+            (1, 17, 6),
+        ),
+        (
+            "expect-in-loop",
+            "while (true) { expect true; }\n",
+            (1, 16, 6),
+        ),
+    ];
+    for (name, source, place) in cases {
+        assert_findings(name, source, &[("R0102", message, place)]);
+    }
+}
+
+#[test]
+fn a_name_that_resolves_to_something_unusable_there_is_r0408() {
+    let cases = [
+        (
+            "implement-a-function",
+            "function g(a: i32): i32 { return a; }\nimplement g(a: i32): i32 { return a; }\n",
+            "implementation target is not a body-less family",
+            (2, 1, 38),
+        ),
+        (
+            "module-as-type",
+            "import std::result;\ntype B = { x: result };\n",
+            "this name is not a type",
+            (2, 15, 6),
+        ),
+        (
+            "record-as-variant-parent",
+            "type R = { v: i32 };\nfunction f(x: R.A): void {}\n",
+            "a variant must belong to an enum",
+            (2, 15, 3),
+        ),
+        (
+            "err-as-a-value",
+            "import std::result::Err;\nlet f = Err;\n",
+            "Err is not a function value; write (value) => Err(value) to adapt it",
+            (2, 9, 3),
+        ),
+    ];
+    for (name, source, message, place) in cases {
+        assert_findings(name, source, &[("R0408", message, place)]);
+    }
+}
+
+#[test]
+fn a_name_that_resolves_to_nothing_in_its_position_is_r0400() {
+    let cases = [
+        (
+            "function-as-type",
+            "function g(): void {}\ntype B = { x: g };\n",
+            "the type is not defined",
+            (2, 15, 1),
+        ),
+        (
+            "missing-variant",
+            "enum E { A }\nfunction f(x: E.B): void {}\n",
+            "the enum has no variant with this name",
+            (2, 15, 3),
+        ),
+    ];
+    for (name, source, message, place) in cases {
+        assert_findings(name, source, &[("R0400", message, place)]);
+    }
+}
+
+#[test]
+fn a_private_type_in_an_annotation_is_r0401() {
+    assert_findings_beside(
+        "private-type",
+        ("helper.rill", "type Hidden = {};\n"),
+        "import helper;\ntype B = { x: helper::Hidden };\n",
+        &[("R0401", "the type is private", (2, 15, 14))],
+    );
+}
+
+#[test]
+fn a_malformed_type_parameter_list_or_application_is_r0104() {
+    let cases = [
+        (
+            "excess-type-arguments",
+            "type Box<T> = { v: T };\ntype B = { x: Box<i32, i32> };\n",
+            "more type arguments are given than the type takes",
+            (2, 15, 13),
+        ),
+        (
+            "non-trailing-default",
+            "type B<T = i32, U> = { v: U };\n",
+            "a type parameter with a default cannot come before one without",
+            (1, 17, 1),
+        ),
+        (
+            "default-names-a-later-parameter",
+            "type B<T = U, U = i32> = { v: T };\n",
+            "this default names a type parameter that is not visible here",
+            (1, 12, 1),
+        ),
+    ];
+    for (name, source, message, place) in cases {
+        assert_findings(name, source, &[("R0104", message, place)]);
+    }
+}
+
+#[test]
+fn two_names_in_one_scope_are_r0403() {
+    let cases = [
+        (
+            "duplicate-type-parameter",
+            "type B<T, T> = { v: T };\n",
+            "this type parameter name is already used",
+            (1, 11, 1),
+        ),
+        (
+            "duplicate-local-type",
+            "function f(): void { type A = {}; type A = {}; }\n",
+            "this name is already declared in this scope",
+            (1, 35, 12),
+        ),
+        (
+            "duplicate-value-binding",
+            "function f(): void { let x = 1i32; let x = 2i32; }\n",
+            "this name is already bound in this scope",
+            (1, 36, 13),
+        ),
+    ];
+    for (name, source, message, place) in cases {
+        assert_findings(name, source, &[("R0403", message, place)]);
+    }
+    assert_findings(
+        "duplicate-variant-and-its-use",
+        "enum E { A, A }\nfunction f(x: E.A): void {}\n",
+        &[
+            (
+                "R0403",
+                "another member of this declaration has the same name",
+                (1, 13, 1),
+            ),
+            ("R0403", "more than one variant has this name", (2, 15, 3)),
+        ],
+    );
+}
+
+#[test]
+fn an_invalid_conversion_registration_is_r0315() {
+    let message_destination = "this conversion names no destination type";
+    let cases = [
+        (
+            "conversion-without-destination",
+            "import std::convert::into;\ntype Local = {};\nimplement into(value: bool): Local { return Local {}; }\n",
+            message_destination,
+            (3, 1, 34),
+        ),
+        (
+            "conversion-signature-does-not-fit",
+            "import std::convert::into;\ntype Local = {};\nimplement into<Local>(value: bool): bool { return true; }\n",
+            "this conversion's signature does not fit its family",
+            (3, 1, 40),
+        ),
+        (
+            "conversion-error-underdetermined",
+            "import std::convert::tryInto;\nimport std::result::Result;\ntype NoRoute = {};\nimplement<E> tryInto<NoRoute>(text: string): Result<NoRoute, E> where noBorrow(E) { while (true) {} }\n",
+            "this fallible conversion does not determine its error type",
+            (4, 1, 81),
+        ),
+    ];
+    for (name, source, message, place) in cases {
+        assert_findings(name, source, &[("R0315", message, place)]);
+    }
+}
+
+const CLOSED_ERR_IMPLEMENTATION: &str = "import std::result::{Result, Err as Build};\nimport std::error::display;\ntype Local = {};\nimplement display(e: &Local): string { return \"local\"; }\nimplement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }\n";
+
+#[test]
+fn an_implementation_of_the_closed_err_constructor_prints_one_report_r0503() {
+    assert_findings(
+        "closed-err-implementation",
+        CLOSED_ERR_IMPLEMENTATION,
+        &[(
+            "R0503",
+            "a standard constructor that no implementation may replace has an implementation here",
+            (5, 1, 56),
+        )],
+    );
+}
+
+#[test]
+fn the_closed_err_implementation_grants_no_typed_receipt() {
+    let installation = Installation::stage("closed-err-no-receipt");
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, CLOSED_ERR_IMPLEMENTATION).unwrap();
+    let analysis = installed_analysis(&installation.root, &fs::canonicalize(&entry).unwrap());
+    for line in analysis {
+        assert!(!line.contains("completion=Checked"), "{line}");
+        assert!(line.contains("R0503"), "{line}");
+    }
+}
+
+#[test]
+fn a_path_that_falls_through_without_a_result_is_r0109() {
+    assert_findings(
+        "return-coverage",
+        "function choose(b: bool): i32 { if (b) { return 1i32; } if (!b) { return 2i32; } }\n",
+        &[("R0109", "not every path returns a value", (1, 31, 52))],
+    );
+    assert_findings(
+        "guard-fallthrough",
+        "function f(b: bool): void { guard b else { while (true) { break; } } }\n",
+        &[(
+            "R0109",
+            "a guard here can fall through without a result",
+            (1, 29, 40),
+        )],
+    );
+}
+
+#[test]
+fn a_missing_context_is_r0301() {
+    assert_findings(
+        "insufficient-context",
+        "function stop(): never { while (true) {} }\ntype Box<T> = { value: T };\nlet stalled = Box { value: stop() };\n",
+        &[("R0301", "the type cannot be inferred here", (3, 15, 21))],
+    );
+}
+
+#[test]
+fn an_implementation_outside_its_permitted_module_is_r0305() {
+    assert_findings_beside(
+        "unauthorized-implementation",
+        (
+            "helper.rill",
+            "export function describe<T>(value: &T): string;\n",
+        ),
+        "import helper::describe;\nimplement describe(value: &i32): string { return \"i32\"; }\n",
+        &[(
+            "R0305",
+            "this implementation is not allowed in this module",
+            (2, 1, 39),
+        )],
+    );
+}
+
+#[test]
+fn the_wrong_number_of_components_is_r0107() {
+    assert_findings(
+        "call-arity",
+        "function g(a: i32): i32 { return a; }\nlet x = g(1i32, 2i32);\n",
+        &[(
+            "R0107",
+            "the call has the wrong number of arguments",
+            (2, 9, 13),
+        )],
+    );
+    assert_findings(
+        "tuple-index",
+        "function f(t: [i32, bool]): i32 { return t[2]; }\n",
+        &[("R0107", "the tuple has no such position", (1, 44, 1))],
+    );
+}
+
+#[test]
+fn a_write_to_a_read_only_place_is_r0108() {
+    assert_findings(
+        "read-only",
+        "function f(x: i32): void { x = 2i32; }\n",
+        &[("R0108", "this place is read-only", (1, 28, 9))],
+    );
+}
+
+#[test]
+fn a_record_written_with_missing_or_repeated_fields_is_r0105() {
+    assert_findings(
+        "missing-field",
+        "type P = { x: i32; y: i32; };\nlet p = P { x: 1i32 };\n",
+        &[("R0105", "a field is missing", (2, 9, 13))],
+    );
+    assert_findings(
+        "duplicate-field-literal",
+        "type P = { x: i32; y: i32; };\nlet p = P { x: 1i32, x: 2i32, y: 3i32 };\n",
+        &[("R0105", "a field is written twice", (2, 22, 7))],
+    );
+}
+
+#[test]
+fn an_incomplete_or_refutable_pattern_is_r0106() {
+    assert_findings(
+        "non-exhaustive",
+        "function f(): i32 { return match (true) { true => 1i32 }; }\n",
+        &[("R0106", "the match does not cover every case", (1, 28, 29))],
+    );
+    assert_findings(
+        "refutable-binding",
+        "enum E { V(bool, bool) }\nfunction f(v: E): void { let E.V(true, _) = v; }\n",
+        &[("R0106", "this pattern can fail to match", (2, 30, 12))],
+    );
+}
+
+#[test]
+fn a_variant_written_through_a_variant_typed_place_is_r0100() {
+    assert_findings(
+        "tag-change",
+        "enum E { A { x: i32 }, B }\ntype R = { e: E };\nfunction f(r: &mut R): void { match (r.e) { E.A {} => { r.e = E.B; }, E.B => {} }; }\n",
+        &[
+            ("R0100", "a variant cannot be changed here", (3, 57, 10)),
+            (
+                "R0100",
+                "the type of this value is not the type expected here",
+                (3, 63, 3),
+            ),
+        ],
     );
 }

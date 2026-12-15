@@ -508,13 +508,6 @@ impl<'r, 'g> Checker<'r, 'g> {
         else {
             return Ok(None);
         };
-        if self.closed_err(&source.family) {
-            self.finding(
-                module,
-                source.signature_node,
-                ScalarFindingKind::InvalidTarget,
-            )?;
-        }
         let Some(family) = self.evidence_family(&source.family)? else {
             return Ok(None);
         };

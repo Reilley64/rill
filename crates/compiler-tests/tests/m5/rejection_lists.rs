@@ -4,7 +4,7 @@ use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis};
 const SHIFT: &str =
     "type Point = { x: i32; y: i32 };\nfunction shift(point: &mut Point): void { point.x += 1; }\n";
 
-type Found = (Option<&'static str>, &'static str);
+type Found = (&'static str, &'static str);
 
 struct List {
     name: &'static str,
@@ -16,56 +16,56 @@ const LISTS: &[List] = &[
     List {
         name: "body findings",
         program: "function f(): bool { return 1i32; }\n",
-        found: &[(Some("R0100"), "1i32")],
+        found: &[("R0100", "1i32")],
     },
     List {
         name: "annotation findings",
         program: "type B = { x: Missing; };\n",
-        found: &[(None, "Missing")],
+        found: &[("R0400", "Missing")],
     },
     List {
         name: "public interface findings",
         program: "type Hidden = { value: bool };\nexport enum Bad { Tag([Hidden,bool]) }\n",
-        found: &[(Some("R0401"), "[Hidden,bool]")],
+        found: &[("R0401", "[Hidden,bool]")],
     },
     List {
         name: "Result discards",
         program: "import std::{Result, Err};\nfunction f(): bool { let owed = Err<bool,i32>(1i32); return true; }\n",
-        found: &[(Some("R0103"), "return true;")],
+        found: &[("R0103", "return true;")],
     },
     List {
         name: "duplicate members",
         program: "type A = { x: i32; x: i32; };\n",
-        found: &[(None, "x: i32")],
+        found: &[("R0403", "x: i32")],
     },
     List {
         name: "inline cycles",
         program: "type C = { x: C; };\n",
-        found: &[(Some("R0406"), "x: C")],
+        found: &[("R0406", "x: C")],
     },
     List {
         name: "duplicate conversion pairs",
         program: "import std::convert::into;\nimport std::convert::into as from;\ntype Local = {};\nimplement into<Local>(value: bool): Local { return Local {}; }\nimplement from<Local>(value: bool): Local { return Local {}; }\n",
-        found: &[(Some("R0310"), "implement from<Local>(value: bool): Local")],
+        found: &[("R0310", "implement from<Local>(value: bool): Local")],
     },
     List {
         name: "protected conversion pairs",
         program: "import std::convert::into;\nimplement into<u8>(value: i32): u8 { return 0u8; }\n",
         found: &[
-            (Some("R0311"), "implement into<u8>(value: i32): u8"),
-            (Some("R0312"), "implement into<u8>(value: i32): u8"),
+            ("R0311", "implement into<u8>(value: i32): u8"),
+            ("R0312", "implement into<u8>(value: i32): u8"),
         ],
     },
     List {
         name: "conversions outside their endpoints' modules",
         program: "import std::convert::into;\nimplement into<i32>(value: &string): i32 { return 0i32; }\n",
-        found: &[(Some("R0312"), "implement into<i32>(value: &string): i32")],
+        found: &[("R0312", "implement into<i32>(value: &string): i32")],
     },
     List {
         name: "ownership overlaps",
         program: "import std::mutex::LockGuard;\nimport std::core::dispose as release;\ntype Payload = { id: i32; }\nimplement release(value: LockGuard<Payload>): void { }\n",
         found: &[(
-            Some("R0500"),
+            "R0500",
             "implement release(value: LockGuard<Payload>): void { }",
         )],
     },
@@ -73,7 +73,7 @@ const LISTS: &[List] = &[
         name: "collection overlaps",
         program: "import std::collection::List;\nimport std::iter::{OwnedListIter, iterate};\ntype Key = { value: i32 };\nimplement iterate<List<Key>, OwnedListIter<Key>>(source: List<Key>): OwnedListIter<Key> { while (true) {} }\n",
         found: &[(
-            Some("R0500"),
+            "R0500",
             "implement iterate<List<Key>, OwnedListIter<Key>>(source: List<Key>): OwnedListIter<Key> { while (true) {} }",
         )],
     },
@@ -81,23 +81,17 @@ const LISTS: &[List] = &[
         name: "primitive overlaps",
         program: "import std::core::copy as clone;\nimplement clone(value: &i32): i32 { return *value; }\n",
         found: &[(
-            Some("R0500"),
+            "R0500",
             "implement clone(value: &i32): i32 { return *value; }",
         )],
     },
     List {
         name: "the closed Err constructor",
         program: "import std::result::{Result, Err as Build};\nimport std::error::display;\ntype Local = {};\nimplement display(e: &Local): string { return \"local\"; }\nimplement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }\n",
-        found: &[
-            (
-                None,
-                "implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-            (
-                None,
-                "implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-        ],
+        found: &[(
+            "R0503",
+            "implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+        )],
     },
 ];
 

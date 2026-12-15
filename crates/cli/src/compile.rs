@@ -1,21 +1,23 @@
 use crate::check::{self, HOST_TARGET, INVOCATION_ERROR, escape, report_failure};
+use crate::driver::{self, Expectation};
 use crate::interrupt::{self, SIGNAL_STATUS};
 use crate::native_libs::NATIVE_LIBS;
+use crate::report;
 use crate::scratch::Scratch;
 use crate::standard_streams;
-use compiler::analysis::compilable::CompilableProgram;
+use compiler::analysis::compilable::{CompilableProgram, TestProgram};
 use compiler::analysis::typed::TypedReport;
 use compiler::loader::Graph;
 use std::ffi::OsString;
+use std::fmt::Display;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 const CHECKING_ARCHIVE: &str = "librill_runtime_checking.a";
 const PRODUCT_ARCHIVE: &str = "librill_runtime.a";
-#[expect(dead_code, reason = "linked by rill test")]
 const TEST_ARCHIVE: &str = "librill_runtime_test.a";
 
 const BACKEND_FAILURE: u8 = 3;
@@ -75,6 +77,21 @@ pub fn run(entry: &str, arguments: &[OsString], check_allocations: bool) -> Exit
     })
 }
 
+pub fn test(entry: &str) -> ExitCode {
+    if let Err(error) = interrupt::exit_on_signals() {
+        return report_failure(
+            &format!("cannot take over SIGINT and SIGTERM: {error}"),
+            RUN_FAILURE,
+        );
+    }
+    check::with_test_program(entry, |graph, typed, program| {
+        match test_built(graph, typed, program) {
+            Ok(code) => code,
+            Err(failure) => failure.report(),
+        }
+    })
+}
+
 fn default_output(entry: &str) -> PathBuf {
     let stem = Path::new(entry).file_stem().unwrap_or(entry.as_ref());
     Path::new(".").join(stem)
@@ -105,7 +122,7 @@ fn build_to(
         |name| name.to_string_lossy().into_owned(),
     );
     let temporary = directory.join(format!(".{name}.rill-{}", std::process::id()));
-    let linked = link(&object, &temporary, check_allocations).and_then(|()| {
+    let linked = link(&object, &temporary, product_archive(check_allocations)).and_then(|()| {
         fs::rename(&temporary, output).map_err(|error| {
             Failure::new(
                 OUTPUT_FAILURE,
@@ -130,7 +147,7 @@ fn run_built(
     let scratch = Scratch::create().map_err(scratch_failure)?;
     let object = emit(graph, typed, program, &scratch.0)?;
     let executable = scratch.0.join("program");
-    link(&object, &executable, check_allocations)?;
+    link(&object, &executable, product_archive(check_allocations))?;
     let mut command = Command::new(&executable);
     command.arg0(entry);
     interrupt::unblock_signals(&mut command);
@@ -159,6 +176,46 @@ fn run_built(
     Ok(ExitCode::from(u8::try_from(code).unwrap_or(u8::MAX)))
 }
 
+fn test_built(
+    graph: &Graph,
+    typed: &TypedReport<'_>,
+    program: &TestProgram<'_, '_>,
+) -> Result<ExitCode, Failure> {
+    let expectations: Vec<Expectation> = program
+        .expectations()
+        .iter()
+        .map(|expectation| Expectation {
+            location: check::location(expectation.span()),
+            expression: escape(&expectation.text()),
+        })
+        .collect();
+    let scratch = Scratch::create().map_err(scratch_failure)?;
+    let object = scratch.0.join("tests.o");
+    codegen_llvm::emit_test_object(graph, typed, program, &object).map_err(backend_failure)?;
+    let executable = scratch.0.join("tests");
+    link(&object, &executable, TEST_ARCHIVE)?;
+    let mut command = Command::new(&executable);
+    standard_streams::leave_closed_as_the_caller_left_them(&mut command);
+    interrupt::report_signals();
+    let run = driver::run_tests(command, &expectations);
+    drop(scratch);
+    let code = match run {
+        Ok(run) => {
+            let _ = io::stderr().write_all(report::render(&expectations, &run.report).as_bytes());
+            ExitCode::from(run.status)
+        }
+        Err(error) => {
+            Failure::new(RUN_FAILURE, format!("cannot run the test program: {error}")).report()
+        }
+    };
+    Ok(match interrupt::finish_reporting() {
+        Some(signal) => {
+            ExitCode::from(u8::try_from(i32::from(SIGNAL_STATUS) + signal).unwrap_or(u8::MAX))
+        }
+        None => code,
+    })
+}
+
 fn emit(
     graph: &Graph,
     typed: &TypedReport<'_>,
@@ -166,21 +223,27 @@ fn emit(
     scratch: &Path,
 ) -> Result<PathBuf, Failure> {
     let object = scratch.join("program.o");
-    codegen_llvm::emit_object(graph, typed, program, &object).map_err(|error| {
-        Failure::new(
-            BACKEND_FAILURE,
-            format!("the backend failed: {error}; this is a compiler failure, not a source error"),
-        )
-    })?;
+    codegen_llvm::emit_object(graph, typed, program, &object).map_err(backend_failure)?;
     Ok(object)
 }
 
-fn link(object: &Path, executable: &Path, check_allocations: bool) -> Result<(), Failure> {
-    let archive = runtime_archive(if check_allocations {
+fn backend_failure(error: impl Display) -> Failure {
+    Failure::new(
+        BACKEND_FAILURE,
+        format!("the backend failed: {error}; this is a compiler failure, not a source error"),
+    )
+}
+
+fn product_archive(check_allocations: bool) -> &'static str {
+    if check_allocations {
         CHECKING_ARCHIVE
     } else {
         PRODUCT_ARCHIVE
-    })?;
+    }
+}
+
+fn link(object: &Path, executable: &Path, archive: &str) -> Result<(), Failure> {
+    let archive = runtime_archive(archive)?;
     let child = interrupt::unblock_signals(&mut Command::new("cc"))
         .arg("-o")
         .arg(executable)

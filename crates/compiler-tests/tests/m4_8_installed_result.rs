@@ -789,7 +789,7 @@ fn installed_closed_error_checks_do_not_invent_wrappers() {
                 findings,
                 [
                     ScalarFindingKind::Arity,
-                    ScalarFindingKind::InvalidTarget,
+                    ScalarFindingKind::ErrAsValue,
                     ScalarFindingKind::TypeMismatch
                 ]
             );

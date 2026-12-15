@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 const OPERATIONS: [&str; 4] = ["build", "check", "run", "test"];
 #[cfg(feature = "llvm")]
-const UNAVAILABLE: [&str; 1] = ["test"];
+const UNAVAILABLE: [&str; 0] = [];
 #[cfg(not(feature = "llvm"))]
 const UNAVAILABLE: [&str; 3] = ["build", "run", "test"];
 #[cfg(feature = "llvm")]

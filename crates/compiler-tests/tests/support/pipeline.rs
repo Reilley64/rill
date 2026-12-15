@@ -101,7 +101,7 @@ fn outcome(request: InstalledRequest, app: &Path) -> Outcome {
             let first = failure.findings.first();
             return Outcome::LoadFailed {
                 kind: format!("{:?}", failure.kind),
-                code: first.and_then(|finding| finding.code).map(str::to_owned),
+                code: first.map(|finding| finding.code.to_owned()),
                 message: first
                     .map_or(failure.message.as_str(), |finding| finding.message.as_str())
                     .replace(&app.display().to_string(), "<app>"),

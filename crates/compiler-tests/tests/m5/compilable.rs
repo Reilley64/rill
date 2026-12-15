@@ -526,7 +526,7 @@ enum Verdict<'a> {
     Compilable,
     Incomplete(&'a [u8]),
     SourceRejected(&'a [(&'a str, &'a [u8])]),
-    TypedRejected(&'a [(Option<&'a str>, &'a [u8])]),
+    TypedRejected(&'a [(&'a str, &'a [u8])]),
 }
 
 #[derive(Debug)]
@@ -534,7 +534,7 @@ enum Outcome {
     Compilable(Statistics),
     Incomplete(Vec<u8>),
     SourceRejected(Vec<(&'static str, Vec<u8>)>),
-    TypedRejected(Vec<(Option<&'static str>, Vec<u8>)>),
+    TypedRejected(Vec<(&'static str, Vec<u8>)>),
     ResourceLimit(Statistics),
     Other(String),
 }
@@ -872,7 +872,7 @@ fn the_rule_meters_a_typed_rejected_program_exactly() {
     assert_typed_rule_cost(
         "compilable::the_rule_meters_a_typed_rejected_program_exactly",
         "function f(): bool { return 1i32; }\nfunction g(): bool { return 2i32; }\n",
-        Verdict::TypedRejected(&[(Some("R0100"), b"1i32"), (Some("R0100"), b"2i32")]),
+        Verdict::TypedRejected(&[("R0100", b"1i32"), ("R0100", b"2i32")]),
         (92, 2),
         Some((36, 2)),
     );
@@ -883,17 +883,11 @@ fn the_rule_meters_a_program_with_a_closed_err_registration_exactly() {
     assert_typed_rule_cost(
         "compilable::the_rule_meters_a_program_with_a_closed_err_registration_exactly",
         CLOSED_ERR,
-        Verdict::TypedRejected(&[
-            (
-                None,
-                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-            (
-                None,
-                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-        ]),
-        (974, 2),
+        Verdict::TypedRejected(&[(
+            "R0503",
+            b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+        )]),
+        (933, 1),
         None,
     );
 }
@@ -1015,10 +1009,7 @@ fn a_typed_finding_blocks_as_a_located_typed_rejection() {
                 .iter()
                 .map(|finding| (finding.code, finding.site.span.bytes()))
                 .collect();
-            assert_eq!(
-                found,
-                [(Some("R0100"), &b"1i32"[..]), (Some("R0100"), &b"2i32"[..])]
-            );
+            assert_eq!(found, [("R0100", &b"1i32"[..]), ("R0100", &b"2i32"[..])]);
         },
     );
 }
@@ -1053,7 +1044,7 @@ fn typed_rejection_with_unfinished_typed_analysis(test: &str, program: &str, spa
             .iter()
             .map(|finding| (finding.code, finding.site.span.bytes()))
             .collect();
-        let wanted: Vec<_> = spans.iter().map(|span| (Some("R0100"), *span)).collect();
+        let wanted: Vec<_> = spans.iter().map(|span| ("R0100", *span)).collect();
         assert_eq!(found, wanted);
     });
 }

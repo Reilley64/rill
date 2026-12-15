@@ -182,10 +182,9 @@ fn signals(typed: &TypedReport<'_>, module: &loader::Module) -> Vec<String> {
     let mut found = Vec::new();
     for finding in typed.bodies().findings() {
         if finding.site.module == &module.key {
-            let code = finding.kind.code().map(str::to_string);
             found.push(format!(
                 "finding {} @ {}",
-                code.unwrap_or_else(|| format!("{:?}", finding.kind)),
+                finding.kind.code(),
                 text(&finding.site)
             ));
         }
@@ -2385,7 +2384,7 @@ function bump(value: &i32): void { *value += 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[
-                r####"finding ReadOnly @ *value += 1i32;"####,
+                r####"finding R0108 @ *value += 1i32;"####,
                 r####"pending Storage @ *value += 1i32;"####,
             ],
             stats: (431029, 54924, 12),

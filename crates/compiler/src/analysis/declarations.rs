@@ -156,14 +156,6 @@ pub enum CheckFinding<'r, 'g> {
         steps: Vec<ContainmentEdge<'r, 'g>>,
     },
 }
-impl CheckFinding<'_, '_> {
-    pub fn code(&self) -> Option<&'static str> {
-        match self {
-            Self::InlineCycle { .. } => Some("R0406"),
-            _ => None,
-        }
-    }
-}
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum FindingOrder {
     Duplicate,

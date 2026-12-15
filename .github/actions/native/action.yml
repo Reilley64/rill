@@ -1,0 +1,44 @@
+name: "Test: Native acceptance"
+description: Run the native acceptance suite on a provisioned runner.
+inputs:
+  llvm:
+    description: Host LLVM archive directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: "Setup: Install the trimmed LLVM"
+      shell: bash
+      run: mise run setup:llvm
+
+    - name: "Test: Run the LLVM backend smoke"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run test:codegen-llvm
+
+    - name: "Build: Stage the prototypes installation"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run build:prototypes
+
+    - name: "Test: Run the prototype acceptance through the staged rill"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run test:prototypes
+
+    - name: "Test: Verify native runtime acceptance is unavailable"
+      shell: bash
+      run: |
+        status=0
+        output=$(mise run test:runtime 2>&1) || status=$?
+        printf '%s\n' "$output"
+        if [ "$status" -ne 2 ] || ! grep -qF 'test:runtime is not implemented in this scaffold' <<<"$output"; then
+          echo "::error::test:runtime no longer reports the scaffold stub (exit $status). Replace this assertion with the real acceptance run."
+          exit 1
+        fi

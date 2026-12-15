@@ -23,6 +23,24 @@ An expect declaration appears outside module top level.
 ### R0103. Unused Result
 A Result is discarded without the explicit handling/intent permitted by ri-8hm. This is a hard language error, not the optional unused-binding warning policy.
 
+### R0104. Invalid type parameter list or application
+A type application writes more type arguments than the type takes, or a type parameter list has a default before a parameter without one, or a default names itself or a later parameter. Missing arguments are R0301.
+
+### R0105. Invalid record construction
+A record construction omits a field or writes one twice. A leading rebuild base supplies omitted fields.
+
+### R0106. Incomplete or refutable pattern
+A match does not cover every case, or a position that must always match holds a pattern that can fail. A guard alone establishes no coverage.
+
+### R0107. Wrong number of components
+A call, construction, pattern or callable gives a different number of arguments or components than the signature or shape has, or a tuple index names no element.
+
+### R0108. Write to a read-only place
+An assignment or mutable borrow targets a place that is not writable, such as an immutable binding or parameter.
+
+### R0109. Missing return on a path
+A body that must return a value, or never return, has a path that falls through, or a guard's failure block can fall through to the guarded code. The finite flow analysis decides this, not a run.
+
 ### R0110. Transfer without a target
 A break or continue has no enclosing loop in its callable, a return has no enclosing callable, or a postfix or infix ? has no enclosing callable whose return type can receive the failure. Return and ? cannot leave an expectation.
 
@@ -53,6 +71,9 @@ Distinct applicable parameter patterns lack a unique most-specific implementatio
 ### R0304. Duplicate canonical implementation
 Distinct ordinary bodies have identical canonical parameter patterns during collection, even if aliases, generic parameter names, returns or constraints differ. Repeated routes to the same body are deduplicated instead.
 
+### R0305. Implementation outside its permitted module
+An ordinary implementation is neither in its family's defining module nor in a module that defines a nominal type occurring in a parameter type. Conversion families use R0312.
+
 ### R0310. Duplicate canonical conversion pair
 Under the later ri-1wl decision, distinct conversion bodies have the same canonical destination/source pair pattern. E does not distinguish bodies; permitted generic/specific pairs are not automatically duplicates.
 
@@ -67,6 +88,9 @@ A concrete caller's E is incompatible with the winning conversion implementation
 
 ### R0314. No applicable conversion pair
 No implementation fits the established destination/source pair. Targets need explicit or immediate unique concrete context, and source widths must be independently established. Do not guess targets from candidate counts, defaults or later uses, or chain conversions automatically.
+
+### R0315. Invalid conversion registration
+A conversion implementation writes no destination, has a signature that does not fit its family, or leaves its selected error without a determination route.
 
 ### R0400. Unresolved name or import
 A required source binding/import cannot resolve under the actual origin and graph. Hidden metadata is not a source import.
@@ -89,6 +113,9 @@ Alias-only resolution cannot acquire a declaration identity; distinguish valid a
 ### R0406. Impossible value layout
 Recursive value structure cannot have a valid finite layout; source cycles alone are not the error.
 
+### R0408. Name is not usable here
+A name resolves to something that cannot be used in that position: an implementation target that is not a family, a module or a record used where a type or a variant parent is needed, or the closed Err constructor used as a value. A name that resolves to nothing is R0400.
+
 ### R0500. Protected ownership overlap
 A non-trusted implementation could replace/tie a required canonical ownership action, including nested-payload/generic/alias routes. Check this even without calls. It does not seal all defaults.
 
@@ -97,6 +124,9 @@ An operation attempts a negative/prohibited capability such as copying/forging/t
 
 ### R0502. Runtime-let capture by a noncapturing declaration
 A named function or expectation reaches enclosing startup/runtime lets without explicit permitted inputs. Constant folding does not grant capture.
+
+### R0503. Closed constructor replaced
+A user implementation targets a closed compiler-recognized constructor such as Err, which is not an ordinary overloadable family.
 
 ### R0600. Unsupported eligible-tail lowering
 A semantically eligible transfer cannot be honored by the selected ABI/backend. Identify the call and target; do not silently relabel the transfer as ordinary. An ineligible final-looking call is not this error.

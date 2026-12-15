@@ -551,7 +551,7 @@ fn user_dispatch(root: &Path, mode: bool) {
             .iter()
             .any(|f| f.site.node == mismatch.site.node
                 && f.site.module == &app.key
-                && f.kind.code() == Some("R0313"))
+                && f.kind.code() == "R0313")
     );
     assert!(matches!(
         use_at(b"cast<Target, Source.Tag>(Source.Tag)").error_agreement,

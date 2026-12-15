@@ -1,9 +1,9 @@
-#[cfg(feature = "llvm")]
-use compiler::analysis::compilable::CompilableProgram;
 use compiler::analysis::compilable::messages;
 use compiler::analysis::compilable::{
     Blocker, Compilability, ProgramAnalysis, TestCompilability, UNSUPPORTED_SHAPE,
 };
+#[cfg(feature = "llvm")]
+use compiler::analysis::compilable::{CompilableProgram, TestProgram};
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::{TypedReport, analyze_typed};
 use compiler::analysis::{AnalysisLimits, Statistics};
@@ -19,14 +19,16 @@ pub const SOURCE_FAILURE: u8 = 1;
 pub const INVOCATION_ERROR: u8 = 2;
 pub const ANALYSIS_INCOMPLETE: u8 = 3;
 
+const INTERNAL_FAILURE: &str = "R9000";
+
 struct Diagnostic {
-    code: Option<&'static str>,
+    code: &'static str,
     message: String,
     span: Option<Span>,
 }
 
 pub fn run(entry: &str) -> ExitCode {
-    with_analysis(entry, |_, _, analysis, limits| {
+    with_analysis(entry, false, |_, _, analysis, limits| {
         match (analysis.compilability(), analysis.test_compilability()) {
             (Compilability::Compilable(_), TestCompilability::Testable(_)) => ExitCode::SUCCESS,
             (program, tests) => refuse(
@@ -53,16 +55,34 @@ pub fn with_program(
     entry: &str,
     compilable: impl FnOnce(&Graph, &TypedReport<'_>, &CompilableProgram<'_, '_>) -> ExitCode,
 ) -> ExitCode {
-    with_analysis(entry, |graph, typed, analysis, limits| {
-        match analysis.compilability() {
+    with_analysis(
+        entry,
+        false,
+        |graph, typed, analysis, limits| match analysis.compilability() {
             Compilability::Compilable(program) => compilable(graph, typed, &program),
             Compilability::Blocked(blocker) => refuse([blocker], limits),
-        }
-    })
+        },
+    )
+}
+
+#[cfg(feature = "llvm")]
+pub fn with_test_program(
+    entry: &str,
+    testable: impl FnOnce(&Graph, &TypedReport<'_>, &TestProgram<'_, '_>) -> ExitCode,
+) -> ExitCode {
+    with_analysis(
+        entry,
+        true,
+        |graph, typed, analysis, limits| match analysis.test_compilability() {
+            TestCompilability::Testable(program) => testable(graph, typed, &program),
+            TestCompilability::Blocked(blocker) => refuse([blocker], limits),
+        },
+    )
 }
 
 fn with_analysis(
     entry: &str,
+    test_mode: bool,
     decide: impl FnOnce(&Graph, &TypedReport<'_>, &ProgramAnalysis<'_, '_>, AnalysisLimits) -> ExitCode,
 ) -> ExitCode {
     if !Path::new(entry).is_file() {
@@ -72,7 +92,7 @@ fn with_analysis(
         entry: entry.into(),
         target: HOST_TARGET.into(),
         options: Default::default(),
-        test_mode: false,
+        test_mode,
         limits: Limits::default(),
     };
     let graph = match loader::load_installed(request) {
@@ -109,7 +129,7 @@ fn refuse<'r, 'g: 'r>(
         sites
             .into_iter()
             .map(|site| Diagnostic {
-                code: Some(UNSUPPORTED_SHAPE),
+                code: UNSUPPORTED_SHAPE,
                 message: "valid source whose shape the compiler cannot compile yet".into(),
                 span: Some(site.span.clone()),
             })
@@ -124,30 +144,28 @@ fn blocked(blocker: Blocker<'_, '_>, limits: AnalysisLimits) -> ExitCode {
             findings
                 .into_iter()
                 .map(|finding| Diagnostic {
-                    code: Some(finding.code()),
+                    code: finding.code(),
                     message: messages::ownership(finding.code()).into(),
                     span: Some(finding.site.span.clone()),
                 })
                 .collect(),
         ),
         Blocker::TypedRejected { findings } => {
-            let mut diagnostics: Vec<_> = findings
-                .into_iter()
-                .map(|finding| Diagnostic {
-                    code: finding.code,
-                    message: finding.description.into(),
-                    span: Some(finding.site.span.clone()),
-                })
-                .collect();
-            if diagnostics.is_empty() {
-                diagnostics.push(Diagnostic {
-                    code: None,
-                    message: "the program is rejected for a finding this report does not locate"
-                        .into(),
-                    span: None,
-                });
+            if findings.is_empty() {
+                let (report, status) = unlocated_rejection();
+                eprint!("{report}");
+                return ExitCode::from(status);
             }
-            reject(diagnostics)
+            reject(
+                findings
+                    .into_iter()
+                    .map(|finding| Diagnostic {
+                        code: finding.code,
+                        message: finding.description.into(),
+                        span: Some(finding.site.span.clone()),
+                    })
+                    .collect(),
+            )
         }
         Blocker::TypedUnlocated { core_blockers } => {
             let reasons: Vec<&str> = core_blockers
@@ -231,27 +249,29 @@ fn reject(mut diagnostics: Vec<Diagnostic>) -> ExitCode {
     ExitCode::from(SOURCE_FAILURE)
 }
 
+fn unlocated_rejection() -> (String, u8) {
+    let mut report = String::new();
+    render(
+        &mut report,
+        &Diagnostic {
+            code: INTERNAL_FAILURE,
+            message: "the program is rejected for a finding this report does not locate".into(),
+            span: None,
+        },
+    );
+    (report, ANALYSIS_INCOMPLETE)
+}
+
 fn render(report: &mut String, diagnostic: &Diagnostic) {
     let message = escape(&diagnostic.message);
-    match diagnostic.code {
-        Some(code) => writeln!(report, "error[{code}]: {message}"),
-        None => writeln!(report, "error: {message}"),
-    }
-    .unwrap();
+    writeln!(report, "error[{}]: {message}", diagnostic.code).unwrap();
     let Some(span) = &diagnostic.span else {
         return;
     };
-    let identity = escape(span.snapshot().identity());
+    let _ = writeln!(report, " --> {}", location(span));
     let Some((start, _)) = span.coordinates() else {
-        let _ = writeln!(report, " --> {identity}:byte {}", span.start());
         return;
     };
-    let _ = writeln!(
-        report,
-        " --> {identity}:{}:{}",
-        start.line + 1,
-        start.scalar + 1
-    );
     let bytes = span.snapshot().bytes();
     let line_start = span.start() - start.utf8;
     let line_end = bytes[span.start()..]
@@ -273,6 +293,14 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
         " ".repeat(skipped.chars().count()),
         "^".repeat(width)
     );
+}
+
+pub fn location(span: &Span) -> String {
+    let identity = escape(span.snapshot().identity());
+    match span.coordinates() {
+        Some((start, _)) => format!("{identity}:{}:{}", start.line + 1, start.scalar + 1),
+        None => format!("{identity}:byte {}", span.start()),
+    }
 }
 
 pub fn escape(text: &str) -> String {
@@ -305,4 +333,19 @@ fn incomplete(reason: &str) -> ExitCode {
 pub fn report_failure(message: &str, status: u8) -> ExitCode {
     eprintln!("rill: {}", escape(message));
     ExitCode::from(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rejection_with_no_location_is_an_internal_failure_with_status_three() {
+        let (report, status) = unlocated_rejection();
+        assert_eq!(
+            report,
+            "error[R9000]: the program is rejected for a finding this report does not locate\n"
+        );
+        assert_eq!(status, 3);
+    }
 }
