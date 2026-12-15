@@ -733,7 +733,7 @@ fn the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_
         "o05_field_arithmetic::the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_sites",
         GROUPED_FIELD_LITERAL_SCOPED_SIBLINGS,
         None,
-        statistics(193_332, 5_169, 5),
+        statistics(193_333, 5_169, 5),
         &[
             (
                 "scopedGroupedFieldLiteral",
