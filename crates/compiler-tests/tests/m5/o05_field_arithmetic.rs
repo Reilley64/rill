@@ -730,3 +730,32 @@ fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
         ],
     );
 }
+
+#[test]
+fn a_parent_cap_one_short_of_the_graph_is_not_a_parent_measurement() {
+    probe(
+        "o05_field_arithmetic::a_parent_cap_one_short_of_the_graph_is_not_a_parent_measurement",
+        LITERAL_SUM_SIBLINGS,
+        |_, module, receipt| {
+            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                check_incomplete_rows(
+                    module,
+                    receipt,
+                    statistics(194_967, 5_221, 5),
+                    statistics(194_968, 5_221, 5),
+                    &[("wideLiterals", 1_961, 57, 3, "1i64 + 2i64")],
+                );
+            }))
+            .expect_err("a parent cap one short of the graph was accepted");
+            let message = refused
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_default();
+            assert!(
+                message
+                    .contains("is a cap of the candidate's own cost, not the parent's measurement"),
+                "{message}"
+            );
+        },
+    );
+}
