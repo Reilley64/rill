@@ -476,6 +476,30 @@ fn a_refused_run_writes_a_diagnostic_for_its_finding_then_a_rejected_summary() {
 }
 
 #[test]
+fn a_finding_with_help_writes_the_help_in_its_diagnostic_record() {
+    let workspace = Workspace::new("test-jsonl-help");
+    let run = rill_test_jsonl(&workspace, "import std::result::Err;\nlet f = Err;\n");
+    let identity = workspace.identity(&run.entry);
+    assert_eq!(run.output.status.code(), Some(1), "{}", stderr(&run.output));
+    let place = location(&identity, "a6bc8ece6bcd6818", (33, 36), (2, 9), (2, 12));
+    let diagnostic = format!(
+        "\"diagnostic\":{{\"code\":\"R0408\",\"severity\":\"error\",\"message\":\"Err is not a function value\",\"primary\":{{\"location\":{place},\"label\":\"\"}},\"related\":[],\"notes\":[],\"help\":[\"write (value) => Err(value) to adapt it\"],\"suggestions\":[]}}"
+    );
+    assert_eq!(
+        without_the_run_id(&run.lines),
+        [
+            record(1, "diagnostic", &diagnostic),
+            record(
+                2,
+                "summary",
+                &summary("frontEnd", "rejected", &counts(1, 0, 0, 0, 0), "")
+            ),
+        ]
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
 fn an_ended_early_run_writes_the_results_read_and_a_failed_summary_naming_the_first_without_a_record()
  {
     let workspace = Workspace::new("test-jsonl-ended-early");
