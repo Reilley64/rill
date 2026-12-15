@@ -43,7 +43,7 @@ fn expect_true_and_expect_add_2_3_eq_5_exit_0() {
 }
 
 #[test]
-fn every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_status_0() {
+fn t07_every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_status_0() {
     let workspace = Workspace::new("test-pass-three");
     let source = format!("{ADD}expect true;\nexpect add(2, 3) == 5;\nexpect add(1, 1) == 2;\n");
     let (entry, output) = rill_test(&workspace, &source);
@@ -60,7 +60,7 @@ fn every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_st
 }
 
 #[test]
-fn a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
+fn t09_a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
     let workspace = Workspace::new("test-e2");
     let before = workspace.files();
     let (entry, output) = rill_test(&workspace, "expect false;\nexpect true;\n");
@@ -92,7 +92,7 @@ fn a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
 }
 
 #[test]
-fn a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill_test() {
+fn t01_a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill_test() {
     let workspace = Workspace::new("test-startup-log");
     let source = format!("{LOG}log(\"startup\");\nexpect true;\n");
     let entry = workspace.entry("main.rill", &source);
@@ -106,7 +106,7 @@ fn a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill_tes
 }
 
 #[test]
-fn an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_nothing_runs() {
+fn t10_an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_nothing_runs() {
     let workspace = Workspace::new("test-unsupported");
     let source = format!("{LOG}log(\"startup\");\n{SUB}expect sub(3, 1) == 2;\n");
     let entry = workspace.entry("main.rill", &source);
@@ -125,7 +125,7 @@ fn an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_n
 }
 
 #[test]
-fn an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_nothing_runs() {
+fn t10_an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_nothing_runs() {
     let workspace = Workspace::new("test-unsupported-match");
     let source = format!(
         "{LOG}log(\"startup\");\nfunction pick(n: i32): i32 {{\n  return match (n) {{\n    0 => 1,\n    _ => 2,\n  }};\n}}\nexpect pick(0) == 1;\n"
@@ -146,7 +146,7 @@ fn an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_noth
 }
 
 #[test]
-fn an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() {
+fn t10_an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() {
     let workspace = Workspace::new("test-invocation");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
     let before = workspace.files();
@@ -195,7 +195,7 @@ fn the_report_names_each_expectation_by_its_source_location_and_text_across_two_
 }
 
 #[test]
-fn a_failed_top_level_equality_of_i32_reports_left_and_right_from_its_one_evaluation() {
+fn t02_a_failed_top_level_equality_of_i32_reports_left_and_right_from_its_one_evaluation() {
     let workspace = Workspace::new("test-operands");
     let source = format!(
         "{LOG}{ADD}function seen(n: i32): i32 {{ log(\"seen\"); return n; }}\nexpect add(2, 2) == 5;\nexpect seen(7) == seen(8);\nexpect add(2, 3) == 5;\n"
@@ -887,7 +887,7 @@ fn expectation_places(lines: &[String]) -> Vec<(String, String)> {
 }
 
 #[test]
-fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_records() {
+fn t08_results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_records() {
     let workspace = Workspace::new("test-jsonl-two-modules");
     workspace.entry(
         "lib.rill",
@@ -1050,7 +1050,7 @@ fn assert_has_no_record_at(report: &str, place: &str) {
 }
 
 #[test]
-fn a_pass_then_an_i32_overflow_panic_then_a_third_expectation_ends_early_with_one_pass() {
+fn t04_a_pass_then_an_i32_overflow_panic_then_a_third_expectation_ends_early_with_one_pass() {
     let workspace = Workspace::new("test-overflow-panic");
     let source = format!("{ADD}expect add(1, 2) == 3;\n{OVERFLOW}expect true;\n");
     let (entry, output) = rill_test(&workspace, &source);
@@ -1247,7 +1247,7 @@ const ALPHA: &str = "export function one(): i32 { return 1; }\nexpect one() == 1
 const BETA: &str = "export function two(): i32 { return 2; }\nexpect two() == 3;\nexpect true;\n";
 
 #[test]
-fn the_report_order_is_the_same_whichever_order_the_entry_imports_two_modules() {
+fn t03_the_report_order_is_the_same_whichever_order_the_entry_imports_two_modules() {
     let workspace = Workspace::new("test-import-orders");
     workspace.entry("alpha.rill", ALPHA);
     workspace.entry("beta.rill", BETA);
@@ -1278,7 +1278,7 @@ fn the_report_order_is_the_same_whichever_order_the_entry_imports_two_modules() 
 }
 
 #[test]
-fn an_expectation_that_is_not_a_bool_is_a_source_finding_with_status_1_and_nothing_run() {
+fn t10_an_expectation_that_is_not_a_bool_is_a_source_finding_with_status_1_and_nothing_run() {
     let workspace = Workspace::new("test-finding");
     let before = workspace.files();
     let (entry, output) = rill_test(&workspace, "expect true;\nexpect 1u8;\n");
@@ -1513,7 +1513,7 @@ fn a_test_program_that_cannot_be_started_exits_1_as_an_io_failure_and_leaves_no_
 }
 
 #[test]
-fn a_build_that_fails_exits_1_and_runs_no_test() {
+fn t10_a_build_that_fails_exits_1_and_runs_no_test() {
     let workspace = Workspace::new("test-build-fails");
     let entry = workspace.entry("main.rill", "expect false;\n");
     let path = failing_cc(&workspace);

@@ -85,9 +85,64 @@ class RowTestsTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             run("check", str(self.root / "matrix.md"), str(self.tests))
 
-    def test_check_passes_with_no_matrix_registered(self):
+    def register(self, pending):
+        return mock.patch.object(row_tests, "MATRICES", ((self.root / "matrix.md", self.tests, pending),))
+
+    def test_check_fails_when_no_matrix_is_registered(self):
         with mock.patch.object(row_tests, "MATRICES", ()):
+            code, _, err = run("check")
+        self.assertEqual(code, 1)
+        self.assertIn("no matrix is registered", err)
+
+    def test_map_fails_when_no_matrix_is_registered(self):
+        with mock.patch.object(row_tests, "MATRICES", ()):
+            code, _, err = run("map")
+        self.assertEqual(code, 1)
+        self.assertIn("no matrix is registered", err)
+
+    def test_check_passes_a_pending_row_that_has_no_test(self):
+        self.write("m5.rs", "#[test]\nfn o01_first() {}\n#[test]\nfn k03_x() {}\n")
+        with self.register({"C12": "no honest test yet"}):
             self.assertEqual(run("check"), (0, "", ""))
+
+    def test_check_fails_a_row_that_is_neither_pending_nor_tested(self):
+        self.write("m5.rs", "#[test]\nfn o01_first() {}\n")
+        with self.register({"C12": "no honest test yet"}):
+            code, _, err = run("check")
+        self.assertEqual(code, 1)
+        self.assertIn("row K3 has no test", err)
+        self.assertNotIn("row C12", err)
+
+    def test_check_fails_a_pending_row_that_has_a_test(self):
+        self.write("m5.rs", "#[test]\nfn o01_first() {}\n#[test]\nfn k03_x() {}\n#[test]\nfn c12_x() {}\n")
+        with self.register({"C12": "no honest test yet"}):
+            code, _, err = run("check")
+        self.assertEqual(code, 1)
+        self.assertIn("row C12 is marked pending but has a test: remove the mark", err)
+        self.assertNotIn("row O1", err)
+
+    def test_check_fails_a_pending_mark_for_an_id_that_is_not_a_row(self):
+        self.write("m5.rs", "#[test]\nfn o01_first() {}\n#[test]\nfn k03_x() {}\n#[test]\nfn c12_x() {}\n")
+        with self.register({"Z9": "no such row"}):
+            code, _, err = run("check")
+        self.assertEqual(code, 1)
+        self.assertIn("pending row Z9 is not a row of the matrix", err)
+
+    def test_map_prints_a_pending_row_with_its_reason(self):
+        self.write("m5.rs", "#[test]\nfn o01_first() {}\n#[test]\nfn k03_x() {}\n")
+        with self.register({"C12": "no honest test yet"}):
+            code, out, _ = run("map")
+        self.assertEqual(code, 0)
+        self.assertIn("| C12 | pending: no honest test yet |", out)
+        self.assertIn("| O1 | `m5.rs::o01_first` |", out)
+
+    def test_a_row_repeated_in_a_later_table_or_named_in_a_combined_cell_is_one_row(self):
+        text = (
+            "| # | Invariant |\n| --- | --- |\n| T1 | a |\n| T2 | b |\n| T3 | c |\n\n"
+            "| Fault | Breaks |\n| --- | --- |\n| `fault-a` | T1 |\n\n"
+            "| Rule | Path |\n| --- | --- |\n| T3 | x |\n| T1 | y |\n| T2, T3 | z |\n"
+        )
+        self.assertEqual(row_tests.matrix_rows(text), {"T1": "t01", "T2": "t02", "T3": "t03"})
 
     def test_map_prints_one_line_per_row(self):
         self.write("m5.rs", "#[test]\nfn o01_first() {}\n")
