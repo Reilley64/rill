@@ -338,7 +338,7 @@ fn implicit_guard_release_closes_the_ordinary_root() {
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
 
             crate::limit::assert_stats(
-                targeted.statistics(),
+                &targeted,
                 Statistics {
                     work: 1917,
                     entries: 31,
@@ -360,7 +360,7 @@ fn implicit_guard_release_closes_the_ordinary_root() {
                 max_depth: 5,
             };
             crate::limit::assert_stats(
-                report.statistics(),
+                &report,
                 Statistics {
                     work: exact.max_work,
                     entries: exact.max_entries,
@@ -473,7 +473,7 @@ fn assert_two_releases(
         };
         let report = analyze_ownership(receipt, exact);
         crate::limit::assert_stats(
-            report.statistics(),
+            &report,
             Statistics {
                 work: graph_work,
                 entries: graph_entries,
@@ -571,7 +571,7 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
             };
             let report = analyze_ownership(receipt, exact);
             crate::limit::assert_stats(
-                report.statistics(),
+                &report,
                 Statistics {
                     work: 190_948,
                     entries: 4_994,
@@ -651,7 +651,7 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
                 lower_root(receipt, module, local.owner(), AnalysisLimits::default()).unwrap();
             assert_eq!(targeted.completion(), Completion::Checked);
             crate::limit::assert_stats(
-                targeted.statistics(),
+                &targeted,
                 Statistics {
                     work: 2016,
                     entries: 76,
@@ -665,7 +665,7 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
                 max_depth: 5,
             };
             crate::limit::assert_stats(
-                report.statistics(),
+                &report,
                 Statistics {
                     work: exact.max_work,
                     entries: exact.max_entries,

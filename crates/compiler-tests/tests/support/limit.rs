@@ -10,7 +10,7 @@ use compiler::analysis::ordinary::{
 use compiler::analysis::ownership::{Completion, GraphCompletion, GraphReport, Report};
 use compiler::analysis::scalars::ScalarFailureKind;
 use compiler::analysis::typed::{
-    OwnershipCoverage, PrimitiveCoverage, TypedCompletion, TypedReport, analyze_typed,
+    OwnershipCoverage, PrimitiveCoverage, TypedCompletion, TypedReceipt, TypedReport, analyze_typed,
 };
 use compiler::analysis::{AnalysisLimits, Statistics};
 use compiler::loader::{DeclarationKind, Graph};
@@ -85,9 +85,69 @@ fn triple(statistics: Statistics) -> Triple {
     (statistics.work, statistics.entries, statistics.max_depth)
 }
 
+pub(crate) const UNKNOWN_COMPLETION: &str = "unknown";
+
+pub(crate) trait Measured {
+    fn measured_triple(&self) -> Triple;
+    fn measured_completion(&self) -> String;
+}
+
+impl Measured for Statistics {
+    fn measured_triple(&self) -> Triple {
+        triple(*self)
+    }
+
+    fn measured_completion(&self) -> String {
+        UNKNOWN_COMPLETION.to_owned()
+    }
+}
+
+impl Measured for Triple {
+    fn measured_triple(&self) -> Triple {
+        *self
+    }
+
+    fn measured_completion(&self) -> String {
+        UNKNOWN_COMPLETION.to_owned()
+    }
+}
+
+macro_rules! measured_report {
+    ($($report:ty),* $(,)?) => {
+        $(impl Measured for $report {
+            fn measured_triple(&self) -> Triple {
+                triple(self.statistics())
+            }
+
+            fn measured_completion(&self) -> String {
+                format!("{:?}", self.completion())
+            }
+        })*
+    };
+}
+
+impl Measured for TypedReceipt<'_, '_> {
+    fn measured_triple(&self) -> Triple {
+        triple(self.statistics())
+    }
+
+    fn measured_completion(&self) -> String {
+        format!("{:?}", TypedCompletion::Checked)
+    }
+}
+
+measured_report!(
+    GraphReport<'_>,
+    Report<'_>,
+    TypedReport<'_>,
+    OrdinaryAnalysis<'_>,
+    GenericReport<'_>,
+    ConversionReport<'_, '_>,
+);
+
 #[track_caller]
 pub(crate) fn assert_stats(
-    measured: Statistics,
+    measured: &impl Measured,
     pinned: Statistics,
     context: impl std::fmt::Display,
 ) {
@@ -96,30 +156,39 @@ pub(crate) fn assert_stats(
             "stats",
             &context.to_string(),
             Some(triple(pinned)),
-            triple(measured),
-            "",
+            measured.measured_triple(),
+            &measured.measured_completion(),
         );
         return;
     }
-    assert_eq!(measured, pinned, "{context}");
+    assert_eq!(measured.measured_triple(), triple(pinned), "{context}");
 }
 
 #[track_caller]
-pub(crate) fn assert_triple(measured: Triple, pinned: Triple, context: impl std::fmt::Display) {
+pub(crate) fn assert_triple(
+    measured: &impl Measured,
+    pinned: Triple,
+    context: impl std::fmt::Display,
+) {
     if reporting() {
-        record("triple", &context.to_string(), Some(pinned), measured, "");
+        record(
+            "triple",
+            &context.to_string(),
+            Some(pinned),
+            measured.measured_triple(),
+            &measured.measured_completion(),
+        );
         return;
     }
-    assert_eq!(measured, pinned, "{context}");
+    assert_eq!(measured.measured_triple(), pinned, "{context}");
 }
 
 #[track_caller]
-pub(crate) fn measured<R>(
+pub(crate) fn measured<R: Measured>(
     kind: &str,
     context: &str,
     limits: AnalysisLimits,
     call: impl Fn(AnalysisLimits) -> R,
-    spent: impl Fn(&R) -> Statistics,
 ) -> R {
     if !reporting() {
         return call(limits);
@@ -131,8 +200,8 @@ pub(crate) fn measured<R>(
         kind,
         context,
         pins.then_some(pinned),
-        triple(spent(&full)),
-        "",
+        full.measured_triple(),
+        &full.measured_completion(),
     );
     full
 }

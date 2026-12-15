@@ -25,6 +25,7 @@ pub(crate) enum Outcome {
     },
     Analysed {
         typed: String,
+        typed_statistics: Statistics,
         graph: Option<GraphSummary>,
     },
     Panicked(String),
@@ -182,6 +183,7 @@ fn outcome(request: InstalledRequest, app: &Path) -> Outcome {
     });
     Outcome::Analysed {
         typed: format!("{:?}", typed.completion()),
+        typed_statistics: typed.statistics(),
         graph,
     }
 }

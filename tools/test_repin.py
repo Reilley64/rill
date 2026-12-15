@@ -196,6 +196,107 @@ class ReportTests(Fixture):
         self.assertIn("7 tests run, 12 pins checked, 3 moved, 0 failures", text)
         self.assertIn("typed: moved 2, rising 1, falling 1, work change -6 to +5, entries changes 1, depth changes 1", text)
 
+    def test_each_pin_records_the_outcome_of_the_run_that_measured_it(self):
+        report = self.report({"moved": {"lines": [
+            record(0, line_of("assert_stats("), (1000, 20, 3), (1010, 21, 3), outcome="Incomplete"),
+            record(1, line_of("(2_277"), (2277, 201, 6), (2277, 201, 6), kind="triple", outcome="Checked")]}})
+        (run,) = report["runs"]
+        self.assertEqual([(pin["ordinal"], pin["outcome"]) for pin in run["pins"]], [(0, "Incomplete"), (1, "Checked")])
+        self.assertEqual(report["moved"][0]["outcome"], "Incomplete")
+
+    def test_a_moved_pin_measured_at_resource_limit_is_cap_now_short_with_no_new_value(self):
+        report = self.report({"moved": {"lines": [
+            record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome="ResourceLimit"),
+            record(1, line_of("(2_277"), (2277, 201, 6), (2290, 201, 6), kind="triple", outcome="Checked")]}})
+        self.assertEqual([pin["ordinal"] for pin in report["moved"]], [1])
+        (short,) = report["cap_now_short"]
+        self.assertEqual((short["key"], short["old"], short["outcome"], "new" in short), ("m5::moved#0", [1000, 20, 3], "ResourceLimit", False))
+        self.assertNotIn("typed", report["counts"])
+        self.assertEqual(report["clusters"], [{"rows": 1, "delta": [13, 0, 0]}])
+        text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+        self.assertIn("1 moved", text)
+        self.assertIn("cap now short: 1", text)
+
+    def test_an_old_cap_that_still_gives_resource_limit_is_reported_apart_from_moved_pins(self):
+        report = self.report({"only_old": {"lines": [
+            record(0, line_of("used(graph), PRE"), (44, 5, 1), (40, 4, 1), kind="triple", outcome="ResourceLimit")]}})
+        self.assertEqual(report["moved"], [])
+        (held,) = report["old_cap_holds"]
+        self.assertEqual((held["key"], held["old"], "new" in held), ("m5::only_old#0", [44, 5, 1], False))
+        self.assertEqual(report["clusters"], [])
+        self.assertIn("old caps that still hold: 1", repin.format_counts([], [], report["tests"], report["pins"], report))
+
+    def test_an_old_cap_that_no_longer_gives_resource_limit_stays_a_reported_moved_pin_that_apply_refuses(self):
+        report = self.report({"only_old": {"lines": [
+            record(0, line_of("used(graph), PRE"), (44, 5, 1), (45, 5, 1), kind="triple", outcome="Checked")]}})
+        self.assertEqual((len(report["moved"]), report["old_cap_holds"]), (1, []))
+        changed, refused = self.apply_all_clusters(report)
+        self.assertEqual(changed, [])
+        self.assertIn("old cap", refused[0]["reason"])
+
+    def apply_all_clusters(self, report):
+        return repin.apply_report(self.root, report, [tuple(cluster["delta"]) for cluster in report["clusters"]], [])
+
+    def test_the_legacy_caps_rows_are_a_family_of_their_own_and_unknown_stays_for_the_rest(self):
+        row = {"kind": "legacy-caps", "site": "crates/compiler-tests/tests/m5/legacy_caps.rs:430"}
+        self.assertEqual(repin.family_of(row, ""), "legacy-caps")
+        self.assertEqual(repin.family_of({"kind": "stats", "site": "crates/compiler-tests/tests/m5/legacy_caps.rs:430"}, "assert_stats(a, b, c);\n"), "legacy-caps")
+        self.assertEqual(repin.family_of({"kind": "stats", "site": "x.rs:1"}, "assert_stats(a, b, c);\n"), "unknown")
+        moved = [{"family": "legacy-caps", "old": [10, 1, 2], "new": [15, 1, 2]}, {"family": "unknown", "old": [10, 1, 2], "new": [4, 2, 3]}]
+        text = repin.format_counts(moved, [], 7, 12)
+        self.assertIn("legacy-caps: moved 1, rising 1", text)
+        self.assertIn("unknown: moved 1, rising 0", text)
+
+    def test_a_pin_of_a_legacy_caps_row_is_refused_by_apply_because_the_row_is_edited_by_hand(self):
+        row = {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (1001, 20, 3), kind="legacy-caps")]}
+        report = self.report({"moved": row})
+        self.assertEqual(report["moved"][0]["family"], "legacy-caps")
+        changed, refused = self.apply_all_clusters(report)
+        self.assertEqual(changed, [])
+        self.assertIn("legacy-caps.tsv", refused[0]["reason"])
+
+    def test_a_test_that_failed_after_recording_a_pin_is_marked_and_counted_as_stopped_early(self):
+        site = f"{SAMPLE}:{line_of('GraphCompletion::Checked')}"
+        report = self.report({
+            "stopped": {"lines": [record(0, line_of("(2_277"), (2277, 201, 6), (2277, 201, 6), kind="triple")],
+                        "stdout": FAILED.format(name="stopped", site=site), "exit": 101},
+            "early": {"stdout": FAILED.format(name="early", site=site), "exit": 101},
+            "killed": {"lines": [record(0, line_of("(2_277"), (2277, 201, 6), (2278, 201, 6), kind="triple")], "kill": True},
+            "fine": {"lines": [record(0, line_of("(2_277"), (2277, 201, 6), (2277, 201, 6), kind="triple")]}})
+        marks = {failure["test"]: failure["more_pins_may_follow"] for failure in report["failures"]}
+        self.assertEqual(marks, {"early": False, "killed": True, "stopped": True})
+        self.assertEqual({run["test"]: run["more_pins_may_follow"] for run in report["runs"]},
+                         {"early": False, "fine": False, "killed": True, "stopped": True})
+        text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+        self.assertIn("2 tests stopped early: more pins may follow", text)
+
+    def test_a_moved_pin_has_a_key_and_the_cluster_table_counts_the_pins_that_moved_by_the_same_triple(self):
+        report = self.report({
+            "first": {"lines": [record(0, line_of("used(first)"), (3000, 30, 3), (3008, 34, 3), kind="triple"),
+                                record(1, line_of("used(second)"), (3000, 30, 3), (3008, 34, 3), kind="triple")]},
+            "second": {"lines": [record(0, line_of("used(second)"), (3000, 30, 3), (3008, 34, 3), kind="triple")]},
+            "fall": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 20, 2))]}})
+        self.assertEqual(sorted(pin["key"] for pin in report["moved"]), ["m5::fall#0", "m5::first#0", "m5::first#1", "m5::second#0"])
+        self.assertEqual(report["clusters"], [{"rows": 3, "delta": [8, 4, 0]}, {"rows": 1, "delta": [-10, 0, -1]}])
+        self.assertEqual(repin.format_clusters(report["clusters"]).splitlines(), [
+            "3 rows moved by exactly (+8, +4, +0)", "1 rows moved by exactly (-10, +0, -1)"])
+        text = repin.format_counts(report["moved"], [], 3, 4, report)
+        self.assertIn("3 rows moved by exactly (+8, +4, +0)", text)
+
+    def test_count_writes_the_report_exactly_as_report_does_and_then_prints_the_counts(self):
+        report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (1010, 21, 3))]}})
+        out = self.root / "counted"
+        outputs = {}
+        for mode in ("report", "count"):
+            with patch.object(repin, "run_pass", return_value=(out / mode, report)), patch("builtins.print") as printed:
+                self.assertEqual(repin.main([mode], root=self.root), 0)
+            outputs[mode] = "\n".join(call.args[0] for call in printed.call_args_list)
+        self.assertEqual((out / "report" / "report.json").read_text(), (out / "count" / "report.json").read_text())
+        self.assertEqual(json.loads((out / "count" / "report.json").read_text())["moved"][0]["key"], "m5::moved#0")
+        self.assertIn("1 moved", outputs["count"])
+        self.assertIn("1 rows moved by exactly (+10, +1, +0)", outputs["count"])
+        self.assertIn(str(out / "count" / "report.json"), outputs["count"])
+
     def test_report_mode_is_refused_when_ci_is_set(self):
         with patch.dict(os.environ, {"CI": "true"}), self.assertRaises(repin.Failure):
             repin.environment()
@@ -213,9 +314,12 @@ class ReportTests(Fixture):
 
 
 class ApplyTests(Fixture):
+    def apply_all(self, report):
+        return repin.apply_report(self.root, report, [tuple(cluster["delta"]) for cluster in report["clusters"]], [])
+
     def apply(self, scenario):
         report = self.report(scenario)
-        changed, refused = repin.apply_report(self.root, report)
+        changed, refused = self.apply_all(report)
         return changed, refused, (self.root / SAMPLE).read_text()
 
     def test_a_moved_pin_is_applied_in_the_struct_form_and_keeps_its_underscores(self):
@@ -303,7 +407,7 @@ class ApplyTests(Fixture):
             "lines": [record(0, line_of("(2_277"), (2277, 201, 6), (2290, 201, 6), kind="triple")],
             "stdout": FAILED.format(name="rejected", site=site).replace("Incomplete", "ResourceLimit"), "exit": 101}})
         self.assertTrue(report["failures"][0]["follows_pin"])
-        changed, refused = repin.apply_report(self.root, report)
+        changed, refused = self.apply_all(report)
         self.assertEqual((len(changed), refused), (1, []))
         self.assertIn("(2_290, 201, 6)", (self.root / SAMPLE).read_text())
 
@@ -344,7 +448,7 @@ class ApplyTests(Fixture):
     def test_a_source_that_changed_since_the_report_is_refused(self):
         report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (1001, 20, 3))]}})
         (self.root / SAMPLE).write_text("// edited\n" + SOURCE)
-        changed, refused = repin.apply_report(self.root, report)
+        changed, refused = self.apply_all(report)
         self.assertEqual(changed, [])
         self.assertIn("changed since the report", refused[0]["reason"])
 
@@ -353,9 +457,67 @@ class ApplyTests(Fixture):
         path = self.root / "report.json"
         path.write_text(json.dumps(report))
         with patch("builtins.print") as printed:
-            self.assertEqual(repin.main(["apply", "--report", str(path)], root=self.root), 0)
-        self.assertIn("changed 1 literals, refused 0 pins", printed.call_args[0][0])
+            self.assertEqual(repin.main(["apply", "--report", str(path), "--cluster=1,0,0"], root=self.root), 0)
+        self.assertIn("changed 1 literals, refused 0 pins", printed.call_args_list[0].args[0])
         self.assertIn("work: 1_001", (self.root / SAMPLE).read_text())
+
+
+    def test_apply_names_no_cluster_and_no_residual_applies_nothing_and_prints_the_cluster_table(self):
+        report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (1001, 20, 3))]}})
+        path = self.root / "report.json"
+        path.write_text(json.dumps(report))
+        with patch("builtins.print") as printed:
+            self.assertEqual(repin.main(["apply", "--report", str(path)], root=self.root), 0)
+        output = "\n".join(call.args[0] for call in printed.call_args_list)
+        self.assertEqual((self.root / SAMPLE).read_text(), SOURCE)
+        self.assertIn("1 rows moved by exactly (+1, +0, +0)", output)
+        self.assertIn("applied nothing", output)
+
+    def test_a_pin_in_no_named_cluster_and_not_residual_is_refused_by_name(self):
+        report = self.report({
+            "first": {"lines": [record(0, line_of("used(first)"), (3000, 30, 3), (3001, 30, 3), kind="triple")]},
+            "second": {"lines": [record(0, line_of("used(second)"), (3000, 30, 3), (3002, 30, 3), kind="triple")]}})
+        changed, refused = repin.apply_report(self.root, report, [(1, 0, 0)], [])
+        self.assertEqual([item["test"] for item in changed], ["first"])
+        (item,) = refused
+        self.assertEqual(item["test"], "second")
+        self.assertIn("m5::second#0 is in no named cluster and not residual", item["reason"])
+        self.assertIn("(3_001, 30, 3)", (self.root / SAMPLE).read_text())
+        self.assertIn("used(second)", (self.root / SAMPLE).read_text())
+
+    def test_a_residual_pin_is_applied_by_its_key_and_an_existing_refusal_still_holds_for_a_named_pin(self):
+        report = self.report({
+            "moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (1_234, 21, 3))]},
+            "only_old": {"lines": [record(0, line_of("used(graph), PRE"), (44, 5, 1), (45, 5, 1), kind="triple", outcome="Checked")]}})
+        changed, refused = repin.apply_report(self.root, report, [(1, 0, 0)], ["m5::moved#0"])
+        self.assertEqual([item["test"] for item in changed], ["moved"])
+        (item,) = refused
+        self.assertEqual(item["test"], "only_old")
+        self.assertIn("old cap", item["reason"])
+        (self.root / SAMPLE).write_text(SOURCE)
+        changed, refused = repin.apply_report(self.root, report, [(1, 0, 0)], ["m5::only_old#0"])
+        self.assertEqual(changed, [])
+        self.assertIn("old cap", [item for item in refused if item["test"] == "only_old"][0]["reason"])
+
+    def test_apply_refuses_a_cap_now_short_and_an_old_cap_that_holds_with_the_reason(self):
+        report = self.report({
+            "moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome="ResourceLimit")]},
+            "only_old": {"lines": [record(0, line_of("used(graph), PRE"), (44, 5, 1), (40, 4, 1), kind="triple", outcome="ResourceLimit")]}})
+        changed, refused = repin.apply_report(self.root, report, [(1, 0, 0)], ["m5::moved#0", "m5::only_old#0"])
+        self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
+        self.assertEqual(sorted((item["test"], item["reason"].split(":")[0]) for item in refused),
+                         [("moved", "cap now short"), ("only_old", "old cap that still holds")])
+
+    def test_the_command_takes_clusters_and_residuals_more_than_once(self):
+        report = self.report({
+            "first": {"lines": [record(0, line_of("used(first)"), (3000, 30, 3), (3001, 30, 3), kind="triple")]},
+            "second": {"lines": [record(0, line_of("used(second)"), (3000, 30, 3), (3002, 30, 3), kind="triple")]},
+            "moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (999, 20, 3))]}})
+        path = self.root / "report.json"
+        path.write_text(json.dumps(report))
+        with patch("builtins.print") as printed:
+            repin.main(["apply", "--report", str(path), "--cluster=1,0,0", "--cluster", "+2,+0,0", "--residual", "m5::moved#0"], root=self.root)
+        self.assertIn("changed 3 literals, refused 0 pins", printed.call_args_list[0].args[0])
 
 
 class ParsePanicTests(unittest.TestCase):

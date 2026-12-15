@@ -418,6 +418,22 @@ fn replay(
         row.subject, row.query, row.line
     );
     let observed = query(exact);
+    if crate::limit::reporting() {
+        crate::limit::record(
+            "legacy-caps",
+            &at,
+            Some((caps.work, caps.entries, caps.max_depth)),
+            (
+                observed.statistics.work,
+                observed.statistics.entries,
+                observed.statistics.max_depth,
+            ),
+            &observed.outcome,
+        );
+        if observed.outcome == row.outcome {
+            return;
+        }
+    }
     if (observed.outcome.as_str(), observed.statistics) != (row.outcome, caps) {
         let unlimited = query(AnalysisLimits::default());
         failures.push(format!(

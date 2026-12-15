@@ -517,7 +517,7 @@ fn canonical_copy_typed_handoff_is_exactly_bounded() {
                     max_depth: used.max_depth,
                 };
                 let exact_typed = check(exact);
-                crate::limit::assert_stats(exact_typed.statistics(), used, "");
+                crate::limit::assert_stats(&exact_typed, used, "");
                 assert_eq!(exact_typed.receipt().unwrap().context(), graph.id());
                 for short in short_capture_limits(exact) {
                     let short = check(short);
@@ -623,7 +623,7 @@ fn local_exclusive_capture_transfers_the_loan_until_discard() {
                 max_depth: used.max_depth,
             };
             let exact_graph = analyze_ownership(receipt, exact);
-            crate::limit::assert_stats(exact_graph.statistics(), used, "");
+            crate::limit::assert_stats(&exact_graph, used, "");
             assert_eq!(exact_graph.completion(), GraphCompletion::SourceRejected);
             for name in ["clear", "writeLive", "readLive", "reuse"] {
                 let decl = capture_declaration(module, name);
@@ -4389,12 +4389,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
         ),
         |_, module, receipt, typed| {
             use compiler::analysis::ownership::DependencyContract;
-            let stats = typed.statistics();
-            crate::limit::assert_triple(
-                (stats.work, stats.entries, stats.max_depth),
-                (439_063, 56_229, 12),
-                "",
-            );
+            crate::limit::assert_triple(typed, (439_063, 56_229, 12), "");
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             let target = check_local_capture_root(module, receipt, &graph, "caller", None);
             let decl = capture_declaration(module, "caller");
@@ -4427,11 +4422,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             assert!(open_root.mir().is_none() && open_root.ordinary_mir().is_none());
 
             let used = target.statistics();
-            crate::limit::assert_triple(
-                (used.work, used.entries, used.max_depth),
-                (2_709, 299, 6),
-                "",
-            );
+            crate::limit::assert_triple(&target, (2_709, 299, 6), "");
             let exact = AnalysisLimits {
                 max_work: used.work,
                 max_entries: used.entries,
@@ -4445,11 +4436,7 @@ fn declared_once_formal_invokes_the_actual_pair_in_one_call_frame() {
             }
             assert_pre_equality_graph_cap(receipt, (190_668, 4_266, 6));
             let used = graph.statistics();
-            crate::limit::assert_triple(
-                (used.work, used.entries, used.max_depth),
-                (192_979, 5_281, 6),
-                "",
-            );
+            crate::limit::assert_triple(&graph, (192_979, 5_281, 6), "");
             let exact = AnalysisLimits {
                 max_work: used.work,
                 max_entries: used.entries,
@@ -4485,12 +4472,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
         "#
         ),
         |_, module, receipt, typed| {
-            let stats = typed.statistics();
-            crate::limit::assert_triple(
-                (stats.work, stats.entries, stats.max_depth),
-                (450_406, 57_629, 12),
-                "",
-            );
+            crate::limit::assert_triple(typed, (450_406, 57_629, 12), "");
             let graph = analyze_ownership(receipt, AnalysisLimits::default());
             for (name, rejection, caps) in [
                 (
@@ -4542,7 +4524,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
                     }
                 }
                 let used = target.statistics();
-                crate::limit::assert_triple((used.work, used.entries, used.max_depth), caps, name);
+                crate::limit::assert_triple(&target, caps, name);
                 let exact = AnalysisLimits {
                     max_work: used.work,
                     max_entries: used.entries,
@@ -4559,11 +4541,7 @@ fn declared_once_frame_keeps_capture_provenance_and_rejects_without_mir() {
             }
             assert_pre_equality_graph_cap(receipt, (207_024, 5_391, 6));
             let used = graph.statistics();
-            crate::limit::assert_triple(
-                (used.work, used.entries, used.max_depth),
-                (200_255, 6_406, 6),
-                "",
-            );
+            crate::limit::assert_triple(&graph, (200_255, 6_406, 6), "");
             let exact = AnalysisLimits {
                 max_work: used.work,
                 max_entries: used.entries,
@@ -4590,12 +4568,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
                 compiler::analysis::typed::TypedCompletion::Incomplete
             );
             assert!(typed.receipt().is_none());
-            let stats = typed.statistics();
-            crate::limit::assert_triple(
-                (stats.work, stats.entries, stats.max_depth),
-                (434_370, 55_279, 12),
-                "",
-            );
+            crate::limit::assert_triple(typed, (434_370, 55_279, 12), "");
             let pending = typed.result_use().unwrap().pending();
             assert!(
                 matches!(pending, [only] if only.blocker == ResultUseBlocker::CallBoundary
@@ -4610,12 +4583,7 @@ fn declared_once_route_leaves_erased_and_local_descriptor_routes_unchanged() {
             let decl = capture_declaration(module, "probe");
             let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
             assert_eq!(report.completion(), Completion::Checked);
-            let used = report.statistics();
-            crate::limit::assert_triple(
-                (used.work, used.entries, used.max_depth),
-                (2_868, 384, 5),
-                "",
-            );
+            crate::limit::assert_triple(&report, (2_868, 384, 5), "");
         },
     );
 }
@@ -4688,7 +4656,7 @@ fn declared_once_siblings_keep_their_outcomes_and_blockers() {
                     "{name}"
                 );
                 let used = typed.statistics();
-                crate::limit::assert_triple((used.work, used.entries, used.max_depth), caps, name);
+                crate::limit::assert_triple(typed, caps, name);
                 let graph = loader::load_installed(request.clone()).unwrap();
                 let exact = AnalysisLimits {
                     max_work: used.work,
@@ -4697,7 +4665,7 @@ fn declared_once_siblings_keep_their_outcomes_and_blockers() {
                 };
                 let replay = analyze_typed(&graph, exact);
                 assert_eq!(replay.completion(), TypedCompletion::Incomplete, "{name}");
-                crate::limit::assert_stats(replay.statistics(), used, name);
+                crate::limit::assert_stats(&replay, used, name);
                 for short in short_capture_limits(exact) {
                     let limited = analyze_typed(&graph, short);
                     crate::limit::assert_typed_limit(&limited);
