@@ -1,0 +1,20 @@
+PROBE graph source=s1 test_mode=false: typed Checked Statistics { work: 514403, entries: 63008, max_depth: 12 }; graph SourceRejected work/entries/depth 232119/11004/7; roots=205 disposers=0; one run 1.435083ms
+   exact roots by completion: {"Checked": 71, "Incomplete": 118, "SourceRejected": 16}; inventory_complete=true
+   graph sweep: 243136 caps; limited=243130 finished=6; finished-with-RL-root=0; finished-but-differs-from-exact=0; []
+   typed sweep: typed work/entries/depth 514403/63008/12; 3426 caps; limited=3420 finished=6; finished-with-RL-part=0; []
+   lower_body sweep: limited=3811 finished=76 (a body Report holds only completion/findings/mir/blocked_at/statistics: no separate part)
+PROBE graph source=s1 test_mode=true: typed Checked Statistics { work: 514403, entries: 63008, max_depth: 12 }; graph SourceRejected work/entries/depth 232119/11004/7; roots=205 disposers=0; one run 852µs
+   exact roots by completion: {"Checked": 71, "Incomplete": 118, "SourceRejected": 16}; inventory_complete=true
+   graph sweep: 243136 caps; limited=243130 finished=6; finished-with-RL-root=0; finished-but-differs-from-exact=0; []
+   typed sweep: typed work/entries/depth 514403/63008/12; 3426 caps; limited=3420 finished=6; finished-with-RL-part=0; []
+   lower_body sweep: limited=3811 finished=76 (a body Report holds only completion/findings/mir/blocked_at/statistics: no separate part)
+PROBE graph source=s2 test_mode=false: typed Checked Statistics { work: 452903, entries: 57490, max_depth: 12 }; graph SourceRejected work/entries/depth 204264/8567/8; roots=172 disposers=0; one run 1.195125ms
+   exact roots by completion: {"Checked": 54, "Incomplete": 117, "SourceRejected": 1}; inventory_complete=true
+   graph sweep: 212845 caps; limited=212839 finished=6; finished-with-RL-root=0; finished-but-differs-from-exact=0; []
+   typed sweep: typed work/entries/depth 452903/57490/12; 3423 caps; limited=3417 finished=6; finished-with-RL-part=0; []
+   lower_body sweep: limited=301 finished=6 (a body Report holds only completion/findings/mir/blocked_at/statistics: no separate part)
+PROBE graph source=s2 test_mode=true: typed Checked Statistics { work: 452903, entries: 57490, max_depth: 12 }; graph SourceRejected work/entries/depth 204264/8567/8; roots=172 disposers=0; one run 780.125µs
+   exact roots by completion: {"Checked": 54, "Incomplete": 117, "SourceRejected": 1}; inventory_complete=true
+   graph sweep: 212845 caps; limited=212839 finished=6; finished-with-RL-root=0; finished-but-differs-from-exact=0; []
+   typed sweep: typed work/entries/depth 452903/57490/12; 3423 caps; limited=3417 finished=6; finished-with-RL-part=0; []
+   lower_body sweep: limited=301 finished=6 (a body Report holds only completion/findings/mir/blocked_at/statistics: no separate part)

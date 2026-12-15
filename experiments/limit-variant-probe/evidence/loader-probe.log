@@ -1,0 +1,51 @@
+   Compiling compiler v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-gtx50/crates/compiler)
+   Compiling rill-error-storage v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-gtx50/runtime/error)
+   Compiling rill-collection v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-gtx50/runtime/collection)
+   Compiling compiler-tests v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-gtx50/crates/compiler-tests)
+   Compiling rill-test-support v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-gtx50/crates/test-support)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.26s
+     Running tests/limit_probe_loader.rs (target/debug/deps/limit_probe_loader-8848f028ff9bf3c1)
+
+running 1 test
+PROBE nest default limits: ResourceLimit findings=0 [] msg="loader work or storage budget exhausted"
+PROBE nest max_nesting=default-1.. : ResourceLimit findings=0 [] msg="loader work or storage budget exhausted"
+PROBE nest+missing-import default: ResourceLimit findings=0 [] msg="loader work or storage budget exhausted"
+PROBE missing default: SourceRejected findings=4 ["R0400", "R0400", "R0400", "R0400"] msg="captured source rejected by M3 or its source/syntax prerequisites"
+PROBE missing-imports sweep max_work 0..=4000: ResourceLimit at 3283 values (last Some(3282)), WITH findings at 17; first non-limit Some((3283, "SourceRejected findings=4 [\"R0400\", \"R0400\", \"R0400\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+   YES max_work=3266: ResourceLimit findings=1 ["R0400"] msg="loader work or storage budget exhausted"
+   YES max_work=3267: ResourceLimit findings=1 ["R0400"] msg="loader work or storage budget exhausted"
+   YES max_work=3268: ResourceLimit findings=2 ["R0400", "R0400"] msg="loader work or storage budget exhausted"
+   YES max_work=3269: ResourceLimit findings=2 ["R0400", "R0400"] msg="loader work or storage budget exhausted"
+   YES max_work=3270: ResourceLimit findings=3 ["R0400", "R0400", "R0400"] msg="loader work or storage budget exhausted"
+   YES max_work=3271: ResourceLimit findings=3 ["R0400", "R0400", "R0400"] msg="loader work or storage budget exhausted"
+   ... 11 more
+PROBE missing-imports sweep max_modules 0..=10: ResourceLimit at 3 values (last Some(2)), WITH findings at 0; first non-limit Some((3, "SourceRejected findings=4 [\"R0400\", \"R0400\", \"R0400\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE missing-imports sweep max_probes 0..=200: ResourceLimit at 5 values (last Some(4)), WITH findings at 0; first non-limit Some((5, "SourceRejected findings=4 [\"R0400\", \"R0400\", \"R0400\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE missing-imports sweep max_directory_entries 0..=50: ResourceLimit at 51 values (last Some(50)), WITH findings at 0; first non-limit None
+PROBE missing-imports sweep max_source_bytes 0..=400: ResourceLimit at 93 values (last Some(92)), WITH findings at 0; first non-limit Some((93, "SourceRejected findings=4 [\"R0400\", \"R0400\", \"R0400\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE missing-imports sweep max_total_bytes 0..=1500: ResourceLimit at 194 values (last Some(193)), WITH findings at 0; first non-limit Some((194, "SourceRejected findings=4 [\"R0400\", \"R0400\", \"R0400\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE missing-imports sweep parser.max_work 0..=400: ResourceLimit at 119 values (last Some(118)), WITH findings at 0; first non-limit Some((119, "SourceRejected findings=4 [\"R0400\", \"R0400\", \"R0400\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE missing-imports sweep parser.max_nesting 0..=8: ResourceLimit at 2 values (last Some(1)), WITH findings at 0; first non-limit Some((2, "SourceRejected findings=4 [\"R0400\", \"R0400\", \"R0400\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE collision default: SourceRejected findings=2 ["R0403", "R0403"] msg="captured source rejected by M3 or its source/syntax prerequisites"
+PROBE collision sweep max_work 0..=4000: ResourceLimit at 2798 values (last Some(2797)), WITH findings at 0; first non-limit Some((2798, "SourceRejected findings=2 [\"R0403\", \"R0403\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE private-implementation default: SourceRejected findings=3 ["R0401", "R0401", "R0400"] msg="captured source rejected by M3 or its source/syntax prerequisites"
+PROBE private-implementation sweep max_work 0..=4000: ResourceLimit at 3569 values (last Some(3568)), WITH findings at 46; first non-limit Some((3569, "SourceRejected findings=3 [\"R0401\", \"R0401\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+   YES max_work=3523: ResourceLimit findings=1 ["R0401"] msg="loader work or storage budget exhausted"
+   YES max_work=3524: ResourceLimit findings=1 ["R0401"] msg="loader work or storage budget exhausted"
+   YES max_work=3525: ResourceLimit findings=1 ["R0401"] msg="loader work or storage budget exhausted"
+   YES max_work=3526: ResourceLimit findings=1 ["R0401"] msg="loader work or storage budget exhausted"
+   YES max_work=3527: ResourceLimit findings=1 ["R0401"] msg="loader work or storage budget exhausted"
+   YES max_work=3528: ResourceLimit findings=1 ["R0401"] msg="loader work or storage budget exhausted"
+   ... 40 more
+PROBE private-implementation sweep max_probes 0..=200: ResourceLimit at 5 values (last Some(4)), WITH findings at 0; first non-limit Some((5, "SourceRejected findings=3 [\"R0401\", \"R0401\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE private-implementation sweep max_modules 0..=10: ResourceLimit at 3 values (last Some(2)), WITH findings at 0; first non-limit Some((3, "SourceRejected findings=3 [\"R0401\", \"R0401\", \"R0400\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE syntax-error default: SourceRejected findings=1 ["R0001"] msg="captured source rejected by M3 or its source/syntax prerequisites"
+PROBE syntax-error sweep max_work 0..=2000: ResourceLimit at 2001 values (last Some(2000)), WITH findings at 0; first non-limit None
+PROBE syntax-error sweep max_modules 0..=10: ResourceLimit at 3 values (last Some(2)), WITH findings at 0; first non-limit Some((3, "SourceRejected findings=1 [\"R0001\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+PROBE lexical-error default: SourceRejected findings=1 ["R0001"] msg="captured source rejected by M3 or its source/syntax prerequisites"
+PROBE lexical-error sweep max_work 0..=2000: ResourceLimit at 2001 values (last Some(2000)), WITH findings at 0; first non-limit None
+PROBE lexical-error sweep max_modules 0..=10: ResourceLimit at 3 values (last Some(2)), WITH findings at 0; first non-limit Some((3, "SourceRejected findings=1 [\"R0001\"] msg=\"captured source rejected by M3 or its source/syntax prerequisites\""))
+test probe_loader_limits ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.26s
+

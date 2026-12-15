@@ -1,0 +1,13 @@
+diff --git a/crates/compiler-tests/tests/m5.rs b/crates/compiler-tests/tests/m5.rs
+index 65016ff1..f85189a1 100644
+--- a/crates/compiler-tests/tests/m5.rs
++++ b/crates/compiler-tests/tests/m5.rs
+@@ -44,6 +44,8 @@ mod get_match;
+ mod get_match_siblings;
+ #[path = "m5/graph.rs"]
+ mod graph;
++#[path = "limit_probe_graph.rs"]
++mod limit_probe_graph;
+ #[path = "m5/grouped_operands.rs"]
+ mod grouped_operands;
+ #[path = "m5/guards.rs"]

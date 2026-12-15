@@ -1,0 +1,17 @@
+            import borrow_api::{relay};
+            function observe(view: &string): void {}
+            function accepted(flag: bool, gate: Option<bool>, left: string, right: string): Option<bool> {
+                let mut view = relay(&left);
+                if (flag) { view = relay(&right); }
+                let bit = gate?;
+                observe(view);
+                return Option.Some(bit);
+            }
+            function rejected(flag: bool, gate: Option<bool>, left: string, right: string): Option<bool> {
+                let mut view = relay(&left);
+                if (flag) { view = relay(&right); }
+                let bit = gate?;
+                dispose(right);
+                observe(view);
+                return Option.Some(bit);
+            }

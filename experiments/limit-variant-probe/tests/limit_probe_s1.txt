@@ -1,0 +1,153 @@
+            function split(flag: bool, text: string): void {
+                if (flag) { let taken = text; }
+            }
+            function bad(flag: bool, text: string): string {
+                if (flag) { let taken = text; }
+                return text;
+            }
+            function moved(text: string): string {
+                let taken = text;
+                return taken;
+            }
+            function lastUse(text: string): string {
+                let view = &text;
+                let duplicate = view;
+                let last = duplicate;
+                return text;
+            }
+            function liveAlias(text: string): &string {
+                let view = &text;
+                let duplicate = view;
+                let taken = text;
+                return duplicate;
+            }
+            function ownSlot(text: string): &string {
+                let view = &text;
+                return view;
+            }
+            function forward(view: &string): &string {
+                let duplicate = view;
+                return duplicate;
+            }
+            function exclusive(): void {
+                let mut flag = true;
+                let access = &mut flag;
+                let copy = flag;
+                let last = access;
+            }
+            function chooseView(flag: bool, left: &string, right: &string): &string {
+                if (flag) { return left; }
+                return right;
+            }
+            function callRetainsBoth(flag: bool, left: string, right: string): &string {
+                let view = chooseView(flag, &left, &right);
+                let gone = right;
+                return view;
+            }
+            function check(flag: &bool): bool { return *flag; }
+            function callNoBorrow(): bool {
+                let mut flag = true;
+                let value = check(&flag);
+                flag = false;
+                return value;
+            }
+            function releaseScalar(flag: bool): bool {
+                dispose(flag);
+                return flag;
+            }
+            function repeatMove(flag: bool, text: string): void {
+                while (flag) { let taken = text; continue; }
+            }
+            function restore(flag: bool, text: string, next: string): string {
+                let mut state = text;
+                while (flag) {
+                    let previous = state;
+                    state = "new";
+                    continue;
+                }
+                state = next;
+                return state;
+            }
+            function leave(text: string, other: string): void {
+                while (true) {
+                    let first = text;
+                    let second = other;
+                    break;
+                }
+            }
+            function ownedCapture(text: string): void {
+                let job = () => text;
+            }
+            function consumedCapture(text: string): string {
+                let job = () => text;
+                return text;
+            }
+            function escapingCapture(text: string): () => &string {
+                return () => &text;
+            }
+            function copiedCapture(flag: bool): bool {
+                let job = () => flag;
+                return flag;
+            }
+            function ordered(seed: &string): void {
+                let mut dependent = seed;
+                let source = "later";
+                dependent = &source;
+            }
+            function leavesScope(seed: &string): &string {
+                let mut view = seed;
+                if (true) {
+                    let owner = "inner";
+                    view = &owner;
+                }
+                return view;
+            }
+            function readMut(flag: &mut bool): bool { return *flag; }
+            function resumeParent(): bool {
+                let mut flag = true;
+                let parent = &mut flag;
+                let first = readMut(parent);
+                return *parent;
+            }
+            function freeze(flag: &mut bool): &bool { return &*flag; }
+            function suspendParent(): bool {
+                let mut flag = true;
+                let parent = &mut flag;
+                let child = freeze(parent);
+                let tooSoon = *parent;
+                return *child;
+            }
+            function unsupported(value: List<bool>): void { }
+            function discardOwned(text: string): void { let _ = text; }
+            function descriptorSlot(input: &bool): &&bool { return &input; }
+            function keepBacking(input: &mut bool): &bool {
+                let parent = input;
+                return freeze(parent);
+            }
+            function usePair(first: &mut bool, second: &bool): bool { return *second; }
+            function conflictingArgs(): bool {
+                let mut flag = true;
+                return usePair(&mut flag, &flag);
+            }
+            function nestedView(text: string): void {
+                let view = &text;
+                let slot = &view;
+                let taken = text;
+                let last = slot;
+            }
+            function reinitialized(seed: &string): void {
+                let mut view = seed;
+                let mut owner = "old";
+                view = &owner;
+                owner = "new";
+            }
+            function groupedBorrow(): bool {
+                let mut flag = true;
+                return readMut((&mut flag));
+            }
+            function localEscape(): &bool { let invalid = true; return &invalid; }
+            function transitivelyBad(): bool { let result = localEscape(); return *result; }
+            function recursive(flag: bool): bool {
+                if (flag) { return true; }
+                return recursive(true);
+            }
