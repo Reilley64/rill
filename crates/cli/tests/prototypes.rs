@@ -141,6 +141,10 @@ impl Workspace {
     }
 
     fn rill_with_standard_output_null(&self, args: &[&str]) -> Output {
+        self.rill_with_stream_null(1, args)
+    }
+
+    fn rill_with_stream_null(&self, descriptor: i32, args: &[&str]) -> Output {
         let mut command = Command::new(&self.rill);
         command
             .args(args)
@@ -149,17 +153,27 @@ impl Workspace {
         // SAFETY: the closure calls only `open`, `dup2` and `close`, which are
         // async-signal-safe and touch no memory of the parent.
         unsafe {
-            command.pre_exec(|| {
+            command.pre_exec(move || {
                 let null = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
-                if null < 0 || libc::dup2(null, 1) < 0 {
+                if null < 0 || libc::dup2(null, descriptor) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
-                if null != 1 {
+                if null != descriptor {
                     libc::close(null);
                 }
                 Ok(())
             });
         }
+        rill_test_support::run_staged(&mut command).expect("run a staged executable")
+    }
+
+    fn rill_with_standard_output_file(&self, file: &Path, args: &[&str]) -> Output {
+        let mut command = Command::new(&self.rill);
+        command
+            .args(args)
+            .current_dir(&self.work)
+            .env("TMPDIR", &self.temporary)
+            .stdout(fs::File::create(file).expect("create the standard output file"));
         rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
 
