@@ -3,7 +3,7 @@ use crate::facts::{Bridge, Facts, Signature};
 use crate::mono::{self, Instance};
 use crate::syntax;
 use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
-use compiler::analysis::compilable::{CheckedBody, CompilableProgram};
+use compiler::analysis::compilable::{CheckedBody, CompilableProgram, TestProgram};
 use compiler::analysis::ownership::{
     Block, Cleanup, Mir, Operation, Place, Projection, Terminator,
 };
@@ -256,6 +256,15 @@ pub(crate) fn emit_object(
     machine
         .write_to_file(&emitter.module, FileType::Object, object)
         .map_err(|error| BackendError::Target(error.to_string()))
+}
+
+pub(crate) fn emit_test_object(
+    _graph: &Graph,
+    _typed: &TypedReport<'_>,
+    _program: &TestProgram<'_, '_>,
+    _object: &Path,
+) -> Result<(), BackendError> {
+    Err(BackendError::internal("a test-mode object is not lowered"))
 }
 
 struct Emitter<'a, 'g, 'ctx> {
