@@ -3,7 +3,7 @@ mod limit;
 
 use compiler::analysis::conversions::{RegistrationIssueKind, RoleHypothesis, analyze_conversions};
 use compiler::analysis::ordinary::{Completion, analyze_ordinary};
-use compiler::analysis::{AnalysisLimits, QueryError};
+use compiler::analysis::{AnalysisLimits, QueryError, Run};
 use compiler::loader::{Binding, Graph, Limits, Origin, Prelude, Request, Selector, Target, load};
 use std::collections::BTreeMap;
 use std::fs;
@@ -253,6 +253,17 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
         pair.matches[0].alternative, 0,
         "record the admitted source alternative"
     );
+    let mut known_matches = 0;
+    for max_work in 0..pair.statistics.work {
+        let short = report
+            .query_pair(id, request, AnalysisLimits { max_work, ..limits })
+            .unwrap();
+        if let Run::ResourceLimit(known) = &short {
+            limit::assert_pair_limit(&short);
+            known_matches += usize::from(known.known_matches().is_some());
+        }
+    }
+    assert!(known_matches > 0, "no limited pair query knew its match");
 
     request.source_filter = Some(&fields[2].ty);
     assert_eq!(

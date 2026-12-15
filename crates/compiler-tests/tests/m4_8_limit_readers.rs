@@ -255,6 +255,7 @@ fn a_limited_typed_inventory_reads_resource_limit() {
 #[test]
 fn a_limited_selection_names_no_outcome() {
     use compiler::analysis::ordinary::analyze_ordinary;
+    let mut known_matches = 0;
     for source in [
         "enum E { Left, Right } function f<A>(a: A): bool; implement f(a: E): bool { return true; }",
         "enum E { Left, Right } enum G { Up } function f<A>(a: A): bool; implement f(a: G): bool { return true; }",
@@ -288,13 +289,15 @@ fn a_limited_selection_names_no_outcome() {
                 },
             )
             .unwrap();
-            if report.as_limited().is_some() {
+            if let Run::ResourceLimit(known) = &report {
                 limited += 1;
                 limit::assert_selection_limit(&report);
+                known_matches += usize::from(known.known_matches().is_some());
             }
         }
         assert!(limited > 0, "{source}");
     }
+    assert!(known_matches > 0, "no limited selection knew a match");
 }
 
 fn agreements(graph: &Graph, report: &GenericReport<'_>) -> BTreeMap<(bool, usize, usize), u8> {

@@ -576,6 +576,14 @@ fn exhausted_products_keep_known_headers_but_cannot_supply_negative_input_eviden
         body.source.declaration,
         graph.implementations()[0].declaration
     );
+    let e = graph
+        .modules()
+        .iter()
+        .flat_map(|m| &m.declarations)
+        .find(|d| d.name.as_deref() == Some("E"))
+        .unwrap();
+    assert!(known.known_declaration(&e.id).is_some());
+    assert!(known.known_header(family_id).is_some());
 }
 
 #[test]
