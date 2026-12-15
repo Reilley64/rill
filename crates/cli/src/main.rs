@@ -5,6 +5,8 @@ mod compile;
 mod interrupt;
 #[cfg(feature = "llvm")]
 mod native_libs;
+#[cfg(feature = "llvm")]
+mod standard_streams;
 
 use std::env;
 use std::ffi::OsString;
