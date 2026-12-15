@@ -37,17 +37,21 @@ def merged_into_origin(repo, commit):
     return any(git(repo, "merge-base", "--is-ancestor", commit, ref, check=False).returncode == 0 for ref in refs)
 
 
-def last_written(target):
-    newest = target.stat().st_mtime
+def entries(target):
+    yield target, target.lstat()
     for directory, names, files in os.walk(target):
-        newest = max([newest, *(os.lstat(os.path.join(directory, name)).st_mtime for name in names + files)])
-    return newest
+        for name in names + files:
+            path = Path(directory, name)
+            yield path, path.lstat()
+
+
+def last_written(target):
+    return max(info.st_mtime for _, info in entries(target))
 
 
 def size(target):
     total, seen = 0, set()
-    for path in [target, *target.rglob("*")]:
-        info = path.lstat()
+    for path, info in entries(target):
         if path.is_symlink() or not path.is_dir():
             if (info.st_dev, info.st_ino) not in seen:
                 seen.add((info.st_dev, info.st_ino))
