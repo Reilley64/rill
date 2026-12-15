@@ -1,4 +1,4 @@
-"""Refuse a pull request title that is not a conventional commit of the types main's history uses.
+"""Refuse a pull request title that is not a conventional commit of a type this repository uses.
 
 A pull request is squash-merged under its title, so the title becomes the subject on main.
 The title is read from the TITLE environment variable, never from the command line, so a title
@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-TYPES = ("docs", "feat", "fix", "test", "merge", "ci", "chore", "style", "build")
+TYPES = ("feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert")
 TITLE = re.compile(rf"(?:{'|'.join(TYPES)})(?:\([A-Za-z0-9][A-Za-z0-9._/-]*\))?!?: \S(?:.*\S)?")
 
 

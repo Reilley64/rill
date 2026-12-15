@@ -4,7 +4,7 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 const LOG: &str = "import std::log;\n";
@@ -271,6 +271,39 @@ fn a_panicking_expectation_ends_the_run_early_and_names_the_first_expectation_wi
 
 const BUDGET: &str = r#""previewBudget":{"maxDepth":"4","maxChildren":"8","maxRenderedBytes":"4096"},"previewIncomplete":false"#;
 
+fn run_python_tool(arguments: &[&str]) -> Output {
+    Command::new("mise")
+        .args(["exec", "--", "uv"])
+        .args(arguments)
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .output()
+        .expect("run mise exec -- uv")
+}
+
+fn validate_report(report: &Path) {
+    static ENVIRONMENT: OnceLock<()> = OnceLock::new();
+    ENVIRONMENT.get_or_init(|| {
+        let synced = run_python_tool(&["sync", "--project", "tools/python", "--locked"]);
+        assert!(synced.status.success(), "uv sync: {}", stderr(&synced));
+    });
+    let report = report.to_str().expect("a report path is UTF-8");
+    let checked = run_python_tool(&[
+        "run",
+        "--project",
+        "tools/python",
+        "--locked",
+        "--no-sync",
+        "python",
+        "tools/validate_report_jsonl.py",
+        report,
+    ]);
+    assert!(
+        checked.status.success(),
+        "{report} does not match docs/diagnostic-report.schema.json:\n{}",
+        stderr(&checked)
+    );
+}
+
 struct Jsonl {
     entry: String,
     output: Output,
@@ -287,7 +320,11 @@ fn rill_test_jsonl(workspace: &Workspace, source: &str) -> Jsonl {
         "report.jsonl",
         &entry,
     ]);
-    let written = fs::read_to_string(workspace.work.join("report.jsonl")).unwrap_or_default();
+    let report = workspace.work.join("report.jsonl");
+    if report.exists() {
+        validate_report(&report);
+    }
+    let written = fs::read_to_string(&report).unwrap_or_default();
     let lines = written.lines().map(str::to_owned).collect();
     Jsonl {
         entry,
@@ -679,6 +716,7 @@ fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_c
         &passing,
     ]);
     assert_eq!(control.status.code(), Some(0), "{}", stderr(&control));
+    validate_report(&workspace.work.join("report.jsonl"));
 }
 
 #[test]
@@ -697,6 +735,7 @@ fn a_report_file_that_is_the_entry_a_toolchain_file_or_a_directory_exits_2_and_c
         &entry,
     ]);
     assert_eq!(control.status.code(), Some(0), "{}", stderr(&control));
+    validate_report(&workspace.work.join("report.jsonl"));
     for sink in [
         entry.clone(),
         workspace.identity(&entry),

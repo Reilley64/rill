@@ -11,8 +11,8 @@ class AcceptedTitleTests(unittest.TestCase):
     def test_a_type_and_description_is_accepted(self):
         self.assertIsNone(check.problem("feat: run expectations through rill test"))
 
-    def test_every_type_main_uses_is_accepted(self):
-        for kind in ["docs", "feat", "fix", "test", "merge", "ci", "chore", "style", "build"]:
+    def test_every_conventional_commits_type_is_accepted(self):
+        for kind in ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]:
             with self.subTest(kind=kind):
                 self.assertIsNone(check.problem(f"{kind}: a change"))
 
@@ -37,7 +37,7 @@ class RefusedTitleTests(unittest.TestCase):
         self.assertIsNotNone(check.problem("Run expectations through rill test"))
 
     def test_a_type_outside_the_list_is_refused(self):
-        for kind in ["feature", "perf", "refactor", "revert", "wip", "M6"]:
+        for kind in ["merge", "feature", "wip", "M6"]:
             with self.subTest(kind=kind):
                 self.assertIsNotNone(check.problem(f"{kind}: a change"))
 
