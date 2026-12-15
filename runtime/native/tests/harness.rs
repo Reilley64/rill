@@ -182,13 +182,34 @@ enum Archive {
 }
 
 fn static_library(archive_kind: Archive) -> PathBuf {
-    let executable = std::env::current_exe().expect("test executable path");
+    built_library(archive_kind).unwrap_or_else(|message| panic!("{message}"))
+}
+
+fn built_library(archive_kind: Archive) -> Result<PathBuf, String> {
+    static PRODUCT: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    static CHECKING: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    static TEST: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    let cell = match archive_kind {
+        Archive::Product => &PRODUCT,
+        Archive::Checking => &CHECKING,
+        Archive::Test => &TEST,
+    };
+    cell.get_or_init(|| build_static_library(archive_kind))
+        .clone()
+}
+
+fn build_static_library(archive_kind: Archive) -> Result<PathBuf, String> {
+    let executable =
+        std::env::current_exe().map_err(|error| format!("test executable path: {error}"))?;
     let profile_directory = executable
         .parent()
         .and_then(Path::parent)
-        .expect("profile directory above deps");
-    let target_directory = profile_directory.parent().expect("target directory");
-    let profile = profile_directory.file_name().and_then(|name| name.to_str());
+        .ok_or("no profile directory above deps")?;
+    let target_directory = profile_directory.parent().ok_or("no target directory")?;
+    let profile = profile_directory
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("profile directory has no name")?;
     let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     build.args(["build", "--locked", "-p", "rill-runtime", "--target-dir"]);
     let mut archive = match archive_kind {
@@ -208,19 +229,21 @@ fn static_library(archive_kind: Archive) -> PathBuf {
         }
     };
     build.current_dir(env!("CARGO_MANIFEST_DIR"));
-    match profile {
-        Some("debug") => {}
-        Some(name) => {
-            build.args(["--profile", name]);
-        }
-        None => panic!("profile directory has no name"),
+    if profile != "debug" {
+        build.args(["--profile", profile]);
     }
-    let status = build.status().expect("cargo build of the runtime");
-    assert!(status.success(), "cargo build of the runtime failed");
-    archive.push(profile.expect("profile directory has a name"));
+    let status = build
+        .status()
+        .map_err(|error| format!("cargo build of the runtime did not start: {error}"))?;
+    if !status.success() {
+        return Err("cargo build of the runtime failed".to_string());
+    }
+    archive.push(profile);
     archive.push("librill_runtime.a");
-    assert!(archive.exists(), "{} was not built", archive.display());
-    archive
+    if !archive.exists() {
+        return Err(format!("{} was not built", archive.display()));
+    }
+    Ok(archive)
 }
 
 fn build_executable(name: &str, checking: bool) -> PathBuf {
@@ -643,35 +666,42 @@ bool (*const rill_tests[])(void) = { past_the_entry_stack };
 "#;
 
 fn test_executable(scenario: &str) -> PathBuf {
-    static BUILT: Mutex<BTreeMap<String, PathBuf>> = Mutex::new(BTreeMap::new());
-    let mut built = BUILT.lock().unwrap();
-    built
-        .entry(scenario.to_string())
-        .or_insert_with(|| build_test_executable(scenario))
-        .clone()
+    static BUILT: Mutex<BTreeMap<String, Result<PathBuf, String>>> = Mutex::new(BTreeMap::new());
+    let built = {
+        let mut built = BUILT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        built
+            .entry(scenario.to_string())
+            .or_insert_with(|| build_test_executable(scenario))
+            .clone()
+    };
+    built.unwrap_or_else(|message| panic!("{message}"))
 }
 
-fn build_test_executable(scenario: &str) -> PathBuf {
+fn build_test_executable(scenario: &str) -> Result<PathBuf, String> {
+    let archive = built_library(Archive::Test)?;
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("harness-test-entry");
-    fs::create_dir_all(&directory).unwrap();
+    fs::create_dir_all(&directory).map_err(|error| format!("harness directory: {error}"))?;
     let source = directory.join("expectations.c");
-    fs::write(&source, EXPECTATIONS).unwrap();
+    fs::write(&source, EXPECTATIONS).map_err(|error| format!("expectations source: {error}"))?;
     let program = directory.join(scenario.to_lowercase());
     let output = Command::new("cc")
         .arg(format!("-D{scenario}"))
         .arg("-o")
         .arg(&program)
         .arg(&source)
-        .arg(static_library(Archive::Test))
+        .arg(archive)
         .args(NATIVE_LIBS)
         .output()
-        .expect("host cc");
-    assert!(
-        output.status.success(),
-        "cc failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    program
+        .map_err(|error| format!("host cc: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cc failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(program)
 }
 
 struct TestRun {
