@@ -4,15 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Explicit homes keep nested mise commands on the same Rustup provider.
 env:
@@ -24,18 +24,18 @@ env:
 
 jobs:
   native:
-    name: "Test: Native acceptance (${{ github.event.action == 'labeled' && github.event.label.name != 'ci:macos' && 'unrelated label' || matrix.os }})"
-    if: github.event.action != 'labeled' || github.event.label.name == 'ci:macos'
+    name: "Test: Native acceptance (${{ matrix.os }})"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON(github.event.action == 'labeled'
-            && '[{"os":"macos-15","llvm":"macos-arm64"},{"os":"macos-15-intel","llvm":"macos-x64"}]'
-            || '[{"os":"ubuntu-24.04","llvm":"linux-x64"},{"os":"ubuntu-24.04-arm","llvm":"linux-arm64"}]') }}
+        include:
+          - os: ubuntu-24.04
+            llvm: linux-x64
+          - os: ubuntu-24.04-arm
+            llvm: linux-arm64
 
     steps:
       # A pull request run checks out the merge commit. Its first parent is the
@@ -48,7 +48,7 @@ jobs:
       - name: "Setup: Decide whether native paths changed"
         id: scope
         env:
-          FILTER_PATHS: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && !startsWith(github.head_ref, 'integration/') }}
+          FILTER_PATHS: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}
         run: |
           native=true
           if [ "$FILTER_PATHS" = true ]; then
@@ -56,7 +56,7 @@ jobs:
             files=$(git diff --name-only HEAD^1 HEAD)
             while IFS= read -r file; do
               case "$file" in
-                crates/* | stdlib/* | runtime/* | tests/* | prototypes/* | tools/llvm/* | tools/doctor.py | tools/unavailable.py | tools/stage_typed_installation.py | Cargo.toml | Cargo.lock | mise.toml | mise.lock | .github/workflows/native.yml) native=true ;;
+                crates/* | stdlib/* | runtime/* | tests/* | prototypes/* | tools/llvm/* | tools/doctor.py | tools/unavailable.py | tools/stage_typed_installation.py | Cargo.toml | Cargo.lock | mise.toml | mise.lock | .github/workflows/native.yml | .github/workflows/macos.yml | .github/actions/native/*) native=true ;;
               esac
             done <<< "$files"
           fi
@@ -87,41 +87,11 @@ jobs:
           restore-keys: |
             cargo-native-${{ matrix.os }}-lock-
 
-      - name: "Setup: Install the trimmed LLVM"
+      - name: "Test: Native acceptance"
         if: steps.scope.outputs.native == 'true'
-        run: mise run setup:llvm
-
-      - name: "Test: Run the LLVM backend smoke"
-        if: steps.scope.outputs.native == 'true'
-        env:
-          LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ matrix.llvm }}
-          LLVM_SYS_231_STRICT_VERSIONING: "1"
-        run: mise run test:codegen-llvm
-
-      - name: "Build: Stage the prototypes installation"
-        if: steps.scope.outputs.native == 'true'
-        env:
-          LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ matrix.llvm }}
-          LLVM_SYS_231_STRICT_VERSIONING: "1"
-        run: mise run build:prototypes
-
-      - name: "Test: Run the prototype acceptance through the staged rill"
-        if: steps.scope.outputs.native == 'true'
-        env:
-          LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ matrix.llvm }}
-          LLVM_SYS_231_STRICT_VERSIONING: "1"
-        run: mise run test:prototypes
-
-      - name: "Test: Verify native runtime acceptance is unavailable"
-        if: steps.scope.outputs.native == 'true'
-        run: |
-          status=0
-          output=$(mise run test:runtime 2>&1) || status=$?
-          printf '%s\n' "$output"
-          if [ "$status" -ne 2 ] || ! grep -qF 'test:runtime is not implemented in this scaffold' <<<"$output"; then
-            echo "::error::test:runtime no longer reports the scaffold stub (exit $status). Replace this assertion with the real acceptance run."
-            exit 1
-          fi
+        uses: ./.github/actions/native
+        with:
+          llvm: ${{ matrix.llvm }}
 
       - name: "Build and test: Verify the product gates stop at the unavailable build task"
         if: github.event_name == 'workflow_dispatch'
