@@ -985,6 +985,50 @@ fn a_built_panic_exits_101_when_run_directly() {
     );
 }
 
+fn scripted_cc(workspace: &Workspace, script: &str) -> String {
+    let directory = workspace.work.join("fake-bin");
+    fs::create_dir_all(&directory).unwrap();
+    let cc = directory.join("cc");
+    fs::write(&cc, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    directory.into_os_string().into_string().unwrap()
+}
+
+#[test]
+fn a_cc_that_fails_to_link_exits_one_as_an_io_failure_with_its_output_and_leaves_no_executable() {
+    let workspace = Workspace::new("cc-fails");
+    let entry = workspace.entry("hello-world.rill", HELLO);
+    let before = workspace.files();
+    let path = scripted_cc(&workspace, "echo 'link error' >&2\nexit 1");
+    for command in ["build", "run"] {
+        let output = workspace.command(&workspace.rill, &[command, &entry], Some(&path));
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        assert!(output.stdout.is_empty(), "{output:?}");
+        assert_eq!(
+            stderr(&output),
+            "error[R0604]: cc failed to link the program (exit status: 1)\nlink error\n"
+        );
+        workspace.assert_no_scratch();
+    }
+    fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
+    assert_eq!(workspace.files(), before);
+}
+
+#[test]
+fn a_built_program_that_cannot_be_started_exits_one_as_an_io_failure() {
+    let workspace = Workspace::new("not-executable");
+    let entry = workspace.entry("hello-world.rill", HELLO);
+    let path = scripted_cc(&workspace, ": > \"$2\"");
+    let output = workspace.command(&workspace.rill, &["run", &entry], Some(&path));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        "error[R0604]: cannot run the built program: Permission denied (os error 13)\n"
+    );
+    workspace.assert_no_scratch();
+}
+
 fn signal_cc(workspace: &Workspace, signal: &str) -> String {
     let directory = workspace.work.join("fake-bin");
     fs::create_dir_all(&directory).unwrap();

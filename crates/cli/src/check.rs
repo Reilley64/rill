@@ -548,6 +548,20 @@ mod tests {
     }
 
     #[test]
+    fn a_source_rejection_with_no_finding_is_a_tool_failure_with_status_three() {
+        let mut observer = Recording::default();
+        let mut failure = load_failure_with("R9000");
+        failure.findings.clear();
+        failure.message = "the rejection carries no finding".into();
+        assert_eq!(
+            load_failure(failure, &mut observer),
+            ExitCode::from(ANALYSIS_INCOMPLETE)
+        );
+        assert_eq!(observer.refused, Vec::<&str>::new());
+        assert_eq!(observer.failed, vec!["the rejection carries no finding"]);
+    }
+
+    #[test]
     fn a_loader_source_finding_is_a_refusal_not_a_tool_failure() {
         let mut observer = Recording::default();
         load_failure(load_failure_with("R0001"), &mut observer);

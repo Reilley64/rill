@@ -525,7 +525,7 @@ mod tests {
         let report = report(&[Outcome::Pass], Ending::Impossible(Impossible::Malformed));
         assert_eq!(
             render(&expectations(), &report, PRIMARY_REPORT_LIMIT),
-            "rill: the test program's records cannot be correct: a line is not a record; this is a tool failure, not a test result\n"
+            "error[R9000]: the test program's records cannot be correct: a line is not a record; this is a tool failure, not a test result\n"
         );
     }
 

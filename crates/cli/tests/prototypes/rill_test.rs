@@ -1451,6 +1451,29 @@ fn failing_cc(workspace: &Workspace) -> String {
 }
 
 #[test]
+fn a_test_program_that_cannot_be_started_exits_1_as_an_io_failure_and_leaves_no_scratch() {
+    let workspace = Workspace::new("test-program-not-executable");
+    let entry = workspace.entry("main.rill", "expect false;\n");
+    let before = workspace.files();
+    let directory = workspace.work.join("fake-bin");
+    fs::create_dir_all(&directory).unwrap();
+    let cc = directory.join("cc");
+    fs::write(&cc, "#!/bin/sh\n: > \"$2\"\n").unwrap();
+    fs::set_permissions(&cc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let path = directory.into_os_string().into_string().unwrap();
+    let output = workspace.command(&workspace.rill, &["test", &entry], Some(&path));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        "error[R0604]: cannot run the test program: Permission denied (os error 13)\n"
+    );
+    workspace.assert_no_scratch();
+    fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
+    assert_eq!(workspace.files(), before);
+}
+
+#[test]
 fn a_build_that_fails_exits_1_and_runs_no_test() {
     let workspace = Workspace::new("test-build-fails");
     let entry = workspace.entry("main.rill", "expect false;\n");
@@ -1460,7 +1483,7 @@ fn a_build_that_fails_exits_1_and_runs_no_test() {
         (
             "a cc that fails",
             path.as_str(),
-            "rill: cc failed to link the program (exit status: 1)\nlink error\n",
+            "error[R0604]: cc failed to link the program (exit status: 1)\nlink error\n",
         ),
         (
             "no cc",
