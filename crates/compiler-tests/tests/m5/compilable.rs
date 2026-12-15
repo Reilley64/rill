@@ -725,6 +725,72 @@ fn the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly()
     );
 }
 
+const ADD: &str = "function add(a: i32, b: i32): i32 { return a + b; }\n";
+const AGAIN: &str = "function again(n: i32): i32 { return again(n); }\nlet v = again(1);\n";
+const AGAIN_GROUPED: &str =
+    "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n";
+const EVEN_ODD: &str = "function even(n: i32): i32 { return odd(n); }
+function odd(n: i32): i32 { return even(n); }
+let v = even(1);
+";
+const SHARED: &str =
+    "function leaf(): void {}\nfunction middle(): void { leaf(); }\nleaf();\nmiddle();\n";
+
+#[test]
+fn the_rule_meters_a_checked_i32_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_checked_i32_program_exactly",
+        &format!("{ADD}let ok = add(2, 3) == 5;\n"),
+        Verdict::Compilable,
+        (15429, 379),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly",
+        AGAIN,
+        Verdict::Incomplete(b"again(n)"),
+        (15847, 538),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_grouped_self_recursive_program_blocked_at_its_call_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_grouped_self_recursive_program_blocked_at_its_call_exactly",
+        AGAIN_GROUPED,
+        Verdict::Incomplete(b"again(n)"),
+        (15853, 541),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_mutually_recursive_program_blocked_at_the_closing_call_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_mutually_recursive_program_blocked_at_the_closing_call_exactly",
+        EVEN_ODD,
+        Verdict::Incomplete(b"even(n)"),
+        (16261, 563),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_body_called_from_two_bodies_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_body_called_from_two_bodies_exactly",
+        SHARED,
+        Verdict::Compilable,
+        (16216, 545),
+        Some((15768, 373)),
+    );
+}
+
 #[test]
 fn the_rule_meters_a_source_rejected_program_exactly() {
     assert_rule_cost(

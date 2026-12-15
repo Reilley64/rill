@@ -547,6 +547,56 @@ fn index<'g>(
     Ok(index)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Walk {
+    Unvisited,
+    Open,
+    Done,
+}
+
+/// The first call, walking depth first from the startup in report order, whose
+/// callee is a body the walk is still inside: the call that closes a cycle.
+/// The backend does not report a stack overflow, so a program that can recurse
+/// is not compilable yet.
+fn closing_call<'r, 'g>(
+    report: &'r GraphReport<'g>,
+    start: usize,
+    sources: &PathMap<&'g DeclarationId, usize>,
+    budget: &mut Budget,
+) -> Work<Option<Site<'g>>> {
+    budget.reserve(report.roots().len())?;
+    let mut walk = vec![Walk::Unvisited; report.roots().len()];
+    budget.reserve(1)?;
+    let mut path: Vec<(usize, usize)> = vec![(start, 0)];
+    walk[start] = Walk::Open;
+    while let Some((at, edge)) = path.last_mut() {
+        budget.step(1)?;
+        let at = *at;
+        let Some(dependency) = report.roots()[at].dependencies().get(*edge) else {
+            walk[at] = Walk::Done;
+            path.pop();
+            continue;
+        };
+        *edge += 1;
+        if !matches!(follow(dependency), Ok(Follow::Body)) {
+            continue;
+        }
+        let Some(&callee) = sources.get(dependency.declaration, budget)? else {
+            continue;
+        };
+        match walk[callee] {
+            Walk::Open => return Ok(Some(dependency.site)),
+            Walk::Done => {}
+            Walk::Unvisited => {
+                walk[callee] = Walk::Open;
+                budget.reserve(1)?;
+                path.push((callee, 0));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Decide whether the program that `report` describes may be compiled.
 /// `graph` is the loaded graph the report was built from; it names the entry
 /// whose startup is the program's start. `typed` is the typed report the
@@ -606,15 +656,20 @@ fn decide<'r, 'g>(
     let disposers = index(report.active_disposers(), budget)?;
 
     budget.reserve(report.roots().len())?;
-    let mut seen_sources = vec![false; report.roots().len()];
+    let mut seen_sources: Vec<Option<usize>> = vec![None; report.roots().len()];
     budget.reserve(report.active_disposers().len())?;
     let mut seen_disposers = vec![false; report.active_disposers().len()];
-    seen_sources[start] = true;
+    seen_sources[start] = Some(0);
+    let mut discovered = 1;
     budget.reserve(1)?;
     let mut queue = VecDeque::from([Node::Source(start)]);
     let mut bodies: Vec<(Node, CheckedBody<'r, 'g>)> = Vec::new();
+    let mut backward = false;
+    let mut visiting = 0;
     while let Some(node) = queue.pop_front() {
         budget.step(1)?;
+        let current = visiting;
+        visiting += 1;
         let root = match node {
             Node::Source(at) => &report.roots()[at],
             Node::Disposer(at) => &report.active_disposers()[at],
@@ -667,11 +722,21 @@ fn decide<'r, 'g>(
                     site: dependency.site,
                 }));
             };
-            let seen = match next {
-                Node::Source(at) => &mut seen_sources[at],
-                Node::Disposer(at) => &mut seen_disposers[at],
+            let first_seen = match next {
+                Node::Source(at) => match seen_sources[at] {
+                    Some(order) => {
+                        backward |= order <= current;
+                        false
+                    }
+                    None => {
+                        seen_sources[at] = Some(discovered);
+                        true
+                    }
+                },
+                Node::Disposer(at) => !std::mem::replace(&mut seen_disposers[at], true),
             };
-            if !std::mem::replace(seen, true) {
+            if first_seen {
+                discovered += 1;
                 budget.reserve(1)?;
                 queue.push_back(next);
             }
@@ -703,6 +768,10 @@ fn decide<'r, 'g>(
         if let Some(site) = first_unadmitted_instance(&bodies, at, &facts, &mut shapes, budget)? {
             return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
         }
+    }
+
+    if backward && let Some(site) = closing_call(report, start, &sources, budget)? {
+        return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
     }
 
     budget.reserve(bodies.len())?;
