@@ -76,6 +76,11 @@ description = "Run the repin:report pass and print only counts per family (moved
 depends = ["doctor"]
 run = "python tools/repin.py count"
 
+[tasks."clean:merged-targets"]
+description = "Remove target/ of each linked worktree whose HEAD is merged into origin/main or an origin/integration/* branch, skipping a target/ written in the last 60 minutes, and print each path removed and the bytes freed"
+depends = ["doctor"]
+run = "python tools/clean_merged_targets.py"
+
 [tasks."probe:m5"]
 description = "Print the ownership pipeline's verdicts for the `=== name` sections of a sources file in both load modes (mise run probe:m5 -- <sources file>)"
 depends = ["doctor"]
