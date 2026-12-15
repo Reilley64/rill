@@ -1,7 +1,10 @@
 mod check;
 #[cfg(feature = "llvm")]
 mod compile;
-#[expect(dead_code, reason = "called by rill test")]
+#[cfg_attr(
+    not(feature = "llvm"),
+    expect(dead_code, reason = "called by rill test")
+)]
 mod driver;
 #[cfg_attr(
     not(feature = "llvm"),
@@ -10,6 +13,8 @@ mod driver;
 mod interrupt;
 #[cfg(feature = "llvm")]
 mod native_libs;
+#[cfg(feature = "llvm")]
+mod report;
 #[cfg_attr(
     all(not(feature = "llvm"), not(test)),
     expect(dead_code, reason = "used by build and run")
@@ -36,9 +41,9 @@ Commands:
                    Build an executable, ./<entry stem> by default
   run <entry> [<argument>...]
                    Build and run a program, then delete the executable
+  test <entry>     Build and run the expectations, then delete the executable
 
 Commands (not implemented):
-  test [<entry>]   Check and run expectations
   lsp             Start the language server
 
 Global commands:
@@ -54,7 +59,19 @@ with the runtime archive of that layout through the host cc. run passes every
 argument after the entry to the program untouched, with the entry as argument
 zero, and exits with the program's status, or 128 plus the signal number when
 a signal ends it. SIGINT or SIGTERM sent to run stops the program, deletes the
-executable and exits 130 or 143. build and run leave no executable on a failure. The other
+executable and exits 130 or 143. build and run leave no executable on a failure.
+test checks the program in test mode, builds one executable that evaluates every
+expectation of the loaded modules in order and links it with the test runtime
+archive of that layout, runs it with no arguments and the standard streams
+inherited, deletes it and prints a report on standard error: one line for each
+expectation (its location, pass or fail, and for a failure its expression text),
+then the counts discovered, evaluated, passed and failed. A panic or a signal
+that ends the test program is reported as an early end naming the first
+expectation without a result. test takes no option and nothing after the entry,
+and exits 0 when every expectation passed, 1 when one failed or the program
+ended early, and 3 when the test program writes a result that cannot be correct.
+SIGINT or SIGTERM sent to test stops the program, writes the report of the
+results read and exits 130 or 143. The other
 commands do not read source files, generate code, execute user code, run
 expectations, or start an LSP server, and do not open
 entry paths.
@@ -62,7 +79,7 @@ entry paths.
 Help and version exit 0. check exits 0 for a compilable program, 1 for a
 source finding or a valid program the compiler cannot compile yet (R0605), 2
 for an invalid invocation such as an unreadable entry, and 3 when analysis
-stops at a limit and is incomplete. build and run use the same statuses, exit
+stops at a limit and is incomplete. build, run and test use the same statuses, exit
 1 when cc is missing or fails, and exit 3 when the backend fails. Invalid
 invocations and unavailable
 commands exit 2 with an explanation on stderr. Unavailability is a scaffold
@@ -157,7 +174,9 @@ fn main() -> ExitCode {
                 #[cfg(feature = "llvm")]
                 ("run", Some(entry)) => compile::run(entry, &raw[2..], check_allocations),
                 #[cfg(feature = "llvm")]
-                ("build" | "run", None) => fail(&format!(
+                ("test", Some(entry)) => compile::test(entry),
+                #[cfg(feature = "llvm")]
+                ("build" | "run" | "test", None) => fail(&format!(
                     "{command} expects an entry path; use 'rill --help'"
                 )),
                 _ => unavailable(command),

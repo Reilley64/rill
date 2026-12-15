@@ -9,6 +9,8 @@ use std::process::{Command, Output};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+#[path = "prototypes/rill_test.rs"]
+mod rill_test;
 mod support;
 
 use support::{Installation, TARGET};

@@ -13,14 +13,14 @@ pub const SIGNAL_STATUS: u8 = 128;
 struct State {
     scratch: Option<PathBuf>,
     child: Option<u32>,
-    reporting: bool,
+    reporting: u32,
     received: Option<c_int>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     scratch: None,
     child: None,
-    reporting: false,
+    reporting: 0,
     received: None,
 });
 
@@ -56,7 +56,7 @@ pub fn exit_on_signals() -> io::Result<()> {
                 // SAFETY: `kill` takes a process id and a signal number and touches no memory.
                 unsafe { libc::kill(child, signal) };
             }
-            if state.reporting {
+            if state.reporting > 0 {
                 state.received.get_or_insert(signal);
                 continue;
             }
@@ -99,11 +99,15 @@ pub fn set_child(pid: Option<u32>) {
 }
 
 pub fn report_signals() {
-    state().reporting = true;
+    state().reporting += 1;
 }
 
 pub fn finish_reporting() -> Option<c_int> {
     let mut state = state();
-    state.reporting = false;
-    state.received.take()
+    state.reporting = state.reporting.saturating_sub(1);
+    if state.reporting == 0 {
+        state.received.take()
+    } else {
+        state.received
+    }
 }
