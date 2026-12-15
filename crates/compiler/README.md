@@ -27,12 +27,13 @@ The parser requires M1's `Complete` status without lexical diagnostics. It also 
 | --- | --- |
 | `Lexical` | M1 did not supply complete, error-free lexical input. Inspect the supplied `Lexed` status and diagnostics for the lexical reason. This includes unavailable lexical analysis. |
 | `InputMismatch` | The streams do not belong to this snapshot or do not partition it through exact EOF. |
-| `Syntax { expected }` | The selected grammar failed, or significant input remains. EOF failures use the snapshot's zero-width EOF span. The expectation text is an implementation diagnostic, not a new language rule or stable diagnostic-code registry. |
+| `Syntax { expected }` | The selected grammar failed, or significant input remains. EOF failures use the snapshot's zero-width EOF span. The expectation text is an implementation diagnostic, not a new language rule. |
+| `MisplacedExpectation` | An `expect` declaration appears below module top level. |
 | `ResourceLimit` | The parser exhausted an implementation budget. This is incomplete analysis, not accepted source or a language syntax restriction. |
 
 Before input validation completes, resource failures use the supplied snapshot's EOF span. They never borrow a span from an unvalidated lexical stream.
 
-Failure returns no accepted prefix or partial syntax tree. The parser inserts no delimiters and performs no editor recovery or incremental parsing. A misplaced expectation rejects with a module-level-placement expectation; no local test function is invented.
+Failure returns no accepted prefix or partial syntax tree. The parser inserts no delimiters and performs no editor recovery or incremental parsing. A misplaced expectation rejects as `MisplacedExpectation`; no local test function is invented. `FailureKind::code` gives each category its registry code: R0001 for `Lexical` and `Syntax`, R0102 for `MisplacedExpectation`, and R9000 for `InputMismatch` and `ResourceLimit`, which the loader never prints as a finding.
 
 ## Source-preserving syntax results
 
