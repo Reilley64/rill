@@ -668,10 +668,9 @@ fn assert_pin_mismatch_is_unavailable(name: &str, file: &str, message: &str) {
     let output = installation.check("");
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(
-        stderr(&output).starts_with(&format!("error[R0602]: {message}")),
-        "{}",
-        stderr(&output)
+    assert_eq!(
+        stderr(&output),
+        format!("error[R0602]: {message}: {}\n", path.display())
     );
 }
 

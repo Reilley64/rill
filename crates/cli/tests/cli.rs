@@ -63,6 +63,21 @@ fn help_is_real_and_describes_scaffold_status() {
 }
 
 #[test]
+fn help_names_every_code_a_driver_message_prints_in_one_paragraph() {
+    let output = rill(&["--help"]);
+    let help = std::str::from_utf8(&output.stdout).expect("UTF-8 help");
+    let paragraph = "\
+A driver message prints as error[R0603] (an invalid invocation), error[R0604]
+(an input, artifact or report that cannot be read or written), error[R0602]
+(an unavailable command or toolchain) or error[R9000] (an internal tool
+failure, status 3), followed by the message and no location. A limit that
+stops analysis prints a rill: analysis is incomplete line with status 3 and no
+code.
+";
+    assert_eq!(help.matches(paragraph).count(), 1, "{help}");
+}
+
+#[test]
 fn version_uses_the_package_version() {
     for spelling in ["version", "--version", "-V"] {
         let output = rill(&[spelling]);

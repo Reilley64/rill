@@ -33,8 +33,22 @@ use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+macro_rules! driver_messages {
+    () => {
+        "\
+A driver message prints as error[R0603] (an invalid invocation), error[R0604]
+(an input, artifact or report that cannot be read or written), error[R0602]
+(an unavailable command or toolchain) or error[R9000] (an internal tool
+failure, status 3), followed by the message and no location. A limit that
+stops analysis prints a rill: analysis is incomplete line with status 3 and no
+code.
+"
+    };
+}
+
 #[cfg(feature = "llvm")]
-const HELP: &str = "\
+const HELP: &str = concat!(
+    "\
 Rill compiler scaffold
 
 Usage: rill <command> [<entry>]
@@ -104,15 +118,13 @@ commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
 
-A driver message prints as error[R0603] (an invalid invocation), error[R0604]
-(an input, artifact or report that cannot be read or written) or error[R0602]
-(an unavailable command or toolchain), followed by the message and no location.
-A limit that stops analysis prints a rill: analysis is incomplete line with
-status 3 and no code.
-";
+",
+    driver_messages!()
+);
 
 #[cfg(not(feature = "llvm"))]
-const HELP: &str = "\
+const HELP: &str = concat!(
+    "\
 Rill compiler scaffold
 
 Usage: rill <command> [<entry>]
@@ -148,12 +160,9 @@ commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
 
-A driver message prints as error[R0603] (an invalid invocation), error[R0604]
-(an input, artifact or report that cannot be read or written) or error[R0602]
-(an unavailable command or toolchain), followed by the message and no location.
-A limit that stops analysis prints a rill: analysis is incomplete line with
-status 3 and no code.
-";
+",
+    driver_messages!()
+);
 
 fn main() -> ExitCode {
     #[cfg_attr(not(feature = "llvm"), allow(unused_mut))]
@@ -262,6 +271,14 @@ fn build(entry: &str, options: &[&str], check_allocations: bool) -> ExitCode {
 }
 
 #[cfg(feature = "llvm")]
+fn positive_count(text: &str) -> Option<usize> {
+    if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok().filter(|&count| count > 0)
+}
+
+#[cfg(feature = "llvm")]
 fn test(rest: &[&str]) -> ExitCode {
     let (mut format, mut file, mut limit, mut index) = (None, None, None, 0);
     while let Some(&option) = rest.get(index) {
@@ -284,10 +301,10 @@ fn test(rest: &[&str]) -> ExitCode {
         }
         index += 2;
     }
-    let limit = match limit.map(|count| count.parse::<usize>()) {
+    let limit = match limit.map(positive_count) {
         None => None,
-        Some(Ok(count)) if count > 0 => Some(count),
-        Some(_) => return fail("--max-diagnostics expects a positive count; use 'rill --help'"),
+        Some(Some(count)) => Some(count),
+        Some(None) => return fail("--max-diagnostics expects a positive count; use 'rill --help'"),
     };
     let jsonl = match format {
         None | Some("human") => false,
