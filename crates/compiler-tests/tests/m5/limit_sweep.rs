@@ -2,7 +2,7 @@ use super::*;
 use crate::limit::{Measured, Triple};
 use compiler::analysis::conversions::{PairRequest, RoleHypothesis, analyze_conversions};
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
-use compiler::analysis::generics::analyze_generics;
+use compiler::analysis::generics::{GenericReport, OutputAgreement, analyze_generics};
 use compiler::analysis::ordinary::{InputContract::Established, analyze_ordinary, select_inputs};
 use compiler::analysis::ownership::{analyze_ownership, lower_body, lower_root};
 use compiler::analysis::scalars::{BodyOwner, check_scalars};
@@ -353,6 +353,57 @@ fn library_entries(sweeps: &mut Sweeps, body: &str, known: &mut usize) {
             )
         });
     }
+}
+
+fn publishes_a_disagreement(graph: &Graph, report: &GenericReport<'_>) -> bool {
+    let disagrees =
+        |agreement: &OutputAgreement<'_>| matches!(agreement, OutputAgreement::Disagrees { .. });
+    graph.modules().iter().any(|module| {
+        (0..module.syntax.nodes.len()).any(|node| {
+            report
+                .ordinary_call(module, node)
+                .unwrap()
+                .is_some_and(|call| disagrees(&call.output_agreement))
+                || report
+                    .ordinary_value(module, node)
+                    .unwrap()
+                    .is_some_and(|value| disagrees(&value.output_agreement))
+        })
+    })
+}
+
+#[test]
+fn every_reader_of_a_finished_run_publishes_an_output_disagreement() {
+    let source = format!("import std::convert::into; {} {TAIL}", LIBRARY_SOURCES[4]);
+    let fixture = Fixture::new(&source);
+    let graph = fixture.load();
+    let limits = AnalysisLimits::default();
+
+    let typed = analyze_typed(&graph, limits).expect_finished("the default limits finish");
+    let generics =
+        analyze_generics(typed.inventory(), limits).expect_finished("the default limits finish");
+    let roles = [RoleHypothesis::Infallible(standard_export(&graph, "into"))];
+    let conversions = analyze_conversions(typed.inventory(), &roles, limits)
+        .unwrap()
+        .expect_finished("the default limits finish");
+    let bodies = conversions
+        .bodies(limits)
+        .expect_finished("the default limits finish");
+
+    let silent: Vec<&str> = [
+        ("the typed report's bodies()", typed.bodies()),
+        ("analyze_generics", &generics),
+        ("ConversionReport::bodies", &bodies),
+    ]
+    .into_iter()
+    .filter(|(_, report)| !publishes_a_disagreement(&graph, report))
+    .map(|(reader, _)| reader)
+    .collect();
+    assert_eq!(
+        silent,
+        Vec::<&str>::new(),
+        "readers that lose the disagreement of a finished run"
+    );
 }
 
 const CHECK_SOURCES: [&str; 4] = [
