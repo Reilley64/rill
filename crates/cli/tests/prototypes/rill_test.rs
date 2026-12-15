@@ -1386,7 +1386,16 @@ fn max_diagnostics_that_is_not_a_positive_count_exits_2_before_anything_is_check
     let workspace = Workspace::new("test-limit-invalid");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
     let before = workspace.files();
-    for value in ["0", "-1", "many", "", "1.5", "99999999999999999999999"] {
+    for value in [
+        "0",
+        "-1",
+        "+5",
+        "+0",
+        "many",
+        "",
+        "1.5",
+        "99999999999999999999999",
+    ] {
         let output = workspace.rill(&["test", "--max-diagnostics", value, &entry]);
         assert_eq!(
             output.status.code(),

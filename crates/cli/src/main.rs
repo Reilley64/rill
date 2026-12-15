@@ -271,6 +271,14 @@ fn build(entry: &str, options: &[&str], check_allocations: bool) -> ExitCode {
 }
 
 #[cfg(feature = "llvm")]
+fn positive_count(text: &str) -> Option<usize> {
+    if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok().filter(|&count| count > 0)
+}
+
+#[cfg(feature = "llvm")]
 fn test(rest: &[&str]) -> ExitCode {
     let (mut format, mut file, mut limit, mut index) = (None, None, None, 0);
     while let Some(&option) = rest.get(index) {
@@ -293,10 +301,10 @@ fn test(rest: &[&str]) -> ExitCode {
         }
         index += 2;
     }
-    let limit = match limit.map(|count| count.parse::<usize>()) {
+    let limit = match limit.map(positive_count) {
         None => None,
-        Some(Ok(count)) if count > 0 => Some(count),
-        Some(_) => return fail("--max-diagnostics expects a positive count; use 'rill --help'"),
+        Some(Some(count)) => Some(count),
+        Some(None) => return fail("--max-diagnostics expects a positive count; use 'rill --help'"),
     };
     let jsonl = match format {
         None | Some("human") => false,
