@@ -405,13 +405,13 @@ fn an_unsupported_shape_exits_one_with_r0605_and_its_span() {
 #[test]
 fn a_shape_the_backend_does_not_lower_exits_one_with_r0605_and_its_exact_report() {
     let installation = Installation::stage("backend-shape");
-    let output = installation.check("let flag = true;\n");
+    let output = installation.check("let flag = true == true;\n");
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
         (1, 12),
-        ("let flag = true;", "true"),
+        ("let flag = true == true;", "true == true"),
     );
 }
 
@@ -756,5 +756,156 @@ fn the_unsupported_shape_assertion_reads_a_clean_program_as_checked() {
             "analysis test_mode=false completion=Checked findings=[]",
             "analysis test_mode=true completion=Checked findings=[]"
         ]
+    );
+}
+
+const RESULT_IMPORT: &str = "import std::result::{Result, Ok};\n";
+const OK_FUNCTION: &str = "function ok(): Result<bool, string> { return Ok(true); }\n";
+
+fn assert_one_finding(
+    test: &str,
+    source: &str,
+    (code, message): (&str, &str),
+    (line, column, width): (usize, usize, usize),
+) {
+    let text = source.lines().nth(line - 1).unwrap().to_owned();
+    assert_reports(test, source, |installation| {
+        diagnostic(
+            installation,
+            (code, message),
+            (line, &text),
+            (column, width),
+        )
+    });
+}
+
+#[test]
+fn a_break_or_continue_outside_a_loop_is_a_transfer_without_a_target() {
+    let message = "a break or continue must be inside a loop of the same function";
+    assert_one_finding(
+        "break-outside-loop",
+        "function f(): void { break; }\n",
+        ("R0110", message),
+        (1, 22, 6),
+    );
+    assert_one_finding(
+        "continue-outside-loop",
+        "function f(): void { continue; }\n",
+        ("R0110", message),
+        (1, 22, 9),
+    );
+}
+
+#[test]
+fn a_return_at_startup_is_a_transfer_without_a_target() {
+    assert_one_finding(
+        "return-at-startup",
+        "return;\n",
+        ("R0110", "a return must be inside a function"),
+        (1, 1, 7),
+    );
+}
+
+#[test]
+fn a_propagation_no_enclosing_function_can_receive_is_a_transfer_without_a_target() {
+    let message = "no enclosing function can receive the failure this ? passes on";
+    let option =
+        "import std::option::Option;\nfunction o(): Option<i32> { return Option.Some(1i32); }\n";
+    let cases = [
+        (
+            "propagate-at-startup",
+            format!("{RESULT_IMPORT}{OK_FUNCTION}let x = ok()?;\n"),
+            (3, 9, 5),
+        ),
+        (
+            "propagate-in-expectation",
+            format!("{RESULT_IMPORT}{OK_FUNCTION}expect ok()?;\n"),
+            (3, 8, 5),
+        ),
+        (
+            "propagate-in-non-result-function",
+            format!(
+                "{RESULT_IMPORT}{OK_FUNCTION}function f(): i32 {{ let x = ok()?; return 1i32; }}\n"
+            ),
+            (3, 29, 5),
+        ),
+        (
+            "propagate-option-in-result-function",
+            format!(
+                "{RESULT_IMPORT}{option}function f(): Result<i32, string> {{ let x = o()?; return Ok(x); }}\n"
+            ),
+            (4, 45, 4),
+        ),
+        (
+            "infix-in-non-result-function",
+            format!(
+                "{RESULT_IMPORT}{OK_FUNCTION}function f(): i32 {{ let x = ok() ? \"e\"; return 1i32; }}\n"
+            ),
+            (3, 29, 10),
+        ),
+    ];
+    for (name, source, place) in cases {
+        assert_one_finding(name, &source, ("R0110", message), place);
+    }
+}
+
+#[test]
+fn a_propagation_on_something_that_is_not_an_owned_result_or_option_is_a_type_mismatch() {
+    let message = "a ? needs an owned Result or Option, which this is not";
+    let cases = [
+        (
+            "propagate-i32",
+            format!(
+                "{RESULT_IMPORT}function f(): Result<i32, string> {{ let x = 1i32?; return Ok(x); }}\n"
+            ),
+            (2, 45, 5),
+        ),
+        (
+            "propagate-user-type",
+            format!(
+                "{RESULT_IMPORT}type Local = {{}};\nfunction f(l: Local): Result<i32, string> {{ let x = l?; return Ok(1i32); }}\n"
+            ),
+            (3, 53, 2),
+        ),
+        (
+            "propagate-borrowed-result",
+            format!(
+                "{RESULT_IMPORT}function f(r: &Result<i32, string>): Result<i32, string> {{ let x = r?; return Ok(1i32); }}\n"
+            ),
+            (2, 68, 2),
+        ),
+        (
+            "infix-left-not-result",
+            format!(
+                "{RESULT_IMPORT}function f(): Result<i32, string> {{ let x = 1i32 ? \"e\"; return Ok(x); }}\n"
+            ),
+            (2, 45, 10),
+        ),
+    ];
+    for (name, source, place) in cases {
+        assert_one_finding(name, &source, ("R0100", message), place);
+    }
+}
+
+#[test]
+fn a_guard_that_binds_an_error_on_an_option_is_a_type_mismatch() {
+    assert_one_finding(
+        "guard-error-on-option",
+        "import std::option::Option;\nfunction o(): Option<i32> { return Option.Some(1i32); }\nfunction f(): void { guard let x = o() else (e) { return; } }\n",
+        (
+            "R0100",
+            "an error name needs a Result, and an Option has no error",
+        ),
+        (3, 46, 1),
+    );
+}
+
+#[test]
+fn an_err_whose_cause_is_not_an_err_is_a_type_mismatch() {
+    assert_one_finding(
+        "err-cause-not-err",
+        "import std::result::{Result, Err};\nfunction f(): Result<i32, string> { return Err(\"a\", 1i32); }\n",
+        ("R0100", "the cause of an Err must itself be an Err"),
+        (2, 53, 4),
     );
 }

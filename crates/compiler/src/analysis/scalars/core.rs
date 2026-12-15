@@ -230,7 +230,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             if !matches!(container, TypeTerm::Parameter { .. })
                 && primitive_name(ty) != Some("never")
             {
-                self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                self.finding(module, node, ScalarFindingKind::PropagationOperand)?;
                 inference.slots.get_mut(&node).unwrap().blocked = true;
             }
             return Ok(None);
@@ -252,7 +252,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             )
         } else {
             if self.option.is_some() && self.result.is_some() {
-                self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                self.finding(module, node, ScalarFindingKind::PropagationOperand)?;
                 inference.slots.get_mut(&node).unwrap().blocked = true;
             }
             return Ok(None);
@@ -262,12 +262,17 @@ impl<'r, 'g> Checker<'r, 'g> {
             arguments: returned_args,
         } = result.as_ref()
         else {
-            self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+            self.finding(module, node, ScalarFindingKind::PropagationWithoutTarget)?;
             inference.slots.get_mut(&node).unwrap().blocked = true;
             return Ok(None);
         };
-        if access != data::Access::Owned || declaration != returned {
-            self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+        if access != data::Access::Owned {
+            self.finding(module, node, ScalarFindingKind::PropagationOperand)?;
+            inference.slots.get_mut(&node).unwrap().blocked = true;
+            return Ok(None);
+        }
+        if declaration != returned {
+            self.finding(module, node, ScalarFindingKind::PropagationWithoutTarget)?;
             inference.slots.get_mut(&node).unwrap().blocked = true;
             return Ok(None);
         }
@@ -314,7 +319,7 @@ impl<'r, 'g> Checker<'r, 'g> {
             })
         });
         if !valid {
-            self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+            self.finding(module, node, ScalarFindingKind::PropagationWithoutTarget)?;
         }
         Ok(valid)
     }
@@ -523,7 +528,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         self.pending_binder(binding, context)?;
                     }
                 } else {
-                    self.finding(module, children[1], ScalarFindingKind::InvalidTarget)?;
+                    self.finding(module, children[1], ScalarFindingKind::GuardErrorOnOption)?;
                     self.pending_binder(binding, context)?;
                 }
             } else {

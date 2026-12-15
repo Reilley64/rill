@@ -503,3 +503,105 @@ function viaField(): i32 {
         ],
     );
 }
+
+const LITERAL_SUMS: &str = r#"
+function bare(): i32 { return 1i32 + 2i32; }
+function grouped(): i32 { return (((1i32 + 2i32))); }
+function localLeft(a: i32): i32 { return a + 2i32; }
+function localRight(a: i32): i32 { return 1i32 + a; }
+"#;
+
+const LITERAL_SUM_SIBLINGS: &str = r#"
+type Pair = { left: i32; right: i32 };
+function literalThenField(pair: Pair): i32 { return 1i32 + pair.left; }
+function groupedFieldLiteral(pair: Pair): i32 { return ((pair.left)) + (1i32); }
+function productThenLiteral(a: i32): i32 { return a * 2i32 + 1i32; }
+function literalThenProduct(a: i32): i32 { return 1i32 + a * 2i32; }
+function wideLiterals(): i64 { return 1i64 + 2i64; }
+function negatedLiteral(a: i32): i32 { return a + -1i32; }
+"#;
+
+#[test]
+fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
+    probe(
+        "o05_field_arithmetic::i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps",
+        LITERAL_SUMS,
+        |_, module, receipt| {
+            let mut depths = Vec::new();
+            for (name, work, entries, depth) in [
+                ("bare", 2_114, 137, 4),
+                ("grouped", 2_123, 137, 7),
+                ("localLeft", 2_100, 128, 4),
+                ("localRight", 2_100, 128, 4),
+            ] {
+                let decl = named(module, name);
+                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let stats = statistics(work, entries, depth);
+                let (exact, short) = caps(stats);
+                let target = query(exact);
+                assert_eq!(target.completion(), Completion::Checked, "{name}");
+                crate::limit::assert_stats(target.statistics(), stats, name);
+                assert!(target.findings().is_empty() && target.blocked_at().is_none());
+                for cap in short {
+                    crate::limit::assert_body_limit(&query(cap));
+                }
+                depths.push(depth);
+            }
+            assert!(
+                depths[1] > depths[0],
+                "a grouped sum is deeper than the bare one"
+            );
+            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            for name in ["bare", "grouped", "localLeft", "localRight"] {
+                let decl = named(module, name);
+                let root = graph
+                    .roots()
+                    .iter()
+                    .find(|r| r.site().module == &module.key && r.site().node == decl.node)
+                    .unwrap();
+                assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
+            }
+        },
+    );
+}
+
+#[test]
+fn a_literal_operand_is_initialized_into_its_own_scratch_and_ended_after_the_add() {
+    outline_of(
+        "o05_field_arithmetic::a_literal_operand_is_initialized_into_its_own_scratch_and_ended_after_the_add",
+        LITERAL_SUMS,
+        "bare",
+        &[
+            "Initialize @ 1i32",
+            "Initialize @ 2i32",
+            "CheckedI32Add @ 1i32 + 2i32",
+            "None @ 1i32",
+            "None @ 2i32",
+            "Export @ return 1i32 + 2i32;",
+        ],
+    );
+}
+
+#[test]
+fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
+    keeps_parent_caps(
+        "o05_field_arithmetic::unsupported_literal_sums_keep_their_parent_caps_and_sites",
+        LITERAL_SUM_SIBLINGS,
+        statistics(194_967, 5_221, 5),
+        statistics(194_968, 5_221, 5),
+        &[
+            ("literalThenField", 2_324, 122, 3, "1i32 + pair.left"),
+            (
+                "groupedFieldLiteral",
+                2_324,
+                122,
+                3,
+                "((pair.left)) + (1i32)",
+            ),
+            ("productThenLiteral", 1_968, 63, 3, "a * 2i32 + 1i32"),
+            ("literalThenProduct", 1_968, 63, 3, "1i32 + a * 2i32"),
+            ("wideLiterals", 1_961, 57, 3, "1i64 + 2i64"),
+            ("negatedLiteral", 1_968, 63, 3, "a + -1i32"),
+        ],
+    );
+}

@@ -52,6 +52,11 @@ pub enum Shape {
     DropText,
     Branch,
     InitializeInteger,
+    InitializeBoolean,
+    /// Add two i32 values, panicking on overflow.
+    CheckedAddI32,
+    /// Compare two i32 values for equality.
+    EqualI32,
     TestVariant,
     /// Move the payload of an enum's first variant into a place.
     TakePayload,
@@ -65,6 +70,8 @@ pub enum Shape {
     ReferenceParameter,
     ScalarParameter,
     AggregateResult,
+    /// A function that returns an i32.
+    ScalarResult,
     VoidResult,
     NeverResult,
 }
@@ -95,6 +102,9 @@ impl Shape {
         Shape::DropText,
         Shape::Branch,
         Shape::InitializeInteger,
+        Shape::InitializeBoolean,
+        Shape::CheckedAddI32,
+        Shape::EqualI32,
         Shape::TestVariant,
         Shape::TakePayload,
         Shape::Export,
@@ -106,6 +116,7 @@ impl Shape {
         Shape::ReferenceParameter,
         Shape::ScalarParameter,
         Shape::AggregateResult,
+        Shape::ScalarResult,
         Shape::VoidResult,
         Shape::NeverResult,
     ];
@@ -219,6 +230,15 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
+    fn bool_literal(&self, body: usize, site: Site<'g>) -> bool {
+        self.expression(body, site).is_some_and(|expression| {
+            matches!(expression.ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "bool")
+                && expression
+                    .literal
+                    .is_some_and(|literal| matches!(literal.value, LiteralValue::Boolean(_)))
+        })
+    }
+
     fn plain_call(&self, body: usize, site: Site<'g>) -> bool {
         self.expression(body, site)
             .and_then(|expression| expression.call.as_deref())
@@ -227,16 +247,23 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     fn integer_literal(&self, body: usize, site: Site<'g>) -> bool {
         self.expression(body, site).is_some_and(|expression| {
-            matches!(expression.ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "u64")
-                && expression.literal.is_some_and(|literal| {
-                    matches!(
-                        literal.value,
-                        LiteralValue::Integer {
-                            negative: false,
-                            magnitude
-                        } if u64::try_from(magnitude).is_ok()
-                    )
-                })
+            let TypeTerm::Primitive(ty) = expression.ty.as_ref() else {
+                return false;
+            };
+            expression.literal.is_some_and(|literal| {
+                let LiteralValue::Integer {
+                    negative: false,
+                    magnitude,
+                } = literal.value
+                else {
+                    return false;
+                };
+                match ty.name() {
+                    "u64" => u64::try_from(magnitude).is_ok(),
+                    "i32" => i32::try_from(magnitude).is_ok(),
+                    _ => false,
+                }
+            })
         })
     }
 
@@ -456,6 +483,7 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     fn other_result(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<Option<Shape>> {
         Ok(match ty.as_ref() {
+            TypeTerm::Primitive(p) if p.name() == "i32" => Some(Shape::ScalarResult),
             TypeTerm::Nominal { .. }
                 if !self.is_text(ty, budget)?
                     && self.list_element(ty, budget)?.is_none()
@@ -1016,10 +1044,12 @@ fn operation<'g>(
                 None
             } else if facts.string_literal(body, site) {
                 Some(Shape::InitializeText)
+            } else if facts.integer_literal(body, site) {
+                Some(Shape::InitializeInteger)
             } else {
                 facts
-                    .integer_literal(body, site)
-                    .then_some(Shape::InitializeInteger)
+                    .bool_literal(body, site)
+                    .then_some(Shape::InitializeBoolean)
             }
         }
         Operation::TestVariant { operand, .. } => plain(operand).then_some(Shape::TestVariant),
@@ -1063,6 +1093,12 @@ fn operation<'g>(
             from,
             into: Some(into),
         } => (plain(from) && plain(into)).then_some(Shape::MoveInto),
+        Operation::CheckedI32Add { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedAddI32)
+        }
+        Operation::EqualI32 { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::EqualI32)
+        }
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
         Operation::WriteLine { text } => plain(text).then_some(Shape::WriteLine),
         Operation::Panic { message } => plain(message).then_some(Shape::Panic),
@@ -1097,8 +1133,6 @@ fn operation<'g>(
         | Operation::LookupListElement { .. }
         | Operation::EqualI32Literal { .. }
         | Operation::CheckedI32Multiply { .. }
-        | Operation::CheckedI32Add { .. }
-        | Operation::EqualI32 { .. }
         | Operation::FormatI32Template { .. }
         | Operation::CopyReferent { .. }
         | Operation::BindBorrowedMember { .. }

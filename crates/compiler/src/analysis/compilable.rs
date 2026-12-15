@@ -616,6 +616,71 @@ fn index<'g>(
     Ok(index)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Walk {
+    Unvisited,
+    Open,
+    Done,
+}
+
+fn closing_call<'g>(
+    report: &GraphReport<'g>,
+    starts: &[usize],
+    sources: &PathMap<&'g DeclarationId, usize>,
+    budget: &mut Budget,
+) -> Work<Option<Site<'g>>> {
+    budget.reserve(report.roots().len())?;
+    let mut walk = vec![Walk::Unvisited; report.roots().len()];
+    budget.reserve(1)?;
+    let mut path: Vec<(usize, usize)> = Vec::new();
+    for &start in starts {
+        if walk[start] != Walk::Unvisited {
+            continue;
+        }
+        walk[start] = Walk::Open;
+        path.push((start, 0));
+        if let Some(site) = closing_walk(report, sources, &mut walk, &mut path, budget)? {
+            return Ok(Some(site));
+        }
+    }
+    Ok(None)
+}
+
+fn closing_walk<'g>(
+    report: &GraphReport<'g>,
+    sources: &PathMap<&'g DeclarationId, usize>,
+    walk: &mut [Walk],
+    path: &mut Vec<(usize, usize)>,
+    budget: &mut Budget,
+) -> Work<Option<Site<'g>>> {
+    while let Some((at, edge)) = path.last_mut() {
+        budget.step(1)?;
+        let at = *at;
+        let Some(dependency) = report.roots()[at].dependencies().get(*edge) else {
+            walk[at] = Walk::Done;
+            path.pop();
+            continue;
+        };
+        *edge += 1;
+        if !matches!(follow(dependency), Ok(Follow::Body)) {
+            continue;
+        }
+        let Some(&callee) = sources.get(dependency.declaration, budget)? else {
+            continue;
+        };
+        match walk[callee] {
+            Walk::Open => return Ok(Some(dependency.site)),
+            Walk::Done => {}
+            Walk::Unvisited => {
+                walk[callee] = Walk::Open;
+                budget.reserve(1)?;
+                path.push((callee, 0));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Decide whether the program that `report` describes may be compiled.
 /// `graph` is the loaded graph the report was built from; it names the entry
 /// whose startup is the program's start. `typed` is the typed report the
@@ -722,18 +787,23 @@ fn reach<'r, 'g>(
     let disposers = index(report.active_disposers(), budget)?;
 
     budget.reserve(report.roots().len())?;
-    let mut seen_sources = vec![false; report.roots().len()];
+    let mut seen_sources: Vec<Option<usize>> = vec![None; report.roots().len()];
     budget.reserve(report.active_disposers().len())?;
     let mut seen_disposers = vec![false; report.active_disposers().len()];
     budget.reserve(roots.len())?;
     let mut queue = VecDeque::new();
-    for &root in roots {
-        seen_sources[root] = true;
+    for (order, &root) in roots.iter().enumerate() {
+        seen_sources[root] = Some(order);
         queue.push_back(Node::Source(root));
     }
+    let mut discovered = roots.len();
     let mut bodies: Vec<(Node, CheckedBody<'r, 'g>)> = Vec::new();
+    let mut backward = false;
+    let mut visiting = 0;
     while let Some(node) = queue.pop_front() {
         budget.step(1)?;
+        let current = visiting;
+        visiting += 1;
         let root = match node {
             Node::Source(at) => &report.roots()[at],
             Node::Disposer(at) => &report.active_disposers()[at],
@@ -786,11 +856,21 @@ fn reach<'r, 'g>(
                     site: dependency.site,
                 }));
             };
-            let seen = match next {
-                Node::Source(at) => &mut seen_sources[at],
-                Node::Disposer(at) => &mut seen_disposers[at],
+            let first_seen = match next {
+                Node::Source(at) => match seen_sources[at] {
+                    Some(order) => {
+                        backward |= order <= current;
+                        false
+                    }
+                    None => {
+                        seen_sources[at] = Some(discovered);
+                        true
+                    }
+                },
+                Node::Disposer(at) => !std::mem::replace(&mut seen_disposers[at], true),
             };
-            if !std::mem::replace(seen, true) {
+            if first_seen {
+                discovered += 1;
                 budget.reserve(1)?;
                 queue.push_back(next);
             }
@@ -818,6 +898,9 @@ fn reach<'r, 'g>(
         && let Some(site) =
             first_unadmitted_instance(&bodies, 0..roots.len(), &facts, &mut shapes, budget)?
     {
+        return Ok(Err(Blocker::Incomplete { site }));
+    }
+    if backward && let Some(site) = closing_call(report, roots, &sources, budget)? {
         return Ok(Err(Blocker::Incomplete { site }));
     }
     Ok(Ok((bodies, shapes.into_set())))
