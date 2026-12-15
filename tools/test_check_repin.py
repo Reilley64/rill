@@ -315,6 +315,41 @@ class RePinRulesTests(unittest.TestCase):
         self.repo.commit_files("Change", {TEST_FILE: TUPLES + before.replace("(1, 2, 3)", "(4, 5, 6)"), SOURCE: "pub fn a() { 1; }\n"})
         self.assertEqual(self.repo.check("--base", base)[0], 1)
 
+    def assert_a_form_before_a_pin_does_not_hide_it(self, form):
+        before = form + 'const PIN: (usize, usize, usize) = (1, 2, 3);\nconst END: &str = "z";\n'
+        self.repo.commit_files("Add\n\nA triple.", {TEST_FILE: TUPLES + before})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + before.replace("(1, 2, 3)", "(4, 5, 6)"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 1)
+
+    def test_a_raw_string_with_an_odd_number_of_inner_quotes_does_not_hide_a_pin_after_it(self):
+        self.assert_a_form_before_a_pin_does_not_hide_it('const TEXT: &str = r#"say "hi"#;\n')
+
+    def test_a_raw_string_ending_in_a_backslash_does_not_hide_a_pin_after_it(self):
+        self.assert_a_form_before_a_pin_does_not_hide_it('const TEXT: &str = r"C:\\";\n')
+
+    def test_a_block_comment_holding_a_quote_does_not_hide_a_pin_after_it(self):
+        self.assert_a_form_before_a_pin_does_not_hide_it('/* say "hi */\n')
+
+    def test_a_nested_block_comment_holding_a_quote_does_not_hide_a_pin_after_it(self):
+        self.assert_a_form_before_a_pin_does_not_hide_it('/* outer /* inner */ say " */\n')
+
+    def test_a_byte_string_and_a_raw_byte_string_do_not_hide_a_pin_after_them(self):
+        self.assert_a_form_before_a_pin_does_not_hide_it('const A: &[u8] = b"\\"";\nconst B: &[u8] = br#"say "hi"#;\n')
+
+    def test_a_char_literal_holding_a_quote_does_not_hide_a_pin_after_it(self):
+        self.assert_a_form_before_a_pin_does_not_hide_it("const A: char = '\"';\nconst B: u8 = b'\"';\nconst C: char = '\\'';\n")
+
+    def test_a_lifetime_is_not_a_char_literal_and_does_not_hide_a_pin_after_it(self):
+        self.assert_a_form_before_a_pin_does_not_hide_it("fn first<'a>(x: &'a str) -> &'a str { x }\n")
+
+    def test_a_triple_inside_a_raw_string_that_holds_a_quote_and_a_hash_is_not_a_pin(self):
+        before = 'const CALL: &str = r##"a "# f(1, 2, 3) "##;\n'
+        self.repo.commit_files("Add\n\nA string.", {TEST_FILE: TUPLES + before})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + before.replace("(1, 2, 3)", "(4, 5, 6)"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 0)
+
     def test_a_failure_lists_every_path_outside_the_tests_trees(self):
         self.repo.commit_files("Re-pin", {TEST_FILE: TUPLES.replace("12", "13"), SOURCE: "pub fn b() {}\n", "docs/a.md": "a\n"})
         err = self.verdict()[2]
@@ -392,6 +427,18 @@ class RangeTests(unittest.TestCase):
         self.repo.git("checkout", "-q", "other")
         self.repo.git("checkout", "-q", "main")
         self.assertEqual(self.repo.check("--head", bad)[0], 1)
+
+    def test_head_alone_starts_after_origin_main_when_the_checkout_is_behind_it(self):
+        self.repo.git("checkout", "-q", "-b", "behind")
+        self.repo.git("checkout", "-q", "main")
+        self.repo.commit_files("Re-pin", {TEST_FILE: TUPLES.replace("12", "13")})
+        self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.repo.commit_files("Fine\n\nA file.", {"crates/compiler-tests/tests/m5/b.rs": "fn b() {}\n"})
+        ahead = self.repo.git("rev-parse", "HEAD")
+        self.repo.git("checkout", "-q", "behind")
+        code, out, err = self.repo.check("--head", ahead)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("1 commit(s)", out)
 
     def test_a_missing_origin_main_stops_with_a_message(self):
         self.repo.git("update-ref", "-d", "refs/remotes/origin/main")
