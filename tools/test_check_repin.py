@@ -30,6 +30,7 @@ FIELDS = textwrap.dedent('''\
         };
     }
     ''')
+CAPTURE = "const CAPTURE: Capture = Capture {\n    name: \"baseline\",\n    typed: [494_459, 62_869, 12],\n    graph: [207_986, 5_886, 5],\n};\n"
 LIMITS = "let limits = Limits { max_work: 100, max_entries: 20, max_depth: 3 };\n"
 CAPS_ROWS = "# header\nbaseline\t-\ttyped\tnormal\tChecked\t494459\t62869\t12\nbaseline\t-\tgraph\tnormal\tChecked\t10\t20\t3\n"
 MIR_ROWS = "# header\nalias\tnormal\tchecks.rill#Startup\ta3650a2e2083a52a\nalias\ttest\tchecks.rill#Startup\t05bb8dd70c49cc0a\n"
@@ -253,11 +254,27 @@ class RePinRulesTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(f"{spaced}:3", err)
 
-    def test_a_list_of_three_numbers_in_square_brackets_changed_beside_a_source_change_is_not_a_pin(self):
+    def test_a_list_of_three_numbers_in_square_brackets_changed_beside_a_source_change_is_a_pin(self):
         self.repo.commit_files("Add\n\nA list.", {TEST_FILE: TUPLES + "const LIST: [usize; 3] = [1, 2, 3];\n"})
         base = self.repo.git("rev-parse", "HEAD")
         self.repo.commit_files("Change", {TEST_FILE: TUPLES + "const LIST: [usize; 3] = [4, 5, 6];\n", SOURCE: "pub fn a() { 1; }\n"})
-        self.assertEqual(self.repo.check("--base", base)[0], 0)
+        self.assertEqual(self.repo.check("--base", base)[0], 1)
+
+    def test_a_named_field_holding_a_bare_list_changed_beside_a_source_change_is_a_pin(self):
+        self.repo.commit_files("Add\n\nA capture.", {TEST_FILE: TUPLES + CAPTURE})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + CAPTURE.replace("494_459", "494_460"), SOURCE: "pub fn a() { 1; }\n"})
+        code, _, err = self.repo.check("--base", base)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{TEST_FILE}:", err)
+
+    def test_a_named_field_holding_a_bare_list_changed_in_a_commit_with_no_body_is_a_pin(self):
+        self.repo.commit_files("Add\n\nA capture.", {TEST_FILE: TUPLES + CAPTURE})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + CAPTURE.replace("494_459", "494_460")})
+        code, _, err = self.repo.check("--base", base)
+        self.assertEqual(code, 1)
+        self.assertIn("no message body", err)
 
     def test_a_three_number_call_inside_a_string_changed_beside_a_source_change_is_not_a_pin(self):
         self.repo.commit_files("Add\n\nA string.", {TEST_FILE: TUPLES + 'const CALL: &str = "f(1, 2, 3)";\n'})

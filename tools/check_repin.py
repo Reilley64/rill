@@ -4,7 +4,7 @@ A commit changes a pin when a hunk under `crates/*/tests/**` both removes and ad
 the multiset of pin values on the removed lines differs from that on the added lines. A pin literal is a literal form
 of `repin.py` (`LITERAL_FORMS`: a tuple, the `work:`, `entries:` and `max_depth:` fields, the `max_work:` limits) in a
 `.rs` file, a numeric field of a `legacy-caps.tsv` row, or the digest of a `legacy-mir.tsv` row with the same key.
-A tuple counts only outside string literals and not directly inside square brackets (`[1, 2, 3]`).
+A tuple counts wherever it sits, square brackets included (`[1, 2, 3]`), except inside a string literal.
 A hunk that only adds pins, or moves or rewraps a pin with the same numbers, is not a re-pin.
 Such a commit must change no path outside `crates/*/tests/**` and must have a message body.
 The range is `--base`..`--head`; the head defaults to HEAD and the base to the merge base of `origin/main` and the head.
@@ -91,33 +91,19 @@ def hunks(root, commit):
     return found
 
 
-def outside_strings_and_lists(text):
-    """`text` with every string literal and every run directly inside square brackets blanked; offsets and line breaks stay.
-
-    `[1, 2, 3]` is blanked, `[(1, 2, 3), (4, 5, 6)]` is not: the numbers sit directly inside parentheses."""
-    chars, open_brackets, run = list(text), [], 0
-
-    def blank(start, end):
-        chars[start:end] = re.sub(r"[^\n]", " ", text[start:end])
-
+def outside_strings(text):
+    """`text` with every string literal blanked; offsets and line breaks stay."""
+    chars = list(text)
     for token in OPAQUE.finditer(text):
         if token[0][0] == '"':
-            blank(token.start(), token.end())
-        elif token[0] in "[](){}":
-            if open_brackets and open_brackets[-1] == "[":
-                blank(run, token.start())
-            if token[0] in "[({":
-                open_brackets.append(token[0])
-            elif open_brackets:
-                open_brackets.pop()
-            run = token.end()
+            chars[token.start():token.end()] = re.sub(r"[^\n]", " ", token[0])
     return "".join(chars)
 
 
 def pin_values_by_line(text):
     """Map a 1-based line number to the values of the numbers on it that sit in a pin literal of `repin.LITERAL_FORMS`."""
     by_line = {}
-    pins_only = outside_strings_and_lists(text)
+    pins_only = outside_strings(text)
     for form, pattern, slots in repin.LITERAL_FORMS:
         for match in pattern.finditer(pins_only if form == "tuple" else text):
             for slot in slots:
