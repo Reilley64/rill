@@ -25,12 +25,17 @@ pub(crate) fn suffix(substitution: &[Type]) -> String {
 }
 
 pub(crate) fn collect<B: Ord + Clone, E>(
-    root: B,
+    roots: impl IntoIterator<Item = B>,
     mut callees: impl FnMut(&Instance<B>) -> Result<Vec<Instance<B>>, E>,
 ) -> Result<Vec<Instance<B>>, E> {
-    let root = Instance::plain(root);
-    let mut seen = BTreeSet::from([root.clone()]);
-    let mut instances = vec![root];
+    let mut seen = BTreeSet::new();
+    let mut instances = Vec::new();
+    for root in roots {
+        let root = Instance::plain(root);
+        if seen.insert(root.clone()) {
+            instances.push(root);
+        }
+    }
     let mut next = 0;
     while let Some(instance) = instances.get(next) {
         next += 1;
@@ -65,11 +70,11 @@ mod tests {
         }
     }
 
-    fn reached(
-        root: &'static str,
+    fn reached_from(
+        roots: &[&'static str],
         calls: &[(&'static str, Vec<Instance<&'static str>>)],
     ) -> Vec<(&'static str, String)> {
-        collect(root, |instance| {
+        collect(roots.iter().copied(), |instance| {
             Ok::<_, ()>(
                 calls
                     .iter()
@@ -82,6 +87,30 @@ mod tests {
         .into_iter()
         .map(|instance| (instance.body, suffix(&instance.substitution)))
         .collect()
+    }
+
+    fn reached(
+        root: &'static str,
+        calls: &[(&'static str, Vec<Instance<&'static str>>)],
+    ) -> Vec<(&'static str, String)> {
+        reached_from(&[root], calls)
+    }
+
+    #[test]
+    fn every_root_is_an_instance_in_the_order_given_before_what_they_reach() {
+        let calls = [
+            ("first", vec![call("shared", &[])]),
+            ("second", vec![call("shared", &[]), call("only", &[])]),
+        ];
+        assert_eq!(
+            reached_from(&["first", "second", "first"], &calls),
+            [
+                ("first", String::new()),
+                ("second", String::new()),
+                ("shared", String::new()),
+                ("only", String::new()),
+            ]
+        );
     }
 
     #[test]
@@ -139,7 +168,7 @@ mod tests {
 
     #[test]
     fn an_error_from_the_edges_is_returned() {
-        let result = collect("main", |_| Err::<Vec<Instance<&str>>, _>("stop"));
+        let result = collect(["main"], |_| Err::<Vec<Instance<&str>>, _>("stop"));
         assert_eq!(result.unwrap_err(), "stop");
     }
 }

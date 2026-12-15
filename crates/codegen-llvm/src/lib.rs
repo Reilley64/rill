@@ -13,7 +13,7 @@ mod types;
 
 pub use error::BackendError;
 
-use compiler::analysis::compilable::CompilableProgram;
+use compiler::analysis::compilable::{CompilableProgram, TestProgram};
 use compiler::analysis::typed::TypedReport;
 use compiler::loader::Graph;
 use std::path::Path;
@@ -47,4 +47,29 @@ pub fn emit_object(
     object: &Path,
 ) -> Result<(), BackendError> {
     lower::emit_object(graph, typed, program, object)
+}
+
+/// Write the object file of `program`'s expectations to `object`, for the
+/// host's target.
+///
+/// `graph` and `typed` are the loaded graph and typed report `program` was
+/// decided from, as for [`emit_object`].
+///
+/// The object defines exactly two external symbols: `rill_test_count`, a
+/// `uint64_t` holding the number of expectations, and `rill_tests`, an array
+/// of that many `bool (*)(void)` functions in the order of
+/// [`TestProgram::expectations`]. Each function evaluates its expectation once,
+/// runs its cleanup and returns the Boolean. The object defines no
+/// `rill_startup` and no `rill_startup_cleanup`, and needs the runtime symbols
+/// [`emit_object`] lists. The runtime's test archive owns `main`.
+///
+/// Nothing is written on an error, and an error is a backend bug, as for
+/// [`emit_object`].
+pub fn emit_test_object(
+    graph: &Graph,
+    typed: &TypedReport<'_>,
+    program: &TestProgram<'_, '_>,
+    object: &Path,
+) -> Result<(), BackendError> {
+    lower::emit_test_object(graph, typed, program, object)
 }

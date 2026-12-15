@@ -26,7 +26,7 @@ pub enum Shape {
     Return,
     FinishStartup,
     /// The end of an expectation whose Boolean result was exported. The rule
-    /// admits it in test mode only ([`Shape::TEST_MODE_ONLY`]).
+    /// admits it in test mode only.
     FinishExpectation,
     Nothing,
     InitializeText,
@@ -121,9 +121,10 @@ impl Shape {
         Shape::NeverResult,
     ];
 
-    /// The shapes of [`Shape::ALL`] that only test mode admits. Program mode
-    /// refuses each of them.
-    pub const TEST_MODE_ONLY: &'static [Shape] = &[Shape::FinishExpectation];
+    /// The shapes of [`Shape::ALL`] that only test mode admits and the backend
+    /// has no test-mode program for. It is empty: every shape the rule admits
+    /// has a program in the backend's coverage test.
+    pub const TEST_MODE_ONLY: &'static [Shape] = &[];
 }
 
 pub(super) struct Facts<'a, 'g> {
