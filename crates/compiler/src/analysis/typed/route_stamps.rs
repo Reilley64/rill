@@ -407,6 +407,22 @@ fn an_inventory_reused_across_typed_runs_gives_the_routes_and_outcomes_of_a_fres
 
                 let first = typed_at(graph, None, limits);
                 assert_eq!(outcome(&first, limits), midway_outcome);
+                let second = typed_at(graph, Some(into_inventory(first)), full);
+                let finished = second
+                    .as_finished()
+                    .unwrap_or_else(|| panic!("the reused inventory finishes at {limits:?}"));
+                assert_eq!(
+                    finished.completion(),
+                    fresh_full.as_finished().unwrap().completion(),
+                    "{limits:?}"
+                );
+                assert_eq!(
+                    finished.receipt().is_some(),
+                    fresh_full.as_finished().unwrap().receipt().is_some(),
+                    "{limits:?}"
+                );
+                assert_eq!(stamps(graph, &second), full_stamps, "{limits:?}");
+                assert_eq!(outcome(&second, full), full_outcome, "{limits:?}");
 
                 let first = typed_at(graph, None, full);
                 assert_eq!(outcome(&first, full), full_outcome);
