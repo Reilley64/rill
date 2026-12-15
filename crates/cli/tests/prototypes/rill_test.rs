@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 const LOG: &str = "import std::log;\n";
 const ADD: &str = "function add(a: i32, b: i32): i32 { return a + b; }\n";
 const SUB: &str = "function sub(a: i32, b: i32): i32 { return a - b; }\n";
+const JSONL_ENTRY: &str = "main #1é.rill";
 const TWICE: &str = "export function twice(a: i32): i32 { return a + a; }\n";
 
 fn rill_test(workspace: &Workspace, source: &str) -> (String, Output) {
@@ -239,7 +240,7 @@ struct Jsonl {
 }
 
 fn rill_test_jsonl(workspace: &Workspace, source: &str) -> Jsonl {
-    let entry = workspace.entry("main.rill", source);
+    let entry = workspace.entry(JSONL_ENTRY, source);
     let output = workspace.rill(&[
         "test",
         "--report-format",
@@ -255,6 +256,19 @@ fn rill_test_jsonl(workspace: &Workspace, source: &str) -> Jsonl {
         output,
         lines,
     }
+}
+
+fn file_uri(path: &str) -> String {
+    let mut uri = String::from("file://");
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                uri.push(char::from(byte));
+            }
+            _ => uri.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    uri
 }
 
 fn without_the_run_id(lines: &[String]) -> Vec<String> {
@@ -288,8 +302,14 @@ fn location(
     end: (usize, usize),
 ) -> String {
     format!(
-        "{{\"uri\":\"file://{identity}\",\"sourceSnapshotId\":\"fnv1a64-{digest}\",\"startByte\":\"{}\",\"endByte\":\"{}\",\"start\":{{\"line\":\"{}\",\"column\":\"{}\"}},\"end\":{{\"line\":\"{}\",\"column\":\"{}\"}}}}",
-        bytes.0, bytes.1, start.0, start.1, end.0, end.1
+        "{{\"uri\":\"{}\",\"sourceSnapshotId\":\"fnv1a64-{digest}\",\"startByte\":\"{}\",\"endByte\":\"{}\",\"start\":{{\"line\":\"{}\",\"column\":\"{}\"}},\"end\":{{\"line\":\"{}\",\"column\":\"{}\"}}}}",
+        file_uri(identity),
+        bytes.0,
+        bytes.1,
+        start.0,
+        start.1,
+        end.0,
+        end.1
     )
 }
 
@@ -302,8 +322,10 @@ fn expectation(
     observations: &str,
 ) -> String {
     format!(
-        "\"expectation\":{{\"id\":\"file://{identity}#{}-{}\",\"location\":{place},\"expression\":\"{text}\",\"status\":\"{status}\",\"observations\":[{observations}],{BUDGET}}}",
-        bytes.0, bytes.1
+        "\"expectation\":{{\"id\":\"{}#{}-{}\",\"location\":{place},\"expression\":\"{text}\",\"status\":\"{status}\",\"observations\":[{observations}],{BUDGET}}}",
+        file_uri(identity),
+        bytes.0,
+        bytes.1
     )
 }
 
@@ -426,7 +448,8 @@ fn an_ended_early_run_writes_the_results_read_and_a_failed_summary_naming_the_fi
     let first = location(&identity, digest, (59, 73), (2, 8), (2, 22));
     let next = location(&identity, digest, (82, 108), (3, 8), (3, 34));
     let unrecorded = format!(
-        ",\"reason\":\"panicked\",\"firstUnrecorded\":{{\"id\":\"file://{identity}#82-108\",\"location\":{next},\"expression\":\"add(2147483647i32, 1) == 0\"}}"
+        ",\"reason\":\"panicked\",\"firstUnrecorded\":{{\"id\":\"{}#82-108\",\"location\":{next},\"expression\":\"add(2147483647i32, 1) == 0\"}}",
+        file_uri(&identity)
     );
     assert_eq!(
         without_the_run_id(&run.lines),
@@ -651,7 +674,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
         [
             (
                 format!(
-                    "file://{lib_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&lib_identity),
                     lib_line_two,
                     lib_line_two + 4
                 ),
@@ -659,7 +683,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
             ),
             (
                 format!(
-                    "file://{lib_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&lib_identity),
                     lib_line_three,
                     lib_line_three + 17
                 ),
@@ -667,7 +692,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
             ),
             (
                 format!(
-                    "file://{main_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&main_identity),
                     "import lib::twice;\nexpect ".len(),
                     "import lib::twice;\nexpect ".len() + 13
                 ),
@@ -675,7 +701,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
             ),
             (
                 format!(
-                    "file://{main_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&main_identity),
                     "import lib::twice;\nexpect twice(2) == 4;\nexpect ".len(),
                     "import lib::twice;\nexpect twice(2) == 4;\nexpect ".len() + 5
                 ),
