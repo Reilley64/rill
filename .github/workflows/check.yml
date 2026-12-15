@@ -4,15 +4,15 @@ on:
   push:
     branches: [main, 'integration/**']
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Explicit homes keep nested mise commands on the same Rustup provider.
 env:
@@ -24,18 +24,14 @@ env:
 
 jobs:
   check:
-    name: "Test: Scaffold checks (${{ github.event.action == 'labeled' && github.event.label.name != 'ci:macos' && 'unrelated label' || matrix.os }})"
-    if: github.event.action != 'labeled' || github.event.label.name == 'ci:macos'
+    name: "Test: Scaffold checks (${{ matrix.os }})"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        os: >-
-          ${{ fromJSON(github.event.action == 'labeled'
-            && '["macos-15","macos-15-intel"]'
-            || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
 
     steps:
       - name: "Source: Check out the repository"
@@ -46,7 +42,7 @@ jobs:
       - name: "Setup: Decide whether code paths changed"
         id: scope
         env:
-          FILTER_PATHS: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
+          FILTER_PATHS: ${{ github.event_name == 'pull_request' }}
         run: |
           code=true
           if [ "$FILTER_PATHS" = true ]; then
@@ -54,7 +50,7 @@ jobs:
             files=$(git diff --name-only HEAD^1 HEAD)
             while IFS= read -r file; do
               case "$file" in
-                crates/* | stdlib/* | runtime/* | tests/* | tools/* | prototypes/* | experiments/* | .githooks/* | .github/workflows/* | Cargo.toml | Cargo.lock | clippy.toml | mise.toml | mise.lock) code=true ;;
+                crates/* | stdlib/* | runtime/* | tests/* | tools/* | prototypes/* | experiments/* | .githooks/* | .github/workflows/* | .github/actions/check/* | Cargo.toml | Cargo.lock | clippy.toml | mise.toml | mise.lock) code=true ;;
               esac
             done <<< "$files"
           fi
@@ -89,21 +85,9 @@ jobs:
           restore-keys: |
             cargo-check-${{ matrix.os }}-lock-
 
-      - name: "Test and scan: Check the LLVM-free scaffold"
+      - name: "Test: Scaffold checks"
         if: steps.scope.outputs.code == 'true'
-        run: mise run check
-
-      - name: "Build: Build the CLI scaffold"
-        if: steps.scope.outputs.code == 'true'
-        run: mise run build:scaffold
-
-      - name: "Scan: Validate GitHub workflows"
-        if: steps.scope.outputs.code == 'true'
-        run: mise run check:ci
-
-      - name: "Policy: Preserve the committed locks"
-        if: steps.scope.outputs.code == 'true'
-        run: git diff --exit-code -- Cargo.lock mise.lock tools/python/uv.lock
+        uses: ./.github/actions/check
 
       - name: "Setup: Save the Cargo build cache"
         if: >-

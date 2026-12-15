@@ -131,6 +131,19 @@ class CiHeadTest(unittest.TestCase):
         lines = [ci_head.job_line(item) for item in jobs]
         return lines, ci_head.verdict(sha, jobs, missing)
 
+    def test_mac_label_run_extends_both_linux_suites_without_replacing_either(self):
+        runs, attempts, logs = self.green_head()
+        runs[SHA].append(run("Test: macOS verification", 300))
+        attempts[300, 1] = attempts[100, 1][2:4] + attempts[200, 1][2:4]
+        attempts[100, 1] = attempts[100, 1][:2]
+        attempts[200, 1] = attempts[200, 1][:2]
+        self.install(FakeGithub(runs, attempts, logs))
+        lines, verdict = self.report()
+        self.assertEqual(len(lines), 8)
+        self.assertIn("green on 4", verdict)
+        attempts[300, 1][0]["conclusion"] = "failure"
+        self.assertIn("red: scaffold macos-15", self.report()[1])
+
     def test_green_head_prints_a_line_per_job_and_a_green_verdict(self):
         runs, attempts, logs = self.green_head()
         self.install(FakeGithub(runs, attempts, logs))
