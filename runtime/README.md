@@ -53,6 +53,7 @@ The test archive replaces `main` with a test entry, so `rill test` links it wher
 | `int main(int argc, char **argv)` | runtime (test archive) | Sets `SIGPIPE` to ignored, captures no arguments and no environment, and on the 1 MiB entry stack writes the header record, calls each `rill_tests[i]` once in order and writes its result record after it returns, then writes the summary record. Returns 0, also when a result was `fail`. It never references `rill_startup` or `rill_startup_cleanup`, and it writes nothing to descriptors 1 and 2. |
 | `const uint64_t rill_test_count` | generated code | The number of expectations. |
 | `bool (*const rill_tests[])(void)` | generated code | One function per expectation in test order. Each evaluates its expression once, runs the expression's cleanup and returns the Boolean, so the record follows the cleanup. |
+| `void rill_rt_test_operand_i32(uint32_t side, int32_t value)` | runtime (test archive) | Called by the function of an expectation whose expression is a top-level `==` of two `i32` values, once with `side` 0 and the left operand's value, then once with `side` 1 and the right operand's value, during the expression's one evaluation and before the comparison. Nothing is evaluated again. The runtime keeps the two values until that function returns, sends them in the `fail` record of the expectation and drops them otherwise. Another `side` is a panic. Bool operands are not reported in slice 2: ownership does not lower `==` on bool. |
 
 `rill_rt_arg_count` and `rill_rt_env_count` return 0 in the test archive ([ADR 0019](../docs/adr/0019-owned-startup-environment-and-arguments.md)).
 
@@ -64,6 +65,7 @@ Record format, version 1: ASCII text, one record per line, fields separated by o
 |---|---|---|
 | `rill-test 1` | Once, before any expectation runs. | The format version. |
 | `result <index> pass` or `result <index> fail` | After each expectation, in order. | `<index>` is the zero-based position in test order, in decimal without leading zeros. |
+| `result <index> fail left <type> <value> right <type> <value>` | After an expectation that failed and reported both operands. | The `fail` record with the operand values of its top-level `==`, left then right. `<type>` is `i32` in slice 2 and `<value>` is canonical decimal: an optional `-`, no `+`, no leading zero, within the range of `i32`. A `pass` record and a `fail` record of any other expectation have no suffix. A driver reads a suffix on a `pass`, a type other than `i32`, a missing, repeated or reordered field and a non-canonical value as an impossible record. An `i32` value takes at most 11 bytes, far inside the 4096-byte operand preview budget of RFC 0001. |
 | `summary <count>` | Once, after the last result. | `<count>` is the number of results sent. |
 
 The format is internal to the toolchain and versioned with it; there is no public schema.

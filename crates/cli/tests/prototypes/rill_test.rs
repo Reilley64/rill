@@ -139,7 +139,9 @@ fn the_report_names_each_expectation_by_its_source_location_and_text_across_two_
 #[test]
 fn a_failed_top_level_equality_of_i32_reports_left_and_right_from_its_one_evaluation() {
     let workspace = Workspace::new("test-operands");
-    let source = format!("{LOG}{ADD}function seen(n: i32): i32 {{ log(\"seen\"); return n; }}\nexpect add(2, 2) == 5;\nexpect seen(7) == seen(8);\nexpect add(2, 3) == 5;\n");
+    let source = format!(
+        "{LOG}{ADD}function seen(n: i32): i32 {{ log(\"seen\"); return n; }}\nexpect add(2, 2) == 5;\nexpect seen(7) == seen(8);\nexpect add(2, 3) == 5;\n"
+    );
     let (entry, output) = rill_test(&workspace, &source);
     let identity = workspace.identity(&entry);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));

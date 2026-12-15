@@ -33,6 +33,9 @@ use std::path::Path;
 const STARTUP: &str = "rill_startup";
 const STARTUP_CLEANUP: &str = "rill_startup_cleanup";
 const OVERFLOW_MESSAGE: &str = "attempt to add with overflow";
+const TEST_OPERAND_I32: &str = "rill_rt_test_operand_i32";
+const LEFT_SIDE: u64 = 0;
+const RIGHT_SIDE: u64 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Body {
@@ -54,6 +57,7 @@ struct Frame<'ctx> {
     slot_types: BTreeMap<NodeId, Type>,
     substitution: Vec<Type>,
     expectation: bool,
+    exported: Option<NodeId>,
     result: Option<PointerValue<'ctx>>,
     result_type: Option<Type>,
     condition: Option<IntValue<'ctx>>,
@@ -425,13 +429,22 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .ok_or_else(|| BackendError::internal("an instance that was never declared"))?;
         let entry = self.context.append_basic_block(function, "entry");
         self.builder.position_at_end(entry);
+        let order = reachable(body)?;
+        let expectation = matches!(&instance.body, Body::Declaration(id) if id.kind == DeclarationKind::Expectation);
+        let exported = order.iter().find_map(|(_, block)| match &block.operation {
+            Operation::Export(place) if expectation && place.projection.is_none() => {
+                Some(place.root.node)
+            }
+            _ => None,
+        });
         let mut frame = Frame {
             function,
             entry,
             slots: BTreeMap::new(),
             slot_types: slot_types(body.mir(), &instance.substitution),
             substitution: instance.substitution.clone(),
-            expectation: matches!(&instance.body, Body::Declaration(id) if id.kind == DeclarationKind::Expectation),
+            expectation,
+            exported,
             result: None,
             result_type: signature.result.clone(),
             condition: None,
@@ -476,7 +489,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 },
             );
         }
-        let order = reachable(body)?;
         let blocks: BTreeMap<usize, BasicBlock<'ctx>> = order
             .iter()
             .map(|(at, _)| {
@@ -860,6 +872,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 built(self.builder.build_store(into.ptr, sum))?;
             }
             Operation::EqualI32 { left, right, into } => {
+                let reports = frame.exported == Some(into.root.node) && into.projection.is_none();
                 let (left, right, into) = (
                     self.place(frame, left, site)?,
                     self.place(frame, right, site)?,
@@ -868,6 +881,26 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let i32 = self.context.i32_type();
                 let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
                 let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                if reports {
+                    let side = |side: u64| self.context.i32_type().const_int(side, false);
+                    let report = self.context.void_type().fn_type(
+                        &[
+                            self.context.i32_type().into(),
+                            self.context.i32_type().into(),
+                        ],
+                        false,
+                    );
+                    self.call_runtime(
+                        TEST_OPERAND_I32,
+                        report,
+                        &[side(LEFT_SIDE).into(), left.into()],
+                    )?;
+                    self.call_runtime(
+                        TEST_OPERAND_I32,
+                        report,
+                        &[side(RIGHT_SIDE).into(), right.into()],
+                    )?;
+                }
                 let equal = built(self.builder.build_int_compare(
                     IntPredicate::EQ,
                     left.into_int_value(),

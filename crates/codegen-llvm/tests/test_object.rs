@@ -163,10 +163,9 @@ fn each_top_level_i32_equality_reports_its_two_operands_once_and_no_other_code_r
             4,
         ),
         (
-            "helper-and-literals",
-            format!(
-                "function isFive(n: i32): bool {{ return n == 5; }}\nexpect false;\nexpect isFive(4);\n"
-            ),
+            "no-equality-in-an-expectation",
+            "function isFive(n: i32): bool { return n == 5; }\nexpect false;\nexpect isFive(4);\n"
+                .to_owned(),
             0,
         ),
     ];

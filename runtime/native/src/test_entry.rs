@@ -2,6 +2,7 @@ use crate::{descriptor, entry_stack, panic_exit};
 use std::ffi::{c_char, c_int};
 use std::fmt::{self, Write as _};
 use std::io::Write;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 const CHANNEL: c_int = 3;
 const U64_DIGITS: usize = u64::MAX.ilog10() as usize + 1;
@@ -23,6 +24,12 @@ const _: () = assert!(
         && LONGEST_RECORD <= POSIX_PIPE_BUF
 );
 
+const LEFT: u32 = 0;
+const RIGHT: u32 = 1;
+const UNREPORTED: i64 = i64::MIN;
+
+static OPERANDS: [AtomicI64; 2] = [AtomicI64::new(UNREPORTED), AtomicI64::new(UNREPORTED)];
+
 type Expectation = extern "C" fn() -> bool;
 
 unsafe extern "C" {
@@ -33,7 +40,9 @@ unsafe extern "C" {
 /// Ignores `SIGPIPE`, captures no arguments and no environment, and on the entry stack calls each
 /// generated expectation once in order. It writes `rill-test 1` to file descriptor 3 first, one
 /// `result <index> pass|fail` record after each expectation returns, then `summary <count>`, and
-/// returns 0 whatever the results were. It never calls `rill_startup` or `rill_startup_cleanup`.
+/// returns 0 whatever the results were. A `fail` record ends with ` left i32 <value> right i32
+/// <value>` when the expectation reported both operands through [`rill_rt_test_operand_i32`]; a
+/// `pass` record and a `fail` record without both operands have no suffix. It never calls `rill_startup` or `rill_startup_cleanup`.
 /// A record that cannot be written is a panic.
 ///
 /// # Safety
@@ -49,6 +58,25 @@ pub unsafe extern "C" fn main(_argc: c_int, _argv: *const *const c_char) -> c_in
     0
 }
 
+/// Reports the i32 value of one operand of the top-level `==` of the expectation being evaluated.
+/// `side` is 0 for the left operand and 1 for the right. Generated code calls it once per side
+/// during the expectation's one evaluation, before the comparison. The runtime keeps the values
+/// only until that expectation returns: it sends them with a `fail` record and drops them
+/// otherwise. A `side` other than 0 or 1 is a panic.
+#[unsafe(no_mangle)]
+pub extern "C" fn rill_rt_test_operand_i32(side: u32, value: i32) {
+    match side {
+        LEFT | RIGHT => OPERANDS[side as usize].store(i64::from(value), Ordering::Relaxed),
+        _ => panic_exit(b"test operand side out of range"),
+    }
+}
+
+fn take_operands() -> Option<(i32, i32)> {
+    let left = OPERANDS[LEFT as usize].swap(UNREPORTED, Ordering::Relaxed);
+    let right = OPERANDS[RIGHT as usize].swap(UNREPORTED, Ordering::Relaxed);
+    Some((i32::try_from(left).ok()?, i32::try_from(right).ok()?))
+}
+
 extern "C" fn run_expectations() {
     send(Record::Header);
     // SAFETY: generated code defines the count and the array of that many functions.
@@ -61,15 +89,27 @@ extern "C" fn run_expectations() {
                 .cast::<Expectation>()
                 .add(position)
         };
+        take_operands();
         let passed = expectation();
-        send(Record::Result { index, passed });
+        let operands = take_operands();
+        let verdict = if passed {
+            Verdict::Pass
+        } else {
+            Verdict::Fail(operands)
+        };
+        send(Record::Result { index, verdict });
     }
     send(Record::Summary { count });
 }
 
+enum Verdict {
+    Pass,
+    Fail(Option<(i32, i32)>),
+}
+
 enum Record {
     Header,
-    Result { index: u64, passed: bool },
+    Result { index: u64, verdict: Verdict },
     Summary { count: u64 },
 }
 
@@ -94,10 +134,16 @@ fn send(record: Record) {
     };
     let _ = match record {
         Record::Header => line.write_str(HEADER),
-        Record::Result { index, passed } => {
-            let verdict = if passed { "pass" } else { "fail" };
-            writeln!(line, "result {index} {verdict}")
-        }
+        Record::Result { index, verdict } => match verdict {
+            Verdict::Pass => writeln!(line, "result {index} pass"),
+            Verdict::Fail(None) => writeln!(line, "result {index} fail"),
+            Verdict::Fail(Some((left, right))) => {
+                writeln!(
+                    line,
+                    "result {index} fail left i32 {left} right i32 {right}"
+                )
+            }
+        },
         Record::Summary { count } => writeln!(line, "summary {count}"),
     };
     if descriptor(CHANNEL)

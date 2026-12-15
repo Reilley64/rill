@@ -1,4 +1,4 @@
-use crate::driver::{Ending, Expectation, Outcome, Report};
+use crate::driver::{Ending, Expectation, Operands, Outcome, Report, Value};
 use std::fmt::Write as _;
 
 pub fn render(expectations: &[Expectation], report: &Report) -> String {
@@ -17,7 +17,14 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
         } = expectation;
         let _ = match outcome {
             Outcome::Pass => writeln!(text, "{location}: pass"),
-            Outcome::Fail => writeln!(text, "{location}: fail: {expression}"),
+            Outcome::Fail(None) => writeln!(text, "{location}: fail: {expression}"),
+            Outcome::Fail(Some(Operands { left, right })) => {
+                let (Value::I32(left), Value::I32(right)) = (left, right);
+                writeln!(
+                    text,
+                    "{location}: fail: {expression}\n  left {left}, right {right}"
+                )
+            }
         };
     }
     let passed = report

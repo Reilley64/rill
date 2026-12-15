@@ -10,9 +10,20 @@ pub struct Expectation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Value {
+    I32(i32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Operands {
+    pub left: Value,
+    pub right: Value,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Pass,
-    Fail,
+    Fail(Option<Operands>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,11 +170,12 @@ impl Read {
         let received = u64::try_from(self.results.len()).unwrap_or(u64::MAX);
         let count = u64::try_from(count).unwrap_or(u64::MAX);
         match fields[..] {
-            ["result", index, outcome] => {
+            ["result", index, outcome, ref suffix @ ..] => {
                 let index = number(index)?;
-                let outcome = match outcome {
-                    "pass" => Outcome::Pass,
-                    "fail" => Outcome::Fail,
+                let outcome = match (outcome, suffix) {
+                    ("pass", []) => Outcome::Pass,
+                    ("fail", []) => Outcome::Fail(None),
+                    ("fail", suffix) => Outcome::Fail(Some(operands(suffix)?)),
                     _ => return Err(Impossible::Malformed),
                 };
                 if index != received || index >= count {
@@ -182,6 +194,28 @@ impl Read {
             }
             _ => Err(Impossible::Malformed),
         }
+    }
+}
+
+fn operands(fields: &[&str]) -> Result<Operands, Impossible> {
+    match fields {
+        ["left", left_type, left, "right", right_type, right] => Ok(Operands {
+            left: value(left_type, left)?,
+            right: value(right_type, right)?,
+        }),
+        _ => Err(Impossible::Malformed),
+    }
+}
+
+fn value(kind: &str, field: &str) -> Result<Value, Impossible> {
+    match kind {
+        "i32" => field
+            .parse::<i32>()
+            .ok()
+            .filter(|value| value.to_string() == field)
+            .map(Value::I32)
+            .ok_or(Impossible::Malformed),
+        _ => Err(Impossible::Malformed),
     }
 }
 
@@ -214,7 +248,13 @@ fn exit_status(ending: Ending, results: &[Outcome]) -> u8 {
         }
         Ending::Impossible(_) => IMPOSSIBLE_RECORD,
         Ending::Panicked | Ending::Signaled(_) => ENDED_EARLY,
-        Ending::Complete if results.contains(&Outcome::Fail) => ENDED_EARLY,
+        Ending::Complete
+            if results
+                .iter()
+                .any(|outcome| matches!(outcome, Outcome::Fail(_))) =>
+        {
+            ENDED_EARLY
+        }
         Ending::Complete => 0,
     }
 }
@@ -707,7 +747,11 @@ mod tests {
         for script in scripts {
             let run = run(&script, 2);
             assert!(matches!(run.status, 0 | 1 | 3), "{script}: {run:?}");
-            let any_fail = run.report.results.iter().any(|outcome| matches!(outcome, Fail(_)));
+            let any_fail = run
+                .report
+                .results
+                .iter()
+                .any(|outcome| matches!(outcome, Fail(_)));
             assert!(!any_fail || run.status != 0, "{script}: {run:?}");
             if run.status == 0 {
                 let counted = u64::try_from(run.report.results.len()).unwrap();
