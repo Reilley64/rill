@@ -2384,7 +2384,7 @@ function bump(value: &i32): void { *value += 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[
-                r####"finding ReadOnly @ *value += 1i32;"####,
+                r####"finding R0108 @ *value += 1i32;"####,
                 r####"pending Storage @ *value += 1i32;"####,
             ],
             stats: (431029, 54924, 12),
