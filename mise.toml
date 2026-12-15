@@ -157,6 +157,12 @@ depends = ["doctor"]
 env = { LLVM_SYS_231_STRICT_VERSIONING = "1", RILL_PROTOTYPES_PREFIX = "{{ config_root }}/target/prototypes/prefix", TMPDIR = "{{ config_root }}/target/tmp/prototypes" }
 run = ["mkdir -p target/tmp/prototypes", "cargo test --locked -p cli --test prototypes"]
 
+[tasks."test:cli-unit"]
+description = "Run the cli crate's unit tests (the binary's, not the tests/ files) with the llvm feature, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/cli-unit" }
+run = ["mkdir -p target/tmp/cli-unit", "cargo test --locked -p cli --bins"]
+
 [tasks."test:codegen-llvm"]
 description = "Run the codegen-llvm tests, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
 depends = ["doctor"]

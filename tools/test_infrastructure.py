@@ -971,6 +971,8 @@ class ScaffoldScopeTests(unittest.TestCase):
 class NativeAcceptanceTests(unittest.TestCase):
     BUILD_STEP = "Build: Stage the prototypes installation"
     TEST_STEP = "Test: Run the prototype acceptance through the staged rill"
+    SMOKE_STEP = "Test: Run the LLVM backend smoke"
+    CLI_UNIT_STEP = "Test: Run the cli unit tests with LLVM"
     RUNTIME_STEP = "Test: Verify native runtime acceptance is unavailable"
     RELEASE_STEP = "Build and test: Verify the product gates stop at the unavailable build task"
     SCOPE = "Setup: Decide whether native paths changed"
@@ -1043,7 +1045,7 @@ class NativeAcceptanceTests(unittest.TestCase):
                 condition = step.get("if", "")
                 self.assertTrue(self.GATE in condition or condition == "github.event_name == 'workflow_dispatch'", condition)
         for name in ["Setup: Restore the Cargo build cache", "Setup: Install the trimmed LLVM",
-                     "Test: Run the LLVM backend smoke", self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
+                     self.SMOKE_STEP, self.CLI_UNIT_STEP, self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
             with self.subTest(step=name):
                 [step] = [step for step in steps if step["name"] == name]
                 self.assertEqual(step["if"], self.GATE)
@@ -1076,6 +1078,27 @@ class NativeAcceptanceTests(unittest.TestCase):
                 self.assertEqual(step["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
         self.assertLess(names.index(self.BUILD_STEP), names.index(self.TEST_STEP))
         self.assertEqual([step["name"] for step in steps if "test:runtime" in step.get("run", "")], [self.RUNTIME_STEP])
+
+    def test_the_cli_unit_tests_run_with_llvm_right_after_the_backend_smoke(self):
+        steps = self.native_steps()
+        names = [step["name"] for step in steps]
+        self.assertEqual(names.count(self.CLI_UNIT_STEP), 1)
+        self.assertEqual(names.index(self.CLI_UNIT_STEP), names.index(self.SMOKE_STEP) + 1)
+        [smoke] = [step for step in steps if step["name"] == self.SMOKE_STEP]
+        [step] = [step for step in steps if step["name"] == self.CLI_UNIT_STEP]
+        self.assertEqual(step["run"], "mise run test:cli-unit")
+        self.assertEqual(step["env"], smoke["env"])
+        self.assertEqual(step["if"], self.GATE)
+
+    def test_the_cli_unit_task_runs_the_binary_unit_tests_with_the_default_features(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        task = mise["test:cli-unit"]
+        self.assertEqual(task["run"][-1], "cargo test --locked -p cli --bins")
+        self.assertEqual(task["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
+        self.assertEqual(task["env"]["TMPDIR"], "{{ config_root }}/target/tmp/cli-unit")
+        self.assertIn("mkdir -p target/tmp/cli-unit", task["run"])
+        tasks = list(mise)
+        self.assertEqual(tasks.index("test:cli-unit"), tasks.index("test:prototypes") + 1)
 
     PACKAGE_STEP = "Package: Archive the staged prefix"
     PUBLISH_STEP = "Publish: Upload the staged prefix"
