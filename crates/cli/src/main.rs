@@ -33,8 +33,22 @@ use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+macro_rules! driver_messages {
+    () => {
+        "\
+A driver message prints as error[R0603] (an invalid invocation), error[R0604]
+(an input, artifact or report that cannot be read or written), error[R0602]
+(an unavailable command or toolchain) or error[R9000] (an internal tool
+failure, status 3), followed by the message and no location. A limit that
+stops analysis prints a rill: analysis is incomplete line with status 3 and no
+code.
+"
+    };
+}
+
 #[cfg(feature = "llvm")]
-const HELP: &str = "\
+const HELP: &str = concat!(
+    "\
 Rill compiler scaffold
 
 Usage: rill <command> [<entry>]
@@ -104,15 +118,13 @@ commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
 
-A driver message prints as error[R0603] (an invalid invocation), error[R0604]
-(an input, artifact or report that cannot be read or written) or error[R0602]
-(an unavailable command or toolchain), followed by the message and no location.
-A limit that stops analysis prints a rill: analysis is incomplete line with
-status 3 and no code.
-";
+",
+    driver_messages!()
+);
 
 #[cfg(not(feature = "llvm"))]
-const HELP: &str = "\
+const HELP: &str = concat!(
+    "\
 Rill compiler scaffold
 
 Usage: rill <command> [<entry>]
@@ -148,12 +160,9 @@ commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
 
-A driver message prints as error[R0603] (an invalid invocation), error[R0604]
-(an input, artifact or report that cannot be read or written) or error[R0602]
-(an unavailable command or toolchain), followed by the message and no location.
-A limit that stops analysis prints a rill: analysis is incomplete line with
-status 3 and no code.
-";
+",
+    driver_messages!()
+);
 
 fn main() -> ExitCode {
     #[cfg_attr(not(feature = "llvm"), allow(unused_mut))]
