@@ -1187,6 +1187,36 @@ class NativeAcceptanceTests(unittest.TestCase):
         expected = "".join(f" --test {name}" for name in self.cli_test_files() if name != "prototypes")
         self.assertEqual(result.stdout.strip(), f"cargo test --locked -p cli{expected}")
 
+    def run_cli_integration_with(self, fake_tool, script):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        command = mise["test:cli-integration"]["run"][-1]
+        with tempfile.TemporaryDirectory() as directory:
+            tool = Path(directory) / fake_tool
+            tool.write_text(f"#!/bin/sh\n{script}\n")
+            tool.chmod(0o755)
+            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}"}
+            if fake_tool != "cargo":
+                cargo = Path(directory) / "cargo"
+                cargo.write_text('#!/bin/sh\nif [ "$1" = metadata ]; then exec "$REAL_CARGO" "$@"; fi\necho "cargo $*"\n')
+                cargo.chmod(0o755)
+                env["REAL_CARGO"] = shutil.which("cargo") or "cargo"
+            return subprocess.run(["bash", "-e", "-c", command], cwd=doctor.ROOT, capture_output=True, text=True, env=env)
+
+    def test_the_cli_integration_task_fails_when_the_target_selection_fails(self):
+        for fake_tool, script in (("cargo", 'if [ "$1" = metadata ]; then exit 1; fi\necho "cargo $*"'), ("python", "exit 1")):
+            with self.subTest(failing=fake_tool):
+                result = self.run_cli_integration_with(fake_tool, script)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("cargo test", result.stdout)
+
+    def test_the_cli_integration_task_fails_when_the_target_selection_is_empty(self):
+        for name, script in (("no packages", 'if [ "$1" = metadata ]; then echo \'{"packages": []}\'; exit 0; fi\necho "cargo $*"'),
+                             ("no test targets", 'if [ "$1" = metadata ]; then echo \'{"packages": [{"name": "cli", "targets": []}]}\'; exit 0; fi\necho "cargo $*"')):
+            with self.subTest(selection=name):
+                result = self.run_cli_integration_with("cargo", script)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("cargo test", result.stdout)
+
     PACKAGE_STEP, PUBLISH_STEP = UPLOAD_STEPS
     UPLOAD_GATE = f"{GATE} && ("
 

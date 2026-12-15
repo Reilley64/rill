@@ -164,12 +164,12 @@ env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target
 run = ["mkdir -p target/tmp/cli-unit", "cargo test --locked -p cli --bins"]
 
 [tasks."test:cli-integration"]
-description = "Run every integration test target of the cli crate but prototypes (that is test:prototypes) with the llvm feature, with a TMPDIR under target/; a new tests/*.rs file is picked up from cargo metadata; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
+description = "Run every integration test target of the cli crate but prototypes (that is test:prototypes) with the llvm feature, with a TMPDIR under target/; a new tests/*.rs file is picked up from cargo metadata, and the task fails if that selection fails or is empty; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
 depends = ["doctor"]
 env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/cli-integration" }
 run = [
   "mkdir -p target/tmp/cli-integration",
-  "cargo test --locked -p cli $(cargo metadata --no-deps --format-version 1 | python -c \"import json,sys; print(*[a for p in json.load(sys.stdin)['packages'] if p['name']=='cli' for t in sorted(p['targets'], key=lambda t: t['name']) if t['kind']==['test'] and t['name']!='prototypes' for a in ('--test', t['name'])])\")",
+  "targets=$(cargo metadata --no-deps --format-version 1 | python -c \"import json,sys; print(*[a for p in json.load(sys.stdin)['packages'] if p['name']=='cli' for t in sorted(p['targets'], key=lambda t: t['name']) if t['kind']==['test'] and t['name']!='prototypes' for a in ('--test', t['name'])])\") && test -n \"$targets\" && cargo test --locked -p cli $targets",
 ]
 
 [tasks."test:codegen-llvm"]
