@@ -242,7 +242,10 @@ fn controlled_limits_are_inclusive_and_exhaustion_preserves_known_errors() {
     )
     .unwrap_err();
     assert_eq!(partial.kind, CheckFailureKind::ResourceLimit);
-    assert!(partial.partial.findings().any(|f| f.code() == "R0406"));
+    assert!(partial.partial.findings().any(|f| matches!(
+        f,
+        compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+    )));
 }
 
 #[test]
@@ -279,7 +282,10 @@ fn all_two_vertex_graphs_match_the_independent_reference_cycle_cases() {
                 failure
                     .partial
                     .findings()
-                    .filter(|f| f.code() == "R0406")
+                    .filter(|f| matches!(
+                        f,
+                        compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+                    ))
                     .count(),
                 expected_components
             );
@@ -586,7 +592,10 @@ fn approved_void_never_positions_do_not_supply_inhabitation_or_hide_cycles() {
             .unwrap_err()
             .partial
             .findings()
-            .any(|f| f.code() == "R0406")
+            .any(|f| matches!(
+                f,
+                compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+            ))
     );
 }
 
@@ -625,7 +634,10 @@ fn callable_storage_is_incomplete_but_references_and_unused_arguments_stop_it() 
         .find(|l| l.declaration.name.as_deref() == Some("Capture"))
         .unwrap();
     assert!(capture.inline_parameters.is_empty());
-    assert!(failure.partial.findings().any(|f| f.code() == "R0406"));
+    assert!(failure.partial.findings().any(|f| matches!(
+        f,
+        compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+    )));
 }
 
 #[test]
@@ -679,7 +691,10 @@ fn growing_mutual_and_fake_indirect_source_types_reject_even_when_unused() {
                 .unwrap_err()
                 .partial
                 .findings()
-                .any(|f| f.code() == "R0406"),
+                .any(|f| matches!(
+                    f,
+                    compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+                )),
             "{source}"
         );
     }
@@ -701,7 +716,10 @@ fn growing_mutual_and_fake_indirect_source_types_reject_even_when_unused() {
         layout.declaration.id.module.origin,
         compiler::loader::Origin::Standard
     );
-    assert!(failure.partial.findings().any(|f| f.code() == "R0406"));
+    assert!(failure.partial.findings().any(|f| matches!(
+        f,
+        compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+    )));
 }
 
 #[test]
@@ -714,7 +732,12 @@ fn cycles_have_r0406_and_original_unicode_crlf_storage_witnesses() {
     let finding = failure
         .partial
         .findings()
-        .find(|f| f.code() == "R0406")
+        .find(|f| {
+            matches!(
+                f,
+                compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+            )
+        })
         .unwrap();
     let compiler::analysis::declarations::CheckFinding::InlineCycle { steps } = finding else {
         panic!()

@@ -236,6 +236,7 @@ fn an_unknown_layout_is_never_published_as_a_finding() {
                         .all(|issue| matches!(issue, DeclarationIssue::UnknownLayout { .. })),
                 "{issues:?}"
             );
+            assert!(issues.iter().all(|issue| issue.code().is_none()));
             let analysis = ProgramAnalysis::new(&graph, &typed, limits);
             let Compilability::Blocked(Blocker::TypedUnlocated { .. }) = analysis.compilability()
             else {

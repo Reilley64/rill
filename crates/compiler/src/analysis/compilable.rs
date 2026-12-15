@@ -409,6 +409,9 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
     }
     for issue in declaration_issues {
         budget.step(1)?;
+        let Some(code) = issue.code() else {
+            continue;
+        };
         match issue {
             DeclarationIssue::DuplicateMembers { members, .. } => {
                 for member in members.iter().skip(1) {
@@ -416,7 +419,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: "R0403",
+                            code,
                             site: declaration_place(member),
                             description: messages::DUPLICATE_MEMBER,
                         },
@@ -427,7 +430,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: "R0602",
+                    code,
                     site: declaration_place(declaration),
                     description: messages::PRELUDE_SIGNATURE,
                 },
@@ -438,7 +441,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: "R0406",
+                            code,
                             site: declaration_place(step.member),
                             description: messages::INLINE_CYCLE,
                         },
