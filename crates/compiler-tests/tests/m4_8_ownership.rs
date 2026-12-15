@@ -1804,7 +1804,6 @@ fn installed_pair_invocation(request: &InstalledRequest) {
                 max_depth: 12,
             },
             |limits| analyze_typed(&graph, limits),
-            |report| report.statistics(),
         );
         assert!(baseline.receipt().is_some());
     }
