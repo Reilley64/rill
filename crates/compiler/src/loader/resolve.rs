@@ -111,7 +111,7 @@ pub(super) fn load(
                         (module, span.start())
                     })
                 };
-                key(a).order(&key(b), Seal).then(a.code.cmp(&b.code))
+                key(a).order(&key(b), Seal).then(a.code.cmp(b.code))
             });
             error.partial.modules = engine.modules.into_values().collect();
             error.partial.imports = engine.outcomes;
@@ -1432,7 +1432,7 @@ fn rejected(mut findings: Vec<Finding>) -> Failure {
             .as_ref()
             .map(|s| (s.snapshot().identity(), s.start()))
     }
-    findings.sort_by(|a, b| location(a).cmp(&location(b)).then(a.code.cmp(&b.code)));
+    findings.sort_by(|a, b| location(a).cmp(&location(b)).then(a.code.cmp(b.code)));
     let mut error = failure(
         FailureKind::SourceRejected,
         "captured source rejected by M3 or its source/syntax prerequisites",
