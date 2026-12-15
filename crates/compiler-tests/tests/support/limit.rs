@@ -85,31 +85,9 @@ fn triple(statistics: Statistics) -> Triple {
     (statistics.work, statistics.entries, statistics.max_depth)
 }
 
-pub(crate) const UNKNOWN_COMPLETION: &str = "unknown";
-
 pub(crate) trait Measured {
     fn measured_triple(&self) -> Triple;
     fn measured_completion(&self) -> String;
-}
-
-impl Measured for Statistics {
-    fn measured_triple(&self) -> Triple {
-        triple(*self)
-    }
-
-    fn measured_completion(&self) -> String {
-        UNKNOWN_COMPLETION.to_owned()
-    }
-}
-
-impl Measured for Triple {
-    fn measured_triple(&self) -> Triple {
-        *self
-    }
-
-    fn measured_completion(&self) -> String {
-        UNKNOWN_COMPLETION.to_owned()
-    }
 }
 
 macro_rules! measured_report {

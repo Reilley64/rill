@@ -75,9 +75,6 @@ jobs:
       - name: "Setup: Install the locked tools"
         run: mise install --locked
 
-      # The repository checks below include these three. A run that skips them
-      # still checks every Markdown link, every Rust and stdlib Rill comment and
-      # every re-pin commit in the range.
       - name: "Policy: Check the documentation, the comments and the re-pins"
         if: steps.scope.outputs.code != 'true'
         run: |

@@ -4,9 +4,10 @@ A commit changes a pin when a hunk under `crates/*/tests/**` both removes and ad
 the multiset of pin values on the removed lines differs from that on the added lines. A pin literal is a literal form
 of `repin.py` (`LITERAL_FORMS`: a tuple, the `work:`, `entries:` and `max_depth:` fields, the `max_work:` limits) in a
 `.rs` file, a numeric field of a `legacy-caps.tsv` row, or the digest of a `legacy-mir.tsv` row with the same key.
+A tuple counts only outside string literals and not directly inside square brackets (`[1, 2, 3]`).
 A hunk that only adds pins, or moves or rewraps a pin with the same numbers, is not a re-pin.
 Such a commit must change no path outside `crates/*/tests/**` and must have a message body.
-The range is `--base`..`--head`; the base defaults to the merge base of `origin/main` and HEAD and the head to HEAD.
+The range is `--base`..`--head`; the head defaults to HEAD and the base to the merge base of `origin/main` and the head.
 Merge commits are skipped. The checkout needs the full history of the base (`fetch-depth: 0`).
 """
 import argparse
@@ -21,6 +22,7 @@ import repin
 ROOT = Path(__file__).resolve().parents[1]
 TESTS_TREE = re.compile(r"crates/[^/]+/tests/.+")
 NUMBER = re.compile(r"\d[\d_]*")
+OPAQUE = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)\'|//[^\n]*|[\[\](){}]', re.S)
 HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 CAPS_TABLE = "legacy-caps.tsv"
 MIR_TABLE = "legacy-mir.tsv"
@@ -44,10 +46,10 @@ def in_tests_tree(path):
     return bool(TESTS_TREE.fullmatch(path))
 
 
-def merge_base(root, base):
-    result = run(root, "merge-base", base, "HEAD", check=False)
+def merge_base(root, base, head):
+    result = run(root, "merge-base", base, head, check=False)
     if result.returncode:
-        raise SystemExit(f"check_repin: no merge base of {base} and HEAD. "
+        raise SystemExit(f"check_repin: no merge base of {base} and {head}. "
                          f"Fetch the full history of the base, for example `fetch-depth: 0` in actions/checkout. "
                          f"{result.stderr.strip()}")
     return result.stdout.strip()
@@ -67,14 +69,14 @@ def hunks(root, commit):
     """Map (old path, new path) to its hunks of `git diff -U0`: a list of (removed, added), each a list of (line number, text)."""
     found = {}
     old = new = current = None
-    for line in run(root, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", f"{commit}^", commit).stdout.splitlines():
+    for line in run(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "-M", f"{commit}^", commit).stdout.splitlines():
         if line.startswith("diff --git "):
             old = new = None
             current = None
         elif current is None and line.startswith("--- "):
-            old = None if line == "--- /dev/null" else line[6:]
+            old = None if line == "--- /dev/null" else line[6:].rstrip("\t")
         elif current is None and line.startswith("+++ "):
-            new = None if line == "+++ /dev/null" else line[6:]
+            new = None if line == "+++ /dev/null" else line[6:].rstrip("\t")
         elif line.startswith("@@"):
             start = HUNK.match(line)
             current = found.setdefault((old, new), [])
@@ -89,11 +91,35 @@ def hunks(root, commit):
     return found
 
 
+def outside_strings_and_lists(text):
+    """`text` with every string literal and every run directly inside square brackets blanked; offsets and line breaks stay.
+
+    `[1, 2, 3]` is blanked, `[(1, 2, 3), (4, 5, 6)]` is not: the numbers sit directly inside parentheses."""
+    chars, open_brackets, run = list(text), [], 0
+
+    def blank(start, end):
+        chars[start:end] = re.sub(r"[^\n]", " ", text[start:end])
+
+    for token in OPAQUE.finditer(text):
+        if token[0][0] == '"':
+            blank(token.start(), token.end())
+        elif token[0] in "[](){}":
+            if open_brackets and open_brackets[-1] == "[":
+                blank(run, token.start())
+            if token[0] in "[({":
+                open_brackets.append(token[0])
+            elif open_brackets:
+                open_brackets.pop()
+            run = token.end()
+    return "".join(chars)
+
+
 def pin_values_by_line(text):
     """Map a 1-based line number to the values of the numbers on it that sit in a pin literal of `repin.LITERAL_FORMS`."""
     by_line = {}
-    for _form, pattern, slots in repin.LITERAL_FORMS:
-        for match in pattern.finditer(text):
+    pins_only = outside_strings_and_lists(text)
+    for form, pattern, slots in repin.LITERAL_FORMS:
+        for match in pattern.finditer(pins_only if form == "tuple" else text):
             for slot in slots:
                 start, end = match.span(slot + 1)
                 by_line.setdefault(text.count("\n", 0, start) + 1, []).append(repin.number(match[slot + 1]))
@@ -116,19 +142,25 @@ def table_rows(text):
 
 
 def table_pin_change(name, old_text, new_text):
-    """The key of the first row of a legacy table whose numeric field (caps) or digest (MIR) differs, else None."""
+    """The key of the first row of a legacy table whose numeric field (caps) or digest (MIR) differs, else None.
+
+    A caps row is read by its key columns; a numeric field counts only where both rows have a number, so a row that
+    changes its outcome only is not a pin and one that changes its outcome and a number together is."""
     old_rows, new_rows = table_rows(old_text), table_rows(new_text)
+    mir = name == MIR_TABLE
+    columns = MIR_KEY_COLUMNS if mir else CAPS_KEY_COLUMNS
+    gone = collections.defaultdict(list)
+    for row in old_rows - new_rows:
+        gone[row[:columns]].append(row)
+    def moved(old, new):
+        if mir:
+            return old[columns:] != new[columns:]
+        return any(NUMBER.fullmatch(before) and NUMBER.fullmatch(after) and repin.number(before) != repin.number(after)
+                   for before, after in zip(old[columns:], new[columns:]))
 
-    def key(row):
-        if name == MIR_TABLE:
-            return row[:MIR_KEY_COLUMNS]
-        return row[:CAPS_KEY_COLUMNS] + tuple(NUMBER.sub("#", cell) if NUMBER.fullmatch(cell) else cell
-                                              for cell in row[CAPS_KEY_COLUMNS:])
-
-    gone = {key(row) for row in old_rows - new_rows}
     for row in sorted(new_rows - old_rows):
-        if key(row) in gone:
-            return row[:MIR_KEY_COLUMNS if name == MIR_TABLE else CAPS_KEY_COLUMNS]
+        if any(moved(old, row) for old in gone.get(row[:columns], ())):
+            return row[:columns]
     return None
 
 
@@ -175,8 +207,8 @@ def main(argv=None, root=ROOT):
     options = parser.parse_args(argv)
     root = Path(root)
 
-    base = run(root, "rev-parse", options.base).stdout.strip() if options.base else merge_base(root, "origin/main")
     head = run(root, "rev-parse", options.head).stdout.strip()
+    base = run(root, "rev-parse", options.base).stdout.strip() if options.base else merge_base(root, "origin/main", options.head)
     commits = run(root, "rev-list", "--no-merges", "--reverse", f"{base}..{head}").stdout.split()
     problems = []
     for commit in commits:

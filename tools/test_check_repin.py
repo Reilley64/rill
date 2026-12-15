@@ -206,6 +206,16 @@ class RePinRulesTests(unittest.TestCase):
         self.repo.commit_files("Flip", {CAPS: CAPS_ROWS.replace("Checked\t10", "Incomplete\t10")})
         self.assertEqual(self.verdict()[0], 0)
 
+    def test_a_caps_row_that_changes_its_outcome_and_a_number_together_is_a_pin(self):
+        self.repo.commit_files("Re-pin the cap", {CAPS: CAPS_ROWS.replace("Checked\t494459", "ResourceLimit\t494460")})
+        code, _, err = self.verdict()
+        self.assertEqual(code, 1)
+        self.assertIn(f"{CAPS}: row baseline - typed normal", err)
+
+    def test_a_caps_row_that_gains_a_number_where_there_was_none_is_not_a_pin(self):
+        self.repo.commit_files("Gain", {CAPS: CAPS_ROWS.replace("baseline\t-\tgraph\tnormal\tChecked\t10\t20\t3", "baseline\t-\tgraph\tnormal\tIncomplete\t-\t-\t-")})
+        self.assertEqual(self.verdict()[0], 0)
+
     def test_a_mir_digest_with_the_same_key_is_a_pin(self):
         self.repo.commit_files("Re-bless the digest", {MIR: MIR_ROWS.replace("a3650a2e2083a52a", "ffffffffffffffff")})
         code, _, err = self.verdict()
@@ -225,6 +235,64 @@ class RePinRulesTests(unittest.TestCase):
         self.repo.write("crates/compiler-tests/tests/m5/renamed.rs", padded.replace("449_579", "1"))
         self.repo.git("add", "-A")
         self.repo.git("commit", "-q", "-m", "Move and re-pin")
+        self.assertEqual(self.repo.check("--base", base)[0], 1)
+
+    def test_a_re_pin_still_fails_with_diff_noprefix_set_in_the_repository_config(self):
+        self.repo.git("config", "diff.noprefix", "true")
+        self.repo.commit_files("Re-pin and fix\n\nThe fix moves the cost.", {
+            TEST_FILE: TUPLES.replace("449_579", "449_418"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.verdict()[0], 1)
+
+    def test_a_re_pin_in_a_path_with_a_space_fails(self):
+        spaced = "crates/compiler-tests/tests/m5/a sample.rs"
+        self.repo.commit_files("Add\n\nA spaced file.", {spaced: TUPLES})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Re-pin and fix\n\nThe fix moves the cost.", {
+            spaced: TUPLES.replace("449_579", "449_418"), SOURCE: "pub fn a() { 1; }\n"})
+        code, _, err = self.repo.check("--base", base)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{spaced}:3", err)
+
+    def test_a_list_of_three_numbers_in_square_brackets_changed_beside_a_source_change_is_not_a_pin(self):
+        self.repo.commit_files("Add\n\nA list.", {TEST_FILE: TUPLES + "const LIST: [usize; 3] = [1, 2, 3];\n"})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + "const LIST: [usize; 3] = [4, 5, 6];\n", SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 0)
+
+    def test_a_three_number_call_inside_a_string_changed_beside_a_source_change_is_not_a_pin(self):
+        self.repo.commit_files("Add\n\nA string.", {TEST_FILE: TUPLES + 'const CALL: &str = "f(1, 2, 3)";\n'})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + 'const CALL: &str = "f(4, 5, 6)";\n', SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 0)
+
+    def test_a_parenthesized_triple_changed_beside_a_source_change_is_a_pin_after_a_bracket_and_a_string(self):
+        before = 'const LIST: [usize; 2] = [1, 2];\nconst CALL: &str = "[";\nconst PIN: (usize, usize, usize) = (1, 2, 3);\n'
+        self.repo.commit_files("Add\n\nA triple.", {TEST_FILE: TUPLES + before})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + before.replace("(1, 2, 3)", "(4, 5, 6)"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 1)
+
+    def test_a_parenthesized_triple_in_a_table_in_square_brackets_changed_beside_a_source_change_is_a_pin(self):
+        before = 'const TABLE: [(&str, (usize, usize, usize)); 1] = [\n    ("a", (1, 2, 3)),\n];\n'
+        self.repo.commit_files("Add\n\nA table.", {TEST_FILE: TUPLES + before})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + before.replace("(1, 2, 3)", "(4, 5, 6)"), SOURCE: "pub fn a() { 1; }\n"})
+        code, _, err = self.repo.check("--base", base)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{TEST_FILE}:", err)
+
+    def test_a_string_continued_over_a_line_with_a_backslash_does_not_hide_the_pins_after_it(self):
+        before = 'const TEXT: &str = "a \\\nb";\nconst PIN: (usize, usize, usize) = (1, 2, 3);\nconst END: &str = "z";\n'
+        self.repo.commit_files("Add\n\nA triple.", {TEST_FILE: TUPLES + before})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + before.replace("(1, 2, 3)", "(4, 5, 6)"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 1)
+
+    def test_a_comment_with_an_unclosed_bracket_does_not_hide_a_pin_after_it(self):
+        before = "// an open [ here\nconst PIN: (usize, usize, usize) = (1, 2, 3);\n"
+        self.repo.commit_files("Add\n\nA triple.", {TEST_FILE: TUPLES + before})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change", {TEST_FILE: TUPLES + before.replace("(1, 2, 3)", "(4, 5, 6)"), SOURCE: "pub fn a() { 1; }\n"})
         self.assertEqual(self.repo.check("--base", base)[0], 1)
 
     def test_a_failure_lists_every_path_outside_the_tests_trees(self):
@@ -257,6 +325,16 @@ class RangeTests(unittest.TestCase):
         self.assertEqual(self.repo.check()[0], 1)
         self.assertEqual(self.repo.check("--base", f"{bad}^", "--head", bad)[0], 1)
         self.assertEqual(self.repo.check("--base", bad, "--head", "HEAD")[0], 0)
+
+    def test_head_alone_starts_at_the_merge_base_of_origin_main_and_that_head(self):
+        self.repo.git("checkout", "-q", "-b", "other")
+        bad = self.repo.commit_files("Re-pin", {TEST_FILE: TUPLES.replace("12", "13")})
+        self.repo.git("checkout", "-q", "main")
+        self.repo.commit_files("Fine\n\nA file.", {"crates/compiler-tests/tests/m5/b.rs": "fn b() {}\n"})
+        self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.repo.git("checkout", "-q", "other")
+        self.repo.git("checkout", "-q", "main")
+        self.assertEqual(self.repo.check("--head", bad)[0], 1)
 
     def test_a_missing_origin_main_stops_with_a_message(self):
         self.repo.git("update-ref", "-d", "refs/remotes/origin/main")

@@ -67,7 +67,7 @@ def line_of(needle):
     return next(number for number, line in enumerate(SOURCE.splitlines(), 1) if needle in line)
 
 
-def record(ordinal, line, pinned, measured, kind="stats", context="", outcome=""):
+def record(ordinal, line, pinned, measured, kind="stats", context="", outcome="Checked"):
     pinned = "-" if pinned is None else ",".join(map(str, pinned))
     return f"main\t{ordinal}\t{SAMPLE}:{line}\t{kind}\t{context}\t{pinned}\t{','.join(map(str, measured))}\t{outcome}"
 
@@ -226,13 +226,35 @@ class ReportTests(Fixture):
         self.assertEqual(report["clusters"], [])
         self.assertIn("old caps that still hold: 1", repin.format_counts([], [], report["tests"], report["pins"], report))
 
-    def test_an_old_cap_that_no_longer_gives_resource_limit_stays_a_reported_moved_pin_that_apply_refuses(self):
+    def test_an_old_cap_that_no_longer_gives_resource_limit_is_a_failure_that_is_neither_moved_nor_clustered(self):
         report = self.report({"only_old": {"lines": [
             record(0, line_of("used(graph), PRE"), (44, 5, 1), (45, 5, 1), kind="triple", outcome="Checked")]}})
-        self.assertEqual((len(report["moved"]), report["old_cap_holds"]), (1, []))
-        changed, refused = self.apply_all_clusters(report)
-        self.assertEqual(changed, [])
+        self.assertEqual((report["moved"], report["old_cap_holds"], report["clusters"], report["counts"]), ([], [], [], {}))
+        (failure,) = report["failures"]
+        self.assertEqual((failure["key"], failure["status"], failure["old"], failure["follows_pin"]), ("m5::only_old#0", "old-cap-moved", [44, 5, 1], True))
+        self.assertIn("PRE_EQUALITY_GRAPH", failure["message"])
+        text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+        self.assertIn("0 moved, 1 failures that are not pins", text)
+        self.assertIn("m5::only_old", repin.format_failures(report["failures"]))
+        changed, refused = repin.apply_report(self.root, report, [(1, 0, 0)], ["m5::only_old#0"])
+        self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
         self.assertIn("old cap", refused[0]["reason"])
+
+    def test_a_pin_of_unknown_empty_or_missing_completion_is_reported_apart_from_moved_pins(self):
+        for outcome in ("unknown", ""):
+            with self.subTest(outcome=outcome):
+                report = self.report({"moved": {"lines": [
+                    record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome=outcome),
+                    record(1, line_of("(2_277"), (2277, 201, 6), (2290, 201, 6), kind="triple", outcome="Checked")]}})
+                self.assertEqual([pin["ordinal"] for pin in report["moved"]], [1])
+                (unknown,) = report["unknown_completion"]
+                self.assertEqual((unknown["key"], unknown["old"], unknown["outcome"], "new" in unknown), ("m5::moved#0", [1000, 20, 3], outcome, False))
+                self.assertEqual((report["cap_now_short"], report["old_cap_holds"], report["failures"]), ([], [], []))
+                self.assertEqual(report["clusters"], [{"rows": 1, "delta": [13, 0, 0]}])
+                self.assertNotIn("typed", report["counts"])
+                text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                self.assertIn("1 moved", text)
+                self.assertIn("unknown completion: 1", text)
 
     def apply_all_clusters(self, report):
         return repin.apply_report(self.root, report, [tuple(cluster["delta"]) for cluster in report["clusters"]], [])
@@ -507,6 +529,31 @@ class ApplyTests(Fixture):
         self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
         self.assertEqual(sorted((item["test"], item["reason"].split(":")[0]) for item in refused),
                          [("moved", "cap now short"), ("only_old", "old cap that still holds")])
+
+    def test_apply_refuses_a_pin_of_unknown_completion_and_a_resource_limit_pin_under_moved_of_an_older_report(self):
+        for outcome in ("unknown", "", "ResourceLimit", None):
+            with self.subTest(outcome=outcome):
+                report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3))]}})
+                for key in ("cap_now_short", "old_cap_holds", "unknown_completion"):
+                    del report[key]
+                if outcome is None:
+                    del report["moved"][0]["outcome"]
+                else:
+                    report["moved"][0]["outcome"] = outcome
+                changed, refused = repin.apply_report(self.root, report, [(-10, -2, 0)], ["m5::moved#0"])
+                self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
+                (item,) = refused
+                self.assertIn("m5::moved#0", item["reason"])
+                self.assertIn("completion", item["reason"])
+
+    def test_apply_refuses_a_pin_of_unknown_completion_by_key_with_the_reason(self):
+        report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome="unknown")]}})
+        changed, refused = repin.apply_report(self.root, report, [(-10, -2, 0)], ["m5::moved#0"])
+        self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
+        (item,) = refused
+        self.assertEqual((item["test"], item["old"]), ("moved", [1000, 20, 3]))
+        self.assertIn("m5::moved#0", item["reason"])
+        self.assertIn("unknown completion", item["reason"])
 
     def test_the_command_takes_clusters_and_residuals_more_than_once(self):
         report = self.report({
