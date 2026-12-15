@@ -272,10 +272,11 @@ impl Records {
             Some(span) => format!("{{\"location\":{},\"label\":\"\"}}", self.location(span)),
             None => "null".to_owned(),
         };
+        let help = diagnostic.help.map(quoted).unwrap_or_default();
         self.open("diagnostic");
         let _ = write!(
             self.text,
-            "\"diagnostic\":{{\"code\":{},\"severity\":\"error\",\"message\":{},\"primary\":{primary},\"related\":[],\"notes\":[],\"help\":[],\"suggestions\":[]}}",
+            "\"diagnostic\":{{\"code\":{},\"severity\":\"error\",\"message\":{},\"primary\":{primary},\"related\":[],\"notes\":[],\"help\":[{help}],\"suggestions\":[]}}",
             quoted(diagnostic.code),
             quoted(&diagnostic.message)
         );
@@ -683,11 +684,13 @@ mod tests {
             Diagnostic {
                 code: "R0605",
                 message: "a \"quoted\" message".to_owned(),
+                help: None,
                 span: Some(snapshot.span(7, 13).unwrap()),
             },
             Diagnostic {
                 code: "R9000",
                 message: "no place".to_owned(),
+                help: None,
                 span: None,
             },
         ];

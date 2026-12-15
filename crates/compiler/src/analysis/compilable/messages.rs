@@ -16,6 +16,13 @@ pub fn ownership(code: &str) -> &'static str {
     }
 }
 
+pub(super) fn scalar_help(kind: ScalarFindingKind) -> Option<&'static str> {
+    match kind {
+        ScalarFindingKind::ErrAsValue => Some("write (value) => Err(value) to adapt it"),
+        _ => None,
+    }
+}
+
 pub(super) fn scalar(kind: ScalarFindingKind) -> &'static str {
     match kind {
         ScalarFindingKind::ReturnCoverage => "not every path returns a value",
@@ -23,9 +30,7 @@ pub(super) fn scalar(kind: ScalarFindingKind) -> &'static str {
         ScalarFindingKind::LiteralRange => "the literal is out of range for its type",
         ScalarFindingKind::NumericContext => "nothing here gives this number a type",
         ScalarFindingKind::InsufficientContext => "the type cannot be inferred here",
-        ScalarFindingKind::ErrAsValue => {
-            "Err is not a function value; write (value) => Err(value) to adapt it"
-        }
+        ScalarFindingKind::ErrAsValue => "Err is not a function value",
         ScalarFindingKind::TransferWithoutLoop => {
             "a break or continue must be inside a loop of the same function"
         }

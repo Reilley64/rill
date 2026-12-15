@@ -24,6 +24,7 @@ const INTERNAL_FAILURE: &str = "R9000";
 pub struct Diagnostic {
     pub code: &'static str,
     pub message: String,
+    pub help: Option<&'static str>,
     pub span: Option<Span>,
 }
 
@@ -174,6 +175,7 @@ fn refuse<'r, 'g: 'r>(
             .map(|site| Diagnostic {
                 code: UNSUPPORTED_SHAPE,
                 message: "valid source whose shape the compiler cannot compile yet".into(),
+                help: None,
                 span: Some(site.span.clone()),
             })
             .collect(),
@@ -194,6 +196,7 @@ fn blocked(
                 .map(|finding| Diagnostic {
                     code: finding.code(),
                     message: messages::ownership(finding.code()).into(),
+                    help: None,
                     span: Some(finding.site.span.clone()),
                 })
                 .collect(),
@@ -211,6 +214,7 @@ fn blocked(
                     .map(|finding| Diagnostic {
                         code: finding.code,
                         message: finding.description.into(),
+                        help: finding.help,
                         span: Some(finding.site.span.clone()),
                     })
                     .collect(),
@@ -257,6 +261,7 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
                 .map(|finding| Diagnostic {
                     code: finding.code,
                     message: finding.message,
+                    help: None,
                     span: finding.span,
                 })
                 .collect(),
@@ -308,6 +313,7 @@ fn unlocated_rejection() -> (String, u8) {
         &Diagnostic {
             code: INTERNAL_FAILURE,
             message: "the program is rejected for a finding this report does not locate".into(),
+            help: None,
             span: None,
         },
     );
@@ -317,12 +323,19 @@ fn unlocated_rejection() -> (String, u8) {
 fn render(report: &mut String, diagnostic: &Diagnostic) {
     let message = escape(&diagnostic.message);
     writeln!(report, "error[{}]: {message}", diagnostic.code).unwrap();
-    let Some(span) = &diagnostic.span else {
-        return;
-    };
+    let gutter = diagnostic
+        .span
+        .as_ref()
+        .map_or(1, |span| excerpt(report, span));
+    if let Some(help) = diagnostic.help {
+        let _ = writeln!(report, "{} = help: {}", " ".repeat(gutter), escape(help));
+    }
+}
+
+fn excerpt(report: &mut String, span: &Span) -> usize {
     let _ = writeln!(report, " --> {}", location(span));
     let Some((start, _)) = span.coordinates() else {
-        return;
+        return 1;
     };
     let bytes = span.snapshot().bytes();
     let line_start = span.start() - start.utf8;
@@ -345,6 +358,7 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
         " ".repeat(skipped.chars().count()),
         "^".repeat(width)
     );
+    number.len()
 }
 
 pub fn location(span: &Span) -> String {

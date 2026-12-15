@@ -83,6 +83,7 @@ pub struct TypedFinding<'g> {
     pub code: &'static str,
     pub site: Place<'g>,
     pub description: &'static str,
+    pub help: Option<&'static str>,
 }
 
 /// The source text a typed finding points at.
@@ -367,6 +368,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 code: finding.kind.code(),
                 site: finding.site.into(),
                 description: messages::scalar(finding.kind),
+                help: messages::scalar_help(finding.kind),
             },
         )?;
     }
@@ -381,6 +383,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                     span: finding.span,
                 },
                 description: messages::annotation(finding.kind),
+                help: None,
             },
         )?;
     }
@@ -392,6 +395,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 code: finding.code(),
                 site: finding.site.into(),
                 description: messages::interface(finding.kind),
+                help: None,
             },
         )?;
     }
@@ -403,6 +407,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 code: discard.code(),
                 site: discard.discard.into(),
                 description: messages::discard(discard.kind),
+                help: None,
             },
         )?;
     }
@@ -421,6 +426,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                             code,
                             site: declaration_place(member),
                             description: messages::DUPLICATE_MEMBER,
+                            help: None,
                         },
                     )?;
                 }
@@ -432,6 +438,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                     code,
                     site: declaration_place(declaration),
                     description: messages::PRELUDE_SIGNATURE,
+                    help: None,
                 },
             )?,
             DeclarationIssue::InlineCycle { steps } => {
@@ -443,6 +450,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                             code,
                             site: declaration_place(step.member),
                             description: messages::INLINE_CYCLE,
+                            help: None,
                         },
                     )?;
                 }
@@ -467,6 +475,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         span: issue.span,
                     },
                     description: messages::registration(issue.kind),
+                    help: None,
                 },
             )?;
         }
@@ -487,6 +496,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 code,
                 site: declaration_place(implementation),
                 description: messages::OVERLAP,
+                help: None,
             },
         )?;
     }
@@ -500,6 +510,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                     code: overlap.code(),
                     site: declaration_place(overlap.implementation),
                     description: messages::OVERLAP,
+                    help: None,
                 },
             )?;
         }
@@ -526,6 +537,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         span: &module.syntax.nodes[registration.signature_node].span,
                     },
                     description: messages::CONSTRUCTOR_REGISTRATION,
+                    help: None,
                 },
             )?;
         }
