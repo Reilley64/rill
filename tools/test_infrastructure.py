@@ -35,20 +35,47 @@ def matrix_entries(name, event):
     return [{"os": system} for system in matrix["os"]]
 
 
-def suite_steps(workflow, job):
+def suite_steps(workflow, job, root=doctor.ROOT):
     """Expand the shared composite at its call site, preserving the caller's scope gate."""
     steps = []
     for step in workflow["jobs"][job]["steps"]:
         if step.get("uses") != f"./.github/actions/{job}":
             steps.append(step)
             continue
-        action = yaml.load((doctor.ROOT / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
+        action = yaml.load((root / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
         for child in action["runs"]["steps"]:
             gate = step["if"]
             if "if" in child:
                 gate += " && " + child["if"]
             steps.append(child | {"if": gate})
     return steps
+
+
+class SuiteStepsTests(unittest.TestCase):
+    CALLER = {"jobs": {"suite": {"steps": [{"uses": "./.github/actions/suite", "if": "gate"}]}}}
+
+    def expand(self, *children, **kwargs):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github/actions/suite").mkdir(parents=True)
+            (root / ".github/actions/suite/action.yml").write_text(
+                yaml.dump({"runs": {"using": "composite", "steps": list(children)}}))
+            return suite_steps(self.CALLER, "suite", root=root, **kwargs)
+
+    def test_a_composite_step_with_its_own_condition_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "Stray: Skip on pull requests"):
+            self.expand({"name": "Test: Run", "run": "true"},
+                        {"name": "Stray: Skip on pull requests", "if": "github.event_name == 'push'", "run": "true"})
+
+    def test_a_composite_step_with_a_named_condition_keeps_it_under_the_callers_gate(self):
+        steps = self.expand({"name": "Test: Run", "run": "true"},
+                            {"name": "Publish: Upload", "if": "other", "run": "true"},
+                            conditional=("Publish: Upload",))
+        self.assertEqual([step["if"] for step in steps], ["gate", "gate && other"])
+
+    def test_an_unconditional_composite_step_takes_the_callers_gate(self):
+        [step] = self.expand({"name": "Test: Run", "run": "true"})
+        self.assertEqual(step["if"], "gate")
 
 
 class DocumentationTests(unittest.TestCase):
