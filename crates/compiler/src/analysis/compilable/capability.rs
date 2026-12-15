@@ -53,9 +53,7 @@ pub enum Shape {
     Branch,
     InitializeInteger,
     InitializeBoolean,
-    /// Add two i32 values, panicking on overflow.
     CheckedAddI32,
-    /// Compare two i32 values for equality.
     EqualI32,
     TestVariant,
     /// Move the payload of an enum's first variant into a place.
@@ -70,7 +68,6 @@ pub enum Shape {
     ReferenceParameter,
     ScalarParameter,
     AggregateResult,
-    /// A function that returns an i32.
     ScalarResult,
     VoidResult,
     NeverResult,

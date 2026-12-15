@@ -151,7 +151,9 @@ fn check_incomplete_rows<'g>(
     graph_stats: Statistics,
     rows: &[Row],
 ) {
-    crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
+    if parent != graph_stats {
+        crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
+    }
     let (exact, short) = caps(graph_stats);
     let graph = analyze_ownership(receipt, exact);
     assert_eq!(graph.completion(), GraphCompletion::Incomplete);
@@ -562,6 +564,129 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
             }
         },
+    );
+}
+
+const LITERAL_SUM_SCOPES: &str = r#"
+function scopedBare(gate: bool): i32 {
+  if (gate) { return 1i32 + 2i32; }
+  return 0i32;
+}
+function scopedLocalLeft(a: i32, gate: bool): i32 {
+  if (gate) { return a + 2i32; }
+  return a;
+}
+function scopedLocalRight(a: i32, gate: bool): i32 {
+  if (gate) { return 1i32 + a; }
+  return a;
+}
+function loopBare(again: bool): i32 {
+  while (again) { return 1i32 + 2i32; }
+  return 0i32;
+}
+function loopLocalLeft(a: i32, again: bool): i32 {
+  while (again) { return a + 2i32; }
+  return a;
+}
+function loopLocalRight(a: i32, again: bool): i32 {
+  while (again) { return 1i32 + a; }
+  return a;
+}
+"#;
+
+const LITERAL_SUM_SCOPED_SIBLINGS: &str = r#"
+type Pair = { left: i32; right: i32 };
+function scopedLiteralThenField(pair: Pair, gate: bool): i32 {
+  if (gate) { return 1i32 + pair.left; }
+  return 0i32;
+}
+function loopLiteralThenField(pair: Pair, again: bool): i32 {
+  while (again) { return 1i32 + pair.left; }
+  return 0i32;
+}
+function scopedProductThenLiteral(a: i32, gate: bool): i32 {
+  if (gate) { return a * 2i32 + 1i32; }
+  return 0i32;
+}
+function loopProductThenLiteral(a: i32, again: bool): i32 {
+  while (again) { return a * 2i32 + 1i32; }
+  return 0i32;
+}
+function scopedLiteralThenProduct(a: i32, gate: bool): i32 {
+  if (gate) { return 1i32 + a * 2i32; }
+  return 0i32;
+}
+function loopLiteralThenProduct(a: i32, again: bool): i32 {
+  while (again) { return 1i32 + a * 2i32; }
+  return 0i32;
+}
+function scopedWideLiterals(gate: bool): i64 {
+  if (gate) { return 1i64 + 2i64; }
+  return 0i64;
+}
+function loopWideLiterals(again: bool): i64 {
+  while (again) { return 1i64 + 2i64; }
+  return 0i64;
+}
+function scopedNegatedLiteral(a: i32, gate: bool): i32 {
+  if (gate) { return a + -1i32; }
+  return 0i32;
+}
+function loopNegatedLiteral(a: i32, again: bool): i32 {
+  while (again) { return a + -1i32; }
+  return 0i32;
+}
+"#;
+
+#[test]
+fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one_short_caps() {
+    probe(
+        "o05_field_arithmetic::i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one_short_caps",
+        LITERAL_SUM_SCOPES,
+        |_, module, receipt| {
+            for (name, work, entries, depth) in [
+                ("scopedBare", 2_447, 317, 6),
+                ("scopedLocalLeft", 2_422, 292, 6),
+                ("scopedLocalRight", 2_422, 292, 6),
+                ("loopBare", 2_458, 324, 6),
+                ("loopLocalLeft", 2_435, 300, 6),
+                ("loopLocalRight", 2_435, 300, 6),
+            ] {
+                let decl = named(module, name);
+                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let stats = statistics(work, entries, depth);
+                let (exact, short) = caps(stats);
+                let target = query(exact);
+                assert_eq!(target.completion(), Completion::Checked, "{name}");
+                crate::limit::assert_stats(target.statistics(), stats, name);
+                assert!(target.findings().is_empty() && target.blocked_at().is_none());
+                for cap in short {
+                    crate::limit::assert_body_limit(&query(cap));
+                }
+            }
+        },
+    );
+}
+
+#[test]
+fn unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites() {
+    keeps_parent_caps(
+        "o05_field_arithmetic::unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites",
+        LITERAL_SUM_SCOPED_SIBLINGS,
+        statistics(201_301, 5_439, 5),
+        statistics(201_301, 5_439, 5),
+        &[
+            ("scopedLiteralThenField", 2_520, 218, 5, "1i32 + pair.left"),
+            ("loopLiteralThenField", 2_521, 219, 5, "1i32 + pair.left"),
+            ("scopedProductThenLiteral", 2_164, 159, 5, "a * 2i32 + 1i32"),
+            ("loopProductThenLiteral", 2_165, 160, 5, "a * 2i32 + 1i32"),
+            ("scopedLiteralThenProduct", 2_164, 159, 5, "1i32 + a * 2i32"),
+            ("loopLiteralThenProduct", 2_165, 160, 5, "1i32 + a * 2i32"),
+            ("scopedWideLiterals", 2_157, 155, 5, "1i64 + 2i64"),
+            ("loopWideLiterals", 2_158, 156, 5, "1i64 + 2i64"),
+            ("scopedNegatedLiteral", 2_164, 159, 5, "a + -1i32"),
+            ("loopNegatedLiteral", 2_165, 160, 5, "a + -1i32"),
+        ],
     );
 }
 

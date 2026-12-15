@@ -247,8 +247,7 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
     }
 
     /// Decide once for the whole front end whether the expectations may be run
-    /// as tests: the typed report's own blocker when it grants no receipt,
-    /// otherwise [`compilable_tests`] on the ownership report.
+    /// as tests.
     pub fn test_compilability(&self) -> TestCompilability<'_, 'g> {
         match &self.ownership {
             Some(report) => compilable_tests(self.graph, self.typed, report, self.limits),
@@ -913,11 +912,9 @@ fn reach<'r, 'g>(
 }
 
 /// Decide whether the expectations of the program that `report` describes may
-/// be run as tests. The roots are every expectation of the loaded program in
-/// test order, built here: canonical module identity (RFC 0002, canonical
-/// ordering), then source position (RFC 0001, discovery and module identity).
-/// The startup is not a root. `graph`, `typed` and `limits` are as for
-/// [`compilable_program`]; both modes spend from the same budget.
+/// be run as tests. The startup is not a root. `graph`, `typed` and `limits`
+/// are as for [`compilable_program`]; each mode builds a fresh budget from the
+/// same limits.
 pub fn compilable_tests<'r, 'g>(
     graph: &Graph,
     typed: &TypedReport<'g>,

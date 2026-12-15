@@ -174,10 +174,10 @@ impl Read {
             }
             ["summary", total] => {
                 let total = number(total)?;
-                self.summary = Some(total);
                 if total != received || total != count {
                     return Err(Impossible::SummaryCount);
                 }
+                self.summary = Some(total);
                 Ok(())
             }
             _ => Err(Impossible::Malformed),
@@ -479,7 +479,7 @@ mod tests {
         let script = records(&["result 0 pass", "summary 1"]);
         assert_eq!(
             run(&script, 2),
-            report(&[Pass], Some(1), Ending::Impossible(SummaryCount), 3)
+            report(&[Pass], None, Ending::Impossible(SummaryCount), 3)
         );
     }
 
@@ -488,7 +488,7 @@ mod tests {
         let script = records(&["result 0 pass", "summary 2"]);
         assert_eq!(
             run(&script, 2),
-            report(&[Pass], Some(2), Ending::Impossible(SummaryCount), 3)
+            report(&[Pass], None, Ending::Impossible(SummaryCount), 3)
         );
     }
 
@@ -657,11 +657,11 @@ mod tests {
         assert_eq!(run.report.results.iter().filter(|r| **r == Pass).count(), 1);
         assert_eq!(
             self::run(&records(&["result 0 pass", "summary 5"]), 5),
-            report(&[Pass], Some(5), Ending::Impossible(SummaryCount), 3)
+            report(&[Pass], None, Ending::Impossible(SummaryCount), 3)
         );
         assert_eq!(
             self::run(&records(&["summary 0"]), 2),
-            report(&[], Some(0), Ending::Impossible(SummaryCount), 3)
+            report(&[], None, Ending::Impossible(SummaryCount), 3)
         );
     }
 

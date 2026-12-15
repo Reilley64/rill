@@ -20,22 +20,29 @@ use std::time::{Duration, Instant};
 const HELPER: &str = "RILL_DRIVER_INTERRUPT_HELPER";
 const STARTED: &str = "RILL_DRIVER_INTERRUPT_STARTED";
 const REPORT: &str = "RILL_DRIVER_INTERRUPT_REPORT";
-const SCRIPT: &str = "printf 'rill-test 1\\nresult 0 pass\\nresult 1 fail\\n' >&3; \
-    printf 'out\\n\\001'; printf 'err\\n\\002' >&2; echo $$ > \"$RILL_DRIVER_INTERRUPT_STARTED\"; \
-    exec /bin/sleep 30";
+const RECORDS: &str = "RILL_DRIVER_INTERRUPT_RECORDS";
+const WAIT: &str = "printf 'out\\n\\001'; printf 'err\\n\\002' >&2; \
+    echo $$ > \"$RILL_DRIVER_INTERRUPT_STARTED\"; exec /bin/sleep 30";
+const POSSIBLE: &str = "printf 'rill-test 1\\nresult 0 pass\\nresult 1 fail\\n' >&3;";
+const IMPOSSIBLE: &str =
+    "printf 'rill-test 1\\nresult 0 pass\\nresult 5 pass\\nresult 1 fail\\n' >&3;";
 
 fn main() {
     if std::env::var_os(HELPER).is_some() {
         helper();
     }
-    let tests: [(&str, fn()); 2] = [
+    let tests: [(&str, fn()); 3] = [
         (
             "an_interrupt_ends_the_program_keeps_the_results_and_exits_130",
-            || interrupted(libc::SIGINT, 130),
+            || interrupted(libc::SIGINT, 130, POSSIBLE, "Pass, Fail"),
         ),
         (
             "a_termination_ends_the_program_keeps_the_results_and_exits_143",
-            || interrupted(libc::SIGTERM, 143),
+            || interrupted(libc::SIGTERM, 143, POSSIBLE, "Pass, Fail"),
+        ),
+        (
+            "an_interrupt_during_an_impossible_stream_keeps_the_results_before_it_and_exits_130",
+            || interrupted(libc::SIGINT, 130, IMPOSSIBLE, "Pass"),
         ),
     ];
     for (name, test) in tests {
@@ -48,7 +55,8 @@ fn helper() -> ! {
     interrupt::exit_on_signals().unwrap();
     let scratch = Scratch::create().unwrap();
     let mut command = Command::new("/bin/sh");
-    command.arg("-c").arg(SCRIPT).current_dir(&scratch.0);
+    let script = format!("{} {WAIT}", std::env::var(RECORDS).unwrap());
+    command.arg("-c").arg(script).current_dir(&scratch.0);
     let expectations: Vec<_> = (0..3)
         .map(|index| Expectation {
             location: format!("a.rill:{index}"),
@@ -61,10 +69,11 @@ fn helper() -> ! {
     std::process::exit(i32::from(run.status));
 }
 
-fn interrupted(signal: i32, status: i32) {
+fn interrupted(signal: i32, status: i32, records: &str, results: &str) {
     let root = std::env::temp_dir().join(format!(
-        "rill-driver-interrupt-{}-{signal}",
-        std::process::id()
+        "rill-driver-interrupt-{}-{signal}-{}",
+        std::process::id(),
+        records.len()
     ));
     let _ = fs::remove_dir_all(&root);
     let temporary = root.join("tmp");
@@ -78,7 +87,8 @@ fn interrupted(signal: i32, status: i32) {
         .env(HELPER, "1")
         .env("TMPDIR", &temporary)
         .env(STARTED, &started)
-        .env(REPORT, &report);
+        .env(REPORT, &report)
+        .env(RECORDS, records);
     let mut child = rill_test_support::spawn_staged(&mut command).expect("start the helper");
     let deadline = Instant::now() + Duration::from_secs(60);
     while !started.exists() {
@@ -114,7 +124,7 @@ fn interrupted(signal: i32, status: i32) {
     assert_eq!(
         fs::read_to_string(&report).unwrap(),
         format!(
-            "Run {{ report: Report {{ results: [Pass, Fail], summary: None, ending: Interrupted({signal}) }}, status: {status} }}"
+            "Run {{ report: Report {{ results: [{results}], summary: None, ending: Interrupted({signal}) }}, status: {status} }}"
         )
     );
     assert_eq!(
