@@ -1056,16 +1056,26 @@ fn a_name_that_resolves_to_something_unusable_there_is_r0408() {
             "a variant must belong to an enum",
             (2, 15, 3),
         ),
-        (
-            "err-as-a-value",
-            "import std::result::Err;\nlet f = Err;\n",
-            "Err is not a function value; write (value) => Err(value) to adapt it",
-            (2, 9, 3),
-        ),
     ];
     for (name, source, message, place) in cases {
         assert_findings(name, source, &[("R0408", message, place)]);
     }
+}
+
+#[test]
+fn err_named_as_a_value_is_r0408_with_the_arrow_form_in_its_help_and_not_its_message() {
+    let source = "import std::result::Err;\nlet f = Err;\n";
+    assert_reports("err-as-a-value", source, |installation| {
+        format!(
+            "{}  = help: write (value) => Err(value) to adapt it\n",
+            diagnostic(
+                installation,
+                ("R0408", "Err is not a function value"),
+                (2, "let f = Err;"),
+                (9, 3)
+            )
+        )
+    });
 }
 
 #[test]

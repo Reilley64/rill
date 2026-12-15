@@ -24,6 +24,7 @@ const INTERNAL_FAILURE: &str = "R9000";
 pub struct Diagnostic {
     pub code: &'static str,
     pub message: String,
+    pub help: Option<&'static str>,
     pub span: Option<Span>,
 }
 
@@ -174,6 +175,7 @@ fn refuse<'r, 'g: 'r>(
             .map(|site| Diagnostic {
                 code: UNSUPPORTED_SHAPE,
                 message: "valid source whose shape the compiler cannot compile yet".into(),
+                help: None,
                 span: Some(site.span.clone()),
             })
             .collect(),
@@ -194,6 +196,7 @@ fn blocked(
                 .map(|finding| Diagnostic {
                     code: finding.code(),
                     message: messages::ownership(finding.code()).into(),
+                    help: None,
                     span: Some(finding.site.span.clone()),
                 })
                 .collect(),
@@ -211,6 +214,7 @@ fn blocked(
                     .map(|finding| Diagnostic {
                         code: finding.code,
                         message: finding.description.into(),
+                        help: finding.help,
                         span: Some(finding.site.span.clone()),
                     })
                     .collect(),
@@ -257,6 +261,7 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
                 .map(|finding| Diagnostic {
                     code: finding.code,
                     message: finding.message,
+                    help: None,
                     span: finding.span,
                 })
                 .collect(),
@@ -298,7 +303,14 @@ fn reject(mut diagnostics: Vec<Diagnostic>, observer: &mut dyn Observer) -> Exit
         );
     }
     eprint!("{report}");
-    ExitCode::from(SOURCE_FAILURE)
+    let internal = diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == INTERNAL_FAILURE);
+    ExitCode::from(if internal {
+        ANALYSIS_INCOMPLETE
+    } else {
+        SOURCE_FAILURE
+    })
 }
 
 fn unlocated_rejection() -> (String, u8) {
@@ -308,6 +320,7 @@ fn unlocated_rejection() -> (String, u8) {
         &Diagnostic {
             code: INTERNAL_FAILURE,
             message: "the program is rejected for a finding this report does not locate".into(),
+            help: None,
             span: None,
         },
     );
@@ -317,12 +330,19 @@ fn unlocated_rejection() -> (String, u8) {
 fn render(report: &mut String, diagnostic: &Diagnostic) {
     let message = escape(&diagnostic.message);
     writeln!(report, "error[{}]: {message}", diagnostic.code).unwrap();
-    let Some(span) = &diagnostic.span else {
-        return;
-    };
+    let gutter = diagnostic
+        .span
+        .as_ref()
+        .map_or(1, |span| excerpt(report, span));
+    if let Some(help) = diagnostic.help {
+        let _ = writeln!(report, "{} = help: {}", " ".repeat(gutter), escape(help));
+    }
+}
+
+fn excerpt(report: &mut String, span: &Span) -> usize {
     let _ = writeln!(report, " --> {}", location(span));
     let Some((start, _)) = span.coordinates() else {
-        return;
+        return 1;
     };
     let bytes = span.snapshot().bytes();
     let line_start = span.start() - start.utf8;
@@ -345,6 +365,7 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
         " ".repeat(skipped.chars().count()),
         "^".repeat(width)
     );
+    number.len()
 }
 
 pub fn location(span: &Span) -> String {
@@ -399,5 +420,34 @@ mod tests {
             "error[R9000]: the program is rejected for a finding this report does not locate\n"
         );
         assert_eq!(status, 3);
+    }
+
+    fn load_failure_with(code: &'static str) -> loader::Failure {
+        loader::Failure {
+            kind: FailureKind::SourceRejected,
+            path: None,
+            span: None,
+            message: String::new(),
+            findings: vec![loader::Finding {
+                code,
+                span: None,
+                message: "a finding".into(),
+                candidates: Vec::new(),
+                witnesses: Vec::new(),
+            }],
+            partial: Box::default(),
+        }
+    }
+
+    #[test]
+    fn a_loader_finding_with_the_internal_code_exits_3_and_a_source_finding_exits_1() {
+        assert_eq!(
+            load_failure(load_failure_with("R9000"), &mut Ignore),
+            ExitCode::from(ANALYSIS_INCOMPLETE)
+        );
+        assert_eq!(
+            load_failure(load_failure_with("R0001"), &mut Ignore),
+            ExitCode::from(SOURCE_FAILURE)
+        );
     }
 }

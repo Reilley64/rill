@@ -117,11 +117,6 @@ impl Shape {
         Shape::VoidResult,
         Shape::NeverResult,
     ];
-
-    /// The shapes of [`Shape::ALL`] that only test mode admits and the backend
-    /// has no test-mode program for. It is empty: every shape the rule admits
-    /// has a program in the backend's coverage test.
-    pub const TEST_MODE_ONLY: &'static [Shape] = &[];
 }
 
 pub(super) struct Facts<'a, 'g> {

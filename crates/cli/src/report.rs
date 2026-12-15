@@ -272,10 +272,11 @@ impl Records {
             Some(span) => format!("{{\"location\":{},\"label\":\"\"}}", self.location(span)),
             None => "null".to_owned(),
         };
+        let help = diagnostic.help.map(quoted).unwrap_or_default();
         self.open("diagnostic");
         let _ = write!(
             self.text,
-            "\"diagnostic\":{{\"code\":{},\"severity\":\"error\",\"message\":{},\"primary\":{primary},\"related\":[],\"notes\":[],\"help\":[],\"suggestions\":[]}}",
+            "\"diagnostic\":{{\"code\":{},\"severity\":\"error\",\"message\":{},\"primary\":{primary},\"related\":[],\"notes\":[],\"help\":[{help}],\"suggestions\":[]}}",
             quoted(diagnostic.code),
             quoted(&diagnostic.message)
         );
@@ -467,6 +468,17 @@ mod tests {
                 )
             );
         }
+    }
+
+    #[test]
+    fn a_panic_ends_the_run_early_as_a_panic_and_not_as_a_signal() {
+        assert_eq!(
+            render(
+                &expectations(),
+                &report(&[Outcome::Fail(None)], Ending::Panicked)
+            ),
+            "a.rill:1:8: fail: e1\nrill: 3 discovered, 1 evaluated, 0 passed, 1 failed\nrill: ended early: the test program panicked\nrill: first expectation without a record: a.rill:2:8: e2\n"
+        );
     }
 
     #[test]
@@ -672,11 +684,13 @@ mod tests {
             Diagnostic {
                 code: "R0605",
                 message: "a \"quoted\" message".to_owned(),
+                help: None,
                 span: Some(snapshot.span(7, 13).unwrap()),
             },
             Diagnostic {
                 code: "R9000",
                 message: "no place".to_owned(),
+                help: None,
                 span: None,
             },
         ];

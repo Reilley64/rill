@@ -4,11 +4,13 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const LOG: &str = "import std::log;\n";
 const ADD: &str = "function add(a: i32, b: i32): i32 { return a + b; }\n";
 const SUB: &str = "function sub(a: i32, b: i32): i32 { return a - b; }\n";
+const JSONL_ENTRY: &str = "main #1é.rill";
 const TWICE: &str = "export function twice(a: i32): i32 { return a + a; }\n";
 
 fn rill_test(workspace: &Workspace, source: &str) -> (String, Output) {
@@ -38,6 +40,23 @@ fn expect_true_and_expect_add_2_3_eq_5_exit_0() {
         );
         workspace.assert_no_scratch();
     }
+}
+
+#[test]
+fn every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_status_0() {
+    let workspace = Workspace::new("test-pass-three");
+    let source = format!("{ADD}expect true;\nexpect add(2, 3) == 5;\nexpect add(1, 1) == 2;\n");
+    let (entry, output) = rill_test(&workspace, &source);
+    let identity = workspace.identity(&entry);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "{identity}:2:8: pass\n{identity}:3:8: pass\n{identity}:4:8: pass\nrill: 3 discovered, 3 evaluated, 3 passed, 0 failed\n"
+        )
+    );
+    workspace.assert_no_scratch();
 }
 
 #[test]
@@ -100,6 +119,27 @@ fn an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_n
         &identity,
         (3, column),
         (minus, "a - b"),
+    );
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_nothing_runs() {
+    let workspace = Workspace::new("test-unsupported-match");
+    let source = format!(
+        "{LOG}log(\"startup\");\nfunction pick(n: i32): i32 {{\n  return match (n) {{\n    0 => 1,\n    _ => 2,\n  }};\n}}\nexpect pick(0) == 1;\n"
+    );
+    let entry = workspace.entry("main.rill", &source);
+    let before = workspace.files();
+    let identity = workspace.identity(&entry);
+    let line = source.lines().nth(3).unwrap();
+    let column = line.find("match").unwrap() + 1;
+    workspace.assert_unsupported_shape(
+        &workspace.rill(&["test", &entry]),
+        &identity,
+        (4, column),
+        (line, "match (n) {"),
     );
     assert_eq!(workspace.files(), before);
     workspace.assert_no_scratch();
@@ -239,7 +279,7 @@ struct Jsonl {
 }
 
 fn rill_test_jsonl(workspace: &Workspace, source: &str) -> Jsonl {
-    let entry = workspace.entry("main.rill", source);
+    let entry = workspace.entry(JSONL_ENTRY, source);
     let output = workspace.rill(&[
         "test",
         "--report-format",
@@ -255,6 +295,19 @@ fn rill_test_jsonl(workspace: &Workspace, source: &str) -> Jsonl {
         output,
         lines,
     }
+}
+
+fn file_uri(path: &str) -> String {
+    let mut uri = String::from("file://");
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                uri.push(char::from(byte));
+            }
+            _ => uri.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    uri
 }
 
 fn without_the_run_id(lines: &[String]) -> Vec<String> {
@@ -288,8 +341,14 @@ fn location(
     end: (usize, usize),
 ) -> String {
     format!(
-        "{{\"uri\":\"file://{identity}\",\"sourceSnapshotId\":\"fnv1a64-{digest}\",\"startByte\":\"{}\",\"endByte\":\"{}\",\"start\":{{\"line\":\"{}\",\"column\":\"{}\"}},\"end\":{{\"line\":\"{}\",\"column\":\"{}\"}}}}",
-        bytes.0, bytes.1, start.0, start.1, end.0, end.1
+        "{{\"uri\":\"{}\",\"sourceSnapshotId\":\"fnv1a64-{digest}\",\"startByte\":\"{}\",\"endByte\":\"{}\",\"start\":{{\"line\":\"{}\",\"column\":\"{}\"}},\"end\":{{\"line\":\"{}\",\"column\":\"{}\"}}}}",
+        file_uri(identity),
+        bytes.0,
+        bytes.1,
+        start.0,
+        start.1,
+        end.0,
+        end.1
     )
 }
 
@@ -302,8 +361,10 @@ fn expectation(
     observations: &str,
 ) -> String {
     format!(
-        "\"expectation\":{{\"id\":\"file://{identity}#{}-{}\",\"location\":{place},\"expression\":\"{text}\",\"status\":\"{status}\",\"observations\":[{observations}],{BUDGET}}}",
-        bytes.0, bytes.1
+        "\"expectation\":{{\"id\":\"{}#{}-{}\",\"location\":{place},\"expression\":\"{text}\",\"status\":\"{status}\",\"observations\":[{observations}],{BUDGET}}}",
+        file_uri(identity),
+        bytes.0,
+        bytes.1
     )
 }
 
@@ -389,6 +450,79 @@ fn a_failure_with_operands_writes_the_left_and_right_observations() {
     workspace.assert_no_scratch();
 }
 
+fn field<'a>(text: &'a str, key: &str) -> &'a str {
+    let from = text.find(key).unwrap_or_else(|| panic!("{key} in {text}")) + key.len();
+    &text[from..from + text[from..].find('"').unwrap()]
+}
+
+#[test]
+fn a_failed_top_level_equality_of_each_admitted_shape_reports_operand_text_and_places_that_match_the_source()
+ {
+    const HELPERS: &str = "function eq(a: i32, b: i32): bool { return a == b; }\nfunction id(b: bool): bool { return b; }\n";
+    let equalities = [
+        ("add(2, 2) == 5", ("add(2, 2)", "4"), ("5", "5")),
+        (
+            "add(add(1, 2), 3) == add(1, 1)",
+            ("add(add(1, 2), 3)", "6"),
+            ("add(1, 1)", "2"),
+        ),
+        ("(add(2, 2)) == (5)", ("(add(2, 2))", "4"), ("(5)", "5")),
+        ("(add(2, 2) == 5)", ("add(2, 2)", "4"), ("5", "5")),
+        ("5 == add(2, 2)", ("5", "5"), ("add(2, 2)", "4")),
+        ("3i32 == 4i32", ("3i32", "3"), ("4i32", "4")),
+        ("1i32 + 2i32 == 4i32", ("1i32 + 2i32", "3"), ("4i32", "4")),
+        (
+            "2147483647i32 == add(1, 1)",
+            ("2147483647i32", "2147483647"),
+            ("add(1, 1)", "2"),
+        ),
+    ];
+    let others = ["eq(add(1, 1), 3)", "id(add(1, 1) == 3)", "id(false)"];
+    let expectations: Vec<(&str, Option<_>)> = equalities
+        .iter()
+        .map(|(text, left, right)| (*text, Some((*left, *right))))
+        .chain(others.iter().map(|text| (*text, None)))
+        .collect();
+    let mut source = format!("{ADD}{HELPERS}");
+    for (text, _) in &expectations {
+        source.push_str(&format!("expect {text};\n"));
+    }
+    let workspace = Workspace::new("test-jsonl-operand-shapes");
+    let run = rill_test_jsonl(&workspace, &source);
+    assert_eq!(run.output.status.code(), Some(1), "{}", stderr(&run.output));
+    let results: Vec<&String> = run
+        .lines
+        .iter()
+        .filter(|line| line.contains("\"kind\":\"expectationResult\""))
+        .collect();
+    assert_eq!(results.len(), expectations.len());
+    for (line, (text, operands)) in results.into_iter().zip(&expectations) {
+        assert_eq!(field(line, "\"expression\":\""), *text, "{line}");
+        assert_eq!(field(line, "\"status\":\""), "failed", "{text}");
+        let from = line.find("\"observations\":[").unwrap() + "\"observations\":[".len();
+        let observations = &line[from..from + line[from..].find("],\"previewBudget\"").unwrap()];
+        let Some((left, right)) = operands else {
+            assert_eq!(observations, "", "{text}: not a top-level equality");
+            continue;
+        };
+        let found: Vec<&str> = observations.split("{\"expression\":").skip(1).collect();
+        assert_eq!(found.len(), 2, "{text}: {observations}");
+        for (chunk, role, (expression, rendered)) in
+            [(found[0], "left", *left), (found[1], "right", *right)]
+        {
+            let chunk = format!("{{\"expression\":{chunk}");
+            assert_eq!(field(&chunk, "\"expression\":\""), expression, "{text}");
+            assert_eq!(field(&chunk, "\"role\":\""), role, "{text}");
+            assert_eq!(field(&chunk, "\"rendered\":\""), rendered, "{text}");
+            let start: usize = field(&chunk, "\"startByte\":\"").parse().unwrap();
+            let end: usize = field(&chunk, "\"endByte\":\"").parse().unwrap();
+            assert!(!expression.is_empty() && start < end, "{text}: {chunk}");
+            assert_eq!(&source[start..end], expression, "{text}: {role} place");
+        }
+    }
+    workspace.assert_no_scratch();
+}
+
 #[test]
 fn a_refused_run_writes_a_diagnostic_for_its_finding_then_a_rejected_summary() {
     let workspace = Workspace::new("test-jsonl-refused");
@@ -399,6 +533,30 @@ fn a_refused_run_writes_a_diagnostic_for_its_finding_then_a_rejected_summary() {
     let place = location(&identity, "9cd15d8710650ac3", (43, 48), (1, 44), (1, 49));
     let diagnostic = format!(
         "\"diagnostic\":{{\"code\":\"R0605\",\"severity\":\"error\",\"message\":\"valid source whose shape the compiler cannot compile yet\",\"primary\":{{\"location\":{place},\"label\":\"\"}},\"related\":[],\"notes\":[],\"help\":[],\"suggestions\":[]}}"
+    );
+    assert_eq!(
+        without_the_run_id(&run.lines),
+        [
+            record(1, "diagnostic", &diagnostic),
+            record(
+                2,
+                "summary",
+                &summary("frontEnd", "rejected", &counts(1, 0, 0, 0, 0), "")
+            ),
+        ]
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_finding_with_help_writes_the_help_in_its_diagnostic_record() {
+    let workspace = Workspace::new("test-jsonl-help");
+    let run = rill_test_jsonl(&workspace, "import std::result::Err;\nlet f = Err;\n");
+    let identity = workspace.identity(&run.entry);
+    assert_eq!(run.output.status.code(), Some(1), "{}", stderr(&run.output));
+    let place = location(&identity, "a6bc8ece6bcd6818", (33, 36), (2, 9), (2, 12));
+    let diagnostic = format!(
+        "\"diagnostic\":{{\"code\":\"R0408\",\"severity\":\"error\",\"message\":\"Err is not a function value\",\"primary\":{{\"location\":{place},\"label\":\"\"}},\"related\":[],\"notes\":[],\"help\":[\"write (value) => Err(value) to adapt it\"],\"suggestions\":[]}}"
     );
     assert_eq!(
         without_the_run_id(&run.lines),
@@ -426,7 +584,8 @@ fn an_ended_early_run_writes_the_results_read_and_a_failed_summary_naming_the_fi
     let first = location(&identity, digest, (59, 73), (2, 8), (2, 22));
     let next = location(&identity, digest, (82, 108), (3, 8), (3, 34));
     let unrecorded = format!(
-        ",\"reason\":\"panicked\",\"firstUnrecorded\":{{\"id\":\"file://{identity}#82-108\",\"location\":{next},\"expression\":\"add(2147483647i32, 1) == 0\"}}"
+        ",\"reason\":\"panicked\",\"firstUnrecorded\":{{\"id\":\"{}#82-108\",\"location\":{next},\"expression\":\"add(2147483647i32, 1) == 0\"}}",
+        file_uri(&identity)
     );
     assert_eq!(
         without_the_run_id(&run.lines),
@@ -584,6 +743,29 @@ fn a_report_file_that_is_standard_output_standard_error_or_an_imported_module_ex
     }
 }
 
+#[test]
+fn the_null_device_is_a_report_file_even_when_standard_output_is_the_null_device() {
+    let workspace = Workspace::new("test-jsonl-null-sink");
+    let entry = workspace.entry("main.rill", "expect true;\n");
+    for sink in ["/dev/null", "/dev//null", "/dev/../dev/null"] {
+        let output = workspace.rill_with_standard_output_null(&[
+            "test",
+            "--report-format",
+            "jsonl",
+            "--report-file",
+            sink,
+            &entry,
+        ]);
+        assert_eq!(output.status.code(), Some(0), "{sink}: {}", stderr(&output));
+        assert_eq!(
+            stderr(&output).lines().last(),
+            Some("rill: 1 discovered, 1 evaluated, 1 passed, 0 failed"),
+            "{sink}"
+        );
+        workspace.assert_no_scratch();
+    }
+}
+
 fn expectation_places(lines: &[String]) -> Vec<(String, String)> {
     lines
         .iter()
@@ -628,7 +810,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
         [
             (
                 format!(
-                    "file://{lib_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&lib_identity),
                     lib_line_two,
                     lib_line_two + 4
                 ),
@@ -636,7 +819,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
             ),
             (
                 format!(
-                    "file://{lib_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&lib_identity),
                     lib_line_three,
                     lib_line_three + 17
                 ),
@@ -644,7 +828,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
             ),
             (
                 format!(
-                    "file://{main_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&main_identity),
                     "import lib::twice;\nexpect ".len(),
                     "import lib::twice;\nexpect ".len() + 13
                 ),
@@ -652,7 +837,8 @@ fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_r
             ),
             (
                 format!(
-                    "file://{main_identity}#{}-{}",
+                    "{}#{}-{}",
+                    file_uri(&main_identity),
                     "import lib::twice;\nexpect twice(2) == 4;\nexpect ".len(),
                     "import lib::twice;\nexpect twice(2) == 4;\nexpect ".len() + 5
                 ),
@@ -1165,14 +1351,21 @@ fn an_interrupt_or_a_termination_of_rill_test_ends_the_program_reports_what_was_
         // SAFETY: `kill` takes a process id and a signal number and touches no memory.
         let sent = unsafe { libc::kill(i32::try_from(running.0.id()).unwrap(), signal) };
         assert_eq!(sent, 0, "{name}");
-        let mut report = String::new();
-        running
-            .0
-            .stderr
-            .take()
-            .unwrap()
-            .read_to_string(&mut report)
-            .unwrap();
+        let mut stderr = running.0.stderr.take().unwrap();
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut report = String::new();
+            let _ = stderr.read_to_string(&mut report);
+            let _ = sender.send(report);
+        });
+        let report = receiver
+            .recv_timeout(Duration::from_secs(20))
+            .unwrap_or_else(|_| {
+                panic!(
+                    "{name}: rill test did not end within 20 s of the signal; \
+                     is the signal ignored by the process that started this test?"
+                )
+            });
         let exited = running.0.wait().unwrap();
         assert!(
             interrupted.elapsed() < Duration::from_secs(20),
