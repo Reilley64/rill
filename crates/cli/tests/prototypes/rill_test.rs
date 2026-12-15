@@ -1,4 +1,4 @@
-use super::{Workspace, stderr};
+use super::{NOT_WRITABLE, Workspace, stderr};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
@@ -959,4 +959,234 @@ fn a_suite_with_no_expectations_reports_zero_tests_and_exits_0() {
         ],
     );
     workspace.assert_no_scratch();
+}
+
+const ALPHA: &str = "export function one(): i32 { return 1; }\nexpect one() == 1;\nexpect false;\n";
+const BETA: &str = "export function two(): i32 { return 2; }\nexpect two() == 3;\nexpect true;\n";
+
+#[test]
+fn the_report_order_is_the_same_whichever_order_the_entry_imports_two_modules() {
+    let workspace = Workspace::new("test-import-orders");
+    workspace.entry("alpha.rill", ALPHA);
+    workspace.entry("beta.rill", BETA);
+    let alpha = workspace.identity("app/alpha.rill");
+    let beta = workspace.identity("app/beta.rill");
+    let mut reports = Vec::new();
+    for (name, imports) in [
+        (
+            "alpha-first.rill",
+            "import alpha::one;\nimport beta::two;\n",
+        ),
+        ("beta-first.rill", "import beta::two;\nimport alpha::one;\n"),
+    ] {
+        let entry = workspace.entry(name, imports);
+        let output = workspace.rill(&["test", &entry]);
+        assert_eq!(output.status.code(), Some(1), "{name}: {}", stderr(&output));
+        assert!(output.stdout.is_empty(), "{name}: {output:?}");
+        reports.push(stderr(&output));
+        workspace.assert_no_scratch();
+    }
+    assert_eq!(reports[0], reports[1]);
+    assert_eq!(
+        reports[0],
+        format!(
+            "{alpha}:2:8: pass\n{alpha}:3:8: fail: false\n{beta}:2:8: fail: two() == 3\n  left 2, right 3\n{beta}:3:8: pass\nrill: 4 discovered, 4 evaluated, 2 passed, 2 failed\n"
+        )
+    );
+}
+
+#[test]
+fn an_expectation_that_is_not_a_bool_is_a_source_finding_with_status_1_and_nothing_run() {
+    let workspace = Workspace::new("test-finding");
+    let before = workspace.files();
+    let (entry, output) = rill_test(&workspace, "expect true;\nexpect 1u8;\n");
+    let identity = workspace.identity(&entry);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "error[R0101]: an expectation must be a bool\n --> {identity}:2:8\n  |\n2 | expect 1u8;\n  |        ^^^\n"
+        )
+    );
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+fn failing_cc(workspace: &Workspace) -> String {
+    let directory = workspace.work.join("fake-bin");
+    fs::create_dir_all(&directory).unwrap();
+    let cc = directory.join("cc");
+    fs::write(&cc, "#!/bin/sh\necho 'link error' >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&cc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    directory.into_os_string().into_string().unwrap()
+}
+
+#[test]
+fn a_build_that_fails_exits_1_and_runs_no_test() {
+    let workspace = Workspace::new("test-build-fails");
+    let entry = workspace.entry("main.rill", "expect false;\n");
+    let path = failing_cc(&workspace);
+    let before = workspace.files();
+    for (name, path, text) in [
+        (
+            "a cc that fails",
+            path.as_str(),
+            "rill: cc failed to link the program (exit status: 1)\nlink error\n",
+        ),
+        (
+            "no cc",
+            "",
+            "rill: cannot run cc: No such file or directory (os error 2)\n",
+        ),
+    ] {
+        let output = workspace.command(&workspace.rill, &["test", &entry], Some(path));
+        assert_eq!(output.status.code(), Some(1), "{name}: {}", stderr(&output));
+        assert!(output.stdout.is_empty(), "{name}: {output:?}");
+        assert_eq!(stderr(&output), text, "{name}");
+        workspace.assert_no_scratch();
+        assert_eq!(workspace.files(), before, "{name}");
+    }
+}
+
+#[test]
+fn a_test_program_that_writes_with_standard_output_closed_panics_and_the_run_ends_early_with_status_1()
+ {
+    let workspace = Workspace::new("test-stdout-closed");
+    let source = format!(
+        "{LOG}function seen(n: i32): i32 {{ log(\"seen\"); return n; }}\nexpect true;\nexpect seen(1) == 1;\nexpect true;\n"
+    );
+    let entry = workspace.entry("main.rill", &source);
+    let identity = workspace.identity(&entry);
+    let before = workspace.files();
+    let open = workspace.rill(&["test", &entry]);
+    assert_eq!(open.status.code(), Some(0), "{}", stderr(&open));
+    assert_eq!(open.stdout, b"seen\n");
+    let output = workspace.command_with_closed(&workspace.rill, &["test", &entry], &[1]);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(report.starts_with(NOT_WRITABLE), "{report}");
+    assert!(report.contains("ended early"), "{report}");
+    assert!(
+        report.contains(&format!("{identity}:3:8: pass")),
+        "{report}"
+    );
+    assert!(
+        report.contains(&format!("{identity}:4:8: seen(1) == 1")),
+        "{report}"
+    );
+    assert_has_no_record_at(&report, &format!("{identity}:4:8"));
+    assert_has_no_record_at(&report, &format!("{identity}:5:8"));
+    assert_counts(
+        &report,
+        [
+            ("discovered", 3),
+            ("evaluated", 1),
+            ("passed", 1),
+            ("failed", 0),
+        ],
+    );
+    workspace.assert_no_scratch();
+    assert_eq!(workspace.files(), before);
+}
+
+#[test]
+fn rill_tests_own_errors_reach_standard_error_when_standard_output_is_closed() {
+    let workspace = Workspace::new("test-errors-stdout-closed");
+    let unsupported = workspace.entry("main.rill", &format!("{SUB}expect sub(3, 1) == 2;\n"));
+    let finding = workspace.entry("finding.rill", "expect 1u8;\n");
+    let absent = workspace.work.join("absent.rill");
+    let cases: [(&[&str], i32, &str); 5] = [
+        (&["test", &unsupported], 1, "R0605"),
+        (&["test", &finding], 1, "R0101"),
+        (&["test", absent.to_str().unwrap()], 2, "absent.rill"),
+        (&["test"], 2, "rill: test expects an entry path"),
+        (&["test", &finding, "extra"], 2, "rill: "),
+    ];
+    for (args, status, text) in cases {
+        let output = workspace.command_with_closed(&workspace.rill, args, &[1]);
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains(text),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        workspace.assert_no_scratch();
+    }
+}
+
+#[test]
+fn rill_tests_own_errors_keep_their_status_when_standard_error_is_closed() {
+    let workspace = Workspace::new("test-errors-stderr-closed");
+    let unsupported = workspace.entry("main.rill", &format!("{SUB}expect sub(3, 1) == 2;\n"));
+    let finding = workspace.entry("finding.rill", "expect 1u8;\n");
+    let absent = workspace.work.join("absent.rill");
+    let cases: [(&[&str], i32); 5] = [
+        (&["test", &unsupported], 1),
+        (&["test", &finding], 1),
+        (&["test", absent.to_str().unwrap()], 2),
+        (&["test"], 2),
+        (&["test", &finding, "extra"], 2),
+    ];
+    for (args, status) in cases {
+        let output = workspace.command_with_closed(&workspace.rill, args, &[2]);
+        assert_eq!(output.status.code(), Some(status), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        workspace.assert_no_scratch();
+    }
+}
+
+#[test]
+fn an_interrupt_or_a_termination_of_rill_test_ends_the_program_reports_what_was_read_and_exits_130_or_143()
+ {
+    for (name, signal, status) in [("int", libc::SIGINT, 130), ("term", libc::SIGTERM, 143)] {
+        let workspace = Workspace::new(&format!("test-interrupt-{name}"));
+        let source = never_finishing_suite();
+        let entry = workspace.entry("main.rill", &source);
+        let before = workspace.files();
+        let mut command = Command::new(&workspace.rill);
+        command
+            .args(["test", &entry])
+            .current_dir(&workspace.work)
+            .env("TMPDIR", &workspace.temporary)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut running = RunningRillTest(
+            rill_test_support::spawn_staged(&mut command).expect("start rill test"),
+        );
+        let program = running.test_program(&workspace.temporary);
+        let interrupted = Instant::now();
+        // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+        let sent = unsafe { libc::kill(i32::try_from(running.0.id()).unwrap(), signal) };
+        assert_eq!(sent, 0, "{name}");
+        let mut report = String::new();
+        running
+            .0
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut report)
+            .unwrap();
+        let exited = running.0.wait().unwrap();
+        assert!(
+            interrupted.elapsed() < Duration::from_secs(20),
+            "{name}: the waiting program was not stopped"
+        );
+        assert_eq!(exited.code(), Some(status), "{name}: {exited:?}: {report}");
+        assert!(report.contains("ended early"), "{name}: {report}");
+        assert_eq!(counted(&report, "discovered"), 3, "{name}: {report}");
+        assert!(counted(&report, "evaluated") <= 1, "{name}: {report}");
+        assert_eq!(counted(&report, "failed"), 0, "{name}: {report}");
+        // SAFETY: signal 0 only checks that the process id exists.
+        let alive = unsafe { libc::kill(program, 0) } == 0;
+        assert!(!alive, "{name}: the test program is still running");
+        workspace.assert_no_scratch();
+        assert_eq!(workspace.files(), before, "{name}");
+    }
 }
