@@ -194,7 +194,6 @@ impl<'g> RootReport<'g> {
         }
         self.ordinary_completion()
     }
-    /// The ordinary closure alone.
     pub fn ordinary_completion(&self) -> Completion {
         self.ordinary_completion
     }
