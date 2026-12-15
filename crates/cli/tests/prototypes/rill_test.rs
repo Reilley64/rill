@@ -766,6 +766,55 @@ fn the_null_device_is_a_report_file_even_when_standard_output_is_the_null_device
     }
 }
 
+#[test]
+fn a_report_file_naming_a_standard_stream_is_accepted_only_when_that_stream_is_the_null_device() {
+    let workspace = Workspace::new("test-jsonl-stream-null");
+    let entry = workspace.entry("main.rill", "expect true;\n");
+    let files = workspace.files();
+    for (descriptor, sinks) in [
+        (1, ["/dev/stdout", "/dev/fd/1"]),
+        (2, ["/dev/stderr", "/dev/fd/2"]),
+    ] {
+        for sink in sinks {
+            let output = workspace.rill_with_stream_null(
+                descriptor,
+                &[
+                    "test",
+                    "--report-format",
+                    "jsonl",
+                    "--report-file",
+                    sink,
+                    &entry,
+                ],
+            );
+            assert_eq!(output.status.code(), Some(0), "{sink}: {}", stderr(&output));
+            assert_eq!(workspace.files(), files, "{sink}");
+            workspace.assert_no_scratch();
+        }
+    }
+    let captured = workspace.work.join("standard-output");
+    for sink in ["/dev/stdout", "/dev/fd/1"] {
+        let args = [
+            "test",
+            "--report-format",
+            "jsonl",
+            "--report-file",
+            sink,
+            &entry,
+        ];
+        let piped = workspace.rill(&args);
+        assert_eq!(piped.status.code(), Some(2), "{sink}: {}", stderr(&piped));
+        assert!(piped.stdout.is_empty(), "{sink}: {piped:?}");
+        assert_eq!(stderr(&piped).lines().count(), 1, "{sink}");
+        let filed = workspace.rill_with_standard_output_file(&captured, &args);
+        assert_eq!(filed.status.code(), Some(2), "{sink}: {}", stderr(&filed));
+        assert_eq!(stderr(&filed).lines().count(), 1, "{sink}");
+        assert!(fs::read(&captured).unwrap().is_empty(), "{sink}");
+        fs::remove_file(&captured).unwrap();
+        workspace.assert_no_scratch();
+    }
+}
+
 fn expectation_places(lines: &[String]) -> Vec<(String, String)> {
     lines
         .iter()
