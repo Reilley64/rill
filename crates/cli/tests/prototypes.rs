@@ -304,6 +304,14 @@ fn runs_ok(table: &str) -> BTreeSet<(String, String)> {
         .collect()
 }
 
+fn programs(table: &str) -> BTreeSet<String> {
+    table
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.starts_with("program\t"))
+        .map(|row| row.split('\t').next().unwrap().to_owned())
+        .collect()
+}
+
 fn runs_mismatch(passed: &BTreeSet<(String, String)>, table: &str) -> Vec<String> {
     let marked = runs_ok(table);
     passed
@@ -324,6 +332,20 @@ fn the_programs_it_passes_are_the_programs_the_status_table_marks_ok() {
         let output = workspace.rill(&["run", &entry]);
         if output.status.code() == Some(0) && output.stdout == stdout && output.stderr.is_empty() {
             passed.insert((name.to_owned(), "run".to_owned()));
+        }
+    }
+    for program in programs(STATUS) {
+        let source = match program.strip_prefix("prototypes/") {
+            Some(_) => Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(&program),
+            None => Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/prototypes")
+                .join(format!("{program}.rill")),
+        };
+        let output = workspace.rill(&["test", source.to_str().unwrap()]);
+        if output.status.code() == Some(0) && output.stdout.is_empty() {
+            passed.insert((program, "test".to_owned()));
         }
     }
     assert_eq!(runs_mismatch(&passed, STATUS), Vec::<String>::new());
