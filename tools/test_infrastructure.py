@@ -22,7 +22,7 @@ def git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
-MATRIX_EXPRESSION = re.compile(r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$")
+MATRIX_EXPRESSION = re.compile(r"^\$\{\{ fromJSON\(github\.event\.action == 'labeled'\s+&& '(\[[^']*\])'\s+\|\| '(\[[^']*\])'\) \}\}$")
 
 
 def matrix_entries(name, event):
@@ -33,7 +33,7 @@ def matrix_entries(name, event):
     match = MATRIX_EXPRESSION.match(matrix["os"] if "os" in matrix else matrix["include"])
     if not match:
         raise AssertionError(f"{name}: the matrix must choose its platform list by event")
-    entries = json.loads(match[1] if event == "pull_request" else match[2])
+    entries = json.loads(match[1] if event == "labeled" else match[2])
     return [entry if isinstance(entry, dict) else {"os": entry} for entry in entries]
 
 
@@ -765,7 +765,7 @@ def run_scope_script(test, script, event, *changed):
         git("add", "-A")
         git("commit", "-q", "--allow-empty", "-m", "change")
         output = root / "output"
-        env = {**os.environ, "EVENT_NAME": event, "GITHUB_OUTPUT": str(output)}
+        env = {**os.environ, "FILTER_PATHS": str(event == "pull_request").lower(), "GITHUB_OUTPUT": str(output)}
         result = subprocess.run(["bash", "-e", "-c", script], cwd=root, capture_output=True, text=True, env=env)
         test.assertEqual(result.returncode, 0, result.stderr)
         return output.read_text().strip()
@@ -777,23 +777,25 @@ class WorkflowTriggerTests(unittest.TestCase):
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
                 self.assertEqual(workflow["on"]["push"], {"branches": ["main", "integration/**"]})
-                self.assertIn("pull_request", workflow["on"])
-                self.assertFalse(workflow["on"]["pull_request"], "a pull request filter leaves required checks pending")
+                self.assertEqual(workflow["on"]["pull_request"], {"types": ["opened", "synchronize", "reopened", "labeled"]})
+                job = workflow["jobs"][name.removesuffix(".yml")]
+                self.assertEqual(job["if"], "github.event.action != 'labeled' || github.event.label.name == 'ci:macos'")
+                self.assertIn("github.event.label.name != 'ci:macos' && 'unrelated label' || matrix.os", job["name"])
+                scope = next(step for step in job["steps"] if step.get("id") == "scope")
+                self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}")
                 self.assertIn("workflow_dispatch", workflow["on"])
 
 
 class WorkflowMatrixTests(unittest.TestCase):
-    BASE = ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]
-
-    def test_a_pull_request_runs_three_platforms_and_a_push_or_dispatch_runs_four(self):
+    def test_only_a_label_request_selects_both_macos_profiles_instead_of_linux(self):
         for name in ["check.yml", "native.yml"]:
             with self.subTest(workflow=name):
-                self.assertEqual([entry["os"] for entry in matrix_entries(name, "pull_request")], self.BASE)
-                for event in ["push", "workflow_dispatch"]:
-                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], [*self.BASE, "macos-15-intel"])
+                for event in ["pull_request", "push", "workflow_dispatch"]:
+                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], ["ubuntu-24.04", "ubuntu-24.04-arm"])
+                self.assertEqual([entry["os"] for entry in matrix_entries(name, "labeled")], ["macos-15", "macos-15-intel"])
 
     def test_every_native_entry_names_its_llvm_archive(self):
-        for event in ["pull_request", "push", "workflow_dispatch"]:
+        for event in ["pull_request", "push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 for entry in matrix_entries("native.yml", event):
                     self.assertTrue(entry.get("llvm"), f"{entry['os']} has no llvm value for matrix.llvm")
@@ -805,10 +807,10 @@ class ConcurrencyTests(unittest.TestCase):
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
                 concurrency = workflow["concurrency"]
-                self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
+                self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}")
                 group = concurrency["group"]
                 self.assertIn("github.workflow", group)
-                self.assertIn("github.event_name == 'pull_request'", group)
+                self.assertIn("github.event_name == 'pull_request' && github.event.action != 'labeled'", group)
                 self.assertIn("github.event.pull_request.number", group)
                 self.assertIn("github.run_id", group)
 
@@ -817,7 +819,7 @@ class ConcurrencyTests(unittest.TestCase):
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
                 group = workflow["concurrency"]["group"]
-                condition, _, alternative = group.partition(" && ")[2].partition(" || ")
+                condition, _, alternative = group.rpartition(" && ")[2].partition(" || ")
                 self.assertTrue(condition.startswith("format('pr-{0}', github.event.pull_request.number)"), group)
                 self.assertEqual(alternative.rstrip(" }"), "format('run-{0}', github.run_id)")
 
@@ -851,8 +853,8 @@ class ScaffoldScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.scope("pull_request", "docs/a.md", path), "code=true")
 
-    def test_pushes_and_dispatch_always_run_in_full(self):
-        for event in ["push", "workflow_dispatch"]:
+    def test_pushes_dispatch_and_macos_always_run_in_full(self):
+        for event in ["push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 self.assertEqual(self.scope(event, "docs/a.md"), "code=true")
                 self.assertEqual(self.scope(event), "code=true")
@@ -882,11 +884,6 @@ class ScaffoldScopeTests(unittest.TestCase):
         self.assertIn("check:comments", tasks["check"]["depends"])
         [full] = [step for step in steps if step.get("run") == "mise run check"]
         self.assertEqual(full["if"], self.GATE)
-
-    def test_the_check_job_is_never_skipped_and_a_push_runs_it_on_four_platforms(self):
-        job = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)["jobs"]["check"]
-        self.assertNotIn("if", job)
-        self.assertEqual(len(matrix_entries("check.yml", "push")), 4)
 
     def test_a_rust_file_outside_the_code_paths_is_still_checked_for_comments(self):
         self.assertEqual(self.scope("pull_request", "docs/deep/a.rs"), "code=false")
@@ -956,8 +953,8 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_a_prototype_change_runs_the_native_steps(self):
         self.assertEqual(self.scope("pull_request", "prototypes/07-modules/a.rill"), "native=true")
 
-    def test_pushes_and_dispatch_always_run_the_heavy_steps(self):
-        for event in ["push", "workflow_dispatch"]:
+    def test_pushes_dispatch_and_macos_always_run_the_heavy_steps(self):
+        for event in ["push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 self.assertEqual(self.scope(event, "docs/a.md"), "native=true")
 
@@ -1082,7 +1079,7 @@ class SharedSuiteTests(unittest.TestCase):
         self.assertEqual(triggers["check.yml"], triggers["native.yml"])
 
     def test_scaffold_checks_runs_on_the_platforms_native_acceptance_runs_on(self):
-        for event in ["pull_request", "push", "workflow_dispatch"]:
+        for event in ["pull_request", "push", "workflow_dispatch", "labeled"]:
             with self.subTest(event=event):
                 self.assertEqual([entry["os"] for entry in matrix_entries("check.yml", event)],
                                  [entry["os"] for entry in matrix_entries("native.yml", event)])
@@ -1104,7 +1101,7 @@ class CargoCacheTests(unittest.TestCase):
         return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
 
     def systems(self, file, job):
-        return [entry["os"] for entry in matrix_entries(file, "push")]
+        return [entry["os"] for event in ("push", "labeled") for entry in matrix_entries(file, event)]
 
     def test_the_cargo_cache_is_restored_by_every_in_scope_run_and_keyed_by_workflow_platform_and_lockfiles(self):
         for file, job, prefix in self.WORKFLOWS:
