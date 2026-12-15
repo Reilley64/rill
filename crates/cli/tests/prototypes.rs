@@ -657,7 +657,7 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
 #[test]
 fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() {
     let workspace = Workspace::new("backend-shape");
-    let entry = workspace.entry("main.rill", "let flag = true;\n");
+    let entry = workspace.entry("main.rill", "let flag = true == true;\n");
     let identity = workspace.identity(&entry);
     let before = workspace.files();
     for command in ["check", "build", "run"] {
@@ -665,7 +665,7 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
             &workspace.rill(&[command, &entry]),
             &identity,
             (1, 12),
-            ("let flag = true;", "true"),
+            ("let flag = true == true;", "true == true"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -674,7 +674,7 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
         (1, 12),
-        ("let flag = true;", "true"),
+        ("let flag = true == true;", "true == true"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
@@ -2374,4 +2374,262 @@ fn a_grouped_let_binder_of_an_owned_string_runs_as_its_ungrouped_control() {
             &kept_program("let ((s)) = \"kept\";"),
         ],
     );
+}
+
+const ADD_AND_COMPARE: &str = "import std::log;\nfunction add(a: i32, b: i32): i32 { return a + b; }\nlet ok = add(2, 3) == 5;\nlog(\"computed\");\n";
+
+const SCALAR_PROGRAMS: [(&str, &str); 14] = [
+    ("add-and-compare", ADD_AND_COMPARE),
+    (
+        "add-and-compare-grouped",
+        "import std::log;\nfunction add(a: i32, b: i32): i32 { return (((a + b))); }\nlet ok = (((add(2, 3) == 5)));\nlog(\"computed\");\n",
+    ),
+    (
+        "bool-literals",
+        "import std::log;\nlet yes = true;\nlet no = false;\nlog(\"computed\");\n",
+    ),
+    (
+        "bool-literals-grouped",
+        "import std::log;\nlet yes = (((true)));\nlet no = (((false)));\nlog(\"computed\");\n",
+    ),
+    (
+        "i32-literal",
+        "import std::log;\nlet n = 1i32;\nlog(\"computed\");\n",
+    ),
+    (
+        "i32-literal-grouped",
+        "import std::log;\nlet n = (((1i32)));\nlog(\"computed\");\n",
+    ),
+    (
+        "i32-parameter-and-result",
+        "import std::log;\nfunction same(n: i32): i32 { return n; }\nlet v = same(7);\nlog(\"computed\");\n",
+    ),
+    (
+        "i32-parameter-and-result-grouped",
+        "import std::log;\nfunction same(n: i32): i32 { return (((n))); }\nlet v = same(7);\nlog(\"computed\");\n",
+    ),
+    (
+        "sum-of-literals",
+        "import std::log;\nlet v = 1i32 + 2i32;\nlog(\"computed\");\n",
+    ),
+    (
+        "sum-of-literals-grouped",
+        "import std::log;\nlet v = (((1i32 + 2i32)));\nlog(\"computed\");\n",
+    ),
+    (
+        "sum-of-a-local-and-a-literal",
+        "import std::log;\nlet a = 1i32;\nlet v = a + 2i32;\nlet w = 2i32 + a;\nlog(\"computed\");\n",
+    ),
+    (
+        "equality-of-literals",
+        "import std::log;\nlet v = 1i32 == 1i32;\nlog(\"computed\");\n",
+    ),
+    (
+        "equality-of-literals-grouped",
+        "import std::log;\nlet v = (((1i32 == 1i32)));\nlog(\"computed\");\n",
+    ),
+    (
+        "equality-of-calls",
+        "import std::log;\nfunction one(): i32 { return 1i32; }\nlet v = one() == one();\nlog(\"computed\");\n",
+    ),
+];
+
+#[test]
+fn an_i32_sum_compared_with_a_literal_runs_logs_a_line_and_exits_zero() {
+    let workspace = Workspace::new("add-and-compare");
+    let entry = workspace.entry("main.rill", ADD_AND_COMPARE);
+    let output = workspace.rill(&["run", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"computed\n");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    workspace.assert_no_scratch();
+    let output = workspace.rill(&["build", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let built = workspace.command(&workspace.work.join("main"), &[], None);
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    assert_eq!(built.stdout, b"computed\n");
+    assert!(built.stderr.is_empty(), "{}", stderr(&built));
+}
+
+#[test]
+fn every_admitted_scalar_form_checks_builds_and_runs_alike() {
+    for (name, source) in SCALAR_PROGRAMS {
+        let workspace = Workspace::new(&format!("scalar-{name}"));
+        let entry = workspace.entry("main.rill", source);
+        let check = workspace.rill(&["check", &entry]);
+        assert_eq!(check.status.code(), Some(0), "{name}: {}", stderr(&check));
+        assert!(check.stdout.is_empty() && check.stderr.is_empty(), "{name}");
+        let build = workspace.rill(&["build", &entry]);
+        assert_eq!(build.status.code(), Some(0), "{name}: {}", stderr(&build));
+        let built = workspace.command(&workspace.work.join("main"), &[], None);
+        assert_eq!(built.status.code(), Some(0), "{name}: {}", stderr(&built));
+        assert_eq!(built.stdout, b"computed\n", "{name}");
+        let run = workspace.rill(&["run", &entry]);
+        assert_eq!(run.status.code(), Some(0), "{name}: {}", stderr(&run));
+        assert_eq!(run.stdout, b"computed\n", "{name}");
+        assert!(run.stderr.is_empty(), "{name}: {}", stderr(&run));
+        workspace.assert_no_scratch();
+    }
+}
+
+#[test]
+fn an_i32_sum_below_the_overflow_still_runs() {
+    let workspace = Workspace::new("no-overflow");
+    let source = "import std::log;\nfunction add(a: i32, b: i32): i32 { return a + b; }\nlet ok = add(2147483646i32, 1) == 0;\nlog(\"computed\");\n";
+    let entry = workspace.entry("main.rill", source);
+    let output = workspace.rill(&["run", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"computed\n");
+}
+
+#[test]
+fn an_i32_sum_that_overflows_panics_with_status_101() {
+    let programs = [
+        "function add(a: i32, b: i32): i32 { return a + b; }\nlet ok = add(2147483647i32, 1) == 0;\n",
+        "function add(a: i32, b: i32): i32 { return (((a + b))); }\nlet ok = (((add(2147483647i32, 1) == 0)));\n",
+        "let v = 2147483647i32 + 1i32;\n",
+        "let big = 2147483647i32;\nlet v = big + 1i32;\n",
+    ];
+    for (index, source) in programs.into_iter().enumerate() {
+        let source = format!("import std::log;\n{source}log(\"unreached\");\n");
+        let workspace = Workspace::new(&format!("overflow-{index}"));
+        let entry = workspace.entry("main.rill", &source);
+        let run = workspace.rill(&["run", &entry]);
+        assert_eq!(run.status.code(), Some(101), "{source}{}", stderr(&run));
+        assert!(run.stdout.is_empty(), "{source}{run:?}");
+        assert!(
+            stderr(&run).starts_with("panic: "),
+            "{source}{}",
+            stderr(&run)
+        );
+        let build = workspace.rill(&["build", &entry]);
+        assert_eq!(build.status.code(), Some(0), "{source}{}", stderr(&build));
+        let built = workspace.command(&workspace.work.join("main"), &[], None);
+        assert_eq!(built.status.code(), Some(101), "{source}{}", stderr(&built));
+        assert!(built.stdout.is_empty(), "{source}{built:?}");
+        assert!(
+            stderr(&built).starts_with("panic: "),
+            "{source}{}",
+            stderr(&built)
+        );
+    }
+}
+
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 11] = [
+    (
+        "subtraction",
+        "function sub(a: i32, b: i32): i32 { return a - b; }\nlet n = sub(3, 1);\n",
+        1,
+        "a - b",
+    ),
+    (
+        "subtraction-grouped",
+        "function sub(a: i32, b: i32): i32 { return (((a - b))); }\nlet n = sub(3, 1);\n",
+        1,
+        "a - b",
+    ),
+    (
+        "subtraction-of-literals",
+        "let n = 3i32 - 1i32;\n",
+        1,
+        "3i32 - 1i32",
+    ),
+    (
+        "negation",
+        "function neg(a: i32): i32 { return -a; }\nlet n = neg(3);\n",
+        1,
+        "-a",
+    ),
+    ("negated-literal", "let n = -3i32;\n", 1, "-3i32"),
+    (
+        "match-on-a-number",
+        "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
+        1,
+        "match (a) { 1 => 2, _ => 3 }",
+    ),
+    (
+        "if-on-a-comparison",
+        "import std::log;\nfunction when(a: i32): void { if (a == 1) { log(\"x\"); } }\nwhen(1);\n",
+        2,
+        "a == 1",
+    ),
+    (
+        "if-on-a-named-bool",
+        "import std::log;\nlet ok = 1i32 == 1i32;\nif (ok) { log(\"x\"); }\n",
+        3,
+        "ok",
+    ),
+    (
+        "equality-of-bools",
+        "let v = true == true;\n",
+        1,
+        "true == true",
+    ),
+    (
+        "a-bool-result",
+        "function yes(): bool { return true; }\nlet v = yes();\n",
+        1,
+        "function yes(): bool { return true; }",
+    ),
+    (
+        "a-sum-of-a-field-and-a-literal",
+        "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
+        2,
+        "pair.left + 1i32",
+    ),
+];
+
+fn assert_refused_everywhere(cases: &[(&str, &str, usize, &str)]) {
+    for &(name, source, line, marked) in cases {
+        let workspace = Workspace::new(&format!("unsupported-{name}"));
+        let entry = workspace.entry("main.rill", source);
+        let identity = workspace.identity(&entry);
+        let before = workspace.files();
+        let text = source.lines().nth(line - 1).unwrap();
+        let column = text
+            .find(marked)
+            .unwrap_or_else(|| panic!("{name}: no {marked}"))
+            + 1;
+        for command in ["check", "build", "run"] {
+            workspace.assert_unsupported_shape(
+                &workspace.rill(&[command, &entry]),
+                &identity,
+                (line, column),
+                (text, marked),
+            );
+            assert_eq!(workspace.files(), before, "{name}");
+            workspace.assert_no_scratch();
+        }
+    }
+}
+
+#[test]
+fn what_the_scalar_forms_do_not_admit_is_r0605_at_its_site_from_check_build_and_run_alike() {
+    assert_refused_everywhere(&STILL_UNSUPPORTED);
+}
+
+const RECURSIVE: [(&str, &str, usize, &str); 3] = [
+    (
+        "self-recursion",
+        "function again(n: i32): i32 { return again(n); }\nlet v = again(1);\n",
+        1,
+        "again(n)",
+    ),
+    (
+        "self-recursion-grouped",
+        "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n",
+        1,
+        "again(n)",
+    ),
+    (
+        "mutual-recursion",
+        "function even(n: i32): i32 { return odd(n); }\nfunction odd(n: i32): i32 { return even(n); }\nlet v = even(1);\n",
+        2,
+        "even(n)",
+    ),
+];
+
+#[test]
+fn a_call_that_closes_a_cycle_is_r0605_at_that_call_from_check_build_and_run_alike() {
+    assert_refused_everywhere(&RECURSIVE);
 }

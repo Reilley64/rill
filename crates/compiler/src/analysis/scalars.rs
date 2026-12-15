@@ -2813,6 +2813,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                         if matches!(
                             (operand(left), operand(right)),
                             (Local | Field | Product, Local | Field)
+                                | (Local | Literal, Literal)
+                                | (Literal, Local)
                         ) =>
                     {
                         Sum

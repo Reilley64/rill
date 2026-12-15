@@ -15,6 +15,7 @@ use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
 use inkwell::builder::{Builder, BuilderError};
 use inkwell::context::Context;
+use inkwell::intrinsics::Intrinsic;
 use inkwell::module::{Linkage, Module as LlvmModule};
 use inkwell::targets::{
     CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine,
@@ -31,6 +32,7 @@ use std::path::Path;
 
 const STARTUP: &str = "rill_startup";
 const STARTUP_CLEANUP: &str = "rill_startup_cleanup";
+const OVERFLOW_MESSAGE: &str = "attempt to add with overflow";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Body {
@@ -580,12 +582,17 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         self.store_owned_literal(slot.ptr, &bytes)?;
                     }
                     Repr::Int(bits) => {
-                        let value = self.facts.integer(module, site.node)?.ok_or_else(|| {
-                            BackendError::unsupported(
-                                site,
-                                "an initialization other than an integer literal",
-                            )
-                        })?;
+                        let value = match self.facts.integer(module, site.node)? {
+                            Some(value) => value,
+                            None => u64::from(self.facts.boolean(module, site.node)?.ok_or_else(
+                                || {
+                                    BackendError::unsupported(
+                                        site,
+                                        "an initialization other than an integer or a boolean literal",
+                                    )
+                                },
+                            )?),
+                        };
                         let ty = self.int(bits);
                         built(
                             self.builder
@@ -705,23 +712,72 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             Operation::Panic { message } => {
                 let message = self.place(frame, message, site)?;
                 let (pointer, length) = self.load_view(message.ptr)?;
-                let function = self.runtime(
-                    "rill_rt_panic",
-                    self.context
-                        .void_type()
-                        .fn_type(&[self.pointer.into(), self.word.into()], false),
-                );
-                function.add_attribute(
-                    AttributeLoc::Function,
-                    self.context
-                        .create_enum_attribute(Attribute::get_named_enum_kind_id("noreturn"), 0),
-                );
-                built(
-                    self.builder
-                        .build_call(function, &[pointer.into(), length.into()], ""),
-                )?;
-                built(self.builder.build_unreachable())?;
+                self.panic_with(pointer, length)?;
                 return Ok(Flow::Diverged);
+            }
+            Operation::CheckedI32Add { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let add = Intrinsic::find("llvm.sadd.with.overflow")
+                    .and_then(|intrinsic| intrinsic.get_declaration(&self.module, &[i32.into()]))
+                    .ok_or_else(|| BackendError::internal("no checked addition intrinsic"))?;
+                let ValueKind::Basic(pair) = built(self.builder.build_call(
+                    add,
+                    &[left.into(), right.into()],
+                    "checked",
+                ))?
+                .try_as_basic_value() else {
+                    return Err(BackendError::internal(
+                        "a checked addition returned no pair",
+                    ));
+                };
+                let pair = pair.into_struct_value();
+                let sum = built(self.builder.build_extract_value(pair, 0, "sum"))?;
+                let overflowed = built(self.builder.build_extract_value(pair, 1, "overflowed"))?;
+                let overflow = self
+                    .context
+                    .append_basic_block(frame.function, "add.overflow");
+                let fits = self.context.append_basic_block(frame.function, "add.fits");
+                built(self.builder.build_conditional_branch(
+                    overflowed.into_int_value(),
+                    overflow,
+                    fits,
+                ))?;
+                self.builder.position_at_end(overflow);
+                let message = OVERFLOW_MESSAGE.as_bytes();
+                let pointer = self.literal(message);
+                let length = self.word.const_int(message.len() as u64, false);
+                self.panic_with(pointer, length)?;
+                self.builder.position_at_end(fits);
+                built(self.builder.build_store(into.ptr, sum))?;
+            }
+            Operation::EqualI32 { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let equal = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    left.into_int_value(),
+                    right.into_int_value(),
+                    "equal",
+                ))?;
+                let byte = built(self.builder.build_int_z_extend(
+                    equal,
+                    self.context.i8_type(),
+                    "boolean",
+                ))?;
+                built(self.builder.build_store(into.ptr, byte))?;
             }
             Operation::Drop(place) => self.drop_place(frame, place, site)?,
             Operation::Cleanup(actions) => {
@@ -782,6 +838,30 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             }
         }
         Ok(Flow::Continue)
+    }
+
+    fn panic_with(
+        &self,
+        pointer: PointerValue<'ctx>,
+        length: IntValue<'ctx>,
+    ) -> Result<(), BackendError> {
+        let function = self.runtime(
+            "rill_rt_panic",
+            self.context
+                .void_type()
+                .fn_type(&[self.pointer.into(), self.word.into()], false),
+        );
+        function.add_attribute(
+            AttributeLoc::Function,
+            self.context
+                .create_enum_attribute(Attribute::get_named_enum_kind_id("noreturn"), 0),
+        );
+        built(
+            self.builder
+                .build_call(function, &[pointer.into(), length.into()], ""),
+        )?;
+        built(self.builder.build_unreachable())?;
+        Ok(())
     }
 
     fn take_payload(

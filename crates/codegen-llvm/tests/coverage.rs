@@ -111,6 +111,24 @@ fn programs() -> Vec<Program> {
             stderr: "panic: x\n",
             covers: &[Shape::Panic, Shape::NeverResult],
         },
+        Program {
+            test: "a_boolean_literal_is_initialized",
+            source: format!("{LOG}let yes = true;\nlet no = (((false)));\nlog(\"computed\");\n"),
+            status: 0,
+            stdout: "computed\n",
+            stderr: "",
+            covers: &[Shape::InitializeBoolean],
+        },
+        Program {
+            test: "an_i32_sum_is_checked_and_compared",
+            source: format!(
+                "{LOG}function add(a: i32, b: i32): i32 {{ return a + b; }}\nlet ok = add(2, 3) == 5;\nlog(\"computed\");\n"
+            ),
+            status: 0,
+            stdout: "computed\n",
+            stderr: "",
+            covers: &[Shape::CheckedAddI32, Shape::EqualI32, Shape::ScalarResult],
+        },
     ]
 }
 
@@ -186,6 +204,32 @@ fn the_acceptance_program_lowers_every_construct_it_uses() {
 #[test]
 fn a_panic_ends_the_program_with_status_101() {
     lowers("a_panic_ends_the_program_with_status_101");
+}
+
+#[test]
+fn a_boolean_literal_is_initialized() {
+    lowers("a_boolean_literal_is_initialized");
+}
+
+#[test]
+fn an_i32_sum_is_checked_and_compared() {
+    lowers("an_i32_sum_is_checked_and_compared");
+}
+
+#[test]
+fn an_i32_sum_that_overflows_panics_through_the_runtime() {
+    let test = "an_i32_sum_that_overflows_panics_through_the_runtime";
+    let source = format!(
+        "{LOG}function add(a: i32, b: i32): i32 {{ return a + b; }}\nlet ok = add(2147483647i32, 1) == 0;\nlog(\"unreached\");\n"
+    );
+    let Some(built) = support::emit(test, &source) else {
+        return;
+    };
+    assert_eq!(built.error, None);
+    let output = built.run();
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(output.stderr.starts_with(b"panic: "), "{output:?}");
 }
 
 #[test]
