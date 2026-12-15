@@ -6,13 +6,16 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 
 import check_repin as check
+import repin
 
 TEST_FILE = "crates/compiler-tests/tests/m5/sample.rs"
 CAPS = "crates/compiler-tests/tests/m5/legacy-caps.tsv"
 MIR = "crates/compiler-tests/tests/m5/legacy-mir.tsv"
 SOURCE = "crates/compiler/src/lib.rs"
+OTHER_TESTS_FILE = "crates/cli/tests/check.rs"
 
 TUPLES = textwrap.dedent('''\
     #[test]
@@ -316,6 +319,43 @@ class RePinRulesTests(unittest.TestCase):
         self.repo.commit_files("Re-pin", {TEST_FILE: TUPLES.replace("12", "13"), SOURCE: "pub fn b() {}\n", "docs/a.md": "a\n"})
         err = self.verdict()[2]
         self.assertIn("crates/compiler/src/lib.rs, docs/a.md", err)
+
+    def test_a_number_tuple_changed_under_another_crates_tests_beside_a_source_change_is_not_a_pin(self):
+        self.repo.commit_files("Add\n\nA span row.", {OTHER_TESTS_FILE: TUPLES})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change a span", {OTHER_TESTS_FILE: TUPLES.replace("12", "13"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0:3:2], (0, ""))
+
+    def test_the_same_change_under_the_pinned_package_beside_a_source_change_is_still_refused(self):
+        self.repo.commit_files("Change a pin", {TEST_FILE: TUPLES.replace("12", "13"), SOURCE: "pub fn a() { 1; }\n"})
+        code, _, err = self.verdict()
+        self.assertEqual(code, 1)
+        self.assertIn(f"{TEST_FILE}:3", err)
+        self.assertIn("a path outside crates/*/tests/**: crates/compiler/src/lib.rs", err)
+
+    def test_the_legacy_tables_of_the_pinned_package_are_still_read_beside_a_source_change(self):
+        self.repo.commit_files("Re-pin the cap", {CAPS: CAPS_ROWS.replace("62869", "62870"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertIn(f"{CAPS}: row baseline - typed normal", self.verdict()[2])
+        self.repo.git("reset", "-q", "--hard", self.base)
+        self.repo.commit_files("Re-bless the digest", {MIR: MIR_ROWS.replace("a3650a2e2083a52a", "ffffffffffffffff"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertIn(f"{MIR}: row alias normal checks.rill#Startup", self.verdict()[2])
+
+    def test_a_legacy_table_under_another_crates_tests_is_not_read(self):
+        other = "crates/cli/tests/m5/legacy-caps.tsv"
+        self.repo.commit_files("Add\n\nA table.", {other: CAPS_ROWS})
+        base = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit_files("Change a row", {other: CAPS_ROWS.replace("62869", "62870"), SOURCE: "pub fn a() { 1; }\n"})
+        self.assertEqual(self.repo.check("--base", base)[0], 0)
+
+    def test_the_tree_that_holds_pins_follows_the_package_the_re_pin_tool_reads(self):
+        with patch.object(repin, "PACKAGE", "cli"):
+            self.repo.commit_files("Add\n\nA span row.", {OTHER_TESTS_FILE: TUPLES})
+            base = self.repo.git("rev-parse", "HEAD")
+            self.repo.commit_files("Change", {OTHER_TESTS_FILE: TUPLES.replace("12", "13"), SOURCE: "pub fn a() { 1; }\n"})
+            self.assertEqual(self.repo.check("--base", base)[0], 1)
+            self.repo.git("reset", "-q", "--hard", base)
+            self.repo.commit_files("Change", {TEST_FILE: TUPLES.replace("12", "13"), SOURCE: "pub fn a() { 1; }\n"})
+            self.assertEqual(self.repo.check("--base", base)[0], 0)
 
 
 class RangeTests(unittest.TestCase):
