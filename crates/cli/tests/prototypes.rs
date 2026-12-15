@@ -138,6 +138,26 @@ impl Workspace {
         rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
 
+    fn command_with_closed(&self, program: &Path, args: &[&str], closed: &[i32]) -> Output {
+        let mut command = Command::new(program);
+        command
+            .args(args)
+            .current_dir(&self.work)
+            .env("TMPDIR", &self.temporary);
+        let closed = closed.to_vec();
+        // SAFETY: the closure calls only `close`, which is async-signal-safe and touches no
+        // memory of the parent.
+        unsafe {
+            command.pre_exec(move || {
+                for descriptor in &closed {
+                    libc::close(*descriptor);
+                }
+                Ok(())
+            });
+        }
+        rill_test_support::run_staged(&mut command).expect("run a staged executable")
+    }
+
     fn names(&self, directory: &str) -> BTreeSet<String> {
         fs::read_dir(self.work.join(directory))
             .unwrap()
@@ -1149,6 +1169,59 @@ fn run_with_a_standard_output_whose_reader_has_exited_panics_with_status_101() {
         workspace.command_with_standard_output(&workspace.rill, &["run", &entry, "Ada"], true);
     assert_panicked(&output, NOT_WRITABLE);
     workspace.assert_no_scratch();
+}
+
+#[test]
+fn run_with_standard_output_closed_panics_with_status_101() {
+    let workspace = Workspace::new("hello-run-closed");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let output = workspace.command_with_closed(&workspace.rill, &["run", &entry, "Ada"], &[1]);
+    assert_panicked(&output, NOT_WRITABLE);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn rills_own_errors_reach_standard_error_when_standard_output_is_closed() {
+    let workspace = Workspace::new("errors-stdout-closed");
+    let unsupported = workspace.entry("main.rill", UNSUPPORTED);
+    let absent = workspace.work.join("absent.rill");
+    let cases: [(&[&str], i32, &str); 3] = [
+        (&["run", &unsupported], 1, "R0605"),
+        (&["run", absent.to_str().unwrap()], 2, "absent.rill"),
+        (&["run"], 2, "rill: run expects an entry path"),
+    ];
+    for (args, status, text) in cases {
+        let output = workspace.command_with_closed(&workspace.rill, args, &[1]);
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains(text),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn rills_own_errors_keep_their_status_when_standard_error_is_closed() {
+    let workspace = Workspace::new("errors-stderr-closed");
+    let unsupported = workspace.entry("main.rill", UNSUPPORTED);
+    let absent = workspace.work.join("absent.rill");
+    let cases: [(&[&str], i32); 3] = [
+        (&["run", &unsupported], 1),
+        (&["run", absent.to_str().unwrap()], 2),
+        (&["run"], 2),
+    ];
+    for (args, status) in cases {
+        let output = workspace.command_with_closed(&workspace.rill, args, &[2]);
+        assert_eq!(output.status.code(), Some(status), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        workspace.assert_no_scratch();
+    }
 }
 
 const LOOP_SOURCE_LINE: &str = "for (let argument of &arguments) {";
