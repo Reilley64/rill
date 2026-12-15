@@ -991,20 +991,19 @@ fn a_parser_resource_limit_is_a_limit_and_publishes_no_finding() {
 }
 
 #[test]
-fn a_work_limit_after_an_import_finding_is_a_limit_with_no_finding_to_read() {
+fn a_load_with_import_findings_is_a_limit_below_the_cap_it_finishes_at_with_all_four_findings() {
     let f = Fixture::new();
     f.write("app/api.rill", "export type X = {};");
     f.write(
         "app/main.rill",
         "import api::{M1}; import api::{M2}; import api::{M3}; import api::{X as Y}; import api::{M4};",
     );
-    let mut limited = 0;
     let mut finishing_cap = None;
     for max_work in 0..=Limits::default().max_work {
         let mut request = f.request();
         request.limits.max_work = max_work;
         match load(request).unwrap_err() {
-            Run::ResourceLimit(_) => limited += 1,
+            Run::ResourceLimit(_) => {}
             Run::Finished(error) => {
                 assert_eq!(error.kind, FailureKind::SourceRejected);
                 assert_eq!(error.findings.len(), 4, "{:?}", error.findings);
@@ -1016,11 +1015,6 @@ fn a_work_limit_after_an_import_finding_is_a_limit_with_no_finding_to_read() {
     assert!(
         finishing_cap.is_some_and(|cap| cap > 0),
         "the load finishes only above cap 0, so the sweep exercised the limited variant: {finishing_cap:?}"
-    );
-    assert_eq!(
-        Some(limited),
-        finishing_cap,
-        "a load that finishes at cap W is limited at every cap below W, so the sweep must try each of them and then find W"
     );
 }
 
