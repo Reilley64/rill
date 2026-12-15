@@ -35,20 +35,55 @@ def matrix_entries(name, event):
     return [{"os": system} for system in matrix["os"]]
 
 
-def suite_steps(workflow, job):
-    """Expand the shared composite at its call site, preserving the caller's scope gate."""
+UPLOAD_STEPS = ("Package: Archive the staged prefix", "Publish: Upload the staged prefix")
+
+
+def suite_steps(workflow, job, conditional=(), root=doctor.ROOT):
+    """Expand the shared composite at its call site, preserving the caller's scope gate.
+
+    A composite step takes the caller's gate and no condition of its own, except a step named in `conditional`,
+    whose own condition joins the gate; any other step with a condition is refused."""
     steps = []
     for step in workflow["jobs"][job]["steps"]:
         if step.get("uses") != f"./.github/actions/{job}":
             steps.append(step)
             continue
-        action = yaml.load((doctor.ROOT / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
+        action = yaml.load((root / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
         for child in action["runs"]["steps"]:
             gate = step["if"]
             if "if" in child:
+                if child["name"] not in conditional:
+                    raise ValueError(f"{step['uses']}: step {child['name']!r} has a condition of its own")
                 gate += " && " + child["if"]
             steps.append(child | {"if": gate})
     return steps
+
+
+class SuiteStepsTests(unittest.TestCase):
+    CALLER = {"jobs": {"suite": {"steps": [{"uses": "./.github/actions/suite", "if": "gate"}]}}}
+
+    def expand(self, *children, **kwargs):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github/actions/suite").mkdir(parents=True)
+            (root / ".github/actions/suite/action.yml").write_text(
+                yaml.dump({"runs": {"using": "composite", "steps": list(children)}}))
+            return suite_steps(self.CALLER, "suite", root=root, **kwargs)
+
+    def test_a_composite_step_with_its_own_condition_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "Stray: Skip on pull requests"):
+            self.expand({"name": "Test: Run", "run": "true"},
+                        {"name": "Stray: Skip on pull requests", "if": "github.event_name == 'push'", "run": "true"})
+
+    def test_a_composite_step_with_a_named_condition_keeps_it_under_the_callers_gate(self):
+        steps = self.expand({"name": "Test: Run", "run": "true"},
+                            {"name": "Publish: Upload", "if": "other", "run": "true"},
+                            conditional=("Publish: Upload",))
+        self.assertEqual([step["if"] for step in steps], ["gate", "gate && other"])
+
+    def test_an_unconditional_composite_step_takes_the_callers_gate(self):
+        [step] = self.expand({"name": "Test: Run", "run": "true"})
+        self.assertEqual(step["if"], "gate")
 
 
 class DocumentationTests(unittest.TestCase):
@@ -981,7 +1016,7 @@ class NativeAcceptanceTests(unittest.TestCase):
 
     def native_steps(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        return suite_steps(workflow, "native")
+        return suite_steps(workflow, "native", UPLOAD_STEPS)
 
     def scope(self, event, *changed):
         script = next(step["run"] for step in self.native_steps() if step["name"] == self.SCOPE)
@@ -1100,8 +1135,7 @@ class NativeAcceptanceTests(unittest.TestCase):
         tasks = list(mise)
         self.assertEqual(tasks.index("test:cli-unit"), tasks.index("test:prototypes") + 1)
 
-    PACKAGE_STEP = "Package: Archive the staged prefix"
-    PUBLISH_STEP = "Publish: Upload the staged prefix"
+    PACKAGE_STEP, PUBLISH_STEP = UPLOAD_STEPS
     UPLOAD_GATE = f"{GATE} && ("
 
     def upload_condition(self, event_name, head_repo=None, head_ref=None):
@@ -1235,7 +1269,7 @@ class SharedSuiteTests(unittest.TestCase):
 
     def test_native_acceptance_calls_no_task_that_runs_the_checks_scaffold_checks_runs(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        scripts = "\n".join(step.get("run", "") for step in suite_steps(workflow, "native"))
+        scripts = "\n".join(step.get("run", "") for step in suite_steps(workflow, "native", UPLOAD_STEPS))
         self.assertNotRegex(scripts, r"mise run (check|verify:release)\b")
         check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertIn("mise run check", [step.get("run") for step in suite_steps(check, "check")])
@@ -1266,7 +1300,7 @@ class CargoCacheTests(unittest.TestCase):
         return workflow, workflow["jobs"][job]
 
     def cache_steps(self, file, job):
-        steps = suite_steps(self.load(file, job)[0], job)
+        steps = suite_steps(self.load(file, job)[0], job, UPLOAD_STEPS if job == "native" else ())
         return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
 
     def systems(self, file, job):

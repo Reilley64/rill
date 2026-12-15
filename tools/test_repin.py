@@ -241,6 +241,48 @@ class ReportTests(Fixture):
         self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
         self.assertIn("old cap", refused[0]["reason"])
 
+    def old_cap_report(self, measured, outcome="Checked"):
+        return self.report({"only_old": {"lines": [
+            record(0, line_of("used(graph), PRE"), (44, 5, 1), measured, kind="triple", outcome=outcome)]}})
+
+    def test_an_old_cap_at_or_above_the_cost_on_every_axis_is_information_that_names_its_test(self):
+        for outcome in ("Checked", "SourceRejected", "Incomplete"):
+            for measured in ((40, 4, 0), (44, 5, 1), (44, 4, 1), (40, 5, 1), (44, 5, 0)):
+                with self.subTest(outcome=outcome, measured=measured):
+                    report = self.old_cap_report(measured, outcome)
+                    self.assertEqual((report["moved"], report["failures"], report["old_cap_holds"], report["clusters"]), ([], [], [], []))
+                    (above,) = report["old_caps_above_cost"]
+                    self.assertEqual((above["key"], above["old"], above["measured"], above["outcome"]), ("m5::only_old#0", [44, 5, 1], list(measured), outcome))
+                    text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                    self.assertIn("0 moved, 0 failures that are not pins", text)
+                    self.assertIn("old caps above the new cost that still hold: 1", text)
+                    (line,) = repin.format_old_caps_above_cost(report["old_caps_above_cost"]).splitlines()
+                    self.assertIn("m5::only_old", line)
+                    self.assertIn("m5::only_old#0", line)
+
+    def test_an_old_cap_below_the_cost_on_any_axis_stays_a_failure(self):
+        for axis, measured in ("work", (45, 5, 1)), ("entries", (44, 6, 1)), ("depth", (44, 5, 2)), ("work only", (45, 4, 0)):
+            with self.subTest(axis=axis):
+                report = self.old_cap_report(measured)
+                self.assertEqual(report["old_caps_above_cost"], [])
+                (failure,) = report["failures"]
+                self.assertEqual((failure["key"], failure["status"]), ("m5::only_old#0", "old-cap-moved"))
+                text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                self.assertNotIn("old caps above the new cost", text)
+
+    def test_a_cap_that_is_not_named_old_or_parent_is_never_information(self):
+        report = self.report({"moved": {"lines": [
+            record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3)),
+            record(1, line_of("(2_277"), (2277, 201, 6), (2277, 201, 6), kind="triple")]}})
+        self.assertEqual(([pin["ordinal"] for pin in report["moved"]], report["old_caps_above_cost"], report["failures"]), ([0], [], []))
+
+    def test_apply_refuses_an_old_cap_above_the_cost_and_names_it_in_the_reason(self):
+        report = self.old_cap_report((40, 4, 1))
+        changed, refused = repin.apply_report(self.root, report, [(-4, -1, 0)], ["m5::only_old#0"])
+        self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
+        (item,) = refused
+        self.assertEqual((item["test"], item["reason"].split(":")[0]), ("only_old", "old cap above the new cost that still holds"))
+
     def test_a_pin_of_unknown_empty_or_missing_completion_is_reported_apart_from_moved_pins(self):
         for outcome in ("unknown", ""):
             with self.subTest(outcome=outcome):
@@ -311,7 +353,7 @@ class ReportTests(Fixture):
 
         forms = tuple((form, Scanning(pattern), slots) for form, pattern, slots in repin.LITERAL_FORMS)
         with patch.object(repin, "LITERAL_FORMS", forms), patch.object(repin, "PAIR", Scanning(repin.PAIR)):
-            moved, failures, _pins, _steady, cap_now_short, old_cap_holds, _unknown = repin.classify(results, self.root)
+            moved, failures, _pins, _steady, cap_now_short, old_cap_holds, _unknown, _above = repin.classify(results, self.root)
         self.assertEqual((len(moved), failures, cap_now_short, [pin["old"] for pin in old_cap_holds]), (40, [], [], [[20000, 5, 2]]))
         self.assertEqual({pin["family"] for pin in moved}, {"legacy-caps"})
         self.assertLessEqual(Scanning.texts, {site_text})
