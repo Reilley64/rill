@@ -83,7 +83,7 @@ fn describe(summary: &ModeSummary, out: &mut String) {
             for root in &graph.roots {
                 writeln!(
                     out,
-                    "  root {} {} {:?} mir {} blocked {}",
+                    "  root {} {} {} mir {} blocked {}",
                     root.module,
                     root.owner,
                     root.completion,
