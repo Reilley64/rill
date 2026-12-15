@@ -594,17 +594,46 @@ function loopLocalRight(a: i32, again: bool): i32 {
 }
 "#;
 
-const LITERAL_SUM_ITERATION_SIBLINGS: &str = r#"
-function overList(xs: List<i32>): i32 {
-  for (let item of xs) { return 1i32 + 2i32; }
+const LITERAL_SUM_SCOPED_SIBLINGS: &str = r#"
+type Pair = { left: i32; right: i32 };
+function scopedLiteralThenField(pair: Pair, gate: bool): i32 {
+  if (gate) { return 1i32 + pair.left; }
   return 0i32;
 }
-function overListLocalLeft(xs: List<i32>, a: i32): i32 {
-  for (let item of xs) { return a + 2i32; }
+function loopLiteralThenField(pair: Pair, again: bool): i32 {
+  while (again) { return 1i32 + pair.left; }
   return 0i32;
 }
-function overListLocalRight(xs: List<i32>, a: i32): i32 {
-  for (let item of xs) { return 1i32 + a; }
+function scopedProductThenLiteral(a: i32, gate: bool): i32 {
+  if (gate) { return a * 2i32 + 1i32; }
+  return 0i32;
+}
+function loopProductThenLiteral(a: i32, again: bool): i32 {
+  while (again) { return a * 2i32 + 1i32; }
+  return 0i32;
+}
+function scopedLiteralThenProduct(a: i32, gate: bool): i32 {
+  if (gate) { return 1i32 + a * 2i32; }
+  return 0i32;
+}
+function loopLiteralThenProduct(a: i32, again: bool): i32 {
+  while (again) { return 1i32 + a * 2i32; }
+  return 0i32;
+}
+function scopedWideLiterals(gate: bool): i64 {
+  if (gate) { return 1i64 + 2i64; }
+  return 0i64;
+}
+function loopWideLiterals(again: bool): i64 {
+  while (again) { return 1i64 + 2i64; }
+  return 0i64;
+}
+function scopedNegatedLiteral(a: i32, gate: bool): i32 {
+  if (gate) { return a + -1i32; }
+  return 0i32;
+}
+function loopNegatedLiteral(a: i32, again: bool): i32 {
+  while (again) { return a + -1i32; }
   return 0i32;
 }
 "#;
@@ -640,34 +669,23 @@ fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one
 }
 
 #[test]
-fn unsupported_literal_sums_in_an_iteration_keep_their_parent_caps_and_sites() {
+fn unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
-        "o05_field_arithmetic::unsupported_literal_sums_in_an_iteration_keep_their_parent_caps_and_sites",
-        LITERAL_SUM_ITERATION_SIBLINGS,
-        statistics(193_501, 5_072, 5),
-        statistics(193_501, 5_072, 5),
+        "o05_field_arithmetic::unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites",
+        LITERAL_SUM_SCOPED_SIBLINGS,
+        statistics(201_301, 5_439, 5),
+        statistics(201_301, 5_439, 5),
         &[
-            (
-                "overList",
-                1_978,
-                58,
-                3,
-                "for (let item of xs) { return 1i32 + 2i32; }",
-            ),
-            (
-                "overListLocalLeft",
-                1_985,
-                62,
-                3,
-                "for (let item of xs) { return a + 2i32; }",
-            ),
-            (
-                "overListLocalRight",
-                1_985,
-                62,
-                3,
-                "for (let item of xs) { return 1i32 + a; }",
-            ),
+            ("scopedLiteralThenField", 2_520, 218, 5, "1i32 + pair.left"),
+            ("loopLiteralThenField", 2_521, 219, 5, "1i32 + pair.left"),
+            ("scopedProductThenLiteral", 2_164, 159, 5, "a * 2i32 + 1i32"),
+            ("loopProductThenLiteral", 2_165, 160, 5, "a * 2i32 + 1i32"),
+            ("scopedLiteralThenProduct", 2_164, 159, 5, "1i32 + a * 2i32"),
+            ("loopLiteralThenProduct", 2_165, 160, 5, "1i32 + a * 2i32"),
+            ("scopedWideLiterals", 2_157, 155, 5, "1i64 + 2i64"),
+            ("loopWideLiterals", 2_158, 156, 5, "1i64 + 2i64"),
+            ("scopedNegatedLiteral", 2_164, 159, 5, "a + -1i32"),
+            ("loopNegatedLiteral", 2_165, 160, 5, "a + -1i32"),
         ],
     );
 }
