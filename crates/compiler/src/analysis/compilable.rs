@@ -554,12 +554,8 @@ enum Walk {
     Done,
 }
 
-/// The first call, walking depth first from the startup in report order, whose
-/// callee is a body the walk is still inside: the call that closes a cycle.
-/// The backend does not report a stack overflow, so a program that can recurse
-/// is not compilable yet.
-fn closing_call<'r, 'g>(
-    report: &'r GraphReport<'g>,
+fn closing_call<'g>(
+    report: &GraphReport<'g>,
     start: usize,
     sources: &PathMap<&'g DeclarationId, usize>,
     budget: &mut Budget,

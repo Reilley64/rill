@@ -405,13 +405,13 @@ fn an_unsupported_shape_exits_one_with_r0605_and_its_span() {
 #[test]
 fn a_shape_the_backend_does_not_lower_exits_one_with_r0605_and_its_exact_report() {
     let installation = Installation::stage("backend-shape");
-    let output = installation.check("let flag = true;\n");
+    let output = installation.check("let flag = true == true;\n");
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
         (1, 12),
-        ("let flag = true;", "true"),
+        ("let flag = true == true;", "true == true"),
     );
 }
 
