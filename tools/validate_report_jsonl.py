@@ -1,9 +1,10 @@
 """Validate rill report JSONL against docs/diagnostic-report.schema.json.
 
 Each line of a file is one record, and a file with no line is a valid report: a run that stops
-without records leaves it empty. The schema allows unknown optional fields so that the contract
-can grow; this tool does not: it refuses any property the schema does not declare for the object
-that holds it. The schema file itself is read as published and is never closed.
+without records leaves it empty. A file with a record ends in its summary. The schema allows
+unknown optional fields so that the contract can grow; this tool does not: it refuses any property
+the schema does not declare for the object that holds it. The schema file itself is read as
+published and is never closed.
 
     python tools/validate_report_jsonl.py [--schema <file>] <report.jsonl>...
 """
@@ -124,6 +125,20 @@ def problems(lines, schema):
     return found
 
 
+def report_problems(lines, schema):
+    """Return the problems of `lines` as a whole report: those of `problems`, then, for a report that holds a
+    record, one `line <n>: ` message when its last record is not a summary."""
+    found = problems(lines, schema)
+    if lines:
+        try:
+            last = json.loads(lines[-1])
+        except json.JSONDecodeError:
+            return found
+        if not isinstance(last, dict) or last.get("kind") != "summary":
+            found.append(f"line {len(lines)}: the last record is not a summary")
+    return found
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--schema", default=SCHEMA_PATH, help="schema file (default: docs/diagnostic-report.schema.json)")
@@ -138,7 +153,7 @@ def main(argv=None):
             print(f"{report}: cannot read: {error}", file=sys.stderr)
             status = 1
             continue
-        for message in problems(text.splitlines(), schema):
+        for message in report_problems(text.splitlines(), schema):
             location, _, reason = message.partition(": ")
             print(f"{report}:{location.removeprefix('line ')}: {reason}", file=sys.stderr)
             status = 1
