@@ -353,7 +353,7 @@ class ReportTests(Fixture):
 
         forms = tuple((form, Scanning(pattern), slots) for form, pattern, slots in repin.LITERAL_FORMS)
         with patch.object(repin, "LITERAL_FORMS", forms), patch.object(repin, "PAIR", Scanning(repin.PAIR)):
-            moved, failures, _pins, _steady, cap_now_short, old_cap_holds, _unknown = repin.classify(results, self.root)
+            moved, failures, _pins, _steady, cap_now_short, old_cap_holds, _unknown, _above = repin.classify(results, self.root)
         self.assertEqual((len(moved), failures, cap_now_short, [pin["old"] for pin in old_cap_holds]), (40, [], [], [[20000, 5, 2]]))
         self.assertEqual({pin["family"] for pin in moved}, {"legacy-caps"})
         self.assertLessEqual(Scanning.texts, {site_text})
