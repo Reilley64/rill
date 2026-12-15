@@ -1,11 +1,13 @@
 """Remove target/ from the linked worktrees of this repository whose work is merged.
 
 A linked worktree counts as merged when its HEAD commit is an ancestor of origin/main or of an
-origin/integration/* branch. The main worktree is never touched. A target/ written within the
-last 60 minutes is skipped and listed, because a worktree just branched from an integration tip
-counts as merged while its build runs.
+origin/integration/* branch. The main worktree is never touched. A target/ with a file or directory
+written anywhere under it within the last 60 minutes is skipped and listed, because a worktree just
+branched from an integration tip counts as merged while its build runs. A worktree whose HEAD does not
+resolve (an unborn branch) is skipped and listed.
 """
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -36,7 +38,10 @@ def merged_into_origin(repo, commit):
 
 
 def last_written(target):
-    return max([target.stat().st_mtime, *(child.lstat().st_mtime for child in target.iterdir())])
+    newest = target.stat().st_mtime
+    for directory, names, files in os.walk(target):
+        newest = max([newest, *(os.lstat(os.path.join(directory, name)).st_mtime for name in names + files)])
+    return newest
 
 
 def size(target):
@@ -57,8 +62,11 @@ def clean(repo, now=None, out=print):
         target = worktree / "target"
         if target.is_symlink() or not target.is_dir():
             continue
-        head = git(worktree, "rev-parse", "HEAD").stdout.strip()
-        if not merged_into_origin(repo, head):
+        resolved = git(worktree, "rev-parse", "--verify", "HEAD", check=False)
+        if resolved.returncode:
+            out(f"skipped {target}: HEAD does not resolve")
+            continue
+        if not merged_into_origin(repo, resolved.stdout.strip()):
             continue
         age = now - last_written(target)
         if age < RECENT_SECONDS:

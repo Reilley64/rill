@@ -100,6 +100,41 @@ class CleanMergedTargetsTests(unittest.TestCase):
         self.run_clean()
         self.assertTrue(target.is_dir())
 
+    def test_a_fresh_file_deep_under_target_is_skipped_and_listed(self):
+        target = build(self.worktree("deep", "-b", "deep"), OLD)
+        deps = target / "debug" / "deps"
+        deps.mkdir()
+        (deps / "libnew.rlib").write_bytes(b"x")
+        os.utime(deps / "libnew.rlib", (FRESH, FRESH))
+        for entry in (deps, target / "debug", target):
+            os.utime(entry, (OLD, OLD))
+        self.assertEqual(self.run_clean(), 0)
+        self.assertTrue(target.is_dir())
+        self.assertIn(f"skipped {target}: written 5 minutes ago", self.output)
+
+    def test_a_symlink_under_target_is_not_followed_when_reading_the_newest_write(self):
+        target = build(self.worktree("linked", "-b", "linked"), OLD)
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "fresh").write_bytes(b"x")
+        os.utime(outside / "fresh", (FRESH, FRESH))
+        (target / "debug" / "link").symlink_to(outside)
+        os.utime(target / "debug" / "link", (OLD, OLD), follow_symlinks=False)
+        os.utime(target / "debug", (OLD, OLD))
+        self.run_clean()
+        self.assertFalse(target.exists())
+        self.assertTrue((outside / "fresh").is_file())
+
+    def test_a_worktree_on_an_unborn_branch_is_skipped_and_listed_and_the_run_goes_on(self):
+        unborn = self.worktree("unborn", "--detach")
+        git(unborn, "checkout", "-q", "--orphan", "unborn")
+        unborn_target = build(unborn, OLD)
+        merged_target = build(self.worktree("merged", "-b", "merged"), OLD, b"x" * 40)
+        self.assertEqual(self.run_clean(), 40)
+        self.assertTrue(unborn_target.is_dir())
+        self.assertFalse(merged_target.exists())
+        self.assertIn(f"skipped {unborn_target}: HEAD does not resolve", self.output)
+
     def test_the_main_worktree_keeps_its_target(self):
         target = build(self.repo, OLD)
         self.worktree("other", "-b", "other")
