@@ -4,7 +4,7 @@
 (`crates/compiler-tests/tests/support/limit.rs` then records pins instead of asserting them) and writes
 `target/repin/report.json`: every moved pin (test, key, site, family, old and new triple), every pin whose run
 stopped at ResourceLimit (`cap_now_short`, and `old_cap_holds` for an old or parent cap) with no new value, every
-pin whose completion is unknown, empty or missing (`unknown_completion`, apart from the moved pins), every failure
+pin whose completion is not a variant name of the completion enums (`unknown_completion`, apart from the moved pins), every failure
 that is not a pin (an outcome, blocker or digest assertion, a signal or a timeout, an old or parent cap that no
 longer gives ResourceLimit), and a cluster table of the moved pins by their (new - old) triple. A test that failed after recording a pin is marked
 `more_pins_may_follow`. `count` runs the same pass, writes the same report and prints the counts. `apply` rewrites
@@ -34,7 +34,10 @@ SIGNAL_RETRIES = 2
 PROGRESS_EVERY = 50
 FAMILIES = ("typed", "graph", "body", "root", "limit", "legacy-caps", "unknown")
 RESOURCE_LIMIT = "ResourceLimit"
-UNKNOWN_OUTCOMES = ("unknown", "", None)
+# The variant names of the completion enums that `crates/compiler-tests/tests/support/limit.rs` writes with `{:?}`
+# (the union over the enums of crates/compiler/src/analysis); test_repin.CompletionVariantTests reads those enums and
+# fails when this list and their variants differ.
+KNOWN_COMPLETIONS = ("Checked", "SourceRejected", "Incomplete", RESOURCE_LIMIT)
 OLD_CAP_MOVED = "old-cap-moved"
 OLD_CAP_REFUSAL = "the literal is named as an old cap"
 NUMBER = r"\d[\d_]*"
@@ -113,10 +116,17 @@ def tests_of(executable, cwd, env):
     return sorted(listed(executable, cwd, env) - listed(executable, cwd, env, "--ignored"))
 
 
+def known_completion(outcome):
+    return isinstance(outcome, str) and outcome in KNOWN_COMPLETIONS
+
+
 def parse_records(text):
+    """The records of a test's report; a line without the outcome column (seven fields) has outcome None."""
     records = []
     for line in text.splitlines():
         fields = line.split("\t")
+        if len(fields) == 7:
+            fields.append(None)
         if len(fields) != 8:
             continue
         _thread, ordinal, site, kind, context, pinned, measured, outcome = fields
@@ -279,8 +289,8 @@ def classify(results, root):
     """Split run results into moved pins, failures that are not pins and counts. Reads sources only for the family.
 
     A moved pin whose run stopped at ResourceLimit has no usable new value: it is `cap now short`, or, when its
-    nearest literal is an old or parent cap, an `old cap that still holds`. A pin whose completion is unknown, empty
-    or missing is `unknown completion`. An old or parent cap that no longer gives ResourceLimit is a failure.
+    nearest literal is an old or parent cap, an `old cap that still holds`. A pin whose completion is not a variant name
+    of the completion enums is `unknown completion`. An old or parent cap that no longer gives ResourceLimit is a failure.
     None of these is a moved pin."""
     sources = {}
     tests_tree = {}
@@ -298,7 +308,7 @@ def classify(results, root):
         texts = tests_tree[directory]
         if site_file(entry["site"]) not in texts:
             return None
-        _found, reason = locate(texts, {**entry, "new": list(measured)})
+        _found, reason = nearest_in_file(texts, {**entry, "new": list(measured)})
         return reason if reason and reason.startswith(OLD_CAP_REFUSAL) else None
 
     moved, cap_now_short, old_cap_holds, unknown_completion, failures, pins, unchanged = [], [], [], [], [], 0, set()
@@ -314,7 +324,7 @@ def classify(results, root):
                 "family": family_of(record, source(record["site"])), "kind": record["kind"], "context": record["context"],
                 "old": list(record["pinned"]), "outcome": record["outcome"],
             }
-            if record["outcome"] in UNKNOWN_OUTCOMES:
+            if not known_completion(record["outcome"]):
                 unknown_completion.append({**entry, "measured": list(record["measured"])})
                 continue
             old_cap = old_cap_reason(entry, record["measured"])
@@ -479,17 +489,16 @@ def enclosing_function(lines, line):
     return None
 
 
-def locate(texts, pin, steady=()):
-    """Where the literal of `pin` is: (candidates as (path, span), None) or (None, the reason it cannot be found).
+def nearest_in_file(texts, pin, steady=()):
+    """The literal of `pin` in the file of its site: (candidates as (path, span), None), (None, the reason it cannot
+    be used), or (None, None) when the file holds no literal of the pin that is not named as an old cap.
 
-    The literal nearest the site wins: in the assertion call, then in its function, then the only one in its
-    file, then the only one in the tests tree (tables are read by a helper far from the site). A literal named as
-    an old cap is never a candidate; one that is the nearest match refuses the pin."""
+    The literal nearest the site wins: in the assertion call, then in its function, then the only one in its file.
+    A literal named as an old cap is never a candidate; one that is the nearest match refuses the pin."""
     path = site_file(pin["site"])
     line = int(pin["site"].rpartition(":")[2])
     text = texts[path]
     lines = text.splitlines()
-    pairs = pin["old"][2] == pin["new"][2] and pin["old"][0] >= 1000
     spans = [(path, span) for span in occurrences(text, pin["old"])]
     first, last = call_text(lines, line)
     function = enclosing_function(lines, line)
@@ -507,6 +516,18 @@ def locate(texts, pin, steady=()):
             return None, f"{len(usable)} literals {pin['old']} in {path}; none is next to the assertion, and a pin that holds the same triple stays"
         if olds:
             return None, f"{OLD_CAP_REFUSAL} ({olds[0]}); old caps stay"
+    return None, None
+
+
+def locate(texts, pin, steady=()):
+    """Where the literal of `pin` is: (candidates as (path, span), None) or (None, the reason it cannot be found).
+
+    The literal nearest the site in its file wins (`nearest_in_file`); failing that, the only one in the tests tree
+    (tables are read by a helper far from the site). A literal named as an old cap is never a candidate."""
+    found, reason = nearest_in_file(texts, pin, steady)
+    if found or reason:
+        return found, reason
+    pairs = pin["old"][2] == pin["new"][2] and pin["old"][0] >= 1000
     for with_pairs in (False, True):
         if with_pairs and not pairs:
             break
@@ -557,7 +578,7 @@ def apply_report(root, report, clusters, residual):
         delta = delta_of(pin)
         if pin.get("outcome") == RESOURCE_LIMIT:
             refuse(pin, f"{pin['key']} has completion {RESOURCE_LIMIT}: the run stopped at its cap, so no new value was measured; raise the cap by hand")
-        elif pin.get("outcome") in UNKNOWN_OUTCOMES:
+        elif not known_completion(pin.get("outcome")):
             refuse(pin, f"{pin['key']} has unknown completion: the run does not say how it stopped, so it is not a measurement")
         elif delta not in named and pin["key"] not in residual:
             refuse(pin, f"{pin['key']} is in no named cluster and not residual (it moved by exactly {delta})")
