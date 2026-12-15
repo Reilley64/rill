@@ -303,7 +303,14 @@ fn reject(mut diagnostics: Vec<Diagnostic>, observer: &mut dyn Observer) -> Exit
         );
     }
     eprint!("{report}");
-    ExitCode::from(SOURCE_FAILURE)
+    let internal = diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == INTERNAL_FAILURE);
+    ExitCode::from(if internal {
+        ANALYSIS_INCOMPLETE
+    } else {
+        SOURCE_FAILURE
+    })
 }
 
 fn unlocated_rejection() -> (String, u8) {
