@@ -65,7 +65,6 @@ impl<'g> GenericReport<'g> {
         ScalarFailureKind::Incomplete
     }
 
-    /// Whether the run stopped at its budget. A finished report never reads true.
     pub(in crate::analysis) fn exhausted(&self) -> bool {
         self.exhausted
     }

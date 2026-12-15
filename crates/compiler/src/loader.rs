@@ -324,8 +324,6 @@ enum FaultKind {
     Failed(FailureKind),
 }
 
-/// What the loader's internals raise. The public entry points turn it into a `Failure`, which
-/// keeps findings and partial facts for a `Failed` fault only.
 #[derive(Debug)]
 struct Fault {
     kind: FaultKind,
