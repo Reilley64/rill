@@ -1,10 +1,9 @@
 #![allow(dead_code)]
 
 use compiler::analysis::conversions::{
-    ConversionReport, ErrorAgreement, LimitedConversions, LimitedPair, PairBlocker, PairOutcome,
-    PairReport,
+    ConversionReport, LimitedConversions, LimitedPair, PairReport,
 };
-use compiler::analysis::generics::{GenericReport, GoalState, LimitedGeneric, OutputAgreement};
+use compiler::analysis::generics::{GenericReport, LimitedGeneric};
 use compiler::analysis::ordinary::{
     LimitedOrdinary, LimitedSelection, OrdinaryAnalysis, SelectionReport,
 };
@@ -221,65 +220,6 @@ pub(crate) fn measured<R: Measured>(
         &full.measured_completion(),
     );
     full
-}
-
-pub(crate) fn conversion_use_flaws(graph: &Graph, report: &GenericReport<'_>) -> Vec<&'static str> {
-    let mut flaws = Vec::new();
-    for module in graph.modules() {
-        for node in 0..module.syntax.nodes.len() {
-            if let Some(use_) = report.conversion_use(module, node).unwrap()
-                && use_.premise.is_none()
-            {
-                if matches!(
-                    use_.outcome,
-                    Some(PairOutcome::NoMatch | PairOutcome::NumericGap | PairOutcome::Ambiguous)
-                ) {
-                    flaws.push("publishes a conversion use outcome that is a finding");
-                }
-                if matches!(use_.error_agreement, ErrorAgreement::Disagrees { .. }) {
-                    flaws.push("publishes a conversion use error disagreement");
-                }
-                if use_.result_agreement == Some(false) || use_.descriptor_agreement == Some(false)
-                {
-                    flaws.push("publishes a conversion use agreement that is a mismatch");
-                }
-                if use_.blockers.contains(&PairBlocker::Registration) {
-                    flaws.push("publishes a Registration blocker");
-                }
-                if let Some(goal) = &use_.goal {
-                    let goal = report.goal(goal).unwrap();
-                    if goal.state == GoalState::Disproved
-                        || matches!(
-                            goal.conversion_outcome,
-                            Some(
-                                PairOutcome::NoMatch
-                                    | PairOutcome::NumericGap
-                                    | PairOutcome::Ambiguous
-                            )
-                        )
-                    {
-                        flaws.push("publishes a conversion use goal verdict that is a finding");
-                    }
-                }
-            }
-            let disagrees = |agreement: &OutputAgreement<'_>| {
-                matches!(agreement, OutputAgreement::Disagrees { .. })
-            };
-            if report
-                .ordinary_call(module, node)
-                .unwrap()
-                .is_some_and(|call| disagrees(&call.output_agreement))
-                || report
-                    .ordinary_value(module, node)
-                    .unwrap()
-                    .is_some_and(|value| disagrees(&value.output_agreement))
-            {
-                flaws.push("publishes an output disagreement");
-            }
-        }
-    }
-    flaws.dedup();
-    flaws
 }
 
 pub(crate) fn header_finding(graph: &Graph, report: &OrdinaryAnalysis<'_>) -> bool {
