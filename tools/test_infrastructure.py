@@ -43,9 +43,10 @@ def suite_steps(workflow, job):
             continue
         action = yaml.load((doctor.ROOT / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
         for child in action["runs"]["steps"]:
+            gate = step["if"]
             if "if" in child:
-                raise AssertionError(f"unexpected conditional inside {job} suite")
-            steps.append(child | {"if": step["if"]})
+                gate += " && " + child["if"]
+            steps.append(child | {"if": gate})
     return steps
 
 
@@ -636,6 +637,8 @@ class CommentCheckRunTests(unittest.TestCase):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:comments", tasks["check"]["depends"])
         self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py --tree")
+        self.assertIn("check:repin", tasks["check"]["depends"])
+        self.assertEqual(tasks["check:repin"]["run"], "python tools/check_repin.py")
         self.assertIn("check:staged-executables", tasks["check"]["depends"])
         self.assertEqual(tasks["check:staged-executables"]["run"], "python tools/check_staged_executables.py")
         for name in ["check.yml", "native.yml"]:
@@ -816,7 +819,7 @@ class WorkflowTriggerTests(unittest.TestCase):
             self.assertEqual(len(shared), 1)
             self.assertEqual(job["steps"][-1], {k: v for k, v in shared[0].items() if k != "if"})
             if name == "native":
-                self.assertEqual(shared[0]["with"], {"llvm": "${{ matrix.llvm }}"})
+                self.assertEqual(shared[0]["with"], {"os": "${{ matrix.os }}", "llvm": "${{ matrix.llvm }}"})
 
 
 class WorkflowMatrixTests(unittest.TestCase):
@@ -865,7 +868,7 @@ class ConcurrencyTests(unittest.TestCase):
 class ScaffoldScopeTests(unittest.TestCase):
     SCOPE = "Setup: Decide whether code paths changed"
     GATE = "steps.scope.outputs.code == 'true'"
-    DOCS = "Policy: Check the documentation and the comments"
+    DOCS = "Policy: Check the documentation, the comments and the re-pins"
     UNGATED = ["Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
 
     def steps(self):
@@ -911,10 +914,11 @@ class ScaffoldScopeTests(unittest.TestCase):
         steps = self.steps()
         [docs] = [step for step in steps if step["name"] == self.DOCS]
         self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
-        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\n")
+        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\nmise run check:repin\n")
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:docs", tasks["check"]["depends"])
         self.assertIn("check:comments", tasks["check"]["depends"])
+        self.assertIn("check:repin", tasks["check"]["depends"])
         [full] = [step for step in steps if step.get("run") == "mise run check"]
         self.assertEqual(full["if"], self.GATE)
 
@@ -1033,6 +1037,51 @@ class NativeAcceptanceTests(unittest.TestCase):
                 self.assertEqual(step["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
         self.assertLess(names.index(self.BUILD_STEP), names.index(self.TEST_STEP))
         self.assertEqual([step["name"] for step in steps if "test:runtime" in step.get("run", "")], [self.RUNTIME_STEP])
+
+    PACKAGE_STEP = "Package: Archive the staged prefix"
+    PUBLISH_STEP = "Publish: Upload the staged prefix"
+    PUSH_GATE = f"{GATE} && github.event_name == 'push'"
+
+    def test_the_staged_prefix_is_packaged_and_uploaded_on_pushes_only_right_after_it_is_staged(self):
+        steps = self.native_steps()
+        names = [step["name"] for step in steps]
+        self.assertEqual(names[names.index(self.BUILD_STEP) + 1:][:2], [self.PACKAGE_STEP, self.PUBLISH_STEP])
+        self.assertLess(names.index(self.PUBLISH_STEP), names.index(self.TEST_STEP))
+        for name in [self.PACKAGE_STEP, self.PUBLISH_STEP]:
+            with self.subTest(step=name):
+                [step] = [step for step in steps if step["name"] == name]
+                self.assertEqual(step["if"], self.PUSH_GATE)
+
+    def test_the_prefix_artifact_is_named_for_the_platform_and_kept_three_days(self):
+        [step] = [step for step in self.native_steps() if step["name"] == self.PUBLISH_STEP]
+        self.assertRegex(step["uses"], r"^actions/upload-artifact@[0-9a-f]{40}$")
+        self.assertEqual(step["with"]["name"], "rill-prefix-${{ inputs.os }}")
+        self.assertEqual(step["with"]["retention-days"], "3")
+        self.assertEqual(step["with"]["if-no-files-found"], "error")
+        [package] = [step for step in self.native_steps() if step["name"] == self.PACKAGE_STEP]
+        self.assertIn(step["with"]["path"], package["run"])
+
+    def test_the_prefix_tarball_keeps_the_staged_file_modes(self):
+        [package] = [step for step in self.native_steps() if step["name"] == self.PACKAGE_STEP]
+        [publish] = [step for step in self.native_steps() if step["name"] == self.PUBLISH_STEP]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / "target/prototypes/prefix/bin/rill"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\n")
+            binary.chmod(0o755)
+            data = root / "target/prototypes/prefix/lib/rill/std/a.rill"
+            data.parent.mkdir(parents=True)
+            data.write_text("x\n")
+            data.chmod(0o644)
+            subprocess.run(["bash", "-e", "-c", package["run"]], cwd=root, check=True)
+            archive = root / publish["with"]["path"]
+            self.assertTrue(archive.is_file())
+            unpacked = root / "unpacked"
+            unpacked.mkdir()
+            subprocess.run(["tar", "-xzf", archive, "-C", unpacked], check=True)
+            self.assertEqual((unpacked / "bin/rill").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((unpacked / "lib/rill/std/a.rill").stat().st_mode & 0o777, 0o644)
 
     def test_the_runtime_stub_is_asserted_on_every_run_that_runs_the_native_steps(self):
         step = next(step for step in self.native_steps() if step["name"] == self.RUNTIME_STEP)

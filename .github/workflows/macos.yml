@@ -104,4 +104,5 @@ jobs:
       - name: "Test: Native acceptance"
         uses: ./.github/actions/native
         with:
+          os: ${{ matrix.os }}
           llvm: ${{ matrix.llvm }}

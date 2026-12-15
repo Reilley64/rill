@@ -587,11 +587,7 @@ fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_p
                 let report = run(AnalysisLimits::default());
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
                 let spent = report.statistics();
-                crate::limit::assert_triple(
-                    (spent.work, spent.entries, spent.max_depth),
-                    pinned,
-                    name,
-                );
+                crate::limit::assert_triple(&report, pinned, name);
                 let exact = AnalysisLimits {
                     max_work: spent.work,
                     max_entries: spent.entries,
