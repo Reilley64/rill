@@ -291,6 +291,15 @@ class ReportTests(Fixture):
                     self.assertEqual((failure["key"], failure["status"], failure["old"]), ("m5::only_old#0", "old-cap-moved", [44, 5, 1]))
                     self.assertIn("PRE_EQUALITY_GRAPH", failure["message"])
 
+    def test_a_legacy_caps_row_or_an_unknown_kind_named_old_or_parent_that_falls_is_a_failure(self):
+        for kind in ("legacy-caps", "some_new_kind"):
+            for measured in ((40, 4, 0), (44, 5, 0), (40, 5, 1)):
+                with self.subTest(kind=kind, measured=measured):
+                    report = self.old_cap_report(measured, kind=kind)
+                    self.assertEqual((report["moved"], report["old_caps_giving_resource_limit"], report["old_caps_above_cost"]), ([], [], []))
+                    (failure,) = report["failures"]
+                    self.assertEqual((failure["key"], failure["status"], failure["old"]), ("m5::only_old#0", "old-cap-moved", [44, 5, 1]))
+
     def test_an_equality_record_named_old_or_parent_at_resource_limit_is_an_old_cap_that_still_gives_it(self):
         report = self.old_cap_report((40, 4, 0), "ResourceLimit", kind="triple")
         self.assertEqual((report["moved"], report["failures"], report["old_caps_above_cost"]), ([], [], []))
@@ -751,6 +760,21 @@ class CompletionVariantTests(unittest.TestCase):
         limited = limited_outcome()
         self.assertNotIn(limited, variants)
         self.assertEqual(variants | {limited}, set(repin.KNOWN_COMPLETIONS))
+
+
+class CappedKindTests(unittest.TestCase):
+    def kinds_written(self, pattern, paths):
+        return {kind for path in paths for kind in re.findall(pattern, path.read_text())}
+
+    def test_the_capped_kinds_are_the_kinds_limit_measured_is_called_with(self):
+        tests = list((repin.ROOT / "crates" / repin.PACKAGE / "tests").glob("**/*.rs"))
+        self.assertEqual(self.kinds_written(r'limit::measured\(\s*"([^"]+)"', tests), set(repin.CAPPED_KINDS))
+
+    def test_no_other_record_is_a_capped_kind(self):
+        tests = repin.ROOT / "crates" / repin.PACKAGE / "tests"
+        written = self.kinds_written(r'\brecord\(\s*"([^"]+)"', [tests / "support" / "limit.rs", tests / "m5" / "legacy_caps.rs"])
+        self.assertTrue({"stats", "triple", "legacy-caps"} <= written, written)
+        self.assertEqual(written & set(repin.CAPPED_KINDS), set())
 
 
 class ParsePanicTests(unittest.TestCase):
