@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::declarations::{
     Check, Contract, PreludeContracts, Schema, check_declarations,
 };
@@ -221,9 +224,8 @@ fn controlled_limits_are_inclusive_and_exhaustion_is_the_limited_variant() {
             max_work: rejected.statistics.work - 1,
             ..unlimited
         },
-    )
-    .unwrap_err();
-    assert!(matches!(partial, Run::ResourceLimit(_)));
+    );
+    limit::assert_failure_limit(&partial);
     f.write(
         "app/main.rill",
         "type A = { next: A }; type B = { next: B };",
@@ -240,9 +242,8 @@ fn controlled_limits_are_inclusive_and_exhaustion_is_the_limited_variant() {
             max_work: rejected.statistics.work - 1,
             ..unlimited
         },
-    )
-    .unwrap_err();
-    assert!(matches!(partial, Run::ResourceLimit(_)));
+    );
+    limit::assert_failure_limit(&partial);
 }
 
 #[test]
@@ -430,16 +431,13 @@ fn long_graphs_and_cycles_use_iterative_containment_checking() {
         })
         .unwrap();
     assert_eq!(steps.len(), length);
-    assert!(matches!(
-        check_declarations(
-            &types,
-            contracts(&graph),
-            AnalysisLimits {
-                max_work: 50,
-                ..AnalysisLimits::default()
-            }
-        ),
-        Err(Run::ResourceLimit(_))
+    limit::assert_failure_limit(&check_declarations(
+        &types,
+        contracts(&graph),
+        AnalysisLimits {
+            max_work: 50,
+            ..AnalysisLimits::default()
+        },
     ));
 }
 

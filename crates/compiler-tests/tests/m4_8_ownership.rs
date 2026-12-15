@@ -829,10 +829,7 @@ fn missing_evidence(root: &Path, request: &InstalledRequest) {
         },
         ..request.clone()
     };
-    assert!(matches!(
-        loader::load_installed(limited),
-        Err(compiler::analysis::Run::ResourceLimit(_))
-    ));
+    limit::assert_load_limit(&loader::load_installed(limited));
 
     let select = |name: &str| Selector {
         module: "core.rill".into(),
