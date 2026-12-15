@@ -371,12 +371,12 @@ fn installed_routine_pin_and_origin_are_independent_of_spelling() {
                 fs::write(&pin, b"// stable mismatched pin\n").unwrap();
                 assert_eq!(
                     loader::load_installed(request.clone()).unwrap_err().kind,
-                    FailureKind::InvalidRequest
+                    FailureKind::InstallationUnavailable
                 );
                 fs::write(&request.entry, BASE).unwrap();
                 assert_eq!(
                     loader::load_installed(request.clone()).unwrap_err().kind,
-                    FailureKind::InvalidRequest
+                    FailureKind::InstallationUnavailable
                 );
                 fs::remove_file(&pin).unwrap();
                 let graph = loader::load_installed(request.clone()).unwrap();

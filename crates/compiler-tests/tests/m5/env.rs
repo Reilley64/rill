@@ -123,7 +123,7 @@ fn a_tampered_env_rill_is_rejected_against_the_toolchain_pin() {
                 let error = loader::load_installed(request.clone()).unwrap_err();
                 assert_eq!(
                     error.kind,
-                    loader::FailureKind::InvalidRequest,
+                    loader::FailureKind::InstallationUnavailable,
                     "{source:?}"
                 );
                 assert!(

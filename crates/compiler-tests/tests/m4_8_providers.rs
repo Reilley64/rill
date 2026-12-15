@@ -309,7 +309,7 @@ fn authority_boundaries(root: &std::path::Path) {
     fs::write(path, "export function show<T>(x: &T): string;").unwrap();
     assert_eq!(
         load_installed(request(root, false)).unwrap_err().kind,
-        loader::FailureKind::InvalidRequest
+        loader::FailureKind::InstallationUnavailable
     );
 }
 

@@ -352,6 +352,13 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
         FailureKind::InvalidRequest => {
             DriverError::invocation(failure.message).report(INVOCATION_ERROR)
         }
+        FailureKind::InstallationUnavailable => {
+            let mut message = failure.message;
+            if let Some(path) = failure.path {
+                let _ = write!(message, ": {}", path.display());
+            }
+            DriverError::unavailable(message).report(SOURCE_FAILURE)
+        }
         FailureKind::ResourceLimit => {
             limit_reached(&format!("the loader limit ({})", failure.message))
         }
@@ -578,6 +585,25 @@ mod tests {
             observer.failed,
             vec!["the loader rejected the program without naming a finding"]
         );
+    }
+
+    #[test]
+    fn an_installation_that_cannot_supply_the_load_exits_one_without_a_finding() {
+        let mut observer = Recording::default();
+        let failure = loader::Failure {
+            kind: FailureKind::InstallationUnavailable,
+            path: None,
+            span: None,
+            message: "cannot locate the running toolchain executable".into(),
+            findings: Vec::new(),
+            partial: Box::default(),
+        };
+        assert_eq!(
+            load_failure(failure, &mut observer),
+            ExitCode::from(SOURCE_FAILURE)
+        );
+        assert_eq!(observer.refused, Vec::<&str>::new());
+        assert_eq!(observer.failed, Vec::<String>::new());
     }
 
     #[test]

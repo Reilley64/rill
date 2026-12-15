@@ -977,7 +977,7 @@ fn check_authority(root: &std::path::Path) {
     fs::write(iter, "// not the pinned bytes\n").unwrap();
     assert_eq!(
         loader::load_installed(request).unwrap_err().kind,
-        FailureKind::InvalidRequest
+        FailureKind::InstallationUnavailable
     );
     assert_eq!(
         loader::validate_inputs(&retained, Limits::default())

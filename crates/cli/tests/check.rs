@@ -652,10 +652,56 @@ fn a_binary_outside_an_installation_fails_without_a_pass() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(
-        stderr(&output).starts_with("error[R0604]: ")
+        stderr(&output).starts_with("error[R0602]: ")
             && stderr(&output).contains("installed bin directory"),
         "{}",
         stderr(&output)
+    );
+}
+
+fn assert_pin_mismatch_is_unavailable(name: &str, file: &str, message: &str) {
+    let installation = Installation::stage(name);
+    let path = installation.root.join(file);
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.extend_from_slice(b"\n// not the pinned bytes\n");
+    fs::write(&path, bytes).unwrap();
+    let output = installation.check("");
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(
+        stderr(&output).starts_with(&format!("error[R0602]: {message}")),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn an_installed_source_that_differs_from_the_toolchain_pin_exits_one_as_unavailable() {
+    assert_pin_mismatch_is_unavailable(
+        "pin-source",
+        "lib/rill/std/core.rill",
+        "installed source differs from toolchain pin",
+    );
+}
+
+#[test]
+fn an_installed_error_storage_that_differs_from_the_toolchain_pin_exits_one_as_unavailable() {
+    assert_pin_mismatch_is_unavailable(
+        "pin-storage",
+        &format!("lib/rill/runtime/{}/error.rs", support::TARGET),
+        "installed error storage differs from toolchain pin",
+    );
+}
+
+#[test]
+fn an_installed_ownership_archive_that_differs_from_the_toolchain_pin_exits_one_as_unavailable() {
+    assert_pin_mismatch_is_unavailable(
+        "pin-archive",
+        &format!(
+            "lib/rill/runtime/{}/librill_ownership.rlib",
+            support::TARGET
+        ),
+        "installed ownership archive differs from toolchain pin",
     );
 }
 
