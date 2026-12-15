@@ -1,6 +1,8 @@
 use super::*;
 use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis};
 use compiler::analysis::conversions::RegistrationIssueKind;
+use compiler::analysis::ordinary::DeclarationIssue;
+use compiler::analysis::typed::TypedCompletion;
 use compiler::parser::FailureKind;
 use std::path::{Path, PathBuf};
 
@@ -66,7 +68,11 @@ fn every_code_the_compiler_and_the_driver_name_has_a_registry_heading() {
     assert!(missing.is_empty(), "no registry heading for: {missing:?}");
 }
 
-const NOT_A_FINDING: [&str; 2] = ["Self::IncompleteSignature", "Self::ResourceLimit"];
+const NOT_A_FINDING: [&str; 3] = [
+    "Self::IncompleteSignature",
+    "Self::ResourceLimit",
+    "Self::UnknownLayout { .. }",
+];
 
 struct CodeFunction {
     path: PathBuf,
@@ -136,13 +142,13 @@ fn every_code_function_answers_for_every_kind_by_an_exhaustive_match() {
         .collect();
     assert_eq!(
         optional.len(),
-        2,
+        3,
         "kinds that may have no code: {optional:?}"
     );
 }
 
 #[test]
-fn exactly_two_kinds_have_no_code() {
+fn exactly_three_kinds_have_no_code() {
     let mut uncoded: Vec<String> = code_functions()
         .into_iter()
         .flat_map(|function| function.uncoded)
@@ -204,6 +210,37 @@ fn an_incomplete_conversion_signature_is_never_published_as_a_finding() {
                 .map(|finding| (finding.code, finding.site.span.bytes()))
                 .collect();
             assert_eq!(found, [("R0400", b"Missing".as_slice())]);
+        },
+    );
+}
+
+#[test]
+fn an_unknown_layout_is_never_published_as_a_finding() {
+    installed(
+        "diagnostic_codes::an_unknown_layout_is_never_published_as_a_finding",
+        |request| {
+            fs::write(
+                &request.entry,
+                "type Capture<T> = { work: (T) => T };\ntype Host = { inner: Capture<i32> };\n",
+            )
+            .unwrap();
+            let graph = loader::load_installed(request).unwrap();
+            let limits = AnalysisLimits::default();
+            let typed = analyze_typed(&graph, limits);
+            assert_eq!(typed.completion(), TypedCompletion::Incomplete);
+            let issues = typed.inventory().declaration_issues();
+            assert!(
+                !issues.is_empty()
+                    && issues
+                        .iter()
+                        .all(|issue| matches!(issue, DeclarationIssue::UnknownLayout { .. })),
+                "{issues:?}"
+            );
+            let analysis = ProgramAnalysis::new(&graph, &typed, limits);
+            let Compilability::Blocked(Blocker::TypedUnlocated { .. }) = analysis.compilability()
+            else {
+                panic!("an unknown layout is not a finding");
+            };
         },
     );
 }
