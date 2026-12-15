@@ -139,7 +139,11 @@ fn check(name: &str, source: &str, verify: impl Fn(&loader::Graph, &TypedReport<
         return installed_probe(module_path!(), name, source);
     };
     graphs(&root, source, |graph| {
-        verify(graph, &analyze_typed(graph, AnalysisLimits::default()));
+        let typed = analyze_typed(graph, AnalysisLimits::default());
+        verify(
+            graph,
+            typed.as_finished().expect("the default limits finish"),
+        );
     });
 }
 
@@ -243,15 +247,28 @@ fn an_overlapping_collection_scope_stamps_no_route_where_the_scan_finds_none() {
     );
 }
 
+type TypedRun<'g> = Run<TypedReport<'g>, LimitedTyped<'g>>;
+
 #[derive(Debug, PartialEq)]
 struct Outcome {
-    completion: TypedCompletion,
+    completion: Option<TypedCompletion>,
     statistics: Statistics,
     protection: Vec<String>,
     ownership: Option<(String, Statistics, usize)>,
 }
 
-fn outcome(typed: &TypedReport<'_>, limits: AnalysisLimits) -> Outcome {
+fn outcome(run: &TypedRun<'_>, limits: AnalysisLimits) -> Outcome {
+    let typed = match run {
+        Run::Finished(typed) => typed,
+        Run::ResourceLimit(limited) => {
+            return Outcome {
+                completion: None,
+                statistics: limited.statistics(),
+                protection: Vec::new(),
+                ownership: None,
+            };
+        }
+    };
     let ownership = typed.receipt().map(|receipt| {
         let report = analyze_ownership(&receipt, limits);
         (
@@ -261,7 +278,7 @@ fn outcome(typed: &TypedReport<'_>, limits: AnalysisLimits) -> Outcome {
         )
     });
     Outcome {
-        completion: typed.completion(),
+        completion: Some(typed.completion()),
         statistics: typed.statistics(),
         protection: typed
             .collection_protection()
@@ -280,28 +297,47 @@ fn outcome(typed: &TypedReport<'_>, limits: AnalysisLimits) -> Outcome {
     }
 }
 
-fn stamps(graph: &loader::Graph, typed: &TypedReport<'_>) -> Vec<String> {
+fn inventory_of<'a, 'g>(run: &'a TypedRun<'g>) -> &'a OrdinaryAnalysis<'g> {
+    match run {
+        Run::Finished(typed) => &typed.inventory,
+        Run::ResourceLimit(limited) => &limited.inventory,
+    }
+}
+
+fn into_inventory(run: TypedRun<'_>) -> OrdinaryAnalysis<'_> {
+    match run {
+        Run::Finished(typed) => typed.into_inventory(),
+        Run::ResourceLimit(limited) => limited.into_inventory(),
+    }
+}
+
+fn stamps(graph: &loader::Graph, run: &TypedRun<'_>) -> Vec<String> {
+    let headers = inventory_of(run).headers();
     let implementations = standard_implementations(graph)
         .into_iter()
-        .map(|declaration| format!("{:?}", typed.implementation_route(&declaration.id)));
-    let families = standard_families(graph)
-        .into_iter()
-        .map(|declaration| format!("{:?}", typed.output_family_fact(&declaration.id)));
+        .map(|declaration| {
+            let header = headers.get(&declaration.id);
+            format!("{:?}", header.and_then(|header| header.route()))
+        });
+    let families = standard_families(graph).into_iter().map(|declaration| {
+        let header = headers.get(&declaration.id);
+        format!("{:?}", header.and_then(|header| header.output()))
+    });
     implementations.chain(families).collect()
 }
 
 fn typed_at<'g>(
     graph: &'g loader::Graph,
-    inventory: Option<crate::analysis::ordinary::OrdinaryAnalysis<'g>>,
+    inventory: Option<OrdinaryAnalysis<'g>>,
     limits: AnalysisLimits,
-) -> TypedReport<'g> {
+) -> TypedRun<'g> {
     let inventory =
         inventory.unwrap_or_else(|| analyze_typed_inventory(graph, AnalysisLimits::default()));
     typed_over(inventory, limits)
 }
 
-fn written(graph: &loader::Graph, typed: &TypedReport<'_>) -> usize {
-    stamps(graph, typed)
+fn written(graph: &loader::Graph, run: &TypedRun<'_>) -> usize {
+    stamps(graph, run)
         .iter()
         .filter(|stamp| *stamp != "None")
         .count()
@@ -311,7 +347,10 @@ fn midway_caps(graph: &loader::Graph) -> Vec<AnalysisLimits> {
     let full = AnalysisLimits::default();
     let floor = analyze_typed_inventory(graph, full).statistics().work;
     let whole = typed_at(graph, None, full);
-    let (total, complete) = (whole.statistics().work, written(graph, &whole));
+    let (total, complete) = (
+        outcome(&whole, full).statistics.work,
+        written(graph, &whole),
+    );
     let at = |work| AnalysisLimits {
         max_work: work,
         ..full
@@ -334,7 +373,7 @@ fn midway_caps(graph: &loader::Graph) -> Vec<AnalysisLimits> {
     for work in [first, first + (last - first) / 2, last - 1] {
         let limited = typed_at(graph, None, at(work));
         let count = written(graph, &limited);
-        if limited.completion() == TypedCompletion::ResourceLimit && 0 < count && count < complete {
+        if limited.as_limited().is_some() && 0 < count && count < complete {
             caps.push(at(work));
         }
     }
@@ -351,9 +390,9 @@ fn an_inventory_reused_across_typed_runs_gives_the_routes_and_outcomes_of_a_fres
     for source in [HELLO_WORLD, LIST_ONLY, LIST_AND_OUTPUT, OVERLAPPING_FIRST] {
         graphs(&root, source, |graph| {
             let fresh_full = typed_at(graph, None, full);
+            assert!(fresh_full.as_finished().is_some());
             let full_stamps = stamps(graph, &fresh_full);
             let full_outcome = outcome(&fresh_full, full);
-            assert_eq!(fresh_full.completion(), full_outcome.completion);
             let caps = midway_caps(graph);
             assert!(
                 !caps.is_empty(),
@@ -362,35 +401,34 @@ fn an_inventory_reused_across_typed_runs_gives_the_routes_and_outcomes_of_a_fres
             for limits in caps {
                 let fresh_midway = typed_at(graph, None, limits);
                 let midway_outcome = outcome(&fresh_midway, limits);
-                assert_eq!(midway_outcome.completion, TypedCompletion::ResourceLimit);
-                assert!(fresh_midway.receipt().is_none());
+                assert_eq!(midway_outcome.completion, None);
                 assert_eq!(midway_outcome.ownership, None);
                 let midway_stamps = stamps(graph, &fresh_midway);
-                for scope in fresh_midway.collection_protection() {
-                    if let (Some(provider), false) =
-                        (scope.provider, scope.coverage == OwnershipCoverage::Clear)
-                    {
-                        assert_ne!(
-                            fresh_midway.implementation_route(&provider.implementation.id),
-                            Some(ImplementationRoute::Collection),
-                            "{:?} at {limits:?}",
-                            scope.coverage
-                        );
-                    }
-                }
 
                 let first = typed_at(graph, None, limits);
                 assert_eq!(outcome(&first, limits), midway_outcome);
-                let second = typed_at(graph, Some(first.into_inventory()), full);
-                assert_eq!(second.completion(), TypedCompletion::ResourceLimit);
-                assert!(second.receipt().is_none(), "{limits:?}");
-                assert_eq!(stamps(graph, &second), midway_stamps, "{limits:?}");
+                let second = typed_at(graph, Some(into_inventory(first)), full);
+                let finished = second
+                    .as_finished()
+                    .unwrap_or_else(|| panic!("the reused inventory finishes at {limits:?}"));
+                assert_eq!(
+                    finished.completion(),
+                    fresh_full.as_finished().unwrap().completion(),
+                    "{limits:?}"
+                );
+                assert_eq!(
+                    finished.receipt().is_some(),
+                    fresh_full.as_finished().unwrap().receipt().is_some(),
+                    "{limits:?}"
+                );
+                assert_eq!(stamps(graph, &second), full_stamps, "{limits:?}");
+                assert_eq!(outcome(&second, full), full_outcome, "{limits:?}");
 
                 let first = typed_at(graph, None, full);
                 assert_eq!(outcome(&first, full), full_outcome);
-                let second = typed_at(graph, Some(first.into_inventory()), limits);
+                let second = typed_at(graph, Some(into_inventory(first)), limits);
                 assert_eq!(outcome(&second, limits), midway_outcome, "{limits:?}");
-                assert!(second.receipt().is_none());
+                assert!(second.as_finished().is_none());
                 assert_eq!(stamps(graph, &second), full_stamps, "{limits:?}");
                 for (kept, own) in full_stamps.iter().zip(&midway_stamps) {
                     assert!(own == "None" || own == kept, "{own} {kept}");

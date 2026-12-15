@@ -65,7 +65,8 @@ pub(super) fn fixture_with_main(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request.clone()).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap_or_else(|| {
                     panic!(
                         "installed M4 handoff: {:?}, {:?}",

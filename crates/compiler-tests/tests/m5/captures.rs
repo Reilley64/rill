@@ -441,7 +441,8 @@ fn copied_body(
     graph: &loader::Graph,
     limits: AnalysisLimits,
 ) -> compiler::analysis::ownership::Report<'_> {
-    let typed = analyze_typed(graph, AnalysisLimits::default());
+    let typed =
+        analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let receipt = typed.receipt().unwrap();
     let module = graph
         .modules()
@@ -508,7 +509,8 @@ fn canonical_copy_typed_handoff_is_exactly_bounded() {
                 })
                 .unwrap();
                 let check = |limits| analyze_typed(&graph, limits);
-                let typed = check(AnalysisLimits::default());
+                let typed =
+                    check(AnalysisLimits::default()).expect_finished("the default limits finish");
                 assert!(typed.receipt().is_some());
                 let used = typed.statistics();
                 let exact = AnalysisLimits {
@@ -516,7 +518,7 @@ fn canonical_copy_typed_handoff_is_exactly_bounded() {
                     max_entries: used.entries,
                     max_depth: used.max_depth,
                 };
-                let exact_typed = check(exact);
+                let exact_typed = check(exact).expect_finished("the exact cap finishes");
                 crate::limit::assert_stats(&exact_typed, used, "");
                 assert_eq!(exact_typed.receipt().unwrap().context(), graph.id());
                 for short in short_capture_limits(exact) {
@@ -2744,7 +2746,12 @@ fn invokes_a_known_once_pair_and_transfers_its_contents() {
             };
             let graph = loader::load_installed(request.clone()).unwrap();
             let type_check = |limits| analyze_typed(&graph, limits);
-            assert!(type_check(type_limits).receipt().is_some());
+            assert!(
+                type_check(type_limits)
+                    .expect_finished("the exact cap finishes")
+                    .receipt()
+                    .is_some()
+            );
             for short in [
                 AnalysisLimits {
                     max_work: type_limits.max_work - 1,
@@ -4082,7 +4089,12 @@ fn borrowed_pair_invocation_transfers_backing_not_receiver_storage() {
             };
             let graph = loader::load_installed(request.clone()).unwrap();
             let type_check = |limits| analyze_typed(&graph, limits);
-            assert!(type_check(type_limits).receipt().is_some());
+            assert!(
+                type_check(type_limits)
+                    .expect_finished("the exact cap finishes")
+                    .receipt()
+                    .is_some()
+            );
             for short in [
                 AnalysisLimits {
                     max_work: type_limits.max_work - 1,
@@ -4663,13 +4675,12 @@ fn declared_once_siblings_keep_their_outcomes_and_blockers() {
                     max_entries: used.entries,
                     max_depth: used.max_depth,
                 };
-                let replay = analyze_typed(&graph, exact);
+                let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
                 assert_eq!(replay.completion(), TypedCompletion::Incomplete, "{name}");
                 crate::limit::assert_stats(&replay, used, name);
                 for short in short_capture_limits(exact) {
                     let limited = analyze_typed(&graph, short);
                     crate::limit::assert_typed_limit(&limited);
-                    assert!(limited.receipt().is_none(), "{name}");
                 }
                 if let Some((max_work, max_entries, max_depth)) = old {
                     let limited = analyze_typed(
@@ -4681,7 +4692,6 @@ fn declared_once_siblings_keep_their_outcomes_and_blockers() {
                         },
                     );
                     crate::limit::assert_typed_limit(&limited);
-                    assert!(limited.receipt().is_none(), "{name}");
                 }
             },
         );

@@ -121,7 +121,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
             crate::limit::assert_stats(receipt, receipt_stats, "");
             let (exact, short) = limits(receipt_stats);
             let at = crate::limit::measured("analyze_typed", "receipt", exact, |limits| {
-                analyze_typed(&capture, limits)
+                analyze_typed(&capture, limits).expect_finished("the typed run finishes")
             });
             crate::limit::assert_stats(&at.receipt().unwrap(), receipt_stats, "");
             for cap in short {

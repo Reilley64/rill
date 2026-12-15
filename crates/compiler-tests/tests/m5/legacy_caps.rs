@@ -101,7 +101,8 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
                 let found: Vec<_> = typed
                     .bodies()
@@ -213,7 +214,8 @@ fn graph_caps_give_resource_limit(test: &str, caps: &[(&str, (usize, usize, usiz
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let old = AnalysisLimits {
                     max_work,
@@ -294,7 +296,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let old = AnalysisLimits {
                     max_work,
@@ -516,14 +519,15 @@ fn replay_fixture(
 
     let typed_row = only("typed");
     replay(label, typed_row, failures, |limits| {
-        let typed = analyze_typed(&graph, limits);
+        let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
         Observed {
             outcome: format!("{:?}", typed.completion()),
             statistics: typed.statistics(),
             published: typed.receipt().is_some(),
         }
     });
-    let typed = analyze_typed(&graph, AnalysisLimits::default());
+    let typed =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     if rows
         .iter()
         .all(|row| matches!(row.query, "standard-modules" | "typed"))

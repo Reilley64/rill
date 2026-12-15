@@ -91,7 +91,8 @@ fn run_with(test: &str, sources: &[Source], extra: impl Fn(usize, &loader::Graph
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let module = graph
                     .modules()
                     .iter()
@@ -248,13 +249,12 @@ fn check_typed(
     assert_eq!(signals(typed, module), expected, "{context}");
     crate::limit::assert_stats(typed, statistics(stats), context);
     let (exact, short) = limits(typed.statistics());
-    let replay = analyze_typed(graph, exact);
+    let replay = analyze_typed(graph, exact).expect_finished("the typed run finishes");
     assert_eq!(replay.completion(), completion, "{context}");
     assert_eq!(replay.statistics(), typed.statistics(), "{context}");
     for short in short {
         let limited = analyze_typed(graph, short);
         crate::limit::assert_typed_limit(&limited);
-        assert!(limited.receipt().is_none(), "{context}");
     }
 }
 
@@ -2617,7 +2617,6 @@ fn old_typed_caps(test: &str, sources: &[Source], old: Triple) {
                 let (parent, _) = limits(statistics(old));
                 let typed = analyze_typed(&graph, parent);
                 crate::limit::assert_typed_limit(&typed);
-                assert!(typed.receipt().is_none(), "test_mode {test_mode}");
             }
         }
     });
@@ -2686,7 +2685,8 @@ fn o03_old_targeted_root_caps_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -2810,7 +2810,8 @@ fn o07_pre_admission_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -2985,7 +2986,8 @@ fn o10_pre_slot_lookup_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3030,7 +3032,8 @@ fn o11_pre_family_call_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3235,7 +3238,8 @@ fn o13_pre_retained_string_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3315,7 +3319,8 @@ fn o14_pre_field_edge_graph_cap_now_gives_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let (old, _) = limits(statistics((192578, 5361, 5)));
                 let limited = analyze_ownership(&receipt, old);
@@ -3342,7 +3347,8 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3393,7 +3399,8 @@ fn equality_expectations_exceed_their_incomplete_caps() {
                         ..request.clone()
                     };
                     let graph = loader::load_installed(request).unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().unwrap();
                     let module = graph
                         .modules()
@@ -3426,7 +3433,8 @@ fn o05_old_caps_give_resource_limit() {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let receipt = typed.receipt().unwrap();
             let module = graph
                 .modules()
@@ -3592,7 +3600,8 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -3657,7 +3666,8 @@ fn o19_pre_admission_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -3692,7 +3702,7 @@ fn o21_guard_release_replacement_reports_r0500() {
     run_with(
         "rfc_cases::o21_guard_release_replacement_reports_r0500",
         O21,
-        |index, graph, context| {
+        |index, graph, _context| {
             if index == 3 {
                 return;
             }
@@ -3700,15 +3710,11 @@ fn o21_guard_release_replacement_reports_r0500() {
                 let (parent, _) = limits(statistics(O21_SIBLINGS_PARENT[index - 1]));
                 let sibling = analyze_typed(graph, parent);
                 crate::limit::assert_typed_limit(&sibling);
-                assert!(sibling.receipt().is_none(), "{context}");
-                assert!(sibling.bodies().findings().is_empty(), "{context}");
                 return;
             }
             let (old, _) = limits(statistics(O21_PRE_REJECTION));
             let limited = analyze_typed(graph, old);
             crate::limit::assert_typed_limit(&limited);
-            assert!(limited.receipt().is_none(), "{context}");
-            assert!(limited.bodies().findings().is_empty(), "{context}");
         },
     );
 }
@@ -3786,7 +3792,8 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -4046,7 +4053,8 @@ fn check_receipt_collects_every_mismatch_before_it_fails() {
             )
             .unwrap();
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let module = graph
                 .modules()
                 .iter()

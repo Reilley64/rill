@@ -41,6 +41,7 @@ fn installed_list_source_can_propagate_before_cursor_commitment() {
             let (exact, short) = limits(receipt.statistics());
             assert_eq!(
                 analyze_typed(&capture, exact)
+                    .expect_finished("the typed run finishes")
                     .receipt()
                     .unwrap()
                     .statistics(),

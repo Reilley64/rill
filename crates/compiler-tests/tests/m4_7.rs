@@ -3,7 +3,7 @@ mod limit;
 
 use compiler::analysis::conversions::{RegistrationIssueKind, RoleHypothesis, analyze_conversions};
 use compiler::analysis::ordinary::{Completion, analyze_ordinary};
-use compiler::analysis::{AnalysisLimits, QueryError};
+use compiler::analysis::{AnalysisLimits, QueryError, Run};
 use compiler::loader::{Binding, Graph, Limits, Origin, Prelude, Request, Selector, Target, load};
 use std::collections::BTreeMap;
 use std::fs;
@@ -90,13 +90,14 @@ fn collection_checks_duplicate_pairs_outer_owners_and_protection_without_calls()
     fixture.write("app/foreign.rill", "export type Box<T> = { value: T };");
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "into");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
     };
-    let report =
-        analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+    let report = analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     let family = report.family(id).unwrap().unwrap();
     assert_eq!(family.registrations.len(), 6);
     assert_eq!(
@@ -164,7 +165,7 @@ fn fallible_registration_requires_an_error_determination_route() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "tryInto");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
@@ -177,7 +178,8 @@ fn fallible_registration_requires_an_error_determination_route() {
         }],
         limits,
     )
-    .unwrap();
+    .unwrap()
+    .expect_finished("the conversions run finishes");
     let family = report.family(id).unwrap().unwrap();
     assert_eq!(family.registrations.len(), 3);
     assert_eq!(
@@ -216,13 +218,14 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "into");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
     };
-    let report =
-        analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+    let report = analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     let observed = ordinary
         .type_facts()
         .declarations()
@@ -237,7 +240,10 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
         source_filter: None,
         expected_error: None,
     };
-    let pair = report.query_pair(id, request, limits).unwrap();
+    let pair = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert_eq!(pair.completion, Completion::Incomplete);
     let fixed = &graph.implementations()[1].declaration;
     assert_eq!(pair.outcome, Some(PairOutcome::Winner(fixed)));
@@ -247,15 +253,34 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
         pair.matches[0].alternative, 0,
         "record the admitted source alternative"
     );
+    let mut known_matches = 0;
+    for max_work in 0..pair.statistics.work {
+        let short = report
+            .query_pair(id, request, AnalysisLimits { max_work, ..limits })
+            .unwrap();
+        if let Run::ResourceLimit(known) = &short {
+            limit::assert_pair_limit(&short);
+            known_matches += usize::from(known.known_matches().is_some());
+        }
+    }
+    assert!(known_matches > 0, "no limited pair query knew its match");
 
     request.source_filter = Some(&fields[2].ty);
     assert_eq!(
-        report.query_pair(id, request, limits).unwrap().outcome,
+        report
+            .query_pair(id, request, limits)
+            .unwrap()
+            .expect_finished("the pair query finishes")
+            .outcome,
         Some(PairOutcome::Winner(fixed))
     );
     request.source_filter = Some(&fields[1].ty);
     assert_eq!(
-        report.query_pair(id, request, limits).unwrap().outcome,
+        report
+            .query_pair(id, request, limits)
+            .unwrap()
+            .expect_finished("the pair query finishes")
+            .outcome,
         Some(PairOutcome::NoMatch)
     );
     let low = report
@@ -269,12 +294,15 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
         )
         .unwrap();
     limit::assert_pair_limit(&low);
-    let exact = report.query_pair(id, request, limits).unwrap();
+    let exact = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     for max_work in 0..exact.statistics.work {
         let short = report
             .query_pair(id, request, AnalysisLimits { max_work, ..limits })
             .unwrap();
-        if short.completion == Completion::ResourceLimit {
+        if short.as_limited().is_some() {
             limit::assert_pair_limit(&short);
         }
     }
@@ -282,7 +310,11 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
     request.destination = &fields[2].ty;
     request.source = &fields[2].ty;
     assert_eq!(
-        report.query_pair(id, request, limits).unwrap().outcome,
+        report
+            .query_pair(id, request, limits)
+            .unwrap()
+            .expect_finished("the pair query finishes")
+            .outcome,
         Some(PairOutcome::RequiredIdentity {
             filter_conflict: true
         })
@@ -299,13 +331,14 @@ fn protected_numeric_gaps_differ_from_missing_providers() {
     let fixture = Fixture::new("import std::convert::into;");
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "into");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
     };
-    let report =
-        analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+    let report = analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     let primitive = |name| {
         Arc::new(TypeTerm::Primitive(
             graph
@@ -324,12 +357,18 @@ fn protected_numeric_gaps_differ_from_missing_providers() {
         source_filter: None,
         expected_error: None,
     };
-    let gap = report.query_pair(id, request, limits).unwrap();
+    let gap = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert_eq!(gap.outcome, Some(PairOutcome::NumericGap));
     assert!(!gap.blockers.contains(&PairBlocker::RequiredNumericProvider));
     request.destination = &u16_;
     request.source = &u8_;
-    let unavailable = report.query_pair(id, request, limits).unwrap();
+    let unavailable = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert!(unavailable.outcome.is_none());
     assert!(
         unavailable
@@ -365,7 +404,7 @@ fn a_disproved_specific_candidate_leaves_the_general_pair_applicable() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "tryInto");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
@@ -374,7 +413,9 @@ fn a_disproved_specific_candidate_leaves_the_general_pair_applicable() {
         family: binding,
         result: standard_export(&graph, "Result"),
     }];
-    let report = analyze_conversions(&ordinary, &roles, limits).unwrap();
+    let report = analyze_conversions(&ordinary, &roles, limits)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     let observed = ordinary
         .type_facts()
         .declarations()
@@ -389,7 +430,10 @@ fn a_disproved_specific_candidate_leaves_the_general_pair_applicable() {
         source_filter: None,
         expected_error: Some(&fields[2].ty),
     };
-    let pair = report.query_pair(id, request, limits).unwrap();
+    let pair = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert_eq!(
         pair.outcome,
         Some(PairOutcome::Winner(&graph.implementations()[0].declaration))
@@ -413,7 +457,10 @@ fn a_disproved_specific_candidate_leaves_the_general_pair_applicable() {
     );
     assert_eq!(goal.hypothetical, Some(GoalVerdict::Disproved));
     assert_eq!(goal.source.span.bytes(), b"noBorrow(&bool)");
-    let other = report.query_pair(id, request, limits).unwrap();
+    let other = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert_eq!(
         other.goal(&goal.id).unwrap_err(),
         QueryError::InvalidRequest
@@ -442,7 +489,8 @@ fn a_disproved_specific_candidate_leaves_the_general_pair_applicable() {
             },
             limits,
         )
-        .unwrap();
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert_eq!(compare_rigid.outcome, pair.outcome);
     assert!(matches!(
         compare_rigid.error_agreement,
@@ -468,13 +516,14 @@ fn only_a_potentially_maximal_pending_candidate_blocks_a_winner() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "into");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
     };
-    let report =
-        analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+    let report = analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     let observed = ordinary
         .type_facts()
         .declarations()
@@ -489,13 +538,19 @@ fn only_a_potentially_maximal_pending_candidate_blocks_a_winner() {
         source_filter: None,
         expected_error: None,
     };
-    let first = report.query_pair(id, request, limits).unwrap();
+    let first = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert_eq!(
         first.outcome,
         Some(PairOutcome::Winner(&graph.implementations()[1].declaration))
     );
     request.destination = &fields[1].ty;
-    let second = report.query_pair(id, request, limits).unwrap();
+    let second = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert!(second.outcome.is_none());
     assert!(second.blockers.contains(&PairBlocker::Applicability));
 }
@@ -533,7 +588,7 @@ fn a_selected_nested_pair_determines_error_and_a_cycle_cannot_guess_it() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "tryInto");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
@@ -546,7 +601,8 @@ fn a_selected_nested_pair_determines_error_and_a_cycle_cannot_guess_it() {
         }],
         limits,
     )
-    .unwrap();
+    .unwrap()
+    .expect_finished("the conversions run finishes");
     let observed = ordinary
         .type_facts()
         .declarations()
@@ -561,7 +617,10 @@ fn a_selected_nested_pair_determines_error_and_a_cycle_cannot_guess_it() {
         source_filter: None,
         expected_error: Some(&fields[2].ty),
     };
-    let chosen = report.query_pair(id, request, limits).unwrap();
+    let chosen = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert_eq!(
         chosen.outcome,
         Some(PairOutcome::Winner(&graph.implementations()[1].declaration))
@@ -580,7 +639,10 @@ fn a_selected_nested_pair_determines_error_and_a_cycle_cannot_guess_it() {
             .any(|g| g.source.span.bytes() == b"tryInto(Inner,bool,E)" && g.output.is_some())
     );
     request.destination = &fields[3].ty;
-    let cycle = report.query_pair(id, request, limits).unwrap();
+    let cycle = report
+        .query_pair(id, request, limits)
+        .unwrap()
+        .expect_finished("the pair query finishes");
     assert!(cycle.outcome.is_none() && cycle.selected_error.is_none());
     assert_eq!(cycle.matches[0].applicability, Applicability::Unresolved);
     assert!(cycle.goals().iter().any(|g| !g.cycle.is_empty()));
@@ -597,7 +659,6 @@ fn a_selected_nested_pair_determines_error_and_a_cycle_cannot_guess_it() {
         )
         .unwrap();
     limit::assert_pair_limit(&growing);
-    assert!(growing.goals().iter().all(|g| g.cycle.is_empty()));
 }
 
 fn node_with(module: &compiler::loader::Module, bytes: &[u8]) -> usize {
@@ -628,14 +689,17 @@ fn source_uses_require_immediate_endpoints_and_keep_the_selected_descriptor() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let inventory = analyze_conversions(
         &ordinary,
         &[RoleHypothesis::Infallible(standard_export(&graph, "into"))],
         limits,
     )
-    .unwrap();
-    let report = inventory.bodies(limits);
+    .unwrap()
+    .expect_finished("the conversions run finishes");
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     let module = graph
         .modules()
         .iter()
@@ -710,7 +774,7 @@ fn a_fallible_source_result_can_fill_a_waiting_exact_equation_only_conditionally
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let inventory = analyze_conversions(
         &ordinary,
         &[RoleHypothesis::Fallible {
@@ -719,8 +783,11 @@ fn a_fallible_source_result_can_fill_a_waiting_exact_equation_only_conditionally
         }],
         limits,
     )
-    .unwrap();
-    let report = inventory.bodies(limits);
+    .unwrap()
+    .expect_finished("the conversions run finishes");
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     let module = graph
         .modules()
         .iter()
@@ -799,7 +866,7 @@ fn symbolic_selection_needs_uniform_output_or_an_exact_assumption() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let inventory = analyze_conversions(
         &ordinary,
         &[RoleHypothesis::Fallible {
@@ -808,8 +875,11 @@ fn symbolic_selection_needs_uniform_output_or_an_exact_assumption() {
         }],
         limits,
     )
-    .unwrap();
-    let report = inventory.bodies(limits);
+    .unwrap()
+    .expect_finished("the conversions run finishes");
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     let module = graph
         .modules()
         .iter()
@@ -903,7 +973,7 @@ fn filter_equivalence_is_per_candidate_not_by_union() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let inventory = analyze_conversions(
         &ordinary,
         &[RoleHypothesis::Fallible {
@@ -912,8 +982,11 @@ fn filter_equivalence_is_per_candidate_not_by_union() {
         }],
         limits,
     )
-    .unwrap();
-    let report = inventory.bodies(limits);
+    .unwrap()
+    .expect_finished("the conversions run finishes");
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     let module = graph
         .modules()
         .iter()
@@ -949,10 +1022,12 @@ fn invalid_conversion_role_and_exhausted_inventory_do_not_supply_evidence() {
     fixture.write("std/convert.rill", "export function into<T>(value: T): T;");
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "into");
     let role = RoleHypothesis::Infallible(binding);
-    let inventory = analyze_conversions(&ordinary, &[role], limits).unwrap();
+    let inventory = analyze_conversions(&ordinary, &[role], limits)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
     };
@@ -960,7 +1035,9 @@ fn invalid_conversion_role_and_exhausted_inventory_do_not_supply_evidence() {
         inventory.family(id).unwrap().unwrap().issues[0].kind,
         RegistrationIssueKind::FamilySignature
     );
-    let report = inventory.bodies(limits);
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     assert!(
         report
             .goals()
@@ -1012,7 +1089,7 @@ fn a_conversion_error_can_determine_a_standalone_requirement_output() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let inventory = analyze_conversions(
         &ordinary,
         &[RoleHypothesis::Fallible {
@@ -1021,8 +1098,11 @@ fn a_conversion_error_can_determine_a_standalone_requirement_output() {
         }],
         limits,
     )
-    .unwrap();
-    let report = inventory.bodies(limits);
+    .unwrap()
+    .expect_finished("the conversions run finishes");
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     let module = graph
         .modules()
         .iter()
@@ -1090,14 +1170,17 @@ fn independent_arithmetic_errors_do_not_inherit_a_sibling_conversion_premise() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let inventory = analyze_conversions(
         &ordinary,
         &[RoleHypothesis::Infallible(standard_export(&graph, "into"))],
         limits,
     )
-    .unwrap();
-    let report = inventory.bodies(limits);
+    .unwrap()
+    .expect_finished("the conversions run finishes");
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     assert!(
         report
             .findings()
@@ -1125,13 +1208,14 @@ fn aliases_collect_one_family_with_distinct_destination_keys() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "from");
     let Target::Declaration(id) = &binding.target else {
         panic!("real family attachment")
     };
-    let report =
-        analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+    let report = analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     assert_eq!(report.completion(), Completion::Incomplete);
     let family = report.family(id).unwrap().unwrap();
     assert_eq!(family.registrations.len(), 2);
@@ -1177,21 +1261,26 @@ fn conversion_bodies_publish_no_finding_at_resource_limit() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let inventory = analyze_conversions(
         &ordinary,
         &[RoleHypothesis::Infallible(standard_export(&graph, "into"))],
         limits,
     )
-    .unwrap();
-    let report = inventory.bodies(limits);
+    .unwrap()
+    .expect_finished("the conversions run finishes");
+    let report = inventory
+        .bodies(limits)
+        .expect_finished("the bodies run finishes");
     let stats = report.statistics();
     let exact = AnalysisLimits {
         max_work: stats.work,
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    let replay = inventory.bodies(exact);
+    let replay = inventory
+        .bodies(exact)
+        .expect_finished("the bodies run finishes");
     assert_eq!(replay.statistics(), stats);
     assert!(!replay.findings().is_empty());
     for work in 0..stats.work {
@@ -1229,14 +1318,16 @@ fn conversion_family_publishes_no_issue_at_resource_limit() {
          implement into<u8>(value: u16): u8 { return 0u8; }",
     );
     let graph = fixture.load();
-    let ordinary = analyze_ordinary(&graph, AnalysisLimits::default());
+    let ordinary = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let binding = standard_export(&graph, "into");
     let Target::Declaration(id) = &binding.target else {
         panic!("captured family")
     };
     let roles = [RoleHypothesis::Infallible(binding)];
-    let full = analyze_conversions(&ordinary, &roles, AnalysisLimits::default()).unwrap();
-    assert_ne!(full.completion(), Completion::ResourceLimit);
+    let full = analyze_conversions(&ordinary, &roles, AnalysisLimits::default())
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     let stats = full.statistics();
     let issues = full.family(id).unwrap().unwrap().issues.len();
     assert!(issues > 0);
@@ -1245,7 +1336,9 @@ fn conversion_family_publishes_no_issue_at_resource_limit() {
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    let replay = analyze_conversions(&ordinary, &roles, exact).unwrap();
+    let replay = analyze_conversions(&ordinary, &roles, exact)
+        .unwrap()
+        .expect_finished("the conversions run finishes");
     assert_eq!(replay.statistics(), stats);
     assert_eq!(replay.family(id).unwrap().unwrap().issues.len(), issues);
     for work in 0..stats.work {
@@ -1259,7 +1352,6 @@ fn conversion_family_publishes_no_issue_at_resource_limit() {
         )
         .unwrap();
         limit::assert_conversion_limit(&graph, &limited);
-        assert!(limited.family(id).unwrap().is_none());
     }
     for entries in 0..stats.entries {
         let limited = analyze_conversions(
@@ -1311,9 +1403,12 @@ fn conversion_report_publishes_no_finding_list_at_resource_limit() {
     for (n, (source, type_findings, header_finding)) in sources.into_iter().enumerate() {
         let fixture = Fixture::new(source);
         let graph = fixture.load();
-        let ordinary = analyze_ordinary(&graph, AnalysisLimits::default());
+        let ordinary = analyze_ordinary(&graph, AnalysisLimits::default())
+            .expect_finished("the ordinary run finishes");
         let roles = [RoleHypothesis::Infallible(standard_export(&graph, "into"))];
-        let full = analyze_conversions(&ordinary, &roles, AnalysisLimits::default()).unwrap();
+        let full = analyze_conversions(&ordinary, &roles, AnalysisLimits::default())
+            .unwrap()
+            .expect_finished("the conversions run finishes");
         assert_eq!(full.completion(), Completion::Incomplete, "source {n}");
         let stats = full.statistics();
         let exact = AnalysisLimits {
@@ -1321,7 +1416,9 @@ fn conversion_report_publishes_no_finding_list_at_resource_limit() {
             max_entries: stats.entries,
             max_depth: stats.max_depth,
         };
-        let replay = analyze_conversions(&ordinary, &roles, exact).unwrap();
+        let replay = analyze_conversions(&ordinary, &roles, exact)
+            .unwrap()
+            .expect_finished("the conversions run finishes");
         assert_eq!(replay.completion(), Completion::Incomplete, "source {n}");
         assert_eq!(replay.statistics(), stats, "source {n}");
         assert_eq!(
@@ -1403,13 +1500,15 @@ fn a_root_binder_pairs_with_a_numeric_primitive_and_with_itself_as_a_protected_p
         let fixture = Fixture::new(source);
         let graph = fixture.load();
         let limits = AnalysisLimits::default();
-        let ordinary = analyze_ordinary(&graph, limits);
+        let ordinary =
+            analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
         let binding = standard_export(&graph, "into");
         let Target::Declaration(id) = &binding.target else {
             panic!("captured family")
         };
-        let report =
-            analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits).unwrap();
+        let report = analyze_conversions(&ordinary, &[RoleHypothesis::Infallible(binding)], limits)
+            .unwrap()
+            .expect_finished("the conversions run finishes");
         report
             .family(id)
             .unwrap()

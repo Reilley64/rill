@@ -195,7 +195,8 @@ fn a_grouped_borrow_in_a_lookup_is_typed_and_stops_one_short_of_its_exact_cost()
                             max_depth,
                         },
                         at,
-                    );
+                    )
+                    .expect_finished("the run finishes");
                     assert_eq!(exact.completion(), TypedCompletion::Checked, "{name}");
                     assert!(exact.receipt().is_some(), "{name}");
                     crate::limit::assert_stats(

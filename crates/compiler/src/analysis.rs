@@ -35,6 +35,55 @@ impl Default for AnalysisLimits {
         }
     }
 }
+/// A run either finished, with the report of the exact cap, or stopped at its budget.
+#[derive(Debug)]
+pub enum Run<R, L> {
+    Finished(R),
+    ResourceLimit(L),
+}
+
+impl<R, L> Run<R, L> {
+    pub fn finished(self) -> Option<R> {
+        match self {
+            Self::Finished(report) => Some(report),
+            Self::ResourceLimit(_) => None,
+        }
+    }
+
+    /// The report of a run that must finish; a limited run panics with `message` and what it kept.
+    #[track_caller]
+    pub fn expect_finished(self, message: &str) -> R
+    where
+        L: std::fmt::Debug,
+    {
+        match self {
+            Self::Finished(report) => report,
+            Self::ResourceLimit(limited) => panic!("{message}: {limited:?}"),
+        }
+    }
+
+    pub fn limited(self) -> Option<L> {
+        match self {
+            Self::Finished(_) => None,
+            Self::ResourceLimit(limited) => Some(limited),
+        }
+    }
+
+    pub fn as_finished(&self) -> Option<&R> {
+        match self {
+            Self::Finished(report) => Some(report),
+            Self::ResourceLimit(_) => None,
+        }
+    }
+
+    pub fn as_limited(&self) -> Option<&L> {
+        match self {
+            Self::Finished(_) => None,
+            Self::ResourceLimit(limited) => Some(limited),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Statistics {
     pub work: usize,
@@ -319,9 +368,6 @@ impl<'g> PartialFacts<'g> {
             obligations: _obligations,
         } = self;
         findings.is_empty()
-    }
-    pub(crate) fn withhold_findings(&mut self) {
-        self.findings = PathMap::default();
     }
     pub fn declarations(&self) -> impl Iterator<Item = &DeclarationFacts<'g>> {
         self.declarations.values()

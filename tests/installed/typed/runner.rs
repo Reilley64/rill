@@ -1,4 +1,4 @@
-use compiler::analysis::{AnalysisLimits, typed::analyze_typed};
+use compiler::analysis::{AnalysisLimits, Run, typed::analyze_typed};
 use compiler::loader::{self, InstalledRequest, Limits};
 use std::{env, path::PathBuf, process::ExitCode};
 
@@ -42,7 +42,14 @@ fn main() -> ExitCode {
                 continue;
             }
         };
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = match analyze_typed(&graph, AnalysisLimits::default()) {
+            Run::Finished(report) => report,
+            Run::ResourceLimit(limited) => {
+                eprintln!("{mode}: resource limit; {:?}", limited.statistics());
+                accepted = false;
+                continue;
+            }
+        };
         eprintln!(
             "{mode}: {:?}; core blockers: {:?}",
             report.completion(),

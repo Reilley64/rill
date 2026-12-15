@@ -41,28 +41,6 @@ impl<'g> ConversionUse<'g> {
                 || self.blockers.contains(&PairBlocker::Registration))
     }
 
-    pub(in crate::analysis) fn withhold_findings(&mut self) {
-        if self.premise.is_some() {
-            return;
-        }
-        if matches!(
-            self.outcome,
-            Some(PairOutcome::NoMatch | PairOutcome::NumericGap | PairOutcome::Ambiguous)
-        ) {
-            self.outcome = None;
-        }
-        if matches!(self.error_agreement, ErrorAgreement::Disagrees { .. }) {
-            self.error_agreement = ErrorAgreement::NotDetermined;
-        }
-        if self.result_agreement == Some(false) {
-            self.result_agreement = None;
-        }
-        if self.descriptor_agreement == Some(false) {
-            self.descriptor_agreement = None;
-        }
-        self.blockers.retain(|b| *b != PairBlocker::Registration);
-    }
-
     pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
         let Self {
             premise: _premise,

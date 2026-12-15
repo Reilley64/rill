@@ -6,7 +6,7 @@ use compiler::analysis::compilable::{
 use compiler::analysis::compilable::{CompilableProgram, TestProgram};
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::{TypedReport, analyze_typed};
-use compiler::analysis::{AnalysisLimits, Statistics};
+use compiler::analysis::{AnalysisLimits, Run, Statistics};
 use compiler::loader::{self, FailureKind, Graph, InstalledRequest, Limits};
 use compiler::source::Span;
 use std::fmt::Write as _;
@@ -209,7 +209,15 @@ fn with_analysis_refusing(
         return error.report(INVOCATION_ERROR);
     }
     let limits = AnalysisLimits::default();
-    let typed = analyze_typed(&graph, limits);
+    let typed = match analyze_typed(&graph, limits) {
+        Run::Finished(typed) => typed,
+        Run::ResourceLimit(limited) => {
+            let blocker = Blocker::ResourceLimit {
+                statistics: limited.statistics(),
+            };
+            return blocked(blocker, limits, observer);
+        }
+    };
     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
     decide(&graph, &typed, &analysis, limits, observer)
 }

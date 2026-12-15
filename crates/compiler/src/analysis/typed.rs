@@ -3,7 +3,7 @@ use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
 use super::ordinary::{OrdinaryAnalysis, analyze_typed_inventory};
 use super::scalars::ScalarFailureKind;
-use super::{AnalysisLimits, Graph, Stage, Statistics};
+use super::{AnalysisLimits, Graph, Run, Stage, Statistics};
 
 mod collections;
 mod completion;
@@ -74,6 +74,53 @@ pub struct TypedReport<'g> {
     statistics: Statistics,
     not_performed: Vec<Stage>,
     result_use: Option<ResultUseReport<'g>>,
+}
+
+/// A typed run that ran out of budget. It keeps statistics and the facts of the inventory it
+/// read, and no finding, receipt or verdict.
+pub struct LimitedTyped<'g> {
+    inventory: OrdinaryAnalysis<'g>,
+    statistics: Statistics,
+}
+
+impl std::fmt::Debug for LimitedTyped<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LimitedTyped")
+            .field("statistics", &self.statistics)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'g> LimitedTyped<'g> {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+
+    pub fn known_declaration(
+        &self,
+        id: &crate::loader::DeclarationId,
+    ) -> Option<&super::DeclarationFacts<'g>> {
+        self.inventory.known_declaration(id)
+    }
+
+    pub fn known_header(
+        &self,
+        id: &crate::loader::DeclarationId,
+    ) -> Option<super::ordinary::KnownHeader<'_, 'g>> {
+        self.inventory.known_header(id)
+    }
+
+    pub fn known_family(
+        &self,
+        id: &crate::loader::DeclarationId,
+    ) -> Option<&super::ordinary::FamilyFacts<'g>> {
+        self.inventory.known_family(id)
+    }
+
+    #[cfg(test)]
+    fn into_inventory(self) -> OrdinaryAnalysis<'g> {
+        self.inventory
+    }
 }
 
 #[derive(Debug)]
@@ -372,17 +419,23 @@ impl<'g> TypedReport<'g> {
     }
 }
 
-pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
+pub fn analyze_typed(
+    graph: &Graph,
+    limits: AnalysisLimits,
+) -> Run<TypedReport<'_>, LimitedTyped<'_>> {
     typed_over(analyze_typed_inventory(graph, limits), limits)
 }
 
-fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -> TypedReport<'g> {
+fn typed_over<'g>(
+    mut inventory: OrdinaryAnalysis<'g>,
+    limits: AnalysisLimits,
+) -> Run<TypedReport<'g>, LimitedTyped<'g>> {
     let graph = inventory.graph();
     let mut budget = Budget {
         limits,
         statistics: inventory.statistics(),
     };
-    let roles = if inventory.completion() == super::ordinary::Completion::ResourceLimit {
+    let roles = if inventory.limited() {
         Err(())
     } else {
         core::check_roles(&inventory, &mut budget)
@@ -632,25 +685,31 @@ fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -
         ownership,
         collections,
         collection_overlaps,
-        completion: TypedCompletion::ResourceLimit,
+        completion: TypedCompletion::Incomplete,
         protected_violation: core_inventories.protected_violation,
         core_blockers,
         statistics: budget.statistics,
         not_performed,
         result_use,
     };
-    if completion != ScalarFailureKind::ResourceLimit {
-        report.completion =
-            completion::finish(&report, &mut budget).unwrap_or(TypedCompletion::ResourceLimit);
+    let finished = if completion == ScalarFailureKind::ResourceLimit {
+        None
+    } else {
+        let finished = completion::finish(&report, &mut budget).ok();
         report.statistics = budget.statistics;
-        if report.completion == TypedCompletion::Checked {
-            report.not_performed = vec![Stage::Ownership, Stage::Execution];
-        }
+        finished
+    };
+    let Some(finished) = finished else {
+        return Run::ResourceLimit(LimitedTyped {
+            inventory: report.inventory,
+            statistics: report.statistics,
+        });
+    };
+    report.completion = finished;
+    if finished == TypedCompletion::Checked {
+        report.not_performed = vec![Stage::Ownership, Stage::Execution];
     }
-    if report.completion == TypedCompletion::ResourceLimit {
-        report.withhold_findings();
-    }
-    report
+    Run::Finished(report)
 }
 
 pub(in crate::analysis) struct RejectionLists<'a, 'g> {
@@ -735,34 +794,5 @@ impl TypedReport<'_> {
             && result_use
                 .as_ref()
                 .is_none_or(ResultUseReport::publishes_nothing_at_limit)
-    }
-
-    fn withhold_findings(&mut self) {
-        self.inventory.withhold_findings();
-        self.bodies.withhold_findings();
-        self.public_interface_findings.clear();
-        self.collection_overlaps.clear();
-        self.ownership.overlaps.clear();
-        self.core.conversions.withhold_findings();
-        if let Some(uses) = &mut self.result_use {
-            uses.withhold_findings();
-        }
-        let pending = |coverage: &mut OwnershipCoverage| {
-            if *coverage == OwnershipCoverage::Overlap {
-                *coverage = OwnershipCoverage::Pending;
-            }
-        };
-        for scope in &mut self.ownership.protection {
-            pending(&mut scope.coverage);
-        }
-        for scope in self.collections.protection.iter_mut().flatten() {
-            pending(&mut scope.coverage);
-        }
-        for scope in &mut self.core.primitives.protection {
-            scope.overlaps.clear();
-            if scope.coverage == PrimitiveCoverage::Overlap {
-                scope.coverage = PrimitiveCoverage::Pending;
-            }
-        }
     }
 }

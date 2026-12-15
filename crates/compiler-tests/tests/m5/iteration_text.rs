@@ -303,7 +303,7 @@ fn installed_consuming_string_iteration() {
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
             let (exact, short) = limits(receipt.statistics());
-            let at = analyze_typed(&capture, exact);
+            let at = analyze_typed(&capture, exact).expect_finished("the typed run finishes");
             assert_eq!(at.receipt().unwrap().statistics(), receipt.statistics());
             assert_eq!(at.not_performed(), &[Stage::Ownership, Stage::Execution]);
             for cap in short {

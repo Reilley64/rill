@@ -179,26 +179,11 @@ impl<'g> GoalFacts<'g> {
         } = self;
         !self.discloses_finding(conversion_use)
     }
-
-    fn withhold_findings(&mut self, conversion_use: bool) {
-        if self.discloses_finding(conversion_use) {
-            self.state = GoalState::Unresolved(GoalBlocker::ResourceLimit);
-            if conversion_use {
-                self.conversion_outcome = None;
-            }
-        }
-    }
 }
 
 impl<'g> Evidence<'g> {
     pub(in crate::analysis) fn goals(&self) -> &[GoalFacts<'g>] {
         &self.goals
-    }
-
-    pub(in crate::analysis) fn withhold_findings(&mut self, conversion_uses: &[&GoalId]) {
-        for (index, goal) in self.goals.iter_mut().enumerate() {
-            goal.withhold_findings(conversion_uses.iter().any(|id| id.index == index));
-        }
     }
 
     pub(in crate::analysis) fn publishes_nothing_at_limit(

@@ -331,7 +331,8 @@ fn check_sources(entry: &Path) {
                     .collect::<std::collections::BTreeSet<_>>(),
                 expected
             );
-            let report = analyze_typed(&graph, Default::default());
+            let report =
+                analyze_typed(&graph, Default::default()).expect_finished("the typed run finishes");
             let uses = report.result_use().unwrap();
             let pending = uses
                 .pending()
@@ -361,7 +362,7 @@ fn check_sources(entry: &Path) {
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            let replay = analyze_typed(&graph, exact);
+            let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
             assert_eq!(replay.completion(), completion, "{name} {test_mode}");
             crate::limit::assert_stats(&replay, stats, "");
             for short in [

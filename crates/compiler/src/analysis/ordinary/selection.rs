@@ -67,20 +67,31 @@ pub struct SelectionReport<'g> {
     pub statistics: Statistics,
 }
 
-impl SelectionReport<'_> {
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            completion,
-            outcome,
-            premise: _premise,
-            blocker: _blocker,
-            matches: _matches,
-            comparisons: _comparisons,
-            pending_output_arguments: _pending_output_arguments,
-            statistics: _statistics,
-        } = self;
-        *completion != Completion::ResourceLimit || outcome.is_none()
+/// A selection that ran out of budget. It keeps the matches, comparisons and pending output
+/// arguments found so far, and no outcome, blocker or error.
+#[derive(Debug)]
+pub struct LimitedSelection<'g> {
+    matches: Vec<InputMatch<'g>>,
+    comparisons: Vec<usize>,
+    pending_output_arguments: Vec<usize>,
+    statistics: Statistics,
+}
+
+impl<'g> LimitedSelection<'g> {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+
+    pub fn known_matches(&self) -> Option<&[InputMatch<'g>]> {
+        (!self.matches.is_empty()).then_some(&self.matches)
+    }
+
+    pub fn known_comparisons(&self) -> Option<&[usize]> {
+        (!self.comparisons.is_empty()).then_some(&self.comparisons)
+    }
+
+    pub fn known_pending_output_arguments(&self) -> Option<&[usize]> {
+        (!self.pending_output_arguments.is_empty()).then_some(&self.pending_output_arguments)
     }
 }
 
@@ -317,9 +328,6 @@ fn query<'g>(
         }
         explicit_shapes.push(shape);
     }
-    if analysis.completion == Completion::ResourceLimit {
-        return Err(());
-    }
     budget.step(inputs.len())?;
     if shape == RequestShape::Unestablished || established.clone().count() != arity {
         output.blocker = Some(SelectionBlocker::InputShape);
@@ -415,7 +423,7 @@ pub fn select_inputs<'g>(
     inputs: &[InputContract<'g>],
     explicit: &[Type<'g>],
     limits: AnalysisLimits,
-) -> Result<SelectionReport<'g>, QueryError> {
+) -> Result<Run<SelectionReport<'g>, LimitedSelection<'g>>, QueryError> {
     let mut budget = Budget {
         limits,
         statistics: Statistics::default(),
@@ -430,10 +438,21 @@ pub fn select_inputs<'g>(
         pending_output_arguments: Vec::new(),
         statistics: Statistics::default(),
     };
-    match query(analysis, family, inputs, explicit, &mut output, &mut budget) {
-        Ok(result) => result?,
-        Err(()) => output.completion = Completion::ResourceLimit,
-    }
+    let exhausted = match query(analysis, family, inputs, explicit, &mut output, &mut budget) {
+        Ok(result) => {
+            result?;
+            false
+        }
+        Err(()) => true,
+    };
     output.statistics = budget.statistics;
-    Ok(output)
+    if exhausted {
+        return Ok(Run::ResourceLimit(LimitedSelection {
+            matches: output.matches,
+            comparisons: output.comparisons,
+            pending_output_arguments: output.pending_output_arguments,
+            statistics: output.statistics,
+        }));
+    }
+    Ok(Run::Finished(output))
 }

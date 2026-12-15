@@ -54,7 +54,8 @@ fn installed_result_discards_keep_original_storage_and_early_exit() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let result = report.result_role().expect("installed Result identity");
                 assert_eq!(result.declaration.id.context, graph.id());
                 let uses = report.result_use().expect("source-level Result-use pass");
@@ -136,7 +137,8 @@ fn installed_owned_iteration_retains_unyielded_result_on_break() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let app = graph
                     .modules()
                     .iter()
@@ -199,7 +201,8 @@ fn installed_result_default_is_canonical_without_an_error_binding() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(report.completion(), TypedCompletion::Checked);
                 assert!(
                     report.bodies().findings().is_empty(),
@@ -306,7 +309,8 @@ fn installed_result_default_is_canonical_without_an_error_binding() {
                 limits: request.limits,
             })
             .unwrap();
-            let report = analyze_typed(&untrusted, AnalysisLimits::default());
+            let report = analyze_typed(&untrusted, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(report.result_role().is_none());
             assert!(report.result_inspection().is_none());
             assert!(report.error_storage_source().is_none());
@@ -362,7 +366,8 @@ fn installed_result_guards_check_canonical_payload_and_wrapper_access() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert!(
                     report.bodies().findings().is_empty(),
                     "{:?}",
@@ -405,7 +410,8 @@ fn installed_invalid_core_operands_do_not_become_pending() {
             )
             .unwrap();
             let graph = loader::load_installed(request).unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             use compiler::analysis::scalars::ScalarFindingKind;
             assert!(
                 report
@@ -455,7 +461,8 @@ fn installed_postfix_forwards_only_exact_e() {
         )
         .unwrap();
         let graph = loader::load_installed(request).unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let app = graph
             .modules()
             .iter()
@@ -528,7 +535,8 @@ fn installed_pipe_constructs_then_propagates_only_failure() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let app = graph
                     .modules()
                     .iter()
@@ -587,7 +595,8 @@ fn installed_error_rendering_uses_the_checked_display_requirement() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let providers = report.error_providers().unwrap();
                 let bindings = providers
                     .renderers
@@ -692,7 +701,8 @@ fn installed_capture_replays_its_error_storage_input() {
             )
             .unwrap();
             let graph = loader::load_installed(request.clone()).unwrap();
-            let evidence = analyze_typed(&graph, AnalysisLimits::default());
+            let evidence = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(evidence.error_storage_source().unwrap().ends_with(concat!(
                 "runtime/",
                 env!("RILL_ANALYSIS_TARGET"),
@@ -706,6 +716,7 @@ fn installed_capture_replays_its_error_storage_input() {
             fs::write(&artifact, "// not the pinned implementation\n").unwrap();
             assert!(
                 analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes")
                     .error_providers()
                     .is_some()
             );
@@ -721,7 +732,8 @@ fn installed_capture_replays_its_error_storage_input() {
             );
             fs::remove_file(artifact).unwrap();
             let absent = loader::load_installed(request).unwrap();
-            let report = analyze_typed(&absent, AnalysisLimits::default());
+            let report = analyze_typed(&absent, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(report.result_role().is_some());
             assert!(report.error_storage_source().is_none());
             assert!(report.error_providers().is_none());
@@ -765,7 +777,8 @@ fn installed_closed_error_checks_do_not_invent_wrappers() {
             }
         ").unwrap();
             let graph = loader::load_installed(request).unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             use compiler::analysis::scalars::ScalarFindingKind;
             let role = report.result_role().unwrap();
             assert!(
@@ -829,7 +842,8 @@ fn installed_aliased_closed_err_constructs_with_context() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let app = graph
                     .modules()
                     .iter()
@@ -841,7 +855,9 @@ fn installed_aliased_closed_err_constructs_with_context() {
                     ..AnalysisLimits::default()
                 };
                 assert_eq!(
-                    analyze_typed(&graph, exact).statistics(),
+                    analyze_typed(&graph, exact)
+                        .expect_finished("the typed run finishes")
+                        .statistics(),
                     report.statistics()
                 );
                 limit::assert_typed_limit(&analyze_typed(
@@ -935,7 +951,8 @@ fn installed_wrap_preserves_actual_cause_exact_e_and_lazy_control() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert!(
                     report.bodies().findings().is_empty(),
                     "{:?}",
@@ -1098,7 +1115,8 @@ fn installed_closed_error_keeps_independent_rejections() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let findings = report
                     .bodies()
                     .findings()
@@ -1166,7 +1184,8 @@ fn installed_closed_err_does_not_dispatch_a_written_registration() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let role = report.result_role().unwrap();
                 assert!(report.error_representation().is_some());
                 assert!(!role.constructor_protected);
@@ -1225,7 +1244,8 @@ fn installed_err_does_not_retry_display_after_failed_winner_requirement() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let app = graph
                     .modules()
                     .iter()
@@ -1298,7 +1318,8 @@ fn installed_into_value_acknowledges_cause_but_not_the_returned_payload() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let result = graph
                     .modules()
                     .iter()
@@ -1355,7 +1376,8 @@ fn installed_combinator_roots_prove_conditional_result_use_without_callers() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let uses = report.result_use().unwrap();
                 for (path, count) in [("option.rill", 2), ("result.rill", 3)] {
                     let module = graph.modules().iter().find(|m| m.key.path == path).unwrap();
@@ -1441,13 +1463,8 @@ fn installed_combinator_callback_uses_check_concrete_source_and_skip_erasure() {
                         max_entries: 200_000,
                         ..AnalysisLimits::default()
                     },
-                );
-                assert_ne!(
-                    report.completion(),
-                    TypedCompletion::ResourceLimit,
-                    "{:?}",
-                    report.statistics()
-                );
+                )
+                .expect_finished("the typed run finishes");
                 assert!(
                     report.bodies().findings().is_empty(),
                     "{:?}",
@@ -1534,7 +1551,8 @@ fn installed_callback_captures_keep_their_witnesses_and_unchecked_uses() {
                     ..request.clone()
                 })
                 .unwrap();
-                let report = analyze_typed(&graph, AnalysisLimits::default());
+                let report = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let uses = report.result_use().unwrap();
                 let discards: Vec<_> = uses
                     .discards()
@@ -1627,7 +1645,8 @@ fn installed_closed_err_with_a_never_argument_constructs_nothing() {
             )
             .unwrap();
             let graph = loader::load_installed(request).unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let app = graph
                 .modules()
                 .iter()

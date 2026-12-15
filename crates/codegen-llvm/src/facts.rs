@@ -655,7 +655,9 @@ mod tests {
     fn a_generic_signature_is_resolved_through_the_instances_type_arguments() {
         let fixture = Fixture::new("function keep<T>(value: T): void { }\nkeep(\"a\");\n");
         let graph = fixture.graph();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .finished()
+            .expect("the default limits finish");
         let facts = Facts::new(&graph, &typed);
         let keep = function(main(&graph), "keep");
         let shapes = |argument: Type| {
@@ -686,7 +688,9 @@ mod tests {
     fn a_call_publishes_the_type_arguments_of_its_instance() {
         let fixture = Fixture::new("function keep<T>(value: T): void { }\nkeep(\"a\");\n");
         let graph = fixture.graph();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .finished()
+            .expect("the default limits finish");
         let facts = Facts::new(&graph, &typed);
         assert_eq!(
             substitution_at_call_of(&graph, &facts, "keep", &[]),
@@ -700,7 +704,9 @@ mod tests {
             "function inner<U>(value: U): void { }\nfunction outer<T>(value: T): void { inner(value); }\nouter(\"a\");\n",
         );
         let graph = fixture.graph();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .finished()
+            .expect("the default limits finish");
         let facts = Facts::new(&graph, &typed);
         assert_eq!(
             substitution_at_call_of(&graph, &facts, "inner", &[view()]),
@@ -722,7 +728,9 @@ mod tests {
             "function a<T>(value: T): void { }\nfunction b<T>(value: T): void { }\na(\"a\");\n",
         );
         let graph = fixture.graph();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .finished()
+            .expect("the default limits finish");
         let facts = Facts::new(&graph, &typed);
         let module = main(&graph);
         let call = (0..module.syntax.nodes.len())

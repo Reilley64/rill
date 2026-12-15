@@ -491,7 +491,7 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
             let graph = loader::load_installed(request.clone()).unwrap();
             let (stats, exact, short) = pinned((438_549, 56_009, 12));
             let typed = crate::limit::measured("analyze_typed", "typed", exact, |l| {
-                analyze_typed(&graph, l)
+                analyze_typed(&graph, l).expect_finished("the typed run finishes")
             });
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             crate::limit::assert_stats(&typed, stats, "");

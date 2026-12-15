@@ -280,9 +280,6 @@ fn spent<'r, 'g>(budget: &Budget) -> Compilability<'r, 'g> {
 
 fn typed_blocker<'r, 'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Blocker<'r, 'g>> {
     Ok(match typed.completion() {
-        TypedCompletion::ResourceLimit => Blocker::ResourceLimit {
-            statistics: typed.statistics(),
-        },
         TypedCompletion::SourceRejected => Blocker::TypedRejected {
             findings: typed_findings(typed, budget)?,
         },

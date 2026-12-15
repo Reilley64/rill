@@ -185,7 +185,8 @@ fn wrong_text_wrapper_or_missing_guard_archive_cannot_publish_mir() {
 
                 fs::rename(&archive, &saved).unwrap();
                 let graph = loader::load_installed(request.clone()).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert!(typed.receipt().is_none());
                 let guard = typed
                     .ownership_protection()

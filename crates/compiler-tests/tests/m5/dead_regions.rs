@@ -271,7 +271,7 @@ fn assert_typed_incomplete_at_its_blocker(test: &str, body: &str) {
             };
             let graph = loader::load_installed(request).unwrap();
             let limits = AnalysisLimits::default();
-            let typed = analyze_typed(&graph, limits);
+            let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
             assert_eq!(typed.completion(), TypedCompletion::Incomplete, "{test}");
             assert!(typed.receipt().is_none());
             let analysis = ProgramAnalysis::new(&graph, &typed, limits);

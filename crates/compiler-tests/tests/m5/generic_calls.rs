@@ -103,7 +103,8 @@ fn render(graph: &loader::Graph, ty: &compiler::analysis::TypeTerm<'_>) -> Strin
 }
 
 pub(super) fn instances(graph: &loader::Graph, root: &RootReport<'_>) -> Vec<String> {
-    let typed = analyze_typed(graph, AnalysisLimits::default());
+    let typed =
+        analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()

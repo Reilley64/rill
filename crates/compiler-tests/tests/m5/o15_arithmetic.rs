@@ -185,7 +185,8 @@ fn counter_expectation_checks_past_its_incomplete_cap() {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -516,7 +517,8 @@ export function pick(left: i32, right: i32): i32 { return right; }
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let work = |path: &str, name: &str| {
                     let module = graph

@@ -2,7 +2,7 @@
 mod limit;
 
 use compiler::analysis::ordinary::{Completion, DeclarationIssue, analyze_ordinary};
-use compiler::analysis::{AnalysisLimits, Type, TypeTerm, analyze_declaration_types};
+use compiler::analysis::{AnalysisLimits, Run, Type, TypeTerm, analyze_declaration_types};
 use compiler::loader::{Graph, Limits, Prelude, Request, Selector, load};
 use std::collections::BTreeMap;
 use std::fs;
@@ -68,7 +68,8 @@ fn captured_headers_share_a_rigid_substitution_without_claiming_admission() {
     );
     let graph = f.load();
     let body = &graph.implementations()[0];
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     assert_eq!(report.completion(), Completion::Incomplete);
     let family = report.family(&body.family).unwrap().unwrap();
     assert_eq!(family.implementations.len(), 1);
@@ -102,7 +103,8 @@ fn defaults_and_requirements_preserve_metadata_without_proving_evidence() {
     );
     f.write("app/api.rill", "export function check<T>(x: T): bool;");
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let family = report
         .family(&graph.implementations()[0].family)
         .unwrap()
@@ -153,7 +155,8 @@ fn uncalled_implementation_and_record_members_still_require_uniqueness() {
          implement<U> f(x: U, x: U): U { return x; }",
     );
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let duplicates: Vec<_> = report
         .declaration_issues()
         .iter()
@@ -180,7 +183,8 @@ fn canonical_keys_ignore_aliases_and_result_only_binders_but_preserve_correlatio
     );
     f.write("app/types.rill", "export type Box<T> = { value: T };");
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let family = report
         .family(&graph.implementations()[0].family)
         .unwrap()
@@ -203,7 +207,8 @@ fn fixed_parent_and_repeated_wildcards_overlap_without_dominance() {
          implement<A,B> f(x: A, y: B): bool { return true; }",
     );
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let family = report
         .family(&graph.implementations()[0].family)
         .unwrap()
@@ -273,7 +278,7 @@ fn established_inputs_report_only_hypothetical_selection_without_role_admission(
         panic!("expected two captured bodies")
     };
     let limits = AnalysisLimits::default();
-    let report = analyze_ordinary(&graph, limits);
+    let report = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let left = variant_type(&graph, "Left");
     let right = variant_type(&graph, "Right");
     let mixed = select_inputs(
@@ -283,7 +288,8 @@ fn established_inputs_report_only_hypothetical_selection_without_role_admission(
         &[],
         limits,
     )
-    .unwrap();
+    .unwrap()
+    .expect_finished("the selection finishes");
     assert_eq!(mixed.completion, Completion::Incomplete);
     use compiler::analysis::ordinary::InputPremise;
     assert_eq!(mixed.premise, InputPremise::HypotheticalOrdinaryRole);
@@ -298,7 +304,8 @@ fn established_inputs_report_only_hypothetical_selection_without_role_admission(
         &[],
         limits,
     )
-    .unwrap();
+    .unwrap()
+    .expect_finished("the selection finishes");
     assert_eq!(equal.outcome, Some(HypotheticalOutcome::Ambiguous));
     assert_eq!(
         equal
@@ -326,7 +333,7 @@ fn explicit_input_constraints_filter_without_rewriting_keys_or_using_output_cons
         panic!("expected two captured bodies")
     };
     let limits = AnalysisLimits::default();
-    let report = analyze_ordinary(&graph, limits);
+    let report = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let e = named_type(&graph, "E");
     let i32 = primitive(&graph, "i32");
     let run = |input, explicit: Vec<_>| {
@@ -338,6 +345,7 @@ fn explicit_input_constraints_filter_without_rewriting_keys_or_using_output_cons
             limits,
         )
         .unwrap()
+        .expect_finished("the selection finishes")
     };
     let result = run(e.clone(), vec![e.clone(), i32.clone()]);
     assert_eq!(
@@ -370,7 +378,8 @@ fn placement_uses_defining_ownership_inside_inputs_not_results_or_imports() {
     );
     f.write("app/api.rill", "export type Remote = {}; export function f<T>(x: T): bool; export function g<T,R>(x: T): R; export function h<T>(x: T): bool;");
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let captures: Vec<_> = graph
         .implementations()
         .iter()
@@ -408,7 +417,8 @@ fn signature_equations_never_repair_conflicts_with_defaults_or_admission() {
          implement unused(): bool { return true; }",
     );
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let statuses: Vec<_> = graph
         .implementations()
         .iter()
@@ -441,7 +451,8 @@ fn coupled_equations_can_prove_disjointness_after_an_occurs_check() {
          implement<U> f(x: Box<U>, y: U): bool { return false; }",
     );
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let relation = &report
         .family(&graph.implementations()[0].family)
         .unwrap()
@@ -459,7 +470,8 @@ fn owned_and_shared_outer_admissions_do_not_apply_inside_mutable_or_tuple_shapes
          implement f(a: &E, b: &mut E, c: [E], d: once(E) => E): bool { return true; }",
     );
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let family = report
         .family(&graph.implementations()[0].family)
         .unwrap()
@@ -489,8 +501,11 @@ fn malformed_types_reject_but_missing_shapes_and_bare_never_do_not_prove_absence
         .unwrap()
         .id;
     let limits = AnalysisLimits::default();
-    let report = analyze_ordinary(&graph, limits);
-    let run = |input| select_inputs(&report, family, &[input], &[], limits);
+    let report = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let run = |input| {
+        select_inputs(&report, family, &[input], &[], limits)
+            .map(|run| run.expect_finished("the selection finishes"))
+    };
     assert!(run(InputContract::Established(named_type(&graph, "Box"))).is_err());
     assert!(run(InputContract::Established(variant_type(&graph, "Right"))).is_err());
     assert!(run(InputContract::Established(primitive(&foreign, "bool"))).is_err());
@@ -511,7 +526,6 @@ fn malformed_types_reject_but_missing_shapes_and_bare_never_do_not_prove_absence
 
 #[test]
 fn exhausted_products_keep_known_headers_but_cannot_supply_negative_input_evidence() {
-    use compiler::analysis::ordinary::{InputContract::Established, select_inputs};
     let f = Fixture::new(
         "enum E { Left, Right }
          function f<A,B,C,D>(a: A, b: B, c: C, d: D): bool;
@@ -520,14 +534,16 @@ fn exhausted_products_keep_known_headers_but_cannot_supply_negative_input_eviden
     let graph = f.load();
     let family_id = &graph.implementations()[0].family;
     let limits = AnalysisLimits::default();
-    let report = analyze_ordinary(&graph, limits);
+    let report = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let exact = AnalysisLimits {
         max_work: report.statistics().work,
         max_entries: report.statistics().entries,
         max_depth: report.statistics().max_depth,
     };
     assert_eq!(
-        analyze_ordinary(&graph, exact).completion(),
+        analyze_ordinary(&graph, exact)
+            .expect_finished("the ordinary run finishes")
+            .completion(),
         Completion::Incomplete
     );
     for short in [
@@ -554,15 +570,20 @@ fn exhausted_products_keep_known_headers_but_cannot_supply_negative_input_eviden
         },
     );
     limit::assert_ordinary_limit(&graph, &partial);
-    let body = &partial.family(family_id).unwrap().unwrap().implementations[0];
+    let known = partial.as_limited().unwrap();
+    let body = &known.known_family(family_id).unwrap().implementations[0];
     assert_eq!(
         body.source.declaration,
         graph.implementations()[0].declaration
     );
-    let e = named_type(&graph, "E");
-    let selected =
-        select_inputs(&partial, family_id, &vec![Established(e); 4], &[], limits).unwrap();
-    limit::assert_selection_limit(&selected);
+    let e = graph
+        .modules()
+        .iter()
+        .flat_map(|m| &m.declarations)
+        .find(|d| d.name.as_deref() == Some("E"))
+        .unwrap();
+    assert!(known.known_declaration(&e.id).is_some());
+    assert!(known.known_header(family_id).is_some());
 }
 
 #[test]
@@ -575,7 +596,7 @@ fn predicates_cannot_be_supplied_as_types_even_inside_explicit_arguments() {
     let graph = f.load();
     let id = &graph.implementations()[0].family;
     let limits = AnalysisLimits::default();
-    let analysis = analyze_ordinary(&graph, limits);
+    let analysis = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let predicate = primitive(&graph, "noBorrow");
     assert!(
         select_inputs(
@@ -601,7 +622,8 @@ fn incomplete_types_do_not_hide_independent_member_uniqueness_findings() {
          implement<U> f(x: Missing, x: U): U { return x; }",
     );
     let graph = f.load();
-    let report = analyze_ordinary(&graph, AnalysisLimits::default());
+    let report = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let duplicates: Vec<_> = report
         .declaration_issues()
         .iter()
@@ -632,7 +654,7 @@ fn moving_a_family_header_never_erases_it_at_an_entry_limit() {
         .unwrap()
         .id;
     let limits = AnalysisLimits::default();
-    let full = analyze_ordinary(&graph, limits);
+    let full = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let mut previously_known = false;
     for max_entries in 0..=full.statistics().entries {
         let partial = analyze_ordinary(
@@ -642,11 +664,18 @@ fn moving_a_family_header_never_erases_it_at_an_entry_limit() {
                 ..limits
             },
         );
-        let known = partial.family(id).unwrap().is_some()
-            || partial
-                .type_facts()
-                .declarations()
-                .any(|fact| fact.declaration.id == *id);
+        let known = match &partial {
+            Run::Finished(partial) => {
+                partial.family(id).unwrap().is_some()
+                    || partial
+                        .type_facts()
+                        .declarations()
+                        .any(|fact| fact.declaration.id == *id)
+            }
+            Run::ResourceLimit(partial) => {
+                partial.known_family(id).is_some() || partial.known_declaration(id).is_some()
+            }
+        };
         assert!(
             !previously_known || known,
             "lost the family header at {max_entries} entries"
@@ -668,7 +697,7 @@ fn wide_admission_products_charge_copies_to_work_with_entries_to_spare() {
     let graph = f.load();
     let family_id = &graph.implementations()[0].family;
     let limits = AnalysisLimits::default();
-    let full = analyze_ordinary(&graph, limits);
+    let full = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let full_body = &full.family(family_id).unwrap().unwrap().implementations[0];
     assert_eq!(full_body.alternatives.len(), 81);
 
@@ -681,14 +710,15 @@ fn wide_admission_products_charge_copies_to_work_with_entries_to_spare() {
         },
     );
     limit::assert_ordinary_limit(&graph, &partial);
-    assert!(partial.statistics().entries < limits.max_entries);
-    let partial_body = &partial.family(family_id).unwrap().unwrap().implementations[0];
+    let known = partial.as_limited().unwrap();
+    assert!(known.statistics().entries < limits.max_entries);
+    let partial_body = &known.known_family(family_id).unwrap().implementations[0];
     assert!(partial_body.alternatives.is_empty());
 }
 
 #[test]
 fn resource_limit_publishes_no_finding_list() {
-    use compiler::analysis::typed::{TypedCompletion, analyze_typed};
+    use compiler::analysis::typed::analyze_typed;
     let sources = [
         "type Gone = { x: Missing }; type Loop = { a: Loop }; let v: i32 = unknown;
          function g<T = Absent>(x: Nope): T;",
@@ -697,7 +727,8 @@ fn resource_limit_publishes_no_finding_list() {
     for (n, source) in sources.into_iter().enumerate() {
         let fixture = Fixture::new(source);
         let graph = fixture.load();
-        let full = analyze_ordinary(&graph, AnalysisLimits::default());
+        let full = analyze_ordinary(&graph, AnalysisLimits::default())
+            .expect_finished("the ordinary run finishes");
         assert_eq!(full.completion(), Completion::Incomplete);
         let stats = full.statistics();
         let exact = AnalysisLimits {
@@ -705,7 +736,7 @@ fn resource_limit_publishes_no_finding_list() {
             max_entries: stats.entries,
             max_depth: stats.max_depth,
         };
-        let replay = analyze_ordinary(&graph, exact);
+        let replay = analyze_ordinary(&graph, exact).expect_finished("the ordinary run finishes");
         assert_eq!(replay.completion(), Completion::Incomplete);
         assert_eq!(replay.statistics(), stats);
         assert_eq!(replay.type_facts().findings().count(), 2, "source {n}");
@@ -745,7 +776,8 @@ fn resource_limit_publishes_no_finding_list() {
             );
             limit::assert_ordinary_limit(&graph, &report);
         }
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let typed_stats = typed.statistics();
         for work in 0..typed_stats.work {
             let report = analyze_typed(
@@ -755,12 +787,8 @@ fn resource_limit_publishes_no_finding_list() {
                     ..AnalysisLimits::default()
                 },
             );
-            if report.completion() == TypedCompletion::ResourceLimit {
+            if report.as_limited().is_some() {
                 limit::assert_typed_limit(&report);
-                assert!(
-                    !limit::header_finding(&graph, report.inventory()),
-                    "typed {work}"
-                );
             }
         }
     }
@@ -781,7 +809,7 @@ fn a_metadata_obligation_does_not_block_input_selection() {
     let graph = f.load();
     let body = &graph.implementations()[0];
     let limits = AnalysisLimits::default();
-    let report = analyze_ordinary(&graph, limits);
+    let report = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let family = report.family(&body.family).unwrap().unwrap();
     let metadata = report
         .header_metadata(&family.header.declaration.id)
@@ -808,7 +836,8 @@ fn a_metadata_obligation_does_not_block_input_selection() {
         &[],
         limits,
     )
-    .unwrap();
+    .unwrap()
+    .expect_finished("the selection finishes");
     assert_eq!(selected.blocker, None);
     assert_eq!(
         selected.outcome,

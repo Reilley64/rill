@@ -313,7 +313,7 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
                 }
                 let graph = loader::load_installed(request.clone()).unwrap();
                 let at_limit = crate::limit::measured("analyze_typed", "limit", limit, |limits| {
-                    analyze_typed(&graph, limits)
+                    analyze_typed(&graph, limits).expect_finished("the typed run finishes")
                 });
                 assert_eq!(at_limit.completion(), expected);
                 for short in short_capture_limits(exact(typed.statistics())) {

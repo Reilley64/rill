@@ -710,7 +710,8 @@ fn assert_typed_rule_cost(
     installed(test, |request| {
         fs::write(&request.entry, program).unwrap();
         let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(typed.receipt().is_none());
         if matches!(verdict, Verdict::Incomplete(_)) {
             assert_no_source_finding(&graph, &typed);
@@ -921,7 +922,7 @@ fn analysis_of_graph(
     installed(test, |request| {
         fs::write(&request.entry, program).unwrap();
         let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, limits);
+        let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
         let analysis = ProgramAnalysis::new(&graph, &typed, limits);
         verify(&graph, &typed, analysis.compilability());
     });
@@ -1088,26 +1089,6 @@ fn a_mismatched_let_blocks_as_a_typed_rejection_although_typed_analysis_cannot_f
 }
 
 #[test]
-fn a_typed_resource_limit_blocks_as_itself_with_the_typed_statistics() {
-    let tight = AnalysisLimits {
-        max_work: 10,
-        ..AnalysisLimits::default()
-    };
-    analysis(
-        "compilable::a_typed_resource_limit_blocks_as_itself_with_the_typed_statistics",
-        "let ok = true;\n",
-        tight,
-        |typed, result| {
-            assert_eq!(typed.completion(), TypedCompletion::ResourceLimit);
-            let Blocker::ResourceLimit { statistics } = blocked(result) else {
-                panic!("expected ResourceLimit")
-            };
-            assert_eq!(statistics, typed.statistics());
-        },
-    );
-}
-
-#[test]
 fn hello_world_is_compilable_with_the_log_body_among_its_functions_in_both_modes() {
     installed(
         "compilable::hello_world_is_compilable_with_the_log_body_among_its_functions_in_both_modes",
@@ -1124,7 +1105,8 @@ fn hello_world_is_compilable_with_the_log_body_among_its_functions_in_both_modes
                     };
                     let graph = loader::load_installed(request).unwrap();
                     let limits = AnalysisLimits::default();
-                    let typed = analyze_typed(&graph, limits);
+                    let typed =
+                        analyze_typed(&graph, limits).expect_finished("the typed run finishes");
                     assert!(typed.receipt().is_some());
                     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
                     let program = compilable(analysis.compilability());
@@ -1451,7 +1433,8 @@ fn assert_helper_refusal_names(test: &str, program: &str, names: &str) {
     installed(&format!("compilable::{test}"), |request| {
         fs::write(&request.entry, program).unwrap();
         let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assert_no_source_finding(&graph, &typed);
         }))

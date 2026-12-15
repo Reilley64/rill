@@ -270,13 +270,12 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 let used = typed.statistics();
                 crate::limit::assert_triple(typed, caps, name);
                 let graph = loader::load_installed(request.clone()).unwrap();
-                let replay = analyze_typed(&graph, exact(used));
+                let replay = analyze_typed(&graph, exact(used)).expect_finished("the typed run finishes");
                 assert_eq!(replay.completion(), TypedCompletion::Incomplete, "{name}");
                 crate::limit::assert_stats(&replay, used, name);
                 for short in short_capture_limits(exact(used)) {
                     let limited = analyze_typed(&graph, short);
                     crate::limit::assert_typed_limit(&limited);
-                    assert!(limited.receipt().is_none(), "{name}");
                 }
             },
         );
