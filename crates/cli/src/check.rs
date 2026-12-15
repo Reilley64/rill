@@ -21,14 +21,29 @@ pub const ANALYSIS_INCOMPLETE: u8 = 3;
 
 const INTERNAL_FAILURE: &str = "R9000";
 
-struct Diagnostic {
-    code: &'static str,
-    message: String,
-    span: Option<Span>,
+pub struct Diagnostic {
+    pub code: &'static str,
+    pub message: String,
+    pub span: Option<Span>,
+}
+
+pub trait Observer {
+    fn loaded(&mut self, graph: &Graph) -> Result<(), String>;
+    fn refused(&mut self, diagnostics: &[Diagnostic]);
+}
+
+struct Ignore;
+
+impl Observer for Ignore {
+    fn loaded(&mut self, _: &Graph) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn refused(&mut self, _: &[Diagnostic]) {}
 }
 
 pub fn run(entry: &str) -> ExitCode {
-    with_analysis(entry, false, |_, _, analysis, limits| {
+    with_analysis(entry, false, |_, _, analysis, limits, observer| {
         match (analysis.compilability(), analysis.test_compilability()) {
             (Compilability::Compilable(_), TestCompilability::Testable(_)) => ExitCode::SUCCESS,
             (program, tests) => refuse(
@@ -45,6 +60,7 @@ pub fn run(entry: &str) -> ExitCode {
                 .into_iter()
                 .flatten(),
                 limits,
+                observer,
             ),
         }
     })
@@ -58,9 +74,9 @@ pub fn with_program(
     with_analysis(
         entry,
         false,
-        |graph, typed, analysis, limits| match analysis.compilability() {
+        |graph, typed, analysis, limits, observer| match analysis.compilability() {
             Compilability::Compilable(program) => compilable(graph, typed, &program),
-            Compilability::Blocked(blocker) => refuse([blocker], limits),
+            Compilability::Blocked(blocker) => refuse([blocker], limits, observer),
         },
     )
 }
@@ -68,14 +84,16 @@ pub fn with_program(
 #[cfg(feature = "llvm")]
 pub fn with_test_program(
     entry: &str,
+    observer: &mut dyn Observer,
     testable: impl FnOnce(&Graph, &TypedReport<'_>, &TestProgram<'_, '_>) -> ExitCode,
 ) -> ExitCode {
-    with_analysis(
+    with_analysis_refusing(
         entry,
         true,
-        |graph, typed, analysis, limits| match analysis.test_compilability() {
+        observer,
+        |graph, typed, analysis, limits, observer| match analysis.test_compilability() {
             TestCompilability::Testable(program) => testable(graph, typed, &program),
-            TestCompilability::Blocked(blocker) => refuse([blocker], limits),
+            TestCompilability::Blocked(blocker) => refuse([blocker], limits, observer),
         },
     )
 }
@@ -83,7 +101,28 @@ pub fn with_test_program(
 fn with_analysis(
     entry: &str,
     test_mode: bool,
-    decide: impl FnOnce(&Graph, &TypedReport<'_>, &ProgramAnalysis<'_, '_>, AnalysisLimits) -> ExitCode,
+    decide: impl FnOnce(
+        &Graph,
+        &TypedReport<'_>,
+        &ProgramAnalysis<'_, '_>,
+        AnalysisLimits,
+        &mut dyn Observer,
+    ) -> ExitCode,
+) -> ExitCode {
+    with_analysis_refusing(entry, test_mode, &mut Ignore, decide)
+}
+
+fn with_analysis_refusing(
+    entry: &str,
+    test_mode: bool,
+    observer: &mut dyn Observer,
+    decide: impl FnOnce(
+        &Graph,
+        &TypedReport<'_>,
+        &ProgramAnalysis<'_, '_>,
+        AnalysisLimits,
+        &mut dyn Observer,
+    ) -> ExitCode,
 ) -> ExitCode {
     if !Path::new(entry).is_file() {
         return invocation(&format!("entry '{}' is not a readable file", escape(entry)));
@@ -97,12 +136,15 @@ fn with_analysis(
     };
     let graph = match loader::load_installed(request) {
         Ok(graph) => graph,
-        Err(failure) => return load_failure(failure),
+        Err(failure) => return load_failure(failure, observer),
     };
+    if let Err(message) = observer.loaded(&graph) {
+        return invocation(&message);
+    }
     let limits = AnalysisLimits::default();
     let typed = analyze_typed(&graph, limits);
     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
-    decide(&graph, &typed, &analysis, limits)
+    decide(&graph, &typed, &analysis, limits, observer)
 }
 
 fn same_place(left: &Site<'_>, right: &Site<'_>) -> bool {
@@ -113,6 +155,7 @@ fn same_place(left: &Site<'_>, right: &Site<'_>) -> bool {
 fn refuse<'r, 'g: 'r>(
     blockers: impl IntoIterator<Item = Blocker<'r, 'g>>,
     limits: AnalysisLimits,
+    observer: &mut dyn Observer,
 ) -> ExitCode {
     let mut sites: Vec<Site<'g>> = Vec::new();
     for blocker in blockers {
@@ -122,7 +165,7 @@ fn refuse<'r, 'g: 'r>(
                     sites.push(site);
                 }
             }
-            other => return blocked(other, limits),
+            other => return blocked(other, limits, observer),
         }
     }
     reject(
@@ -134,10 +177,15 @@ fn refuse<'r, 'g: 'r>(
                 span: Some(site.span.clone()),
             })
             .collect(),
+        observer,
     )
 }
 
-fn blocked(blocker: Blocker<'_, '_>, limits: AnalysisLimits) -> ExitCode {
+fn blocked(
+    blocker: Blocker<'_, '_>,
+    limits: AnalysisLimits,
+    observer: &mut dyn Observer,
+) -> ExitCode {
     match blocker {
         Blocker::Incomplete { .. } => unreachable!("an unsupported shape is reported by refuse"),
         Blocker::SourceRejected { findings } => reject(
@@ -149,6 +197,7 @@ fn blocked(blocker: Blocker<'_, '_>, limits: AnalysisLimits) -> ExitCode {
                     span: Some(finding.site.span.clone()),
                 })
                 .collect(),
+            observer,
         ),
         Blocker::TypedRejected { findings } => {
             if findings.is_empty() {
@@ -165,6 +214,7 @@ fn blocked(blocker: Blocker<'_, '_>, limits: AnalysisLimits) -> ExitCode {
                         span: Some(finding.site.span.clone()),
                     })
                     .collect(),
+                observer,
             )
         }
         Blocker::TypedUnlocated { core_blockers } => {
@@ -198,7 +248,7 @@ fn exhausted(statistics: Statistics, limits: AnalysisLimits) -> String {
     }
 }
 
-fn load_failure(failure: loader::Failure) -> ExitCode {
+fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCode {
     match failure.kind {
         FailureKind::SourceRejected if !failure.findings.is_empty() => reject(
             failure
@@ -210,6 +260,7 @@ fn load_failure(failure: loader::Failure) -> ExitCode {
                     span: finding.span,
                 })
                 .collect(),
+            observer,
         ),
         FailureKind::SourceRejected | FailureKind::InputFailure | FailureKind::SourceChanged => {
             let mut message = failure.message;
@@ -225,7 +276,7 @@ fn load_failure(failure: loader::Failure) -> ExitCode {
     }
 }
 
-fn reject(mut diagnostics: Vec<Diagnostic>) -> ExitCode {
+fn reject(mut diagnostics: Vec<Diagnostic>, observer: &mut dyn Observer) -> ExitCode {
     diagnostics.sort_by_key(|diagnostic| {
         diagnostic.span.as_ref().map(|span| {
             (
@@ -235,6 +286,7 @@ fn reject(mut diagnostics: Vec<Diagnostic>) -> ExitCode {
             )
         })
     });
+    observer.refused(&diagnostics);
     let mut report = String::new();
     for diagnostic in diagnostics.iter().take(PRIMARY_REPORT_LIMIT) {
         render(&mut report, diagnostic);

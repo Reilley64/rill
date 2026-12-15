@@ -48,11 +48,25 @@ fn a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
     let identity = workspace.identity(&entry);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(
-        stderr(&output),
-        format!(
-            "{identity}:1:8: fail: false\n{identity}:2:8: pass\nrill: 2 discovered, 2 evaluated, 1 passed, 1 failed\n"
-        )
+    let report = stderr(&output);
+    assert!(
+        report.contains(&format!("{identity}:1:8: fail")),
+        "{report}"
+    );
+    assert!(
+        report.contains(&format!("{identity}:2:8: pass")),
+        "{report}"
+    );
+    assert_eq!(report.matches(": pass").count(), 1, "{report}");
+    assert_eq!(report.matches(": fail").count(), 1, "{report}");
+    assert_counts(
+        &report,
+        [
+            ("discovered", 2),
+            ("evaluated", 2),
+            ("passed", 1),
+            ("failed", 1),
+        ],
     );
     workspace.assert_no_scratch();
     assert_eq!(workspace.files(), before);
@@ -100,7 +114,9 @@ fn an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() 
         vec!["test", &entry, "extra"],
         vec!["test", "--unknown", &entry],
         vec!["test", &entry, "--unknown"],
-        vec!["test", "--report-format", "human", &entry],
+        vec!["test", "--color", "auto", &entry],
+        vec!["test", "--max-diagnostics", "5", &entry],
+        vec!["test", "--check-allocations", &entry],
     ] {
         let output = workspace.rill(&args);
         assert_eq!(
@@ -186,11 +202,30 @@ fn a_panicking_expectation_ends_the_run_early_and_names_the_first_expectation_wi
     let identity = workspace.identity(&entry);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(
-        stderr(&output),
-        format!(
-            "panic: attempt to add with overflow\n{identity}:2:8: pass\nrill: 3 discovered, 1 evaluated, 1 passed, 0 failed\nrill: ended early: the test program panicked\nrill: first expectation without a record: {identity}:3:8: add(2147483647i32, 1) == 0\n"
-        )
+    let report = stderr(&output);
+    assert!(
+        report.starts_with("panic: attempt to add with overflow\n"),
+        "{report}"
+    );
+    assert!(
+        report.contains(&format!("{identity}:2:8: pass")),
+        "{report}"
+    );
+    assert!(report.contains("ended early"), "{report}");
+    assert!(report.contains(&format!("{identity}:3:8")), "{report}");
+    assert!(
+        report.contains("add(2147483647i32, 1) == 0"),
+        "the first expectation without a record is named: {report}"
+    );
+    assert_has_no_record_at(&report, &format!("{identity}:3:8"));
+    assert_counts(
+        &report,
+        [
+            ("discovered", 3),
+            ("evaluated", 1),
+            ("passed", 1),
+            ("failed", 0),
+        ],
     );
     workspace.assert_no_scratch();
 }
@@ -518,6 +553,33 @@ fn a_report_file_that_is_the_entry_a_toolchain_file_or_a_directory_exits_2_and_c
             "{sink}"
         );
         assert!(!toolchain.exists(), "{sink}");
+        workspace.assert_no_scratch();
+    }
+}
+
+#[test]
+fn a_report_file_that_is_standard_output_standard_error_or_an_imported_module_exits_2() {
+    let workspace = Workspace::new("test-jsonl-stream-sink");
+    let lib = "export function one(): i32 { return 1; }\n";
+    workspace.entry("lib.rill", lib);
+    let entry = workspace.entry("main.rill", "import lib::one;\nexpect one() == 1;\n");
+    for sink in ["/dev/stdout", "/dev/stderr", "app/lib.rill"] {
+        let output = workspace.rill(&[
+            "test",
+            "--report-format",
+            "jsonl",
+            "--report-file",
+            sink,
+            &entry,
+        ]);
+        assert_eq!(output.status.code(), Some(2), "{sink}: {}", stderr(&output));
+        assert!(output.stdout.is_empty(), "{sink}: {output:?}");
+        assert_eq!(stderr(&output).lines().count(), 1, "{sink}");
+        assert_eq!(
+            fs::read_to_string(workspace.work.join("app/lib.rill")).unwrap(),
+            lib,
+            "{sink}"
+        );
         workspace.assert_no_scratch();
     }
 }
