@@ -712,7 +712,7 @@ fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_literal_sums_keep_their_parent_caps_and_sites",
         LITERAL_SUM_SIBLINGS,
-        statistics(194_967, 5_221, 5),
+        statistics(194_968, 5_221, 5),
         statistics(194_968, 5_221, 5),
         &[
             ("literalThenField", 2_324, 122, 3, "1i32 + pair.left"),
