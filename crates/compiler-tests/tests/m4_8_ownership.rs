@@ -1069,7 +1069,7 @@ fn complete_provider_and_protection_scope(request: &InstalledRequest) {
                 .into_registration_issues()
                 .unwrap()
                 .iter()
-                .any(|issue| issue.kind.code() == "R0311")
+                .any(|issue| issue.kind.code() == Some("R0311"))
         );
         limit::assert_typed_limits_below(&gap, &report);
     }

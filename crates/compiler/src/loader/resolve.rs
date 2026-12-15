@@ -919,16 +919,15 @@ impl Engine {
             .min(self.request.limits.max_work - self.host.work);
         let syntax =
             parse(&snapshot, &lexical, EntryPoint::Module, parser_limits).map_err(|e| {
-                if e.kind == crate::parser::FailureKind::ResourceLimit {
-                    filesystem::resource()
-                } else {
-                    rejected(vec![Finding {
-                        code: e.kind.code(),
+                match e.kind.code() {
+                    None => filesystem::resource(),
+                    Some(code) => rejected(vec![Finding {
+                        code,
                         span: Some(e.span),
                         message: e.kind.message(),
                         candidates: Vec::new(),
                         witnesses: Vec::new(),
-                    }])
+                    }]),
                 }
             })?;
         self.host.charge(syntax.work)?;

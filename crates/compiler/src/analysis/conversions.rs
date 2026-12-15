@@ -45,16 +45,16 @@ pub enum RegistrationIssueKind {
 }
 
 impl RegistrationIssueKind {
-    pub fn code(self) -> &'static str {
+    pub fn code(self) -> Option<&'static str> {
         match self {
-            Self::DuplicatePair => "R0310",
-            Self::ProtectedIdentity | Self::ProtectedNumericPair => "R0311",
-            Self::OutsideEndpointOwners => "R0312",
-            Self::MissingDestination
-            | Self::IncompatibleSignature
-            | Self::IncompleteSignature
-            | Self::UnderdeterminedError => "R0315",
-            Self::FamilySignature => "R0602",
+            Self::DuplicatePair => Some("R0310"),
+            Self::ProtectedIdentity | Self::ProtectedNumericPair => Some("R0311"),
+            Self::OutsideEndpointOwners => Some("R0312"),
+            Self::MissingDestination | Self::IncompatibleSignature | Self::UnderdeterminedError => {
+                Some("R0315")
+            }
+            Self::FamilySignature => Some("R0602"),
+            Self::IncompleteSignature => None,
         }
     }
 }

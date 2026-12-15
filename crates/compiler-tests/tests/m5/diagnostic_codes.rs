@@ -1,4 +1,7 @@
-use std::fs;
+use super::*;
+use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis};
+use compiler::analysis::conversions::RegistrationIssueKind;
+use compiler::parser::FailureKind;
 use std::path::{Path, PathBuf};
 
 const REGISTRY: &str = include_str!("../../../../docs/diagnostic-codes.md");
@@ -63,9 +66,17 @@ fn every_code_the_compiler_and_the_driver_name_has_a_registry_heading() {
     assert!(missing.is_empty(), "no registry heading for: {missing:?}");
 }
 
-#[test]
-fn every_code_function_returns_a_code_for_every_kind_by_an_exhaustive_match() {
-    let mut checked = 0;
+const NOT_A_FINDING: [&str; 2] = ["Self::IncompleteSignature", "Self::ResourceLimit"];
+
+struct CodeFunction {
+    path: PathBuf,
+    line: usize,
+    optional: bool,
+    uncoded: Vec<String>,
+}
+
+fn code_functions() -> Vec<CodeFunction> {
+    let mut found = Vec::new();
     for (path, text) in crate_sources("compiler") {
         let lines: Vec<&str> = text.lines().collect();
         for (at, line) in lines.iter().enumerate() {
@@ -73,11 +84,11 @@ fn every_code_function_returns_a_code_for_every_kind_by_an_exhaustive_match() {
             if !trimmed.starts_with("pub fn code(") {
                 continue;
             }
-            checked += 1;
             let indent = &line[..line.len() - trimmed.len()];
+            let optional = trimmed.ends_with("-> Option<&'static str> {");
             assert!(
-                trimmed.ends_with("-> &'static str {"),
-                "{}:{} returns no code for some kind: {trimmed}",
+                optional || trimmed.ends_with("-> &'static str {"),
+                "{}:{} returns something other than a code: {trimmed}",
                 path.display(),
                 at + 1
             );
@@ -86,15 +97,113 @@ fn every_code_function_returns_a_code_for_every_kind_by_an_exhaustive_match() {
                 .position(|next| *next == format!("{indent}}}"))
                 .map(|offset| at + 1 + offset)
                 .unwrap_or_else(|| panic!("{}:{} has no end", path.display(), at + 1));
+            let mut uncoded = Vec::new();
             for (offset, body) in lines[at + 1..end].iter().enumerate() {
+                let arm = body.trim();
                 assert!(
-                    !body.trim_start().starts_with("_ =>"),
-                    "{}:{} gives every other kind one code: {body}",
+                    !arm.starts_with("_ =>"),
+                    "{}:{} gives every other kind one answer: {body}",
                     path.display(),
                     at + 2 + offset
                 );
+                if let Some(pattern) = arm.strip_suffix("=> None,") {
+                    uncoded.push(pattern.trim().to_owned());
+                }
             }
+            found.push(CodeFunction {
+                path: path.clone(),
+                line: at + 1,
+                optional,
+                uncoded,
+            });
         }
     }
-    assert!(checked >= 10, "found {checked} code functions");
+    found
+}
+
+#[test]
+fn every_code_function_answers_for_every_kind_by_an_exhaustive_match() {
+    let functions = code_functions();
+    assert!(
+        functions.len() >= 10,
+        "found {} code functions",
+        functions.len()
+    );
+    let optional: Vec<_> = functions
+        .iter()
+        .filter(|function| function.optional)
+        .map(|function| format!("{}:{}", function.path.display(), function.line))
+        .collect();
+    assert_eq!(
+        optional.len(),
+        2,
+        "kinds that may have no code: {optional:?}"
+    );
+}
+
+#[test]
+fn exactly_two_kinds_have_no_code() {
+    let mut uncoded: Vec<String> = code_functions()
+        .into_iter()
+        .flat_map(|function| function.uncoded)
+        .collect();
+    uncoded.sort();
+    assert_eq!(uncoded, NOT_A_FINDING);
+    assert_eq!(RegistrationIssueKind::IncompleteSignature.code(), None);
+    assert_eq!(FailureKind::ResourceLimit.code(), None);
+    for kind in [
+        RegistrationIssueKind::FamilySignature,
+        RegistrationIssueKind::MissingDestination,
+        RegistrationIssueKind::IncompatibleSignature,
+        RegistrationIssueKind::DuplicatePair,
+        RegistrationIssueKind::OutsideEndpointOwners,
+        RegistrationIssueKind::ProtectedIdentity,
+        RegistrationIssueKind::ProtectedNumericPair,
+        RegistrationIssueKind::UnderdeterminedError,
+    ] {
+        assert!(kind.code().is_some(), "{kind:?}");
+    }
+    for kind in [
+        FailureKind::Lexical,
+        FailureKind::InputMismatch,
+        FailureKind::Syntax {
+            expected: "pattern",
+        },
+        FailureKind::MisplacedExpectation,
+    ] {
+        assert!(kind.code().is_some(), "{kind:?}");
+    }
+}
+
+#[test]
+fn an_incomplete_conversion_signature_is_never_published_as_a_finding() {
+    installed(
+        "diagnostic_codes::an_incomplete_conversion_signature_is_never_published_as_a_finding",
+        |request| {
+            fs::write(
+                &request.entry,
+                "import std::convert::into;\ntype Local = {};\nimplement into<Missing>(value: bool): Local { return Local {}; }\n",
+            )
+            .unwrap();
+            let graph = loader::load_installed(request).unwrap();
+            let limits = AnalysisLimits::default();
+            let typed = analyze_typed(&graph, limits);
+            let issues = typed.into_registration_issues().unwrap();
+            assert_eq!(
+                issues.iter().map(|issue| issue.kind).collect::<Vec<_>>(),
+                [RegistrationIssueKind::IncompleteSignature]
+            );
+            let analysis = ProgramAnalysis::new(&graph, &typed, limits);
+            let Compilability::Blocked(Blocker::TypedRejected { findings }) =
+                analysis.compilability()
+            else {
+                panic!("the missing type is a finding");
+            };
+            let found: Vec<_> = findings
+                .iter()
+                .map(|finding| (finding.code, finding.site.span.bytes()))
+                .collect();
+            assert_eq!(found, [("R0400", b"Missing".as_slice())]);
+        },
+    );
 }

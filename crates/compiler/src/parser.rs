@@ -36,11 +36,12 @@ pub enum FailureKind {
 }
 
 impl FailureKind {
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> Option<&'static str> {
         match self {
-            Self::Lexical | Self::Syntax { .. } => "R0001",
-            Self::MisplacedExpectation => "R0102",
-            Self::InputMismatch | Self::ResourceLimit => "R9000",
+            Self::Lexical | Self::Syntax { .. } => Some("R0001"),
+            Self::MisplacedExpectation => Some("R0102"),
+            Self::InputMismatch => Some("R9000"),
+            Self::ResourceLimit => None,
         }
     }
 

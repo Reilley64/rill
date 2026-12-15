@@ -11,7 +11,6 @@
 pub mod capability;
 pub mod messages;
 
-use super::conversions::RegistrationIssueKind;
 use super::declarations::Budget;
 use super::ordinary::DeclarationIssue;
 use super::{
@@ -417,7 +416,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: issue.code(),
+                            code: "R0403",
                             site: declaration_place(member),
                             description: messages::DUPLICATE_MEMBER,
                         },
@@ -428,7 +427,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: issue.code(),
+                    code: "R0602",
                     site: declaration_place(declaration),
                     description: messages::PRELUDE_SIGNATURE,
                 },
@@ -439,7 +438,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: issue.code(),
+                            code: "R0406",
                             site: declaration_place(step.member),
                             description: messages::INLINE_CYCLE,
                         },
@@ -453,14 +452,14 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
         budget.step(1)?;
         for issue in &family.issues {
             budget.step(1)?;
-            if issue.kind == RegistrationIssueKind::IncompleteSignature {
+            let Some(code) = issue.kind.code() else {
                 continue;
-            }
+            };
             add(
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: issue.kind.code(),
+                    code,
                     site: Place {
                         module: &issue.declaration.module,
                         span: issue.span,

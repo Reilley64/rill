@@ -858,6 +858,17 @@ fn finite_limits_are_incomplete_not_source_errors_and_boundaries_are_inclusive()
 }
 
 #[test]
+fn a_parser_resource_limit_is_a_limit_and_publishes_no_finding() {
+    let f = Fixture::new();
+    f.write("app/main.rill", "expect true;");
+    let mut request = f.request();
+    request.limits.parser.max_work = 0;
+    let error = load(request).unwrap_err();
+    assert_eq!(error.kind, FailureKind::ResourceLimit);
+    assert!(error.findings.is_empty(), "{:?}", error.findings);
+}
+
+#[test]
 fn m1_m2_failures_propagate_without_successful_prefixes() {
     let f = Fixture::new();
     f.write("app/main.rill", "");
