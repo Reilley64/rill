@@ -22,7 +22,8 @@ const STARTED: &str = "RILL_DRIVER_INTERRUPT_STARTED";
 const REPORT: &str = "RILL_DRIVER_INTERRUPT_REPORT";
 const RECORDS: &str = "RILL_DRIVER_INTERRUPT_RECORDS";
 const WAIT: &str = "printf 'out\\n\\001'; printf 'err\\n\\002' >&2; \
-    echo $$ > \"$RILL_DRIVER_INTERRUPT_STARTED\"; exec /bin/sleep 30";
+    echo $$ > \"$RILL_DRIVER_INTERRUPT_STARTED.tmp\"; \
+    mv \"$RILL_DRIVER_INTERRUPT_STARTED.tmp\" \"$RILL_DRIVER_INTERRUPT_STARTED\"; exec /bin/sleep 30";
 const POSSIBLE: &str = "printf 'rill-test 1\\nresult 0 pass\\nresult 1 fail\\n' >&3;";
 const IMPOSSIBLE: &str =
     "printf 'rill-test 1\\nresult 0 pass\\nresult 5 pass\\nresult 1 fail\\n' >&3;";
