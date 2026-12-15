@@ -32,7 +32,7 @@ depends = ["check:rust", "check:m5", "check:docs", "check:comments", "check:repi
 [tasks."check:rust"]
 description = "Check Rust formatting and LLVM-free clippy"
 depends = ["doctor"]
-run = ["cargo fmt --all -- --check", "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings", "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings"]
+run = ["cargo fmt --all -- --check", "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings", "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings", "cargo clippy --locked -p rill-runtime --features test-entry --all-targets -- -D warnings"]
 
 [tasks.test]
 description = "Run implemented LLVM-free Rust component tests, not complete Rill product acceptance"
@@ -108,7 +108,7 @@ depends = ["doctor"]
 run = "python tools/check_comments.py --tree"
 
 [tasks."check:repin"]
-description = "Fail a commit in the pull request's range that changes a pin and a path outside crates/*/tests/** or has no message body (--base <commit> --head <commit> select the range)"
+description = "Fail a commit in the pull request's range that changes a pin (a literal under crates/compiler-tests/tests, the tree repin.py reads) and a path outside crates/*/tests/** or has no message body (--base <commit> --head <commit> select the range)"
 depends = ["doctor"]
 run = "python tools/check_repin.py"
 

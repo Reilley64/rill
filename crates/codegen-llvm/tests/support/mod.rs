@@ -1,7 +1,10 @@
+#![allow(dead_code)]
+
 use compiler::analysis::AnalysisLimits;
-use compiler::analysis::compilable::{Compilability, ProgramAnalysis};
+use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis, TestCompilability};
 use compiler::analysis::typed::analyze_typed;
 use compiler::loader::{self, InstalledRequest};
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -95,7 +98,12 @@ impl Built {
             "app/program"
         };
         let executable = self.installation.root().join(name);
-        let link = link(&self.object(), &executable, checking).expect("host cc");
+        let runtime = if checking {
+            Runtime::Checking
+        } else {
+            Runtime::Product
+        };
+        let link = link(&self.object(), &executable, runtime).expect("host cc");
         assert!(
             link.status.success(),
             "cc failed: {}",
@@ -112,7 +120,7 @@ impl Built {
 
 pub fn emit(test: &str, source: &str) -> Option<Built> {
     let Some(request) = child_request() else {
-        let (installation, output) = run_in_installation(test, source);
+        let (installation, output) = run_in_installation(test, &[("app/main.rill", source)]);
         assert!(
             output.status.success(),
             "{}\n{}",
@@ -156,7 +164,282 @@ pub fn emit(test: &str, source: &str) -> Option<Built> {
     None
 }
 
-fn run_in_installation(test: &str, source: &str) -> (Installation, Output) {
+#[derive(Debug, PartialEq, Eq)]
+pub enum Decision {
+    Ready,
+    Incomplete(String),
+    Other(String),
+}
+
+#[derive(Debug)]
+pub struct Mode {
+    pub decision: Decision,
+    pub error: Option<String>,
+    pub shapes: Vec<String>,
+    object: PathBuf,
+}
+
+impl Mode {
+    pub fn object(&self) -> &Path {
+        &self.object
+    }
+
+    pub fn symbols(&self) -> BTreeSet<String> {
+        let output = Command::new("nm")
+            .arg("-g")
+            .arg(&self.object)
+            .output()
+            .expect("host nm");
+        assert!(output.status.success(), "nm failed: {output:?}");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                let [_, kind, name] = fields[..] else {
+                    return None;
+                };
+                (kind != "U").then(|| name.strip_prefix('_').unwrap_or(name).to_owned())
+            })
+            .collect()
+    }
+}
+
+impl Mode {
+    pub fn calls_to(&self, symbol: &str) -> usize {
+        let output = Command::new("objdump")
+            .arg("-r")
+            .arg(&self.object)
+            .output()
+            .expect("host objdump");
+        assert!(output.status.success(), "objdump failed: {output:?}");
+        let mut in_code = false;
+        let mut calls = 0;
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            if line.starts_with("RELOCATION RECORDS FOR") {
+                in_code = line.contains("text");
+            } else if in_code {
+                let value = line.split_whitespace().nth(2).unwrap_or_default();
+                let name = value
+                    .split_once("-0x")
+                    .or_else(|| value.split_once("+0x"))
+                    .map_or(value, |(name, _)| name);
+                calls += usize::from(name.strip_prefix('_').unwrap_or(name) == symbol);
+            }
+        }
+        calls
+    }
+}
+
+#[derive(Debug)]
+pub struct Records {
+    pub status: Option<i32>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub records: Vec<u8>,
+}
+
+pub struct Case {
+    pub name: String,
+    pub program: Mode,
+    pub tests: Mode,
+    directory: PathBuf,
+}
+
+impl Case {
+    pub fn run_tests(&self) -> Records {
+        let executable = self.directory.join("tests");
+        let link = link(self.tests.object(), &executable, Runtime::Test).expect("host cc");
+        assert!(
+            link.status.success(),
+            "cc failed: {}",
+            String::from_utf8_lossy(&link.stderr)
+        );
+        let records = self.directory.join("records.txt");
+        let output = Command::new("/bin/sh")
+            .args(["-c", "exec \"$0\" 3>\"$1\""])
+            .arg(&executable)
+            .arg(&records)
+            .env_clear()
+            .stdin(Stdio::null())
+            .output()
+            .expect("run the test executable");
+        Records {
+            status: output.status.code(),
+            stdout: output.stdout,
+            stderr: output.stderr,
+            records: fs::read(records).unwrap_or_default(),
+        }
+    }
+}
+
+pub struct Cases {
+    _installation: Installation,
+    pub cases: Vec<Case>,
+}
+
+fn decision_text(decision: &Decision) -> String {
+    match decision {
+        Decision::Ready => "ready".to_owned(),
+        Decision::Incomplete(text) => format!("incomplete {text}"),
+        Decision::Other(text) => format!("other {text}"),
+    }
+}
+
+fn read_decision(text: &str) -> Decision {
+    if text == "ready" {
+        Decision::Ready
+    } else if let Some(site) = text.strip_prefix("incomplete ") {
+        Decision::Incomplete(site.to_owned())
+    } else {
+        Decision::Other(text.to_owned())
+    }
+}
+
+fn read_mode(directory: &Path, mode: &str) -> Mode {
+    let file = |extension: &str| directory.join(format!("{mode}.{extension}"));
+    Mode {
+        decision: read_decision(&fs::read_to_string(file("decision")).unwrap()),
+        error: fs::read_to_string(file("error")).ok(),
+        shapes: fs::read_to_string(file("shapes"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect(),
+        object: file("o"),
+    }
+}
+
+fn blocked(blocker: &Blocker<'_, '_>) -> Decision {
+    match blocker {
+        Blocker::Incomplete { site } => {
+            Decision::Incomplete(String::from_utf8_lossy(site.span.bytes()).into_owned())
+        }
+        other => Decision::Other(format!("{other:?}")),
+    }
+}
+
+fn load(entry: PathBuf, test_mode: bool) -> compiler::loader::Graph {
+    loader::load_installed(InstalledRequest {
+        entry,
+        target: TARGET.into(),
+        options: Default::default(),
+        test_mode,
+        limits: Default::default(),
+    })
+    .expect("the staged program loads")
+}
+
+fn record(directory: &Path, mode: &str, decision: &Decision, shapes: &[String]) {
+    let file = |extension: &str| directory.join(format!("{mode}.{extension}"));
+    fs::write(file("decision"), decision_text(decision)).unwrap();
+    fs::write(file("shapes"), shapes.join("\n")).unwrap();
+}
+
+fn record_error(directory: &Path, mode: &str, error: Result<(), codegen_llvm::BackendError>) {
+    if let Err(error) = error {
+        fs::write(directory.join(format!("{mode}.error")), error.to_string()).unwrap();
+    }
+}
+
+fn shape_names<'a>(
+    shapes: impl Iterator<Item = &'a compiler::analysis::compilable::capability::Shape>,
+) -> Vec<String> {
+    shapes.map(|shape| format!("{shape:?}")).collect()
+}
+
+fn decide_cases(root: &Path, cases: &[(&str, &str)]) {
+    let limits = AnalysisLimits::default();
+    for (name, _) in cases {
+        let directory = root.join("app").join(name);
+        let entry = directory.join("main.rill");
+
+        let graph = load(entry.clone(), false);
+        let typed = analyze_typed(&graph, limits);
+        let analysis = ProgramAnalysis::new(&graph, &typed, limits);
+        match analysis.compilability() {
+            Compilability::Compilable(program) => {
+                let shapes = shape_names(program.shapes().iter());
+                record(&directory, "program", &Decision::Ready, &shapes);
+                record_error(
+                    &directory,
+                    "program",
+                    codegen_llvm::emit_object(
+                        &graph,
+                        &typed,
+                        &program,
+                        &directory.join("program.o"),
+                    ),
+                );
+            }
+            Compilability::Blocked(blocker) => {
+                record(&directory, "program", &blocked(&blocker), &[]);
+            }
+        }
+
+        let graph = load(entry, true);
+        let typed = analyze_typed(&graph, limits);
+        let analysis = ProgramAnalysis::new(&graph, &typed, limits);
+        match analysis.test_compilability() {
+            TestCompilability::Testable(program) => {
+                let shapes = shape_names(program.shapes().iter());
+                record(&directory, "tests", &Decision::Ready, &shapes);
+                record_error(
+                    &directory,
+                    "tests",
+                    codegen_llvm::emit_test_object(
+                        &graph,
+                        &typed,
+                        &program,
+                        &directory.join("tests.o"),
+                    ),
+                );
+            }
+            TestCompilability::Blocked(blocker) => {
+                record(&directory, "tests", &blocked(&blocker), &[]);
+            }
+        }
+    }
+}
+
+pub fn emit_cases(test: &str, cases: &[(&str, &str)]) -> Option<Cases> {
+    if let Some(root) = std::env::var_os(PROBE_ROOT) {
+        decide_cases(Path::new(&root), cases);
+        return None;
+    }
+    let files: Vec<(String, &str)> = cases
+        .iter()
+        .map(|(name, source)| (format!("app/{name}/main.rill"), *source))
+        .collect();
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, source)| (name.as_str(), *source))
+        .collect();
+    let (installation, output) = run_in_installation(test, &files);
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cases = cases
+        .iter()
+        .map(|(name, _)| {
+            let directory = installation.root().join("app").join(name);
+            Case {
+                name: (*name).to_owned(),
+                program: read_mode(&directory, "program"),
+                tests: read_mode(&directory, "tests"),
+                directory,
+            }
+        })
+        .collect();
+    Some(Cases {
+        _installation: installation,
+        cases,
+    })
+}
+
+fn run_in_installation(test: &str, sources: &[(&str, &str)]) -> (Installation, Output) {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test.replace("::", "-"));
     let _ = fs::remove_dir_all(&root);
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -182,7 +465,11 @@ fn run_in_installation(test: &str, source: &str) -> (Installation, Output) {
         compiler::loader::pinned_ownership_archive(),
     )
     .unwrap();
-    fs::write(root.join("app/main.rill"), source).unwrap();
+    for (name, source) in sources {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
     let installation = Installation { root };
 
     let probe = installation.root.join("bin/probe");
@@ -197,10 +484,22 @@ fn run_in_installation(test: &str, source: &str) -> (Installation, Output) {
     (installation, output)
 }
 
-fn runtime_archive(checking: bool) -> &'static Path {
+#[derive(Clone, Copy, PartialEq)]
+enum Runtime {
+    Product,
+    Checking,
+    Test,
+}
+
+fn runtime_archive(runtime: Runtime) -> &'static Path {
     static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
     static CHECKING: OnceLock<PathBuf> = OnceLock::new();
-    let cell = if checking { &CHECKING } else { &PRODUCT };
+    static TEST: OnceLock<PathBuf> = OnceLock::new();
+    let cell = match runtime {
+        Runtime::Product => &PRODUCT,
+        Runtime::Checking => &CHECKING,
+        Runtime::Test => &TEST,
+    };
     cell.get_or_init(|| {
         let executable = std::env::current_exe().expect("test executable path");
         let profile_directory = executable
@@ -208,18 +507,24 @@ fn runtime_archive(checking: bool) -> &'static Path {
             .and_then(Path::parent)
             .expect("profile directory above deps");
         let target_directory = profile_directory.parent().expect("target directory");
-        let directory = if checking {
-            target_directory.join("checking-runtime")
-        } else {
-            target_directory.to_path_buf()
+        let directory = match runtime {
+            Runtime::Product => target_directory.to_path_buf(),
+            Runtime::Checking => target_directory.join("checking-runtime"),
+            Runtime::Test => target_directory.join("test-runtime"),
         };
         let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
         build
             .args(["build", "--locked", "-p", "rill-runtime", "--target-dir"])
             .arg(&directory)
             .current_dir(env!("CARGO_MANIFEST_DIR"));
-        if checking {
-            build.args(["--features", "checking"]);
+        match runtime {
+            Runtime::Product => {}
+            Runtime::Checking => {
+                build.args(["--features", "checking"]);
+            }
+            Runtime::Test => {
+                build.args(["--features", "test-entry"]);
+            }
         }
         let profile = profile_directory.file_name().and_then(|name| name.to_str());
         match profile {
@@ -239,12 +544,12 @@ fn runtime_archive(checking: bool) -> &'static Path {
     })
 }
 
-fn link(object: &Path, executable: &Path, checking: bool) -> io::Result<Output> {
+fn link(object: &Path, executable: &Path, runtime: Runtime) -> io::Result<Output> {
     Command::new("cc")
         .arg("-o")
         .arg(executable)
         .arg(object)
-        .arg(runtime_archive(checking))
+        .arg(runtime_archive(runtime))
         .args(NATIVE_LIBS)
         .output()
 }

@@ -396,6 +396,20 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
+    pub fn boolean(&self, module: &Module, node: NodeId) -> Result<Option<bool>, BackendError> {
+        let node = syntax::unwrap_groups(module, node)?;
+        let Some(expression) = self.expression(module, node)? else {
+            return Ok(None);
+        };
+        Ok(match expression.literal {
+            Some(LiteralEvidence {
+                value: LiteralValue::Boolean(value),
+                ..
+            }) => Some(value),
+            _ => None,
+        })
+    }
+
     pub fn literal(&self, module: &Module, node: NodeId) -> Result<Option<Vec<u8>>, BackendError> {
         let node = syntax::unwrap_groups(module, node)?;
         let Some(expression) = self.expression(module, node)? else {

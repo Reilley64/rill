@@ -110,7 +110,7 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
                     .filter(|finding| finding.site.module.origin == Origin::Application)
                     .map(|finding| (finding.kind.code(), finding.site.span.bytes()))
                     .collect();
-                assert_eq!(found, [(Some("R0100"), b"7i32".as_slice())]);
+                assert_eq!(found, [("R0100", b"7i32".as_slice())]);
                 let old = AnalysisLimits {
                     max_work: 495417,
                     max_entries: 62320,

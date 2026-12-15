@@ -732,7 +732,7 @@ fn exclusive_option_does_not_copy_or_propagate_through_a_borrowed_whole() {
             assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none());
             assert!(typed.bodies().findings().iter().any(|finding| {
-                finding.kind == ScalarFindingKind::InvalidTarget
+                finding.kind == ScalarFindingKind::PropagationOperand
                     && finding.site.module == &module.key
                     && finding.site.span.bytes() == b"input?"
             }));
@@ -895,7 +895,7 @@ fn borrowing_the_whole_shared_text_option_is_not_a_postfix_target() {
         |_, module, typed| {
             assert!(typed.receipt().is_none());
             assert!(typed.bodies().findings().iter().any(|finding| {
-                finding.kind == ScalarFindingKind::InvalidTarget
+                finding.kind == ScalarFindingKind::PropagationOperand
                     && finding.site.module == &module.key
                     && finding.site.span.bytes() == b"input?"
             }));

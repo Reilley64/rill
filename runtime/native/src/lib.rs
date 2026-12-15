@@ -2,16 +2,27 @@
 //!
 //! The C symbols below are the contract with generated code. `main` captures the arguments and
 //! environment, then calls `rill_startup` and `rill_startup_cleanup`, which generated code
-//! provides, on a managed 1 MiB entry stack with a guard page, and returns 0.
+//! provides, on a managed 1 MiB entry stack with a guard page, and returns 0. In the
+//! `test-entry` build, `main` instead calls each generated expectation once and writes a result
+//! record per Boolean to file descriptor 3.
+#[cfg(all(feature = "checking", feature = "test-entry"))]
+compile_error!(
+    "the test runtime does not count allocations: enable `checking` or `test-entry`, not both"
+);
+
 #[cfg(feature = "checking")]
 mod counting;
 mod entry_stack;
 #[cfg(feature = "checking")]
 mod stack_region;
+#[cfg(feature = "test-entry")]
+mod test_entry;
 
 use rill_collection::List;
 use std::alloc::{self, Layout};
-use std::ffi::{CStr, c_char, c_int, c_void};
+#[cfg(not(feature = "test-entry"))]
+use std::ffi::{CStr, c_char};
+use std::ffi::{c_int, c_void};
 use std::fs::File;
 use std::io::Write;
 use std::mem::ManuallyDrop;
@@ -20,6 +31,7 @@ use std::sync::OnceLock;
 
 const PANIC_STATUS: c_int = 101;
 
+#[cfg(not(feature = "test-entry"))]
 unsafe extern "C" {
     fn rill_startup();
     fn rill_startup_cleanup();
@@ -41,6 +53,7 @@ static CAPTURED: OnceLock<Captured> = OnceLock::new();
 ///
 /// Called once by the C runtime with its `argc` and `argv`.
 #[unsafe(no_mangle)]
+#[cfg(not(feature = "test-entry"))]
 pub unsafe extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int {
     // SAFETY: `signal` with `SIG_IGN` installs no Rust code as a handler.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
@@ -63,6 +76,7 @@ pub unsafe extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int 
     0
 }
 
+#[cfg(not(feature = "test-entry"))]
 extern "C" fn run_startup() {
     // SAFETY: generated code defines both symbols with these signatures.
     unsafe {
@@ -85,6 +99,7 @@ fn report_live_allocations() {
     }
 }
 
+#[cfg(not(feature = "test-entry"))]
 unsafe fn capture(strings: *const *const c_char, count: Option<usize>) -> Vec<Vec<u8>> {
     let mut captured = Vec::new();
     if strings.is_null() {
@@ -102,7 +117,7 @@ unsafe fn capture(strings: *const *const c_char, count: Option<usize>) -> Vec<Ve
     captured
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(feature = "test-entry")))]
 unsafe fn environment() -> *const *const c_char {
     unsafe extern "C" {
         fn _NSGetEnviron() -> *const *const *const c_char;
@@ -111,7 +126,7 @@ unsafe fn environment() -> *const *const c_char {
     unsafe { *_NSGetEnviron() }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(feature = "test-entry")))]
 unsafe fn environment() -> *const *const c_char {
     unsafe extern "C" {
         static environ: *const *const c_char;

@@ -1,10 +1,32 @@
 mod check;
 #[cfg(feature = "llvm")]
 mod compile;
-#[cfg(feature = "llvm")]
+#[cfg_attr(
+    all(not(feature = "llvm"), not(test)),
+    expect(dead_code, reason = "called by rill test")
+)]
+mod driver;
+#[cfg_attr(
+    not(feature = "llvm"),
+    expect(dead_code, reason = "used by build and run")
+)]
 mod interrupt;
 #[cfg(feature = "llvm")]
 mod native_libs;
+#[cfg_attr(
+    all(not(feature = "llvm"), not(test)),
+    expect(dead_code, reason = "called by rill test")
+)]
+mod report;
+#[cfg_attr(
+    all(not(feature = "llvm"), not(test)),
+    expect(dead_code, reason = "used by build and run")
+)]
+mod scratch;
+#[cfg(feature = "llvm")]
+mod sink;
+#[cfg(feature = "llvm")]
+mod standard_streams;
 
 use std::env;
 use std::ffi::OsString;
@@ -24,9 +46,10 @@ Commands:
                    Build an executable, ./<entry stem> by default
   run <entry> [<argument>...]
                    Build and run a program, then delete the executable
+  test [--report-format human|jsonl] [--report-file <path>] <entry>
+                   Build and run the expectations, then delete the executable
 
 Commands (not implemented):
-  test [<entry>]   Check and run expectations
   lsp             Start the language server
 
 Global commands:
@@ -42,7 +65,26 @@ with the runtime archive of that layout through the host cc. run passes every
 argument after the entry to the program untouched, with the entry as argument
 zero, and exits with the program's status, or 128 plus the signal number when
 a signal ends it. SIGINT or SIGTERM sent to run stops the program, deletes the
-executable and exits 130 or 143. build and run leave no executable on a failure. The other
+executable and exits 130 or 143. build and run leave no executable on a failure.
+test checks the program in test mode, builds one executable that evaluates every
+expectation of the loaded modules in order and links it with the test runtime
+archive of that layout, runs it with no arguments and the standard streams
+inherited, deletes it and prints a report on standard error: one line for each
+expectation (its location, pass or fail, and for a failure its expression text),
+then the counts discovered, evaluated, passed and failed. A panic or a signal
+that ends the test program is reported as an early end naming the first
+expectation without a result. test takes only --report-format and --report-file,
+both before the entry, and nothing after the entry. --report-format jsonl needs
+--report-file <path>, a file that is not the entry, not a file of the
+installation and not standard output or standard error: it receives one JSON
+record per line (version 1 of docs/diagnostic-report.schema.json): an
+expectationResult for each result in test order, a diagnostic for each finding
+that refuses the run, a toolFailure for a result that cannot be correct, and a
+last summary. The human report still goes to standard error. test exits 0 when
+every expectation passed, 1 when one failed or the program ended early, and 3
+when the test program writes a result that cannot be correct. SIGINT or SIGTERM
+sent to test stops the program, writes the report of the results read and exits
+130 or 143. The other
 commands do not read source files, generate code, execute user code, run
 expectations, or start an LSP server, and do not open
 entry paths.
@@ -50,7 +92,7 @@ entry paths.
 Help and version exit 0. check exits 0 for a compilable program, 1 for a
 source finding or a valid program the compiler cannot compile yet (R0605), 2
 for an invalid invocation such as an unreadable entry, and 3 when analysis
-stops at a limit and is incomplete. build and run use the same statuses, exit
+stops at a limit and is incomplete. build, run and test use the same statuses, exit
 1 when cc is missing or fails, and exit 3 when the backend fails. Invalid
 invocations and unavailable
 commands exit 2 with an explanation on stderr. Unavailability is a scaffold
@@ -116,6 +158,11 @@ fn main() -> ExitCode {
         return fail("expected a command; use 'rill --help'");
     };
     let rest = &args[1..];
+
+    #[cfg(feature = "llvm")]
+    if command == "test" {
+        return test(rest);
+    }
 
     match command {
         "help" | "-h" | "--help" if rest.is_empty() => {
@@ -194,6 +241,49 @@ fn build(entry: &str, options: &[&str], check_allocations: bool) -> ExitCode {
         ["-o", path] => compile::build(entry, Some(path), check_allocations),
         ["-o"] => fail("-o expects an output path; use 'rill --help'"),
         _ => fail("build accepts only -o <path> after the entry; use 'rill --help'"),
+    }
+}
+
+#[cfg(feature = "llvm")]
+fn test(rest: &[&str]) -> ExitCode {
+    let (mut format, mut file, mut index) = (None, None, 0);
+    while let Some(&option) = rest.get(index) {
+        let slot = match option {
+            "--report-format" => &mut format,
+            "--report-file" => &mut file,
+            _ if option.starts_with('-') => {
+                return fail(
+                    "command options are not supported besides --report-format and --report-file; use 'rill --help'",
+                );
+            }
+            _ => break,
+        };
+        let Some(&value) = rest.get(index + 1) else {
+            return fail(&format!("{option} expects a value; use 'rill --help'"));
+        };
+        if slot.replace(value).is_some() {
+            return fail(&format!("{option} is given twice; use 'rill --help'"));
+        }
+        index += 2;
+    }
+    let jsonl = match format {
+        None | Some("human") => false,
+        Some("jsonl") => true,
+        Some(_) => return fail("--report-format expects human or jsonl; use 'rill --help'"),
+    };
+    let report_file = match (jsonl, file) {
+        (true, Some("-")) | (true, None) => {
+            return fail(
+                "test JSONL needs --report-file <path> naming a file, not standard output",
+            );
+        }
+        (false, Some(_)) => return fail("--report-file applies only to --report-format jsonl"),
+        (_, file) => file,
+    };
+    match &rest[index..] {
+        [entry] => compile::test(entry, report_file),
+        [] => fail("test expects an entry path; use 'rill --help'"),
+        _ => fail("expected at most one entry path, after the options; use 'rill --help'"),
     }
 }
 

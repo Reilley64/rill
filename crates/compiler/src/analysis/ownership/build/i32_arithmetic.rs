@@ -5,12 +5,16 @@ enum Operand {
     Local(Slot),
     Field(Slot, NodeId, usize),
     Product(Slot, NodeId, usize),
+    Literal(Slot, NodeId, usize),
 }
 
 impl Operand {
     fn slot(self) -> Slot {
         match self {
-            Operand::Local(slot) | Operand::Field(slot, ..) | Operand::Product(slot, ..) => slot,
+            Operand::Local(slot)
+            | Operand::Field(slot, ..)
+            | Operand::Product(slot, ..)
+            | Operand::Literal(slot, ..) => slot,
         }
     }
 }
@@ -56,7 +60,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 };
                 let mut next = next;
                 for operand in [right, left] {
-                    if let Operand::Field(slot, site, _) | Operand::Product(slot, site, _) = operand
+                    if let Operand::Field(slot, site, _)
+                    | Operand::Product(slot, site, _)
+                    | Operand::Literal(slot, site, _) = operand
                     {
                         next = self.emit(site, Action::End(slot), Edges::Next(next))?;
                     }
@@ -70,7 +76,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     },
                     Edges::Next(next),
                 )?;
-                if let Operand::Field(slot, site, site_depth) = right {
+                if let Operand::Field(slot, site, site_depth)
+                | Operand::Literal(slot, site, site_depth) = right
+                {
                     pc = self.expression(site, Some(slot), pc, site_depth)?;
                 }
                 match left {
@@ -78,7 +86,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         let product = self.normal_value(site)?;
                         self.checked_i32_arithmetic(site, product, Some(slot), pc, site_depth)
                     }
-                    Operand::Field(slot, site, site_depth) => {
+                    Operand::Field(slot, site, site_depth)
+                    | Operand::Literal(slot, site, site_depth) => {
                         self.expression(site, Some(slot), pc, site_depth)
                     }
                     Operand::Local(_) => Ok(pc),
@@ -353,6 +362,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Operand> {
         let facts = self.normal_value(operand)?;
+        if self.arithmetic_literal(operand, facts).is_some() {
+            return Ok(Operand::Literal(
+                self.slot(operand, &facts.ty)?,
+                operand,
+                depth,
+            ));
+        }
         if projection(facts).is_some() {
             return Ok(Operand::Field(
                 self.slot(operand, &facts.ty)?,

@@ -840,7 +840,7 @@ fn mixed_widths_do_not_issue_a_typed_receipt() {
                     .bodies()
                     .findings()
                     .iter()
-                    .any(|finding| finding.kind.code() == Some("R0100"))
+                    .any(|finding| finding.kind.code() == "R0100")
             );
         },
     );

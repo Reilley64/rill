@@ -16,6 +16,13 @@ pub fn ownership(code: &str) -> &'static str {
     }
 }
 
+pub(super) fn scalar_help(kind: ScalarFindingKind) -> Option<&'static str> {
+    match kind {
+        ScalarFindingKind::ErrAsValue => Some("write (value) => Err(value) to adapt it"),
+        _ => None,
+    }
+}
+
 pub(super) fn scalar(kind: ScalarFindingKind) -> &'static str {
     match kind {
         ScalarFindingKind::ReturnCoverage => "not every path returns a value",
@@ -23,7 +30,21 @@ pub(super) fn scalar(kind: ScalarFindingKind) -> &'static str {
         ScalarFindingKind::LiteralRange => "the literal is out of range for its type",
         ScalarFindingKind::NumericContext => "nothing here gives this number a type",
         ScalarFindingKind::InsufficientContext => "the type cannot be inferred here",
-        ScalarFindingKind::InvalidTarget => "this cannot be assigned to",
+        ScalarFindingKind::ErrAsValue => "Err is not a function value",
+        ScalarFindingKind::TransferWithoutLoop => {
+            "a break or continue must be inside a loop of the same function"
+        }
+        ScalarFindingKind::ReturnWithoutFunction => "a return must be inside a function",
+        ScalarFindingKind::PropagationWithoutTarget => {
+            "no enclosing function can receive the failure this ? passes on"
+        }
+        ScalarFindingKind::PropagationOperand => {
+            "a ? needs an owned Result or Option, which this is not"
+        }
+        ScalarFindingKind::GuardErrorOnOption => {
+            "an error binding needs a Result; an Option has no error"
+        }
+        ScalarFindingKind::ErrCauseNotErr => "the cause of an Err must itself be an Err",
         ScalarFindingKind::MissingValue => "the name is not defined",
         ScalarFindingKind::MissingRequirement => "an operation this code needs is not available",
         ScalarFindingKind::NoApplicableImplementation => {

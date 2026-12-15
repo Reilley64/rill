@@ -244,7 +244,7 @@ fn numeric_conversions(root: &std::path::Path, test_mode: bool) {
         .bodies()
         .findings()
         .iter()
-        .filter_map(|f| f.kind.code())
+        .map(|f| f.kind.code())
         .collect();
     assert_eq!(codes, ["R0314", "R0003", "R0314", "R0314"]);
 }

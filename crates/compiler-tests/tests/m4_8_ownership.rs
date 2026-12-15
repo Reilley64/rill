@@ -1193,7 +1193,7 @@ fn installed_receipts(request: &InstalledRequest) {
         assert!(report.receipt().is_none());
         assert!(report.bodies().findings().iter().any(|f| {
             f.site.module.path == "main.rill"
-                && f.kind.code() == Some("R0100")
+                && f.kind.code() == "R0100"
                 && f.site.span.bytes() == b"7i32"
         }));
         fs::write(
@@ -1225,7 +1225,7 @@ fn installed_receipts(request: &InstalledRequest) {
                 .bodies()
                 .findings()
                 .iter()
-                .any(|f| { f.site.module.path == "checks.rill" && f.kind.code() == Some("R0101") })
+                .any(|f| { f.site.module.path == "checks.rill" && f.kind.code() == "R0101" })
         );
     }
     fs::write(checks, SUPPORT).unwrap();
@@ -1445,7 +1445,7 @@ fn installed_ordinary_family(request: &InstalledRequest) {
                 .bodies()
                 .findings()
                 .iter()
-                .any(|f| f.site.node == node && f.kind.code() == Some("R0302"))
+                .any(|f| f.site.node == node && f.kind.code() == "R0302")
         );
         assert_eq!(report.completion(), TypedCompletion::SourceRejected);
 
@@ -1469,7 +1469,7 @@ fn installed_ordinary_family(request: &InstalledRequest) {
                 .bodies()
                 .findings()
                 .iter()
-                .any(|f| f.kind.code() == Some("R0304"))
+                .any(|f| f.kind.code() == "R0304")
         );
 
         fs::write(

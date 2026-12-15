@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 const OPERATIONS: [&str; 4] = ["build", "check", "run", "test"];
 #[cfg(feature = "llvm")]
-const UNAVAILABLE: [&str; 1] = ["test"];
+const UNAVAILABLE: [&str; 0] = [];
 #[cfg(not(feature = "llvm"))]
 const UNAVAILABLE: [&str; 3] = ["build", "run", "test"];
 #[cfg(feature = "llvm")]
@@ -153,7 +153,13 @@ fn extra_arguments_and_unsupported_options_are_rejected() {
     }
     for command in OPERATIONS {
         for option in ["--unknown", "--help", "--report-format", "-"] {
-            assert_failure(&rill(&[command, option]), "options are not supported");
+            let message =
+                if cfg!(feature = "llvm") && command == "test" && option == "--report-format" {
+                    "--report-format expects a value"
+                } else {
+                    "options are not supported"
+                };
+            assert_failure(&rill(&[command, option]), message);
         }
     }
     assert_failure(&rill(&["lsp", "extra"]), "lsp does not accept arguments");

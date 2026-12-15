@@ -389,7 +389,7 @@ fn installed_routine_pin_and_origin_are_independent_of_spelling() {
                 fs::write(&request.entry, format!("{BASE}\n{SHARED}")).unwrap();
                 let error = loader::load_installed(request.clone()).unwrap_err();
                 assert_eq!(error.kind, FailureKind::SourceRejected);
-                assert!(error.findings.iter().any(|f| f.code == Some("R0400")));
+                assert!(error.findings.iter().any(|f| f.code == "R0400"));
                 fs::write(&pin, authentic).unwrap();
 
                 fs::write(
@@ -2923,7 +2923,7 @@ fn installed_join_does_not_reorder_results_to_fit_an_expected_type() {
                     let [finding] = typed.bodies().findings() else {
                         panic!("one wrong-order type mismatch")
                     };
-                    assert_eq!(finding.kind.code(), Some("R0100"));
+                    assert_eq!(finding.kind.code(), "R0100");
                     assert_eq!(finding.site.module, &app(&graph).key);
                     assert_eq!(finding.site.node, call_node(app(&graph), "join(["));
                 }

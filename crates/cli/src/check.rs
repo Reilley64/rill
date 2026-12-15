@@ -1,7 +1,10 @@
 use compiler::analysis::compilable::messages;
 use compiler::analysis::compilable::{
-    Blocker, Compilability, CompilableProgram, ProgramAnalysis, UNSUPPORTED_SHAPE,
+    Blocker, Compilability, ProgramAnalysis, TestCompilability, UNSUPPORTED_SHAPE,
 };
+#[cfg(feature = "llvm")]
+use compiler::analysis::compilable::{CompilableProgram, TestProgram};
+use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::{TypedReport, analyze_typed};
 use compiler::analysis::{AnalysisLimits, Statistics};
 use compiler::loader::{self, FailureKind, Graph, InstalledRequest, Limits};
@@ -16,19 +19,111 @@ pub const SOURCE_FAILURE: u8 = 1;
 pub const INVOCATION_ERROR: u8 = 2;
 pub const ANALYSIS_INCOMPLETE: u8 = 3;
 
-struct Diagnostic {
-    code: Option<&'static str>,
-    message: String,
-    span: Option<Span>,
+const INTERNAL_FAILURE: &str = "R9000";
+
+pub struct Diagnostic {
+    pub code: &'static str,
+    pub message: String,
+    pub help: Option<&'static str>,
+    pub span: Option<Span>,
+}
+
+pub trait Observer {
+    fn loaded(&mut self, graph: &Graph) -> Result<(), String>;
+    fn refused(&mut self, diagnostics: &[Diagnostic]);
+}
+
+struct Ignore;
+
+impl Observer for Ignore {
+    fn loaded(&mut self, _: &Graph) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn refused(&mut self, _: &[Diagnostic]) {}
 }
 
 pub fn run(entry: &str) -> ExitCode {
-    with_program(entry, |_, _, _| ExitCode::SUCCESS)
+    with_analysis(entry, false, |_, _, analysis, limits, observer| {
+        match (analysis.compilability(), analysis.test_compilability()) {
+            (Compilability::Compilable(_), TestCompilability::Testable(_)) => ExitCode::SUCCESS,
+            (program, tests) => refuse(
+                [
+                    match program {
+                        Compilability::Compilable(_) => None,
+                        Compilability::Blocked(blocker) => Some(blocker),
+                    },
+                    match tests {
+                        TestCompilability::Testable(_) => None,
+                        TestCompilability::Blocked(blocker) => Some(blocker),
+                    },
+                ]
+                .into_iter()
+                .flatten(),
+                limits,
+                observer,
+            ),
+        }
+    })
 }
 
+#[cfg(feature = "llvm")]
 pub fn with_program(
     entry: &str,
     compilable: impl FnOnce(&Graph, &TypedReport<'_>, &CompilableProgram<'_, '_>) -> ExitCode,
+) -> ExitCode {
+    with_analysis(
+        entry,
+        false,
+        |graph, typed, analysis, limits, observer| match analysis.compilability() {
+            Compilability::Compilable(program) => compilable(graph, typed, &program),
+            Compilability::Blocked(blocker) => refuse([blocker], limits, observer),
+        },
+    )
+}
+
+#[cfg(feature = "llvm")]
+pub fn with_test_program(
+    entry: &str,
+    observer: &mut dyn Observer,
+    testable: impl FnOnce(&Graph, &TypedReport<'_>, &TestProgram<'_, '_>) -> ExitCode,
+) -> ExitCode {
+    with_analysis_refusing(
+        entry,
+        true,
+        observer,
+        |graph, typed, analysis, limits, observer| match analysis.test_compilability() {
+            TestCompilability::Testable(program) => testable(graph, typed, &program),
+            TestCompilability::Blocked(blocker) => refuse([blocker], limits, observer),
+        },
+    )
+}
+
+fn with_analysis(
+    entry: &str,
+    test_mode: bool,
+    decide: impl FnOnce(
+        &Graph,
+        &TypedReport<'_>,
+        &ProgramAnalysis<'_, '_>,
+        AnalysisLimits,
+        &mut dyn Observer,
+    ) -> ExitCode,
+) -> ExitCode {
+    with_analysis_refusing(entry, test_mode, &mut Ignore, decide)
+}
+
+fn with_analysis_refusing(
+    entry: &str,
+    test_mode: bool,
+    observer: &mut dyn Observer,
+    decide: impl FnOnce(
+        &Graph,
+        &TypedReport<'_>,
+        &ProgramAnalysis<'_, '_>,
+        AnalysisLimits,
+        &mut dyn Observer,
+    ) -> ExitCode,
 ) -> ExitCode {
     if !Path::new(entry).is_file() {
         return invocation(&format!("entry '{}' is not a readable file", escape(entry)));
@@ -37,53 +132,96 @@ pub fn with_program(
         entry: entry.into(),
         target: HOST_TARGET.into(),
         options: Default::default(),
-        test_mode: false,
+        test_mode,
         limits: Limits::default(),
     };
     let graph = match loader::load_installed(request) {
         Ok(graph) => graph,
-        Err(failure) => return load_failure(failure),
+        Err(failure) => return load_failure(failure, observer),
     };
+    if let Err(message) = observer.loaded(&graph) {
+        return invocation(&message);
+    }
     let limits = AnalysisLimits::default();
     let typed = analyze_typed(&graph, limits);
     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
-    match analysis.compilability() {
-        Compilability::Compilable(program) => compilable(&graph, &typed, &program),
-        Compilability::Blocked(Blocker::Incomplete { site }) => reject(vec![Diagnostic {
-            code: Some(UNSUPPORTED_SHAPE),
-            message: "valid source whose shape the compiler cannot compile yet".into(),
-            span: Some(site.span.clone()),
-        }]),
-        Compilability::Blocked(Blocker::SourceRejected { findings }) => reject(
+    decide(&graph, &typed, &analysis, limits, observer)
+}
+
+fn same_place(left: &Site<'_>, right: &Site<'_>) -> bool {
+    left.span.snapshot().identity() == right.span.snapshot().identity()
+        && (left.span.start(), left.span.end()) == (right.span.start(), right.span.end())
+}
+
+fn refuse<'r, 'g: 'r>(
+    blockers: impl IntoIterator<Item = Blocker<'r, 'g>>,
+    limits: AnalysisLimits,
+    observer: &mut dyn Observer,
+) -> ExitCode {
+    let mut sites: Vec<Site<'g>> = Vec::new();
+    for blocker in blockers {
+        match blocker {
+            Blocker::Incomplete { site } => {
+                if !sites.iter().any(|known| same_place(known, &site)) {
+                    sites.push(site);
+                }
+            }
+            other => return blocked(other, limits, observer),
+        }
+    }
+    reject(
+        sites
+            .into_iter()
+            .map(|site| Diagnostic {
+                code: UNSUPPORTED_SHAPE,
+                message: "valid source whose shape the compiler cannot compile yet".into(),
+                help: None,
+                span: Some(site.span.clone()),
+            })
+            .collect(),
+        observer,
+    )
+}
+
+fn blocked(
+    blocker: Blocker<'_, '_>,
+    limits: AnalysisLimits,
+    observer: &mut dyn Observer,
+) -> ExitCode {
+    match blocker {
+        Blocker::Incomplete { .. } => unreachable!("an unsupported shape is reported by refuse"),
+        Blocker::SourceRejected { findings } => reject(
             findings
                 .into_iter()
                 .map(|finding| Diagnostic {
-                    code: Some(finding.code()),
+                    code: finding.code(),
                     message: messages::ownership(finding.code()).into(),
+                    help: None,
                     span: Some(finding.site.span.clone()),
                 })
                 .collect(),
+            observer,
         ),
-        Compilability::Blocked(Blocker::TypedRejected { findings }) => {
-            let mut diagnostics: Vec<_> = findings
-                .into_iter()
-                .map(|finding| Diagnostic {
-                    code: finding.code,
-                    message: finding.description.into(),
-                    span: Some(finding.site.span.clone()),
-                })
-                .collect();
-            if diagnostics.is_empty() {
-                diagnostics.push(Diagnostic {
-                    code: None,
-                    message: "the program is rejected for a finding this report does not locate"
-                        .into(),
-                    span: None,
-                });
+        Blocker::TypedRejected { findings } => {
+            if findings.is_empty() {
+                let (report, status) = unlocated_rejection();
+                eprint!("{report}");
+                return ExitCode::from(status);
             }
-            reject(diagnostics)
+            reject(
+                findings
+                    .into_iter()
+                    .map(|finding| Diagnostic {
+                        code: finding.code,
+                        message: finding.description.into(),
+                        help: finding.help,
+                        span: Some(finding.site.span.clone()),
+                    })
+                    .collect(),
+                observer,
+            )
         }
-        Compilability::Blocked(Blocker::TypedUnlocated { core_blockers }) => {
+        Blocker::TypedUnlocated { core_blockers } => {
             let reasons: Vec<&str> = core_blockers
                 .into_iter()
                 .map(messages::core_blocker)
@@ -93,9 +231,7 @@ pub fn with_program(
                 reasons.join("; ")
             ))
         }
-        Compilability::Blocked(Blocker::ResourceLimit { statistics }) => {
-            limit_reached(&exhausted(statistics, limits))
-        }
+        Blocker::ResourceLimit { statistics } => limit_reached(&exhausted(statistics, limits)),
     }
 }
 
@@ -116,7 +252,7 @@ fn exhausted(statistics: Statistics, limits: AnalysisLimits) -> String {
     }
 }
 
-fn load_failure(failure: loader::Failure) -> ExitCode {
+fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCode {
     match failure.kind {
         FailureKind::SourceRejected if !failure.findings.is_empty() => reject(
             failure
@@ -125,9 +261,11 @@ fn load_failure(failure: loader::Failure) -> ExitCode {
                 .map(|finding| Diagnostic {
                     code: finding.code,
                     message: finding.message,
+                    help: None,
                     span: finding.span,
                 })
                 .collect(),
+            observer,
         ),
         FailureKind::SourceRejected | FailureKind::InputFailure | FailureKind::SourceChanged => {
             let mut message = failure.message;
@@ -143,7 +281,7 @@ fn load_failure(failure: loader::Failure) -> ExitCode {
     }
 }
 
-fn reject(mut diagnostics: Vec<Diagnostic>) -> ExitCode {
+fn reject(mut diagnostics: Vec<Diagnostic>, observer: &mut dyn Observer) -> ExitCode {
     diagnostics.sort_by_key(|diagnostic| {
         diagnostic.span.as_ref().map(|span| {
             (
@@ -153,6 +291,7 @@ fn reject(mut diagnostics: Vec<Diagnostic>) -> ExitCode {
             )
         })
     });
+    observer.refused(&diagnostics);
     let mut report = String::new();
     for diagnostic in diagnostics.iter().take(PRIMARY_REPORT_LIMIT) {
         render(&mut report, diagnostic);
@@ -164,30 +303,47 @@ fn reject(mut diagnostics: Vec<Diagnostic>) -> ExitCode {
         );
     }
     eprint!("{report}");
-    ExitCode::from(SOURCE_FAILURE)
+    let internal = diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == INTERNAL_FAILURE);
+    ExitCode::from(if internal {
+        ANALYSIS_INCOMPLETE
+    } else {
+        SOURCE_FAILURE
+    })
+}
+
+fn unlocated_rejection() -> (String, u8) {
+    let mut report = String::new();
+    render(
+        &mut report,
+        &Diagnostic {
+            code: INTERNAL_FAILURE,
+            message: "the program is rejected for a finding this report does not locate".into(),
+            help: None,
+            span: None,
+        },
+    );
+    (report, ANALYSIS_INCOMPLETE)
 }
 
 fn render(report: &mut String, diagnostic: &Diagnostic) {
     let message = escape(&diagnostic.message);
-    match diagnostic.code {
-        Some(code) => writeln!(report, "error[{code}]: {message}"),
-        None => writeln!(report, "error: {message}"),
+    writeln!(report, "error[{}]: {message}", diagnostic.code).unwrap();
+    let gutter = diagnostic
+        .span
+        .as_ref()
+        .map_or(1, |span| excerpt(report, span));
+    if let Some(help) = diagnostic.help {
+        let _ = writeln!(report, "{} = help: {}", " ".repeat(gutter), escape(help));
     }
-    .unwrap();
-    let Some(span) = &diagnostic.span else {
-        return;
-    };
-    let identity = escape(span.snapshot().identity());
+}
+
+fn excerpt(report: &mut String, span: &Span) -> usize {
+    let _ = writeln!(report, " --> {}", location(span));
     let Some((start, _)) = span.coordinates() else {
-        let _ = writeln!(report, " --> {identity}:byte {}", span.start());
-        return;
+        return 1;
     };
-    let _ = writeln!(
-        report,
-        " --> {identity}:{}:{}",
-        start.line + 1,
-        start.scalar + 1
-    );
     let bytes = span.snapshot().bytes();
     let line_start = span.start() - start.utf8;
     let line_end = bytes[span.start()..]
@@ -209,6 +365,15 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
         " ".repeat(skipped.chars().count()),
         "^".repeat(width)
     );
+    number.len()
+}
+
+pub fn location(span: &Span) -> String {
+    let identity = escape(span.snapshot().identity());
+    match span.coordinates() {
+        Some((start, _)) => format!("{identity}:{}:{}", start.line + 1, start.scalar + 1),
+        None => format!("{identity}:byte {}", span.start()),
+    }
 }
 
 pub fn escape(text: &str) -> String {
@@ -241,4 +406,48 @@ fn incomplete(reason: &str) -> ExitCode {
 pub fn report_failure(message: &str, status: u8) -> ExitCode {
     eprintln!("rill: {}", escape(message));
     ExitCode::from(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rejection_with_no_location_is_an_internal_failure_with_status_three() {
+        let (report, status) = unlocated_rejection();
+        assert_eq!(
+            report,
+            "error[R9000]: the program is rejected for a finding this report does not locate\n"
+        );
+        assert_eq!(status, 3);
+    }
+
+    fn load_failure_with(code: &'static str) -> loader::Failure {
+        loader::Failure {
+            kind: FailureKind::SourceRejected,
+            path: None,
+            span: None,
+            message: String::new(),
+            findings: vec![loader::Finding {
+                code,
+                span: None,
+                message: "a finding".into(),
+                candidates: Vec::new(),
+                witnesses: Vec::new(),
+            }],
+            partial: Box::default(),
+        }
+    }
+
+    #[test]
+    fn a_loader_finding_with_the_internal_code_exits_3_and_a_source_finding_exits_1() {
+        assert_eq!(
+            load_failure(load_failure_with("R9000"), &mut Ignore),
+            ExitCode::from(ANALYSIS_INCOMPLETE)
+        );
+        assert_eq!(
+            load_failure(load_failure_with("R0001"), &mut Ignore),
+            ExitCode::from(SOURCE_FAILURE)
+        );
+    }
 }

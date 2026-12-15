@@ -715,8 +715,7 @@ fn a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed() {
                     error
                         .findings
                         .iter()
-                        .all(|f| f.code == Some("R0400")
-                            && f.message == "import has no public target"),
+                        .all(|f| f.code == "R0400" && f.message == "import has no public target"),
                     "{context}: {error:?}"
                 );
             }

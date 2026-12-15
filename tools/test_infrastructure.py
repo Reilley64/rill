@@ -1334,6 +1334,7 @@ class TestTaskTests(unittest.TestCase):
             "cargo fmt --all -- --check",
             "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings",
             "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings",
+            "cargo clippy --locked -p rill-runtime --features test-entry --all-targets -- -D warnings",
         ])
 
 
@@ -1419,6 +1420,55 @@ class StageTypedInstallationTests(unittest.TestCase):
             self.assertEqual(module.host_profile(), "x86_64-unknown-linux-gnu")
             self.assertEqual(module.host_profile(), "x86_64-unknown-linux-gnu")
         run.assert_called_once()
+
+    def stage_with_fake_cargo(self, llvm):
+        module = self.load()
+        with tempfile.TemporaryDirectory() as scratch:
+            built = Path(scratch)
+            for name in ["rill", "m4_8_installed", "librill_ownership.rlib"]:
+                (built / name).write_text(name)
+            for directory in ["product", "checking", "test-entry"]:
+                (built / directory).mkdir()
+                (built / directory / "librill_runtime.a").write_text(directory)
+            features = []
+
+            def cargo(command, **_):
+                stdout = []
+                if "--features" in command:
+                    feature = command[command.index("--features") + 1]
+                    features.append(feature)
+                    archive = f"{feature}/librill_runtime.a"
+                    stdout.append({"reason": "compiler-artifact", "target": {"name": "rill_runtime", "kind": ["staticlib"]},
+                                   "filenames": [str(built / archive)]})
+                else:
+                    stdout += [
+                        {"reason": "compiler-artifact", "target": {"name": "rill_runtime", "kind": ["staticlib"]},
+                         "filenames": [str(built / "product/librill_runtime.a")]},
+                        {"reason": "compiler-artifact", "package_id": "compiler 0", "target": {"name": "compiler", "kind": ["lib"]}},
+                        {"reason": "build-script-executed", "package_id": "compiler 0", "out_dir": str(built)},
+                        {"reason": "compiler-artifact", "target": {"name": "rill", "kind": ["bin"]}, "executable": str(built / "rill")},
+                        {"reason": "compiler-artifact", "target": {"name": "m4_8_installed", "kind": ["example"]},
+                         "executable": str(built / "m4_8_installed")},
+                    ]
+                return subprocess.CompletedProcess(command, 0, stdout="\n".join(json.dumps(record) for record in stdout))
+
+            prefix = built / "prefix"
+            with patch.object(module, "host_profile", return_value="x86_64-unknown-linux-gnu"), \
+                    patch.dict(os.environ, {"LLVM_SYS_231_PREFIX": scratch}), \
+                    patch("subprocess.run", side_effect=cargo):
+                module.stage(prefix, llvm)
+            runtime = prefix / "lib/rill/runtime/x86_64-unknown-linux-gnu"
+            staged = {path.name: path.read_text() for path in runtime.iterdir() if path.suffix == ".a"}
+            return staged, features
+
+    def test_the_test_runtime_archive_is_staged_beside_the_product_archive_in_every_staging(self):
+        for llvm in (True, False):
+            with self.subTest(llvm=llvm):
+                staged, features = self.stage_with_fake_cargo(llvm)
+                self.assertEqual(staged["librill_runtime.a"], "product")
+                self.assertEqual(staged["librill_runtime_test.a"], "test-entry")
+                self.assertEqual(staged.get("librill_runtime_checking.a"), "checking" if llvm else None)
+                self.assertIn("test-entry", features)
 
 
 if __name__ == "__main__":

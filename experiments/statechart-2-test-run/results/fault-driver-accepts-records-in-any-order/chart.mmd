@@ -1,0 +1,146 @@
+---
+title: "One rill test run: the test program and the driver"
+---
+stateDiagram-v2
+  direction LR
+  state "Legend" as legend {
+    lg0: Breaks ExpectationsRunInTestOrder or ProgramFinishesOnlyAfterEveryExpectation or RecordsSentInTestOrder or ReportInTestOrder or StatusSummaryAndRecordsAgree or SuccessOnlyWhenEveryExpectationPassed
+    lg1: Breaks ExpectationsRunInTestOrder or ProgramFinishesOnlyAfterEveryExpectation or RecordsSentInTestOrder or ReportInTestOrder or StatusSummaryAndRecordsAgree or SuccessOnlyWhenEveryExpectationPassed in some cases
+    lg2: Path to the ExpectationsRunInTestOrder or ProgramFinishesOnlyAfterEveryExpectation or RecordsSentInTestOrder or ReportInTestOrder or StatusSummaryAndRecordsAgree or SuccessOnlyWhenEveryExpectationPassed bug
+  }
+  class lg0 breaks
+  class lg1 mayBreak
+  class lg2 bugPath
+  state "At the same time" as all {
+    state "Test program" as r0 {
+      s0: Not started
+      s1: Started: startup skipped
+      s2: Evaluating expectation 1
+      s3: Evaluating expectation 2
+      s4: Ended by a panic (status 101), nothing cleaned
+      s5: Expectation 1 is false: temporaries live, nothing sent
+      s6: Expectation 1 is true: temporaries live, nothing sent
+      s7: Expectation 2 is false: temporaries live, nothing sent
+      s8: Expectation 2 is true: temporaries live, nothing sent
+      s9: Expectation 1 is false: temporaries cleaned, result not yet sent
+      s10: Expectation 1 is true: temporaries cleaned, result not yet sent
+      s11: Expectation 2 is false: temporaries cleaned, result not yet sent
+      s12: Expectation 2 is true: temporaries cleaned, result not yet sent
+      s13: Expectation 1 done
+      s14: Expectation 2 done
+      s15: Summary sent
+      s16: Exited with status 0
+      [*] --> s0
+      s0 --> s1: the test program starts, startup is skipped [when Building the test program]
+      s1 --> s2: expectation 1 starts
+      s1 --> s3: expectation 2 starts
+      s2 --> s4: a panic begins
+      s2 --> s5: the expression is false
+      s2 --> s6: the expression is true
+      s3 --> s4: a panic begins
+      s3 --> s7: the expression is false
+      s3 --> s8: the expression is true
+      s5 --> s9: the temporaries are cleaned up
+      s6 --> s10: the temporaries are cleaned up
+      s7 --> s11: the temporaries are cleaned up
+      s8 --> s12: the temporaries are cleaned up
+      s9 --> s13: the program sends one failure
+      s10 --> s13: the program sends a pass
+      s11 --> s14: the program sends one failure
+      s12 --> s14: the program sends a pass
+      s13 --> s3: expectation 2 starts
+      s14 --> s15: the program sends its summary
+      s15 --> s16: the program exits with status 0
+    }
+    --
+    state "Driver" as r1 {
+      s17: Checking the arguments
+      s18: Checking the source
+      s19: Building the test program
+      s20: Reading#59; report: no result
+      s21: Exit 1: the run ended early#59; report: no result#59; counts: 0 evaluated, 0 passed, 0 failed
+      s22: Reading#59; report: 1 failed
+      s23: Reading#59; report: 1 passed
+      s24: Reading#59; report: 2 failed
+      s25: Reading#59; report: 2 passed
+      s26: Reading#59; report: 2 failed, summary read
+      s27: Reading#59; report: 2 passed, summary read
+      s28: Exit 1: the run ended early#59; report: 1 failed#59; counts: 1 evaluated, 0 passed, 1 failed
+      s29: Exit 1: the run ended early#59; report: 1 passed#59; counts: 1 evaluated, 1 passed, 0 failed
+      s30: Exit 1: an expectation was false#59; report: 2 failed#59; counts: 1 evaluated, 0 passed, 1 failed
+      s31: Exit 0: every expectation ran and passed#59; report: 2 passed#59; counts: 1 evaluated, 1 passed, 0 failed
+      s32: Reading#59; report: 1 failed, 2 failed
+      s33: Reading#59; report: 1 failed, 2 passed
+      s34: Reading#59; report: 1 passed, 2 failed
+      s35: Reading#59; report: 1 passed, 2 passed
+      s36: Reading#59; report: 1 failed, 2 failed, summary read
+      s37: Reading#59; report: 1 failed, 2 passed, summary read
+      s38: Reading#59; report: 1 passed, 2 failed, summary read
+      s39: Reading#59; report: 1 passed, 2 passed, summary read
+      s40: Exit 1: an expectation was false#59; report: 1 failed, 2 failed#59; counts: 2 evaluated, 0 passed, 2 failed
+      s41: Exit 1: an expectation was false#59; report: 1 failed, 2 passed#59; counts: 2 evaluated, 1 passed, 1 failed
+      s42: Exit 1: an expectation was false#59; report: 1 passed, 2 failed#59; counts: 2 evaluated, 1 passed, 1 failed
+      s43: Exit 0: every expectation ran and passed#59; report: 1 passed, 2 passed#59; counts: 2 evaluated, 2 passed, 0 failed
+      [*] --> s17
+      s17 --> s18: the arguments are valid
+      s18 --> s19: the check passes
+      s19 --> s20: the test program starts, startup is skipped
+      s20 --> s21: the pipe closes before the summary, the program ended with status 101 [when Ended by a panic (status 101), nothing cleaned]
+      s20 --> s22: the driver reads a failure [unless Evaluating expectation 1 or Expectation 1 is false: temporaries cleaned, result not yet sent or Expectation 1 is false: temporaries live, nothing sent or Expectation 1 is true: temporaries cleaned, result not yet sent or Expectation 1 is true: temporaries live, nothing sent or Started: startup skipped]
+      s20 --> s23: the driver reads a pass [unless Evaluating expectation 1 or Expectation 1 is false: temporaries cleaned, result not yet sent or Expectation 1 is false: temporaries live, nothing sent or Expectation 1 is true: temporaries cleaned, result not yet sent or Expectation 1 is true: temporaries live, nothing sent or Started: startup skipped]
+      s20 --> s24: the driver reads a failure [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s20 --> s25: the driver reads a pass [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s24 --> s26: the driver reads the summary [unless Expectation 2 done]
+      s25 --> s27: the driver reads the summary [unless Expectation 2 done]
+      s22 --> s28: the pipe closes before the summary, the program ended with status 101 [when Ended by a panic (status 101), nothing cleaned]
+      s23 --> s29: the pipe closes before the summary, the program ended with status 101 [when Ended by a panic (status 101), nothing cleaned]
+      s26 --> s30: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s27 --> s31: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s22 --> s32: the driver reads a failure [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s22 --> s33: the driver reads a pass [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s23 --> s34: the driver reads a failure [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s23 --> s35: the driver reads a pass [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s32 --> s36: the driver reads the summary [unless Expectation 2 done]
+      s33 --> s37: the driver reads the summary [unless Expectation 2 done]
+      s34 --> s38: the driver reads the summary [unless Expectation 2 done]
+      s35 --> s39: the driver reads the summary [unless Expectation 2 done]
+      s36 --> s40: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s37 --> s41: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s38 --> s42: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s39 --> s43: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+    }
+  }
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  class s0 bugPath
+  class s1 bugPath
+  class s3 mayBreak
+  class s3 bugPath
+  class s4 mayBreak
+  class s7 mayBreak
+  class s8 mayBreak
+  class s8 bugPath
+  class s11 mayBreak
+  class s12 mayBreak
+  class s12 bugPath
+  class s14 mayBreak
+  class s14 bugPath
+  class s15 mayBreak
+  class s15 bugPath
+  class s16 mayBreak
+  class s16 bugPath
+  class s17 bugPath
+  class s18 bugPath
+  class s19 bugPath
+  class s20 mayBreak
+  class s20 bugPath
+  class s21 mayBreak
+  class s24 breaks
+  class s25 breaks
+  class s25 bugPath
+  class s26 breaks
+  class s27 breaks
+  class s27 bugPath
+  class s30 breaks
+  class s31 breaks
+  class s31 bugPath

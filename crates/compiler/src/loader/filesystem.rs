@@ -315,7 +315,7 @@ pub(super) fn escape(path: &Path) -> Failure {
     let mut error = failure(FailureKind::SourceRejected, "path escapes selected origin");
     error.path = Some(path.to_path_buf());
     error.findings.push(Finding {
-        code: Some("R0404"),
+        code: "R0404",
         span: None,
         message: error.message.clone(),
         candidates: Vec::new(),

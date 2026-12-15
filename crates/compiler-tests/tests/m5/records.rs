@@ -2670,7 +2670,7 @@ fn owned_record_projections() {
                     .bodies()
                     .findings()
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0304"))
+                    .any(|f| f.kind.code() == "R0304")
             );
         },
     );

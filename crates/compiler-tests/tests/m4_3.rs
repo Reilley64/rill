@@ -473,7 +473,7 @@ fn never_operands_do_not_erase_intermediate_declared_result_mismatches() {
                 .partial
                 .findings
                 .iter()
-                .any(|f| f.kind.code() == Some("R0101"))
+                .any(|f| f.kind.code() == "R0101")
         );
     });
     inspect("function f(): bool { return 1; }", |_, result| {
@@ -483,7 +483,7 @@ fn never_operands_do_not_erase_intermediate_declared_result_mismatches() {
                 .partial
                 .findings
                 .iter()
-                .any(|f| f.kind.code() == Some("R0003"))
+                .any(|f| f.kind.code() == "R0003")
         );
     });
 }
@@ -548,7 +548,7 @@ fn unresolved_family_calls_keep_canonical_identity_without_false_missing_literal
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0003"))
+                    .any(|f| f.kind.code() == "R0003")
             );
         },
     );
@@ -563,7 +563,7 @@ fn unresolved_family_calls_keep_canonical_identity_without_false_missing_literal
         .partial
         .findings
         .iter()
-        .find(|f| f.kind.code() == Some("R0401"))
+        .find(|f| f.kind.code() == "R0401")
         .unwrap();
     assert_eq!(private.bindings.len(), 2);
     assert_eq!(private.bindings[0].name, "u");
@@ -613,7 +613,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0002"))
+                    .any(|f| f.kind.code() == "R0002")
             );
         });
         if let Some(minimum) = minimum {
@@ -635,7 +635,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0003"))
+                    .any(|f| f.kind.code() == "R0003")
             );
         });
     }
@@ -653,7 +653,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0002"))
+                    .any(|f| f.kind.code() == "R0002")
             );
         });
     }
@@ -668,7 +668,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0100"))
+                    .any(|f| f.kind.code() == "R0100")
             );
         });
     }
@@ -784,15 +784,15 @@ fn finite_return_and_guard_proofs_keep_static_errors_and_actual_loop_targets() {
         ),
         (
             "function f(): void { break; }",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::TransferWithoutLoop,
         ),
         (
             "function f(): void { continue; }",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::TransferWithoutLoop,
         ),
         (
             "return;",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::ReturnWithoutFunction,
         ),
         (
             "function f(): void { return; let x = 128i8; }",
@@ -871,7 +871,7 @@ fn failed_initializers_preserve_binder_causes_and_do_not_invent_missing_names() 
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0400"))
+                    .any(|f| f.kind.code() == "R0400")
             );
         });
     }
@@ -885,7 +885,7 @@ fn failed_initializers_preserve_binder_causes_and_do_not_invent_missing_names() 
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0502"))
+                    .any(|f| f.kind.code() == "R0502")
             );
         });
     }
@@ -905,7 +905,7 @@ fn failed_initializers_preserve_binder_causes_and_do_not_invent_missing_names() 
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0100"))
+                    .any(|f| f.kind.code() == "R0100")
             );
         },
     );
@@ -1053,7 +1053,7 @@ fn limits_are_inclusive_and_resource_exhaustion_retains_known_findings() {
             .partial
             .findings
             .iter()
-            .any(|f| f.kind.code() == Some("R0002"))
+            .any(|f| f.kind.code() == "R0002")
     );
 }
 
@@ -1107,7 +1107,7 @@ fn permitted_unimplemented_type_relations_are_not_fabricated_mismatches() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0100"))
+                    .any(|f| f.kind.code() == "R0100")
             );
         });
     }
@@ -1205,7 +1205,7 @@ fn imported_startup_is_checked_in_both_modes_and_local_copy_names_gain_no_core_r
                 .partial
                 .findings
                 .iter()
-                .any(|f| f.site.module.path == "util.rill" && f.kind.code() == Some("R0002"))
+                .any(|f| f.site.module.path == "util.rill" && f.kind.code() == "R0002")
         );
         let call = failure
             .partial

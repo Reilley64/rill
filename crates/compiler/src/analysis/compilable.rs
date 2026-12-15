@@ -11,19 +11,20 @@
 pub mod capability;
 pub mod messages;
 
-use super::conversions::RegistrationIssueKind;
 use super::declarations::Budget;
 use super::ordinary::DeclarationIssue;
 use super::{
     AnalysisLimits, Declaration, Statistics,
     ownership::{
         Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
-        GraphReport, Mir, RootReport, analyze_ownership,
+        GraphReport, Mir, RootReport, Terminator, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
 };
-use crate::loader::{DeclarationId, Graph, ModuleKey, Origin, keyed, keyed::PathMap};
+use crate::loader::{
+    DeclarationId, DeclarationKind, Graph, ModuleKey, Origin, keyed, keyed::PathMap,
+};
 use crate::source::Span;
 use capability::{
     Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance, same_declaration,
@@ -37,6 +38,7 @@ type Work<T> = Result<T, ()>;
 /// yet. It is not a source error: report it for [`Blocker::Incomplete`] under
 /// driver status 1, with the blocking span.
 pub const UNSUPPORTED_SHAPE: &str = "R0605";
+const CLOSED_CONSTRUCTOR_REPLACED: &str = "R0503";
 
 /// The answer to "may this program be compiled?".
 #[derive(Debug)]
@@ -68,20 +70,20 @@ pub enum Blocker<'r, 'g> {
     /// locate. A typed report that could not finish but published located
     /// findings blocks here too: a finding is never reported as
     /// [`UNSUPPORTED_SHAPE`]. Every kind of finding typed analysis rejects on
-    /// is located, a finding the language gives no code included.
+    /// is located.
     TypedRejected { findings: Vec<TypedFinding<'g>> },
     /// Typed analysis could not finish and published no site to name. Report
     /// it as an incomplete analysis, not as [`UNSUPPORTED_SHAPE`].
     TypedUnlocated { core_blockers: Vec<CoreBlocker> },
 }
 
-/// A finding of typed analysis: its code, where it is and what it is. A
-/// finding the language gives no code has none, and is reported without one.
+/// A finding of typed analysis: its code, where it is and what it is.
 #[derive(Debug)]
 pub struct TypedFinding<'g> {
-    pub code: Option<&'static str>,
+    pub code: &'static str,
     pub site: Place<'g>,
     pub description: &'static str,
+    pub help: Option<&'static str>,
 }
 
 /// The source text a typed finding points at.
@@ -150,6 +152,59 @@ impl<'r, 'g> CompilableProgram<'r, 'g> {
     }
 }
 
+/// The answer to "may this program's expectations be run as tests?".
+#[derive(Debug)]
+pub enum TestCompilability<'r, 'g> {
+    Testable(TestProgram<'r, 'g>),
+    Blocked(Blocker<'r, 'g>),
+}
+
+/// One expectation of the loaded program, with its checked body and the
+/// expression it asserts.
+#[derive(Debug)]
+pub struct Expectation<'r, 'g> {
+    body: CheckedBody<'r, 'g>,
+    expression: Site<'g>,
+}
+
+impl<'r, 'g> Expectation<'r, 'g> {
+    pub fn body(&self) -> &CheckedBody<'r, 'g> {
+        &self.body
+    }
+    /// The span of the expression the expectation asserts, as written
+    /// (grouping included), without `expect` and the semicolon.
+    pub fn span(&self) -> &'g Span {
+        self.expression.span
+    }
+    pub fn text(&self) -> std::borrow::Cow<'g, str> {
+        String::from_utf8_lossy(self.span().bytes())
+    }
+}
+
+/// Every expectation of the loaded program and every body they reach.
+#[derive(Debug)]
+pub struct TestProgram<'r, 'g> {
+    expectations: Vec<Expectation<'r, 'g>>,
+    functions: Vec<CheckedBody<'r, 'g>>,
+    shapes: BTreeSet<Shape>,
+    statistics: Statistics,
+}
+
+impl<'r, 'g> TestProgram<'r, 'g> {
+    pub fn expectations(&self) -> &[Expectation<'r, 'g>] {
+        &self.expectations
+    }
+    pub fn functions(&self) -> &[CheckedBody<'r, 'g>] {
+        &self.functions
+    }
+    pub fn shapes(&self) -> &BTreeSet<Shape> {
+        &self.shapes
+    }
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+}
+
 /// The front end of one loaded program, read by the compilable-program rule:
 /// the typed report and, when typed analysis granted a receipt, the ownership
 /// graph built from it.
@@ -187,6 +242,23 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
                 match typed_blocker(self.typed, &mut budget) {
                     Ok(blocker) => Compilability::Blocked(blocker),
                     Err(()) => spent(&budget),
+                }
+            }
+        }
+    }
+
+    /// Decide once for the whole front end whether the expectations may be run
+    /// as tests.
+    pub fn test_compilability(&self) -> TestCompilability<'_, 'g> {
+        match &self.ownership {
+            Some(report) => compilable_tests(self.graph, self.typed, report, self.limits),
+            None => {
+                let mut budget = budget(self.limits);
+                match typed_blocker(self.typed, &mut budget) {
+                    Ok(blocker) => TestCompilability::Blocked(blocker),
+                    Err(()) => TestCompilability::Blocked(Blocker::ResourceLimit {
+                        statistics: budget.statistics,
+                    }),
                 }
             }
         }
@@ -296,6 +368,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 code: finding.kind.code(),
                 site: finding.site.into(),
                 description: messages::scalar(finding.kind),
+                help: messages::scalar_help(finding.kind),
             },
         )?;
     }
@@ -304,12 +377,13 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: None,
+                code: finding.kind.code(),
                 site: Place {
                     module: finding.module,
                     span: finding.span,
                 },
                 description: messages::annotation(finding.kind),
+                help: None,
             },
         )?;
     }
@@ -318,9 +392,10 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: Some(finding.code()),
+                code: finding.code(),
                 site: finding.site.into(),
                 description: messages::interface(finding.kind),
+                help: None,
             },
         )?;
     }
@@ -329,14 +404,18 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: Some(discard.code()),
+                code: discard.code(),
                 site: discard.discard.into(),
                 description: messages::discard(discard.kind),
+                help: None,
             },
         )?;
     }
     for issue in declaration_issues {
         budget.step(1)?;
+        let Some(code) = issue.code() else {
+            continue;
+        };
         match issue {
             DeclarationIssue::DuplicateMembers { members, .. } => {
                 for member in members.iter().skip(1) {
@@ -344,9 +423,10 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: None,
+                            code,
                             site: declaration_place(member),
                             description: messages::DUPLICATE_MEMBER,
+                            help: None,
                         },
                     )?;
                 }
@@ -355,9 +435,10 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: None,
+                    code,
                     site: declaration_place(declaration),
                     description: messages::PRELUDE_SIGNATURE,
+                    help: None,
                 },
             )?,
             DeclarationIssue::InlineCycle { steps } => {
@@ -366,9 +447,10 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: Some("R0406"),
+                            code,
                             site: declaration_place(step.member),
                             description: messages::INLINE_CYCLE,
+                            help: None,
                         },
                     )?;
                 }
@@ -380,19 +462,20 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
         budget.step(1)?;
         for issue in &family.issues {
             budget.step(1)?;
-            if issue.kind == RegistrationIssueKind::IncompleteSignature {
+            let Some(code) = issue.kind.code() else {
                 continue;
-            }
+            };
             add(
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: issue.kind.code(),
+                    code,
                     site: Place {
                         module: &issue.declaration.module,
                         span: issue.span,
                     },
                     description: messages::registration(issue.kind),
+                    help: None,
                 },
             )?;
         }
@@ -410,9 +493,10 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: Some(code),
+                code,
                 site: declaration_place(implementation),
                 description: messages::OVERLAP,
+                help: None,
             },
         )?;
     }
@@ -423,9 +507,10 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: Some(overlap.code()),
+                    code: overlap.code(),
                     site: declaration_place(overlap.implementation),
                     description: messages::OVERLAP,
+                    help: None,
                 },
             )?;
         }
@@ -446,12 +531,13 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: None,
+                    code: CLOSED_CONSTRUCTOR_REPLACED,
                     site: Place {
                         module: &module.key,
                         span: &module.syntax.nodes[registration.signature_node].span,
                     },
                     description: messages::CONSTRUCTOR_REGISTRATION,
+                    help: None,
                 },
             )?;
         }
@@ -547,6 +633,71 @@ fn index<'g>(
     Ok(index)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Walk {
+    Unvisited,
+    Open,
+    Done,
+}
+
+fn closing_call<'g>(
+    report: &GraphReport<'g>,
+    starts: &[usize],
+    sources: &PathMap<&'g DeclarationId, usize>,
+    budget: &mut Budget,
+) -> Work<Option<Site<'g>>> {
+    budget.reserve(report.roots().len())?;
+    let mut walk = vec![Walk::Unvisited; report.roots().len()];
+    budget.reserve(1)?;
+    let mut path: Vec<(usize, usize)> = Vec::new();
+    for &start in starts {
+        if walk[start] != Walk::Unvisited {
+            continue;
+        }
+        walk[start] = Walk::Open;
+        path.push((start, 0));
+        if let Some(site) = closing_walk(report, sources, &mut walk, &mut path, budget)? {
+            return Ok(Some(site));
+        }
+    }
+    Ok(None)
+}
+
+fn closing_walk<'g>(
+    report: &GraphReport<'g>,
+    sources: &PathMap<&'g DeclarationId, usize>,
+    walk: &mut [Walk],
+    path: &mut Vec<(usize, usize)>,
+    budget: &mut Budget,
+) -> Work<Option<Site<'g>>> {
+    while let Some((at, edge)) = path.last_mut() {
+        budget.step(1)?;
+        let at = *at;
+        let Some(dependency) = report.roots()[at].dependencies().get(*edge) else {
+            walk[at] = Walk::Done;
+            path.pop();
+            continue;
+        };
+        *edge += 1;
+        if !matches!(follow(dependency), Ok(Follow::Body)) {
+            continue;
+        }
+        let Some(&callee) = sources.get(dependency.declaration, budget)? else {
+            continue;
+        };
+        match walk[callee] {
+            Walk::Open => return Ok(Some(dependency.site)),
+            Walk::Done => {}
+            Walk::Unvisited => {
+                walk[callee] = Walk::Open;
+                budget.reserve(1)?;
+                path.push((callee, 0));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Decide whether the program that `report` describes may be compiled.
 /// `graph` is the loaded graph the report was built from; it names the entry
 /// whose startup is the program's start. `typed` is the typed report the
@@ -562,19 +713,21 @@ pub fn compilable_program<'r, 'g>(
     decide(graph, typed, report, &mut budget).unwrap_or_else(|()| spent(&budget))
 }
 
-fn decide<'r, 'g>(
-    graph: &Graph,
-    typed: &TypedReport<'g>,
-    report: &'r GraphReport<'g>,
-    budget: &mut Budget,
-) -> Work<Compilability<'r, 'g>> {
-    let limit = || {
-        Compilability::Blocked(Blocker::ResourceLimit {
-            statistics: report.statistics(),
-        })
-    };
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Program,
+    Tests,
+}
+
+fn limit<'r, 'g>(report: &GraphReport<'g>) -> Blocker<'r, 'g> {
+    Blocker::ResourceLimit {
+        statistics: report.statistics(),
+    }
+}
+
+fn gate<'r, 'g>(report: &'r GraphReport<'g>, budget: &mut Budget) -> Work<Option<Blocker<'r, 'g>>> {
     match report.completion() {
-        GraphCompletion::ResourceLimit => return Ok(limit()),
+        GraphCompletion::ResourceLimit => return Ok(Some(limit(report))),
         GraphCompletion::SourceRejected if !report.findings().is_empty() => {
             let found = report.findings();
             budget.reserve(found.len())?;
@@ -583,9 +736,21 @@ fn decide<'r, 'g>(
             findings.sort_by(|a, b| {
                 (site_order(&a.site), a.code()).cmp(&(site_order(&b.site), b.code()))
             });
-            return Ok(Compilability::Blocked(Blocker::SourceRejected { findings }));
+            return Ok(Some(Blocker::SourceRejected { findings }));
         }
         GraphCompletion::SourceRejected | GraphCompletion::Incomplete => {}
+    }
+    Ok(None)
+}
+
+fn decide<'r, 'g>(
+    graph: &Graph,
+    typed: &TypedReport<'g>,
+    report: &'r GraphReport<'g>,
+    budget: &mut Budget,
+) -> Work<Compilability<'r, 'g>> {
+    if let Some(blocker) = gate(report, budget)? {
+        return Ok(Compilability::Blocked(blocker));
     }
     let entry = graph.request().entry.file_name();
     let mut start = None;
@@ -602,28 +767,69 @@ fn decide<'r, 'g>(
     }
     let start = start.expect("a finished graph report has a startup root for the entry module");
 
+    let (bodies, shapes) = match reach(graph, typed, report, &[start], Mode::Program, budget)? {
+        Ok(reached) => reached,
+        Err(blocker) => return Ok(Compilability::Blocked(blocker)),
+    };
+
+    budget.reserve(bodies.len())?;
+    let mut startup = None;
+    let mut functions = Vec::with_capacity(bodies.len());
+    for (node, body) in bodies {
+        match node {
+            Node::Source(at) if at == start => startup = Some(body),
+            Node::Source(_) => functions.push(body),
+            Node::Disposer(_) => unreachable!("a disposer is not admitted"),
+        }
+    }
+    Ok(Compilability::Compilable(CompilableProgram {
+        startup: startup.expect("the walk starts at the startup"),
+        functions,
+        shapes,
+        statistics: budget.statistics,
+    }))
+}
+
+type Reached<'r, 'g> = (Vec<(Node, CheckedBody<'r, 'g>)>, BTreeSet<Shape>);
+
+fn reach<'r, 'g>(
+    graph: &Graph,
+    typed: &TypedReport<'g>,
+    report: &'r GraphReport<'g>,
+    roots: &[usize],
+    mode: Mode,
+    budget: &mut Budget,
+) -> Work<Result<Reached<'r, 'g>, Blocker<'r, 'g>>> {
     let sources = index(report.roots(), budget)?;
     let disposers = index(report.active_disposers(), budget)?;
 
     budget.reserve(report.roots().len())?;
-    let mut seen_sources = vec![false; report.roots().len()];
+    let mut seen_sources: Vec<Option<usize>> = vec![None; report.roots().len()];
     budget.reserve(report.active_disposers().len())?;
     let mut seen_disposers = vec![false; report.active_disposers().len()];
-    seen_sources[start] = true;
-    budget.reserve(1)?;
-    let mut queue = VecDeque::from([Node::Source(start)]);
+    budget.reserve(roots.len())?;
+    let mut queue = VecDeque::new();
+    for (order, &root) in roots.iter().enumerate() {
+        seen_sources[root] = Some(order);
+        queue.push_back(Node::Source(root));
+    }
+    let mut discovered = roots.len();
     let mut bodies: Vec<(Node, CheckedBody<'r, 'g>)> = Vec::new();
+    let mut backward = false;
+    let mut visiting = 0;
     while let Some(node) = queue.pop_front() {
         budget.step(1)?;
+        let current = visiting;
+        visiting += 1;
         let root = match node {
             Node::Source(at) => &report.roots()[at],
             Node::Disposer(at) => &report.active_disposers()[at],
         };
         let mir = match (root.completion(), root.mir()) {
             (Completion::Checked, Some(mir)) => mir,
-            (Completion::ResourceLimit, _) => return Ok(limit()),
+            (Completion::ResourceLimit, _) => return Ok(Err(limit(report))),
             _ => {
-                return Ok(Compilability::Blocked(Blocker::Incomplete {
+                return Ok(Err(Blocker::Incomplete {
                     site: root.blocked_at().unwrap_or(root.site()),
                 }));
             }
@@ -634,7 +840,7 @@ fn decide<'r, 'g>(
             budget.step(1)?;
             let next = match follow(dependency) {
                 Err(site) => {
-                    return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
+                    return Ok(Err(Blocker::Incomplete { site }));
                 }
                 Ok(Follow::Lowered) => {
                     if let DependencyContract::ListElementDisposal {
@@ -646,7 +852,7 @@ fn decide<'r, 'g>(
                             None => false,
                         }
                     {
-                        return Ok(Compilability::Blocked(Blocker::Incomplete {
+                        return Ok(Err(Blocker::Incomplete {
                             site: dependency.site,
                         }));
                     }
@@ -663,15 +869,25 @@ fn decide<'r, 'g>(
                 if typed.env_bridge(dependency.declaration).is_some() {
                     continue;
                 }
-                return Ok(Compilability::Blocked(Blocker::Incomplete {
+                return Ok(Err(Blocker::Incomplete {
                     site: dependency.site,
                 }));
             };
-            let seen = match next {
-                Node::Source(at) => &mut seen_sources[at],
-                Node::Disposer(at) => &mut seen_disposers[at],
+            let first_seen = match next {
+                Node::Source(at) => match seen_sources[at] {
+                    Some(order) => {
+                        backward |= order <= current;
+                        false
+                    }
+                    None => {
+                        seen_sources[at] = Some(discovered);
+                        true
+                    }
+                },
+                Node::Disposer(at) => !std::mem::replace(&mut seen_disposers[at], true),
             };
-            if !std::mem::replace(seen, true) {
+            if first_seen {
+                discovered += 1;
                 budget.reserve(1)?;
                 queue.push_back(next);
             }
@@ -689,36 +905,119 @@ fn decide<'r, 'g>(
         budget.step(1)?;
         let unadmitted = match node {
             Node::Disposer(_) => Some(body.site()),
-            Node::Source(_) => first_unadmitted(body, at, &facts, &mut shapes, budget)?,
+            Node::Source(_) => first_unadmitted(body, at, mode, &facts, &mut shapes, budget)?,
         };
         if let Some(site) = unadmitted {
-            return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
+            return Ok(Err(Blocker::Incomplete { site }));
         }
     }
-    if shapes.generic {
-        let at = bodies
-            .iter()
-            .position(|(node, _)| matches!(node, Node::Source(at) if *at == start))
-            .expect("the walk starts at the startup");
-        if let Some(site) = first_unadmitted_instance(&bodies, at, &facts, &mut shapes, budget)? {
-            return Ok(Compilability::Blocked(Blocker::Incomplete { site }));
-        }
+    if shapes.generic
+        && let Some(site) =
+            first_unadmitted_instance(&bodies, 0..roots.len(), &facts, &mut shapes, budget)?
+    {
+        return Ok(Err(Blocker::Incomplete { site }));
     }
+    if backward && let Some(site) = closing_call(report, roots, &sources, budget)? {
+        return Ok(Err(Blocker::Incomplete { site }));
+    }
+    Ok(Ok((bodies, shapes.into_set())))
+}
 
+/// Decide whether the expectations of the program that `report` describes may
+/// be run as tests. The startup is not a root. `graph`, `typed` and `limits`
+/// are as for [`compilable_program`]; each mode builds a fresh budget from the
+/// same limits.
+pub fn compilable_tests<'r, 'g>(
+    graph: &Graph,
+    typed: &TypedReport<'g>,
+    report: &'r GraphReport<'g>,
+    limits: AnalysisLimits,
+) -> TestCompilability<'r, 'g> {
+    let mut budget = budget(limits);
+    match decide_tests(graph, typed, report, &mut budget) {
+        Ok(decision) => decision,
+        Err(()) => TestCompilability::Blocked(Blocker::ResourceLimit {
+            statistics: budget.statistics,
+        }),
+    }
+}
+
+fn expectation_order<'a>(root: &RootReport<'a>) -> (Origin, &'a String, usize) {
+    match root.owner() {
+        BodyOwner::Declaration(id) => (id.module.origin, &id.module.path, id.start),
+        BodyOwner::Startup => unreachable!("an expectation root is a declaration"),
+    }
+}
+
+fn expectation_roots<'g>(report: &GraphReport<'g>, budget: &mut Budget) -> Work<Vec<usize>> {
+    let mut found = Vec::new();
+    for (at, root) in report.roots().iter().enumerate() {
+        budget.step(1)?;
+        if matches!(root.owner(), BodyOwner::Declaration(id) if id.kind == DeclarationKind::Expectation)
+        {
+            budget.reserve(1)?;
+            found.push(at);
+        }
+    }
+    charge_sort(
+        found.iter().map(|&at| match report.roots()[at].owner() {
+            BodyOwner::Declaration(id) => &id.module,
+            BodyOwner::Startup => unreachable!("an expectation root is a declaration"),
+        }),
+        budget,
+    )?;
+    found.sort_by(|&a, &b| {
+        expectation_order(&report.roots()[a]).cmp(&expectation_order(&report.roots()[b]))
+    });
+    Ok(found)
+}
+
+fn decide_tests<'r, 'g>(
+    graph: &Graph,
+    typed: &TypedReport<'g>,
+    report: &'r GraphReport<'g>,
+    budget: &mut Budget,
+) -> Work<TestCompilability<'r, 'g>> {
+    if let Some(blocker) = gate(report, budget)? {
+        return Ok(TestCompilability::Blocked(blocker));
+    }
+    let roots = expectation_roots(report, budget)?;
+    if roots.is_empty() {
+        return Ok(TestCompilability::Testable(TestProgram {
+            expectations: Vec::new(),
+            functions: Vec::new(),
+            shapes: BTreeSet::new(),
+            statistics: budget.statistics,
+        }));
+    }
+    let (bodies, shapes) = match reach(graph, typed, report, &roots, Mode::Tests, budget)? {
+        Ok(reached) => reached,
+        Err(blocker) => return Ok(TestCompilability::Blocked(blocker)),
+    };
     budget.reserve(bodies.len())?;
-    let mut startup = None;
-    let mut functions = Vec::with_capacity(bodies.len());
-    for (node, body) in bodies {
+    let mut expectations = Vec::with_capacity(roots.len());
+    let mut functions = Vec::with_capacity(bodies.len() - roots.len());
+    for (at, (node, body)) in bodies.into_iter().enumerate() {
         match node {
-            Node::Source(at) if at == start => startup = Some(body),
+            Node::Source(_) if at < roots.len() => {
+                budget.step(body.mir().blocks.len())?;
+                let expression = body
+                    .mir()
+                    .blocks
+                    .iter()
+                    .find(|block| matches!(block.terminator, Terminator::FinishExpectation))
+                    .expect("a checked expectation ends in FinishExpectation")
+                    .site;
+                expectations.push(Expectation { body, expression })
+            }
             Node::Source(_) => functions.push(body),
             Node::Disposer(_) => unreachable!("a disposer is not admitted"),
         }
     }
-    Ok(Compilability::Compilable(CompilableProgram {
-        startup: startup.expect("the walk starts at the startup"),
+    Ok(TestCompilability::Testable(TestProgram {
+        expectations,
         functions,
-        shapes: shapes.into_set(),
+        shapes,
         statistics: budget.statistics,
     }))
 }

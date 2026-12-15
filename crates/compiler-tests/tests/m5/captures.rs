@@ -1268,7 +1268,7 @@ fn exclusive_capture_evidence_distinguishes_disproved_from_unresolved() {
                     let [finding] = typed.bodies().findings() else {
                         panic!("expected only the selected requirement failure")
                     };
-                    assert_eq!(finding.kind.code(), Some("R0302"));
+                    assert_eq!(finding.kind.code(), "R0302");
                     if call == "copy(&other)" {
                         let related = finding.related.expect("actual exclusive capture");
                         assert!(std::ptr::eq(related.module, &module.key));

@@ -2124,7 +2124,7 @@ fn r1_caller_provided_exclusive_source_stops_typed() {
                         .bodies()
                         .findings()
                         .iter()
-                        .map(|f| (f.kind.code().unwrap(), text(&f.site)))
+                        .map(|f| (f.kind.code(), text(&f.site)))
                         .collect();
                     let findings: Vec<_> =
                         findings.iter().map(|(c, s)| (*c, s.to_string())).collect();
