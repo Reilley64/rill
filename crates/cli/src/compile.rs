@@ -84,7 +84,7 @@ pub fn run(entry: &str, arguments: &[OsString], check_allocations: bool) -> Exit
     })
 }
 
-pub fn test(entry: &str, report_file: Option<&str>, limit: usize) -> ExitCode {
+pub fn test(entry: &str, report_file: Option<&str>) -> ExitCode {
     let sink = match report_file {
         Some(path) if Path::new(entry).is_file() => {
             match Sink::open(path, entry, installation_prefix().as_deref()) {
@@ -100,7 +100,6 @@ pub fn test(entry: &str, report_file: Option<&str>, limit: usize) -> ExitCode {
     let reporting = RefCell::new(Reporting {
         sink,
         run_id: report::run_id(),
-        limit,
     });
     let code =
         check::with_test_program(
@@ -120,7 +119,6 @@ pub fn test(entry: &str, report_file: Option<&str>, limit: usize) -> ExitCode {
 struct Reporting {
     sink: Option<Sink>,
     run_id: String,
-    limit: usize,
 }
 
 impl Observer for &RefCell<Reporting> {
@@ -156,10 +154,6 @@ impl Observer for &RefCell<Reporting> {
             .join("; ");
         let text = report::jsonl_tool_failure(reporting.run_id.clone(), &message);
         write_refusal(&mut reporting, diagnostics.iter().copied(), &text);
-    }
-
-    fn limit(&self) -> usize {
-        self.borrow().limit
     }
 }
 
@@ -329,9 +323,7 @@ fn test_built(
     drop(scratch);
     let code = match run {
         Ok(run) => {
-            let _ = io::stderr().write_all(
-                report::render(&expectations, &run.report, reporting.borrow().limit).as_bytes(),
-            );
+            let _ = io::stderr().write_all(report::render(&expectations, &run.report).as_bytes());
             let mut status = run.status;
             let mut reporting = reporting.borrow_mut();
             if let Some(sink) = reporting.sink.take() {

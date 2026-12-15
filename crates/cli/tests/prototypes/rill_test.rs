@@ -699,16 +699,6 @@ fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_c
             "jsonl",
             "--report-file",
             "report.jsonl",
-            "--max-diagnostics",
-            "5",
-            &entry,
-        ],
-        vec![
-            "test",
-            "--report-format",
-            "jsonl",
-            "--report-file",
-            "report.jsonl",
             &entry,
             "extra",
         ],
@@ -1331,16 +1321,13 @@ fn failures_between_passes() -> String {
     source
 }
 
-fn limited_report(identity: &str, printed: usize, limit: usize) -> String {
+fn full_report(identity: &str) -> String {
     let mut text = format!("{identity}:1:8: pass\n");
-    for line in 2..2 + printed {
+    for line in 2..2 + FAILURES {
         text.push_str(&format!("{identity}:{line}:8: fail: false\n"));
     }
     let last = FAILURES + 2;
     text.push_str(&format!("{identity}:{last}:8: pass\n"));
-    if printed < FAILURES {
-        text.push_str(&omitted(FAILURES - printed, limit));
-    }
     text.push_str(&format!(
         "rill: {} discovered, {} evaluated, 2 passed, {FAILURES} failed\n",
         FAILURES + 2,
@@ -1350,85 +1337,47 @@ fn limited_report(identity: &str, printed: usize, limit: usize) -> String {
 }
 
 #[test]
-fn the_human_report_prints_at_most_twenty_failed_expectations_and_says_how_many_it_omitted() {
+fn the_human_report_prints_every_failed_expectation_and_no_omission_line() {
     let workspace = Workspace::new("test-limit-default");
     let (entry, output) = rill_test(&workspace, &failures_between_passes());
     let identity = workspace.identity(&entry);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(stderr(&output), limited_report(&identity, LIMIT, LIMIT));
+    assert_eq!(stderr(&output), full_report(&identity));
+    assert!(!stderr(&output).contains("more reports omitted"));
     workspace.assert_no_scratch();
 }
 
 #[test]
-fn max_diagnostics_sets_the_number_of_failed_expectations_the_human_report_prints() {
-    let workspace = Workspace::new("test-limit-explicit");
-    let entry = workspace.entry("main.rill", &failures_between_passes());
-    let identity = workspace.identity(&entry);
-    let before = workspace.files();
-    for (limit, printed) in [(3, 3), (FAILURES, FAILURES), (100, FAILURES)] {
-        let output = workspace.rill(&["test", "--max-diagnostics", &limit.to_string(), &entry]);
-        assert_eq!(
-            output.status.code(),
-            Some(1),
-            "{limit}: {}",
-            stderr(&output)
-        );
-        let expected = limited_report(&identity, printed, limit);
-        assert_eq!(stderr(&output), expected, "{limit}");
-    }
-    assert_eq!(workspace.files(), before);
-    workspace.assert_no_scratch();
-}
-
-#[test]
-fn max_diagnostics_that_is_not_a_positive_count_exits_2_before_anything_is_checked() {
-    let workspace = Workspace::new("test-limit-invalid");
+fn max_diagnostics_is_an_unknown_option_that_checks_nothing() {
+    let workspace = Workspace::new("test-max-diagnostics-unknown");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
     let before = workspace.files();
-    for value in [
-        "0",
-        "-1",
-        "+5",
-        "+0",
-        "many",
-        "",
-        "1.5",
-        "99999999999999999999999",
-    ] {
-        let output = workspace.rill(&["test", "--max-diagnostics", value, &entry]);
-        assert_eq!(
-            output.status.code(),
-            Some(2),
-            "{value}: {}",
-            stderr(&output)
-        );
-        assert!(output.stdout.is_empty(), "{value}: {output:?}");
-        assert_eq!(
-            stderr(&output),
-            "error[R0603]: --max-diagnostics expects a positive count; use 'rill --help'\n",
-            "{value}"
-        );
-    }
+    let jsonl = ["--report-format", "jsonl", "--report-file", "report.jsonl"];
+    let mut with_report = vec!["test"];
+    with_report.extend(jsonl);
+    with_report.extend(["--max-diagnostics", "5", &entry]);
     for args in [
+        vec!["test", "--max-diagnostics", "5", &entry],
         vec!["test", "--max-diagnostics", &entry],
-        vec![
-            "test",
-            "--max-diagnostics",
-            "2",
-            "--max-diagnostics",
-            "3",
-            &entry,
-        ],
+        with_report,
     ] {
         let output = workspace.rill(&args);
+        let control = workspace.rill(&["test", "--frobnicate", "x", &entry]);
         assert_eq!(
             output.status.code(),
             Some(2),
             "{args:?}: {}",
             stderr(&output)
         );
+        assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        assert_eq!(stderr(&output), stderr(&control), "{args:?}");
         assert!(stderr(&output).starts_with("error[R0603]: "), "{args:?}");
+        assert!(
+            !stderr(&output).contains("--max-diagnostics"),
+            "{args:?}: {}",
+            stderr(&output)
+        );
         assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
     }
     assert_eq!(workspace.files(), before);
@@ -1436,31 +1385,7 @@ fn max_diagnostics_that_is_not_a_positive_count_exits_2_before_anything_is_check
 }
 
 #[test]
-fn max_diagnostics_with_jsonl_is_an_invalid_invocation_that_checks_nothing() {
-    let workspace = Workspace::new("test-limit-jsonl");
-    let entry = workspace.entry("main.rill", "expect false;\n");
-    let before = workspace.files();
-    let output = workspace.rill(&[
-        "test",
-        "--report-format",
-        "jsonl",
-        "--report-file",
-        "report.jsonl",
-        "--max-diagnostics",
-        "5",
-        &entry,
-    ]);
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert_eq!(
-        stderr(&output),
-        "error[R0603]: --max-diagnostics applies only to the human report, not --report-format jsonl\n"
-    );
-    assert_eq!(workspace.files(), before);
-    workspace.assert_no_scratch();
-}
-
-#[test]
-fn a_jsonl_report_keeps_every_failed_expectation_when_the_human_report_stops_at_twenty() {
+fn a_jsonl_report_and_the_human_report_each_keep_every_failed_expectation() {
     let workspace = Workspace::new("test-limit-jsonl-keeps");
     let entry = workspace.entry("main.rill", &failures_between_passes());
     let output = workspace.rill(&[
@@ -1472,7 +1397,12 @@ fn a_jsonl_report_keeps_every_failed_expectation_when_the_human_report_stops_at_
         &entry,
     ]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains(&omitted(FAILURES - LIMIT, LIMIT)));
+    assert_eq!(
+        stderr(&output),
+        full_report(&workspace.identity(&entry)),
+        "{}",
+        stderr(&output)
+    );
     let report = workspace.work.join("report.jsonl");
     validate_report(&report);
     let records = fs::read_to_string(&report).unwrap();
@@ -1484,29 +1414,19 @@ fn a_jsonl_report_keeps_every_failed_expectation_when_the_human_report_stops_at_
 }
 
 #[test]
-fn refusing_findings_obey_the_same_limit_as_failed_expectations() {
+fn refusing_findings_stop_at_twenty_and_say_how_many_they_omitted() {
     let workspace = Workspace::new("test-limit-findings");
     let source = "expect 1u8;\n".repeat(FAILURES);
     let entry = workspace.entry("main.rill", &source);
     let before = workspace.files();
-    for (arguments, limit) in [(vec![], LIMIT), (vec!["--max-diagnostics", "2"], 2)] {
-        let mut args = vec!["test"];
-        args.extend(arguments);
-        args.push(&entry);
-        let output = workspace.rill(&args);
-        assert_eq!(
-            output.status.code(),
-            Some(1),
-            "{limit}: {}",
-            stderr(&output)
-        );
-        let report = stderr(&output);
-        assert_eq!(report.matches("error[R0101]").count(), limit, "{report}");
-        assert!(
-            report.ends_with(&omitted(FAILURES - limit, limit)),
-            "{report}"
-        );
-    }
+    let output = workspace.rill(&["test", &entry]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let report = stderr(&output);
+    assert_eq!(report.matches("error[R0101]").count(), LIMIT, "{report}");
+    assert!(
+        report.ends_with(&omitted(FAILURES - LIMIT, LIMIT)),
+        "{report}"
+    );
     assert_eq!(workspace.files(), before);
     workspace.assert_no_scratch();
 }
