@@ -320,12 +320,8 @@ fn every_shape_the_rule_admits_has_a_program() {
         .collect();
     let listed: BTreeSet<Shape> = Shape::ALL.iter().copied().collect();
     assert_eq!(Shape::ALL.len(), listed.len(), "a shape is listed twice");
-    let admitted: BTreeSet<Shape> = listed
-        .difference(&Shape::TEST_MODE_ONLY.iter().copied().collect())
-        .copied()
-        .collect();
     assert_eq!(
-        covered, admitted,
+        covered, listed,
         "a shape the rule admits has no program, in program mode or in test mode"
     );
 }
