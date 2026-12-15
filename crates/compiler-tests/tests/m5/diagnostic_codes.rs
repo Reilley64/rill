@@ -82,49 +82,122 @@ struct CodeFunction {
 }
 
 fn code_functions() -> Vec<CodeFunction> {
+    crate_sources("compiler")
+        .iter()
+        .flat_map(|(path, text)| code_functions_in(path, text))
+        .collect()
+}
+
+fn code_functions_in(path: &Path, text: &str) -> Vec<CodeFunction> {
     let mut found = Vec::new();
-    for (path, text) in crate_sources("compiler") {
-        let lines: Vec<&str> = text.lines().collect();
-        for (at, line) in lines.iter().enumerate() {
-            let trimmed = line.trim_start();
-            if !trimmed.starts_with("pub fn code(") {
-                continue;
-            }
-            let indent = &line[..line.len() - trimmed.len()];
-            let optional = trimmed.ends_with("-> Option<&'static str> {");
-            assert!(
-                optional || trimmed.ends_with("-> &'static str {"),
-                "{}:{} returns something other than a code: {trimmed}",
-                path.display(),
-                at + 1
-            );
-            let end = lines[at + 1..]
-                .iter()
-                .position(|next| *next == format!("{indent}}}"))
-                .map(|offset| at + 1 + offset)
-                .unwrap_or_else(|| panic!("{}:{} has no end", path.display(), at + 1));
-            let mut uncoded = Vec::new();
-            for (offset, body) in lines[at + 1..end].iter().enumerate() {
-                let arm = body.trim();
-                assert!(
-                    !arm.starts_with("_ =>"),
-                    "{}:{} gives every other kind one answer: {body}",
-                    path.display(),
-                    at + 2 + offset
-                );
-                if let Some(pattern) = arm.strip_suffix("=> None,") {
-                    uncoded.push(pattern.trim().to_owned());
-                }
-            }
-            found.push(CodeFunction {
-                path: path.clone(),
-                line: at + 1,
-                optional,
-                uncoded,
-            });
+    let lines: Vec<&str> = text.lines().collect();
+    for (at, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        if !trimmed.starts_with("pub fn code(") {
+            continue;
         }
+        let indent = &line[..line.len() - trimmed.len()];
+        let optional = trimmed.ends_with("-> Option<&'static str> {");
+        assert!(
+            optional || trimmed.ends_with("-> &'static str {"),
+            "{}:{} returns something other than a code: {trimmed}",
+            path.display(),
+            at + 1
+        );
+        let end = lines[at + 1..]
+            .iter()
+            .position(|next| *next == format!("{indent}}}"))
+            .map(|offset| at + 1 + offset)
+            .unwrap_or_else(|| panic!("{}:{} has no end", path.display(), at + 1));
+        let mut uncoded = Vec::new();
+        for (offset, body) in lines[at + 1..end].iter().enumerate() {
+            let arm = body.trim();
+            assert!(
+                !arm.starts_with("_ =>"),
+                "{}:{} gives every other kind one answer: {body}",
+                path.display(),
+                at + 2 + offset
+            );
+            if let Some(pattern) = arm.strip_suffix("=> None,") {
+                uncoded.push(pattern.trim().to_owned());
+            }
+        }
+        found.push(CodeFunction {
+            path: path.to_path_buf(),
+            line: at + 1,
+            optional,
+            uncoded,
+        });
     }
     found
+}
+
+const MULTI_LINE_NONE_ARM: &str = "impl Kind {
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::Coded => Some(\"R0001\"),
+            Self::Missing
+            | Self::Other { .. }
+            => None,
+        }
+    }
+}
+";
+
+const NOT_WRITTEN_PUB_FN_CODE: &str = "impl Kind {
+    pub(crate) fn code (&self)
+        -> Option<&'static str>
+    {
+        match self {
+            Self::Coded => Some(\"R0001\"),
+            Self::Missing => None,
+        }
+    }
+}
+";
+
+const BINDING_ARM: &str = "impl Kind {
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::Coded => Some(\"R0001\"),
+            other => None,
+        }
+    }
+}
+";
+
+const WILDCARD_AFTER_AN_ARM: &str = "impl Kind {
+    pub fn code(&self) -> &'static str {
+        match self { Self::Coded => \"R0001\", _ => \"R0002\" }
+    }
+}
+";
+
+#[test]
+fn the_scan_reads_a_none_arm_that_runs_over_several_lines() {
+    let found = code_functions_in(Path::new("fixture.rs"), MULTI_LINE_NONE_ARM);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].uncoded, ["Self::Missing | Self::Other { .. }"]);
+}
+
+#[test]
+fn the_scan_finds_a_code_function_not_written_pub_fn_code() {
+    let found = code_functions_in(Path::new("fixture.rs"), NOT_WRITTEN_PUB_FN_CODE);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].optional);
+    assert_eq!(found[0].uncoded, ["Self::Missing"]);
+}
+
+#[test]
+#[should_panic(expected = "gives every other kind one answer")]
+fn the_scan_refuses_a_binding_arm_that_answers_for_every_other_kind() {
+    code_functions_in(Path::new("fixture.rs"), BINDING_ARM);
+}
+
+#[test]
+#[should_panic(expected = "gives every other kind one answer")]
+fn the_scan_refuses_a_wildcard_arm_that_shares_a_line_with_another_arm() {
+    code_functions_in(Path::new("fixture.rs"), WILDCARD_AFTER_AN_ARM);
 }
 
 #[test]
