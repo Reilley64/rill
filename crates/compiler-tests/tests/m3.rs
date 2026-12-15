@@ -1013,6 +1013,10 @@ fn a_work_limit_after_an_import_finding_is_a_limit_with_no_finding_to_read() {
             }
         }
     }
+    assert!(
+        finishing_cap.is_some_and(|cap| cap > 0),
+        "the load finishes only above cap 0, so the sweep exercised the limited variant: {finishing_cap:?}"
+    );
     assert_eq!(
         Some(limited),
         finishing_cap,
