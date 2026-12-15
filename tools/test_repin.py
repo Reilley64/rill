@@ -241,9 +241,9 @@ class ReportTests(Fixture):
         self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
         self.assertIn("old cap", refused[0]["reason"])
 
-    def old_cap_report(self, measured, outcome="Checked"):
+    def old_cap_report(self, measured, outcome="Checked", kind="analyze_typed"):
         return self.report({"only_old": {"lines": [
-            record(0, line_of("used(graph), PRE"), (44, 5, 1), measured, kind="triple", outcome=outcome)]}})
+            record(0, line_of("used(graph), PRE"), (44, 5, 1), measured, kind=kind, outcome=outcome)]}})
 
     def test_an_old_cap_at_or_above_the_cost_on_every_axis_is_information_that_names_its_test(self):
         for outcome in ("Checked", "SourceRejected", "Incomplete"):
@@ -269,6 +269,31 @@ class ReportTests(Fixture):
                 self.assertEqual((failure["key"], failure["status"]), ("m5::only_old#0", "old-cap-moved"))
                 text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
                 self.assertNotIn("old caps above the new cost", text)
+
+    def test_an_equality_record_named_old_or_parent_is_never_information_when_unchanged(self):
+        for kind in ("triple", "stats"):
+            with self.subTest(kind=kind):
+                report = self.old_cap_report((44, 5, 1), kind=kind)
+                self.assertEqual(report["pins"], 1)
+                self.assertEqual(
+                    (report["moved"], report["failures"], report["old_cap_holds"], report["old_caps_above_cost"], report["unknown_completion"]),
+                    ([], [], [], [], []))
+
+    def test_an_equality_record_named_old_or_parent_that_falls_keeps_the_class_it_had(self):
+        for kind in ("triple", "stats"):
+            for measured in ((40, 4, 0), (44, 5, 0), (40, 5, 1)):
+                with self.subTest(kind=kind, measured=measured):
+                    report = self.old_cap_report(measured, kind=kind)
+                    self.assertEqual((report["moved"], report["old_cap_holds"], report["old_caps_above_cost"]), ([], [], []))
+                    (failure,) = report["failures"]
+                    self.assertEqual((failure["key"], failure["status"], failure["old"]), ("m5::only_old#0", "old-cap-moved", [44, 5, 1]))
+                    self.assertIn("PRE_EQUALITY_GRAPH", failure["message"])
+
+    def test_an_equality_record_named_old_or_parent_at_resource_limit_is_an_old_cap_that_holds(self):
+        report = self.old_cap_report((40, 4, 0), "ResourceLimit", kind="triple")
+        self.assertEqual((report["moved"], report["failures"], report["old_caps_above_cost"]), ([], [], []))
+        (held,) = report["old_cap_holds"]
+        self.assertEqual(held["key"], "m5::only_old#0")
 
     def test_a_cap_that_is_not_named_old_or_parent_is_never_information(self):
         report = self.report({"moved": {"lines": [
@@ -328,6 +353,18 @@ class ReportTests(Fixture):
         self.assertEqual((report["moved"], report["failures"]), ([], []))
         text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
         self.assertIn("unknown completion: 1", text)
+
+    def test_an_unchanged_record_without_a_known_completion_is_reported_under_unknown_completion(self):
+        unchanged = record(0, line_of("assert_stats("), (1000, 20, 3), (1000, 20, 3))
+        for line in (unchanged.rsplit("\t", 1)[0], unchanged.replace("Checked", "unknown"), unchanged.replace("Checked", "")):
+            with self.subTest(line=line):
+                report = self.report({"unchanged": {"lines": [line]}})
+                self.assertEqual(report["pins"], 1)
+                (unknown,) = report["unknown_completion"]
+                self.assertEqual((unknown["key"], unknown["old"], unknown["measured"]), ("m5::unchanged#0", [1000, 20, 3], [1000, 20, 3]))
+                self.assertEqual((report["moved"], report["failures"], report["cap_now_short"]), ([], [], []))
+                text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                self.assertIn("unknown completion: 1", text)
 
     def test_the_moved_legacy_caps_rows_do_not_scan_the_tests_tree_at_report_time(self):
         directory = "crates/compiler-tests/tests"

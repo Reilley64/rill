@@ -39,6 +39,7 @@ RESOURCE_LIMIT = "ResourceLimit"
 # (the union over the enums of crates/compiler/src/analysis); test_repin.CompletionVariantTests reads those enums and
 # fails when this list and their variants differ.
 KNOWN_COMPLETIONS = ("Checked", "SourceRejected", "Incomplete", RESOURCE_LIMIT)
+EQUALITY_KINDS = ("stats", "triple")
 OLD_CAP_MOVED = "old-cap-moved"
 OLD_CAP_REFUSAL = "the literal is named as an old cap"
 NUMBER = r"\d[\d_]*"
@@ -328,9 +329,12 @@ def classify(results, root):
         changes = [record for record in pinned if record["pinned"] != record["measured"]]
         unchanged |= {record["pinned"] for record in pinned if record["pinned"] == record["measured"]}
         for record in pinned:
+            capped = record["kind"] not in EQUALITY_KINDS
             holding = known_completion(record["outcome"]) and record["outcome"] != RESOURCE_LIMIT
             if record["pinned"] == record["measured"]:
-                if holding and old_cap_reason({"site": record["site"], "old": list(record["pinned"])}, record["measured"]):
+                if not known_completion(record["outcome"]):
+                    unknown_completion.append({**entry_of(result, record), "measured": list(record["measured"])})
+                elif capped and holding and old_cap_reason({"site": record["site"], "old": list(record["pinned"])}, record["measured"]):
                     old_caps_above_cost.append({**entry_of(result, record), "measured": list(record["measured"])})
                 continue
             entry = entry_of(result, record)
@@ -340,7 +344,7 @@ def classify(results, root):
             old_cap = old_cap_reason(entry, record["measured"])
             if record["outcome"] == RESOURCE_LIMIT:
                 (old_cap_holds if old_cap else cap_now_short).append(entry)
-            elif old_cap and all(cap >= cost for cap, cost in zip(record["pinned"], record["measured"])):
+            elif capped and old_cap and all(cap >= cost for cap, cost in zip(record["pinned"], record["measured"])):
                 old_caps_above_cost.append({**entry, "measured": list(record["measured"])})
             elif old_cap:
                 failures.append({
