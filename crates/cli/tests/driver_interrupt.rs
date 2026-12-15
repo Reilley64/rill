@@ -34,11 +34,11 @@ fn main() {
     let tests: [(&str, fn()); 3] = [
         (
             "an_interrupt_ends_the_program_keeps_the_results_and_exits_130",
-            || interrupted(libc::SIGINT, 130, POSSIBLE, "Pass, Fail"),
+            || interrupted(libc::SIGINT, 130, POSSIBLE, "Pass, Fail(None)"),
         ),
         (
             "a_termination_ends_the_program_keeps_the_results_and_exits_143",
-            || interrupted(libc::SIGTERM, 143, POSSIBLE, "Pass, Fail"),
+            || interrupted(libc::SIGTERM, 143, POSSIBLE, "Pass, Fail(None)"),
         ),
         (
             "an_interrupt_during_an_impossible_stream_keeps_the_results_before_it_and_exits_130",

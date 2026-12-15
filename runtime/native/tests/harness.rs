@@ -554,6 +554,7 @@ const EXPECTATIONS: &str = r#"
 size_t rill_rt_arg_count(void);
 size_t rill_rt_env_count(void);
 _Noreturn void rill_rt_panic(const uint8_t *ptr, size_t len);
+void rill_rt_test_operand_i32(uint32_t side, int32_t value);
 
 void rill_startup(void) {
     static const char text[] = "startup called\n";
@@ -591,6 +592,27 @@ static bool second(void) { channel("ran 1\n"); return false; }
 static bool third(void) { channel("ran 2\n"); return true; }
 const uint64_t rill_test_count = 3;
 bool (*const rill_tests[])(void) = { first, second, third };
+#elif defined(OPERANDS)
+static bool failed_with_the_extremes(void) {
+    rill_rt_test_operand_i32(0, INT32_MIN);
+    rill_rt_test_operand_i32(1, INT32_MAX);
+    return false;
+}
+static bool passed_with_operands(void) {
+    rill_rt_test_operand_i32(0, 4);
+    rill_rt_test_operand_i32(1, 4);
+    return true;
+}
+static bool failed_without_operands(void) { return false; }
+static bool failed_with_zero(void) {
+    rill_rt_test_operand_i32(0, 0);
+    rill_rt_test_operand_i32(1, -1);
+    return false;
+}
+const uint64_t rill_test_count = 4;
+bool (*const rill_tests[])(void) = {
+    failed_with_the_extremes, passed_with_operands, failed_without_operands, failed_with_zero
+};
 #elif defined(EMPTY)
 const uint64_t rill_test_count = 0;
 bool (*const rill_tests[])(void) = { NULL };
@@ -704,6 +726,26 @@ fn each_expectation_runs_once_in_order_and_a_record_follows_it() {
     );
     assert_silent(&run);
     assert_eq!(run.output.status.code(), Some(0));
+}
+
+#[test]
+fn only_a_failed_expectation_sends_the_operands_it_reported_and_the_next_starts_clean() {
+    let run = run_with_results(&test_executable("OPERANDS"), |_| {});
+    assert_eq!(
+        String::from_utf8_lossy(&run.records),
+        "rill-test 1\nresult 0 fail left i32 -2147483648 right i32 2147483647\nresult 1 pass\nresult 2 fail\nresult 3 fail left i32 0 right i32 -1\nsummary 4\n"
+    );
+    assert_silent(&run);
+    assert_eq!(run.output.status.code(), Some(0));
+}
+
+#[test]
+fn only_the_test_archive_defines_the_operand_report() {
+    let name = "rill_rt_test_operand_i32";
+    assert!(defined_symbols(&static_library(Archive::Test)).contains(name));
+    for archive in [Archive::Product, Archive::Checking] {
+        assert!(!defined_symbols(&static_library(archive)).contains(name));
+    }
 }
 
 #[test]

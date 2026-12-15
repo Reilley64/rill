@@ -313,3 +313,73 @@ fn a_grouped_expectation_keeps_its_grouping_in_its_text() {
         },
     );
 }
+
+#[test]
+fn an_expectation_computes_each_operand_once_and_ends_with_its_cleanup_then_the_export() {
+    let source = "function add(a: i32, b: i32): i32 { return a + b; }\nexpect add(2, 2) == 5;\nexpect (add(1, 1)) == add(1, 1);\n";
+    analysed(
+        "test_mode::an_expectation_computes_each_operand_once_and_ends_with_its_cleanup_then_the_export",
+        &[&[("main.rill", source)]],
+        |_, _, _, tests| {
+            let tests = testable(tests);
+            let [single, doubled] = tests.expectations() else {
+                panic!("two expectations")
+            };
+            for (expectation, calls) in [(single, 1), (doubled, 2)] {
+                let mir = expectation.body().mir();
+                let path = straight_blocks(mir, mir.entry);
+                let last = path.len() - 1;
+                assert_eq!(path[last].terminator, Terminator::FinishExpectation);
+                let operations: Vec<_> = path.iter().map(|block| &block.operation).collect();
+                assert_eq!(
+                    operations
+                        .iter()
+                        .filter(|operation| matches!(operation, Operation::Call { .. }))
+                        .count(),
+                    calls
+                );
+                let equalities: Vec<_> = operations
+                    .iter()
+                    .filter_map(|operation| match operation {
+                        Operation::EqualI32 { left, right, into } => Some((left, right, into)),
+                        _ => None,
+                    })
+                    .collect();
+                let [(left, right, into)] = equalities.as_slice() else {
+                    panic!("exactly one equality: {operations:?}")
+                };
+                for operand in [left, right] {
+                    let writes = operations
+                        .iter()
+                        .filter(|operation| match operation {
+                            Operation::Initialize(place) => place.root.node == operand.root.node,
+                            Operation::Call {
+                                into: Some(place), ..
+                            } => place.root.node == operand.root.node,
+                            _ => false,
+                        })
+                        .count();
+                    assert_eq!(writes, 1, "each operand is written once");
+                }
+                assert!(matches!(
+                    path[last].operation,
+                    Operation::Export(exported) if exported.root.node == into.root.node
+                ));
+                let cleanups: Vec<usize> = path
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, block)| matches!(block.operation, Operation::Cleanup(_)))
+                    .map(|(at, _)| at)
+                    .collect();
+                assert!(
+                    cleanups.iter().all(|at| *at < last),
+                    "cleanup comes before the export and the finish"
+                );
+                assert!(
+                    cleanups.is_empty(),
+                    "slice 2 admits no owned temporary in an expectation, so its cleanup is empty"
+                );
+            }
+        },
+    );
+}

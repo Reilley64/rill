@@ -344,7 +344,7 @@ mod tests {
         ]);
         assert_eq!(
             run(&script, 3),
-            report(&[Pass, Fail, Pass], Some(3), Ending::Complete, 1)
+            report(&[Pass, Fail(None), Pass], Some(3), Ending::Complete, 1)
         );
     }
 
@@ -368,7 +368,7 @@ mod tests {
         let script = format!("{} kill -KILL $$", records(&["result 0 fail"]));
         assert_eq!(
             run(&script, 2),
-            report(&[Fail], None, Ending::Signaled(libc::SIGKILL), 1)
+            report(&[Fail(None)], None, Ending::Signaled(libc::SIGKILL), 1)
         );
     }
 
@@ -423,11 +423,98 @@ mod tests {
         }
     }
 
+    fn operands(left: i32, right: i32) -> Operands {
+        Operands {
+            left: Value::I32(left),
+            right: Value::I32(right),
+        }
+    }
+
     #[test]
-    fn exit_3_for_a_suffix_on_a_result_until_failure_operands_exist() {
-        let script = records(&["result 0 fail left i32 1 right i32 2"]);
-        impossible(&script, 1, &[], Malformed);
+    fn a_failed_result_carries_its_i32_operands_into_the_report() {
+        let script = records(&[
+            "result 0 fail left i32 -2147483648 right i32 2147483647",
+            "result 1 fail left i32 0 right i32 -1",
+            "result 2 fail",
+            "summary 3",
+        ]);
+        let Run { report, status } = run(&script, 3);
+        assert_eq!(
+            report.results,
+            [
+                Fail(Some(operands(i32::MIN, i32::MAX))),
+                Fail(Some(operands(0, -1))),
+                Fail(None)
+            ]
+        );
+        assert_eq!((report.ending, status), (Ending::Complete, 1));
+    }
+
+    #[test]
+    fn exit_3_for_a_suffix_on_a_pass() {
+        impossible(
+            &records(&["result 0 pass left i32 1 right i32 1"]),
+            1,
+            &[],
+            Malformed,
+        );
         impossible(&records(&["result 0 pass extra"]), 1, &[], Malformed);
+    }
+
+    #[test]
+    fn exit_3_for_a_suffix_that_is_not_two_labelled_i32_values() {
+        for suffix in [
+            "left bool true right bool false",
+            "left i32 1 right bool true",
+            "left i64 1 right i64 2",
+            "left i32 1",
+            "left i32 1 right i32",
+            "right i32 2 left i32 1",
+            "left i32 1 left i32 1",
+            "left i32 1 right i32 2 extra",
+            "left i32 1 right i32 2 right i32 3",
+            "i32 1 i32 2",
+            "left i32  1 right i32 2",
+            "extra",
+        ] {
+            impossible(
+                &records(&[&format!("result 0 fail {suffix}")]),
+                1,
+                &[],
+                Malformed,
+            );
+        }
+    }
+
+    #[test]
+    fn exit_3_for_an_i32_value_that_is_not_canonical_decimal() {
+        for value in [
+            "+1",
+            "01",
+            "-01",
+            "-0",
+            "00",
+            "1x",
+            "0x1",
+            "-",
+            "",
+            "2147483648",
+            "-2147483649",
+            "1.5",
+        ] {
+            impossible(
+                &records(&[&format!("result 0 fail left i32 {value} right i32 2")]),
+                1,
+                &[],
+                Malformed,
+            );
+            impossible(
+                &records(&[&format!("result 0 fail left i32 1 right i32 {value}")]),
+                1,
+                &[],
+                Malformed,
+            );
+        }
     }
 
     #[test]
@@ -552,7 +639,7 @@ mod tests {
             "summary 3",
         ]);
         let run = run(&script, 3);
-        assert_eq!(run.report.results, [Fail, Pass, Fail]);
+        assert_eq!(run.report.results, [Fail(None), Pass, Fail(None)]);
         impossible(
             &records(&["result 1 pass", "result 0 pass", "summary 2"]),
             2,
@@ -566,7 +653,7 @@ mod tests {
         let script = format!("{} exit 101", records(&["result 0 pass", "result 1 fail"]));
         assert_eq!(
             run(&script, 3),
-            report(&[Pass, Fail], None, Ending::Panicked, 1)
+            report(&[Pass, Fail(None)], None, Ending::Panicked, 1)
         );
         let script = records(&[
             "result 0 pass",
@@ -620,7 +707,7 @@ mod tests {
         for script in scripts {
             let run = run(&script, 2);
             assert!(matches!(run.status, 0 | 1 | 3), "{script}: {run:?}");
-            let any_fail = run.report.results.contains(&Fail);
+            let any_fail = run.report.results.iter().any(|outcome| matches!(outcome, Fail(_)));
             assert!(!any_fail || run.status != 0, "{script}: {run:?}");
             if run.status == 0 {
                 let counted = u64::try_from(run.report.results.len()).unwrap();
