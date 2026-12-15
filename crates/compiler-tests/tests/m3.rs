@@ -62,7 +62,7 @@ impl Drop for Fixture {
 }
 
 fn has_code(error: &compiler::loader::Failure, code: &str) -> bool {
-    error.findings.iter().any(|d| d.code == Some(code))
+    error.findings.iter().any(|d| d.code == code)
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn m8_unanchored_cycles_and_dependent_aliases_are_cyclic_not_missing() {
     assert_eq!(error.kind, FailureKind::SourceRejected);
     for name in ["a.rill", "b.rill", "main.rill"] {
         assert!(
-            error.findings.iter().any(|d| d.code == Some("R0405")
+            error.findings.iter().any(|d| d.code == "R0405"
                 && d.span
                     .as_ref()
                     .unwrap()
@@ -143,7 +143,7 @@ fn entry_link_cannot_choose_another_application_root() {
     std::os::unix::fs::symlink("../outside.rill", f.0.join("app/main.rill")).unwrap();
     let error = load(f.request()).unwrap_err();
     assert_eq!(error.kind, FailureKind::SourceRejected);
-    assert!(error.findings.iter().any(|d| d.code == Some("R0404")));
+    assert!(error.findings.iter().any(|d| d.code == "R0404"));
 }
 
 #[test]
@@ -864,7 +864,7 @@ fn m1_m2_failures_propagate_without_successful_prefixes() {
     fs::write(f.0.join("app/main.rill"), b"//\xff").unwrap();
     let error = load(f.request()).unwrap_err();
     assert_eq!(error.kind, FailureKind::SourceRejected);
-    assert_eq!(error.findings[0].code, Some("R0001"));
+    assert_eq!(error.findings[0].code, "R0001");
     assert_eq!(error.findings[0].span.as_ref().unwrap().bytes(), b"\xff");
     f.write("app/main.rill", "import unused;");
     f.write("app/unused.rill", "function bad(): void { let broken = ; }");
@@ -1147,7 +1147,7 @@ fn private_qualified_implementation_targets_are_not_missing() {
     let witness = &error
         .findings
         .iter()
-        .find(|d| d.code == Some("R0401"))
+        .find(|d| d.code == "R0401")
         .unwrap()
         .witnesses[0];
     assert_eq!(witness.module.path, "family.rill");
@@ -1297,7 +1297,7 @@ fn private_route_witness_retains_binding_owner_target_and_blocked_position() {
     let witness = &error
         .findings
         .iter()
-        .find(|d| d.code == Some("R0401"))
+        .find(|d| d.code == "R0401")
         .unwrap()
         .witnesses[0];
     assert_eq!(witness.module.path, "api.rill");

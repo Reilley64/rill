@@ -159,7 +159,7 @@ fn assert_typed_findings(test: &str, source: &str, code: &str, site: &[u8]) {
             .filter(|finding| finding.site.module == &module.key)
             .map(|finding| (finding.kind.code(), finding.site.span.bytes()))
             .collect();
-        assert_eq!(located, [(Some(code), site)], "{test}");
+        assert_eq!(located, [(code, site)], "{test}");
     });
 }
 

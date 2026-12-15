@@ -182,10 +182,9 @@ fn signals(typed: &TypedReport<'_>, module: &loader::Module) -> Vec<String> {
     let mut found = Vec::new();
     for finding in typed.bodies().findings() {
         if finding.site.module == &module.key {
-            let code = finding.kind.code().map(str::to_string);
             found.push(format!(
                 "finding {} @ {}",
-                code.unwrap_or_else(|| format!("{:?}", finding.kind)),
+                finding.kind.code(),
                 text(&finding.site)
             ));
         }

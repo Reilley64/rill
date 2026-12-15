@@ -527,7 +527,7 @@ fn ambiguous_m3_inputs_never_supply_a_graph_to_typed_analysis() {
     f.write("app/route/T.rill", "");
     let error = load(f.request()).unwrap_err();
     assert_eq!(error.kind, compiler::loader::FailureKind::SourceRejected);
-    assert!(error.findings.iter().any(|f| f.code == Some("R0402")));
+    assert!(error.findings.iter().any(|f| f.code == "R0402"));
 }
 
 #[test]
