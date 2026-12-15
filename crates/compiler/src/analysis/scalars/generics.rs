@@ -44,7 +44,7 @@ pub struct GenericReport<'g> {
     facts: ScalarFacts<'g>,
     evidence: Evidence<'g>,
     statistics: Statistics,
-    completion: ScalarFailureKind,
+    exhausted: bool,
     integrated: bool,
     not_reached: Vec<Stage>,
     ordinary_calls: ModuleTables<NodeId, OrdinaryCall<'g>>,
@@ -60,8 +60,13 @@ impl<'g> GenericReport<'g> {
         self.graph.id()
     }
 
+    /// Always `Incomplete`: a run that ran out of budget is a `LimitedGeneric`, not a report.
     pub fn completion(&self) -> ScalarFailureKind {
-        self.completion
+        ScalarFailureKind::Incomplete
+    }
+
+    pub(in crate::analysis) fn exhausted(&self) -> bool {
+        self.exhausted
     }
 
     pub fn statistics(&self) -> Statistics {
@@ -85,7 +90,7 @@ impl<'g> GenericReport<'g> {
             graph: _graph,
             evidence,
             statistics: _statistics,
-            completion: _completion,
+            exhausted: _exhausted,
             integrated: _integrated,
             not_reached: _not_reached,
             ordinary_calls,
@@ -436,7 +441,7 @@ pub(in crate::analysis) fn analyze_with_conversions<'g>(
         statistics: Statistics::default(),
     };
     let report = analyze_bodies(input, conversions, budget, None);
-    if report.completion == ScalarFailureKind::ResourceLimit {
+    if report.exhausted {
         return Run::ResourceLimit(LimitedGeneric {
             statistics: report.statistics,
         });
@@ -600,10 +605,6 @@ fn analyze_bodies<'g>(
         conversion_uses: checker.conversion_uses,
         conditional_conversion_nodes: checker.conditional_conversion_nodes,
         declaration_issues,
-        completion: if exhausted {
-            ScalarFailureKind::ResourceLimit
-        } else {
-            ScalarFailureKind::Incomplete
-        },
+        exhausted,
     }
 }

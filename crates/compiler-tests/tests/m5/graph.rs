@@ -1163,6 +1163,9 @@ function closed(other: string): void {{ dispose(other); }}
                 analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(at.completion(), GraphCompletion::SourceRejected);
             assert_eq!(at.statistics(), stats);
+            let combined = root(&at, b"function combined(");
+            assert_eq!(combined.completion(), Completion::SourceRejected);
+            assert!(combined.blocked_at().is_none());
             let [finding] = at.findings() else {
                 panic!("{:?}", at.findings())
             };

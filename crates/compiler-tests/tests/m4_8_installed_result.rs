@@ -322,7 +322,10 @@ fn installed_result_default_is_canonical_without_an_error_binding() {
             let original = fs::read_to_string(&source).unwrap();
             fs::write(source, format!("{original}\n// not the installed pin\n")).unwrap();
             assert_eq!(
-                loader::load_installed(request).unwrap_err().kind,
+                loader::load_installed(request)
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget")
+                    .kind,
                 loader::FailureKind::InstallationUnavailable
             );
         },
@@ -723,11 +726,15 @@ fn installed_capture_replays_its_error_storage_input() {
             assert_eq!(
                 loader::validate_inputs(&graph, Limits::default())
                     .unwrap_err()
+                    .expect_finished("the load finishes within its budget")
                     .kind,
                 loader::FailureKind::SourceChanged
             );
             assert_eq!(
-                loader::load_installed(request.clone()).unwrap_err().kind,
+                loader::load_installed(request.clone())
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget")
+                    .kind,
                 loader::FailureKind::InstallationUnavailable
             );
             fs::remove_file(artifact).unwrap();

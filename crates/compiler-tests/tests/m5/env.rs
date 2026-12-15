@@ -120,7 +120,9 @@ fn a_tampered_env_rill_is_rejected_against_the_toolchain_pin() {
             fs::write(&path, bytes).unwrap();
             for source in ["", IMPORT] {
                 fs::write(&request.entry, source).unwrap();
-                let error = loader::load_installed(request.clone()).unwrap_err();
+                let error = loader::load_installed(request.clone())
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget");
                 assert_eq!(
                     error.kind,
                     loader::FailureKind::InstallationUnavailable,

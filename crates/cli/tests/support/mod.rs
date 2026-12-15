@@ -99,10 +99,17 @@ fn the_installed_analysis_of_the_entry_is_printed() {
         };
         let graph = match loader::load_installed(request) {
             Ok(graph) => graph,
-            Err(error) => {
+            Err(Run::Finished(error)) => {
                 println!(
                     "analysis test_mode={test_mode} load failed: {:?} {}",
                     error.kind, error.message
+                );
+                continue;
+            }
+            Err(Run::ResourceLimit(limited)) => {
+                println!(
+                    "analysis test_mode={test_mode} load failed: ResourceLimit {}",
+                    limited.message
                 );
                 continue;
             }

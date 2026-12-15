@@ -518,10 +518,10 @@ fn metadata_trigger(root: &Path, profile: &InstalledRequest) {
     );
     let mut short = request.clone();
     short.limits.max_modules = 2;
-    assert_eq!(
-        loader::load_installed(short).unwrap_err().kind,
-        FailureKind::ResourceLimit
-    );
+    assert!(matches!(
+        loader::load_installed(short),
+        Err(compiler::analysis::Run::ResourceLimit(_))
+    ));
 
     let installed = root.join("lib/rill/std/option.rill");
     let temporary = installed.with_extension("saved");
@@ -547,11 +547,14 @@ fn pin_mismatch(root: &Path, request: InstalledRequest) {
         b"!unparseable pinned source\n",
     )
     .unwrap();
-    let rejected = loader::load_installed(request).unwrap_err();
+    let rejected = loader::load_installed(request)
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(rejected.kind, FailureKind::InstallationUnavailable);
     assert_eq!(
         loader::validate_inputs(&retained, Limits::default())
             .unwrap_err()
+            .expect_finished("the load finishes within its budget")
             .kind,
         FailureKind::SourceChanged
     );

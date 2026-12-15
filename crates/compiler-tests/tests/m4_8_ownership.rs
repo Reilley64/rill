@@ -142,7 +142,10 @@ fn installed_ownership_requires_the_built_archive() {
         let bytes = fs::read(&facade).unwrap();
         fs::write(&facade, [&bytes[..], b"\n// changed pin"].concat()).unwrap();
         assert_eq!(
-            loader::load_installed(request.clone()).unwrap_err().kind,
+            loader::load_installed(request.clone())
+                .unwrap_err()
+                .expect_finished("the load finishes within its budget")
+                .kind,
             FailureKind::InstallationUnavailable
         );
         fs::write(facade, bytes).unwrap();
@@ -159,11 +162,15 @@ fn installed_ownership_requires_the_built_archive() {
         assert_eq!(
             loader::validate_inputs(&graph, Limits::default())
                 .unwrap_err()
+                .expect_finished("the load finishes within its budget")
                 .kind,
             FailureKind::SourceChanged
         );
         assert_eq!(
-            loader::load_installed(request.clone()).unwrap_err().kind,
+            loader::load_installed(request.clone())
+                .unwrap_err()
+                .expect_finished("the load finishes within its budget")
+                .kind,
             FailureKind::InstallationUnavailable
         );
         fs::write(
@@ -175,7 +182,10 @@ fn installed_ownership_requires_the_built_archive() {
         )
         .unwrap();
         assert_eq!(
-            loader::load_installed(request.clone()).unwrap_err().kind,
+            loader::load_installed(request.clone())
+                .unwrap_err()
+                .expect_finished("the load finishes within its budget")
+                .kind,
             FailureKind::InstallationUnavailable
         );
         fs::write(root.join(ARCHIVE), archive).unwrap();
@@ -806,6 +816,7 @@ fn missing_evidence(root: &Path, request: &InstalledRequest) {
     assert_eq!(
         loader::validate_inputs(&graph, Limits::default())
             .unwrap_err()
+            .expect_finished("the load finishes within its budget")
             .kind,
         FailureKind::SourceChanged
     );
@@ -818,10 +829,10 @@ fn missing_evidence(root: &Path, request: &InstalledRequest) {
         },
         ..request.clone()
     };
-    assert_eq!(
-        loader::load_installed(limited).unwrap_err().kind,
-        FailureKind::ResourceLimit
-    );
+    assert!(matches!(
+        loader::load_installed(limited),
+        Err(compiler::analysis::Run::ResourceLimit(_))
+    ));
 
     let select = |name: &str| Selector {
         module: "core.rill".into(),

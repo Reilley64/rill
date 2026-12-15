@@ -350,15 +350,29 @@ pub struct ScalarFacts<'g> {
 pub enum ScalarFailureKind {
     SourceRejected,
     Incomplete,
-    ResourceLimit,
 }
+/// A finished scalar check that did not give a receipt: its findings and obligations are the
+/// same at every cap that finishes.
 #[derive(Debug)]
-pub struct ScalarFailure<'g> {
+pub struct FinishedScalarFailure<'g> {
     pub kind: ScalarFailureKind,
     pub partial: Box<ScalarFacts<'g>>,
     pub statistics: Statistics,
     pub complete_diagnostics: bool,
 }
+/// A scalar check that ran out of budget. It keeps the statistics it spent and no fact.
+#[derive(Debug)]
+pub struct LimitedScalarFailure {
+    statistics: Statistics,
+}
+impl LimitedScalarFailure {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+}
+/// A scalar check that gave no receipt: it finished with a failure, or ran out of budget and
+/// keeps no finding.
+pub type ScalarFailure<'g> = Run<FinishedScalarFailure<'g>, LimitedScalarFailure>;
 #[derive(Debug)]
 pub struct ScalarReceipt<'r, 'g> {
     input: &'r Receipt<'g>,
@@ -3926,9 +3940,10 @@ fn check<'r, 'g>(
         .is_err();
     checker.facts.annotations = checker.elab.facts;
     let statistics = checker.elab.statistics;
-    let kind = if exhausted {
-        Some(ScalarFailureKind::ResourceLimit)
-    } else if !checker.facts.obligations.is_empty()
+    if exhausted {
+        return Err(Run::ResourceLimit(LimitedScalarFailure { statistics }));
+    }
+    let kind = if !checker.facts.obligations.is_empty()
         || !checker.facts.annotations.obligations.is_empty()
     {
         Some(ScalarFailureKind::Incomplete)
@@ -3938,12 +3953,12 @@ fn check<'r, 'g>(
         None
     };
     if let Some(kind) = kind {
-        Err(ScalarFailure {
+        Err(Run::Finished(FinishedScalarFailure {
             kind,
             partial: Box::new(checker.facts),
             statistics,
             complete_diagnostics: false,
-        })
+        }))
     } else {
         Ok(ScalarReceipt {
             input: input.types,

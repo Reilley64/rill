@@ -192,16 +192,17 @@ fn the_summary_table_reserves_exactly_one_entry_per_declaration() {
         .entries;
     let mut stops = std::collections::BTreeSet::from([total]);
     for max_entries in 0..total {
-        let failure = check_declarations(
+        let Err(compiler::analysis::Run::ResourceLimit(limited)) = check_declarations(
             &types,
             contracts(),
             AnalysisLimits {
                 max_entries,
                 ..unlimited
             },
-        )
-        .unwrap_err();
-        stops.insert(failure.statistics.entries);
+        ) else {
+            panic!("the declaration check stops at {max_entries} entries");
+        };
+        stops.insert(limited.statistics().entries);
     }
     let stops: Vec<_> = stops.into_iter().collect();
     let reserves: Vec<_> = stops.windows(2).map(|pair| pair[1] - pair[0]).collect();

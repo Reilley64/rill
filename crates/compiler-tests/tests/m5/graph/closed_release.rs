@@ -178,7 +178,9 @@ fn wrong_text_wrapper_or_missing_guard_archive_cannot_publish_mir() {
                     ..request.clone()
                 };
                 fs::write(&core, &wrong).unwrap();
-                let failure = loader::load_installed(request.clone()).unwrap_err();
+                let failure = loader::load_installed(request.clone())
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget");
                 assert_eq!(failure.kind, loader::FailureKind::InstallationUnavailable);
                 assert_eq!(
                     failure.message,

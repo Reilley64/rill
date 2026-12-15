@@ -327,6 +327,12 @@ fn exhausted(statistics: Statistics, limits: AnalysisLimits) -> String {
 }
 
 fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCode {
+    let failure = match failure {
+        Run::Finished(failure) => failure,
+        Run::ResourceLimit(limited) => {
+            return limit_reached(&format!("the loader limit ({})", limited.message));
+        }
+    };
     match failure.kind {
         FailureKind::SourceRejected if !failure.findings.is_empty() => reject(
             failure
@@ -359,9 +365,6 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
         FailureKind::InstallationUnavailable => {
             DriverError::unavailable(located_message(failure.message, failure.path))
                 .report(SOURCE_FAILURE)
-        }
-        FailureKind::ResourceLimit => {
-            limit_reached(&format!("the loader limit ({})", failure.message))
         }
     }
 }
@@ -517,8 +520,8 @@ mod tests {
         assert_eq!(status, 3);
     }
 
-    fn load_failure_with(code: &'static str) -> loader::Failure {
-        loader::Failure {
+    fn load_failure_with(code: &'static str) -> loader::FinishedFailure {
+        loader::FinishedFailure {
             kind: FailureKind::SourceRejected,
             path: None,
             span: None,
@@ -537,11 +540,11 @@ mod tests {
     #[test]
     fn a_loader_finding_with_the_internal_code_exits_3_and_a_source_finding_exits_1() {
         assert_eq!(
-            load_failure(load_failure_with("R9000"), &mut Ignore),
+            load_failure(Run::Finished(load_failure_with("R9000")), &mut Ignore),
             ExitCode::from(ANALYSIS_INCOMPLETE)
         );
         assert_eq!(
-            load_failure(load_failure_with("R0001"), &mut Ignore),
+            load_failure(Run::Finished(load_failure_with("R0001")), &mut Ignore),
             ExitCode::from(SOURCE_FAILURE)
         );
     }
@@ -574,7 +577,7 @@ mod tests {
     #[test]
     fn a_loader_finding_with_the_internal_code_is_a_tool_failure_not_a_refusal() {
         let mut observer = Recording::default();
-        load_failure(load_failure_with("R9000"), &mut observer);
+        load_failure(Run::Finished(load_failure_with("R9000")), &mut observer);
         assert_eq!(observer.refused, Vec::<&str>::new());
         assert_eq!(observer.failed, vec!["a finding"]);
     }
@@ -587,7 +590,7 @@ mod tests {
         failure.message = "the loader's own words".into();
         failure.path = Some("/work/app/main.rill".into());
         assert_eq!(
-            load_failure(failure, &mut observer),
+            load_failure(Run::Finished(failure), &mut observer),
             ExitCode::from(ANALYSIS_INCOMPLETE)
         );
         assert_eq!(observer.refused, Vec::<&str>::new());
@@ -603,14 +606,14 @@ mod tests {
         let mut failure = load_failure_with("R9000");
         failure.findings.clear();
         failure.message = "the loader's own words".into();
-        load_failure(failure, &mut observer);
+        load_failure(Run::Finished(failure), &mut observer);
         assert_eq!(observer.failed, vec!["the loader's own words"]);
     }
 
     #[test]
     fn an_installation_that_cannot_supply_the_load_exits_one_without_a_finding() {
         let mut observer = Recording::default();
-        let failure = loader::Failure {
+        let failure = loader::FinishedFailure {
             kind: FailureKind::InstallationUnavailable,
             path: None,
             span: None,
@@ -619,7 +622,7 @@ mod tests {
             partial: Box::default(),
         };
         assert_eq!(
-            load_failure(failure, &mut observer),
+            load_failure(Run::Finished(failure), &mut observer),
             ExitCode::from(SOURCE_FAILURE)
         );
         assert_eq!(observer.refused, Vec::<&str>::new());
@@ -629,7 +632,7 @@ mod tests {
     #[test]
     fn a_loader_source_finding_is_a_refusal_not_a_tool_failure() {
         let mut observer = Recording::default();
-        load_failure(load_failure_with("R0001"), &mut observer);
+        load_failure(Run::Finished(load_failure_with("R0001")), &mut observer);
         assert_eq!(observer.refused, vec!["R0001"]);
         assert_eq!(observer.failed, Vec::<String>::new());
     }

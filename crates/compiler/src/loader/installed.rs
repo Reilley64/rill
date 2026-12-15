@@ -198,7 +198,11 @@ pub(super) struct MetadataEdge {
 
 /// Load using the standard root beside the running toolchain executable.
 /// Unsupported profiles can load source but receive no first-party evidence.
-pub fn load_installed(input: InstalledRequest) -> Result<Graph> {
+pub fn load_installed(input: InstalledRequest) -> std::result::Result<Graph, Failure> {
+    load_installed_with(input).map_err(Failure::from)
+}
+
+fn load_installed_with(input: InstalledRequest) -> Result<Graph> {
     let executable = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .map_err(|_| {

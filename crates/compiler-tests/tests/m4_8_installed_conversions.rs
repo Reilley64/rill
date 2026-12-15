@@ -75,6 +75,7 @@ fn capture(root: &Path, mode: bool, source: &str) -> Graph {
         limits: Limits::default(),
     })
     .unwrap_or_else(|e| {
+        let e = e.expect_finished("the installed load finishes within its budget");
         panic!(
             "{:?}: {}; {:?}",
             e.kind,

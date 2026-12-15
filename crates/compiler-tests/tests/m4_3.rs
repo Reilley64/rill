@@ -79,7 +79,7 @@ fn inspect(
         &Graph,
         Result<
             compiler::analysis::scalars::ScalarReceipt<'_, '_>,
-            compiler::analysis::scalars::ScalarFailure<'_>,
+            compiler::analysis::scalars::FinishedScalarFailure<'_>,
         >,
     ),
 ) {
@@ -90,7 +90,9 @@ fn inspect(
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
     check(
         &graph,
-        check_scalars(&declarations, AnalysisLimits::default()),
+        check_scalars(&declarations, AnalysisLimits::default()).map_err(|failure| {
+            failure.expect_finished("the scalar check finishes within its budget")
+        }),
     );
 }
 
@@ -558,7 +560,9 @@ fn unresolved_family_calls_keep_canonical_identity_without_false_missing_literal
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
     let declarations =
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-    let failure = check_scalars(&declarations, AnalysisLimits::default()).unwrap_err();
+    let failure = check_scalars(&declarations, AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the scalar check finishes within its budget");
     let private = failure
         .partial
         .findings
@@ -988,7 +992,7 @@ fn body_annotation_nodes_expose_original_symbolic_type_uses_without_mutating_inp
 }
 
 #[test]
-fn limits_are_inclusive_and_resource_exhaustion_retains_known_findings() {
+fn limits_are_inclusive_and_resource_exhaustion_is_the_limited_variant() {
     let fixture = Fixture::new("function f(x: i32): i32 { let y: i32 = x + 1; return y; }");
     let graph = fixture.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
@@ -1020,12 +1024,10 @@ fn limits_are_inclusive_and_resource_exhaustion_retains_known_findings() {
             ..exact
         },
     ] {
-        let failure = check_scalars(&declarations, limits).unwrap_err();
-        assert_eq!(
-            failure.kind,
-            compiler::analysis::scalars::ScalarFailureKind::ResourceLimit
-        );
-        assert!(!failure.complete_diagnostics);
+        assert!(matches!(
+            check_scalars(&declarations, limits),
+            Err(compiler::analysis::Run::ResourceLimit(_))
+        ));
     }
     let source = format!(
         "function bad(): void {{ let x = 128i8; }} function more(): void {{ let x = 1i32{}; }}",
@@ -1036,25 +1038,16 @@ fn limits_are_inclusive_and_resource_exhaustion_retains_known_findings() {
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
     let declarations =
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-    let failure = check_scalars(
-        &declarations,
-        AnalysisLimits {
-            max_work: 1000,
-            ..AnalysisLimits::default()
-        },
-    )
-    .unwrap_err();
-    assert_eq!(
-        failure.kind,
-        compiler::analysis::scalars::ScalarFailureKind::ResourceLimit
-    );
-    assert!(
-        failure
-            .partial
-            .findings
-            .iter()
-            .any(|f| f.kind.code() == "R0002")
-    );
+    assert!(matches!(
+        check_scalars(
+            &declarations,
+            AnalysisLimits {
+                max_work: 1000,
+                ..AnalysisLimits::default()
+            },
+        ),
+        Err(compiler::analysis::Run::ResourceLimit(_))
+    ));
 }
 
 #[test]
@@ -1076,7 +1069,7 @@ fn long_flat_expression_chains_do_not_consume_host_recursion_depth() {
             max_depth: 8,
         },
     )
-    .unwrap_or_else(|f| panic!("{:?} {:?}", f.kind, f.statistics));
+    .unwrap_or_else(|f| panic!("{f:?}"));
     assert!(result.statistics().max_depth <= 8);
 }
 
@@ -1199,7 +1192,9 @@ fn imported_startup_is_checked_in_both_modes_and_local_copy_names_gain_no_core_r
         let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
         let declarations =
             check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-        let failure = check_scalars(&declarations, AnalysisLimits::default()).unwrap_err();
+        let failure = check_scalars(&declarations, AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the scalar check finishes within its budget");
         assert!(
             failure
                 .partial
