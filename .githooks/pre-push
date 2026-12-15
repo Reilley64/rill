@@ -1,3 +1,21 @@
 #!/bin/sh
-# Refuse a push that breaks a documentation link. Enabled by `mise run setup`.
-exec mise run check:docs
+# Refuse a push that breaks a documentation link, or that carries a merge commit into a tree that does not build. Enabled by `mise run setup`.
+refs=$(cat)
+mise run check:docs </dev/null || exit 1
+carries_merge=
+while read -r _ local_sha _ remote_sha; do
+    [ -n "$local_sha" ] || continue
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    case "$remote_sha" in
+        *[!0]*) range="$remote_sha..$local_sha" ;;
+        *) range="$local_sha --not --remotes" ;;
+    esac
+    # shellcheck disable=SC2086
+    merge=$(git rev-list --merges --max-count=1 $range) || exit 1
+    [ -z "$merge" ] || carries_merge=1
+done <<EOF
+$refs
+EOF
+[ -n "$carries_merge" ] || exit 0
+echo "pre-push: the push carries a merge commit; building every target" >&2
+exec mise exec -- cargo check --locked --no-default-features --workspace --all-targets
