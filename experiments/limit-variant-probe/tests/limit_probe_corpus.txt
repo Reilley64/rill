@@ -1,0 +1,2410 @@
+
+                function checkJobs(erased: () => i32): void {{ let _ = keepPair([{pair}]); }}
+            
+=====SPLIT=====
+
+                function checkJobs(left: List<i32>, right: List<bool>): void {{
+                    {binding}
+                    let _ = keepPair([() => (&left)[0u64], {argument}]);
+                }}
+            
+=====SPLIT=====
+
+                function checkJobs(numbers: List<i32>): void {{ let _ = keepFirst([{pair}]); }}
+            
+=====SPLIT=====
+
+                function checkJobs(numbers: List<i32>): {result} {{
+                    return choosePair<[() => i32, () => i32]>([{pair}]);
+                }}
+            
+=====SPLIT=====
+
+                import std::error::intoValue;
+                import std::result::{Err, Result};
+                function extract(input: Err<Result<bool>>): void { intoValue(input); }
+                
+=====SPLIT=====
+
+                import std::option::{Option, map as optionMap, andThen as optionThen};
+                import std::result::{Result, Ok, Err, map as resultMap, andThen as resultThen, mapErr};
+
+                function identity<T>(value: T): T { return value; }
+                function some(value: i32): Option<i32> { return Option.Some(value); }
+                function proven(): void {
+                    let nested: Option<Result<i32, i32>> = Option.Some(Result.Ok(7i32));
+                    let _ = optionMap(nested, identity<Result<i32, i32>>);
+                    let _ = optionThen(Option.Some(7i32), some);
+                    let _ = resultMap(Ok<i32, i32>(7i32), (x: i32) => x);
+                    let _ = resultThen(Ok<i32, i32>(7i32), (x: i32) => Ok<i32, i32>(x));
+                    let _ = mapErr(Err<i32, i32>(7i32), (x: i32) => x);
+                }
+                function erased(callback: once (i32) => i32): void {
+                    let none: Option<i32> = Option.None;
+                    let _ = optionMap(none, callback);
+                    let ok: Result<i32, i32> = Result.Ok(7i32);
+                    let _ = mapErr(ok, callback);
+                    let _ = resultMap(Err<i32, i32>(7i32), callback);
+                }
+                function invoked(callback: once (i32) => i32): void {
+                    let _ = optionMap(Option.Some(7i32), callback);
+                }
+                function maybe(value: Option<i32>, callback: once (i32) => i32): void {
+                    let _ = optionMap(value, callback);
+                }
+            
+=====SPLIT=====
+
+                import std::option::{Option, map};
+                import std::result::{Result, Ok};
+
+                function forwarded(): void {
+                    let kept = Ok<i32, i32>(11i32);
+                    let callback = (value: i32) => kept;
+                    let _ = map(Option.Some(1i32), callback);
+                }
+                function notForwarded(take: bool): void {
+                    let lost: Result<i32, i32> = Result.Ok(22i32);
+                    let callback = (value: i32) => {
+                        if (take) { return lost; }
+                        return Ok<i32, i32>(value);
+                    };
+                    let _ = map(Option.Some(2i32), callback);
+                }
+                function skipped(take: bool): void {
+                    let skipped = Ok<i32, i32>(33i32);
+                    let callback = (value: i32) => {
+                        if (take) { return skipped; }
+                        return Ok<i32, i32>(value);
+                    };
+                    let none: Option<i32> = Option.None;
+                    let _ = map(none, callback);
+                }
+                function unchecked(opaque: once (Result<i32, i32>) => i32): void {
+                    let unknown = Ok<i32, i32>(44i32);
+                    let _ = map(Option.Some(4i32), (value: i32) => opaque(unknown));
+                    let sibling: Result<i32, i32> = Result.Ok(55i32);
+                }
+            
+=====SPLIT=====
+
+                import std::result::{Result, Err};
+                function fail(): Result<bool, string> { return Err(
+=====SPLIT=====
+
+            function probe(flag: bool): void {
+                let mut current = flag;
+                let mut copy = false;
+                let debt = Err<bool,i32>(61i32);
+                match (current) { _ => { copy = current; current = !current; } };
+                if (current) { if (!copy) { let _ = debt; } }
+                else { if (copy) { let _ = debt; } }
+            }
+            
+=====SPLIT=====
+
+            function probe(flag: bool): void {
+                let mut current = flag;
+                let mut copy = false;
+                let debt = Err<bool,i32>(61i32);
+                while (true) {
+                    match (current) { _ => {
+                        copy = current;
+                        if (copy) { break; }
+                        current = true;
+                        continue;
+                    } };
+                }
+                if (copy) { let _ = debt; }
+            }
+            
+=====SPLIT=====
+
+            function probe(gate: bool): void {
+                let debt: Result<bool,i32> = match (gate) {
+                    true => Err<bool,i32>(60i32), false => Err<bool,i32>(61i32)
+                };
+                if (gate) { let _ = debt; }
+            }
+            
+=====SPLIT=====
+
+            function probe(left: bool, right: bool, gate: bool): void {
+                let debt = Err<bool,i32>(61i32);
+                let selected = match (gate) { true => &left, false => &right };
+                if (left) { if (*selected) { let _ = debt; } }
+                else { if (!*selected) { let _ = debt; } }
+            }
+            
+=====SPLIT=====
+
+            function probe(left: bool, right: bool, gate: bool): void {
+                let debt = Err<bool,i32>(61i32);
+                match (left) { _ => {
+                    let first = left;
+                    match (right) { _ => {
+                        let second = right;
+                        let selected = match (gate) { true => first, false => second };
+                        if (first) { if (selected) { let _ = debt; } }
+                        else { if (!selected) { let _ = debt; } }
+                    } };
+                } };
+            }
+            
+=====SPLIT=====
+
+            function unknown(flag: bool): bool { return flag; }
+            function probe(flag: bool, other: bool, stop: bool): void {
+                let mut saved: [bool,bool,bool,bool] = [false, false, false, false];
+                let debt = Err<bool,i32>(61i32);
+                while (true) {
+                    let left = unknown(flag);
+                    let right = unknown(other);
+                    match (left) { a => {
+                        match (right) { b => {
+                            saved = [left, right, a, b];
+                            if (stop) { break; }
+                            continue;
+                        } };
+                    } };
+                }
+                if (saved[0]) { if (saved[2]) { let _ = debt; } }
+                else { if (!saved[2]) { let _ = debt; } }
+            }
+            
+=====SPLIT=====
+
+            import std::collection::List;
+            function traverse(source: List<i32>): void { for (let item of source) { let _: i32 = item; break; } }
+            function readAll(source: &List<i32>): i32 { for (let item of source) { let value: &i32 = item; return *value; } return 0i32; }
+            function editAll(source: &mut List<i32>): void { for (let item of source) { let value: &mut i32 = item; *value = 1i32; continue; } }
+        
+=====SPLIT=====
+
+            import std::collection::List;
+            import std::iter::{ListIter, ListIterMut, iterate, next as step};
+            import std::option::Option;
+            function advance(cursor: &mut ListIterMut<i32>): Option<&mut i32> { return step(cursor); }
+            function wrongOutput(cursor: &mut ListIterMut<i32>): Option<&i32> { return step(cursor); }
+            function borrow(value: &[List<i32>]): &List<i32> { let [part] = value; return part; }
+            function captured(value: List<i32>): void { let callback = () => value; }
+            function requireIndependent<T>(value: T): void where noBorrow(T) { let _ = value; }
+            function independent(xs: List<i32>): void { requireIndependent(xs); }
+            function generic<T>(xs: List<T>): void where noBorrow(T) { requireIndependent(xs); }
+            function independentIterator(xs: List<i32>): void { requireIndependent(iterate(xs)); }
+            function retainedItems(xs: List<&i32>): void { requireIndependent(xs); }
+            function retainedSource(xs: ListIter<i32>): void { requireIndependent(xs); }
+        
+=====SPLIT=====
+
+            import std::core::copy as protectedCopy;
+            {MAIN}
+            function blocked(value: &Shared<i32>): Shared<i32> {{
+                let held: (&Shared<i32>) => Shared<i32> = protectedCopy;
+                return held(value);
+            }}
+        
+=====SPLIT=====
+
+            import std::iter::{iterate, next};
+            import std::option::Option;
+            type Source = { ready: bool; };
+            type Cursor = { ready: bool; };
+            implement iterate<Source, Cursor>(source: Source): Cursor {
+                return Cursor { ready: source.ready };
+            }
+            implement next<Cursor, bool>(cursor: &mut Cursor): Option<bool> {
+                if (cursor.ready) { cursor.ready = false; return Option.Some(true); }
+                return Option.None;
+            }
+            function visit(source: Source): void {
+                for (let item of source) { let checked: bool = item; }
+            }
+        
+=====SPLIT=====
+
+            import std::result::Err as Wrapped;
+            import std::error::{Cause, SourceLocation, display, formatError, formatCause, formatLocation, origin, cause};
+            import std::option::Option;
+            function causeOf(value: &Wrapped<i32>): Option<&Cause> { return cause(value); }
+            function nested(value: &Cause): Option<&Cause> { return cause(value); }
+            function originOf(value: &Wrapped<i32>): &SourceLocation { return origin(value); }
+            function original(value: &Cause): &SourceLocation { return origin(value); }
+            type Plain = { flag: bool; };
+            function render<T>(value: &Wrapped<T>): string where display(T) {
+                return formatError<T>(value);
+            }
+            function renderCause(value: &Cause): string { return formatCause(value); }
+            function renderLocation(value: &SourceLocation): string { return formatLocation(value); }
+            function interpolate(value: &Wrapped<i32>): string { return `${*value}`; }
+            function invalid(value: &Wrapped<Plain>): string { return formatError<Plain>(value); }
+        
+=====SPLIT=====
+
+            import std::result::Result as Outcome;
+            import std::option::Option;
+            function exact<E>(input: Outcome<bool, E>): Outcome<i32, E> {
+                let condition = input?;
+                return Outcome.Ok(if (condition) 1i32 else 0i32);
+            }
+            function unequal(input: Outcome<bool, i32>): Outcome<i32, u32> {
+                let _ = input?;
+                return Outcome.Ok(0i32);
+            }
+            function borrowed(input: &Outcome<bool, i32>): Outcome<i32, i32> {
+                let _ = input?;
+                return Outcome.Ok(0i32);
+            }
+            function wrongTarget(input: Outcome<bool, i32>): Option<i32> {
+                let _ = input?;
+                return Option.None;
+            }
+        
+=====SPLIT=====
+
+            import std::result::Result;
+            function first(): Result<bool> { return Result.Ok(true); }
+            function second(): Result<bool> { return Result.Ok(false); }
+            function stop(): void {
+                for (let item of [first(), second()]) { let _ = item; break; }
+            }
+            function leave(): void {
+                for (let item of [first(), second()]) { let _ = item; return; }
+            }
+            function drain(): void {
+                for (let [item, _] of [[first(), second()], [second(), first()]]) {
+                    let _ = item;
+                    continue;
+                }
+            }
+        
+=====SPLIT=====
+
+            import std::result::Result;
+            import std::option::Option;
+            type Plain = { payload: bool; };
+            function invalid(value: Plain): Result<bool> {
+                let _ = value?;
+                return Result.Ok(true);
+            }
+            function refutable(value: Result<[bool, i32]>): i32 {
+                guard let [true, n] = value else (err) { return 0i32; }
+                return n;
+            }
+        
+=====SPLIT=====
+
+            import std::result::{Result as Outcome, Err as Make};
+            import std::error::display;
+            function fail(): Outcome<bool, string> { return Make(
+=====SPLIT=====
+
+            import std::result::{Result as Outcome, Err as Wrapped, value, intoValue};
+            function direct(value: &Outcome<bool, string>): bool {
+                guard value else { return false; }
+                return true;
+            }
+            function owned(input: Outcome<bool, string>): bool {
+                guard let bit = input else (failure) {
+                    let wrapper: Wrapped<string> = failure;
+                    let message: string = intoValue(wrapper);
+                    return false;
+                }
+                return bit;
+            }
+            function borrowed(input: &Outcome<string, string>): &string {
+                guard let message = input else (failure) {
+                    let wrapper: &Wrapped<string> = failure;
+                    return value(wrapper);
+                }
+                return message;
+            }
+        
+=====SPLIT=====
+
+            import std::result::{Result as Outcome, Ok};
+            function success(): Outcome<bool> { return Ok(true); }
+        
+=====SPLIT=====
+
+            import std::result::{Result as Outcome, isOk};
+            import std::collection::List;
+            function make(): Outcome<bool> { return Outcome.Ok(true); }
+            function discardTemporary(): void { make(); }
+            function renamed(): void { let x = make(); let y = x; }
+            function project(first: Outcome<bool>, second: Outcome<bool>): Outcome<bool> {
+                let pair: [Outcome<bool>, Outcome<bool>] = [first, second];
+                return pair[0];
+            }
+            function observe(value: Outcome<bool>): void { isOk(&value); }
+            function inspectTemporary(): void { isOk(&make()); }
+            function inspectAlias(value: Outcome<bool>, untouched: Outcome<bool>): void { let alias = &value; isOk(alias); }
+            function dead(): void { if (false) { make(); } }
+            function opaque(xs: List<Outcome<bool>>): void { }
+            function propagate(outer: Outcome<bool>, sibling: Outcome<bool>): Outcome<bool> {
+                let b = outer?;
+                let _ = sibling;
+                return Outcome.Ok(b);
+            }
+            function relay(input: Outcome<bool>): Outcome<bool> { return input; }
+            function propagatePipe(outer: Outcome<bool>, sibling: Outcome<bool>): Outcome<bool> {
+                let b = outer |> relay?;
+                let _ = sibling;
+                return Outcome.Ok(b);
+            }
+        
+=====SPLIT=====
+
+            import std::result::{Result, Err as Build};
+            import std::error::display;
+            type Local<T> = { payload: T; };
+            implement<T> display(e: &Local<T>): string { return 
+=====SPLIT=====
+
+            import std::result::{Result, Err as Make};
+            function noValue(): Result<bool, i32> { return Make<bool, i32>(); }
+            function bare(): void { let _ = Make; }
+            function cause(inner: Make<i32>): Result<bool, i32> { return Make<bool, i32, i32>(1i32, inner); }
+            function wrongOuter(input: Result<bool, i32>): Result<bool, i32> {
+                let _ = input ? true;
+                return Result.Ok(true);
+            }
+            function wrapNumeric(input: Result<bool, i32>): Result<bool, i32> {
+                let _ = input ? 7;
+                return Result.Ok(true);
+            }
+        
+=====SPLIT=====
+
+            import std::result::{Result, Err as Make};
+            function propagate(message: string, sibling: Result<bool, string>): Result<bool, string> {
+                let _ = message |> Make<i32, string>?;
+                let _ = sibling;
+                return Result.Ok(true);
+            }
+        
+=====SPLIT=====
+
+            import std::result::{Result, Err as WrapErr};
+            import std::error::{Error, display, error};
+            type Inner = { code: u32; };
+            implement display(problem: &Inner): string { return 
+=====SPLIT=====
+
+            type Flags = { on: bool; };
+            function probe(value: Flags): void {
+                let view = &value;
+                let debt = Err<bool,i32>(61i32);
+                let copy = match ((*view).on) { (_) => value.on };
+                if ((*view).on) { if (copy) { let _ = debt; } }
+                else { if (!copy) { let _ = debt; } }
+            }
+            
+=====SPLIT=====
+
+            type List<T> = { value: T };
+            function invalid(): i32 { let xs = [7i32]; return xs[0i32]; }
+            function notCanonical(xs: List<i32>): i32 { return xs[0]; }
+            function notTuple(): void { let _ = [true, 7i32]; }
+            function missingElementType(): void { let _ = []; }
+            
+=====SPLIT=====
+
+            type Shared<T> = { payload: T; }
+            implement<T> dispose(value: Shared<T>): void { }
+        
+=====SPLIT=====
+
+            {MAIN}
+            function checkPattern<T>(value: &T): bool;
+            implement<T> checkPattern(value: &T): bool {{ return true; }}
+            implement checkPattern(value: &i32): bool where noBorrow(&i32) {{ return true; }}
+            expect checkPattern(&1i32);
+        
+=====SPLIT=====
+
+            {MAIN}
+            function repeated<T>(value: &T): bool;
+            implement<A> repeated(value: &A): bool {{ return true; }}
+            implement<B> repeated(value: &B): bool {{ return false; }}
+        
+=====SPLIT=====
+
+        export function chooseOne<T>(value: &T): bool;
+        implement<U> chooseOne(value: &U): bool { return true; }
+        function usesOrdinary(value: i32): bool { return chooseOne(&value); }
+        export function relay<T>(value: T): T;
+        implement<V> relay(value: V): V { return value; }
+    
+=====SPLIT=====
+
+        function choosePair<W, R>(jobs: W): R;
+        implement<W> choosePair<W, i32>(jobs: W): i32 { let _ = jobs; return 7i32; }
+        implement<F, G> choosePair<[F, G], bool>(jobs: [F, G]): bool
+        where callableOnce(F, [], i32), callableOnce(G, [], i32), noBorrow(F) {
+            let _ = jobs;
+            return true;
+        }
+    
+=====SPLIT=====
+
+        function keepFirst<F, G>(jobs: [F, G]): [F, G]
+        where callableOnce(F, [], i32), callableOnce(G, [], i32), noBorrow(F) { return jobs; }
+        function forward<F, G>(first: F, second: G): [F, G]
+        where callableOnce(F, [], i32), callableOnce(G, [], i32), noBorrow(F) {
+            return keepFirst<F, G>([first, second]);
+        }
+    
+=====SPLIT=====
+
+        function keepPair<W, R>(jobs: W): R;
+        implement<F, G, A, B> keepPair<[F, G], [F, G]>(jobs: [F, G]): [F, G]
+        where callableOnce(F, [], A), callableOnce(G, [], B),
+              sendable(F), sendable(G), sendable(A), sendable(B) { return jobs; }
+    
+=====SPLIT=====
+
+        function probe(flag: bool): void {
+            let debt = Err<bool,i32>(61i32);
+            let copy = match (flag) { _ => flag };
+            if (flag) { if (copy) { let _ = debt; } }
+            else { if (!copy) { let _ = debt; } }
+        }
+        
+=====SPLIT=====
+
+        function probe(flag: bool): void {
+            let debt = Err<bool,i32>(61i32);
+            let copy = match (flag) { true => true, false => false };
+            if (flag) { if (copy) { let _ = debt; } }
+            else { if (!copy) { let _ = debt; } }
+        }
+        
+=====SPLIT=====
+
+        function probe(flag: bool): void {
+            let mut current = flag;
+            let debt = Err<bool,i32>(61i32);
+            match (current) { snapshot => {
+                current = !current;
+                if (snapshot) { let _ = debt; }
+            } };
+            if (current) { let _ = debt; }
+        }
+    
+=====SPLIT=====
+
+        function probe(flag: bool): void {
+            let mut current = flag;
+            let mut copy = false;
+            let debt = Err<bool,i32>(61i32);
+            match (current) { _ => { copy = current; current = true; } };
+            if (current) { if (copy) { let _ = debt; } }
+        }
+        
+=====SPLIT=====
+
+        function read(): i32 { let xs = [7i32, 8]; return xs[0]; }
+        function borrow(at: u64): void { let xs = [7i32]; let view = &xs; let _ = &view[at]; }
+        function assign(at: u64): void { let mut xs = [7i32]; xs[at] = 8; }
+        expect [true, false][0];
+        
+=====SPLIT=====
+
+        import checks::runTwo as join;
+        function mixed(left: List<bool>, right: List<i32>): [[bool, i32], i32] {
+            return join([(): [bool, i32] => [(&left)[(0u64)], 17i32], () => { return (&right)[0u64]; }]);
+        }
+        function shared(input: List<i32>): [i32, i32] {
+            let numbers = input;
+            let [first, second] = join([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+            dispose(numbers);
+            return [first, second];
+        }
+        function nestedParts(): [[[bool, i32], bool], bool] {
+            return join([(): [[bool, i32], bool] => [[true, 1i32], false], () => true]);
+        }
+        function residences(): void {
+            let owed: Result<bool> = Result.Ok(true);
+            let [parts, no] = join([(): [bool, i32] => [true, 17i32], () => false]);
+            if (parts[0] && !no) { let _ = owed; }
+        }
+    
+=====SPLIT=====
+
+        import std::collection::List;
+        function first(source: List<i32>): void {
+            for (let item of source) { return; }
+        }
+        
+=====SPLIT=====
+
+        import std::collection::List;
+        import std::result::Result;
+        function make(flag: bool): Result<bool> { return Result.Ok(flag); }
+        function remember(index: u64): void {
+            let items: List<Result<bool>> = [make(true), make(false)];
+            let _ = &items[index];
+        }
+        function acknowledge(): void {
+            let items: List<Result<bool>> = [make(true)];
+            let _ = items;
+        }
+        
+=====SPLIT=====
+
+        import std::collection::List;
+        import std::result::Result;
+        function make(flag: bool): Result<bool> { return Result.Ok(flag); }
+        function unresolved(source: List<Result<bool>>, unsettled: Result<bool>): void {
+            for (let item of source) { make(false); break; }
+        }
+        
+=====SPLIT=====
+
+        import std::collection::List;
+        import std::result::Result;
+        function visit(owed: Result<bool>, source: List<i32>): void {
+            for (let item of source) {
+                if (item == 0i32) { let _ = owed; break; }
+            }
+        }
+        
+=====SPLIT=====
+
+        import std::collection::List;
+        import std::result::{Result, isOk};
+        function opaque(owed: Result<bool>, items: List<Result<bool>>, index: u64): void {
+            let _ = &items[index];
+        }
+        function identity(value: &Result<bool>): &Result<bool> { return value; }
+        function alias(first: Result<bool>, second: Result<bool>): void {
+            isOk(identity(&first));
+        }
+        
+=====SPLIT=====
+
+        import std::collection::{List as Items};
+        import std::iter::OwnedListIter;
+        type List<T> = { value: T };
+        function missing<T>(xs: &Items<T>): Items<T> { return copy(xs); }
+        function notSpecified(xs: &OwnedListIter<i32>): OwnedListIter<i32> { return copy(xs); }
+        function namesake(xs: &List<i32>): List<i32> { return copy(xs); }
+    
+=====SPLIT=====
+
+        import std::compare::eq as same;
+        function text(left: &string, right: &string): bool { return same(left, right); }
+        function refs(left: &&u128, right: &&u128): bool { return same(left, right); }
+        function generic<T>(left: &T, right: &T): bool where same(T) { return same(left, right); }
+    
+=====SPLIT=====
+
+        import std::convert::into;
+        function widen(c: char): u32 { return into<u32>(c); }
+    
+=====SPLIT=====
+
+        import std::convert::{from, tryFrom};
+        import std::result::Result;
+        implement from<u8>(value: i64): u8 { return 0u8; }
+        implement from<bool>(value: bool): bool { return value; }
+        implement tryFrom<u8>(value: f64): Result<u8,bool> { return Result.Ok(0u8); }
+        function noReplacement(value: f64): Result<u8,bool> { return tryFrom(value); }
+    
+=====SPLIT=====
+
+        import std::convert::{into, from as cast};
+        function widened(value: i8): i64 { return cast(value); }
+        function explicit(value: u16): i32 { return into<i32>(value); }
+        function explicitSource(): i32 { return into<i32, u8>(1 + 2); }
+        function rounded(value: u128): string { return `${into<f32>(value)}`; }
+        function gap(value: i64): u8 { return into<u8>(value); }
+        function untyped(): i32 { return into<i32>(1); }
+        function filtered(value: i8): i32 { return into<i32, u8>(value); }
+        function filteredLiteral(): i32 { return into<i32, u8>(1i8); }
+    
+=====SPLIT=====
+
+        import std::convert::{into, tryInto};
+        import std::bytes::Bytes;
+        import std::collection::List;
+        import std::result::Result;
+        import std::char::ScalarError;
+        import std::string::Utf8Error;
+        function byteView(v: &string): &Bytes { return into(v); }
+        function ownedString(v: &Bytes): Result<string, Utf8Error> { return tryInto(v); }
+        function stringView(v: &Bytes): Result<&string, Utf8Error> { return tryInto(v); }
+        function bytes(v: List<u8>): Bytes { return into(v); }
+        function copyBytes(v: &List<u8>): Bytes { return into(v); }
+        function list(v: Bytes): List<u8> { return into(v); }
+        function copyList(v: &Bytes): List<u8> { return into(v); }
+        function point(v: char): u32 { return into(v); }
+        function scalar(v: u32): Result<char, ScalarError> { return tryInto(v); }
+    
+=====SPLIT=====
+
+        import std::convert::{tryFrom as narrow, from};
+        import std::result::Result;
+        import std::number::ConversionError;
+        import std::compare::eq;
+        import std::error::display;
+        function equal(left: &ConversionError, right: &ConversionError): bool { return eq(left, right); }
+        function describe(error: &ConversionError): string { return display(error); }
+        function checked(value: f64): Result<u8, ConversionError> { return narrow(value); }
+        function mismatch(value: f64): Result<u8, bool> { return narrow<u8>(value); }
+        function mismatchWritten(value: f64): Result<u8, ConversionError> { return narrow<u8,f64,bool>(value); }
+        function gap(value: f64): u8 { return from(value); }
+        function identity(value: char): char { return from<char>(value); }
+        function descriptor(): (f64) => Result<u8, ConversionError> { return narrow; }
+    
+=====SPLIT=====
+
+        import std::core::copy as clone;
+        function text(value: &string): string { return clone(value); }
+        function scalar(value: &i128): i128 { return copy(value); }
+        function release(value: string): void { dispose(value); }
+        function releaseFlag(value: bool): void { dispose(value); }
+        function flagged<T>(value: T): T where copy(bool) { return value; }
+        function pass(value: char): char { return flagged(value); }
+    
+=====SPLIT=====
+
+        import std::core::copy as clone;
+        implement clone(value: &i32): i32 { return *value; }
+        function replacement(value: &i32): i32 { return clone(value); }
+        function independent(value: &string): string { return clone(value); }
+    
+=====SPLIT=====
+
+        import std::core::{copy as duplicate, dispose as release};
+        import std::collection::{List as Items};
+        import std::iter::{OwnedListIter, ListIter, ListIterMut};
+        function duplicateItems(xs: &Items<Items<i32>>): Items<Items<i32>> { return duplicate(xs); }
+        function generic<T>(xs: &Items<T>): Items<T> where duplicate(T) { return duplicate(xs); }
+        function whole<T>(xs: &Items<T>): Items<T> where duplicate(Items<T>) { return duplicate(xs); }
+        function releaseAll<T>(xs: Items<T>, owned: OwnedListIter<T>, shared: ListIter<T>, exclusive: ListIterMut<T>): void {
+            release(xs);
+            release(owned);
+            release(shared);
+            release(exclusive);
+        }
+    
+=====SPLIT=====
+
+        import std::core::{dispose as release};
+        import std::collection::List;
+        import std::iter::iterate;
+        import std::result::Result;
+        function make(): Result<bool> { return Result.Ok(true); }
+        function disposeList(): void {
+            let values = [make()];
+            release(iterate(&values));
+            release(values);
+        }
+        
+=====SPLIT=====
+
+        import std::format::show as render;
+        function explicit(value: &char): string { return render(value); }
+    
+=====SPLIT=====
+
+        import std::format::show as render;
+        type Label = { text: string; }
+        implement render(value: &Label): string { return 
+=====SPLIT=====
+
+        import std::format::show;
+        import std::compare::eq;
+        function text(value: &bool): string { return show(value); }
+        function same(left: &char, right: &char): bool { return eq(left, right); }
+    
+=====SPLIT=====
+
+        import std::option::Option as Maybe;
+        function direct(value: &Maybe<bool>): bool { guard value else { return false; } return true; }
+        function payload(value: Maybe<bool>): bool { guard let actual: bool = value else { return false; } return actual; }
+        function borrowed(value: &Maybe<string>, fallback: &string): &string { guard let text = value else { return fallback; } return text; }
+        function refutable(value: Maybe<[bool, i32]>): i32 { guard let [true, n] = value else { return 0i32; } return n; }
+        function onlyFailure(): bool { guard Maybe<bool>.None else { return false; } }
+    
+=====SPLIT=====
+
+        import std::option::Option as Maybe;
+        function receive(flag: bool, offset: i32): Maybe<i32> { return if (flag) Maybe.Some(offset) else Maybe.None; }
+        function piped(value: bool): Maybe<bool> {
+            let n: i32 = value |> receive(3)?;
+            return Maybe.Some(n > 0);
+        }
+        function callable(value: bool, receiver: (bool) => Maybe<i32>): Maybe<bool> {
+            let n = value |> receiver?;
+            return Maybe.Some(n > 0);
+        }
+    
+=====SPLIT=====
+
+        import std::option::Option;
+        enum Local { Item }
+        function invalidOperand(): Option<bool> { let _ = missing?; return Option.None; }
+        function pendingArrow(x: Local): void { let cb: () => Local = () => { let _ = x?; }; }
+        function fallsThrough(x: Option<bool>): void { let cb: () => Option<bool> = () => { let _ = x?; }; }
+    
+=====SPLIT=====
+
+        import std::option::{Option as Maybe, isSome};
+        function propagate(x: Maybe<bool>): Maybe<i32> {
+            let b = x?;
+            return if (b) Maybe.Some(1i32) else Maybe.None;
+        }
+        function absent(): Maybe<i32> { let _ = Maybe<bool>.None?; }
+        function present(): Maybe<i32> { let _ = Maybe<bool>.Some(true)?; return Maybe.None; }
+        expect isSome(&Maybe<bool>.Some(true));
+    
+=====SPLIT=====
+
+        import std::result::Result;
+        function forever<T>(value: T): void { forever(value); }
+        function viaText(): void { forever("a"); }
+        function viaResult(owed: Result<bool, bool>): void { forever(owed); }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        function make(flag: bool): Result<bool> { return Result.Ok(flag); }
+        function again(flag: bool): bool { return flag; }
+        function looped(flag: bool): void {
+            let mut previous = make(false);
+            let mut retained = make(false);
+            while (again(flag)) {
+                let _ = retained;
+                retained = previous;
+                previous = make(true);
+                continue;
+            }
+        }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        function make(flag: bool): Result<bool> { return Result.Ok(flag); }
+        function take(first: Result<bool>, flag: bool): void { let _ = first; }
+        function early(input: Result<bool>): Result<bool> {
+            take(make(true), input?);
+            return Result.Ok(false);
+        }
+        function edit(place: &mut Result<bool>): void { *place = Result.Ok(true); }
+        function caller(affected: Result<bool>, untouched: Result<bool>): void {
+            let mut slot = affected;
+            edit(&mut slot);
+        }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        function pick(ignored: &Result<bool>.Ok, answer: &bool): &bool { return answer; }
+        function check(answer: &bool): bool { return *pick(&Result.Ok(true), answer); }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        function scalar(flag: bool): Result<bool, i32> { return Result.Ok(flag); }
+        function text(flag: bool): Result<string, string> { return Result.Ok("a"); }
+        function fromScalar(): void {
+            guard let value = scalar(true) else { return; }
+        }
+        function fromText(): void {
+            guard let value = text(true) else { return; }
+        }
+        function fromParameter(input: Result<bool, i32>): void {
+            guard let value = input else { return; }
+        }
+        function grouped(): void {
+            guard let value = ((scalar(true))) else { return; }
+        }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        import std::option::Option;
+        function branch(input: Result<Result<bool>>, other: Result<bool>): void {
+            guard let owed = input else { return; }
+            let _ = other;
+        }
+        function direct(ignored: Result<Result<bool>>): void {
+            guard ignored else { return; }
+        }
+        function boolean(owed: Result<bool>, ready: bool): void {
+            guard ready else { return; }
+            let _ = owed;
+        }
+        function option(input: Option<Result<bool>>): void {
+            guard let owed = input else { return; }
+        }
+        function forward(input: Result<Result<bool>>): Result<bool> {
+            return input?;
+        }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        import std::option::Option;
+        type Sealed = { private storage: never };
+        type Holder = { private inner: Option<Sealed> };
+        function make(flag: bool): Result<bool, i32> { return Result.Ok(flag); }
+        function failing(flag: bool): Result<bool, Holder> { return Result.Ok(flag); }
+        function viaOption(input: Option<Sealed>): void {
+            guard let held = input else { return; }
+            let owed = make(true);
+        }
+        function viaHolder(): void {
+            guard let value = failing(true) else { return; }
+            let owed = make(true);
+        }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        type Owing = { private owed: Result<bool, i32> };
+        function failing(flag: bool): Result<bool, Owing> { return Result.Ok(flag); }
+        function viaOwing(): void {
+            guard let value = failing(true) else { return; }
+        }
+        
+=====SPLIT=====
+
+        import std::result::Result;
+        type Pair = { left: Result<bool>; right: Result<bool>; };
+        function make(flag: bool): Result<bool> { return Result.Ok(flag); }
+        function tuple(): void {
+            let [_, owed]: [Result<bool>, Result<bool>] = [make(true), make(false)];
+        }
+        function record(): void {
+            let Pair { left: _ } = Pair { left: make(true), right: make(false) };
+        }
+        
+=====SPLIT=====
+
+        import std::result::{Result, isOk, ok};
+        type Pair = { left: Result<bool>; right: Result<bool>; };
+        function make(flag: bool): Result<bool> { return Result.Ok(flag); }
+        function consume(input: Result<bool>): void { let _ = input; }
+        function forwarded(value: Result<bool>): void { consume(value); }
+        function retain(read: Result<bool>): void { let _ = ok(&read); }
+        function aliases(handled: Result<bool>, owed: Result<bool>): void {
+            let first = &handled;
+            let second = first;
+            isOk(second);
+        }
+        function projection(): Result<bool> {
+            return (Pair { left: make(true), right: make(false) }).left;
+        }
+        function rebuild(original: Pair): Pair {
+            return Pair { ...original, left: make(true) };
+        }
+        
+=====SPLIT=====
+
+        import std::result::{Result, isOk};
+        function afterReturn(x: Result<bool>): Result<bool> {
+            return x;
+            x;
+        }
+        function deadBranch(y: Result<bool>): void {
+            if (false) { y; }
+            let _ = y;
+        }
+        function shortCircuit(flag: bool, owed: Result<bool>): void {
+            flag && isOk(&owed);
+        }
+        function correlated(flag: bool, accounted: Result<bool>): void {
+            if (flag) { let _ = accounted; }
+            if (!flag) { let _ = accounted; }
+        }
+        function known(accounted: Result<bool>): void {
+            let definite: Result<bool> = Result.Ok(true);
+            if (isOk(&definite)) { let _ = accounted; }
+        }
+        
+=====SPLIT=====
+
+        import std::shared::Shared as Counted;
+        import std::core::copy as duplicate;
+        type Payload<T> = { part: T; }
+        implement<T> duplicate(value: &Counted<Payload<T>>): Counted<Payload<T>> { }
+        implement dispose(value: Payload<bool>): void { }
+        function blocked(value: &Counted<Payload<bool>>): Counted<Payload<bool>> { return duplicate(value); }
+    
+=====SPLIT=====
+
+        import std::shared::Shared;
+        implement copy(value: &Missing): Missing { }
+    
+=====SPLIT=====
+
+        import std::shared::Shared;
+        implement<T> dispose(value: T): void { }
+        type SharedAliasNamesake<T> = { value: T; }
+        implement<T> dispose(value: SharedAliasNamesake<T>): void { }
+    
+=====SPLIT=====
+
+        import std::shared::Shared;
+        import std::mutex::LockGuard as Guard;
+        import std::channel::{Sender, Receiver};
+        type Message<T> = { part: T; }
+        implement dispose(value: Guard<Message<bool>>): void { }
+        implement<T> copy(value: &Guard<Message<T>>): Guard<Message<T>> { }
+        implement<T> copy(value: &Receiver<Message<T>>): Receiver<Message<T>> { }
+        implement<T> dispose(value: Sender<T>): void { }
+    
+=====SPLIT=====
+
+        import std::{List, Result};
+        import std::bytes::Bytes;
+        import std::shared::Shared;
+        import std::mutex::LockGuard;
+        import std::channel::{Sender, Receiver};
+        import std::iter::{iterate, OwnedListIter};
+        import std::convert::into;
+        function unresolvedGuard(lock: LockGuard<Result<bool>.Ok>): void { dispose(lock); }
+        function unresolvedCounted(counted: Shared<Result<bool>.Ok>): void { dispose(counted); }
+        function unresolvedSender(tx: Sender<Result<bool>.Ok>): void { dispose(tx); }
+        function unresolvedReceiver(rx: Receiver<Result<bool>.Ok>): void { dispose(rx); }
+        function unresolvedList(items: List<Result<bool>.Ok>): void { dispose(items); }
+        function unresolvedIter(items: OwnedListIter<Result<bool>.Ok>): void { dispose(items); }
+        
+=====SPLIT=====
+
+        type Custom = { value: i32 };
+        implement dispose(value: Custom): void { dispose(value.value); }
+        function release(value: Custom): void { dispose(value); }
+    
+=====SPLIT=====
+
+    function runTwo<W, R>(jobs: W): R;
+    implement<F, G, A, B> runTwo<[F, G], [A, B]>(jobs: [F, G]): [A, B]
+    where callableOnce(F, [], A), callableOnce(G, [], B),
+          sendable(F), sendable(G), sendable(A), sendable(B) {
+        return [jobs[0](), jobs[1]()];
+    }
+
+=====SPLIT=====
+
+function bind{name}{generics}(input: &[{ty}]): void{requirements} {{ let [bound{name}] = input; }}
+            function capture{name}{generics}(captured{name}: {ty}): void{requirements} {{ let arrow = () => captured{name}; }}
+
+=====SPLIT=====
+
+function flip(value: &mut bool): void { *value = !*value; }
+
+=====SPLIT=====
+
+function probe(flag: bool): void {
+  let debt = Err<bool,i32>(61i32);
+  let mut current = flag;
+  let before = current;
+  let copy = match (current) { _ => before };
+  if (current) { if (copy) { let _ = debt; } } else { if (!copy) { let _ = debt; } }
+}
+
+=====SPLIT=====
+
+function probe(flag: bool): void { let debt = Err<bool,i32>(61i32); let before = flag; let copy = match (flag) { _ => before }; if (flag) { if (copy) { let _ = debt; } } else { if (!copy) { let _ = debt; } } }
+
+=====SPLIT=====
+
+function probe(flag: bool, other: bool): void {{ let debt = Err<bool,i32>(61i32); {binding} let copy = match (flag) {{ _ => {arm} }}; if (flag) {{ if (copy) {{ let _ = debt; }} }} else {{ if (!copy) {{ let _ = debt; }} }} }}
+
+=====SPLIT=====
+
+function probe({parameters}): bool {{ {matches}return true; }}
+
+=====SPLIT=====
+
+function probe({parameters}): void {{ {statements} }}
+
+=====SPLIT=====
+
+import std::routine::join;
+function joined(): void {
+    join([() => Result.Ok(true), () => 29i32]);
+}
+
+=====SPLIT=====
+
+import std::routine::join;
+function probe(flag: bool): void {
+  let debt = Err<bool,i32>(61i32);
+  let copy = match (flag) { _ => flag };
+  if (flag) { if (copy) { let _ = debt; } }
+  else { if (!copy) { let _ = debt; } }
+}
+
+=====SPLIT=====
+
+import std::routine::join;
+function probe(flag: bool): void { let debt = Err<bool,i32>(61i32); let before = flag; let copy = match (flag) { _ => before }; if (flag) { if (copy) { let _ = debt; } } else { if (!copy) { let _ = debt; } } }
+
+=====SPLIT=====
+
+import std::routine::join;
+function probe(flag: bool, gate: bool): void {
+    let debt = Err<bool,i32>(61i32);
+    let mut copy = false; match (flag) { _ => { match (gate) { _ if gate => { copy = flag; }, _ => { copy = flag; } }; } };
+    if (flag) { if (copy) { let _ = debt; } }
+    else { if (!copy) { let _ = debt; } }
+}
+
+=====SPLIT=====
+
+{helper}function probe({parameters}): bool {{ {body} return true; }}
+
+=====SPLIT=====
+() => { let _ = (&right)[0u64]; return 2i32; }
+=====SPLIT=====
+);
+                return Result.Ok(if (flag) 1i32 else 0i32);
+            }
+            function stop(): never { return stop(); }
+            function neverOuter(input: Result<bool, Inner>): Result<i32> {
+                let flag = input ? stop();
+                return Result.Ok(if (flag) 1i32 else 0i32);
+            }
+            function two(inner: WrapErr<Inner>): Result<bool, string> {
+                return WrapErr<bool, string, Inner>(
+=====SPLIT=====
+); }
+            function generic<E>(payload: E): Outcome<bool, E> where display(E) {
+                return Make(payload);
+            }
+        
+=====SPLIT=====
+); }
+            function missingWidth(): void { let _ = Build<bool>(471); }
+            function mismatchDefault(): Result<bool> { return Build(
+=====SPLIT=====
+); }
+            function numeric(): Outcome<bool, i32> { return Make<bool, i32>(17); }
+            function inferred(): void { let _ = Make<bool>(
+=====SPLIT=====
+); }
+            function wrongCenvelope(inner: Build<string>): Result<bool, string> {
+                return Build<bool, string, i32>(
+=====SPLIT=====
+, inner);
+            }
+            function borrowedEnvelope(inner: &Build<string>): Result<bool, string> {
+                return Build(
+=====SPLIT=====
+, inner);
+            }
+            function borrowedPayload(inner: Build<Borrowed>): Result<bool, string> {
+                return Build(
+=====SPLIT=====
+, inner);
+            }
+            function inject(inner: WrapErr<Inner>): Result<bool, Inner> {
+                return Result.Err(inner);
+            }
+        
+=====SPLIT=====
+// not the pinned implementation
+
+=====SPLIT=====
+;
+                return Option.None;
+            }
+            function borrowedLeft(input: &Result<bool, string>): Result<bool, string> {
+                let bit = input ? 
+=====SPLIT=====
+;
+                return Result.Ok(bit);
+            }
+            function optionLeft(input: Option<bool>): Result<bool, string> {
+                let bit = input ? 
+=====SPLIT=====
+; }
+            function attempt(e: Local<bool>): Result<bool, Local<bool>> { return Build(e); }
+        
+=====SPLIT=====
+; }
+            function missingT(): void { let _ = Build(
+=====SPLIT=====
+; }
+            function render(flag: bool): string { return `flag=${flag} count=${42i32}`; }
+=====SPLIT=====
+; }
+            function wrap(input: Result<bool, Inner>): Result<i32> {
+                let flag = input /* original operator */ ? error(
+=====SPLIT=====
+; }
+            implement display(e: &Local<bool>): string where noBorrow(&string) { return 
+=====SPLIT=====
+; }
+        function custom(value: Label): string { return `${value}`; }
+        function explicit(value: &Label): string { return render(value); }
+        function generic<T>(value: T): string where render(T) { return `${value}`; }
+        function shared(value: &Label): string { return `${value}`; }
+        function exclusive(value: &mut Label): string { return `${value}`; }
+    
+=====SPLIT=====
+; }
+        function namesake(value: Marker): string { return `${value}`; }
+        function missing<T>(value: T): string { return `${value}`; }
+        function noFallback(value: Box<Marker>): string { return `${value}`; }
+    
+=====SPLIT=====
+; }
+        implement render(value: &Box<Marker>): string where eq(Marker) { return 
+=====SPLIT=====
+; }
+        implement<T> render(value: &Box<T>): string { return 
+=====SPLIT=====
+a_predicate_passes_through_a_second_generic_function
+=====SPLIT=====
+b: B exit { if (again) { f(b, a, false); } else { let _ = a; } } via k(1i32, make(), false) with i32, result.rill<bool, bool>
+=====SPLIT=====
+b: B exit { if (again) { f2(b, a, false); } else { let _ = a; } } via f(make(), 1i32, true) with result.rill<bool, bool>, i32
+=====SPLIT=====
+check the destination-owned implementation independently of ordinary placement
+=====SPLIT=====
+checked implementation expression
+=====SPLIT=====
+conditional source call: {:?}; declarations: {:?}; type findings: {:?}; type obligations: {:?}; body obligations: {:?}
+=====SPLIT=====
+enum Choice<T = i32> { Empty, Value(T, T), Named { item: T } }
+         let inferred = Choice.Value(true, false);
+         let defaulted = Choice.Named { item: 1 };
+         let unit = Choice.Empty;
+=====SPLIT=====
+enum Choice<T> { Empty, Value(T) } type Node = { tag: Choice<Node>.Empty };
+=====SPLIT=====
+enum Choice<T> { Empty, Value(T) } type Phantom<T> = { marker: i32 }; type Node = { tag: Choice<Phantom<Node>>.Empty };
+=====SPLIT=====
+enum Color { Red, Blue }
+         function retain<T>(color: Color, value: T): T { return value; }
+         let kept = retain(Color.Red, true);
+=====SPLIT=====
+enum E { A { value: string } } type Wrap = { e: E }; function f(w: &Wrap): &string { let E.A { value } = w.e; return value; }
+=====SPLIT=====
+enum E { A } enum G<T> { A } function f(x: E): i32 { return match (x) { G.A => 1 }; }
+=====SPLIT=====
+enum E { A } type R = { A: i32 }; function f(E: R): E.A { return E.A; } function g(E: R): i32 { return (E).A; }
+=====SPLIT=====
+enum E { A } type R = { missing: i32 }; function f(E: R): i32 { return E.missing; }
+=====SPLIT=====
+enum E { A(bool), B } function f(x: E): i32 { return match (x) { E.A(true) => 1, E.A(false) => 2, E.B => 3 }; }
+=====SPLIT=====
+enum E { A, A } type R = { value: i32; value: bool };
+=====SPLIT=====
+enum E { A, B } function f(): E.A { return E.A(); }
+=====SPLIT=====
+enum E { A, B } function f(a: &E.A): &E { return a; }
+=====SPLIT=====
+enum E { A, B } function f(a: &mut E.A): &mut E { return a; }
+=====SPLIT=====
+enum E { A, B } function f(a: E.A): E { return a; }
+=====SPLIT=====
+enum E { A, B } function f(b: bool, a: E.A, c: E.B): void { let x = if (b) a else c; }
+=====SPLIT=====
+enum E { A, B } function f(x: &mut E.A): &mut E { return x; }
+=====SPLIT=====
+enum E { A, B } function f(x: E.A): &E { return &x; }
+=====SPLIT=====
+enum E { Left }
+         function repeat<T = bool>(x: T): T;
+         implement repeat(x: E.Left): E { return E.Left; }
+         function explicit<T>(x: &T): T;
+         implement<U> explicit<U>(x: &U): i32 { return 0i32; }
+         function unused<T = bool>(): bool;
+         implement unused(): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right }
+         function f<A,B,C,D>(a: A, b: B, c: C, d: D): bool;
+         implement f(a: &E, b: &mut E, c: [E], d: once(E) => E): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right }
+         function f<A,B,C,D>(a: A, b: B, c: C, d: D): bool;
+         implement f(a: E, b: E, c: E, d: E): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right }
+         function f<A,B>(x: A, y: B): bool;
+         implement f(x: E, y: E): bool { return true; }
+         implement<T> f(x: T, y: T): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right }
+         function f<A,B>(x: A, y: B): bool;
+         implement f(x: E, y: E): bool { return true; }
+         implement<T> f(x: T, y: T): bool { return true; }
+         implement<A,B> f(x: A, y: B): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right }
+         function f<T,R>(x: T): R;
+         implement<U> f(x: U): i32 { return 0i32; }
+         implement f(x: E): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right }
+         type Box<T> = { value: T };
+         function f<A, R = Box>(x: A): R;
+         implement<T> f(x: T): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right } enum G { Up } function f<A>(a: A): bool; implement f(a: G): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right } function f<A>(a: A): bool; implement f(a: E): bool { return true; }
+=====SPLIT=====
+enum E { Left, Right } function g(): bool { return true; } function f<A>(a: A): bool; implement f(a: E): bool { return true; }
+=====SPLIT=====
+enum E {{ Left, Right }}
+         function f<A,B,C,D,U>(a: A, b: B, c: C, d: D, tuple: U): bool;
+         implement f(a: E, b: E, c: E, d: E, tuple: [{tuple}]): bool {{ return true; }}
+=====SPLIT=====
+enum E {{ V({payload}) }} function f(v: E): void {{ let E.V({pattern}) = v; }}
+=====SPLIT=====
+enum E<T> { A, B } function f(b: bool): void { let first = if (b) E<i32>.A else E.B; let second = match (b) { true => E<i32>.A, false => E.B }; }
+=====SPLIT=====
+enum E<T> { Empty, Data(T), Named { value: T } } function f(b: bool): E<i32> { return if (b) E.Empty else E.Data(1); } function g(): E<i32> { return E.Named { value: 2 }; }
+=====SPLIT=====
+enum E<T> { V(T) } function f(v: E<i32>): i32 { let E.V(x) = v; return x; }
+=====SPLIT=====
+enum Fake<T,E> { Ok(T), Err(E) } function joined(): [Fake<bool,i32>, bool] { return join([(): Fake<bool,i32> => Fake.Ok(true), () => false]); }
+
+=====SPLIT=====
+enum Local<T> { Some(T), None } function pending(x: Local<bool>): Local<bool> { let _ = x?; return x; }
+=====SPLIT=====
+enum Option<T> { Some(T), None } function f(v: Option<i32>): void { guard let x = v else { return; } let y = x; }
+=====SPLIT=====
+enum Pick<T> { Take(T), Skip }
+         type Holder<T = i32> = { item: T; count: u8 };
+         function good(): Pick<i32> { return Pick.Take(1); }
+         function wrongVariant(): Pick<i32>.Skip { return Pick.Take(1); }
+         function wrongTuple(actual: [Pick<i32>.Take, bool]): void {
+           let bad = Holder<[Pick<i32>, bool]> { item: actual, count: 256u8 };
+         }
+         let conflict = Holder { item: true, count: 256u8 };
+=====SPLIT=====
+export function caller(flag: &bool, seed: bool): [&bool, bool] { return [flag, seed]; }
+
+=====SPLIT=====
+export function check<T>(x: T): bool;
+=====SPLIT=====
+export function copy<Renamed>(other: &Renamed): Renamed; export function dispose<Item>(_: Item): void;
+=====SPLIT=====
+export function copy<T,U>(value: &T): T; {dispose}
+=====SPLIT=====
+export function copy<T>(): T; {dispose}
+=====SPLIT=====
+export function copy<T>(v: &T): T { return v; } export function dispose<T>(v: T): void;
+=====SPLIT=====
+export function copy<T>(v: &T): T; export function dispose<T>(v: T): void;
+=====SPLIT=====
+export function copy<T>(value: &T): T;
+=====SPLIT=====
+export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;
+=====SPLIT=====
+export function copy<T>(value: &T): T; export function dispose<T>(value: T): void; expect true;
+=====SPLIT=====
+export function copy<T>(value: &T): i32; {dispose}
+=====SPLIT=====
+export function copy<T>(value: &mut T): T; {dispose}
+=====SPLIT=====
+export function copy<T>(value: T): T; {dispose}
+=====SPLIT=====
+export function copy<T>(value: bool): never; export function dispose<T>(value: &T): i32;
+=====SPLIT=====
+export function dispose<T>(value: T): void;
+=====SPLIT=====
+export function helper(x: i16): i16 { return x; } let invalid = 128i8;
+=====SPLIT=====
+export function into<T>(value: T): T;
+=====SPLIT=====
+export function into<To, From>(value: From): To;
+=====SPLIT=====
+export function joined(value: Result<bool, i32>): [Result<bool, i32>, bool] {
+    return join([() => value, () => false]);
+}
+
+=====SPLIT=====
+export function joined(value: Result<bool, i32>): bool { return false; }
+
+=====SPLIT=====
+export function ok(): bool { return true; }
+let wrong: bool = 0i32; expect 2i32;
+=====SPLIT=====
+export function show<T>(x: &T): string;
+=====SPLIT=====
+export function witness<T>(x:T): bool;
+=====SPLIT=====
+export function work<T>(value: &T): bool;
+=====SPLIT=====
+export type Box<T> = { value: T };
+=====SPLIT=====
+export type Box<T> = { value: T }; export type Point = { x: i32 }; export type ScreenPoint = { x: i32 };
+=====SPLIT=====
+export type Café<T> = { value: T };
+=====SPLIT=====
+export type List = { private next: List };
+=====SPLIT=====
+export type Open<T = bool> = { value: T }; export type Closed<T> = { value: T; private secret: bool };
+=====SPLIT=====
+export type Point = { x: i32 }; expect true;
+=====SPLIT=====
+export type Point = { x: i32 }; export function origin(): Point { return Point { x: 0 }; }
+=====SPLIT=====
+export type R = { value: i32 }; export function make(): R { return R { value: 1 }; }
+=====SPLIT=====
+export type R = { value: i32; private hidden: bool };
+=====SPLIT=====
+for (let _ of true) { break; }
+=====SPLIT=====
+function a<T>(x: T): bool where noBorrow(T), sendable(T) { return true; }
+=====SPLIT=====
+function a<T>(x: T): bool where noBorrow(T), sendable(T), noBorrow(T, T) { return true; }
+=====SPLIT=====
+function a<T>(x: T): bool where noBorrow(T, T) { return true; }
+=====SPLIT=====
+function bad(): void { let broken = ; }
+=====SPLIT=====
+function bodyWithoutCaller(): bool { return true; }
+=====SPLIT=====
+function broken(x: Missing): bool { return true; }
+function usesBroken(): bool { return broken(true); }
+function other(): bool { return 2i32; }
+=====SPLIT=====
+function café(): char {\r
+ return '\u{1F4A1}';\r
+}
+=====SPLIT=====
+function caller(flag: &bool, seed: bool): [&bool, bool] { let res: Result<bool, i32>.Ok = Result.Ok(seed); let job: once () => [&bool, bool] = () => { let dropped = res; return [flag, seed]; }; return invoke(job); }
+
+=====SPLIT=====
+function caller(flag: &bool, seed: bool): [&bool, bool] { return invoke(() => [flag, seed]); }
+
+=====SPLIT=====
+function caller(flag: bool): bool { let f: () => bool = () => flag; return run(&f); }
+
+=====SPLIT=====
+function callerOwes(numbers: List<i32>): void {
+            let owed: Result<bool> = Result.Ok(false);
+            let _ = join([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+        }
+=====SPLIT=====
+function checkJobs(): void {
+            let _ = keepPair([() => { Result.Ok(true); return 1i32; }, () => 2i32]);
+        }
+=====SPLIT=====
+function checkJobs(left: List<i32>, right: List<i32>): void { let _ = keepPair(([() => (&left)[0u64], () => (&right)[0u64]])); }
+=====SPLIT=====
+function checked<To, From, E>(value: From): Result<To, E> where tryInto(To, From, E) { return tryInto<To>(value); }
+=====SPLIT=====
+function childOwes(): void {
+            let _ = join([() => {
+                let nested: [Result<bool>, i32] = [Result.Ok(true), 1i32];
+                return 2i32;
+            }, () => 3i32]);
+        }
+=====SPLIT=====
+function choose(b: bool): i32 { if (b) { return 1i32; } if (!b) { return 2i32; } }
+=====SPLIT=====
+function copy(value: i32): i32 { return value; }
+=====SPLIT=====
+function copy(x: i32): i32 { return x; } let x = copy(1);
+=====SPLIT=====
+function copy<T>(v: &T): T; export function dispose<T>(v: T): void;
+=====SPLIT=====
+function copy<T>(value: &T): T { return value; }
+=====SPLIT=====
+function deep(): void { (((((((((true))))))))); }
+=====SPLIT=====
+function dormant<T>(value: &T): bool;
+                             implement<T> dormant(value: &T): bool { return 7i32; }
+=====SPLIT=====
+function erased(left: List<i32>, right: () => i32): [i32, i32] {
+            return join([() => (&left)[0u64], right]);
+        }
+=====SPLIT=====
+function escaping(input: List<i32>): [&i32, i32] {
+            return join([() => { let child = 1i32; return &child; }, () => (&input)[0u64]]);
+        }
+=====SPLIT=====
+function exclusive(input: List<i32>): [i32, i32] {
+            let mut numbers = input;
+            return join([() => (&numbers)[0u64], () => (&mut numbers)[1u64]]);
+        }
+=====SPLIT=====
+function f(): [[i32]] { let x: [[i8]] = [[1]]; return x; }
+=====SPLIT=====
+function f(): [i32, bool] { return [1, true]; }
+=====SPLIT=====
+function f(): bool { return 1; }
+=====SPLIT=====
+function f(): bool { return noBorrow<i32>(); }
+=====SPLIT=====
+function f(): i16 { return 7; }
+=====SPLIT=====
+function f(): i32 { return 1; } let x = f()?;
+=====SPLIT=====
+function f(): i32 { return 1; } let x = f;
+=====SPLIT=====
+function f(): i32 { return match (true) { true => 1 }; }
+=====SPLIT=====
+function f(): i8 { return 127i8 + 1i8; } let x = 1i32 / 0i32; let y = 1i8 << 33; let z = -(-128i8);
+=====SPLIT=====
+function f(): void { break; }
+=====SPLIT=====
+function f(): void { continue; }
+=====SPLIT=====
+function f(): void { expect true; }
+=====SPLIT=====
+function f(): void { function g(x: i32): i32 { return x; } }
+=====SPLIT=====
+function f(): void { import api; }
+=====SPLIT=====
+function f(): void { let [x] = false; let y = x; }
+=====SPLIT=====
+function f(): void { let a = `é`; let b = '\u{1F4A1}'; let c = r#"raw"#; }
+=====SPLIT=====
+function f(): void { let x = &mut 1i32; }
+=====SPLIT=====
+function f(): void { let x = () => { return true; }; }
+=====SPLIT=====
+function f(): void { let x = (1 + 2) * [3]; }
+=====SPLIT=====
+function f(): void { let x = 1 + (2 + 3); }
+=====SPLIT=====
+function f(): void { let x = 1 + 2i32; let y = 3i16 + 4; }
+=====SPLIT=====
+function f(): void { let x = 1 + [2]; }
+=====SPLIT=====
+function f(): void { let x = 1; let x = 2i32; let y = x; }
+=====SPLIT=====
+function f(): void { let x = `value ${1}`; }
+=====SPLIT=====
+function f(): void { let x = x; }
+=====SPLIT=====
+function f(): void { let x: i8 = -(128); let z = -1e-999f32; let r = 16777217f32; }
+=====SPLIT=====
+function f(): void { missing(1 + 2); }
+=====SPLIT=====
+function f(): void { return; let x = 128i8; }
+=====SPLIT=====
+function f(): void { return; let x = [1i32]; }
+=====SPLIT=====
+function f(): void { while (false) { let x = 128i8; } }
+=====SPLIT=====
+function f(a: &&string, b: &string): bool { return *a == b; }
+=====SPLIT=====
+function f(a: &&string, b: &string): bool { return a == b; }
+=====SPLIT=====
+function f(a: &i32, b: &i32): bool { return a == b; }
+=====SPLIT=====
+function f(a: (i32) => bool): once(i32) => bool { return a; }
+=====SPLIT=====
+function f(a: bool, b: bool): bool { return a < b; }
+=====SPLIT=====
+function f(a: f32, b: f32): f32 { return a & b; }
+=====SPLIT=====
+function f(a: i32, b: i64): bool { return a == b; }
+=====SPLIT=====
+function f(a: i32, b: i64): i32 { return a + b; }
+=====SPLIT=====
+function f(a: {width}, b: {width}): {width} {{ return ~(a & b | a ^ b); }} function g(a: {width}): {width} {{ return a << 1; }} function h(a: {width}): {width} {{ return a >> 1; }}
+=====SPLIT=====
+function f(b: bool): i32 { guard b else { return 1; } return 2; }
+=====SPLIT=====
+function f(b: bool): i32 { if (b) { return 1; } else { return 2; } }
+=====SPLIT=====
+function f(b: bool): i32 { return match (b) { _ => 1, _ => false }; }
+=====SPLIT=====
+function f(b: bool): i32 { return match (b) { _ if true => 1 }; }
+=====SPLIT=====
+function f(b: bool): i32 { return match (b) { true => 1, false => 2 }; }
+=====SPLIT=====
+function f(b: bool): i32 {{ let n = match (b) {{ _ => {expression} }}; return n; }}
+=====SPLIT=====
+function f(b: bool): void { guard b else { while (true) { break; } } }
+=====SPLIT=====
+function f(b: bool): void { while (true) { false && match (b) { _ => { break; } }; } }
+=====SPLIT=====
+function f(b: bool): void { while (true) { guard b else { break; } continue; } }
+=====SPLIT=====
+function f(b: bool): void {{ while (true) {{ match (b) {{ {rows} }}; }} }}
+=====SPLIT=====
+function f(b: bool, c: bool): i32 { let x = match (b) { true => 1, false => match (c) { true => 2i32, false => 3i32 } }; return x; }
+=====SPLIT=====
+function f(b: bool, c: bool): i32 { let x = match (b) { true => 1, false => match (c) { true => 2i32, false => { return 3; } } }; return x; }
+=====SPLIT=====
+function f(n: i32): i32 { return f(n); }
+=====SPLIT=====
+function f(p: &mut i16): i16 { let mut x: i16 = 1; x += 2; let r = &mut x; *p = *r; return *p; }
+=====SPLIT=====
+function f(t: &[i32, bool]): i32 { let [x, flag] = t; return x; }
+=====SPLIT=====
+function f(value: [i32, bool]): void { let [x, y] = value; let z = x; }
+=====SPLIT=====
+function f(value: i32): void { guard let x = value else { return; } let y = x; }
+=====SPLIT=====
+function f(work: (i32) => bool): bool { return work(1); }
+=====SPLIT=====
+function f(x: [bool, bool]): bool {{ return match (x) {{ {rows} }}; }}
+=====SPLIT=====
+function f(x: i16): i16 { let y: i16 = x; { let y = y; } return y; }
+=====SPLIT=====
+function f(x: i32): i32 { let y: i32 = x + 1; return y; }
+=====SPLIT=====
+function f(x: string): i32 { return match (x) { `é` => 1, "e" => 2, _ => 3 }; }
+=====SPLIT=====
+function f(x: u128): bool { return match (x) { 0 => true }; }
+=====SPLIT=====
+function f(x: u8): bool {{ return match (x) {{ {rows} }}; }}
+=====SPLIT=====
+function f<T = i32, U>(value: U): U;
+=====SPLIT=====
+function f<T>(T: T): T { let x: T = T; return x; }
+=====SPLIT=====
+function f<T>(a: T): T { return a + a; }
+=====SPLIT=====
+function f<T>(value: T): T where f(T);
+=====SPLIT=====
+function f<T>(value: T): T; implement f(value: i32): i32 { return value; }
+=====SPLIT=====
+function f<T>(x: Missing<T>, y: Other): T; function k<T = Zed>(x: T): T;
+=====SPLIT=====
+function f<T>(x: T): T { let y: T = x; return y; }
+=====SPLIT=====
+function f<T>(x: T): T { return x; } function g(f: i32): i32 { return f<i32>(1); }
+=====SPLIT=====
+function f<T>(x: T): T { return x; } let x = f(1);
+=====SPLIT=====
+function f<T>(x: T): T;
+         implement<U> f(x: U): U { return x; }
+=====SPLIT=====
+function f<T>(x: T): bool;
+         implement<U> f(x: U): bool { return true; }
+=====SPLIT=====
+function f<T>(x: T): never { return f<&T>(&x); }
+=====SPLIT=====
+function family(x: i32): i32; function f(): i32 { return family(1); }
+=====SPLIT=====
+function family<T>(value: T): T; implement family(value: i32): i32 { return value; }
+=====SPLIT=====
+function flipped(): [i32, bool] { return runTwo([() => true, () => 1i32]); }
+=====SPLIT=====
+function f{n}(a: {a}, b: {b}): bool {{ return a {op} (b); }}
+=====SPLIT=====
+function f{n}(a: {width}, b: {width}): {width} {{ return a {op} b; }}
+=====SPLIT=====
+function g(f: i32): i32 { let x = f<i32>; return x; }
+=====SPLIT=====
+function grouped<W>(work: W): bool;
+         implement grouped(work: [i32,bool]): bool { return true; }
+         implement grouped(work: [u8,u8,u8]): bool { return false; }
+         let selected = grouped([1, true]);
+=====SPLIT=====
+function h(): void { let y = [1]; }
+         let x = 1i32 + true;
+=====SPLIT=====
+function halt<T>(x: T): never; function probe(): void { let [a] = [true]; let knownLater: bool = 1i32; let pending = a; guard true else { halt(1i32); } guard true else { a; } guard true else { if (false) { a; } } guard true else { let normal = true; } } let [b] = [false]; let alsoWrong: bool = 2i32; let pending = b;
+=====SPLIT=====
+function hidden<T>(value: &T): bool;
+=====SPLIT=====
+function identity(value: i32): i32 { return value; }
+=====SPLIT=====
+function identity<T = i32>(value: T): T { return value; }
+=====SPLIT=====
+function identity<T = i32>(value: T): T { return value; }
+         let inferred = identity(true);
+=====SPLIT=====
+function identity<T = i32>(x: T): T { let y = x; return y; }
+=====SPLIT=====
+function identity<T = i32>(x: T): T { return x; }
+           function apply<T>(make: () => T, map: (T) => T): T { return map(make()); }
+           let value = apply(() => true, identity);
+=====SPLIT=====
+function identity<T>(value: T): T { return value; }
+=====SPLIT=====
+function identity<T>(value: T): T;
+         implement<U> identity(value: U): U { return value; }
+=====SPLIT=====
+function identity<T>(x: T): T { return x; }
+           let f: (bool) => bool = identity;
+           let value = f(true);
+=====SPLIT=====
+function inner<T>(x: T): T { return x; }
+           function outer<T = i32>(x: T): T { return x; }
+           let value = outer(inner((1 + 2)));
+=====SPLIT=====
+function inspect(input: i32): void { for (let [item, other] of items) { consume(item); } let answer = match (input) { branch => branch, Packet.Data(payload) => payload }; guard let success = operation() else (error) { return; } }
+=====SPLIT=====
+function invoke<F>(job: F): Result<bool, i32> where callableOnce(F, [], Result<bool, i32>) { return job(); }
+function caller(seed: bool): void { invoke(() => Result.Ok(seed)); }
+
+=====SPLIT=====
+function invoke<F>(job: F): [&bool, bool] where callableOnce(F, [], [&bool, bool]) { return job(); }
+
+=====SPLIT=====
+function joined(): void {
+    let independent = Err<bool,i32>(1i32);
+    join([() => Err<bool,i32>(7i32), () => !false]);
+}
+
+=====SPLIT=====
+function joined(): void { join([() => Err<bool, i32>(7i32), () => !false]); }
+
+=====SPLIT=====
+function joined(a: () => bool, b: () => Result<bool,i32>): [bool, Result<bool,i32>] { return join([a,b]); }
+
+=====SPLIT=====
+function joined(flag: bool): [bool, Result<bool,i32>] { return join<[() => bool, () => Result<bool,i32>], [bool,Result<bool,i32>]>([() => !flag, () => Err<bool,i32>(7i32)]); }
+
+=====SPLIT=====
+function joined(job: () => Result<bool, i32>): [Result<bool, i32>, bool] { return join([job, () => false]); }
+
+=====SPLIT=====
+function joined(pair: [() => bool, () => Result<bool,i32>]): [bool, Result<bool,i32>] { return join(pair); }
+
+=====SPLIT=====
+function joined(value: Result<bool, i32>): [Result<bool, i32>, bool] {
+    return join([() => value, () => false]);
+}
+
+=====SPLIT=====
+function joined(value: Result<bool,i32>): [Result<bool,i32>, bool] {
+    let independent = Err<bool,i32>(1i32);
+    return join([() => value, () => false]);
+}
+
+=====SPLIT=====
+function k<A, B>(a: A, b: B, again: bool): void { if (again) { f(b, a, false); } else { let _ = a; } }
+    
+=====SPLIT=====
+function keep<T>(value: T): T where noBorrow(T) { return value; }
+         function probe(value: i32): void {
+             let safe = keep(() => 1i32);
+             let borrowed = keep(() => { let seen = &value; return 1i32; });
+         }
+=====SPLIT=====
+function keep<T>(x: T): T where noBorrow(T) { return x; }
+         function relay<T>(x: T): T where noBorrow(T) { return keep(x); }
+         let b = keep(true);
+=====SPLIT=====
+function keep<T>(x:T): T where noBorrow(T), sendable(T) { return x; }
+         let b = keep(true);
+=====SPLIT=====
+function keepPair<W,R>(jobs: W): R; implement<F> keepPair<[F,() => i32],[F,() => i32]>(jobs: [F,() => i32]): [F,() => i32] where callableOnce(F, [], i32), sendable(F) { return jobs; }
+=====SPLIT=====
+function keepPair<W,R>(jobs: W): R; implement<F> keepPair<[F,F],[F,F]>(jobs: [F,F]): [F,F] where callableOnce(F, [], i32), sendable(F) { return jobs; }
+=====SPLIT=====
+function known(value: &[[string]]): &[string] { let [part] = value; return part; }
+function pending(value: &[[i32]]): &[i32] { let [part] = value; return part; }
+let owned: [string] = ["text"]; let callable = () => owned;
+=====SPLIT=====
+function make(): bool {
+             let callback = (x: bool) => { if (x) { return 1i32; } return 2i32; };
+             return callback(true) == 1i32;
+           }
+=====SPLIT=====
+function need<T>(x: T): bool where noBorrow(T) { return true; }
+             let a = need(true);
+=====SPLIT=====
+function nested(): void {
+            let outputs = join([(): [Result<bool, i32>, i32] => [Result.Ok(true), 1i32], () => false]);
+        }
+=====SPLIT=====
+function noBorrow<T>(x: T): bool;
+             function need<T>(x: T): bool where noBorrow(T) { return true; }
+             let a = need(true);
+=====SPLIT=====
+function onceUse<F>(f: F): bool where callableOnce(F, [i32], bool) { return true; }
+         function needsMutable<F>(f: F): bool where callableMut(F, [i32], bool) { return true; }
+         function owned<F>(f: F): bool where noBorrow(F) { return true; }
+         function shared(f: &((i32) => bool)): bool { return onceUse(f); }
+         function sharedMutable(f: &(mut (i32) => bool)): bool { return needsMutable(f); }
+         function exclusiveMutable(f: &mut (mut (i32) => bool)): bool { return needsMutable(f); }
+         function exclusiveOnce(f: &mut (once (i32) => bool)): bool { return onceUse(f); }
+         function wrongResult(f: (i32) => i32): bool { return onceUse(f); }
+         function erased(f: (i32) => bool): bool { return owned(f); }
+=====SPLIT=====
+function own<T>(x: T): bool where noBorrow(T) { return true; }
+         function derive<T>(x: T): bool where noBorrow(T);
+         implement<U> derive(x: U): bool where sendable(U) { return own(x); }
+=====SPLIT=====
+function pad(on: bool, width: i32): i32 { return width; } let a = 1 |> pad(true, _); let b = true |> pad(2);
+=====SPLIT=====
+function pair<A,B>(left: A, right: B): bool;
+         implement<U,V> pair(left: U, right: V): bool { return true; }
+         implement<T> pair(left: T, right: T): bool { return false; }
+         let open = pair(1i32, 2);
+         let fixed = pair(1i32, 2i32);
+=====SPLIT=====
+function pair<T>(a: T, b: T): T { return a; } function f(): i32 { return pair<i32>(1, 2); }
+=====SPLIT=====
+function pair<T>(a: T, b: T): T { return a; } function f(): i32 { return pair<i32>(1, true); }
+=====SPLIT=====
+function parse_{width}(text: &string): void {{ let _ = tryInto<{width}>(text); }}
+=====SPLIT=====
+function pick(ignored: &Result<bool>.Ok, answer: &bool): &bool { return answer; }
+                 function dereference(answer: &bool): bool { return *pick(&Result.Ok(true), answer); }
+=====SPLIT=====
+function pick<T,R>(value: T): R;
+         implement<U> pick(value: U): i32 { return 1i32; }
+         implement pick(value: bool): bool { return false; }
+         function open<T>(x: T): void { let pending = pick(x); }
+         function closed<T>(x: &T): void { let result = pick(x); }
+=====SPLIT=====
+function pick<T,R>(value: T): R;
+         implement<U> pick(value: U): i32 { return 1i32; }
+         implement pick(value: bool): bool { return false; }
+         let invalid = pick<bool,i32>(true);
+=====SPLIT=====
+function pick<T,R>(value: T): R;
+         implement<U> pick(value: U): i32 { return 1i32; }
+         implement pick(value: bool): bool { return false; }
+         let pending: (bool) => i32 = pick;
+=====SPLIT=====
+function probe(): bool { let [r, b] = join([() => Err<bool,i32>(7i32), () => !false]); let _ = r; return b + 1i32; }
+=====SPLIT=====
+function probe(): bool { return match ([true]) { [item] if 1i32 => { let seen = item; let bad: bool = 2i32; return true; }, _ => missing }; }
+=====SPLIT=====
+function probe(): void { let text = `text ${missing}`; }
+=====SPLIT=====
+function probe(c: bool): void {
+guard c else { function helper(): bool { return 1i32; } }
+}
+=====SPLIT=====
+function probe(f: (bool) => bool): i32 { { function f<T>(x: T): T { return x; } return f(1i32); } }
+=====SPLIT=====
+function probe(flag: &bool, seed: bool): [&bool, bool] {
+    let f: () => [&bool, bool] = () => [flag, seed];
+    let descriptor = &f;
+    return descriptor();
+}
+
+=====SPLIT=====
+function probe(left: string, right: string): [string, string] {
+    let mut f: once () => [string, string] = () => [left, right];
+    let descriptor = &mut f;
+    return descriptor();
+}
+
+=====SPLIT=====
+function probe(value: Result<bool,i32>): [bool, Result<bool,i32>] { return join([() => value, () => false]); }
+=====SPLIT=====
+function read<R,E>(value: R): E;
+         implement<U> read(value: U): i32 { return 1i32; }
+         implement read(value: bool): bool { return false; }
+         function useRead<R,E>(value: R): E where read(R,E) { return read(value); }
+=====SPLIT=====
+function read<R,E>(x: R): E where shareable(R);
+         implement<T> read(x: T): bool { return true; }
+         implement read(x: i32): string where sendable(i32) { return "selected"; }
+         implement read(x: i64): bool where noBorrow(&i64) { return true; }
+         function check<R,E>(x: R): bool where read(R,E) { return true; }
+         function agrees(): bool { return check<i32,string>(1i32); }
+         function mismatch(): bool { return check<i32,bool>(1i32); }
+         function fails(): bool { return check<i64,bool>(1i64); }
+=====SPLIT=====
+function read<R,E>(x: R): E;
+         implement<T> read(x: T): bool where read(T, bool) { return true; }
+         function tryRead(x: i32): bool where read(i32, bool) { return true; }
+         function keep<T>(x: T): T where noBorrow(T) { return x; }
+         let unread = tryRead(1i32);
+         let independent = keep(true);
+=====SPLIT=====
+function read<R,E>(x: R): E;
+         implement<T> read(x: T): bool where read([T], bool) { return true; }
+         function tryRead(x: i32): bool where read(i32, bool) { return true; }
+         let unread = tryRead(1i32);
+=====SPLIT=====
+function read<R,E>(x: R): E;
+         implement<T> read(x: T): bool { return true; }
+         function check<R,E>(x: R): bool where read(R,E) { return true; }
+         function compare<T,E,F>(x: T): bool where read(T,E) { return check<T,F>(x); }
+=====SPLIT=====
+function recurse<T>(value: T): T where recurse(T);
+=====SPLIT=====
+function run<F,R>(cb: F): R where callable(F,[i32],R) { return cb(1); }
+         let checked = run((x) => x == 1i32);
+=====SPLIT=====
+function run<F>(cb: F): bool
+             where callable(F,[i32],bool), callable(F,[u8],i32) { return cb(1); }
+=====SPLIT=====
+function run<F>(cb: F): bool;
+         implement<F> run(cb: F): bool where callable(F,[i32],bool) { return true; }
+         implement<F> run(cb: F): bool where callable(F,[i32],u8) { return false; }
+         let a = run((x) => true);
+=====SPLIT=====
+function run<F>(cb: F): bool;
+         implement<F> run(cb: F): bool where callable(F,[i32],bool) { return true; }
+         let a = run((x) => true);
+=====SPLIT=====
+function run<F>(cb: F): void
+             where callable(F,[i32,bool],bool), callable(F,[u8,u8],i32) {
+             let flag: bool = cb(1, true);
+             let count: i32 = cb(2, 3u8);
+         }
+=====SPLIT=====
+function run<F>(cb: F, value: bool): bool
+             where callable(F,[i32],bool) { return cb(value); }
+=====SPLIT=====
+function run<F>(job: &F): Result<bool, i32> where callable(F, [], Result<bool, i32>) { return job(); }
+function caller(flag: bool): bool { let f: () => Result<bool, i32> = () => Result.Ok(flag); run(&f); return flag; }
+
+=====SPLIT=====
+function run<F>(job: &F): bool where callable(F, [], bool) { return job(); }
+
+=====SPLIT=====
+function run<F>(job: F): bool where callable(F, [], bool) { return job(); }
+
+=====SPLIT=====
+function same<T = i32>(left: T, right: T): T { return left; }
+         let invalid = same(true, 1i32);
+=====SPLIT=====
+function second(pair: &mut [bool,i32]): &mut i32 { return &mut pair[0x1]; }
+function bad(pair: [bool,i32], i: u64): void { pair[i]; pair[2]; pair[1u64]; }
+type List = { value: i32 }; function fake(x: List): void { x[0]; }
+=====SPLIT=====
+function secret(): i32 { return 1; }
+=====SPLIT=====
+function show(flag: &bool): string { return 
+=====SPLIT=====
+function size<T = i32>(value: T): bool;
+         implement<U> size(value: U): bool { return true; }
+         let defaulted = size(1);
+         let anchored = size(1u8);
+=====SPLIT=====
+function small<T>(value: T): bool;
+         implement small(value: u8): bool { return true; }
+         let invalid = small(256);
+=====SPLIT=====
+function stop(): never { return stop(); }
+         type Box<T> = { value: T }; let stalled = Box { value: stop() };
+=====SPLIT=====
+function useValue<F = (bool) => bool>(x: F): F { return x; }
+           let value = useValue((x) => x);
+=====SPLIT=====
+function via<T>(value: T): T;
+         implement<U> via(value: U): U { return value; }
+         let pending = via(true);
+=====SPLIT=====
+function visit<C>(value: C): bool;
+         implement visit(value: [[(i32) => bool]]): bool { return true; }
+         implement visit(value: [[(u8) => bool, bool]]): bool { return false; }
+         let success = visit([[(x) => x == 1i32]]);
+         let wrong = visit([[(x) => x == 1i32, true, false]]);
+=====SPLIT=====
+function visit<C>(value: C): bool;
+         implement visit(value: [[(i32) => bool]]): bool { return true; }
+         implement visit(value: [[(u8) => bool]]): bool { return false; }
+         let pending = visit([[(x) => x == 1i32]]);
+=====SPLIT=====
+function visit<C>(value: C): bool;
+         implement visit(value: [[i32,(i32) => bool]]): bool { return true; }
+         let wrong = visit([[true]]);
+=====SPLIT=====
+function work(value: i32): bool { return true; } implement work(value: i32): bool { return true; }
+=====SPLIT=====
+function wrong(): i32 { type Local<T = Missing> = { value: T }; let bad = 1; return true; } return; expect 1i32; let startup: Missing = 0;
+=====SPLIT=====
+guard let item: Item = operation() else (error) { return; }
+=====SPLIT=====
+implement<F, G> choosePair
+=====SPLIT=====
+implement<T = i32> f(value: T): T { return value; }
+=====SPLIT=====
+implement<T> tryInto<Target>(value: Wrap<T>): Result<Target,i32>
+=====SPLIT=====
+implementation_parameters_use_the_captured_header_and_canonical_role
+=====SPLIT=====
+import absentStd; export function copy<T>(v: &T): T; export function dispose<T>(v: T): void;
+=====SPLIT=====
+import api::{A as Same, A as Same}; function outer(): void { let Same = 1i32; }
+=====SPLIT=====
+import api::{Open as Alias, Closed as Hidden};
+         let good: Alias = Alias { value: true };
+         let bad = Hidden { value: true, secret: false };
+=====SPLIT=====
+import api::{check as testable};
+         function f<T,R = bool>(x: T): R where testable(T), noBorrow(T);
+         implement<U> f(x: U): bool where testable(U), missing(U) { return true; }
+=====SPLIT=====
+import api::{work as run}; import family::{work as run, Point as P, Point as Q}; implement run(value: &P): bool { return true; } implement run(value: &Q): string { return "different return"; }
+=====SPLIT=====
+import api; function f(): api::R { return api::R { value: 1, hidden: true }; }
+=====SPLIT=====
+import api; function f(): i32 { return api::make().value; }
+=====SPLIT=====
+import api;\r
+function café(value: 
+=====SPLIT=====
+import api;\r
+function café(value: api::Alias): api::Alias { return value; }\r
+
+=====SPLIT=====
+import api;\r
+function café(value: api::Alias<i32>): api::Alias<i32> { return value; }\r
+
+=====SPLIT=====
+import family as F; implement F::hidden(value: &i32): bool { return true; }
+=====SPLIT=====
+import family::{work}; implement work(value: &i32): bool { return true; }
+=====SPLIT=====
+import family::{work}; implement work(value: &i32): bool { return true; } expect true;
+=====SPLIT=====
+import helper::{check}; let value = check(true);
+=====SPLIT=====
+import helper::{ok};
+expect ok();
+function unused(): bool { return 1i32; }
+=====SPLIT=====
+import helper; export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;
+=====SPLIT=====
+import helper; type Broken = { value: bool; value: i32 }; function useBroken(x: Broken): bool { return x.value; } let x = Broken { value: true }; let bad: bool = 1i32;
+=====SPLIT=====
+import model::{Box as Crate, Point, ScreenPoint}; function use(value: Crate<Point>): Crate<ScreenPoint> { return value; }
+=====SPLIT=====
+import model::{Box as Renamed}; type Node = { nested: Renamed<Node> };
+=====SPLIT=====
+import relations::{witness as bound}; export function check<T>(x:T): bool where bound(T) { return true; }
+=====SPLIT=====
+import result::Result; export function tryInto<To,From,E>(value: From): Result<To,E>;
+=====SPLIT=====
+import std::collection::List; function build(): List<bool> { return [true]; }
+=====SPLIT=====
+import std::collection::{List as Items, get}; import std::option::Option; function read(xs: &Items<i32>): Option<&i32> { return get(xs, 0); }
+=====SPLIT=====
+import std::convert::from as cast; implement cast<u8>(v: u16): u8 { return 0u8; } implement cast<i32>(v: i8): i32 { return 0i32; }
+=====SPLIT=====
+import std::convert::into;
+         enum Input { Tag }
+         type Wrap<T> = { value: T };
+         type Observed = { goal: Wrap<Input>; source: Input.Tag; receiver: Input };
+         implement<T> into<Wrap<T>>(value: T): Wrap<T> { return Wrap<T> { value: value }; }
+         implement into<Wrap<Input>>(value: Input): Wrap<Input> { return Wrap<Input> { value: value }; }
+=====SPLIT=====
+import std::convert::into;
+         function need(x: bool): bool where into(bool) { return x; }
+         function test(): bool { return need(true); }
+=====SPLIT=====
+import std::convert::into; type Gone = {{ x: Missing }}; {TAIL}
+=====SPLIT=====
+import std::convert::tryInto; function parse(text: &string): void { let _ = tryInto<u8>(text); }
+=====SPLIT=====
+import std::convert::tryInto; {DECLARED} function d<To, From, E>(value: From): void where tryInto(To, From, E) {{ c<To>(value); }} c<u8>(7u16);
+=====SPLIT=====
+import std::convert::tryInto; {DECLARED} function f(): void {{ c<u8>(7u16); }}
+=====SPLIT=====
+import std::convert::{into as convert};
+         import std::aliases::from;
+         type User = { text: string };
+         type Email = { text: string };
+         implement convert<User>(s: string): User { return User { text: s }; }
+         implement from<Email>(s: string): Email { return Email { text: s }; }
+         function into<T>(s: T): T;
+=====SPLIT=====
+import std::option::Option;
+        function f<T>(x: T, again: bool): void { k(x, again); }
+        function k<A>(a: A, again: bool): void { if (again) { f(Option.Some(a), false); } }
+        function start(): void { f(1i32, true); }
+=====SPLIT=====
+import std::option::Option; function borrowed(x: &Option<bool>): Option<bool> { let b = x?; return Option.Some(b); } function wrong(x: Option<bool>): bool { return x?; } enum Local { Item } function wrongWithoutRole(x: Local): bool { return x?; }
+=====SPLIT=====
+import std::result::Result;
+    function make(): Result<bool, bool> { return Result.Ok(true); }
+    function f<T, U>(x: T, y: U, again: bool): void { k(x, y, again); }
+    
+=====SPLIT=====
+import types::{Box as P, Box as Q};
+         function f<A,B,C>(x: A, y: B): C;
+         implement<T,R> f(x: P<T>, y: T): R { return x; }
+         implement<U> f(x: Q<U>, y: U): bool { return true; }
+         implement<V,W> f(x: P<V>, y: W): bool { return true; }
+=====SPLIT=====
+import util as u; function f(): i32 { return u::secret(); }
+=====SPLIT=====
+import util as u; let x = u::helper(1);
+=====SPLIT=====
+let X = 1i32; import api::{X};
+=====SPLIT=====
+let _ = match (b@) { true => true, false => false };
+=====SPLIT=====
+let _ = match (b@) { v => v };
+=====SPLIT=====
+let before = current; current = !flag;
+=====SPLIT=====
+let before = current; current = !flag; let mut z = flag; flip(&mut z);
+=====SPLIT=====
+let before = current; current = !flag; let mut z = flag; let w = &mut z;
+=====SPLIT=====
+let before = current; current = !flag; let mut z = flag; z = !flag;
+=====SPLIT=====
+let before = current; flag = !flag;
+=====SPLIT=====
+let before = current; flip(&mut current);
+=====SPLIT=====
+let before = current; let r = &mut current; let mut z = flag; z = !flag;
+=====SPLIT=====
+let converter = into<i64, i32>;
+=====SPLIT=====
+let f = () => true; let value = f();
+=====SPLIT=====
+let item: Box<Box<i32>>=value;
+=====SPLIT=====
+let mut before = current; let r = &mut before;
+=====SPLIT=====
+let mut before = current; let r = &mut before; let mut z = flag; z = !flag;
+=====SPLIT=====
+let mut before = flag; before = !flag;
+=====SPLIT=====
+let mut before = flag; flip(&mut before);
+=====SPLIT=====
+let mut f: once () => bool = () => true;
+                         let descriptor: {reference}(once () => bool) = {body};
+                         let invalid = descriptor();
+=====SPLIT=====
+let mut n = 1i32;
+           let f: once () => i32 = () => { n += 1i32; return n; };
+           let s = "owned";
+           let g = () => s;
+           let h = () => { if (false) { n += 1i32; } return n; };
+=====SPLIT=====
+let mut n = 1i32;
+           let mut callback = () => { n += 1i32; return n; };
+           let descriptor = &mut callback;
+           let value = descriptor();
+=====SPLIT=====
+let second = () => (&right)[0u64];
+=====SPLIT=====
+let unpaid: Result<bool, i32>.Ok = Result.Ok(seed); return invoke
+=====SPLIT=====
+let x = 1i32; function f(): i32 { return x; }
+=====SPLIT=====
+let x = 1i32; function helper(x: i32): i32 { return x; } let y = helper(x);
+=====SPLIT=====
+let x = match ([true]) { _ if false => 1, _ => 2i32 };
+=====SPLIT=====
+let x: i16 = 1; function helper(): bool { return true; } expect helper(); expect false && (1i32 / 0i32 == 0i32);
+=====SPLIT=====
+let x: {width} = {maximum};
+=====SPLIT=====
+let x: {width} = {minimum};
+=====SPLIT=====
+let x: {width} = {overflow};
+=====SPLIT=====
+let { child: { value } } = record;
+=====SPLIT=====
+m03 numeric pair bound by let (line 277)
+=====SPLIT=====
+m11 clause only, called from a function (line 277)
+=====SPLIT=====
+the route grows by {route}, an unrelated function by {control}
+=====SPLIT=====
+type A = { next: A };
+type B = { x: Missing };
+function f(): bool { return true; }
+=====SPLIT=====
+type A = { next: A }; type B = { next: B };
+=====SPLIT=====
+type A = { next: B }; type B = { next: A };
+=====SPLIT=====
+type A = { x: i32 }; type B = { x: i32 }; function f(): B { return A { x: 1 }; }
+=====SPLIT=====
+type A = {{ v: bool }}; type B = {{ v: bool }}; type Shape<{parameters}> = {{ v: bool }};
+=====SPLIT=====
+type A<T> = { value: [T, &T] }; type B = { value: A<i32> };
+=====SPLIT=====
+type BottomCycle = { impossible: never; next: BottomCycle };
+=====SPLIT=====
+type Box<T = i32> = { value: T };
+=====SPLIT=====
+type Box<T = i32> = { value: T }; let stalled = Box { value: [true] };
+=====SPLIT=====
+type Box<T> = { element: T; }
+enum Choice<T> { Item(Box<T>), Empty }
+function borrowed(input: &[Box<string>]): &Box<string> { let [item] = input; return item; }
+function variant(input: &[Choice<string>.Item]): &Choice<string>.Item { let [item] = input; return item; }
+function pending(input: &[Choice<string>.Empty]): &Choice<string>.Empty { let [item] = input; return item; }
+let owned: Box<string> = Box { element: "text" }; let callable = () => owned;
+=====SPLIT=====
+type Box<T> = { value: T }; enum E<A, B, C> { Unit, Tuple(B, &mut A), Record { value: C } } type Forward<X, Y, Z> = { item: E<X, Y, Z> }; type Node = { item: E<&Node, Box<i32>, bool> }; type Borrowed = { next: &mut Borrowed };
+=====SPLIT=====
+type Box<T> = { value: T }; function f(b: bool, c: bool): Box<i32> { let x = match (b) { true => Box { value: 1 }, false => match (c) { true => Box<i32> { value: 2 }, false => Box<i32> { value: 3 } } }; return x; }
+=====SPLIT=====
+type Box<T> = { value: T }; function f<T>(box: &Box<T>): &T { let Box { value } = box; return value; }
+=====SPLIT=====
+type Box<T> = { value: T }; function grow<T>(value: T): T where grow(Box<T>);
+=====SPLIT=====
+type Box<T> = { value: T }; function make(): Box<i32> { let value = 1i32; return Box { value }; } function update(old: Box<i32>): Box<i32> { return Box { ...old, value: 2 }; }
+=====SPLIT=====
+type Box<T> = { value: T }; type Capture<T> = { work: (T) => T }; type Host = { inner: Capture<i32> }; type Applied = { work: Box<() => bool> }; type Cycle = { next: Cycle };
+=====SPLIT=====
+type Box<T> = { value: T }; type Forward<A, B> = { item: Box<B> }; type Phantom<T> = { marker: i32 }; type Nested = { value: Box<Box<i32>> }; type Node = { marker: Phantom<Node> };
+=====SPLIT=====
+type Box<T> = { value: T }; type Growing<T> = { next: Growing<Box<T>> };
+=====SPLIT=====
+type Box<T> = { value: T }; type R = { first: Box<i32>; later: Box<bool> };
+=====SPLIT=====
+type Box<T> = {{ value: T }}; type Large = {{ {fields} }};
+=====SPLIT=====
+type Café = {\r
+ private next: 
+=====SPLIT=====
+type Café = {\r
+ private next: Café\r
+};
+=====SPLIT=====
+type Cell = { value: i32 };
+         function keep<T>(value: T): T where noBorrow(T) { return value; }
+         function probe(cell: Cell): void {
+             let r = &cell;
+             let bad = keep(() => r.value == 1i32);
+         }
+=====SPLIT=====
+type Cell<A> = { value: A }; type Grow<A, B = Grow<Cell<A>>> = { marker: bool };
+         let c: Grow<bool> = Grow { marker: true };
+=====SPLIT=====
+type Cell<T = bool> = { next: Cell };
+=====SPLIT=====
+type Cell<T = bool> = { value: T }; function quote(input: Cell): Cell { return input; }
+=====SPLIT=====
+type Cell<T = bool> = { value: T }; let bad = Cell { value: 1 };
+=====SPLIT=====
+type Cell<T = i32> = { value: T }; type Pair<A, B = Cell<A>> = { first: A; second: B };
+         let p: Pair<bool> = Pair { first: true, second: Cell { value: true } };
+=====SPLIT=====
+type Cycle<T = Cycle> = { marker: bool }; let c: Cycle = Cycle { marker: true };
+=====SPLIT=====
+type Dup = { x: i32; x: bool }; type Loop = { next: Loop };
+=====SPLIT=====
+type Gone = { x: Missing };
+=====SPLIT=====
+type Gone = { x: Missing }; type Loop = { a: Loop };
+=====SPLIT=====
+type Gone = { x: Missing }; type Loop = { a: Loop }; let v: i32 = unknown;
+         function g<T = Absent>(x: Nope): T;
+=====SPLIT=====
+type Hidden = { value: bool };
+export enum Bad { Tag([Hidden,bool]) }
+export type Box<T = Hidden> = { value: T };
+function privateFamily<T>(x: T): bool;
+export function bad<T>(x: T): bool where privateFamily(T), noBorrow(T);
+export function opaque(x: Hidden): Hidden { return x; }
+=====SPLIT=====
+type Hidden = { value: bool };
+export enum Bad { Tag([Hidden,bool]) }
+export type Box<T = Hidden> = { value: T };
+function privateFamily<T>(x: T): bool;
+export function bad<T>(x: T): bool where privateFamily(T), noBorrow(T);
+export function opaque(x: Hidden): Hidden { return x; }
+type A = { next: A };
+=====SPLIT=====
+type Hidden = { value: i32 }; export function make(): Hidden { return Hidden { value: 0 }; }
+=====SPLIT=====
+type Hidden = { x: bool }; export enum E { A([Hidden,Missing]), B(Hidden), C(Missing) } function bad(): bool { function invalid(e: E): void { } return 1i32; }
+=====SPLIT=====
+type Hidden = { x: bool }; export enum E { Tag(Hidden) } expect true;
+=====SPLIT=====
+type Inner = { n: i32 }; type Outer = { r: &mut Inner }; function f(o: &Outer): void { o.r.n = 1; }
+=====SPLIT=====
+type Inner<T> = { value: T };
+         type Outer<T = i32> = { child: Inner<T> };
+         let nested = Outer { child: Inner { value: 1 } };
+=====SPLIT=====
+type Item = { outer: bool };
+function root(): bool {
+let value = true;
+if (false) { function unused(): bool { return value; } }
+type Item = { inner: bool };
+function local(x: Item): bool { return x.inner; }
+return local(Item { inner: true });
+}
+function outside(): bool { return local(); }
+=====SPLIT=====
+type List<T> = { private next: List<T> };
+=====SPLIT=====
+type N{i} = {{ next: N0 }};
+=====SPLIT=====
+type N{i} = {{ value: i32 }};
+=====SPLIT=====
+type P = { x: bool; x: bool };
+=====SPLIT=====
+type Pair = { left: i32; right: i32 };
+           let pair = Pair { left: 1i32, right: 2i32 };
+           let read: () => &i32 = () => &pair.left;
+           let descriptor = &read;
+           let first = descriptor();
+=====SPLIT=====
+type Pair = { left: i32; right: i32 };
+           let pair = Pair { left: 1i32, right: 2i32 };
+           let unresolved = () => pair;
+=====SPLIT=====
+type Pair = { x: Missing; x: bool };
+         enum E { V { y: Missing; y: bool }, V }
+         function f<T>(x: T, y: T): T;
+         implement<U> f(x: Missing, x: U): U { return x; }
+=====SPLIT=====
+type Pair = { x: bool; x: bool };
+         function f<T>(x: T, y: T): T;
+         implement<U> f(x: U, x: U): U { return x; }
+=====SPLIT=====
+type Pair<A = i32, B = i32> = { items: [A, B] }; let p = Pair { items: [1, true] };
+=====SPLIT=====
+type Pair<A, B = A> = { left: A; right: B }; let p = Pair { left: 1u8, right: 2 };
+=====SPLIT=====
+type Pair<A, B> = { a: A; b: B };
+=====SPLIT=====
+type Pair<A, B> = { first: A; second: B }; function update(base: Pair<bool, i32>): void {
+           let fixed = Pair<bool> { ...base, second: 2 };
+           let wrong = Pair<i32> { ...base, second: 3i32 };
+         }
+=====SPLIT=====
+type Pair<T = i32> = { first: T; second: T; count: u8 };
+         let bad = Pair { first: true, second: 1i32, count: 256u8 };
+=====SPLIT=====
+type Pair<T> = { first: T; second: T }; let p = Pair { first: 1, second: 2i32 };
+=====SPLIT=====
+type Point = { n: i32 }; type Box = { point: Point }; function f(b: bool, r: &Box): i32 { let x = match (b) { true => 1i32, false => match (r) { Box { point } => { let y = point; return 0; } } }; return x; }
+=====SPLIT=====
+type Point = { n: i32 }; type Box = { point: Point }; function f(box: &Box): void { let Box { point } = box; let later = point; }
+=====SPLIT=====
+type Point = { x: bool }; enum E { A { flag: i32; point: Point; ok: bool }, B } function probe(value: &E): bool { return match (value) { E.A { flag, point } if flag => value.ok, _ => true }; }
+=====SPLIT=====
+type Point = { x: i32 }; function f(p: &mut Point): i32 { p.x = 2; return p.x; }
+=====SPLIT=====
+type Point = { x: i32; y: bool }; function make(): Point { return Point { y: true, x: 1 }; }
+=====SPLIT=====
+type R = { café: i32 };\r
+function make(): R { return R { café: 1 }; }\r
+let item = make();\r
+expect (make().café == 1);\r
+
+=====SPLIT=====
+type R = { n: i32 }; function f(r: R, b: bool): i32 { let x = match (b) { true => r.n, false => 1 }; return x; }
+=====SPLIT=====
+type R = { n: i32 }; let x = R { n: 1 };
+=====SPLIT=====
+type R = { private x: i32; x: bool; x: char };
+=====SPLIT=====
+type R = { text: string }; function f(r: &R): void { let x: &string = r.text; }
+=====SPLIT=====
+type R = { text: string }; function f(r: &R, b: bool): &string { let y = 1i32; let x = match (b) { true => &r.text, false => match (r) { R { text: y } => y } }; return x; }
+=====SPLIT=====
+type R = { text: string; exclusive: &mut i32; shared: &i32 }; function text(r: &R): string { let x: string = r.text; return x; } function exclusive(r: &R): &mut i32 { let x = r.exclusive; return x; } function shared(r: &R): &i32 { let x = r.shared; return x; } function borrow(r: &R): &string { let x = &r.text; return x; }
+=====SPLIT=====
+type R = { value: i32 }; export function make(): R { return R { value: 1 }; }
+=====SPLIT=====
+type R = { value: i32 }; function f(r: &R): i32 { let R { value } = r; return value; }
+=====SPLIT=====
+type Result = { value: bool };
+function probe(r: Result): void {
+guard let [x,y] = r else (failure) { let seen = x; return; }
+let ok = x;
+}
+=====SPLIT=====
+type Result = { value: bool };
+function probe(r: Result): void {
+guard r else { return; }
+guard let [x,y] = r else (failure) { let seen = failure; let a: bool = 1i32; return; }
+let seen = x;
+for (let item of r) { let seen = item; let b: bool = 2i32; continue; }
+let text = `value ${unknown}`;
+let c: bool = 3i32;
+}
+expect (false?);
+=====SPLIT=====
+type Result = { x: i32 }; function sink(x: i32): i32 { return x; } function probe(f: (i32) => i32): i32 { return 1 |> f; } function bad(): void { true |> sink?; false?; } function pending(r: Result): Result { let flag: bool = 3 |> sink?; return r; }
+=====SPLIT=====
+type Shared = { private next: Shared };
+=====SPLIT=====
+type Stored<T,P> = { member: T };
+         function owned<T>(x: T): bool where noBorrow(T) { return true; }
+         function transfer<T>(x: T): bool where sendable(T) { return true; }
+         function share<T>(x: T): bool where shareable(T) { return true; }
+         function phantom<T>(x: Stored<bool,&T>): bool { return owned(x); }
+         function borrowed(x: Stored<&bool,bool>): bool { return owned(x); }
+         function fromShared<T>(x: &T): bool where shareable(T) { return transfer(x); }
+         function fromExclusive<T>(x: &mut T): bool where sendable(T) { return transfer(x); }
+         function sharedExclusive<T>(x: &mut T): bool where shareable(T) { return share(x); }
+         function missing<T>(x: &T): bool where sendable(T) { return transfer(x); }
+=====SPLIT=====
+type i32 = { marker: bool }; function local(value: i32): i32 { return value; } function generic<i32>(left: i32, right: i32): i32 { return left; } function other<i32>(value: i32): i32 { return value; }
+=====SPLIT=====
+v => { let copy = v; let _ = copy; }
+=====SPLIT=====
+{
+    let independent = Err<bool,i32>(1i32);
+    join([() => Err<bool,i32>(7i32), () => !false]);
+}
+=====SPLIT=====
+{ if (again) { f(b, a, false); } else { let _ = a; } }
+=====SPLIT=====
+{IMPORTS}
+implement into<u8>(value: i32): u8 {{ return 0u8; }}
+=====SPLIT=====
+{IMPORTS}function joined(flag: bool): {receiving} {{ return {call}; }}
+
+=====SPLIT=====
+{SWAP_HEAD}function k<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f(b, a, false); }} else {{ let _ = a; let _ = b; }} }}
+            function start(): void {{ f(make(), 1i32, true); }}
+=====SPLIT=====
+{SWAP_HEAD}function k<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
+        function f2<T, U>(x: T, y: U, again: bool): void {{ k2(x, y, again); }}
+        function k2<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
+        function start(): void {{ f(make(), 1i32, true); }}
+=====SPLIT=====
+{SWAP_HEAD}function k<A, B>(a: A, b: B, again: bool): void {{ if (again) {{ f2(b, a, false); }} else {{ let _ = a; }} }}
+        function f2<T, U>(x: T, y: U, again: bool): void {{ k2(x, y, again); }}
+        function k2<A, B>(a: A, b: B, again: bool): void {{ let _ = a; }}
+        function start(): void {{ f(make(), 1i32, true); }}
+=====SPLIT=====
+{SWAP_HEAD}{SWAP_K}function start(): void {{ f(make(), 1i32, true); }}
+=====SPLIT=====
+{SWAP_HEAD}{SWAP_K}function start(): void {{ k(1i32, make(), false); }}
+=====SPLIT=====
+{WRAPPER}function caller(flag: &bool, seed: bool): [&bool, bool] {{ if (false) {{ return invoke(() => [flag, seed]); }} return [flag, seed]; }}
+
+=====SPLIT=====
+{WRAPPER}{CALLER}function open(job: once () => [&bool, bool]): [&bool, bool] {{ return invoke(job); }}
+
+=====SPLIT=====
+{copy} export function dispose<T>(value: &T): void;
+=====SPLIT=====
+{declaration} let inferred = identity(2);
+=====SPLIT=====
+{result} function fits(): void {{ let r = tryInto<u8>(7u16); }}
+=====SPLIT=====
+{result} import std::number::ConversionError; {CHECKED} function fits(): void {{ let r: Result<u8, ConversionError> = checked<u8>(7u16); }}
+=====SPLIT=====
+{result} import std::number::ParseError; {CHECKED} function fits(text: &string): void {{ let r = checked<i32, &string, ParseError>(text); }}
+=====SPLIT=====
+{result} {CHECKED} function fits(): bool {{ guard let value = checked<u8>(7u16) else {{ return false; }} return true; }}
+=====SPLIT=====
+{result} {CHECKED} function fits(): void {{ let r = checked<u8>(7u16); }}
+=====SPLIT=====
+{result} {CHECKED} function fits(text: &string): void {{ let r = checked<i32>(text); }}
+=====SPLIT=====
+{result} {CHECKED} let r = checked<u8>(7u16);
+=====SPLIT=====
+{shared}function caller(f: () => bool): bool {{ return run(&f); }}
+
+=====SPLIT=====
+{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; if (false) {{ return run(&f); }} return flag; }}
+
+=====SPLIT=====
+{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; while (flag) {{ return run(&f); }} return false; }}
+
+=====SPLIT=====
+{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; {{ return run(&f); }} }}
+
+=====SPLIT=====
+{shared}function caller(flag: bool): bool {{ let res: Result<bool, i32> = Result.Ok(flag); let f: () => bool = () => isOk(&res); return run(&f); }}
+
+=====SPLIT=====
+{shared}{SHARED_CALLER}function open(job: &() => bool): bool {{ return run(job); }}
+
+=====SPLIT=====
+{target} function f(v: bool): Target {{ return from<Target>(v); }}
+=====SPLIT=====
+{target} {pair} {ambiguous} function f(v: Pair<bool, bool>): Target {{ return from<Target>(v); }}
+=====SPLIT=====
+{target} {winner} function f(v: bool): bool {{ return from<Target>(v); }}

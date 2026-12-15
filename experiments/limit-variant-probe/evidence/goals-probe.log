@@ -1,0 +1,24 @@
+   Compiling compiler-tests v0.1.0-dev (/Users/reilley/.t3/projects/rill/worktrees/ci-gtx50/crates/compiler-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/limit_probe_goals.rs (target/debug/deps/limit_probe_goals-75882a4360ab0125)
+
+running 1 test
+PROBE goals corpus: 361 sources loaded, 203 skipped (do not load against the stub std); 139 reports with >=1 goal; 1077 finished reports
+   goal states over all reports: {
+    "LIMITED  Assumption": 6,
+    "LIMITED  Unresolved(ResourceLimit)": 195,
+    "finished Assumption": 225,
+    "finished Disproved": 30,
+    "finished Proved": 84,
+    "finished Unresolved(CallableEnvironment)": 3,
+    "finished Unresolved(ConversionAdmission)": 1,
+    "finished Unresolved(Cycle)": 9,
+    "finished Unresolved(InputSelection)": 3,
+    "finished Unresolved(MissingAssumption)": 6,
+    "finished Unresolved(OrdinaryAdmission)": 105,
+}
+   FINISHED reports with a goal Unresolved(ResourceLimit): 0 []
+test probe_goal_states_over_corpus ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
