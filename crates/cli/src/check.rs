@@ -88,9 +88,6 @@ pub trait Observer {
     fn loaded(&mut self, graph: &Graph) -> Result<(), DriverError>;
     fn refused(&mut self, diagnostics: &[Diagnostic]);
     fn failed(&mut self, diagnostics: &[&Diagnostic]);
-    fn limit(&self) -> usize {
-        PRIMARY_REPORT_LIMIT
-    }
 }
 
 struct Ignore;
@@ -395,13 +392,16 @@ fn reject(mut diagnostics: Vec<Diagnostic>, observer: &mut dyn Observer) -> Exit
     } else {
         observer.failed(&internal);
     }
-    let limit = observer.limit();
     let mut report = String::new();
-    for diagnostic in diagnostics.iter().take(limit) {
+    for diagnostic in diagnostics.iter().take(PRIMARY_REPORT_LIMIT) {
         render(&mut report, diagnostic);
     }
-    if let Some(omitted) = diagnostics.len().checked_sub(limit).filter(|&n| n > 0) {
-        report.push_str(&omission(omitted, limit));
+    if let Some(omitted) = diagnostics
+        .len()
+        .checked_sub(PRIMARY_REPORT_LIMIT)
+        .filter(|&n| n > 0)
+    {
+        report.push_str(&omission(omitted, PRIMARY_REPORT_LIMIT));
     }
     eprint!("{report}");
     ExitCode::from(if internal.is_empty() {

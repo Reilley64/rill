@@ -61,8 +61,7 @@ Commands:
                    Build an executable, ./<entry stem> by default
   run <entry> [<argument>...]
                    Build and run a program, then delete the executable
-  test [--report-format human|jsonl] [--report-file <path>]
-       [--max-diagnostics <count>] <entry>
+  test [--report-format human|jsonl] [--report-file <path>] <entry>
                    Build and run the expectations, then delete the executable
 
 Commands (not implemented):
@@ -89,11 +88,10 @@ inherited, deletes it and prints a report on standard error: one line for each
 expectation (its location, pass or fail, and for a failure its expression text),
 then the counts discovered, evaluated, passed and failed. A panic or a signal
 that ends the test program is reported as an early end naming the first
-expectation without a result. The human report prints at most 20 failed
-expectations or findings, or --max-diagnostics <count> (a positive count, not
-with --report-format jsonl), and says how many it omitted. test takes only
---report-format, --report-file and --max-diagnostics, all before the entry, and
-nothing after the entry. --report-format jsonl needs
+expectation without a result. The human report prints every failed expectation
+and at most 20 findings that refuse the run, and says how many findings it
+omitted. test takes only --report-format and --report-file, both before the
+entry, and nothing after the entry. --report-format jsonl needs
 --report-file <path>, a file that is not the entry, not a file of the
 installation and not standard output or standard error: it receives one JSON
 record per line (version 1 of docs/diagnostic-report.schema.json): an
@@ -271,24 +269,15 @@ fn build(entry: &str, options: &[&str], check_allocations: bool) -> ExitCode {
 }
 
 #[cfg(feature = "llvm")]
-fn positive_count(text: &str) -> Option<usize> {
-    if !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok().filter(|&count| count > 0)
-}
-
-#[cfg(feature = "llvm")]
 fn test(rest: &[&str]) -> ExitCode {
-    let (mut format, mut file, mut limit, mut index) = (None, None, None, 0);
+    let (mut format, mut file, mut index) = (None, None, 0);
     while let Some(&option) = rest.get(index) {
         let slot = match option {
             "--report-format" => &mut format,
             "--report-file" => &mut file,
-            "--max-diagnostics" => &mut limit,
             _ if option.starts_with('-') => {
                 return fail(
-                    "command options are not supported besides --report-format, --report-file and --max-diagnostics; use 'rill --help'",
+                    "command options are not supported besides --report-format and --report-file; use 'rill --help'",
                 );
             }
             _ => break,
@@ -301,11 +290,6 @@ fn test(rest: &[&str]) -> ExitCode {
         }
         index += 2;
     }
-    let limit = match limit.map(positive_count) {
-        None => None,
-        Some(Some(count)) => Some(count),
-        Some(None) => return fail("--max-diagnostics expects a positive count; use 'rill --help'"),
-    };
     let jsonl = match format {
         None | Some("human") => false,
         Some("jsonl") => true,
@@ -320,17 +304,8 @@ fn test(rest: &[&str]) -> ExitCode {
         (false, Some(_)) => return fail("--report-file applies only to --report-format jsonl"),
         (_, file) => file,
     };
-    if jsonl && limit.is_some() {
-        return fail(
-            "--max-diagnostics applies only to the human report, not --report-format jsonl",
-        );
-    }
     match &rest[index..] {
-        [entry] => compile::test(
-            entry,
-            report_file,
-            limit.unwrap_or(check::PRIMARY_REPORT_LIMIT),
-        ),
+        [entry] => compile::test(entry, report_file),
         [] => fail("test expects an entry path; use 'rill --help'"),
         _ => fail("expected at most one entry path, after the options; use 'rill --help'"),
     }

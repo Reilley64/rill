@@ -1,4 +1,4 @@
-use crate::check::{Diagnostic, DriverError, omission};
+use crate::check::{Diagnostic, DriverError};
 use crate::driver::{Ending, Expectation, Impossible, Operands, Outcome, Report, Value};
 use compiler::source::Span;
 use std::collections::BTreeMap;
@@ -9,7 +9,7 @@ pub struct Located {
     pub operands: Option<[Span; 2]>,
 }
 
-pub fn render(expectations: &[Expectation], report: &Report, limit: usize) -> String {
+pub fn render(expectations: &[Expectation], report: &Report) -> String {
     let mut text = String::new();
     if let Ending::Impossible(reason) = report.ending {
         return DriverError::internal(format!(
@@ -18,18 +18,11 @@ pub fn render(expectations: &[Expectation], report: &Report, limit: usize) -> St
         ))
         .text();
     }
-    let mut failures = 0;
     for (expectation, outcome) in expectations.iter().zip(&report.results) {
         let Expectation {
             location,
             expression,
         } = expectation;
-        if *outcome != Outcome::Pass {
-            failures += 1;
-            if failures > limit {
-                continue;
-            }
-        }
         let _ = match outcome {
             Outcome::Pass => writeln!(text, "{location}: pass"),
             Outcome::Fail(None) => writeln!(text, "{location}: fail: {expression}"),
@@ -47,9 +40,6 @@ pub fn render(expectations: &[Expectation], report: &Report, limit: usize) -> St
         .iter()
         .filter(|outcome| **outcome == Outcome::Pass)
         .count();
-    if let Some(omitted) = failures.checked_sub(limit).filter(|&n| n > 0) {
-        text.push_str(&omission(omitted, limit));
-    }
     let _ = writeln!(
         text,
         "rill: {} discovered, {} evaluated, {passed} passed, {} failed",
@@ -427,7 +417,6 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::check::PRIMARY_REPORT_LIMIT;
     use compiler::source::Snapshot;
 
     fn expectations() -> Vec<Expectation> {
@@ -454,7 +443,7 @@ mod tests {
             Ending::Complete,
         );
         assert_eq!(
-            render(&expectations(), &report, PRIMARY_REPORT_LIMIT),
+            render(&expectations(), &report),
             "a.rill:1:8: pass\na.rill:2:8: fail: e2\na.rill:3:8: pass\nrill: 3 discovered, 3 evaluated, 2 passed, 1 failed\n"
         );
     }
@@ -472,7 +461,7 @@ mod tests {
             Ending::Complete,
         );
         assert_eq!(
-            render(&expectations(), &report, PRIMARY_REPORT_LIMIT),
+            render(&expectations(), &report),
             "a.rill:1:8: fail: e1\n  left -2147483648, right 7\na.rill:2:8: fail: e2\nrill: 3 discovered, 2 evaluated, 0 passed, 2 failed\n"
         );
     }
@@ -484,11 +473,7 @@ mod tests {
             (Ending::Interrupted(2), "rill was interrupted by signal 2"),
         ] {
             assert_eq!(
-                render(
-                    &expectations(),
-                    &report(&[Outcome::Fail(None)], ending),
-                    PRIMARY_REPORT_LIMIT,
-                ),
+                render(&expectations(), &report(&[Outcome::Fail(None)], ending)),
                 format!(
                     "a.rill:1:8: fail: e1\nrill: 3 discovered, 1 evaluated, 0 passed, 1 failed\nrill: ended early: {how}\nrill: first expectation without a record: a.rill:2:8: e2\n"
                 )
@@ -501,8 +486,7 @@ mod tests {
         assert_eq!(
             render(
                 &expectations(),
-                &report(&[Outcome::Fail(None)], Ending::Panicked),
-                PRIMARY_REPORT_LIMIT
+                &report(&[Outcome::Fail(None)], Ending::Panicked)
             ),
             "a.rill:1:8: fail: e1\nrill: 3 discovered, 1 evaluated, 0 passed, 1 failed\nrill: ended early: the test program panicked\nrill: first expectation without a record: a.rill:2:8: e2\n"
         );
@@ -514,7 +498,7 @@ mod tests {
             &[Outcome::Pass, Outcome::Pass, Outcome::Pass],
             Ending::Signaled(15),
         );
-        let text = render(&expectations(), &report, PRIMARY_REPORT_LIMIT);
+        let text = render(&expectations(), &report);
         assert!(text.ends_with("rill: ended early: a signal ended the test program (15)\n"));
         assert!(!text.contains("first expectation"));
     }
@@ -523,23 +507,19 @@ mod tests {
     fn an_impossible_record_reports_a_tool_failure_and_no_result() {
         let report = report(&[Outcome::Pass], Ending::Impossible(Impossible::Malformed));
         assert_eq!(
-            render(&expectations(), &report, PRIMARY_REPORT_LIMIT),
+            render(&expectations(), &report),
             "error[R9000]: the test program's records cannot be correct: a line is not a record; this is a tool failure, not a test result\n"
         );
     }
 
     #[test]
-    fn a_report_prints_every_pass_and_only_the_failures_up_to_the_limit_then_discloses_the_rest() {
+    fn a_report_prints_every_pass_and_every_failure_and_no_omission_line() {
         let report = report(
             &[Outcome::Fail(None), Outcome::Pass, Outcome::Fail(None)],
             Ending::Complete,
         );
         assert_eq!(
-            render(&expectations(), &report, 1),
-            "a.rill:1:8: fail: e1\na.rill:2:8: pass\nrill: 1 more reports omitted; the limit is 1\nrill: 3 discovered, 3 evaluated, 1 passed, 2 failed\n"
-        );
-        assert_eq!(
-            render(&expectations(), &report, 2),
+            render(&expectations(), &report),
             "a.rill:1:8: fail: e1\na.rill:2:8: pass\na.rill:3:8: fail: e3\nrill: 3 discovered, 3 evaluated, 1 passed, 2 failed\n"
         );
     }
