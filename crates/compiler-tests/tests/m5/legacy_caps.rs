@@ -2,7 +2,7 @@ use super::*;
 use compiler::analysis::ownership::{analyze_ownership, lower_body, lower_root};
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::TypedCompletion;
-use compiler::analysis::{AnalysisLimits, Statistics};
+use compiler::analysis::{AnalysisLimits, Run, Statistics};
 use std::collections::BTreeMap;
 
 const MANIFEST: &str = include_str!("legacy-caps.tsv");
@@ -519,11 +519,17 @@ fn replay_fixture(
 
     let typed_row = only("typed");
     replay(label, typed_row, failures, |limits| {
-        let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
-        Observed {
-            outcome: format!("{:?}", typed.completion()),
-            statistics: typed.statistics(),
-            published: typed.receipt().is_some(),
+        match analyze_typed(&graph, limits) {
+            Run::Finished(typed) => Observed {
+                outcome: format!("{:?}", typed.completion()),
+                statistics: typed.statistics(),
+                published: typed.receipt().is_some(),
+            },
+            Run::ResourceLimit(limited) => Observed {
+                outcome: "ResourceLimit".to_owned(),
+                statistics: limited.statistics(),
+                published: false,
+            },
         }
     });
     let typed =
