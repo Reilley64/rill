@@ -1,5 +1,5 @@
 use crate::check::{
-    self, Diagnostic, DriverError, HOST_TARGET, INVOCATION_ERROR, Observer, escape, report_failure,
+    self, Diagnostic, DriverError, HOST_TARGET, INVOCATION_ERROR, Observer, escape,
 };
 use crate::driver::{self, Expectation};
 use crate::interrupt::{self, SIGNAL_STATUS};
@@ -35,38 +35,30 @@ const SCRATCH_FAILURE: u8 = 1;
 
 struct Failure {
     status: u8,
-    code: Option<&'static str>,
-    message: String,
+    error: DriverError,
     tool_output: Vec<u8>,
 }
 
 impl Failure {
-    fn new(status: u8, message: impl Into<String>) -> Self {
+    fn new(status: u8, error: DriverError) -> Self {
         Self {
             status,
-            code: None,
-            message: message.into(),
+            error,
             tool_output: Vec::new(),
         }
     }
 
-    fn coded(status: u8, error: DriverError) -> Self {
-        Self {
-            code: Some(error.code),
-            ..Self::new(status, error.message)
-        }
+    fn text(&self) -> String {
+        format!(
+            "{}{}",
+            self.error.text(),
+            String::from_utf8_lossy(&self.tool_output)
+        )
     }
 
     fn report(self) -> ExitCode {
-        let status = self.status;
-        let code = match self.code {
-            Some(code) => DriverError::new(code, self.message).report(status),
-            None => report_failure(&self.message, status),
-        };
-        if !self.tool_output.is_empty() {
-            eprint!("{}", String::from_utf8_lossy(&self.tool_output));
-        }
-        code
+        eprint!("{}", self.text());
+        ExitCode::from(self.status)
     }
 }
 
@@ -82,10 +74,7 @@ pub fn build(entry: &str, output: Option<&str>, check_allocations: bool) -> Exit
 
 pub fn run(entry: &str, arguments: &[OsString], check_allocations: bool) -> ExitCode {
     if let Err(error) = interrupt::exit_on_signals() {
-        return report_failure(
-            &format!("cannot take over SIGINT and SIGTERM: {error}"),
-            RUN_FAILURE,
-        );
+        return take_over_failure(&error).report();
     }
     check::with_program(entry, |graph, typed, program| {
         match run_built(entry, graph, typed, program, arguments, check_allocations) {
@@ -106,10 +95,7 @@ pub fn test(entry: &str, report_file: Option<&str>, limit: usize) -> ExitCode {
         _ => None,
     };
     if let Err(error) = interrupt::exit_on_signals() {
-        return report_failure(
-            &format!("cannot take over SIGINT and SIGTERM: {error}"),
-            RUN_FAILURE,
-        );
+        return take_over_failure(&error).report();
     }
     let reporting = RefCell::new(Reporting {
         sink,
@@ -239,7 +225,7 @@ fn build_to(
     check_allocations: bool,
 ) -> Result<(), Failure> {
     if same_file(Path::new(entry), output) {
-        return Err(Failure::coded(
+        return Err(Failure::new(
             INVOCATION_ERROR,
             DriverError::invocation(format!(
                 "the output '{}' is the entry file",
@@ -260,7 +246,7 @@ fn build_to(
     let temporary = directory.join(format!(".{name}.rill-{}", std::process::id()));
     let linked = link(&object, &temporary, product_archive(check_allocations)).and_then(|()| {
         fs::rename(&temporary, output).map_err(|error| {
-            Failure::coded(
+            Failure::new(
                 OUTPUT_FAILURE,
                 DriverError::io(format!("cannot write '{}': {error}", output.display())),
             )
@@ -291,14 +277,14 @@ fn run_built(
     let mut child = command.args(arguments).spawn().map_err(|error| {
         Failure::new(
             RUN_FAILURE,
-            format!("cannot run the built program: {error}"),
+            DriverError::io(format!("cannot run the built program: {error}")),
         )
     })?;
     interrupt::set_child(Some(child.id()));
     let status = child.wait().map_err(|error| {
         Failure::new(
             RUN_FAILURE,
-            format!("cannot wait for the built program: {error}"),
+            DriverError::io(format!("cannot wait for the built program: {error}")),
         )
     });
     interrupt::set_child(None);
@@ -364,9 +350,11 @@ fn test_built(
             }
             ExitCode::from(status)
         }
-        Err(error) => {
-            Failure::new(RUN_FAILURE, format!("cannot run the test program: {error}")).report()
-        }
+        Err(error) => Failure::new(
+            RUN_FAILURE,
+            DriverError::io(format!("cannot run the test program: {error}")),
+        )
+        .report(),
     };
     Ok(match interrupt::finish_reporting() {
         Some(signal) => {
@@ -387,10 +375,19 @@ fn emit(
     Ok(object)
 }
 
+fn take_over_failure(error: &io::Error) -> Failure {
+    Failure::new(
+        RUN_FAILURE,
+        DriverError::io(format!("cannot take over SIGINT and SIGTERM: {error}")),
+    )
+}
+
 fn backend_failure(error: impl Display) -> Failure {
     Failure::new(
         BACKEND_FAILURE,
-        format!("the backend failed: {error}; this is a compiler failure, not a source error"),
+        DriverError::internal(format!(
+            "the backend failed: {error}; this is a compiler failure, not a source error"
+        )),
     )
 }
 
@@ -415,7 +412,7 @@ fn link(object: &Path, executable: &Path, archive: &str) -> Result<(), Failure> 
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| {
-            Failure::coded(
+            Failure::new(
                 CC_FAILURE,
                 DriverError::unavailable(format!("cannot run cc: {error}")),
             )
@@ -423,14 +420,18 @@ fn link(object: &Path, executable: &Path, archive: &str) -> Result<(), Failure> 
     interrupt::set_child(Some(child.id()));
     let output = child.wait_with_output();
     interrupt::set_child(None);
-    let output =
-        output.map_err(|error| Failure::new(CC_FAILURE, format!("cannot wait for cc: {error}")))?;
+    let output = output.map_err(|error| {
+        Failure::new(
+            CC_FAILURE,
+            DriverError::io(format!("cannot wait for cc: {error}")),
+        )
+    })?;
     if output.status.success() {
         return Ok(());
     }
     let mut failure = Failure::new(
         CC_FAILURE,
-        format!("cc failed to link the program ({})", output.status),
+        DriverError::io(format!("cc failed to link the program ({})", output.status)),
     );
     failure.tool_output = output.stderr;
     Err(failure)
@@ -448,7 +449,7 @@ fn runtime_archive(name: &str) -> Result<PathBuf, Failure> {
         .map(|prefix| prefix.join("lib/rill/runtime").join(HOST_TARGET).join(name))
         .filter(|archive| archive.is_file());
     archive.ok_or_else(|| {
-        Failure::coded(
+        Failure::new(
             INSTALLATION_FAILURE,
             DriverError::unavailable(format!(
                 "the installation has no runtime archive at lib/rill/runtime/{}/{name}",
@@ -459,7 +460,7 @@ fn runtime_archive(name: &str) -> Result<PathBuf, Failure> {
 }
 
 fn scratch_failure(error: io::Error) -> Failure {
-    Failure::coded(
+    Failure::new(
         SCRATCH_FAILURE,
         DriverError::io(format!("cannot create a temporary directory: {error}")),
     )
@@ -469,5 +470,37 @@ fn same_file(entry: &Path, output: &Path) -> bool {
     match (fs::canonicalize(entry), fs::canonicalize(output)) {
         (Ok(entry), Ok(output)) => entry == output,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_backend_failure_is_an_internal_failure_with_status_three() {
+        let failure = backend_failure("no such target");
+        assert_eq!(failure.status, 3);
+        assert_eq!(
+            failure.text(),
+            "error[R9000]: the backend failed: no such target; this is a compiler failure, not a source error\n"
+        );
+    }
+
+    #[test]
+    fn a_failure_to_take_over_the_signals_is_an_io_failure_with_status_one() {
+        let failure = take_over_failure(&io::Error::from_raw_os_error(22));
+        assert_eq!(failure.status, 1);
+        assert_eq!(
+            failure.text(),
+            "error[R0604]: cannot take over SIGINT and SIGTERM: Invalid argument (os error 22)\n"
+        );
+    }
+
+    #[test]
+    fn a_failure_prints_the_tool_output_after_its_header() {
+        let mut failure = Failure::new(CC_FAILURE, DriverError::io("cc failed"));
+        failure.tool_output = b"link error\n".to_vec();
+        assert_eq!(failure.text(), "error[R0604]: cc failed\nlink error\n");
     }
 }

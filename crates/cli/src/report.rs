@@ -1,4 +1,4 @@
-use crate::check::{Diagnostic, omission};
+use crate::check::{Diagnostic, DriverError, omission};
 use crate::driver::{Ending, Expectation, Impossible, Operands, Outcome, Report, Value};
 use compiler::source::Span;
 use std::collections::BTreeMap;
@@ -12,12 +12,11 @@ pub struct Located {
 pub fn render(expectations: &[Expectation], report: &Report, limit: usize) -> String {
     let mut text = String::new();
     if let Ending::Impossible(reason) = report.ending {
-        let _ = writeln!(
-            text,
-            "rill: the test program's records cannot be correct: {}; this is a tool failure, not a test result",
+        return DriverError::internal(format!(
+            "the test program's records cannot be correct: {}; this is a tool failure, not a test result",
             describe(reason)
-        );
-        return text;
+        ))
+        .text();
     }
     let mut failures = 0;
     for (expectation, outcome) in expectations.iter().zip(&report.results) {

@@ -56,12 +56,20 @@ impl DriverError {
         Self::new(UNAVAILABLE_CONTEXT, message)
     }
 
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::new(INTERNAL_FAILURE, message)
+    }
+
     pub fn report(&self, status: u8) -> ExitCode {
         self.print();
         ExitCode::from(status)
     }
 
     pub fn print(&self) {
+        eprint!("{}", self.text());
+    }
+
+    pub fn text(&self) -> String {
         let mut report = String::new();
         render(
             &mut report,
@@ -72,7 +80,7 @@ impl DriverError {
                 span: None,
             },
         );
-        eprint!("{report}");
+        report
     }
 }
 
@@ -325,7 +333,16 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
                 .collect(),
             observer,
         ),
-        FailureKind::SourceRejected | FailureKind::InputFailure | FailureKind::SourceChanged => {
+        FailureKind::SourceRejected => reject(
+            vec![Diagnostic {
+                code: INTERNAL_FAILURE,
+                message: "the loader rejected the program without naming a finding".into(),
+                help: None,
+                span: None,
+            }],
+            observer,
+        ),
+        FailureKind::InputFailure | FailureKind::SourceChanged => {
             let mut message = failure.message;
             if let Some(path) = failure.path {
                 let _ = write!(message, ": {}", path.display());
@@ -466,7 +483,7 @@ fn incomplete(reason: &str) -> ExitCode {
     )
 }
 
-pub fn report_failure(message: &str, status: u8) -> ExitCode {
+fn report_failure(message: &str, status: u8) -> ExitCode {
     eprintln!("rill: {}", escape(message));
     ExitCode::from(status)
 }
@@ -552,13 +569,15 @@ mod tests {
         let mut observer = Recording::default();
         let mut failure = load_failure_with("R9000");
         failure.findings.clear();
-        failure.message = "the rejection carries no finding".into();
         assert_eq!(
             load_failure(failure, &mut observer),
             ExitCode::from(ANALYSIS_INCOMPLETE)
         );
         assert_eq!(observer.refused, Vec::<&str>::new());
-        assert_eq!(observer.failed, vec!["the rejection carries no finding"]);
+        assert_eq!(
+            observer.failed,
+            vec!["the loader rejected the program without naming a finding"]
+        );
     }
 
     #[test]
