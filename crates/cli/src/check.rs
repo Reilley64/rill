@@ -306,3 +306,18 @@ pub fn report_failure(message: &str, status: u8) -> ExitCode {
     eprintln!("rill: {}", escape(message));
     ExitCode::from(status)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rejection_with_no_location_is_an_internal_failure_with_status_three() {
+        let (report, status) = unlocated_rejection();
+        assert_eq!(
+            report,
+            "error[R9000]: the program is rejected for a finding this report does not locate\n"
+        );
+        assert_eq!(status, 3);
+    }
+}
