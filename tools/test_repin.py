@@ -727,6 +727,17 @@ COMPLETION_ENUMS = (
 )
 
 
+LIMIT_RS = "crates/compiler-tests/tests/support/limit.rs"
+
+
+def limited_outcome():
+    text = (repin.ROOT / LIMIT_RS).read_text()
+    arm = re.search(r"Run::ResourceLimit\(\w+\) => \w+\.measured_completion\(\),", text)
+    limited = re.search(r'macro_rules! measured_limit \{.*?fn measured_completion\(&self\) -> String \{\s*"([A-Z]\w*)"\.to_owned\(\)', text, re.S)
+    assert arm and limited, f"{LIMIT_RS} no longer reports a limited run through measured_completion"
+    return limited.group(1)
+
+
 class CompletionVariantTests(unittest.TestCase):
     def test_the_known_completions_are_the_variants_of_the_enums_limit_rs_writes(self):
         variants = set()
@@ -737,7 +748,9 @@ class CompletionVariantTests(unittest.TestCase):
                 names = [line.strip().rstrip(",") for line in body.group(1).splitlines()]
                 self.assertTrue(names and all(re.fullmatch(r"[A-Z]\w*", item) for item in names), names)
                 variants |= set(names)
-        self.assertEqual(variants, set(repin.KNOWN_COMPLETIONS))
+        limited = limited_outcome()
+        self.assertNotIn(limited, variants)
+        self.assertEqual(variants | {limited}, set(repin.KNOWN_COMPLETIONS))
 
 
 class ParsePanicTests(unittest.TestCase):
