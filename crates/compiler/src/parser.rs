@@ -31,7 +31,33 @@ pub enum FailureKind {
     Lexical,
     InputMismatch,
     Syntax { expected: &'static str },
+    MisplacedExpectation,
     ResourceLimit,
+}
+
+impl FailureKind {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Lexical | Self::Syntax { .. } => "R0001",
+            Self::MisplacedExpectation => "R0102",
+            Self::InputMismatch | Self::ResourceLimit => "R9000",
+        }
+    }
+
+    pub fn message(&self) -> String {
+        match self {
+            Self::Lexical => "the source has a lexical error".into(),
+            Self::InputMismatch => "the tokens are not those of the source".into(),
+            Self::Syntax { expected } if expected.starts_with(|c: char| c.is_alphabetic()) => {
+                format!("expected {expected}")
+            }
+            Self::Syntax { expected } => format!("expected `{expected}`"),
+            Self::MisplacedExpectation => {
+                "an expect declaration must be at the top level of a module".into()
+            }
+            Self::ResourceLimit => "the parser reached its work limit".into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1256,7 +1282,10 @@ impl Parser<'_> {
             return self.binding(false);
         }
         if self.is("expect") {
-            return self.error("module-level expectation");
+            return Err(ParseFailure {
+                kind: FailureKind::MisplacedExpectation,
+                span: self.span(),
+            });
         }
         if self.eat("return")? {
             let children = if self.is(";") {

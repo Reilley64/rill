@@ -254,6 +254,21 @@ pub enum FindingKind {
     InvalidDefaultDependency,
     DuplicateLocalDeclaration,
 }
+impl FindingKind {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::ExcessArguments | Self::NonTrailingDefault | Self::InvalidDefaultDependency => {
+                "R0104"
+            }
+            Self::MissingType | Self::MissingVariant => "R0400",
+            Self::PrivateType => "R0401",
+            Self::DuplicateBinder | Self::AmbiguousVariant | Self::DuplicateLocalDeclaration => {
+                "R0403"
+            }
+            Self::NotAType | Self::InvalidVariantParent => "R0408",
+        }
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Finding<'g> {
     pub kind: FindingKind,

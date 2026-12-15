@@ -1193,7 +1193,7 @@ fn a_path_that_falls_through_without_a_result_is_r0109() {
     assert_findings(
         "return-coverage",
         "function choose(b: bool): i32 { if (b) { return 1i32; } if (!b) { return 2i32; } }\n",
-        &[("R0109", "not every path returns a value", (1, 31, 51))],
+        &[("R0109", "not every path returns a value", (1, 31, 52))],
     );
     assert_findings(
         "guard-fallthrough",

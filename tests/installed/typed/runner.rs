@@ -31,7 +31,7 @@ fn main() -> ExitCode {
                 for finding in failure.findings {
                     eprintln!(
                         "  {}: {} ({})",
-                        finding.code.unwrap_or("source"),
+                        finding.code,
                         finding.message,
                         finding.span.as_ref().map_or_else(String::new, |span| {
                             String::from_utf8_lossy(span.bytes()).into_owned()

@@ -157,10 +157,11 @@ pub enum CheckFinding<'r, 'g> {
     },
 }
 impl CheckFinding<'_, '_> {
-    pub fn code(&self) -> Option<&'static str> {
+    pub fn code(&self) -> &'static str {
         match self {
-            Self::InlineCycle { .. } => Some("R0406"),
-            _ => None,
+            Self::DuplicateMembers { .. } => "R0403",
+            Self::PreludeSignature { .. } => "R0602",
+            Self::InlineCycle { .. } => "R0406",
         }
     }
 }

@@ -353,7 +353,7 @@ impl Engine {
                 > 1
             {
                 findings.push(Finding {
-                    code: Some("R0403"),
+                    code: "R0403",
                     span: Some(binding.span.clone()),
                     message: "same-scope binding collision".into(),
                     candidates: Vec::new(),
@@ -620,7 +620,7 @@ impl Engine {
                             self.host.charge(1)?;
                             inaccessible = true;
                             findings.push(Finding {
-                                code: Some("R0401"),
+                                code: "R0401",
                                 span: Some(declaration.span.clone()),
                                 message: "private implementation target".into(),
                                 candidates: Vec::new(),
@@ -666,14 +666,14 @@ impl Engine {
                         })
                     }
                     Some(_) => findings.push(Finding {
-                        code: None,
+                        code: "R0408",
                         span: Some(declaration.span.clone()),
                         message: "implementation target is not a body-less family".into(),
                         candidates: Vec::new(),
                         witnesses: Vec::new(),
                     }),
                     None => findings.push(Finding {
-                        code: Some("R0400"),
+                        code: "R0400",
                         span: Some(declaration.span.clone()),
                         message: "implementation family target is unavailable".into(),
                         candidates: Vec::new(),
@@ -904,9 +904,9 @@ impl Engine {
                     .diagnostics
                     .iter()
                     .map(|d| Finding {
-                        code: Some(d.kind.code()),
+                        code: d.kind.code(),
                         span: Some(d.span.clone()),
-                        message: format!("{:?}", d.kind),
+                        message: d.kind.message().into(),
                         candidates: Vec::new(),
                         witnesses: Vec::new(),
                     })
@@ -923,9 +923,9 @@ impl Engine {
                     filesystem::resource()
                 } else {
                     rejected(vec![Finding {
-                        code: None,
+                        code: e.kind.code(),
                         span: Some(e.span),
-                        message: format!("{:?}", e.kind),
+                        message: e.kind.message(),
                         candidates: Vec::new(),
                         witnesses: Vec::new(),
                     }])
@@ -1418,7 +1418,7 @@ fn finding(
             .ok_or_else(filesystem::resource)?,
     )?;
     Ok(Finding {
-        code: Some(code),
+        code,
         span: Some(span.clone()),
         message: message.into(),
         candidates: resolution.candidates(host)?,

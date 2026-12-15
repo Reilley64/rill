@@ -233,7 +233,7 @@ pub enum ScalarFindingKind {
     LiteralRange,
     NumericContext,
     InsufficientContext,
-    InvalidTarget,
+    ErrAsValue,
     TransferWithoutLoop,
     ReturnWithoutFunction,
     PropagationWithoutTarget,
@@ -265,28 +265,37 @@ pub enum ScalarFindingKind {
     InvalidTupleIndex,
 }
 impl ScalarFindingKind {
-    pub fn code(self) -> Option<&'static str> {
+    pub fn code(self) -> &'static str {
         match self {
             Self::TypeMismatch
             | Self::PropagationOperand
             | Self::GuardErrorOnOption
-            | Self::ErrCauseNotErr => Some("R0100"),
+            | Self::ErrCauseNotErr
+            | Self::TagChange => "R0100",
+            Self::ExpectationBoolean => "R0101",
+            Self::LiteralRange => "R0002",
+            Self::NumericContext => "R0003",
+            Self::MissingField | Self::DuplicateField => "R0105",
+            Self::NonExhaustive | Self::RefutableBinding => "R0106",
+            Self::Arity | Self::InvalidTupleIndex => "R0107",
+            Self::ReadOnly => "R0108",
+            Self::ReturnCoverage | Self::GuardFallthrough => "R0109",
             Self::TransferWithoutLoop
             | Self::ReturnWithoutFunction
-            | Self::PropagationWithoutTarget => Some("R0110"),
-            Self::LiteralRange => Some("R0002"),
-            Self::NumericContext => Some("R0003"),
-            Self::MissingValue => Some("R0400"),
-            Self::NoApplicableImplementation => Some("R0300"),
-            Self::MissingRequirement => Some("R0302"),
-            Self::MissingConversionPair | Self::ProtectedNumericGap => Some("R0314"),
-            Self::ConversionErrorMismatch => Some("R0313"),
-            Self::AmbiguousImplementation | Self::AmbiguousConversionPair => Some("R0303"),
-            Self::DuplicateImplementation => Some("R0304"),
-            Self::PrivateValue => Some("R0401"),
-            Self::StartupCapture => Some("R0502"),
-            Self::ExpectationBoolean => Some("R0101"),
-            _ => None,
+            | Self::PropagationWithoutTarget => "R0110",
+            Self::NoApplicableImplementation => "R0300",
+            Self::InsufficientContext => "R0301",
+            Self::MissingRequirement => "R0302",
+            Self::AmbiguousImplementation | Self::AmbiguousConversionPair => "R0303",
+            Self::DuplicateImplementation => "R0304",
+            Self::UnauthorizedImplementation => "R0305",
+            Self::ConversionErrorMismatch => "R0313",
+            Self::MissingConversionPair | Self::ProtectedNumericGap => "R0314",
+            Self::MissingValue => "R0400",
+            Self::PrivateValue => "R0401",
+            Self::DuplicateBinding => "R0403",
+            Self::ErrAsValue => "R0408",
+            Self::StartupCapture => "R0502",
         }
     }
 }
@@ -2020,7 +2029,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         ScalarFindingKind::MissingValue
                             | ScalarFindingKind::PrivateValue
                             | ScalarFindingKind::StartupCapture
-                            | ScalarFindingKind::InvalidTarget
+                            | ScalarFindingKind::ErrAsValue
                             | ScalarFindingKind::TransferWithoutLoop
                             | ScalarFindingKind::ReturnWithoutFunction
                             | ScalarFindingKind::PropagationWithoutTarget
@@ -2182,7 +2191,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     let value = self.value(module, node, context)?;
                     if let Some(Value::Declaration(declaration, bindings)) = value {
                         if self.closed_err(&declaration.id) {
-                            self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                            self.finding(module, node, ScalarFindingKind::ErrAsValue)?;
                             inference.slots.get_mut(&node).unwrap().blocked = true;
                         } else if self.input.ordinary.is_some() {
                             self.register_function_value(

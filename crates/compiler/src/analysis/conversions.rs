@@ -45,13 +45,16 @@ pub enum RegistrationIssueKind {
 }
 
 impl RegistrationIssueKind {
-    /// Code for the settled collection issue; hypotheses still do not emit source diagnostics.
-    pub fn code(self) -> Option<&'static str> {
+    pub fn code(self) -> &'static str {
         match self {
-            Self::DuplicatePair => Some("R0310"),
-            Self::ProtectedIdentity | Self::ProtectedNumericPair => Some("R0311"),
-            Self::OutsideEndpointOwners => Some("R0312"),
-            _ => None,
+            Self::DuplicatePair => "R0310",
+            Self::ProtectedIdentity | Self::ProtectedNumericPair => "R0311",
+            Self::OutsideEndpointOwners => "R0312",
+            Self::MissingDestination
+            | Self::IncompatibleSignature
+            | Self::IncompleteSignature
+            | Self::UnderdeterminedError => "R0315",
+            Self::FamilySignature => "R0602",
         }
     }
 }
