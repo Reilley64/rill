@@ -525,7 +525,9 @@ fn ambiguous_m3_inputs_never_supply_a_graph_to_typed_analysis() {
     let f = Fixture::new("import route::T; function use(value: T): void {}");
     f.write("app/route.rill", "export type T = {};");
     f.write("app/route/T.rill", "");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, compiler::loader::FailureKind::SourceRejected);
     assert!(error.findings.iter().any(|f| f.code == "R0402"));
 }

@@ -1,4 +1,4 @@
-use super::{Failure, FailureKind, Finding, Limits, Result, failure};
+use super::{FailureKind, Fault, FaultKind, Finding, Limits, Result, failure};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::fs;
@@ -263,8 +263,8 @@ impl Host {
         replay.charge(self.observations.len())?;
         for ((path, root), expected) in &self.observations {
             let actual = replay.inspect(path, root.as_deref()).map_err(|mut error| {
-                if error.kind == FailureKind::SourceRejected {
-                    error.kind = FailureKind::SourceChanged;
+                if error.kind == FaultKind::Failed(FailureKind::SourceRejected) {
+                    error.kind = FaultKind::Failed(FailureKind::SourceChanged);
                     error.message = "a previously confined path now escapes its origin".into();
                     error.findings.clear();
                 }
@@ -286,11 +286,15 @@ impl Host {
     }
 }
 
-pub(super) fn resource() -> Failure {
-    failure(
-        FailureKind::ResourceLimit,
-        "loader work or storage budget exhausted",
-    )
+pub(super) fn resource() -> Fault {
+    Fault {
+        kind: FaultKind::Limit,
+        path: None,
+        span: None,
+        message: "loader work or storage budget exhausted".into(),
+        findings: Vec::new(),
+        partial: Box::default(),
+    }
 }
 
 pub(super) fn add(counter: &mut usize, amount: usize, maximum: usize) -> Result<()> {
@@ -301,17 +305,17 @@ pub(super) fn add(counter: &mut usize, amount: usize, maximum: usize) -> Result<
     Ok(())
 }
 
-pub(super) fn host_error(path: &Path, message: &str) -> Failure {
+pub(super) fn host_error(path: &Path, message: &str) -> Fault {
     let mut error = failure(FailureKind::InputFailure, message);
     error.path = Some(path.to_path_buf());
     error
 }
 
-fn io_error(path: &Path, error: std::io::Error) -> Failure {
+fn io_error(path: &Path, error: std::io::Error) -> Fault {
     host_error(path, &error.to_string())
 }
 
-pub(super) fn escape(path: &Path) -> Failure {
+pub(super) fn escape(path: &Path) -> Fault {
     let mut error = failure(FailureKind::SourceRejected, "path escapes selected origin");
     error.path = Some(path.to_path_buf());
     error.findings.push(Finding {

@@ -335,10 +335,10 @@ fn installed_routine_selects_but_does_not_admit_an_ineligible_operation() {
                     exact.limits.max_modules = graph.modules().len();
                     assert!(loader::load_installed(exact.clone()).is_ok());
                     exact.limits.max_modules -= 1;
-                    assert_eq!(
-                        loader::load_installed(exact).unwrap_err().kind,
-                        FailureKind::ResourceLimit
-                    );
+                    assert!(matches!(
+                        loader::load_installed(exact),
+                        Err(compiler::analysis::Run::ResourceLimit(_))
+                    ));
                 }
             }
         },
@@ -385,12 +385,18 @@ fn installed_routine_pin_and_origin_are_independent_of_spelling() {
                 let authentic = fs::read(&pin).unwrap();
                 fs::write(&pin, b"// stable mismatched pin\n").unwrap();
                 assert_eq!(
-                    loader::load_installed(request.clone()).unwrap_err().kind,
+                    loader::load_installed(request.clone())
+                        .unwrap_err()
+                        .expect_finished("the load finishes within its budget")
+                        .kind,
                     FailureKind::InstallationUnavailable
                 );
                 fs::write(&request.entry, BASE).unwrap();
                 assert_eq!(
-                    loader::load_installed(request.clone()).unwrap_err().kind,
+                    loader::load_installed(request.clone())
+                        .unwrap_err()
+                        .expect_finished("the load finishes within its budget")
+                        .kind,
                     FailureKind::InstallationUnavailable
                 );
                 fs::remove_file(&pin).unwrap();
@@ -403,7 +409,9 @@ fn installed_routine_pin_and_origin_are_independent_of_spelling() {
                         .is_some()
                 );
                 fs::write(&request.entry, format!("{BASE}\n{SHARED}")).unwrap();
-                let error = loader::load_installed(request.clone()).unwrap_err();
+                let error = loader::load_installed(request.clone())
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget");
                 assert_eq!(error.kind, FailureKind::SourceRejected);
                 assert!(error.findings.iter().any(|f| f.code == "R0400"));
                 fs::write(&pin, authentic).unwrap();

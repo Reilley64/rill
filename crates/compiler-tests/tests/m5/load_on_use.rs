@@ -118,7 +118,9 @@ fn a_tampered_pinned_source_is_refused_whatever_the_program_imports() {
                 .unwrap();
                 for request in modes(&request) {
                     let context = format!("{name} test_mode {}", request.test_mode);
-                    let error = loader::load_installed(request).expect_err(&context);
+                    let error = loader::load_installed(request)
+                        .expect_err(&context)
+                        .expect_finished(&context);
                     assert_eq!(
                         error.kind,
                         loader::FailureKind::InstallationUnavailable,
@@ -157,7 +159,9 @@ fn a_tampered_error_storage_is_refused_by_a_program_that_loads_no_error_rill() {
             fs::write(&storage, "// not the pinned implementation\n").unwrap();
             for request in modes(&request) {
                 let context = format!("test_mode {}", request.test_mode);
-                let error = loader::load_installed(request).expect_err(&context);
+                let error = loader::load_installed(request)
+                    .expect_err(&context)
+                    .expect_finished(&context);
                 assert_eq!(
                     error.kind,
                     loader::FailureKind::InstallationUnavailable,
@@ -728,7 +732,9 @@ fn a_missing_module_a_syntax_need_requires_is_incomplete_and_unnamed() {
             fs::rename(std.join("option.rill"), hidden).unwrap();
             for request in modes(&request) {
                 let context = format!("test_mode {}", request.test_mode);
-                let error = loader::load_installed(request).unwrap_err();
+                let error = loader::load_installed(request)
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget");
                 assert_eq!(error.kind, loader::FailureKind::SourceRejected, "{context}");
                 assert_eq!(error.path, None, "{context}");
                 assert!(!error.findings.is_empty(), "{context}: {error:?}");

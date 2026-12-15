@@ -98,6 +98,7 @@ pub(super) fn load(
             ownership_archive,
             collection_links: executable.map(installed::CollectionLinks::capture),
         }),
+        Err(error) if error.kind == FaultKind::Limit => Err(error),
         Err(mut error) => {
             error.findings.append(&mut engine.findings);
             error.findings.sort_by(|a, b| {
@@ -535,7 +536,7 @@ impl Engine {
         Ok(())
     }
 
-    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Failure {
+    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Fault {
         if let Err(changed) = self.host.replay(
             self.request.limits,
             self.modules
@@ -1425,7 +1426,7 @@ fn finding(
     })
 }
 
-fn rejected(mut findings: Vec<Finding>) -> Failure {
+fn rejected(mut findings: Vec<Finding>) -> Fault {
     fn location(f: &Finding) -> Option<(&str, usize)> {
         f.span
             .as_ref()

@@ -1,3 +1,4 @@
+use crate::analysis::Run;
 use crate::parser::{NodeKind, ParseLimits, Syntax};
 use crate::source::{Snapshot, Span};
 use std::collections::BTreeMap;
@@ -256,7 +257,6 @@ pub enum FailureKind {
     SourceRejected,
     InputFailure,
     SourceChanged,
-    ResourceLimit,
     /// The installation or the toolchain cannot supply what the load needs:
     /// installed bytes differ from the toolchain pin, or the running toolchain
     /// executable cannot be located inside an installed `bin` directory.
@@ -292,8 +292,9 @@ pub struct PartialGraph {
     pub complete_diagnostics: bool,
 }
 
+/// A load that failed for a reason other than its budget.
 #[derive(Debug)]
-pub struct Failure {
+pub struct FinishedFailure {
     pub kind: FailureKind,
     pub path: Option<PathBuf>,
     pub span: Option<Span>,
@@ -304,11 +305,62 @@ pub struct Failure {
     pub partial: Box<PartialGraph>,
 }
 
-type Result<T> = std::result::Result<T, Failure>;
+/// A load that ran out of budget. It names what was exhausted and has no finding: where the
+/// budget fell does not change what a finished load reports.
+#[derive(Debug)]
+pub struct LimitedFailure {
+    pub path: Option<PathBuf>,
+    pub span: Option<Span>,
+    pub message: String,
+}
 
-fn failure(kind: FailureKind, message: impl Into<String>) -> Failure {
-    Failure {
-        kind,
+/// A load that failed: `Finished` for a failure that does not depend on where the budget fell,
+/// `ResourceLimit` for one that does.
+pub type Failure = Run<FinishedFailure, LimitedFailure>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FaultKind {
+    Limit,
+    Failed(FailureKind),
+}
+
+/// What the loader's internals raise. The public entry points turn it into a `Failure`, which
+/// keeps findings and partial facts for a `Failed` fault only.
+#[derive(Debug)]
+struct Fault {
+    kind: FaultKind,
+    path: Option<PathBuf>,
+    span: Option<Span>,
+    message: String,
+    findings: Vec<Finding>,
+    partial: Box<PartialGraph>,
+}
+
+impl From<Fault> for Failure {
+    fn from(fault: Fault) -> Self {
+        match fault.kind {
+            FaultKind::Limit => Run::ResourceLimit(LimitedFailure {
+                path: fault.path,
+                span: fault.span,
+                message: fault.message,
+            }),
+            FaultKind::Failed(kind) => Run::Finished(FinishedFailure {
+                kind,
+                path: fault.path,
+                span: fault.span,
+                message: fault.message,
+                findings: fault.findings,
+                partial: fault.partial,
+            }),
+        }
+    }
+}
+
+type Result<T> = std::result::Result<T, Fault>;
+
+fn failure(kind: FailureKind, message: impl Into<String>) -> Fault {
+    Fault {
+        kind: FaultKind::Failed(kind),
         path: None,
         span: None,
         message: message.into(),
@@ -529,26 +581,29 @@ impl Graph {
 
 /// Load through M1 snapshots and M2 syntax. Success resolves only M3 bindings;
 /// types, bodies, ownership, protected operations and execution remain unchecked.
-pub fn load(request: Request) -> Result<Graph> {
-    resolve::load(request, None, None)
+pub fn load(request: Request) -> std::result::Result<Graph, Failure> {
+    resolve::load(request, None, None).map_err(Failure::from)
 }
 
 /// Recheck a retained capture without changing its snapshots or graph identity.
 /// Unchanged observations do not establish a simultaneous filesystem transaction.
-pub fn validate_inputs(graph: &Graph, limits: Limits) -> Result<()> {
-    graph.host.replay(
-        limits,
-        graph
-            .modules
-            .iter()
-            .map(|m| (m.path.as_path(), m.snapshot.bytes()))
-            .chain(
-                graph
-                    .error_storage
-                    .iter()
-                    .map(|(path, bytes)| (path.as_path(), bytes.as_slice())),
-            )
-            .chain(graph.ownership_archive().zip(installed::OWNERSHIP_ARCHIVE)),
-        false,
-    )
+pub fn validate_inputs(graph: &Graph, limits: Limits) -> std::result::Result<(), Failure> {
+    graph
+        .host
+        .replay(
+            limits,
+            graph
+                .modules
+                .iter()
+                .map(|m| (m.path.as_path(), m.snapshot.bytes()))
+                .chain(
+                    graph
+                        .error_storage
+                        .iter()
+                        .map(|(path, bytes)| (path.as_path(), bytes.as_slice())),
+                )
+                .chain(graph.ownership_archive().zip(installed::OWNERSHIP_ARCHIVE)),
+            false,
+        )
+        .map_err(Failure::from)
 }

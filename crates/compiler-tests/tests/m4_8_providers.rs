@@ -314,7 +314,10 @@ fn authority_boundaries(root: &std::path::Path) {
 
     fs::write(path, "export function show<T>(x: &T): string;").unwrap();
     assert_eq!(
-        load_installed(request(root, false)).unwrap_err().kind,
+        load_installed(request(root, false))
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         loader::FailureKind::InstallationUnavailable
     );
 }

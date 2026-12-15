@@ -488,6 +488,7 @@ fn replay_fixture(
     failures: &mut Vec<String>,
 ) {
     let graph = loader::load_installed(request).unwrap_or_else(|e| {
+        let e = e.expect_finished("the installed load finishes within its budget");
         panic!("{label}: {:?} {:?} {}", e.kind, e.path, e.message);
     });
     let only = |query: &str| {

@@ -988,12 +988,16 @@ fn check_authority(root: &std::path::Path) {
 
     fs::write(iter, "// not the pinned bytes\n").unwrap();
     assert_eq!(
-        loader::load_installed(request).unwrap_err().kind,
+        loader::load_installed(request)
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::InstallationUnavailable
     );
     assert_eq!(
         loader::validate_inputs(&retained, Limits::default())
             .unwrap_err()
+            .expect_finished("the load finishes within its budget")
             .kind,
         FailureKind::SourceChanged
     );

@@ -23,7 +23,15 @@ fn main() -> ExitCode {
             test_mode,
         }) {
             Ok(graph) => graph,
-            Err(failure) => {
+            Err(Run::ResourceLimit(limited)) => {
+                eprintln!(
+                    "{mode}: installed capture failed: ResourceLimit: {}",
+                    limited.message
+                );
+                accepted = false;
+                continue;
+            }
+            Err(Run::Finished(failure)) => {
                 eprintln!(
                     "{mode}: installed capture failed: {:?}: {}",
                     failure.kind, failure.message

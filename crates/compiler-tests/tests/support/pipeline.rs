@@ -1,7 +1,7 @@
 use compiler::analysis::ownership::{Completion, Operation, analyze_ownership};
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::analyze_typed;
-use compiler::analysis::{AnalysisLimits, Statistics};
+use compiler::analysis::{AnalysisLimits, Run, Statistics};
 use compiler::loader::{self, InstalledRequest, Origin};
 use std::{
     fs,
@@ -98,7 +98,19 @@ fn copy_tree(from: &Path, to: &Path) {
 fn outcome(request: InstalledRequest, app: &Path) -> Outcome {
     let graph = match loader::load_installed(request) {
         Ok(graph) => graph,
-        Err(failure) => {
+        Err(Run::ResourceLimit(limited)) => {
+            return Outcome::LoadFailed {
+                kind: "ResourceLimit".to_owned(),
+                code: None,
+                message: limited.message.replace(&app.display().to_string(), "<app>"),
+                text: limited
+                    .span
+                    .as_ref()
+                    .map(|span| span.bytes().escape_ascii().to_string())
+                    .unwrap_or_default(),
+            };
+        }
+        Err(Run::Finished(failure)) => {
             let first = failure.findings.first();
             return Outcome::LoadFailed {
                 kind: format!("{:?}", failure.kind),
