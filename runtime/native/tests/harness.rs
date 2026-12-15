@@ -173,7 +173,14 @@ const NATIVE_LIBS: &[&str] = &[
     "-lc",
 ];
 
-fn static_library(checking: bool) -> PathBuf {
+#[derive(Clone, Copy, PartialEq)]
+enum Archive {
+    Product,
+    Checking,
+    Test,
+}
+
+fn static_library(archive_kind: Archive) -> PathBuf {
     let executable = std::env::current_exe().expect("test executable path");
     let profile_directory = executable
         .parent()
@@ -183,13 +190,21 @@ fn static_library(checking: bool) -> PathBuf {
     let profile = profile_directory.file_name().and_then(|name| name.to_str());
     let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     build.args(["build", "--locked", "-p", "rill-runtime", "--target-dir"]);
-    let mut archive = if checking {
-        build.arg(target_directory.join("checking-runtime"));
-        build.args(["--features", "checking"]);
-        target_directory.join("checking-runtime")
-    } else {
-        build.arg(target_directory);
-        target_directory.to_path_buf()
+    let mut archive = match archive_kind {
+        Archive::Checking => {
+            build.arg(target_directory.join("checking-runtime"));
+            build.args(["--features", "checking"]);
+            target_directory.join("checking-runtime")
+        }
+        Archive::Test => {
+            build.arg(target_directory.join("test-runtime"));
+            build.args(["--features", "test-entry"]);
+            target_directory.join("test-runtime")
+        }
+        Archive::Product => {
+            build.arg(target_directory);
+            target_directory.to_path_buf()
+        }
     };
     build.current_dir(env!("CARGO_MANIFEST_DIR"));
     match profile {
@@ -218,7 +233,11 @@ fn build_executable(name: &str, checking: bool) -> PathBuf {
         .arg("-o")
         .arg(&program)
         .arg(&source)
-        .arg(static_library(checking))
+        .arg(static_library(if checking {
+            Archive::Checking
+        } else {
+            Archive::Product
+        }))
         .args(NATIVE_LIBS)
         .output()
         .expect("host cc");
@@ -454,8 +473,8 @@ fn defined_symbols(archive: &Path) -> String {
 
 #[test]
 fn the_product_archive_exports_no_counting_allocator_and_no_test_support_symbol() {
-    let product = defined_symbols(&static_library(false));
-    let checking = defined_symbols(&static_library(true));
+    let product = defined_symbols(&static_library(Archive::Product));
+    let checking = defined_symbols(&static_library(Archive::Checking));
     for name in ["rill_rt_entry_stack_region", "counting"] {
         assert!(
             checking.contains(name),
@@ -472,4 +491,308 @@ fn the_product_archive_exports_no_counting_allocator_and_no_test_support_symbol(
             "the product archive lists no {name}"
         );
     }
+}
+
+fn undefined_symbols(archive: &Path) -> String {
+    let output = Command::new("nm")
+        .args(["-u"])
+        .arg(archive)
+        .output()
+        .expect("nm");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn only_the_test_archive_references_the_test_symbols_and_never_the_startup_symbols() {
+    let product = undefined_symbols(&static_library(Archive::Product));
+    let checking = undefined_symbols(&static_library(Archive::Checking));
+    let test = undefined_symbols(&static_library(Archive::Test));
+    for name in ["rill_test_count", "rill_tests"] {
+        assert!(test.contains(name), "the test archive references no {name}");
+        assert!(
+            !product.contains(name) && !checking.contains(name),
+            "a product or checking archive references {name}"
+        );
+    }
+    for name in ["rill_startup", "rill_startup_cleanup"] {
+        assert!(
+            product.contains(name),
+            "the product archive references no {name}"
+        );
+        assert!(
+            checking.contains(name),
+            "the checking archive references no {name}"
+        );
+        assert!(
+            !test.contains(name),
+            "the test archive references {name}:\n{test}"
+        );
+    }
+    let defined = defined_symbols(&static_library(Archive::Test));
+    for name in [
+        "main",
+        "rill_rt_allocate",
+        "rill_rt_write_line",
+        "rill_rt_panic",
+    ] {
+        assert!(defined.contains(name), "the test archive defines no {name}");
+    }
+    for name in ["rill_test_count", "rill_tests", "rill_startup"] {
+        assert!(!defined.contains(name), "the test archive defines {name}");
+    }
+}
+
+const EXPECTATIONS: &str = r#"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+size_t rill_rt_arg_count(void);
+size_t rill_rt_env_count(void);
+_Noreturn void rill_rt_panic(const uint8_t *ptr, size_t len);
+
+void rill_startup(void) {
+    static const char text[] = "startup called\n";
+    write(2, text, sizeof text - 1);
+    abort();
+}
+
+void rill_startup_cleanup(void) {
+    static const char text[] = "startup cleanup called\n";
+    write(2, text, sizeof text - 1);
+    abort();
+}
+
+static void channel(const char *text) {
+    write(3, text, strlen(text));
+}
+
+static volatile uint8_t sink;
+
+static void touch_downwards(size_t bytes) {
+    volatile uint8_t buffer[2 * 1024 * 1024];
+    for (size_t i = bytes; i >= 4096; i -= 4096) {
+        buffer[i - 1] = 1;
+    }
+    sink = buffer[bytes - 1];
+}
+
+#if defined(ORDERED)
+static bool first(void) { channel("ran 0\n"); return true; }
+static bool second(void) { channel("ran 1\n"); return false; }
+static bool third(void) { channel("ran 2\n"); return true; }
+const uint64_t rill_test_count = 3;
+bool (*const rill_tests[])(void) = { first, second, third };
+#elif defined(EMPTY)
+const uint64_t rill_test_count = 0;
+bool (*const rill_tests[])(void) = { NULL };
+#elif defined(CAPTURES)
+static bool nothing_captured(void) {
+    return rill_rt_arg_count() == 0 && rill_rt_env_count() == 0;
+}
+const uint64_t rill_test_count = 1;
+bool (*const rill_tests[])(void) = { nothing_captured };
+#elif defined(PANICS)
+static bool fine(void) { return true; }
+static bool panics(void) {
+    const char *message = "boom";
+    rill_rt_panic((const uint8_t *)message, strlen(message));
+}
+static bool never(void) { channel("ran 2\n"); return true; }
+const uint64_t rill_test_count = 3;
+bool (*const rill_tests[])(void) = { fine, panics, never };
+#elif defined(WIDE_STACK)
+static bool inside_the_entry_stack(void) { touch_downwards(900 * 1024); return true; }
+const uint64_t rill_test_count = 1;
+bool (*const rill_tests[])(void) = { inside_the_entry_stack };
+#elif defined(OVERRUN)
+static bool past_the_entry_stack(void) { touch_downwards(2 * 1024 * 1024); return true; }
+const uint64_t rill_test_count = 1;
+bool (*const rill_tests[])(void) = { past_the_entry_stack };
+#endif
+"#;
+
+fn test_executable(scenario: &str) -> PathBuf {
+    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("harness-test-entry");
+    fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("expectations.c");
+    fs::write(&source, EXPECTATIONS).unwrap();
+    let program = directory.join(scenario.to_lowercase());
+    let output = Command::new("cc")
+        .arg(format!("-D{scenario}"))
+        .arg("-o")
+        .arg(&program)
+        .arg(&source)
+        .arg(static_library(Archive::Test))
+        .args(NATIVE_LIBS)
+        .output()
+        .expect("host cc");
+    assert!(
+        output.status.success(),
+        "cc failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    program
+}
+
+struct TestRun {
+    records: Vec<u8>,
+    output: Output,
+}
+
+fn run_with_results(program: &Path, configure: impl FnOnce(&mut Command)) -> TestRun {
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+    let (mut reader, writer) = std::io::pipe().unwrap();
+    let descriptor = writer.as_raw_fd();
+    let mut command = Command::new(program);
+    command.env_clear();
+    configure(&mut command);
+    command.stdout(std::process::Stdio::piped());
+    command.stderr(std::process::Stdio::piped());
+    // SAFETY: the closure calls only `dup2` and `fcntl`, which are async-signal-safe.
+    unsafe {
+        command.pre_exec(move || {
+            if descriptor == 3 {
+                libc::fcntl(3, libc::F_SETFD, 0);
+            } else if libc::dup2(descriptor, 3) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = command.spawn().unwrap();
+    drop(command);
+    drop(writer);
+    let mut records = Vec::new();
+    reader.read_to_end(&mut records).unwrap();
+    TestRun {
+        records,
+        output: child.wait_with_output().unwrap(),
+    }
+}
+
+fn assert_silent(run: &TestRun) {
+    assert_eq!(run.output.stdout, b"");
+    assert_eq!(run.output.stderr, b"");
+}
+
+#[test]
+fn each_expectation_runs_once_in_order_and_a_record_follows_it() {
+    let run = run_with_results(&test_executable("ORDERED"), |_| {});
+    assert_eq!(
+        String::from_utf8_lossy(&run.records),
+        "rill-test 1\nran 0\nresult 0 pass\nran 1\nresult 1 fail\nran 2\nresult 2 pass\nsummary 3\n"
+    );
+    assert_silent(&run);
+    assert_eq!(run.output.status.code(), Some(0));
+}
+
+#[test]
+fn no_expectation_gives_the_header_and_a_summary_of_zero() {
+    let run = run_with_results(&test_executable("EMPTY"), |_| {});
+    assert_eq!(run.records, b"rill-test 1\nsummary 0\n");
+    assert_silent(&run);
+    assert_eq!(run.output.status.code(), Some(0));
+}
+
+#[test]
+fn arguments_and_environment_are_not_captured() {
+    let run = run_with_results(&test_executable("CAPTURES"), |command| {
+        command.args(["one", "two words"]).env("RILL_FIRST", "one");
+    });
+    assert_eq!(run.records, b"rill-test 1\nresult 0 pass\nsummary 1\n");
+    assert_silent(&run);
+    assert_eq!(run.output.status.code(), Some(0));
+}
+
+#[test]
+fn a_panic_keeps_the_earlier_records_and_sends_no_summary() {
+    let run = run_with_results(&test_executable("PANICS"), |_| {});
+    assert_eq!(run.records, b"rill-test 1\nresult 0 pass\n");
+    assert_eq!(run.output.stdout, b"");
+    assert_eq!(run.output.stderr, b"panic: boom\n");
+    assert_eq!(run.output.status.code(), Some(101));
+}
+
+#[test]
+fn startup_is_never_called() {
+    for scenario in ["ORDERED", "EMPTY", "PANICS"] {
+        let run = run_with_results(&test_executable(scenario), |_| {});
+        assert!(
+            !String::from_utf8_lossy(&run.output.stderr).contains("startup"),
+            "{scenario}: {:?}",
+            run.output
+        );
+        assert_ne!(run.output.status.signal(), Some(libc::SIGABRT));
+    }
+}
+
+#[test]
+fn expectations_run_on_the_one_mebibyte_entry_stack() {
+    let run = run_with_results(&test_executable("WIDE_STACK"), |_| {});
+    assert_eq!(run.records, b"rill-test 1\nresult 0 pass\nsummary 1\n");
+    assert_eq!(run.output.status.code(), Some(0));
+    let run = run_with_results(&test_executable("OVERRUN"), |_| {});
+    assert_eq!(run.records, b"rill-test 1\n");
+    let signal = run.output.status.signal();
+    assert!(
+        signal == Some(libc::SIGSEGV) || signal == Some(libc::SIGBUS),
+        "{:?}",
+        run.output.status
+    );
+}
+
+#[test]
+fn a_result_channel_that_is_not_open_is_a_panic_with_status_101() {
+    use std::os::unix::process::CommandExt;
+    let mut command = Command::new(test_executable("ORDERED"));
+    command.env_clear();
+    // SAFETY: the closure calls only `close`, which is async-signal-safe.
+    unsafe {
+        command.pre_exec(|| {
+            libc::close(3);
+            Ok(())
+        });
+    }
+    let output = command.output().unwrap();
+    assert_eq!(output.stdout, b"");
+    assert_eq!(
+        output.stderr,
+        b"panic: test result channel is not writable\n"
+    );
+    assert_eq!(output.status.code(), Some(101));
+}
+
+#[test]
+fn a_result_channel_with_no_reader_is_a_panic_with_status_101() {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let descriptor = writer.as_raw_fd();
+    let mut command = Command::new(test_executable("ORDERED"));
+    command.env_clear();
+    // SAFETY: the closure calls only `dup2` and `fcntl`, which are async-signal-safe.
+    unsafe {
+        command.pre_exec(move || {
+            if descriptor == 3 {
+                libc::fcntl(3, libc::F_SETFD, 0);
+            } else if libc::dup2(descriptor, 3) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let output = command.output().unwrap();
+    assert_eq!(output.stdout, b"");
+    assert_eq!(
+        output.stderr,
+        b"panic: test result channel is not writable\n"
+    );
+    assert_eq!(output.status.code(), Some(101));
 }
