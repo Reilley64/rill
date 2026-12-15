@@ -5,7 +5,7 @@
 //! first unadmitted construct, from `check`, `build` and `run` alike. The
 //! backend keeps its own refusals only as internal errors, because a program
 //! that passes the rule never reaches one.
-use super::{CheckedBody, Node};
+use super::{CheckedBody, Mode, Node};
 use crate::analysis::declarations::Budget;
 use crate::analysis::ownership::{
     Block, Cleanup, ElementDisposal, Mir, Operation, Place, Projection, SlotIndex, Terminator,
@@ -25,6 +25,9 @@ pub enum Shape {
     Goto,
     Return,
     FinishStartup,
+    /// The end of an expectation whose Boolean result was exported. The rule
+    /// admits it in test mode only ([`Shape::TEST_MODE_ONLY`]).
+    FinishExpectation,
     Nothing,
     InitializeText,
     /// A shared view of a string literal's static bytes.
@@ -80,6 +83,7 @@ impl Shape {
         Shape::Goto,
         Shape::Return,
         Shape::FinishStartup,
+        Shape::FinishExpectation,
         Shape::Nothing,
         Shape::InitializeText,
         Shape::BorrowStaticText,
@@ -116,6 +120,10 @@ impl Shape {
         Shape::VoidResult,
         Shape::NeverResult,
     ];
+
+    /// The shapes of [`Shape::ALL`] that only test mode admits. Program mode
+    /// refuses each of them.
+    pub const TEST_MODE_ONLY: &'static [Shape] = &[Shape::FinishExpectation];
 }
 
 pub(super) struct Facts<'a, 'g> {
@@ -668,11 +676,13 @@ impl Shapes {
 pub(super) fn first_unadmitted<'g>(
     body: &CheckedBody<'_, 'g>,
     at_body: usize,
+    mode: Mode,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
     budget: &mut Budget,
 ) -> Work<Option<Site<'g>>> {
     if let BodyOwner::Declaration(id) = body.owner()
+        && id.kind != DeclarationKind::Expectation
         && !facts.signature(id, shapes, budget)?
     {
         return Ok(Some(body.site()));
@@ -716,6 +726,9 @@ pub(super) fn first_unadmitted<'g>(
                 budget.reserve(2)?;
                 pending.push(no);
                 pending.push(yes);
+            }
+            Terminator::FinishExpectation if mode == Mode::Tests => {
+                shapes.note(Shape::FinishExpectation, budget)?
             }
             Terminator::FinishExpectation => return Ok(Some(block.site)),
         }
@@ -831,7 +844,7 @@ fn resolve_all<'g>(
 
 pub(super) fn first_unadmitted_instance<'r, 'g>(
     bodies: &[(Node, CheckedBody<'r, 'g>)],
-    start: usize,
+    starts: std::ops::Range<usize>,
     facts: &Facts<'_, 'g>,
     shapes: &mut Shapes,
     budget: &mut Budget,
@@ -845,8 +858,8 @@ pub(super) fn first_unadmitted_instance<'r, 'g>(
             index.insert(id, at, budget)?;
         }
     }
-    budget.reserve(1)?;
-    let mut seen: Vec<(usize, Vec<Type<'g>>)> = vec![(start, Vec::new())];
+    budget.reserve(starts.len())?;
+    let mut seen: Vec<(usize, Vec<Type<'g>>)> = starts.map(|start| (start, Vec::new())).collect();
     let mut next = 0;
     while next < seen.len() {
         budget.step(1)?;

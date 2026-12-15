@@ -238,7 +238,14 @@ fn every_shape_the_rule_admits_has_a_program() {
         .iter()
         .flat_map(|program| program.covers.iter().copied())
         .collect();
-    let admitted: BTreeSet<Shape> = Shape::ALL.iter().copied().collect();
-    assert_eq!(covered, admitted);
-    assert_eq!(Shape::ALL.len(), admitted.len(), "a shape is listed twice");
+    let listed: BTreeSet<Shape> = Shape::ALL.iter().copied().collect();
+    assert_eq!(Shape::ALL.len(), listed.len(), "a shape is listed twice");
+    let admitted: BTreeSet<Shape> = listed
+        .difference(&Shape::TEST_MODE_ONLY.iter().copied().collect())
+        .copied()
+        .collect();
+    assert_eq!(
+        covered, admitted,
+        "a shape the rule admits in program mode has no program; the test-mode-only shapes are excluded because the backend lowers no test-mode program yet"
+    );
 }

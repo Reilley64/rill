@@ -1,7 +1,10 @@
+#[cfg(feature = "llvm")]
+use compiler::analysis::compilable::CompilableProgram;
 use compiler::analysis::compilable::messages;
 use compiler::analysis::compilable::{
-    Blocker, Compilability, CompilableProgram, ProgramAnalysis, UNSUPPORTED_SHAPE,
+    Blocker, Compilability, ProgramAnalysis, TestCompilability, UNSUPPORTED_SHAPE,
 };
+use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::{TypedReport, analyze_typed};
 use compiler::analysis::{AnalysisLimits, Statistics};
 use compiler::loader::{self, FailureKind, Graph, InstalledRequest, Limits};
@@ -23,12 +26,44 @@ struct Diagnostic {
 }
 
 pub fn run(entry: &str) -> ExitCode {
-    with_program(entry, |_, _, _| ExitCode::SUCCESS)
+    with_analysis(entry, |_, _, analysis, limits| {
+        match (analysis.compilability(), analysis.test_compilability()) {
+            (Compilability::Compilable(_), TestCompilability::Testable(_)) => ExitCode::SUCCESS,
+            (program, tests) => refuse(
+                [
+                    match program {
+                        Compilability::Compilable(_) => None,
+                        Compilability::Blocked(blocker) => Some(blocker),
+                    },
+                    match tests {
+                        TestCompilability::Testable(_) => None,
+                        TestCompilability::Blocked(blocker) => Some(blocker),
+                    },
+                ]
+                .into_iter()
+                .flatten(),
+                limits,
+            ),
+        }
+    })
 }
 
+#[cfg(feature = "llvm")]
 pub fn with_program(
     entry: &str,
     compilable: impl FnOnce(&Graph, &TypedReport<'_>, &CompilableProgram<'_, '_>) -> ExitCode,
+) -> ExitCode {
+    with_analysis(entry, |graph, typed, analysis, limits| {
+        match analysis.compilability() {
+            Compilability::Compilable(program) => compilable(graph, typed, &program),
+            Compilability::Blocked(blocker) => refuse([blocker], limits),
+        }
+    })
+}
+
+fn with_analysis(
+    entry: &str,
+    decide: impl FnOnce(&Graph, &TypedReport<'_>, &ProgramAnalysis<'_, '_>, AnalysisLimits) -> ExitCode,
 ) -> ExitCode {
     if !Path::new(entry).is_file() {
         return invocation(&format!("entry '{}' is not a readable file", escape(entry)));
@@ -47,14 +82,45 @@ pub fn with_program(
     let limits = AnalysisLimits::default();
     let typed = analyze_typed(&graph, limits);
     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
-    match analysis.compilability() {
-        Compilability::Compilable(program) => compilable(&graph, &typed, &program),
-        Compilability::Blocked(Blocker::Incomplete { site }) => reject(vec![Diagnostic {
-            code: Some(UNSUPPORTED_SHAPE),
-            message: "valid source whose shape the compiler cannot compile yet".into(),
-            span: Some(site.span.clone()),
-        }]),
-        Compilability::Blocked(Blocker::SourceRejected { findings }) => reject(
+    decide(&graph, &typed, &analysis, limits)
+}
+
+fn same_place(left: &Site<'_>, right: &Site<'_>) -> bool {
+    left.span.snapshot().identity() == right.span.snapshot().identity()
+        && (left.span.start(), left.span.end()) == (right.span.start(), right.span.end())
+}
+
+fn refuse<'r, 'g: 'r>(
+    blockers: impl IntoIterator<Item = Blocker<'r, 'g>>,
+    limits: AnalysisLimits,
+) -> ExitCode {
+    let mut sites: Vec<Site<'g>> = Vec::new();
+    for blocker in blockers {
+        match blocker {
+            Blocker::Incomplete { site } => {
+                if !sites.iter().any(|known| same_place(known, &site)) {
+                    sites.push(site);
+                }
+            }
+            other => return blocked(other, limits),
+        }
+    }
+    reject(
+        sites
+            .into_iter()
+            .map(|site| Diagnostic {
+                code: Some(UNSUPPORTED_SHAPE),
+                message: "valid source whose shape the compiler cannot compile yet".into(),
+                span: Some(site.span.clone()),
+            })
+            .collect(),
+    )
+}
+
+fn blocked(blocker: Blocker<'_, '_>, limits: AnalysisLimits) -> ExitCode {
+    match blocker {
+        Blocker::Incomplete { .. } => unreachable!("an unsupported shape is reported by refuse"),
+        Blocker::SourceRejected { findings } => reject(
             findings
                 .into_iter()
                 .map(|finding| Diagnostic {
@@ -64,7 +130,7 @@ pub fn with_program(
                 })
                 .collect(),
         ),
-        Compilability::Blocked(Blocker::TypedRejected { findings }) => {
+        Blocker::TypedRejected { findings } => {
             let mut diagnostics: Vec<_> = findings
                 .into_iter()
                 .map(|finding| Diagnostic {
@@ -83,7 +149,7 @@ pub fn with_program(
             }
             reject(diagnostics)
         }
-        Compilability::Blocked(Blocker::TypedUnlocated { core_blockers }) => {
+        Blocker::TypedUnlocated { core_blockers } => {
             let reasons: Vec<&str> = core_blockers
                 .into_iter()
                 .map(messages::core_blocker)
@@ -93,9 +159,7 @@ pub fn with_program(
                 reasons.join("; ")
             ))
         }
-        Compilability::Blocked(Blocker::ResourceLimit { statistics }) => {
-            limit_reached(&exhausted(statistics, limits))
-        }
+        Blocker::ResourceLimit { statistics } => limit_reached(&exhausted(statistics, limits)),
     }
 }
 

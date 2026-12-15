@@ -107,6 +107,8 @@ mod std_boundaries;
 #[path = "m5/std_records.rs"]
 mod std_records;
 mod support;
+#[path = "m5/test_mode.rs"]
+mod test_mode;
 #[path = "m5/tuples.rs"]
 mod tuples;
 #[path = "m5/typed_receipt.rs"]

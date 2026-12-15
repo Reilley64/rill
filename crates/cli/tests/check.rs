@@ -416,6 +416,117 @@ fn a_shape_the_backend_does_not_lower_exits_one_with_r0605_and_its_exact_report(
 }
 
 #[test]
+fn an_unsupported_expectation_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("unsupported-expectation");
+    let output = installation.check("expect true == true;\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, 8),
+        ("expect true == true;", "true == true"),
+    );
+}
+
+#[test]
+fn a_supported_expectation_exits_zero_with_no_report() {
+    let installation = Installation::stage("supported-expectation");
+    let output =
+        installation.check("function one(): i32 { return 1i32; }\nexpect one() == 1i32;\n");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn a_site_both_modes_refuse_is_reported_once() {
+    let installation = Installation::stage("site-of-both-modes");
+    let output = installation.check(&format!(
+        "{MINUS}let n = minus(3i32, 1i32);\nexpect minus(3i32, 1i32) == 2i32;\n"
+    ));
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, MINUS.find("a - b").unwrap() + 1),
+        (MINUS.trim_end(), "a - b"),
+    );
+}
+
+#[test]
+fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
+    let installation = Installation::stage("sites-of-either-mode");
+    let output = installation.check("let bad = 3i32 - 1i32;\nexpect true == true;\n");
+    let unsupported = (
+        Some("R0605"),
+        "valid source whose shape the compiler cannot compile yet",
+    );
+    let wanted = format!(
+        "{}{}",
+        located(
+            &installation,
+            unsupported,
+            (1, "let bad = 3i32 - 1i32;"),
+            (11, 11)
+        ),
+        located(
+            &installation,
+            unsupported,
+            (2, "expect true == true;"),
+            (8, 12)
+        ),
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), wanted);
+}
+
+#[test]
+fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
+    let installation = Installation::stage("finding-beside-expectation");
+    let output = installation.check(&format!("{FINDING_LINE}\nexpect true == true;\n"));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        diagnostic(
+            &installation,
+            ("R0100", TYPE_MISMATCH),
+            (1, FINDING_LINE),
+            (FINDING_LINE.find("1i32").unwrap() + 1, 4)
+        )
+    );
+}
+
+const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 3] = [
+    ("01-basics.rill", "22:12"),
+    ("21-diagnostics/expect-failures.rill", "15:8"),
+    ("21-diagnostics/locations.rill", "3:9"),
+];
+
+#[test]
+fn the_prototypes_whose_expectations_are_unsupported_exit_one_with_r0605() {
+    let prototypes = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prototypes");
+    for (name, place) in PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS {
+        let source = fs::read(prototypes.join(name)).unwrap();
+        let installation = Installation::stage("prototype-expectations");
+        let entry = installation.root.join("app/main.rill");
+        fs::write(&entry, source).unwrap();
+        let output = installation.rill(&["check", entry.to_str().unwrap()]);
+        let report = stderr(&output);
+        assert_eq!(output.status.code(), Some(1), "{name}: {report}");
+        assert!(output.stdout.is_empty(), "{name}: {output:?}");
+        assert!(
+            report.starts_with(&format!(
+                "error[R0605]: valid source whose shape the compiler cannot compile yet\n --> {}:{place}\n",
+                identity(&installation)
+            )),
+            "{name}: {report}"
+        );
+    }
+}
+
+#[test]
 fn every_ownership_finding_is_reported_in_source_order() {
     let installation = Installation::stage("every-finding");
     let output = installation.check(&format!("{READY}{REUSE}{REUSE_AGAIN}ready(&\"x\");\n"));
