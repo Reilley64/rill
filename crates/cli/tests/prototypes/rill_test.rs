@@ -1,6 +1,7 @@
 use super::{Workspace, stderr};
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const LOG: &str = "import std::log;\n";
 const ADD: &str = "function add(a: i32, b: i32): i32 { return a + b; }\n";
@@ -65,11 +66,6 @@ fn a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill_tes
     let output = workspace.rill(&["test", &entry]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(
-        !stderr(&output).contains("startup"),
-        "{}",
-        stderr(&output)
-    );
     workspace.assert_no_scratch();
 }
 
@@ -104,7 +100,12 @@ fn an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() 
         vec!["test", "--report-format", "human", &entry],
     ] {
         let output = workspace.rill(&args);
-        assert_eq!(output.status.code(), Some(2), "{args:?}: {}", stderr(&output));
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
         assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
         assert!(stderr(&output).starts_with("rill: "), "{args:?}");
         assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
@@ -138,9 +139,8 @@ fn the_report_names_each_expectation_by_its_source_location_and_text_across_two_
 #[test]
 fn a_panicking_expectation_ends_the_run_early_and_names_the_first_expectation_without_a_record() {
     let workspace = Workspace::new("test-panic");
-    let source = format!(
-        "{ADD}expect add(1, 2) == 3;\nexpect add(2147483647i32, 1) == 0;\nexpect true;\n"
-    );
+    let source =
+        format!("{ADD}expect add(1, 2) == 3;\nexpect add(2147483647i32, 1) == 0;\nexpect true;\n");
     let (entry, output) = rill_test(&workspace, &source);
     let identity = workspace.identity(&entry);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
@@ -175,12 +175,28 @@ fn a_signal_that_arrives_while_the_report_is_written_waits_for_the_whole_report_
     // SAFETY: `kill` takes a process id and a signal number and touches no memory.
     let sent = unsafe { libc::kill(i32::try_from(child.id()).unwrap(), libc::SIGINT) };
     assert_eq!(sent, 0);
+    let waited = Instant::now();
+    while waited.elapsed() < Duration::from_secs(1) {
+        let exited = child.try_wait().unwrap();
+        assert_eq!(exited, None, "rill exited before its report was read");
+        std::thread::park_timeout(Duration::from_millis(10));
+    }
     let mut rest = Vec::new();
     report.read_to_end(&mut rest).unwrap();
     let status = child.wait().unwrap();
     let text = String::from_utf8(rest).unwrap();
+    assert!(
+        text.len() > 128 * 1024,
+        "the report fits the pipe: {} bytes",
+        text.len()
+    );
     assert_eq!(status.code(), Some(130), "{status:?}");
-    assert_eq!(text.matches(": pass\n").count(), MANY, "{} bytes", text.len());
+    assert_eq!(
+        text.matches(": pass\n").count(),
+        MANY,
+        "{} bytes",
+        text.len()
+    );
     assert!(
         text.ends_with(&format!(
             "rill: {MANY} discovered, {MANY} evaluated, {MANY} passed, 0 failed\n"

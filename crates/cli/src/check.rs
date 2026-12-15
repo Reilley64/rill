@@ -1,9 +1,9 @@
-#[cfg(feature = "llvm")]
-use compiler::analysis::compilable::CompilableProgram;
 use compiler::analysis::compilable::messages;
 use compiler::analysis::compilable::{
     Blocker, Compilability, ProgramAnalysis, TestCompilability, UNSUPPORTED_SHAPE,
 };
+#[cfg(feature = "llvm")]
+use compiler::analysis::compilable::{CompilableProgram, TestProgram};
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::{TypedReport, analyze_typed};
 use compiler::analysis::{AnalysisLimits, Statistics};
@@ -26,7 +26,7 @@ struct Diagnostic {
 }
 
 pub fn run(entry: &str) -> ExitCode {
-    with_analysis(entry, |_, _, analysis, limits| {
+    with_analysis(entry, false, |_, _, analysis, limits| {
         match (analysis.compilability(), analysis.test_compilability()) {
             (Compilability::Compilable(_), TestCompilability::Testable(_)) => ExitCode::SUCCESS,
             (program, tests) => refuse(
@@ -53,16 +53,34 @@ pub fn with_program(
     entry: &str,
     compilable: impl FnOnce(&Graph, &TypedReport<'_>, &CompilableProgram<'_, '_>) -> ExitCode,
 ) -> ExitCode {
-    with_analysis(entry, |graph, typed, analysis, limits| {
-        match analysis.compilability() {
+    with_analysis(
+        entry,
+        false,
+        |graph, typed, analysis, limits| match analysis.compilability() {
             Compilability::Compilable(program) => compilable(graph, typed, &program),
             Compilability::Blocked(blocker) => refuse([blocker], limits),
-        }
-    })
+        },
+    )
+}
+
+#[cfg(feature = "llvm")]
+pub fn with_test_program(
+    entry: &str,
+    testable: impl FnOnce(&Graph, &TypedReport<'_>, &TestProgram<'_, '_>) -> ExitCode,
+) -> ExitCode {
+    with_analysis(
+        entry,
+        true,
+        |graph, typed, analysis, limits| match analysis.test_compilability() {
+            TestCompilability::Testable(program) => testable(graph, typed, &program),
+            TestCompilability::Blocked(blocker) => refuse([blocker], limits),
+        },
+    )
 }
 
 fn with_analysis(
     entry: &str,
+    test_mode: bool,
     decide: impl FnOnce(&Graph, &TypedReport<'_>, &ProgramAnalysis<'_, '_>, AnalysisLimits) -> ExitCode,
 ) -> ExitCode {
     if !Path::new(entry).is_file() {
@@ -72,7 +90,7 @@ fn with_analysis(
         entry: entry.into(),
         target: HOST_TARGET.into(),
         options: Default::default(),
-        test_mode: false,
+        test_mode,
         limits: Limits::default(),
     };
     let graph = match loader::load_installed(request) {
@@ -241,17 +259,10 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
     let Some(span) = &diagnostic.span else {
         return;
     };
-    let identity = escape(span.snapshot().identity());
+    let _ = writeln!(report, " --> {}", location(span));
     let Some((start, _)) = span.coordinates() else {
-        let _ = writeln!(report, " --> {identity}:byte {}", span.start());
         return;
     };
-    let _ = writeln!(
-        report,
-        " --> {identity}:{}:{}",
-        start.line + 1,
-        start.scalar + 1
-    );
     let bytes = span.snapshot().bytes();
     let line_start = span.start() - start.utf8;
     let line_end = bytes[span.start()..]
@@ -273,6 +284,14 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
         " ".repeat(skipped.chars().count()),
         "^".repeat(width)
     );
+}
+
+pub fn location(span: &Span) -> String {
+    let identity = escape(span.snapshot().identity());
+    match span.coordinates() {
+        Some((start, _)) => format!("{identity}:{}:{}", start.line + 1, start.scalar + 1),
+        None => format!("{identity}:byte {}", span.start()),
+    }
 }
 
 pub fn escape(text: &str) -> String {
