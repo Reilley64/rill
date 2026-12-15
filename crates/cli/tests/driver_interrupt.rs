@@ -15,7 +15,10 @@ use driver::Expectation;
 use scratch::Scratch;
 use std::fs;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+
+static CALLS: AtomicUsize = AtomicUsize::new(0);
 
 const HELPER: &str = "RILL_DRIVER_INTERRUPT_HELPER";
 const STARTED: &str = "RILL_DRIVER_INTERRUPT_STARTED";
@@ -72,9 +75,9 @@ fn helper() -> ! {
 
 fn interrupted(signal: i32, status: i32, records: &str, results: &str) {
     let root = std::env::temp_dir().join(format!(
-        "rill-driver-interrupt-{}-{signal}-{}",
+        "rill-driver-interrupt-{}-{}",
         std::process::id(),
-        records.len()
+        CALLS.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = fs::remove_dir_all(&root);
     let temporary = root.join("tmp");
