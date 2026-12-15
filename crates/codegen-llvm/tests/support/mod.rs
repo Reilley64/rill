@@ -204,6 +204,32 @@ impl Mode {
     }
 }
 
+impl Mode {
+    pub fn calls_to(&self, symbol: &str) -> usize {
+        let output = Command::new("objdump")
+            .arg("-r")
+            .arg(&self.object)
+            .output()
+            .expect("host objdump");
+        assert!(output.status.success(), "objdump failed: {output:?}");
+        let mut in_code = false;
+        let mut calls = 0;
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            if line.starts_with("RELOCATION RECORDS FOR") {
+                in_code = line.contains("text");
+            } else if in_code {
+                let value = line.split_whitespace().nth(2).unwrap_or_default();
+                let name = value
+                    .split_once("-0x")
+                    .or_else(|| value.split_once("+0x"))
+                    .map_or(value, |(name, _)| name);
+                calls += usize::from(name.strip_prefix('_').unwrap_or(name) == symbol);
+            }
+        }
+        calls
+    }
+}
+
 #[derive(Debug)]
 pub struct Records {
     pub status: Option<i32>,

@@ -1,4 +1,4 @@
-use crate::driver::{Ending, Expectation, Outcome, Report};
+use crate::driver::{Ending, Expectation, Operands, Outcome, Report, Value};
 use std::fmt::Write as _;
 
 pub fn render(expectations: &[Expectation], report: &Report) -> String {
@@ -17,7 +17,14 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
         } = expectation;
         let _ = match outcome {
             Outcome::Pass => writeln!(text, "{location}: pass"),
-            Outcome::Fail => writeln!(text, "{location}: fail: {expression}"),
+            Outcome::Fail(None) => writeln!(text, "{location}: fail: {expression}"),
+            Outcome::Fail(Some(Operands { left, right })) => {
+                let (Value::I32(left), Value::I32(right)) = (left, right);
+                writeln!(
+                    text,
+                    "{location}: fail: {expression}\n  left {left}, right {right}"
+                )
+            }
         };
     }
     let passed = report
@@ -55,7 +62,7 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::driver::Impossible;
+    use crate::driver::{Impossible, Operands, Value};
 
     fn expectations() -> Vec<Expectation> {
         (1..=3)
@@ -77,12 +84,30 @@ mod tests {
     #[test]
     fn a_complete_run_lists_each_expectation_then_the_counts() {
         let report = report(
-            &[Outcome::Pass, Outcome::Fail, Outcome::Pass],
+            &[Outcome::Pass, Outcome::Fail(None), Outcome::Pass],
             Ending::Complete,
         );
         assert_eq!(
             render(&expectations(), &report),
             "a.rill:1:8: pass\na.rill:2:8: fail: e2\na.rill:3:8: pass\nrill: 3 discovered, 3 evaluated, 2 passed, 1 failed\n"
+        );
+    }
+
+    #[test]
+    fn a_failure_with_operands_shows_them_on_the_line_after_its_text() {
+        let report = report(
+            &[
+                Outcome::Fail(Some(Operands {
+                    left: Value::I32(i32::MIN),
+                    right: Value::I32(7),
+                })),
+                Outcome::Fail(None),
+            ],
+            Ending::Complete,
+        );
+        assert_eq!(
+            render(&expectations(), &report),
+            "a.rill:1:8: fail: e1\n  left -2147483648, right 7\na.rill:2:8: fail: e2\nrill: 3 discovered, 2 evaluated, 0 passed, 2 failed\n"
         );
     }
 
@@ -93,7 +118,7 @@ mod tests {
             (Ending::Interrupted(2), "rill was interrupted by signal 2"),
         ] {
             assert_eq!(
-                render(&expectations(), &report(&[Outcome::Fail], ending)),
+                render(&expectations(), &report(&[Outcome::Fail(None)], ending)),
                 format!(
                     "a.rill:1:8: fail: e1\nrill: 3 discovered, 1 evaluated, 0 passed, 1 failed\nrill: ended early: {how}\nrill: first expectation without a record: a.rill:2:8: e2\n"
                 )

@@ -64,7 +64,7 @@ fn a_test_mode_object_reports_each_expectation_once_in_test_order() {
     assert!(run.stdout.is_empty() && run.stderr.is_empty(), "{run:?}");
     assert_eq!(
         run.records,
-        records(&["pass", "fail", "pass", "fail"]),
+        records(&["pass", "fail", "pass", "fail left i32 5 right i32 6"]),
         "{run:?}"
     );
 }
@@ -116,6 +116,74 @@ fn an_expectation_that_panics_ends_the_run_with_status_101_after_the_results_bef
         b"rill-test 1\nresult 0 pass\n".to_vec(),
         "{run:?}"
     );
+}
+
+const OPERAND_REPORT: &str = "rill_rt_test_operand_i32";
+
+#[test]
+fn a_failed_top_level_i32_equality_sends_both_operands_and_no_other_record_has_a_suffix() {
+    let source = format!(
+        "{LOG}{ADD}function seen(n: i32): i32 {{ log(\"seen\"); return n; }}\nfunction isFive(n: i32): bool {{ return n == 5; }}\nexpect add(2, 2) == 5;\nexpect add(2, 3) == 5;\nexpect false;\nexpect isFive(4);\nexpect (((seen(7) == seen(8))));\nexpect 1i32 + 2i32 == 4i32;\nexpect add(2147483646, 1) == 0;\n"
+    );
+    let Some(built) = support::emit_cases(
+        "a_failed_top_level_i32_equality_sends_both_operands_and_no_other_record_has_a_suffix",
+        &[("operands", &source)],
+    ) else {
+        return;
+    };
+    let case = &built.cases[0];
+    assert_eq!(case.tests.decision, Decision::Ready);
+    assert_eq!(case.tests.error, None);
+    let run = case.run_tests();
+    assert_eq!(run.status, Some(0), "{run:?}");
+    assert_eq!(run.stdout, b"seen\nseen\n", "{run:?}");
+    assert!(run.stderr.is_empty(), "{run:?}");
+    assert_eq!(
+        run.records,
+        records(&[
+            "fail left i32 4 right i32 5",
+            "pass",
+            "fail",
+            "fail",
+            "fail left i32 7 right i32 8",
+            "fail left i32 3 right i32 4",
+            "fail left i32 2147483647 right i32 0",
+        ]),
+        "{run:?}"
+    );
+}
+
+#[test]
+fn each_top_level_i32_equality_reports_its_two_operands_once_and_no_other_code_reports() {
+    let cases = [
+        ("one", format!("{ADD}expect add(2, 2) == 5;\n"), 2),
+        (
+            "two",
+            format!("{ADD}expect add(2, 2) == 5;\nexpect (add(1, 1)) == add(1, 1);\n"),
+            4,
+        ),
+        (
+            "no-equality-in-an-expectation",
+            "function isFive(n: i32): bool { return n == 5; }\nexpect false;\nexpect isFive(4);\n"
+                .to_owned(),
+            0,
+        ),
+    ];
+    let sources: Vec<(&str, &str)> = cases
+        .iter()
+        .map(|(name, source, _)| (*name, source.as_str()))
+        .collect();
+    let Some(built) = support::emit_cases(
+        "each_top_level_i32_equality_reports_its_two_operands_once_and_no_other_code_reports",
+        &sources,
+    ) else {
+        return;
+    };
+    for (case, (name, _, reports)) in built.cases.iter().zip(&cases) {
+        assert_eq!(case.tests.decision, Decision::Ready, "{name}");
+        assert_eq!(case.tests.calls_to(OPERAND_REPORT), *reports, "{name}");
+        assert_eq!(case.program.calls_to(OPERAND_REPORT), 0, "{name}: program");
+    }
 }
 
 struct Form {
@@ -244,7 +312,7 @@ const ADMITTED: [(Form, &str); 19] = [
             helpers: "",
             expression: "1i32 == 2i32",
         },
-        "fail",
+        "fail left i32 1 right i32 2",
     ),
     (
         Form {

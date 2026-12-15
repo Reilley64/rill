@@ -131,7 +131,45 @@ fn the_report_names_each_expectation_by_its_source_location_and_text_across_two_
     assert_eq!(
         stderr(&output),
         format!(
-            "{lib}:2:8: pass\n{lib}:3:9: fail: ( twice(1) == 3 )\n{main}:2:8: pass\n{main}:3:8: fail: false\nrill: 4 discovered, 4 evaluated, 2 passed, 2 failed\n"
+            "{lib}:2:8: pass\n{lib}:3:9: fail: ( twice(1) == 3 )\n  left 2, right 3\n{main}:2:8: pass\n{main}:3:8: fail: false\nrill: 4 discovered, 4 evaluated, 2 passed, 2 failed\n"
+        )
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_failed_top_level_equality_of_i32_reports_left_and_right_from_its_one_evaluation() {
+    let workspace = Workspace::new("test-operands");
+    let source = format!(
+        "{LOG}{ADD}function seen(n: i32): i32 {{ log(\"seen\"); return n; }}\nexpect add(2, 2) == 5;\nexpect seen(7) == seen(8);\nexpect add(2, 3) == 5;\n"
+    );
+    let (entry, output) = rill_test(&workspace, &source);
+    let identity = workspace.identity(&entry);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(
+        output.stdout, b"seen\nseen\n",
+        "each operand is computed once"
+    );
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "{identity}:4:8: fail: add(2, 2) == 5\n  left 4, right 5\n{identity}:5:8: fail: seen(7) == seen(8)\n  left 7, right 8\n{identity}:6:8: pass\nrill: 3 discovered, 3 evaluated, 1 passed, 2 failed\n"
+        )
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_failure_that_is_not_a_top_level_equality_reports_location_and_text_only() {
+    let workspace = Workspace::new("test-no-operands");
+    let source = "function isFive(n: i32): bool { return n == 5; }\nexpect false;\nexpect isFive(4);\nexpect (((false)));\n";
+    let (entry, output) = rill_test(&workspace, source);
+    let identity = workspace.identity(&entry);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "{identity}:2:8: fail: false\n{identity}:3:8: fail: isFive(4)\n{identity}:4:8: fail: (((false)))\nrill: 3 discovered, 3 evaluated, 0 passed, 3 failed\n"
         )
     );
     workspace.assert_no_scratch();
