@@ -42,6 +42,23 @@ fn expect_true_and_expect_add_2_3_eq_5_exit_0() {
 }
 
 #[test]
+fn every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_status_0() {
+    let workspace = Workspace::new("test-pass-three");
+    let source = format!("{ADD}expect true;\nexpect add(2, 3) == 5;\nexpect add(1, 1) == 2;\n");
+    let (entry, output) = rill_test(&workspace, &source);
+    let identity = workspace.identity(&entry);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "{identity}:2:8: pass\n{identity}:3:8: pass\n{identity}:4:8: pass\nrill: 3 discovered, 3 evaluated, 3 passed, 0 failed\n"
+        )
+    );
+    workspace.assert_no_scratch();
+}
+
+#[test]
 fn a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
     let workspace = Workspace::new("test-e2");
     let before = workspace.files();
@@ -101,6 +118,27 @@ fn an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_n
         &identity,
         (3, column),
         (minus, "a - b"),
+    );
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_nothing_runs() {
+    let workspace = Workspace::new("test-unsupported-match");
+    let source = format!(
+        "{LOG}log(\"startup\");\nfunction pick(n: i32): i32 {{\n  return match (n) {{\n    0 => 1,\n    _ => 2,\n  }};\n}}\nexpect pick(0) == 1;\n"
+    );
+    let entry = workspace.entry("main.rill", &source);
+    let before = workspace.files();
+    let identity = workspace.identity(&entry);
+    let line = source.lines().nth(3).unwrap();
+    let column = line.find("match").unwrap() + 1;
+    workspace.assert_unsupported_shape(
+        &workspace.rill(&["test", &entry]),
+        &identity,
+        (4, column),
+        (line, "match (n) {"),
     );
     assert_eq!(workspace.files(), before);
     workspace.assert_no_scratch();
