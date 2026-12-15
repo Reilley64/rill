@@ -218,7 +218,11 @@ impl Mode {
             if line.starts_with("RELOCATION RECORDS FOR") {
                 in_code = line.contains("text");
             } else if in_code {
-                let name = line.split_whitespace().nth(2).unwrap_or_default();
+                let value = line.split_whitespace().nth(2).unwrap_or_default();
+                let name = value
+                    .split_once("-0x")
+                    .or_else(|| value.split_once("+0x"))
+                    .map_or(value, |(name, _)| name);
                 calls += usize::from(name.strip_prefix('_').unwrap_or(name) == symbol);
             }
         }
