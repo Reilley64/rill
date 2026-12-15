@@ -624,6 +624,8 @@ class CommentCheckRunTests(unittest.TestCase):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:comments", tasks["check"]["depends"])
         self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py --tree")
+        self.assertIn("check:repin", tasks["check"]["depends"])
+        self.assertEqual(tasks["check:repin"]["run"], "python tools/check_repin.py")
         self.assertIn("check:staged-executables", tasks["check"]["depends"])
         self.assertEqual(tasks["check:staged-executables"]["run"], "python tools/check_staged_executables.py")
         for name in ["check.yml", "native.yml"]:
@@ -830,7 +832,7 @@ class ConcurrencyTests(unittest.TestCase):
 class ScaffoldScopeTests(unittest.TestCase):
     SCOPE = "Setup: Decide whether code paths changed"
     GATE = "steps.scope.outputs.code == 'true'"
-    DOCS = "Policy: Check the documentation and the comments"
+    DOCS = "Policy: Check the documentation, the comments and the re-pins"
     UNGATED = ["Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
 
     def steps(self):
@@ -876,10 +878,11 @@ class ScaffoldScopeTests(unittest.TestCase):
         steps = self.steps()
         [docs] = [step for step in steps if step["name"] == self.DOCS]
         self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
-        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\n")
+        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\nmise run check:repin\n")
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:docs", tasks["check"]["depends"])
         self.assertIn("check:comments", tasks["check"]["depends"])
+        self.assertIn("check:repin", tasks["check"]["depends"])
         [full] = [step for step in steps if step.get("run") == "mise run check"]
         self.assertEqual(full["if"], self.GATE)
 

@@ -75,13 +75,15 @@ jobs:
       - name: "Setup: Install the locked tools"
         run: mise install --locked
 
-      # The repository checks below include these two. A run that skips them
-      # still checks every Markdown link and every Rust and stdlib Rill comment.
-      - name: "Policy: Check the documentation and the comments"
+      # The repository checks below include these three. A run that skips them
+      # still checks every Markdown link, every Rust and stdlib Rill comment and
+      # every re-pin commit in the range.
+      - name: "Policy: Check the documentation, the comments and the re-pins"
         if: steps.scope.outputs.code != 'true'
         run: |
           mise run check:docs
           mise run check:comments
+          mise run check:repin
 
       # Every run restores. Only main and integration runs save (see the save
       # step), so ticket-branch runs cannot evict their entries. When no entry
