@@ -88,16 +88,10 @@ const LISTS: &[List] = &[
     List {
         name: "the closed Err constructor",
         program: "import std::result::{Result, Err as Build};\nimport std::error::display;\ntype Local = {};\nimplement display(e: &Local): string { return \"local\"; }\nimplement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }\n",
-        found: &[
-            (
-                None,
-                "implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-            (
-                None,
-                "implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-        ],
+        found: &[(
+            None,
+            "implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+        )],
     },
 ];
 

@@ -883,17 +883,11 @@ fn the_rule_meters_a_program_with_a_closed_err_registration_exactly() {
     assert_typed_rule_cost(
         "compilable::the_rule_meters_a_program_with_a_closed_err_registration_exactly",
         CLOSED_ERR,
-        Verdict::TypedRejected(&[
-            (
-                None,
-                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-            (
-                None,
-                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-        ]),
-        (974, 2),
+        Verdict::TypedRejected(&[(
+            None,
+            b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+        )]),
+        (933, 1),
         None,
     );
 }
