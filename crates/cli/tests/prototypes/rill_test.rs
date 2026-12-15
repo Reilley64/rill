@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const LOG: &str = "import std::log;\n";
@@ -1253,14 +1254,21 @@ fn an_interrupt_or_a_termination_of_rill_test_ends_the_program_reports_what_was_
         // SAFETY: `kill` takes a process id and a signal number and touches no memory.
         let sent = unsafe { libc::kill(i32::try_from(running.0.id()).unwrap(), signal) };
         assert_eq!(sent, 0, "{name}");
-        let mut report = String::new();
-        running
-            .0
-            .stderr
-            .take()
-            .unwrap()
-            .read_to_string(&mut report)
-            .unwrap();
+        let mut stderr = running.0.stderr.take().unwrap();
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut report = String::new();
+            let _ = stderr.read_to_string(&mut report);
+            let _ = sender.send(report);
+        });
+        let report = receiver
+            .recv_timeout(Duration::from_secs(20))
+            .unwrap_or_else(|_| {
+                panic!(
+                    "{name}: rill test did not end within 20 s of the signal; \
+                     is the signal ignored by the process that started this test?"
+                )
+            });
         let exited = running.0.wait().unwrap();
         assert!(
             interrupted.elapsed() < Duration::from_secs(20),
