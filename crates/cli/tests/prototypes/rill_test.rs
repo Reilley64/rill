@@ -450,6 +450,79 @@ fn a_failure_with_operands_writes_the_left_and_right_observations() {
     workspace.assert_no_scratch();
 }
 
+fn field<'a>(text: &'a str, key: &str) -> &'a str {
+    let from = text.find(key).unwrap_or_else(|| panic!("{key} in {text}")) + key.len();
+    &text[from..from + text[from..].find('"').unwrap()]
+}
+
+#[test]
+fn a_failed_top_level_equality_of_each_admitted_shape_reports_operand_text_and_places_that_match_the_source()
+ {
+    const HELPERS: &str = "function eq(a: i32, b: i32): bool { return a == b; }\nfunction id(b: bool): bool { return b; }\n";
+    let equalities = [
+        ("add(2, 2) == 5", ("add(2, 2)", "4"), ("5", "5")),
+        (
+            "add(add(1, 2), 3) == add(1, 1)",
+            ("add(add(1, 2), 3)", "6"),
+            ("add(1, 1)", "2"),
+        ),
+        ("(add(2, 2)) == (5)", ("(add(2, 2))", "4"), ("(5)", "5")),
+        ("(add(2, 2) == 5)", ("add(2, 2)", "4"), ("5", "5")),
+        ("5 == add(2, 2)", ("5", "5"), ("add(2, 2)", "4")),
+        ("3i32 == 4i32", ("3i32", "3"), ("4i32", "4")),
+        ("1i32 + 2i32 == 4i32", ("1i32 + 2i32", "3"), ("4i32", "4")),
+        (
+            "2147483647i32 == add(1, 1)",
+            ("2147483647i32", "2147483647"),
+            ("add(1, 1)", "2"),
+        ),
+    ];
+    let others = ["eq(add(1, 1), 3)", "id(add(1, 1) == 3)", "id(false)"];
+    let expectations: Vec<(&str, Option<_>)> = equalities
+        .iter()
+        .map(|(text, left, right)| (*text, Some((*left, *right))))
+        .chain(others.iter().map(|text| (*text, None)))
+        .collect();
+    let mut source = format!("{ADD}{HELPERS}");
+    for (text, _) in &expectations {
+        source.push_str(&format!("expect {text};\n"));
+    }
+    let workspace = Workspace::new("test-jsonl-operand-shapes");
+    let run = rill_test_jsonl(&workspace, &source);
+    assert_eq!(run.output.status.code(), Some(1), "{}", stderr(&run.output));
+    let results: Vec<&String> = run
+        .lines
+        .iter()
+        .filter(|line| line.contains("\"kind\":\"expectationResult\""))
+        .collect();
+    assert_eq!(results.len(), expectations.len());
+    for (line, (text, operands)) in results.into_iter().zip(&expectations) {
+        assert_eq!(field(line, "\"expression\":\""), *text, "{line}");
+        assert_eq!(field(line, "\"status\":\""), "failed", "{text}");
+        let from = line.find("\"observations\":[").unwrap() + "\"observations\":[".len();
+        let observations = &line[from..from + line[from..].find("],\"previewBudget\"").unwrap()];
+        let Some((left, right)) = operands else {
+            assert_eq!(observations, "", "{text}: not a top-level equality");
+            continue;
+        };
+        let found: Vec<&str> = observations.split("{\"expression\":").skip(1).collect();
+        assert_eq!(found.len(), 2, "{text}: {observations}");
+        for (chunk, role, (expression, rendered)) in
+            [(found[0], "left", *left), (found[1], "right", *right)]
+        {
+            let chunk = format!("{{\"expression\":{chunk}");
+            assert_eq!(field(&chunk, "\"expression\":\""), expression, "{text}");
+            assert_eq!(field(&chunk, "\"role\":\""), role, "{text}");
+            assert_eq!(field(&chunk, "\"rendered\":\""), rendered, "{text}");
+            let start: usize = field(&chunk, "\"startByte\":\"").parse().unwrap();
+            let end: usize = field(&chunk, "\"endByte\":\"").parse().unwrap();
+            assert!(!expression.is_empty() && start < end, "{text}: {chunk}");
+            assert_eq!(&source[start..end], expression, "{text}: {role} place");
+        }
+    }
+    workspace.assert_no_scratch();
+}
+
 #[test]
 fn a_refused_run_writes_a_diagnostic_for_its_finding_then_a_rejected_summary() {
     let workspace = Workspace::new("test-jsonl-refused");
