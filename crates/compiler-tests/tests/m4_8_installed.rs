@@ -368,14 +368,14 @@ fn reject_propagation(root: &Path, profile: &InstalledRequest) {
     })
     .unwrap();
     let report = analyze_typed(&graph, AnalysisLimits::default());
+    let kinds: Vec<_> = report.bodies().findings().iter().map(|f| f.kind).collect();
     assert_eq!(
-        report
-            .bodies()
-            .findings()
-            .iter()
-            .filter(|f| f.kind == ScalarFindingKind::InvalidTarget)
-            .count(),
-        3
+        kinds,
+        [
+            ScalarFindingKind::PropagationOperand,
+            ScalarFindingKind::PropagationWithoutTarget,
+            ScalarFindingKind::PropagationWithoutTarget,
+        ]
     );
 }
 

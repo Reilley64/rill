@@ -784,15 +784,15 @@ fn finite_return_and_guard_proofs_keep_static_errors_and_actual_loop_targets() {
         ),
         (
             "function f(): void { break; }",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::TransferWithoutLoop,
         ),
         (
             "function f(): void { continue; }",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::TransferWithoutLoop,
         ),
         (
             "return;",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::ReturnWithoutFunction,
         ),
         (
             "function f(): void { return; let x = 128i8; }",

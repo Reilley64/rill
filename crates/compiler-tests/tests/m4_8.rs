@@ -81,7 +81,7 @@ fn missing_core_does_not_hide_independent_errors_inside_or_after_operations() {
     assert_eq!(
         kinds
             .iter()
-            .filter(|&&kind| kind == ScalarFindingKind::InvalidTarget)
+            .filter(|&&kind| kind == ScalarFindingKind::PropagationWithoutTarget)
             .count(),
         1
     );
@@ -261,8 +261,8 @@ fn pipe_uses_callable_values_and_checks_arguments_before_propagation() {
     assert!(facts.callable.as_ref().unwrap().invocation.is_some());
     let expected = [
         (ScalarFindingKind::TypeMismatch, &b"true"[..]),
-        (ScalarFindingKind::InvalidTarget, &b"sink?"[..]),
-        (ScalarFindingKind::InvalidTarget, &b"false?"[..]),
+        (ScalarFindingKind::PropagationWithoutTarget, &b"sink?"[..]),
+        (ScalarFindingKind::PropagationWithoutTarget, &b"false?"[..]),
     ];
     for (kind, span) in expected {
         assert!(

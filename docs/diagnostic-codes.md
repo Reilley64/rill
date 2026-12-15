@@ -23,6 +23,9 @@ An expect declaration appears outside module top level.
 ### R0103. Unused Result
 A Result is discarded without the explicit handling/intent permitted by ri-8hm. This is a hard language error, not the optional unused-binding warning policy.
 
+### R0110. Transfer without a target
+A break or continue has no enclosing loop in its callable, a return has no enclosing callable, or a postfix or infix ? has no enclosing callable whose return type can receive the failure. Return and ? cannot leave an expectation.
+
 ### R0200. Use after ownership transfer
 An owning value is used after a move/consuming operation. Show the original transfer and invalid use. Implicit copying is not a remedy.
 
