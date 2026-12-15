@@ -150,6 +150,55 @@ impl<'r, 'g> CompilableProgram<'r, 'g> {
     }
 }
 
+/// The answer to "may this program's expectations be run as tests?".
+#[derive(Debug)]
+pub enum TestCompilability<'r, 'g> {
+    Testable(TestProgram<'r, 'g>),
+    Blocked(Blocker<'r, 'g>),
+}
+
+/// One expectation of the loaded program, with its checked body.
+#[derive(Debug)]
+pub struct Expectation<'r, 'g> {
+    body: CheckedBody<'r, 'g>,
+}
+
+impl<'r, 'g> Expectation<'r, 'g> {
+    pub fn body(&self) -> &CheckedBody<'r, 'g> {
+        &self.body
+    }
+    pub fn span(&self) -> &'g Span {
+        self.body.site().span
+    }
+    pub fn text(&self) -> std::borrow::Cow<'g, str> {
+        String::from_utf8_lossy(self.span().bytes())
+    }
+}
+
+/// Every expectation of the loaded program and every body they reach.
+#[derive(Debug)]
+pub struct TestProgram<'r, 'g> {
+    expectations: Vec<Expectation<'r, 'g>>,
+    functions: Vec<CheckedBody<'r, 'g>>,
+    shapes: BTreeSet<Shape>,
+    statistics: Statistics,
+}
+
+impl<'r, 'g> TestProgram<'r, 'g> {
+    pub fn expectations(&self) -> &[Expectation<'r, 'g>] {
+        &self.expectations
+    }
+    pub fn functions(&self) -> &[CheckedBody<'r, 'g>] {
+        &self.functions
+    }
+    pub fn shapes(&self) -> &BTreeSet<Shape> {
+        &self.shapes
+    }
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+}
+
 /// The front end of one loaded program, read by the compilable-program rule:
 /// the typed report and, when typed analysis granted a receipt, the ownership
 /// graph built from it.
@@ -191,6 +240,24 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
             }
         }
     }
+}
+
+impl<'t, 'g> ProgramAnalysis<'t, 'g> {
+    pub fn test_compilability(&self) -> TestCompilability<'_, 'g> {
+        match &self.ownership {
+            Some(report) => compilable_tests(self.graph, self.typed, report, self.limits),
+            None => unimplemented!("test mode"),
+        }
+    }
+}
+
+pub fn compilable_tests<'r, 'g>(
+    _graph: &Graph,
+    _typed: &TypedReport<'g>,
+    _report: &'r GraphReport<'g>,
+    _limits: AnalysisLimits,
+) -> TestCompilability<'r, 'g> {
+    unimplemented!("test mode")
 }
 
 fn budget(limits: AnalysisLimits) -> Budget {

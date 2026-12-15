@@ -3,8 +3,8 @@ use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::compilable::capability::Shape;
 use compiler::analysis::compilable::{
-    Blocker, CheckedBody, Compilability, CompilableProgram, ProgramAnalysis, UNSUPPORTED_SHAPE,
-    compilable_program,
+    Blocker, CheckedBody, Compilability, CompilableProgram, ProgramAnalysis, TestCompilability,
+    UNSUPPORTED_SHAPE, compilable_program, compilable_tests,
 };
 use compiler::analysis::ownership::{
     DependencyContract, ElementDisposal, GraphCompletion, GraphReport, analyze_ownership,
@@ -69,7 +69,7 @@ fn blocked<'r, 'g>(result: Compilability<'r, 'g>) -> Blocker<'r, 'g> {
     }
 }
 
-fn assert_no_source_finding<'g>(graph: &'g loader::Graph, typed: &TypedReport<'g>) {
+pub(super) fn assert_no_source_finding<'g>(graph: &'g loader::Graph, typed: &TypedReport<'g>) {
     assert!(
         matches!(
             typed.completion(),
@@ -564,6 +564,13 @@ fn outcome(result: Compilability<'_, '_>) -> Outcome {
     }
 }
 
+fn test_outcome(result: TestCompilability<'_, '_>) -> Outcome {
+    match result {
+        TestCompilability::Testable(program) => Outcome::Compilable(program.statistics()),
+        TestCompilability::Blocked(blocker) => outcome(Compilability::Blocked(blocker)),
+    }
+}
+
 fn assert_cost(
     decide: impl Fn(AnalysisLimits) -> Outcome,
     verdict: Verdict<'_>,
@@ -668,6 +675,31 @@ fn assert_rule_cost(
     });
 }
 
+fn assert_test_rule_cost(
+    test: &str,
+    program: &str,
+    verdict: Verdict<'_>,
+    cost: (usize, usize),
+    old: Option<(usize, usize)>,
+) {
+    let main = format!("{}\n{program}", super::IMPORTS);
+    fixture_with_main(test, &main, &[""], |_, request, graph, receipt, typed| {
+        if request.test_mode {
+            return;
+        }
+        if matches!(verdict, Verdict::Incomplete(_)) {
+            assert_no_source_finding(graph, typed);
+        }
+        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        assert_cost(
+            |limits| test_outcome(compilable_tests(graph, typed, &report, limits)),
+            verdict,
+            cost,
+            old,
+        );
+    });
+}
+
 fn assert_typed_rule_cost(
     test: &str,
     program: &str,
@@ -711,6 +743,17 @@ fn the_rule_meters_the_acceptance_program_exactly() {
         Verdict::Compilable,
         (29106, 857),
         Some((29090, 857)),
+    );
+}
+
+#[test]
+fn the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly() {
+    assert_test_rule_cost(
+        "compilable::the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly",
+        "function isReady(): bool { return true; }\nexpect isReady();\n",
+        Verdict::Incomplete(b"function isReady(): bool { return true; }"),
+        (1, 1),
+        None,
     );
 }
 
