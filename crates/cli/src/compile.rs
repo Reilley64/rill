@@ -1,20 +1,17 @@
 use crate::check::{self, HOST_TARGET, INVOCATION_ERROR, escape, report_failure};
-use crate::interrupt;
+use crate::interrupt::{self, SIGNAL_STATUS};
 use crate::native_libs::NATIVE_LIBS;
+use crate::scratch::Scratch;
 use compiler::analysis::compilable::CompilableProgram;
 use compiler::analysis::typed::TypedReport;
 use compiler::loader::Graph;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SIGNAL_STATUS: u8 = 128;
 const CHECKING_ARCHIVE: &str = "librill_runtime_checking.a";
 const PRODUCT_ARCHIVE: &str = "librill_runtime.a";
 #[expect(dead_code, reason = "linked by rill test")]
@@ -49,40 +46,6 @@ impl Failure {
             eprint!("{}", String::from_utf8_lossy(&self.tool_output));
         }
         code
-    }
-}
-
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn create() -> io::Result<Self> {
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.subsec_nanos());
-        for _ in 0..16 {
-            let path = std::env::temp_dir().join(format!(
-                "rill-{}-{nanos}-{}",
-                std::process::id(),
-                COUNTER.fetch_add(1, Ordering::Relaxed)
-            ));
-            match fs::DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => {
-                    interrupt::set_scratch(Some(path.clone()));
-                    return Ok(Self(path));
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Err(io::ErrorKind::AlreadyExists.into())
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        interrupt::set_scratch(None);
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

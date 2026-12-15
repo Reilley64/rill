@@ -1,4 +1,3 @@
-use crate::compile::SIGNAL_STATUS;
 use std::ffi::c_int;
 use std::io;
 use std::mem;
@@ -8,6 +7,8 @@ use std::process::Command;
 use std::ptr;
 use std::sync::Mutex;
 use std::thread;
+
+pub const SIGNAL_STATUS: u8 = 128;
 
 struct State {
     scratch: Option<PathBuf>,

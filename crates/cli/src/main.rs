@@ -1,10 +1,18 @@
 mod check;
 #[cfg(feature = "llvm")]
 mod compile;
-#[cfg(feature = "llvm")]
+#[cfg_attr(
+    not(feature = "llvm"),
+    expect(dead_code, reason = "used by build and run")
+)]
 mod interrupt;
 #[cfg(feature = "llvm")]
 mod native_libs;
+#[cfg_attr(
+    not(feature = "llvm"),
+    expect(dead_code, reason = "used by build and run")
+)]
+mod scratch;
 
 use std::env;
 use std::ffi::OsString;
