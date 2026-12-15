@@ -492,7 +492,7 @@ fn one_call_cycle_the_two_modes_enter_from_different_bodies_is_reported_at_both_
         "{EVEN}\n{ODD}\nlet v = even(1);\nexpect odd(1) == 1;\n"
     ));
     let unsupported = (
-        Some("R0605"),
+        "R0605",
         "valid source whose shape the compiler cannot compile yet",
     );
     let wanted = format!(
