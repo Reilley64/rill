@@ -4,16 +4,16 @@ on:
   push:
     branches: [main, 'integration/**']
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to a pull request supersedes the run in progress, so only pull
-# request runs are cancelled. Every other run has a group of its own and runs to the end.
+# Label events must not cancel Linux checks or an earlier macOS request.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
 
 # Explicit homes keep nested mise commands on the same Rustup provider.
 env:
@@ -27,15 +27,19 @@ env:
 
 jobs:
   check:
-    name: "Test: Scaffold checks (${{ matrix.os }})"
+    # Ignore other labels before matrix expansion, without posting a required check.
+    name: "Test: Scaffold checks (${{ github.event.action == 'labeled' && github.event.label.name != 'ci:macos' && 'unrelated label' || matrix.os }})"
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci:macos'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        # macos-15-intel is absent, not skipped, on pull requests: a skipped job reports green without a result.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04","ubuntu-24.04-arm","macos-15"]' || '["ubuntu-24.04","ubuntu-24.04-arm","macos-15","macos-15-intel"]') }}
+        os: >-
+          ${{ fromJSON(github.event.action == 'labeled'
+            && '["macos-15","macos-15-intel"]'
+            || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
 
     steps:
       - name: "Source: Check out the repository"
@@ -43,18 +47,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Scaffold checks is a required check on every pull request, so these
-      # jobs always run. A pull request that touches no code path skips the
-      # Cargo steps and runs only the documentation checks. Skipped steps end
-      # the job green. A pull request run checks out the merge commit. Its first
-      # parent is the base, so the history lists the pull request's changed files.
+      # Only automatic Linux PR runs may narrow checks to changed paths.
+      # An explicit macOS request always tests the full merge candidate.
       - name: "Setup: Decide whether code paths changed"
         id: scope
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          FILTER_PATHS: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
         run: |
           code=true
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$FILTER_PATHS" = true ]; then
             code=false
             files=$(git diff --name-only HEAD^1 HEAD)
             while IFS= read -r file; do
