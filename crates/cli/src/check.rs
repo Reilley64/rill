@@ -450,4 +450,34 @@ mod tests {
             ExitCode::from(SOURCE_FAILURE)
         );
     }
+
+    #[derive(Default)]
+    struct Recording {
+        refused: Vec<&'static str>,
+    }
+
+    impl Observer for Recording {
+        fn loaded(&mut self, _: &Graph) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn refused(&mut self, diagnostics: &[Diagnostic]) {
+            self.refused
+                .extend(diagnostics.iter().map(|diagnostic| diagnostic.code));
+        }
+    }
+
+    #[test]
+    fn a_loader_finding_with_the_internal_code_is_not_offered_to_the_report_as_a_refusal() {
+        let mut observer = Recording::default();
+        load_failure(load_failure_with("R9000"), &mut observer);
+        assert_eq!(observer.refused, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_loader_source_finding_is_offered_to_the_report_as_a_refusal() {
+        let mut observer = Recording::default();
+        load_failure(load_failure_with("R0001"), &mut observer);
+        assert_eq!(observer.refused, vec!["R0001"]);
+    }
 }

@@ -889,7 +889,7 @@ fn a_missing_cc_exits_one_naming_cc_and_leaves_no_executable() {
         assert!(output.stdout.is_empty(), "{output:?}");
         assert_eq!(
             stderr(&output),
-            "rill: cannot run cc: No such file or directory (os error 2)\n"
+            "error[R0602]: cannot run cc: No such file or directory (os error 2)\n"
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -1274,7 +1274,7 @@ fn rills_own_errors_reach_standard_error_when_standard_output_is_closed() {
     let cases: [(&[&str], i32, &str); 3] = [
         (&["run", &unsupported], 1, "R0605"),
         (&["run", absent.to_str().unwrap()], 2, "absent.rill"),
-        (&["run"], 2, "rill: run expects an entry path"),
+        (&["run"], 2, "error[R0603]: run expects an entry path"),
     ];
     for (args, status, text) in cases {
         let output = workspace.command_with_closed(&workspace.rill, args, &[1]);

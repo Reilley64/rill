@@ -1,3 +1,5 @@
+use compiler::analysis::AnalysisLimits;
+use compiler::parser::ParseLimits;
 use std::fs;
 use std::process::{Command, Output};
 
@@ -592,7 +594,13 @@ fn a_missing_entry_file_exits_two() {
     let output = installation.rill(&["check", missing.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(stderr(&output).starts_with("rill: "), "{}", stderr(&output));
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "error[R0603]: entry '{}' is not a readable file\n",
+            missing.display()
+        )
+    );
 }
 
 #[test]
@@ -600,7 +608,10 @@ fn a_bad_option_exits_two_before_anything_is_read() {
     let installation = Installation::stage("bad-option");
     let output = installation.rill(&["check", "--bogus"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert!(stderr(&output).contains("options are not supported"));
+    assert_eq!(
+        stderr(&output),
+        "error[R0603]: command options are not supported; use 'rill --help'\n"
+    );
 }
 
 #[test]
@@ -613,9 +624,42 @@ fn a_binary_outside_an_installation_fails_without_a_pass() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(
-        stderr(&output).contains("installed bin directory"),
+        stderr(&output).starts_with("error[R0604]: ")
+            && stderr(&output).contains("installed bin directory"),
         "{}",
         stderr(&output)
+    );
+}
+
+#[test]
+fn an_expression_nested_past_the_parser_limit_exits_three_as_a_loader_limit_with_no_code() {
+    let installation = Installation::stage("loader-limit");
+    let depth = ParseLimits::default().max_nesting + 1;
+    let source = format!("let x = {}1i32{};\n", "(".repeat(depth), ")".repeat(depth));
+    let output = installation.check(&source);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        "rill: analysis is incomplete: reached the loader limit (loader work or storage budget exhausted); this is not a passed check\n"
+    );
+}
+
+#[test]
+fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_code() {
+    let installation = Installation::stage("analysis-limit");
+    let work = AnalysisLimits::default().max_work;
+    let terms = vec!["1i32"; 3000].join(" + ");
+    let output = installation.check(&format!(
+        "function total(): i32 {{ return {terms}; }}\nlet sum = total();\n"
+    ));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "rill: analysis is incomplete: reached work {work} of {work}; this is not a passed check\n"
+        )
     );
 }
 

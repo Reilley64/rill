@@ -19,17 +19,23 @@ fn rill(args: &[&str]) -> Output {
         .expect("run the rill executable")
 }
 
-fn assert_failure(output: &Output, message: &str) {
+fn assert_failure_coded(output: &Output, code: &str, message: &str) {
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
     let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 error message");
-    assert!(stderr.starts_with("rill: "), "{stderr}");
+    assert!(stderr.starts_with(&format!("error[{code}]: ")), "{stderr}");
+    assert!(!stderr.contains(" --> "), "{stderr}");
     assert!(stderr.contains(message), "{stderr}");
 }
 
+fn assert_failure(output: &Output, message: &str) {
+    assert_failure_coded(output, "R0603", message);
+}
+
 fn assert_unavailable(output: &Output, command: &str) {
-    assert_failure(
+    assert_failure_coded(
         output,
+        "R0602",
         &format!("'{command}' is not implemented in this scaffold"),
     );
     assert!(
