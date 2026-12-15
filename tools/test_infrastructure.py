@@ -823,6 +823,44 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertEqual(shared[0]["with"], {"os": "${{ matrix.os }}", "llvm": "${{ matrix.llvm }}"})
 
 
+class PullRequestTitleWorkflowTests(unittest.TestCase):
+    NAME = "Test: Pull request title"
+
+    def workflow(self):
+        return workflow_file("pr-title.yml")
+
+    def test_a_title_edit_reruns_the_check_without_the_scaffold_suite(self):
+        workflow = self.workflow()
+        self.assertEqual(workflow["on"], {"pull_request": {"types": ["opened", "edited", "reopened", "synchronize"]}})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(len(workflow["jobs"]), 1)
+        job = next(iter(workflow["jobs"].values()))
+        self.assertNotIn("strategy", job)
+        self.assertNotIn("if", job)
+        self.assertLessEqual(int(job["timeout-minutes"]), 5)
+
+    def test_the_job_name_is_the_required_status_context(self):
+        workflow = self.workflow()
+        self.assertEqual(workflow["name"], self.NAME)
+        self.assertEqual(next(iter(workflow["jobs"].values()))["name"], self.NAME)
+
+    def test_the_title_reaches_the_tool_only_through_the_environment(self):
+        job = next(iter(self.workflow()["jobs"].values()))
+        checks = [step for step in job["steps"] if "tools/check_pr_title.py" in step.get("run", "")]
+        self.assertEqual(len(checks), 1)
+        self.assertEqual(checks[0]["env"], {"TITLE": "${{ github.event.pull_request.title }}"})
+        for step in job["steps"]:
+            self.assertNotIn("${{", step.get("run", ""), step["name"])
+
+    def test_the_accepted_types_in_the_guide_are_the_tools_types(self):
+        import check_pr_title
+        guide = (doctor.ROOT / ".github/AGENTS.md").read_text()
+        section = guide.split("## Pull request titles", 1)[1].split("\n## ", 1)[0]
+        listed = re.search(r"^Accepted types: (.+)\.$", section, re.M)
+        self.assertIsNotNone(listed, "The guide has no 'Accepted types:' line")
+        self.assertEqual(re.findall(r"`([a-z]+)`", listed.group(1)), list(check_pr_title.TYPES))
+
+
 class WorkflowMatrixTests(unittest.TestCase):
     def test_only_a_label_request_selects_both_macos_profiles_instead_of_linux(self):
         for name in ["check.yml", "native.yml"]:
