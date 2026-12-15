@@ -42,7 +42,10 @@ def entries(target):
     for directory, names, files in os.walk(target):
         for name in names + files:
             path = Path(directory, name)
-            yield path, path.lstat()
+            try:
+                yield path, path.lstat()
+            except FileNotFoundError:
+                continue
 
 
 def last_written(target):
