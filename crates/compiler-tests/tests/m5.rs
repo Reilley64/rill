@@ -58,6 +58,8 @@ mod legacy_caps;
 mod legacy_mir;
 #[path = "support/limit.rs"]
 mod limit;
+#[path = "m5/limit_sweep.rs"]
+mod limit_sweep;
 #[path = "m5/load_on_use.rs"]
 mod load_on_use;
 #[path = "m5/o05_field_arithmetic.rs"]
