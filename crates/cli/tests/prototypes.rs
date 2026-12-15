@@ -140,6 +140,29 @@ impl Workspace {
         rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
 
+    fn rill_with_standard_output_null(&self, args: &[&str]) -> Output {
+        let mut command = Command::new(&self.rill);
+        command
+            .args(args)
+            .current_dir(&self.work)
+            .env("TMPDIR", &self.temporary);
+        // SAFETY: the closure calls only `open`, `dup2` and `close`, which are
+        // async-signal-safe and touch no memory of the parent.
+        unsafe {
+            command.pre_exec(|| {
+                let null = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
+                if null < 0 || libc::dup2(null, 1) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if null != 1 {
+                    libc::close(null);
+                }
+                Ok(())
+            });
+        }
+        rill_test_support::run_staged(&mut command).expect("run a staged executable")
+    }
+
     fn command_with_closed(&self, program: &Path, args: &[&str], closed: &[i32]) -> Output {
         let mut command = Command::new(program);
         command

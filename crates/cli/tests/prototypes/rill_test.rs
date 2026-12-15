@@ -584,6 +584,29 @@ fn a_report_file_that_is_standard_output_standard_error_or_an_imported_module_ex
     }
 }
 
+#[test]
+fn the_null_device_is_a_report_file_even_when_standard_output_is_the_null_device() {
+    let workspace = Workspace::new("test-jsonl-null-sink");
+    let entry = workspace.entry("main.rill", "expect true;\n");
+    for sink in ["/dev/null", "/dev//null", "/dev/../dev/null"] {
+        let output = workspace.rill_with_standard_output_null(&[
+            "test",
+            "--report-format",
+            "jsonl",
+            "--report-file",
+            sink,
+            &entry,
+        ]);
+        assert_eq!(output.status.code(), Some(0), "{sink}: {}", stderr(&output));
+        assert_eq!(
+            stderr(&output).lines().last(),
+            Some("rill: 1 discovered, 1 evaluated, 1 passed, 0 failed"),
+            "{sink}"
+        );
+        workspace.assert_no_scratch();
+    }
+}
+
 fn expectation_places(lines: &[String]) -> Vec<(String, String)> {
     lines
         .iter()
