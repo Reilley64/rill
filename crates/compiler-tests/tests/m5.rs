@@ -24,6 +24,8 @@ mod constant_branches;
 mod dead_regions;
 #[path = "m5/declaration_ordinal.rs"]
 mod declaration_ordinal;
+#[path = "m5/diagnostic_codes.rs"]
+mod diagnostic_codes;
 #[path = "m5/disposers.rs"]
 mod disposers;
 #[path = "m5/env.rs"]

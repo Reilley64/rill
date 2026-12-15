@@ -303,9 +303,9 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
                 report.bodies().findings()
             );
         };
-        assert_eq!(binary.kind.code(), Some("R0100"));
+        assert_eq!(binary.kind.code(), "R0100");
         assert_eq!(binary.site.span.bytes(), b"b + 1i32");
-        assert_eq!(operand.kind.code(), Some("R0100"));
+        assert_eq!(operand.kind.code(), "R0100");
         assert_eq!(operand.site.span.bytes(), b"b");
         assert!(primitive(operand.actual.as_ref().unwrap(), "bool"));
         assert!(primitive(operand.expected.as_ref().unwrap(), "i32"));
@@ -324,7 +324,7 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
                 report.bodies().findings()
             );
         };
-        assert_eq!(finding.kind.code(), Some("R0100"));
+        assert_eq!(finding.kind.code(), "R0100");
         assert_eq!(
             finding.site.span.bytes(),
             b"join([() => value, () => false])"
@@ -361,7 +361,7 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
                     report.bodies().findings()
                 );
             };
-            assert_eq!(finding.kind.code(), Some("R0100"));
+            assert_eq!(finding.kind.code(), "R0100");
             assert_eq!(finding.site.span.bytes(), call.as_bytes());
             let (Some(TypeTerm::Tuple(actual)), Some(TypeTerm::Tuple(expected))) =
                 (finding.actual.as_deref(), finding.expected.as_deref())

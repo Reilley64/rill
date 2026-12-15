@@ -1028,7 +1028,7 @@ fn structural_predicates_use_substituted_fields_and_the_actual_reference_contrac
             .iter()
             .map(|f| f.kind.code())
             .collect::<Vec<_>>(),
-        [Some("R0302"), Some("R0302")]
+        ["R0302", "R0302"]
     );
 }
 

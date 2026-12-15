@@ -23,7 +23,9 @@ pub(super) fn scalar(kind: ScalarFindingKind) -> &'static str {
         ScalarFindingKind::LiteralRange => "the literal is out of range for its type",
         ScalarFindingKind::NumericContext => "nothing here gives this number a type",
         ScalarFindingKind::InsufficientContext => "the type cannot be inferred here",
-        ScalarFindingKind::InvalidTarget => "this cannot be assigned to",
+        ScalarFindingKind::ErrAsValue => {
+            "Err is not a function value; write (value) => Err(value) to adapt it"
+        }
         ScalarFindingKind::TransferWithoutLoop => {
             "a break or continue must be inside a loop of the same function"
         }
@@ -35,7 +37,7 @@ pub(super) fn scalar(kind: ScalarFindingKind) -> &'static str {
             "a ? needs an owned Result or Option, which this is not"
         }
         ScalarFindingKind::GuardErrorOnOption => {
-            "an error name needs a Result, and an Option has no error"
+            "an error binding needs a Result; an Option has no error"
         }
         ScalarFindingKind::ErrCauseNotErr => "the cause of an Err must itself be an Err",
         ScalarFindingKind::MissingValue => "the name is not defined",

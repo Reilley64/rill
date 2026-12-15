@@ -54,7 +54,7 @@ fn std_types_with_private_fields_reject_brace_construction_in_user_source() {
                 .collect();
             assert_eq!(
                 findings,
-                [(ScalarFindingKind::PrivateValue, Some("R0401"), true)],
+                [(ScalarFindingKind::PrivateValue, "R0401", true)],
                 "{name}"
             );
         },

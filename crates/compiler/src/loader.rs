@@ -273,7 +273,7 @@ pub struct PrivacyWitness {
 
 #[derive(Clone, Debug)]
 pub struct Finding {
-    pub code: Option<&'static str>,
+    pub code: &'static str,
     pub span: Option<Span>,
     pub message: String,
     pub candidates: Vec<Candidate>,

@@ -109,6 +109,17 @@ pub enum DeclarationIssue<'g> {
     },
 }
 
+impl DeclarationIssue<'_> {
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::DuplicateMembers { .. } => Some("R0403"),
+            Self::PreludeSignature { .. } => Some("R0602"),
+            Self::InlineCycle { .. } => Some("R0406"),
+            Self::UnknownLayout { .. } => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct LayoutStep<'g> {
     pub origin: &'g DeclarationId,

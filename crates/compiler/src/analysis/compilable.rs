@@ -11,7 +11,6 @@
 pub mod capability;
 pub mod messages;
 
-use super::conversions::RegistrationIssueKind;
 use super::declarations::Budget;
 use super::ordinary::DeclarationIssue;
 use super::{
@@ -39,6 +38,7 @@ type Work<T> = Result<T, ()>;
 /// yet. It is not a source error: report it for [`Blocker::Incomplete`] under
 /// driver status 1, with the blocking span.
 pub const UNSUPPORTED_SHAPE: &str = "R0605";
+const CLOSED_CONSTRUCTOR_REPLACED: &str = "R0503";
 
 /// The answer to "may this program be compiled?".
 #[derive(Debug)]
@@ -70,18 +70,17 @@ pub enum Blocker<'r, 'g> {
     /// locate. A typed report that could not finish but published located
     /// findings blocks here too: a finding is never reported as
     /// [`UNSUPPORTED_SHAPE`]. Every kind of finding typed analysis rejects on
-    /// is located, a finding the language gives no code included.
+    /// is located.
     TypedRejected { findings: Vec<TypedFinding<'g>> },
     /// Typed analysis could not finish and published no site to name. Report
     /// it as an incomplete analysis, not as [`UNSUPPORTED_SHAPE`].
     TypedUnlocated { core_blockers: Vec<CoreBlocker> },
 }
 
-/// A finding of typed analysis: its code, where it is and what it is. A
-/// finding the language gives no code has none, and is reported without one.
+/// A finding of typed analysis: its code, where it is and what it is.
 #[derive(Debug)]
 pub struct TypedFinding<'g> {
-    pub code: Option<&'static str>,
+    pub code: &'static str,
     pub site: Place<'g>,
     pub description: &'static str,
 }
@@ -377,7 +376,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: None,
+                code: finding.kind.code(),
                 site: Place {
                     module: finding.module,
                     span: finding.span,
@@ -391,7 +390,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: Some(finding.code()),
+                code: finding.code(),
                 site: finding.site.into(),
                 description: messages::interface(finding.kind),
             },
@@ -402,7 +401,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: Some(discard.code()),
+                code: discard.code(),
                 site: discard.discard.into(),
                 description: messages::discard(discard.kind),
             },
@@ -410,6 +409,9 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
     }
     for issue in declaration_issues {
         budget.step(1)?;
+        let Some(code) = issue.code() else {
+            continue;
+        };
         match issue {
             DeclarationIssue::DuplicateMembers { members, .. } => {
                 for member in members.iter().skip(1) {
@@ -417,7 +419,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: None,
+                            code,
                             site: declaration_place(member),
                             description: messages::DUPLICATE_MEMBER,
                         },
@@ -428,7 +430,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: None,
+                    code,
                     site: declaration_place(declaration),
                     description: messages::PRELUDE_SIGNATURE,
                 },
@@ -439,7 +441,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                         &mut findings,
                         budget,
                         TypedFinding {
-                            code: Some("R0406"),
+                            code,
                             site: declaration_place(step.member),
                             description: messages::INLINE_CYCLE,
                         },
@@ -453,14 +455,14 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
         budget.step(1)?;
         for issue in &family.issues {
             budget.step(1)?;
-            if issue.kind == RegistrationIssueKind::IncompleteSignature {
+            let Some(code) = issue.kind.code() else {
                 continue;
-            }
+            };
             add(
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: issue.kind.code(),
+                    code,
                     site: Place {
                         module: &issue.declaration.module,
                         span: issue.span,
@@ -483,7 +485,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
             &mut findings,
             budget,
             TypedFinding {
-                code: Some(code),
+                code,
                 site: declaration_place(implementation),
                 description: messages::OVERLAP,
             },
@@ -496,7 +498,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: Some(overlap.code()),
+                    code: overlap.code(),
                     site: declaration_place(overlap.implementation),
                     description: messages::OVERLAP,
                 },
@@ -519,7 +521,7 @@ fn typed_findings<'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Vec<
                 &mut findings,
                 budget,
                 TypedFinding {
-                    code: None,
+                    code: CLOSED_CONSTRUCTOR_REPLACED,
                     site: Place {
                         module: &module.key,
                         span: &module.syntax.nodes[registration.signature_node].span,
