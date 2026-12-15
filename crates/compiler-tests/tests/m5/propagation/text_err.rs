@@ -82,7 +82,8 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
         |_, module, receipt, typed| {
             let role = typed.result_role().unwrap();
             let pin = role.representation.unwrap().storage_source;
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert!(graph.findings().is_empty());
             let lower = |name: &str| {
                 let decl = module
@@ -90,8 +91,9 @@ fn string_error_is_forwarded_unchanged_and_the_held_error_is_retired_once() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report =
-                    lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+                let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(
                     report.completion(),
                     Completion::Checked,
@@ -512,19 +514,20 @@ fn string_error_cases_keep_their_outcomes_at_exact_caps() {
                     Outcome::Rejected(..) => Completion::SourceRejected,
                     Outcome::Blocked(_) => Completion::Incomplete,
                 };
-                let run = |cap| lower_body(receipt, module, &f.id, cap).unwrap();
+                let run_raw = |cap| lower_body(receipt, module, &f.id, cap).unwrap();
+                let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
                 let (exact, short) = limits(targeted);
                 let target = run(exact);
                 assert_eq!(target.completion(), expected, "{source}");
                 crate::limit::assert_stats(&target, targeted, source);
                 assert_eq!(target.mir().is_some(), expected == Completion::Checked);
                 for cap in short {
-                    let limited = run(cap);
+                    let limited = run_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
                 if source.contains(BRANCHING_CASE) {
                     let (old_targeted, old_whole) = BRANCHING_CASE_BEFORE_THE_DIVERGENCE_WALK;
-                    crate::limit::assert_body_limit(&run(limits(old_targeted).0));
+                    crate::limit::assert_body_limit(&run_raw(limits(old_targeted).0));
                     crate::limit::assert_graph_limit(&analyze_ownership(
                         receipt,
                         limits(old_whole).0,
@@ -533,7 +536,8 @@ fn string_error_cases_keep_their_outcomes_at_exact_caps() {
                 assert_pre_equality_graph_cap(receipt, pre_equality);
                 assert_old_graph_cap(receipt, old);
                 let (exact, short) = limits(whole);
-                let graph = analyze_ownership(receipt, exact);
+                let graph =
+                    analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
                 crate::limit::assert_stats(&graph, whole, source);
                 let root = graph
                     .roots()

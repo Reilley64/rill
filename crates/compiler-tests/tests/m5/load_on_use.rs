@@ -61,7 +61,8 @@ fn assert_pinned(
         crate::limit::assert_typed_limit(&analyze_typed(graph, limits(short)));
     }
     let receipt = report.receipt().expect("typed receipt");
-    let report = analyze_ownership(&receipt, limits(ownership));
+    let report = analyze_ownership(&receipt, limits(ownership))
+        .expect_finished("the ownership run finishes");
     assert_eq!(
         report.completion(),
         GraphCompletion::Incomplete,
@@ -390,7 +391,8 @@ fn a_standard_module_that_nothing_uses_moves_no_pin() {
                 let typed = analyze_typed(&graph, AnalysisLimits::default())
                     .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 (
                     standard_paths(&graph)
                         .into_iter()
@@ -513,7 +515,8 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                 let typed = analyze_typed(&graph, AnalysisLimits::default())
                     .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let before = statistics((185093, 4091, 5));
                 crate::limit::assert_graph_limit(&analyze_ownership(
                     &receipt,
@@ -560,7 +563,8 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                     BodyOwner::Declaration(&append.id),
                     AnalysisLimits::default(),
                 )
-                .unwrap();
+                .unwrap()
+                .expect_finished("the root lowering finishes");
                 assert!(alone.statistics().max_depth <= before.max_depth);
                 super::roots::assert_limits(
                     &receipt,
@@ -586,7 +590,8 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                 let typed = analyze_typed(&graph, AnalysisLimits::default())
                     .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let before = statistics((186949, 4249, 5));
                 crate::limit::assert_graph_limit(&analyze_ownership(
                     &receipt,
@@ -632,7 +637,8 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                             root.owner(),
                             AnalysisLimits::default(),
                         )
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
                         assert!(alone.statistics().max_depth <= before.max_depth, "{name}");
                         (name, root.completion())
                     })

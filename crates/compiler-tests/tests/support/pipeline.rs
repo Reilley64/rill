@@ -117,7 +117,8 @@ fn outcome(request: InstalledRequest, app: &Path) -> Outcome {
     let typed =
         analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let graph = typed.receipt().map(|receipt| {
-        let report = analyze_ownership(&receipt, AnalysisLimits::default());
+        let report = analyze_ownership(&receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         let roots = report
             .roots()
             .iter()

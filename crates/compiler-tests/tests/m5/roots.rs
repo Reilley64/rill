@@ -101,7 +101,9 @@ fn named<'g>(module: &'g loader::Module, name: &str) -> &'g Declaration {
 
 fn checked_entry(receipt: &TypedReceipt<'_, '_>, main: &loader::Module) {
     let entry = named(main, "entryControl");
-    let report = lower_body(receipt, main, &entry.id, AnalysisLimits::default()).unwrap();
+    let report = lower_body(receipt, main, &entry.id, AnalysisLimits::default())
+        .unwrap()
+        .expect_finished("the body lowering finishes");
     assert_eq!(report.completion(), Completion::Checked);
     assert!(report.mir().is_some());
 }
@@ -155,7 +157,9 @@ pub(super) fn assert_limits(
         max_entries: entries,
         max_depth,
     };
-    let exact = lower_root(receipt, module, owner, limits).unwrap();
+    let exact = lower_root(receipt, module, owner, limits)
+        .unwrap()
+        .expect_finished("the root lowering finishes");
     crate::limit::assert_stats(&exact, stats, "");
     assert_eq!(exact.completion(), report.completion());
     assert_eq!(exact.mir().is_some(), report.mir().is_some());
@@ -184,9 +188,6 @@ pub(super) fn assert_limits(
     {
         let result = lower_root(receipt, module, owner, short).unwrap();
         crate::limit::assert_body_limit(&result);
-        assert!(
-            result.findings().is_empty() && result.mir().is_none() && result.blocked_at().is_none()
-        );
     }
 }
 
@@ -197,7 +198,9 @@ fn imported_startup_is_a_lexical_root_in_both_modes() {
     fixture(test, &[HELPER, &reuse], |index, _, graph, receipt, _| {
         let (main, helper) = app_modules(graph);
         let owner = BodyOwner::Startup;
-        let report = lower_root(receipt, helper, owner, AnalysisLimits::default()).unwrap();
+        let report = lower_root(receipt, helper, owner, AnalysisLimits::default())
+            .unwrap()
+            .expect_finished("the root lowering finishes");
         assert_limits(
             receipt,
             helper,
@@ -249,7 +252,8 @@ fn startup_cleanup_is_attributed_to_the_last_reached_statement() {
                 BodyOwner::Startup,
                 AnalysisLimits::default(),
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the root lowering finishes");
             assert_eq!(report.completion(), Completion::Checked, "{report:?}");
             let mir = report.mir().unwrap();
             let sites: Vec<_> = straight_blocks(mir, mir.entry)
@@ -293,7 +297,9 @@ fn unused_canonical_plain_implementation_is_a_root() {
                 Err(QueryError::InvalidRequest)
             ));
             let owner = BodyOwner::Declaration(&implementation.id);
-            let report = lower_root(receipt, helper, owner, limits).unwrap();
+            let report = lower_root(receipt, helper, owner, limits)
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_limits(
                 receipt,
                 helper,
@@ -339,7 +345,9 @@ fn expectation_checks_its_reached_helper_before_publishing_mir() {
                 Err(QueryError::InvalidRequest)
             ));
             let owner = BodyOwner::Declaration(&expectation.id);
-            let report = lower_root(receipt, helper, owner, limits).unwrap();
+            let report = lower_root(receipt, helper, owner, limits)
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_limits(
                 receipt,
                 helper,
@@ -367,7 +375,8 @@ fn expectation_checks_its_reached_helper_before_publishing_mir() {
                 BodyOwner::Declaration(&main_expectation.id),
                 limits,
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the root lowering finishes");
             assert_eq!(
                 independent.completion(),
                 Completion::Checked,
@@ -414,12 +423,16 @@ expect ((Decision {{ allowed: false, text: "scratch" }}).allowed);
         |_, _, graph, receipt, typed| {
             let (main, helper) = app_modules(graph);
             let limits = AnalysisLimits::default();
-            let empty = lower_root(receipt, main, BodyOwner::Startup, limits).unwrap();
+            let empty = lower_root(receipt, main, BodyOwner::Startup, limits)
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             let mir = empty.mir().expect("empty startup has a checked exit");
             assert_eq!(mir.blocks.len(), 1);
             assert_eq!(mir.blocks[mir.entry].terminator, Terminator::FinishStartup);
 
-            let startup = lower_root(receipt, helper, BodyOwner::Startup, limits).unwrap();
+            let startup = lower_root(receipt, helper, BodyOwner::Startup, limits)
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             let mir = startup.mir().expect("startup has a checked exit");
             let path = straight_blocks(mir, mir.entry);
             assert!(
@@ -455,7 +468,8 @@ expect ((Decision {{ allowed: false, text: "scratch" }}).allowed);
                     ..limits
                 },
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the root lowering finishes");
             assert_eq!(result.completion(), Completion::Checked, "{result:?}");
             let mir = result.mir().unwrap();
             let path = straight_blocks(mir, mir.entry);
@@ -492,8 +506,9 @@ expect ((Decision {{ allowed: false, text: "scratch" }}).allowed);
                 .unwrap();
             for (module, id) in [(helper, &disposer.declaration), (std_module, &provider.id)] {
                 let body = module.declarations.iter().find(|d| d.id == *id).unwrap();
-                let result =
-                    lower_root(receipt, module, BodyOwner::Declaration(&body.id), limits).unwrap();
+                let result = lower_root(receipt, module, BodyOwner::Declaration(&body.id), limits)
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(result.completion(), Completion::Incomplete, "{result:?}");
                 assert!(result.mir().is_none() && result.findings().is_empty());
                 let blocker = result.blocked_at().unwrap();
@@ -519,7 +534,8 @@ fn startup_cleanup_blocker_points_to_the_last_startup_statement() {
                 BodyOwner::Startup,
                 AnalysisLimits::default(),
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the root lowering finishes");
             assert_eq!(result.completion(), Completion::Incomplete);
             assert!(result.mir().is_none() && result.findings().is_empty());
             assert_eq!(result.blocked_at().unwrap().span.bytes(), b"b[0] = &a[1];");

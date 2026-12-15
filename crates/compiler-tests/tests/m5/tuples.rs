@@ -29,13 +29,16 @@ fn named_nested_tuple_leaf_transfers_keep_the_sibling_live_at_the_join() {
             }
         "#,
         |_, module, receipt| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let declaration = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let report = check("split", AnalysisLimits::default());
             let mir = report.mir().unwrap_or_else(|| {
@@ -140,7 +143,7 @@ fn named_nested_tuple_leaf_transfers_keep_the_sibling_live_at_the_join() {
                     ..exact
                 },
             ] {
-                let limited = check("split", short);
+                let limited = check_raw("split", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -202,7 +205,7 @@ fn nested_tuple_leaf_replacement_repairs_joins_and_backedges() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name| {
+            let lower_raw = |name| {
                 let declaration = module
                     .declarations
                     .iter()
@@ -210,6 +213,7 @@ fn nested_tuple_leaf_replacement_repairs_joins_and_backedges() {
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, AnalysisLimits::default()).unwrap()
             };
+            let lower = |name| lower_raw(name).expect_finished("the body lowering finishes");
             let checked = |name| {
                 let report = lower(name);
                 assert!(
@@ -394,13 +398,16 @@ fn whole_nested_tuple_moves_preserve_initialization_at_scope_exit() {
             }
         "#,
         |_, module, receipt| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let declaration = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let split = lower("split");
@@ -482,7 +489,7 @@ fn whole_nested_tuple_moves_preserve_initialization_at_scope_exit() {
                 ..exact
             };
             assert!(check("giveBare", depth).mir().is_some());
-            let grouped = check("give", depth);
+            let grouped = check_raw("give", depth);
             crate::limit::assert_body_limit(&grouped);
             for short in [
                 AnalysisLimits {
@@ -494,7 +501,7 @@ fn whole_nested_tuple_moves_preserve_initialization_at_scope_exit() {
                     ..exact
                 },
             ] {
-                let limited = check("give", short);
+                let limited = check_raw("give", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -567,7 +574,7 @@ fn whole_nested_tuple_replacement_cleans_only_live_storage() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name| {
+            let lower_raw = |name| {
                 let declaration = module
                     .declarations
                     .iter()
@@ -575,6 +582,7 @@ fn whole_nested_tuple_replacement_cleans_only_live_storage() {
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, AnalysisLimits::default()).unwrap()
             };
+            let lower = |name| lower_raw(name).expect_finished("the body lowering finishes");
             let replace = lower("replace");
             let mir = replace.mir().unwrap_or_else(|| {
                 panic!(
@@ -780,7 +788,8 @@ fn whole_nested_tuple_transfers_do_not_open_general_places_or_values() {
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none(), "{name}");
                 assert_eq!(
@@ -858,7 +867,7 @@ fn fixed_tuple_places_preserve_initialization_and_order() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower = |name| {
+            let lower_raw = |name| {
                 lower_body(
                     receipt,
                     module,
@@ -867,6 +876,7 @@ fn fixed_tuple_places_preserve_initialization_and_order() {
                 )
                 .unwrap()
             };
+            let lower = |name| lower_raw(name).expect_finished("the body lowering finishes");
 
             let split = lower("split");
             let mir = split
@@ -929,8 +939,9 @@ fn fixed_tuple_places_preserve_initialization_and_order() {
                 max_entries: constructed.statistics().entries,
                 ..AnalysisLimits::default()
             };
-            let check =
+            let check_raw =
                 |limits| lower_body(receipt, module, &declaration("construct").id, limits).unwrap();
+            let check = |limits| check_raw(limits).expect_finished("the body lowering finishes");
             assert!(check(limits).mir().is_some());
             for short in [
                 AnalysisLimits {
@@ -942,7 +953,7 @@ fn fixed_tuple_places_preserve_initialization_and_order() {
                     ..limits
                 },
             ] {
-                let limited = check(short);
+                let limited = check_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
             let restored = lower("restore");
@@ -1168,13 +1179,16 @@ fn fixed_tuple_loans_track_exact_members_without_proving_disjointness() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let declaration = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let check = |name| lower(name, AnalysisLimits::default());
             let shared = check("shared");
@@ -1364,7 +1378,7 @@ fn fixed_tuple_loans_track_exact_members_without_proving_disjointness() {
                     ..limits
                 },
             ] {
-                let limited = lower("groupedCycle", short);
+                let limited = lower_raw("groupedCycle", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1564,8 +1578,11 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let resumes = check("resumes");
             let mir = resumes
@@ -1619,7 +1636,7 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
                     ..limits
                 },
             ] {
-                let limited = lower("explicitChain", short);
+                let limited = lower_raw("explicitChain", short);
                 crate::limit::assert_body_limit(&limited);
             }
             assert!(
@@ -1873,7 +1890,10 @@ fn direct_nested_exclusive_tuple_calls_keep_the_incoming_restriction() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let returns = lower("returns", default);
             let mir = returns
@@ -2001,7 +2021,7 @@ fn direct_nested_exclusive_tuple_calls_keep_the_incoming_restriction() {
                 assert_eq!(wider.statistics().entries, base.statistics().entries);
                 assert_eq!(wider.statistics().max_depth, base.statistics().max_depth);
             }
-            assert_exact_tuple_call_limits(&resumes, |limits| lower("resumes", limits));
+            assert_exact_tuple_call_limits(&resumes, |limits| lower_raw("resumes", limits));
         },
     );
 }
@@ -2079,7 +2099,10 @@ fn unary_pipes_reborrow_one_incoming_nested_exclusive_descriptor() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let returns = lower("returns", default);
             let mir = returns
@@ -2161,14 +2184,19 @@ fn unary_pipes_reborrow_one_incoming_nested_exclusive_descriptor() {
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), at, "{name}");
             }
-            assert_exact_tuple_call_limits(&resumes, |limits| lower("resumes", limits));
+            assert_exact_tuple_call_limits(&resumes, |limits| lower_raw("resumes", limits));
         },
     );
 }
 
 fn assert_exact_tuple_call_limits<'g>(
     report: &compiler::analysis::ownership::Report<'g>,
-    lower: impl Fn(AnalysisLimits) -> compiler::analysis::ownership::Report<'g>,
+    lower: impl Fn(
+        AnalysisLimits,
+    ) -> compiler::analysis::Run<
+        compiler::analysis::ownership::Report<'g>,
+        compiler::analysis::ownership::LimitedBody,
+    >,
 ) {
     let statistics = report.statistics();
     let exact = AnalysisLimits {
@@ -2176,7 +2204,12 @@ fn assert_exact_tuple_call_limits<'g>(
         max_entries: statistics.entries,
         max_depth: statistics.max_depth,
     };
-    assert!(lower(exact).mir().is_some());
+    assert!(
+        lower(exact)
+            .expect_finished("the body lowering finishes")
+            .mir()
+            .is_some()
+    );
     for short in [
         AnalysisLimits {
             max_work: exact.max_work - 1,
@@ -2191,8 +2224,7 @@ fn assert_exact_tuple_call_limits<'g>(
             ..exact
         },
     ] {
-        let limited = lower(short);
-        crate::limit::assert_body_limit(&limited);
+        crate::limit::assert_body_limit(&lower(short));
     }
 }
 
@@ -2297,7 +2329,10 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             for (name, piped, expected_callee, source) in [
                 (
@@ -2441,7 +2476,7 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
             }
-            assert_exact_tuple_call_limits(&releases, |limits| lower("releases", limits));
+            assert_exact_tuple_call_limits(&releases, |limits| lower_raw("releases", limits));
         },
     );
 }
@@ -2557,7 +2592,10 @@ fn nested_tuple_calls_keep_each_staged_parent_restriction() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let first_parameter = b"first: &mut [[bool, string], i32]".as_slice();
             let second_parameter = b"second: &mut [[bool, string], i32]".as_slice();
@@ -2739,7 +2777,7 @@ fn nested_tuple_calls_keep_each_staged_parent_restriction() {
                     assert_eq!(wider.max_depth, base.max_depth);
                 }
             }
-            assert_exact_tuple_call_limits(&releases, |limits| lower("releases", limits));
+            assert_exact_tuple_call_limits(&releases, |limits| lower_raw("releases", limits));
         },
     );
 }
@@ -2821,8 +2859,11 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let caller = check("caller");
             let mir = caller
@@ -2861,7 +2902,7 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                     ..limits
                 },
             ] {
-                let limited = lower("caller", short);
+                let limited = lower_raw("caller", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let narrow = check("callNarrow");
@@ -3088,8 +3129,11 @@ fn tuple_calls_with_leaf_arguments_keep_all_possible_backing() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let forward = check("forward");
             let mir = forward
@@ -3133,7 +3177,7 @@ fn tuple_calls_with_leaf_arguments_keep_all_possible_backing() {
                     ..limits
                 },
             ] {
-                let limited = lower("forward", short);
+                let limited = lower_raw("forward", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let resumes = check("resumes");
@@ -3327,8 +3371,11 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let shared = check("sharedSame");
             let mir = shared
@@ -3407,7 +3454,7 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
                     ..limits
                 },
             ] {
-                let limited = lower("distinct", short);
+                let limited = lower_raw("distinct", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let mixed = check("nestedAndFlat");
@@ -3555,8 +3602,11 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let forward = check("forward");
             let mir = forward
@@ -3601,7 +3651,7 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
                     ..limits
                 },
             ] {
-                let limited = lower("forward", short);
+                let limited = lower_raw("forward", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let bare = check("bare");

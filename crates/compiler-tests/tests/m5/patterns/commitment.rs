@@ -15,13 +15,16 @@ fn grouped_record_fields_keep_the_named_initializer_budget() {
         }
     "#,
         |_, module, receipt| {
-            let run = |name: &str, limits| {
+            let run_raw = |name: &str, limits| {
                 let d = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &d.id, limits).unwrap()
+            };
+            let run = |name: &str, limits| {
+                run_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let good = run(
                 "supported",
@@ -36,7 +39,7 @@ fn grouped_record_fields_keep_the_named_initializer_budget() {
                 run("unsupported", AnalysisLimits::default()).completion(),
                 Completion::Incomplete
             );
-            let short = run(
+            let short = run_raw(
                 "unsupported",
                 AnalysisLimits {
                     max_depth: good.statistics().max_depth,
@@ -106,7 +109,10 @@ fn interrupted_record_commits_binders_only_on_success() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let run = |name, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
+            let run_raw =
+                |name, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
+            let run =
+                |name, limits| run_raw(name, limits).expect_finished("the body lowering finishes");
             let default = AnalysisLimits::default();
             for (name, max_work, max_entries) in [
                 ("directTotal", 10986, 2216),
@@ -126,7 +132,8 @@ fn interrupted_record_commits_binders_only_on_success() {
                     "{name}"
                 );
             }
-            let graph = analyze_ownership(receipt, default);
+            let graph =
+                analyze_ownership(receipt, default).expect_finished("the ownership run finishes");
             let root = |name| {
                 graph
                     .roots()
@@ -387,7 +394,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                 max_depth: direct.statistics().max_depth,
                 ..default
             };
-            let short = run("grouped", grouped_depth);
+            let short = run_raw("grouped", grouped_depth);
             crate::limit::assert_body_limit(&short);
             for (name, read, prior) in [
                 (
@@ -459,7 +466,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                     ..exact
                 },
             ] {
-                let r = run("directInterrupt", lim);
+                let r = run_raw("directInterrupt", lim);
                 crate::limit::assert_body_limit(&r);
             }
         },

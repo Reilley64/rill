@@ -48,7 +48,8 @@ fn check(
             verify(
                 graph,
                 typed,
-                &analyze_ownership(receipt, AnalysisLimits::default()),
+                &analyze_ownership(receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes"),
             );
         },
     );
@@ -486,7 +487,8 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
             if request.test_mode {
                 return;
             }
-            let full = analyze_ownership(receipt, AnalysisLimits::default());
+            let full = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let stats = full.statistics();
             compilable(rule(graph, typed, &full));
             let exact = AnalysisLimits {
@@ -494,7 +496,11 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            compilable(rule(graph, typed, &analyze_ownership(receipt, exact)));
+            compilable(rule(
+                graph,
+                typed,
+                &analyze_ownership(receipt, exact).expect_finished("the ownership run finishes"),
+            ));
             for short in [
                 AnalysisLimits {
                     max_work: stats.work - 1,
@@ -511,11 +517,12 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
             ] {
                 let limited = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&limited);
-                let Blocker::ResourceLimit { statistics } = blocked(rule(graph, typed, &limited))
+                let Blocker::ResourceLimit { statistics } =
+                    blocked(ProgramAnalysis::new(graph, typed, short).compilability())
                 else {
                     panic!("expected ResourceLimit")
                 };
-                assert_eq!(statistics, limited.statistics());
+                assert_eq!(statistics, limited.as_limited().unwrap().statistics());
             }
         },
     );
@@ -665,7 +672,8 @@ fn assert_rule_cost(
         if matches!(verdict, Verdict::Incomplete(_)) {
             assert_no_source_finding(graph, typed);
         }
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         assert_cost(
             |limits| outcome(compilable_program(graph, typed, &report, limits)),
             verdict,
@@ -690,7 +698,8 @@ fn assert_test_rule_cost(
         if matches!(verdict, Verdict::Incomplete(_)) {
             assert_no_source_finding(graph, typed);
         }
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         assert_cost(
             |limits| test_outcome(compilable_tests(graph, typed, &report, limits)),
             verdict,
@@ -1324,7 +1333,8 @@ fn the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_use
         &main,
         &[""],
         |_, _, graph, receipt, typed| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let program = compilable(rule(graph, typed, &report));
             assert_eq!(program.startup().site().module.path, "main.rill");
             let functions: Vec<_> = program

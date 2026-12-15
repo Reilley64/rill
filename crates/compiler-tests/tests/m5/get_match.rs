@@ -217,7 +217,8 @@ fn the_name_selection_reaches_checked_as_one_ordered_sequence_through_the_std_ge
         "get_match::the_name_selection_reaches_checked_as_one_ordered_sequence_through_the_std_get",
         &[&source],
         |_, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             assert_eq!(
@@ -273,7 +274,8 @@ fn the_std_get_and_first_implementations_are_proved_roots_that_call_the_lookup_b
         "get_match::the_std_get_and_first_implementations_are_proved_roots_that_call_the_lookup_bridge",
         &[&source],
         |_, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let get = root_named(&report, "implement<T> get");
             assert_eq!(get.completion(), Completion::Checked);
             assert_eq!(
@@ -311,8 +313,9 @@ fn the_std_get_and_first_implementations_are_proved_roots_that_call_the_lookup_b
                 let BodyOwner::Declaration(id) = root.owner() else {
                     unreachable!()
                 };
-                let targeted =
-                    lower_root(receipt, module, root.owner(), AnalysisLimits::default()).unwrap();
+                let targeted = lower_root(receipt, module, root.owner(), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked, "{id:?}");
                 assert_eq!(
                     trace(graph, &report, targeted.mir().unwrap()),
@@ -459,7 +462,8 @@ fn grouped_and_scoped_selections_are_checked_and_add_depth_once_per_layer() {
         &sources,
         |index, graph, receipt| {
             let form = &FORMS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(
                 startup(&report).completion(),
                 Completion::Checked,
@@ -501,7 +505,8 @@ fn a_string_list_literal_is_an_owner_cleaned_at_scope_end_in_one_ordered_list() 
         "get_match::a_string_list_literal_is_an_owner_cleaned_at_scope_end_in_one_ordered_list",
         &sources,
         |index, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked, "{index}");
             let expected = lines(&[
@@ -533,7 +538,8 @@ fn code_after_a_diverging_statement_grants_no_owner_and_no_lookup() {
         "get_match::code_after_a_diverging_statement_grants_no_owner_and_no_lookup",
         &[&source],
         |_, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             assert_eq!(
@@ -558,7 +564,8 @@ fn a_borrow_static_carries_the_literal_it_borrows() {
         "get_match::a_borrow_static_carries_the_literal_it_borrows",
         &[&source],
         |_, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             let statics: Vec<_> = root
@@ -595,7 +602,8 @@ fn the_get_call_carries_the_typed_substitution_of_its_family() {
         "get_match::the_get_call_carries_the_typed_substitution_of_its_family",
         &[&source],
         |_, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(
                 instances(graph, startup(&report)),
                 lines(&["<&List<string>, u64, &string>"])
@@ -642,7 +650,8 @@ fn name_depends_on_arguments_so_arguments_outlives_the_last_use_of_name() {
         &sources,
         |index, _, receipt| {
             let (name, _, finding) = LOANS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let findings: Vec<_> = report
                 .findings()
                 .iter()
@@ -685,7 +694,8 @@ fn a_named_arm_keeps_the_match_unadmitted_once_the_owner_and_the_lookup_are() {
         "get_match::a_named_arm_keeps_the_match_unadmitted_once_the_owner_and_the_lookup_are",
         &[&source],
         |_, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Incomplete);
             assert_eq!(

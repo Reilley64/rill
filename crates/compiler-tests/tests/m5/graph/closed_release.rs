@@ -34,7 +34,8 @@ fn duplicate_disposal_keeps_the_first_release_as_related_evidence() {
         "graph::closed_release::duplicate_disposal_keeps_the_first_release_as_related_evidence",
         &sources,
         |case, _, graph, receipt, _| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
             let [finding] = report.findings() else {
                 panic!("{:?}", report.findings())
@@ -77,7 +78,8 @@ fn duplicate_disposal_keeps_the_first_release_as_related_evidence() {
                 callers[case].owner(),
                 AnalysisLimits::default(),
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the root lowering finishes");
             assert_eq!(targeted.completion(), Completion::SourceRejected);
             assert!(targeted.mir().is_none());
             let [direct] = targeted.findings() else {
@@ -109,7 +111,8 @@ function moved(text: string): void { let taken = text; dispose(text); }
 function loaned(text: string): void { let view = &text; dispose(text); let again = view; }
 "#,
         |_, _, receipt, _| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
             let edges = |prefix: &[u8]| {
                 root(&report, prefix)
@@ -225,7 +228,8 @@ fn imported_text_disposal_closes_only_the_ordinary_caller_edges() {
         "graph::closed_release::imported_text_disposal_closes_only_the_ordinary_caller_edges",
         &[TEXT],
         |_, _, graph, receipt, _| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let helper = graph
                 .modules()
                 .iter()
@@ -234,7 +238,9 @@ fn imported_text_disposal_closes_only_the_ordinary_caller_edges() {
             let [startup, function, expectation] = imported_roots(&report);
             for caller in [startup, function, expectation] {
                 let targeted =
-                    lower_root(receipt, helper, caller.owner(), AnalysisLimits::default()).unwrap();
+                    lower_root(receipt, helper, caller.owner(), AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked);
                 assert_eq!(
                     caller.ordinary_completion(),
@@ -308,10 +314,12 @@ fn implicit_guard_release_closes_the_ordinary_root() {
         "graph::closed_release::implicit_guard_release_closes_the_ordinary_root",
         "function implicit(lock: LockGuard<i32>): void {}",
         |_, module, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let implicit = root(&report, b"function implicit");
-            let targeted =
-                lower_root(receipt, module, implicit.owner(), AnalysisLimits::default()).unwrap();
+            let targeted = lower_root(receipt, module, implicit.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(targeted.completion(), Completion::Checked);
             let expected = vec![("release", "lock: LockGuard<i32>".to_string())];
             assert_eq!(cleanup_sequence(targeted.mir().unwrap()), expected);
@@ -369,7 +377,8 @@ fn implicit_guard_release_closes_the_ordinary_root() {
                 },
                 "",
             );
-            let replay = analyze_ownership(receipt, exact);
+            let replay =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(replay.completion(), GraphCompletion::Incomplete);
             assert_eq!(
                 root(&replay, b"function implicit").ordinary_completion(),
@@ -472,7 +481,8 @@ fn assert_two_releases(
             max_entries: graph_entries,
             max_depth: graph_depth,
         };
-        let report = analyze_ownership(receipt, exact);
+        let report =
+            analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
         crate::limit::assert_stats(
             &report,
             Statistics {
@@ -511,7 +521,9 @@ fn assert_two_releases(
             max_entries: entries,
             max_depth,
         };
-        let targeted = lower_root(receipt, module, root.owner(), exact).unwrap();
+        let targeted = lower_root(receipt, module, root.owner(), exact)
+            .unwrap()
+            .expect_finished("the root lowering finishes");
         assert_eq!(targeted.completion(), Completion::Checked);
         assert_eq!(
             targeted.statistics(),
@@ -570,7 +582,8 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                 max_entries: 4_994,
                 max_depth: 5,
             };
-            let report = analyze_ownership(receipt, exact);
+            let report =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             crate::limit::assert_stats(
                 &report,
                 Statistics {
@@ -606,7 +619,9 @@ fn implicit_guard_siblings_keep_their_parent_caps() {
                     max_entries: entries,
                     max_depth: 0,
                 };
-                let target = lower_body(receipt, module, id, exact).unwrap();
+                let target = lower_body(receipt, module, id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(target.completion(), Completion::Incomplete);
                 assert_eq!(
                     target.statistics(),
@@ -646,10 +661,12 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
         "graph::closed_release::implicit_guard_binding_release_keeps_its_parent_caps",
         "function local(lock: LockGuard<i32>): void { let held = lock; }",
         |_, module, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let local = root(&report, b"function local");
-            let targeted =
-                lower_root(receipt, module, local.owner(), AnalysisLimits::default()).unwrap();
+            let targeted = lower_root(receipt, module, local.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(targeted.completion(), Completion::Checked);
             crate::limit::assert_stats(
                 &targeted,
@@ -674,7 +691,8 @@ fn implicit_guard_binding_release_keeps_its_parent_caps() {
                 },
                 "",
             );
-            let replay = analyze_ownership(receipt, exact);
+            let replay =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(replay.statistics(), report.statistics());
             for report in [&report, &replay] {
                 assert_eq!(report.completion(), GraphCompletion::Incomplete);
@@ -732,15 +750,17 @@ function projected(parcel: Parcel): void {{ dispose(parcel.text); }}
         &source,
         &[HELPER],
         |_, _, graph, receipt, _| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let main = graph
                 .modules()
                 .iter()
                 .find(|m| m.key.path == "main.rill")
                 .unwrap();
             let caller = root(&report, b"function releases");
-            let targeted =
-                lower_root(receipt, main, caller.owner(), AnalysisLimits::default()).unwrap();
+            let targeted = lower_root(receipt, main, caller.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(targeted.completion(), Completion::Checked);
             assert!(targeted.mir().is_some());
             assert_eq!(caller.ordinary_completion(), Completion::Checked);
@@ -763,8 +783,9 @@ function projected(parcel: Parcel): void {{ dispose(parcel.text); }}
                         && *implementation == edge.declaration && *selected == entry)
         )));
             let projected = root(&report, b"function projected");
-            let targeted =
-                lower_root(receipt, main, projected.owner(), AnalysisLimits::default()).unwrap();
+            let targeted = lower_root(receipt, main, projected.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert!(targeted.mir().is_some());
             assert!(
                 projected

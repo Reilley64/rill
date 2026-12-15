@@ -54,7 +54,8 @@ fn installed_defers_delivery_through_replacement() {
                 .declaration;
             assert_eq!(implementation.kind, DeclarationKind::Implementation);
 
-            let run = |limits| lower_body(receipt, module, initialized, limits).unwrap();
+            let run_raw = |limits| lower_body(receipt, module, initialized, limits).unwrap();
+            let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
             let report = run(AnalysisLimits::default());
             assert_eq!(report.completion(), Completion::Checked);
             let mir = report.mir().unwrap();
@@ -79,11 +80,12 @@ fn installed_defers_delivery_through_replacement() {
             assert_eq!(exact.statistics(), report.statistics());
             assert!(exact.mir().unwrap().replacement_cancellation().is_some());
             for short in one_short(limits) {
-                let limited = run(short);
+                let limited = run_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
 
-            let graph = |limits| analyze_ownership(receipt, limits);
+            let graph_raw = |limits| analyze_ownership(receipt, limits);
+            let graph = |limits| graph_raw(limits).expect_finished("the ownership run finishes");
             let report = graph(AnalysisLimits::default());
             assert_eq!(report.test_mode(), request.test_mode);
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
@@ -131,13 +133,7 @@ fn installed_defers_delivery_through_replacement() {
                 Delivery::Proved(_)
             ));
             for short in one_short(limits) {
-                let limited = graph(short);
-                crate::limit::assert_graph_limit(&limited);
-                let root = graph_root(&limited, initialized);
-                assert!(
-                    root.mir().is_none()
-                        && matches!(root.replacement_cancellation(), Delivery::Unresolved)
-                );
+                crate::limit::assert_graph_limit(&graph_raw(short));
             }
         },
     );
@@ -247,7 +243,8 @@ fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
                     max_entries: 9155,
                     max_depth: 5,
                 },
-            );
+            )
+            .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             for (name, work, entries) in [
                 ("replaceInitialized", 13210, 1835),
@@ -263,7 +260,8 @@ fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
                         max_depth: 3,
                     },
                 )
-                .unwrap();
+                .unwrap()
+                .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Checked);
                 assert!(report.mir().unwrap().replacement_cancellation().is_none());
                 let root = graph_root(&graph, &declaration(module, name).id);

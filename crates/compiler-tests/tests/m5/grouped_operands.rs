@@ -61,8 +61,9 @@ fn check_rows(test: &str, rows: &[Row]) {
                         .unwrap();
                     let id = &declaration(module, row.root).id;
                     let owner = BodyOwner::Declaration(id);
-                    let report =
-                        lower_root(&receipt, module, owner, AnalysisLimits::default()).unwrap();
+                    let report = lower_root(&receipt, module, owner, AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
                     if let Some(pins) = row.pins {
                         assert_eq!(report.completion(), Completion::Checked, "{}", row.name);
                         assert_limits(&receipt, module, owner, &report, pins[layers]);

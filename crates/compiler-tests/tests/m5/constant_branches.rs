@@ -98,7 +98,8 @@ fn ownership_reports_a_use_after_move_in_a_branch_only_a_constant_condition_make
         "constant_branches::ownership_reports_a_use_after_move_in_a_branch_only_a_constant_condition_makes_dead",
         &sources,
         |index, _, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_second_use_after_first(CONSTANT_DEAD[index].0, sources[index], &report);
         },
     );
@@ -126,7 +127,8 @@ fn a_move_in_a_constant_dead_branch_counts_against_a_later_use_on_the_live_path(
         "constant_branches::a_move_in_a_constant_dead_branch_counts_against_a_later_use_on_the_live_path",
         &sources,
         |index, _, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_second_use_after_first(MOVED_THEN_LIVE_USE[index].0, sources[index], &report);
         },
     );
@@ -158,7 +160,8 @@ fn the_same_moves_in_feasible_branches_are_the_same_use_after_move() {
         "constant_branches::the_same_moves_in_feasible_branches_are_the_same_use_after_move",
         &sources,
         |index, _, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_second_use_after_first(FEASIBLE_CONTROLS[index].0, sources[index], &report);
         },
     );
@@ -220,7 +223,8 @@ fn only_the_token_true_with_no_break_makes_the_code_after_a_loop_unanalysed() {
         &sources,
         |index, _, receipt| {
             let case = &LOOPS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             if case.analysed_after {
                 assert_second_use_after_first(case.name, sources[index], &report);
             } else {
@@ -255,7 +259,8 @@ fn a_loop_on_a_constant_expression_is_a_constant_condition_that_ownership_cannot
         &sources,
         |index, _, receipt| {
             let (name, _, blocker) = CONSTANT_EXPRESSION_LOOPS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert!(report.findings().is_empty(), "{name}");
             let roots: Vec<_> = application_roots(&report)
                 .filter(|root| root.completion() == Completion::Incomplete)
@@ -296,7 +301,8 @@ fn constant_match_arms_stay_incomplete_at_the_match() {
             &source,
             |_, _, typed| {
                 let receipt = typed.receipt().expect(name);
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 assert!(report.findings().is_empty(), "{name}");
                 let roots: Vec<_> = application_roots(&report)
                     .filter(|root| root.completion() == Completion::Incomplete)
@@ -338,7 +344,8 @@ fn a_constant_dead_branch_grants_nothing_to_live_code() {
         &sources,
         |index, _, receipt| {
             let name = RE_INITIALISED_IN_DEAD_BRANCH[index].0;
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_second_use_after_first(name, sources[index], &report);
         },
     );
@@ -525,7 +532,8 @@ fn ownership_never_skips_a_region_typed_flow_considers_reachable() {
                 })
                 .unwrap_or_else(|| panic!("{}: no marker", case.name));
             let receipt = typed.receipt().unwrap();
-            let report = analyze_ownership(&receipt, AnalysisLimits::default());
+            let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for root in application_roots(&report) {
                 assert_ne!(root.completion(), Completion::Incomplete, "{}", case.name);
             }
@@ -583,7 +591,8 @@ fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_p
                     .find(|d| d.name.as_deref() == Some("f"))
                     .unwrap()
                     .id;
-                let run = |limits| lower_body(receipt, module, id, limits).unwrap();
+                let run_raw = |limits| lower_body(receipt, module, id, limits).unwrap();
+                let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
                 let report = run(AnalysisLimits::default());
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
                 let spent = report.statistics();
@@ -608,7 +617,7 @@ fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_p
                         ..exact
                     },
                 ] {
-                    crate::limit::assert_body_limit(&run(short));
+                    crate::limit::assert_body_limit(&run_raw(short));
                 }
             },
         );
@@ -638,7 +647,8 @@ fn a_nest_of_blocks_pays_the_divergence_walk_once_per_node() {
                     .find(|d| d.name.as_deref() == Some(name.as_str()))
                     .unwrap()
                     .id;
-                let run = |limits| lower_body(receipt, module, id, limits).unwrap();
+                let run_raw = |limits| lower_body(receipt, module, id, limits).unwrap();
+                let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
                 let report = run(AnalysisLimits::default());
                 assert_eq!(report.completion(), Completion::Checked, "{layers} layers");
                 let exact = report.statistics();
@@ -662,7 +672,7 @@ fn a_nest_of_blocks_pays_the_divergence_walk_once_per_node() {
                         ..limits
                     },
                 ] {
-                    crate::limit::assert_body_limit(&run(short));
+                    crate::limit::assert_body_limit(&run_raw(short));
                 }
                 exact
             };
@@ -729,7 +739,9 @@ fn a_node_the_divergence_table_serves_again_is_reached_from_the_depth_that_fille
                     .find(|d| d.name.as_deref() == Some("f"))
                     .unwrap()
                     .id;
-                let report = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+                let report = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
             },
         );

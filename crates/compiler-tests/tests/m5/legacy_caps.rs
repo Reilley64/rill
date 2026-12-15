@@ -222,11 +222,9 @@ fn graph_caps_give_resource_limit(test: &str, caps: &[(&str, (usize, usize, usiz
                     max_entries,
                     max_depth,
                 };
-                let report = analyze_ownership(&receipt, old);
-                let flaws = crate::limit::graph_limit_flaws(&report);
-                if !flaws.is_empty() {
+                if analyze_ownership(&receipt, old).as_limited().is_none() {
                     failures.push(format!(
-                        "{fixture} test_mode={test_mode}: {flaws:?} at {old:?}"
+                        "{fixture} test_mode={test_mode}: the run finished at {old:?}"
                     ));
                 }
             }
@@ -306,10 +304,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                 };
                 let at = format!("{fixture} {subject:?} test_mode={test_mode} at {old:?}");
                 let Some(name) = subject else {
-                    let report = analyze_ownership(&receipt, old);
-                    let flaws = crate::limit::graph_limit_flaws(&report);
-                    if !flaws.is_empty() {
-                        failures.push(format!("{at}: {flaws:?}"));
+                    if analyze_ownership(&receipt, old).as_limited().is_none() {
+                        failures.push(format!("{at}: the run finished"));
                     }
                     continue;
                 };
@@ -325,9 +321,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                     .unwrap()
                     .id;
                 let report = lower_root(&receipt, module, BodyOwner::Declaration(id), old).unwrap();
-                let flaws = crate::limit::body_limit_flaws(&report);
-                if !flaws.is_empty() {
-                    failures.push(format!("{at}: {flaws:?}"));
+                if report.as_limited().is_none() {
+                    failures.push(format!("{at}: the run finished"));
                 }
                 if matches!(name, "nestedCaller" | "rejected") {
                     let now = lower_root(
@@ -336,7 +331,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                         BodyOwner::Declaration(id),
                         AnalysisLimits::default(),
                     )
-                    .unwrap();
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                     let found = now
                         .findings()
                         .iter()
@@ -545,15 +541,22 @@ fn replay_fixture(
         .unwrap_or_else(|| panic!("{label}: rows past the typed query need a receipt"));
     for row in rows.iter().filter(|row| row.query == "graph") {
         replay(label, row, failures, |limits| {
-            let report = analyze_ownership(&receipt, limits);
-            Observed {
-                outcome: format!("{:?}", report.completion()),
-                statistics: report.statistics(),
-                published: false,
+            match analyze_ownership(&receipt, limits) {
+                Run::Finished(report) => Observed {
+                    outcome: format!("{:?}", report.completion()),
+                    statistics: report.statistics(),
+                    published: false,
+                },
+                Run::ResourceLimit(limited) => Observed {
+                    outcome: "ResourceLimit".to_owned(),
+                    statistics: limited.statistics(),
+                    published: false,
+                },
             }
         });
     }
-    let ownership = analyze_ownership(&receipt, AnalysisLimits::default());
+    let ownership = analyze_ownership(&receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes");
 
     let mut roots = BTreeMap::new();
     for root in ownership.roots() {
@@ -598,22 +601,34 @@ fn replay_fixture(
                 }
             }
             "root" => replay(label, row, failures, |limits| {
-                let report = lower_root(&receipt, module, root.owner(), limits).unwrap();
-                Observed {
-                    outcome: format!("{:?}", report.completion()),
-                    statistics: report.statistics(),
-                    published: report.mir().is_some(),
+                match lower_root(&receipt, module, root.owner(), limits).unwrap() {
+                    Run::Finished(report) => Observed {
+                        outcome: format!("{:?}", report.completion()),
+                        statistics: report.statistics(),
+                        published: report.mir().is_some(),
+                    },
+                    Run::ResourceLimit(limited) => Observed {
+                        outcome: "ResourceLimit".to_owned(),
+                        statistics: limited.statistics(),
+                        published: false,
+                    },
                 }
             }),
             "body" => replay(label, row, failures, |limits| {
                 let BodyOwner::Declaration(id) = root.owner() else {
                     panic!("{label}: {} is not a function", row.subject);
                 };
-                let report = lower_body(&receipt, module, id, limits).unwrap();
-                Observed {
-                    outcome: format!("{:?}", report.completion()),
-                    statistics: report.statistics(),
-                    published: report.mir().is_some(),
+                match lower_body(&receipt, module, id, limits).unwrap() {
+                    Run::Finished(report) => Observed {
+                        outcome: format!("{:?}", report.completion()),
+                        statistics: report.statistics(),
+                        published: report.mir().is_some(),
+                    },
+                    Run::ResourceLimit(limited) => Observed {
+                        outcome: "ResourceLimit".to_owned(),
+                        statistics: limited.statistics(),
+                        published: false,
+                    },
                 }
             }),
             other => panic!(

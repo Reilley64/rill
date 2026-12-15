@@ -129,7 +129,8 @@ pub(super) fn check(test: &str, form: &Form) {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 let body = lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                    .unwrap();
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(
                     sequence(module, body.mir().unwrap()),
                     *expected,

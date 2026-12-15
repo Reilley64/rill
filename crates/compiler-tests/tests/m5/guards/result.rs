@@ -610,7 +610,8 @@ fn result_guard_siblings_that_stay_unsupported_pin_their_blockers_and_graph_caps
         &sources,
         |index, graph, receipt| {
             let sibling = &SIBLINGS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(
                 report.completion(),
                 GraphCompletion::Incomplete,
@@ -653,8 +654,9 @@ fn result_guard_siblings_that_stay_unsupported_pin_their_blockers_and_graph_caps
                 };
                 let old = lower_root(receipt, module, owner, old).unwrap();
                 crate::limit::assert_body_limit(&old);
-                let targeted =
-                    lower_root(receipt, module, owner, AnalysisLimits::default()).unwrap();
+                let targeted = lower_root(receipt, module, owner, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert!(targeted.mir().is_none(), "{}", sibling.name);
             }
         },

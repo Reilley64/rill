@@ -121,12 +121,14 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
                             && d.name.as_deref() == Some("render")
                     })
                     .unwrap();
-                let targeted =
-                    lower_body(&receipt, module, &render.id, AnalysisLimits::default()).unwrap();
+                let targeted = lower_body(&receipt, module, &render.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked);
                 assert_eq!(sequence(targeted.mir().unwrap()), expected);
 
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = report
                     .roots()
                     .iter()
@@ -385,7 +387,9 @@ function render(a: i32, record: Pair): string { return `${a}-${record.b}-${1i32}
                 .iter()
                 .find(|d| d.name.as_deref() == Some("render"))
                 .unwrap();
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             let mir = target.mir().unwrap();
             let path = outline(mir);

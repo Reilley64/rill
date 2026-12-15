@@ -11,7 +11,6 @@ mod forwarding;
 pub enum GraphCompletion {
     Incomplete,
     SourceRejected,
-    ResourceLimit,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -220,8 +219,7 @@ impl<'g> RootReport<'g> {
         }
         self.ordinary_completion()
     }
-    /// The ordinary closure alone. `ResourceLimit` can mean its result could
-    /// not be published, even if local work finished.
+    /// The ordinary closure alone.
     pub fn ordinary_completion(&self) -> Completion {
         self.ordinary_completion
     }
@@ -246,7 +244,6 @@ impl<'g> RootReport<'g> {
     pub fn replacement_cancellation(&self) -> &Delivery<'g, Box<ReplacementCancellation<'g>>> {
         &self.replacement
     }
-    /// A known blocker, even if exhaustion prevented a closure verdict.
     pub fn blocked_at(&self) -> Option<Site<'g>> {
         self.blocked_at
     }
@@ -263,8 +260,8 @@ impl<'g> RootReport<'g> {
         self.ordinary_mir.as_ref()
     }
     /// Reached ordinary edges from successful local lowering, not a census of
-    /// delivery exits. A rejection or exhaustion may prevent edge discovery;
-    /// an empty list isn't a coverage claim.
+    /// delivery exits. A rejection may prevent edge discovery; an empty list
+    /// isn't a coverage claim.
     pub fn dependencies(&self) -> &[Dependency<'g>] {
         &self.dependencies
     }
@@ -275,11 +272,47 @@ pub struct GraphReport<'g> {
     context: GraphId,
     test_mode: bool,
     completion: GraphCompletion,
-    inventory_complete: bool,
     source_roots: usize,
     bodies: Vec<RootReport<'g>>,
     findings: Vec<Finding<'g>>,
     statistics: Statistics,
+}
+
+/// A root a limited run reached: where it is and what owns it.
+#[derive(Clone, Copy, Debug)]
+pub struct KnownRoot<'g> {
+    site: Site<'g>,
+    owner: BodyOwner<'g>,
+}
+
+impl<'g> KnownRoot<'g> {
+    pub fn site(&self) -> Site<'g> {
+        self.site
+    }
+    pub fn owner(&self) -> BodyOwner<'g> {
+        self.owner
+    }
+}
+
+/// An ownership run that ran out of budget. It keeps the statistics it spent and the site and
+/// owner of each source root it reached, and no finding, MIR, delivery judgment or completion.
+#[derive(Debug)]
+pub struct LimitedGraph<'g> {
+    roots: Vec<KnownRoot<'g>>,
+    statistics: Statistics,
+}
+
+impl<'g> LimitedGraph<'g> {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+
+    /// The source roots reached, application then standard modules, in the order a finished
+    /// run lists them. `None` when the run stopped before reaching any, which does not mean
+    /// the program has none.
+    pub fn known_roots(&self) -> Option<&[KnownRoot<'g>]> {
+        (!self.roots.is_empty()).then_some(&self.roots)
+    }
 }
 
 impl<'g> GraphReport<'g> {
@@ -289,17 +322,11 @@ impl<'g> GraphReport<'g> {
     pub fn test_mode(&self) -> bool {
         self.test_mode
     }
-    /// Resource exhaustion takes precedence and withholds every finding.
     pub fn completion(&self) -> GraphCompletion {
         self.completion
     }
-    /// Whether all required *source roots* were identified, not whether they
-    /// were checked or their reached edges and embedded work were inventoried.
-    pub fn inventory_complete(&self) -> bool {
-        self.inventory_complete
-    }
     /// Application then standard modules, by root-relative path and, after
-    /// each startup, declaration offset. On inventory exhaustion this is a prefix.
+    /// each startup, declaration offset.
     pub fn roots(&self) -> &[RootReport<'g>] {
         &self.bodies[..self.source_roots]
     }
@@ -321,7 +348,6 @@ impl<'g> GraphReport<'g> {
             context: _context,
             test_mode: _test_mode,
             completion: _completion,
-            inventory_complete: _inventory_complete,
             source_roots: _source_roots,
             statistics: _statistics,
         } = self;
@@ -342,53 +368,68 @@ impl<'g> GraphReport<'g> {
 pub fn analyze_ownership<'g>(
     receipt: &TypedReceipt<'_, 'g>,
     limits: AnalysisLimits,
-) -> GraphReport<'g> {
+) -> Run<GraphReport<'g>, LimitedGraph<'g>> {
     let typed = receipt.report;
     let graph = typed.inventory().graph();
-    let mut report = GraphReport {
-        context: graph.id(),
-        test_mode: graph.request().test_mode,
-        completion: GraphCompletion::ResourceLimit,
-        inventory_complete: false,
-        source_roots: 0,
-        bodies: Vec::new(),
-        findings: Vec::new(),
-        statistics: Statistics::default(),
-    };
+    let mut draft = Draft::default();
     let mut budget = Budget {
         limits,
         statistics: Statistics::default(),
     };
-    if analyze(typed, &mut report, &mut budget).is_ok() {
-        report.completion = if report.findings.is_empty() {
+    let Ok(bodies) = analyze(typed, &mut draft, &mut budget) else {
+        let Draft {
+            source_roots,
+            bodies,
+            ..
+        } = draft;
+        return Run::ResourceLimit(LimitedGraph {
+            roots: bodies
+                .into_iter()
+                .take(source_roots)
+                .map(|root| KnownRoot {
+                    site: root.site,
+                    owner: root.owner,
+                })
+                .collect(),
+            statistics: budget.statistics,
+        });
+    };
+    let Draft {
+        source_roots,
+        findings,
+        ..
+    } = draft;
+    Run::Finished(GraphReport {
+        context: graph.id(),
+        test_mode: graph.request().test_mode,
+        completion: if findings.is_empty() {
             GraphCompletion::Incomplete
         } else {
             GraphCompletion::SourceRejected
-        };
-    } else {
-        withhold_judgments(&mut report);
-    }
-    report.statistics = budget.statistics;
-    report
+        },
+        source_roots,
+        bodies,
+        findings,
+        statistics: budget.statistics,
+    })
 }
 
-fn withhold_judgments(report: &mut GraphReport<'_>) {
-    fn unreject<P>(delivery: &mut Delivery<'_, P>) {
-        if matches!(delivery, Delivery::Rejected { .. }) {
-            *delivery = Delivery::Unresolved;
-        }
-    }
-    report.findings.clear();
-    for root in &mut report.bodies {
-        if root.ordinary_completion == Completion::SourceRejected {
-            root.ordinary_completion = Completion::ResourceLimit;
-        }
-        root.ordinary_mir = None;
-        unreject(&mut root.enabled_frame);
-        unreject(&mut root.selected_call);
-        unreject(&mut root.forwarded_call);
-        unreject(&mut root.replacement);
-    }
+#[derive(Default)]
+struct Draft<'g> {
+    source_roots: usize,
+    bodies: Vec<RootDraft<'g>>,
+    findings: Vec<Finding<'g>>,
+}
+
+struct RootDraft<'g> {
+    site: Site<'g>,
+    owner: BodyOwner<'g>,
+    blocked_at: Option<Site<'g>>,
+    enabled_frame: Delivery<'g, Cancellation<'g>>,
+    selected_call: Delivery<'g, Box<GraphRetainingCall<'g>>>,
+    forwarded_call: Delivery<'g, Box<GraphForwardedRetainingCall<'g>>>,
+    replacement: Delivery<'g, Box<ReplacementCancellation<'g>>>,
+    dependencies: Vec<Dependency<'g>>,
 }
 
 #[derive(Default)]
@@ -430,7 +471,7 @@ struct WorkItem<'a, 'g> {
 type FindingIndex = BTreeMap<(usize, NodeId, NodeId, Conflict), usize>;
 
 fn record_finding<'g>(
-    report: &mut GraphReport<'g>,
+    report: &mut Draft<'g>,
     findings: &mut FindingIndex,
     item: &WorkItem<'_, 'g>,
     site: NodeId,
@@ -479,18 +520,16 @@ fn push_body<'a, 'g>(
     module: &'g Module,
     module_index: usize,
     declaration: Option<&'g Declaration>,
-    report: &mut GraphReport<'g>,
+    report: &mut Draft<'g>,
     work: &mut Vec<WorkItem<'a, 'g>>,
     budget: &mut Budget,
 ) -> Result<usize, ()> {
     budget.reserve(2)?;
     let index = work.len();
-    report.bodies.push(RootReport {
+    report.bodies.push(RootDraft {
         site: site_at(module, declaration.map_or(module.syntax.root, |d| d.node)),
         owner: declaration.map_or(BodyOwner::Startup, |d| BodyOwner::Declaration(&d.id)),
-        ordinary_completion: Completion::ResourceLimit,
         blocked_at: None,
-        ordinary_mir: None,
         enabled_frame: Delivery::Unresolved,
         selected_call: Delivery::Unresolved,
         forwarded_call: Delivery::Unresolved,
@@ -504,7 +543,7 @@ fn push_body<'a, 'g>(
         facts: RootFacts::default(),
         active: None,
         parents: Vec::new(),
-        ordinary_completion: Completion::ResourceLimit,
+        ordinary_completion: Completion::Incomplete,
         blocked_at: None,
         ordinary: None,
         empty_entry: None,
@@ -524,9 +563,9 @@ fn push_body<'a, 'g>(
 
 fn analyze<'g>(
     typed: &TypedReport<'g>,
-    report: &mut GraphReport<'g>,
+    report: &mut Draft<'g>,
     budget: &mut Budget,
-) -> Result<(), ()> {
+) -> Result<Vec<RootReport<'g>>, ()> {
     let inventory = typed.inventory();
     let graph = inventory.graph();
     let modules = graph.modules();
@@ -567,7 +606,6 @@ fn analyze<'g>(
             report.source_roots += 1;
         }
     }
-    report.inventory_complete = true;
     for node in typed.bodies().typed_nodes() {
         budget.step(1)?;
         if let Some(module) = keyed::module_position(modules, node.site.module, budget)? {
@@ -656,7 +694,7 @@ fn analyze<'g>(
                 kind,
             }) => {
                 record_finding(report, &mut findings, item, site, related, kind, budget)?;
-                report.bodies[index].ordinary_completion = Completion::SourceRejected;
+                work[index].ordinary_completion = Completion::SourceRejected;
             }
             Ok(Lowered {
                 mir,
@@ -799,15 +837,13 @@ fn analyze<'g>(
     let mut queue = VecDeque::with_capacity(work.len());
     for (root, item) in report.bodies.iter().zip(&mut work) {
         item.blocked_at = root.blocked_at;
-        item.ordinary_completion = if root.ordinary_completion == Completion::SourceRejected {
-            Completion::SourceRejected
-        } else if root.blocked_at.is_some() {
-            Completion::Incomplete
-        } else if item.ordinary.is_some() {
-            Completion::Checked
-        } else {
-            Completion::ResourceLimit
-        };
+        if item.ordinary_completion != Completion::SourceRejected {
+            item.ordinary_completion = if root.blocked_at.is_some() {
+                Completion::Incomplete
+            } else {
+                Completion::Checked
+            };
+        }
     }
     propagate(&mut work, &mut queue, Completion::SourceRejected);
     propagate(&mut work, &mut queue, Completion::Incomplete);
@@ -816,26 +852,46 @@ fn analyze<'g>(
 
     budget.step(work.len())?;
     budget.reserve(work.len())?;
-    for (root, item) in report.bodies.iter_mut().zip(work) {
-        root.ordinary_completion = item.ordinary_completion;
-        root.blocked_at = item.blocked_at;
-        if item.ordinary_completion == Completion::Checked {
-            root.ordinary_mir = item.ordinary;
-        }
+    let mut roots = Vec::with_capacity(work.len());
+    for (root, item) in std::mem::take(&mut report.bodies).into_iter().zip(work) {
+        let RootDraft {
+            site,
+            owner,
+            blocked_at: _,
+            mut enabled_frame,
+            mut selected_call,
+            mut forwarded_call,
+            mut replacement,
+            dependencies,
+        } = root;
         if let Some(proof) = item.enabled_proof {
-            root.enabled_frame = Delivery::Proved(proof);
+            enabled_frame = Delivery::Proved(proof);
         }
         if let Some(proof) = item.selected_proof {
-            root.selected_call = Delivery::Proved(proof);
+            selected_call = Delivery::Proved(proof);
         }
         if let Some(proof) = item.forwarded_proof {
-            root.forwarded_call = Delivery::Proved(proof);
+            forwarded_call = Delivery::Proved(proof);
         }
         if let Some(proof) = item.replacement_proof {
-            root.replacement = Delivery::Proved(proof);
+            replacement = Delivery::Proved(proof);
         }
+        roots.push(RootReport {
+            site,
+            owner,
+            ordinary_completion: item.ordinary_completion,
+            blocked_at: item.blocked_at,
+            ordinary_mir: (item.ordinary_completion == Completion::Checked)
+                .then_some(item.ordinary)
+                .flatten(),
+            enabled_frame,
+            selected_call,
+            forwarded_call,
+            replacement,
+            dependencies,
+        });
     }
-    Ok(())
+    Ok(roots)
 }
 
 fn propagate(work: &mut [WorkItem<'_, '_>], queue: &mut VecDeque<usize>, completion: Completion) {
@@ -862,7 +918,7 @@ fn propagate(work: &mut [WorkItem<'_, '_>], queue: &mut VecDeque<usize>, complet
 
 fn check_enabled_frames<'g>(
     work: &mut [WorkItem<'_, 'g>],
-    report: &mut GraphReport<'g>,
+    report: &mut Draft<'g>,
     findings: &mut FindingIndex,
     budget: &mut Budget,
 ) -> Result<(), ()> {
@@ -947,7 +1003,7 @@ fn check_enabled_frames<'g>(
 
 fn check_selected_calls<'g>(
     work: &mut [WorkItem<'_, 'g>],
-    report: &mut GraphReport<'g>,
+    report: &mut Draft<'g>,
     budget: &mut Budget,
 ) -> Result<(), ()> {
     let mut forwarding_candidates = Vec::new();

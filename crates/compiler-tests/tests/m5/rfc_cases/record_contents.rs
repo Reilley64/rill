@@ -680,7 +680,8 @@ fn caller_sequence_of_a_record_retaining_call() {
                         .unwrap();
                     let report =
                         lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                            .unwrap();
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                     let mir = report.mir().expect("selected checks");
                     let ops: Vec<String> = straight_blocks(mir, mir.entry)
                         .iter()

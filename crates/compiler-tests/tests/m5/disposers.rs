@@ -49,7 +49,9 @@ fn custom_record_rebuild() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let alias_call = module
                 .syntax
@@ -319,13 +321,16 @@ fn protected_guard_cleanup_follows_the_initialized_owner() {
                 NativeOwnershipAction, OwnershipCoverage, OwnershipRule,
             };
 
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let scope = typed
@@ -536,7 +541,7 @@ fn protected_guard_cleanup_follows_the_initialized_owner() {
                     ..limits
                 },
             ] {
-                let limited = check("paths", short);
+                let limited = check_raw("paths", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let rejected = lower("rejects");
@@ -639,8 +644,11 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
                     })
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let provider = typed
                 .ownership_protection()
@@ -909,7 +917,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
                     ..limits
                 },
             ] {
-                let limited = check("branch", short);
+                let limited = check_raw("branch", short);
                 crate::limit::assert_body_limit(&limited);
             }
             for (name, code) in [
@@ -961,7 +969,8 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
             let graph = compiler::analysis::ownership::analyze_ownership(
                 receipt,
                 AnalysisLimits::default(),
-            );
+            )
+            .expect_finished("the ownership run finishes");
             for name in ["ordinary", "mixedWrapper"] {
                 let node = declaration(name).node;
                 let root = graph
@@ -1064,7 +1073,9 @@ fn active_disposer_cleans_only_remaining_fields() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let explicit = lower("explicit");
             let mir = explicit
@@ -1145,7 +1156,10 @@ fn active_disposer_cleans_only_remaining_fields() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("explicit"))
                 .unwrap();
-            let at_limits = |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
+            let at_limits_run =
+                |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
+            let at_limits =
+                |limits| at_limits_run(limits).expect_finished("the body lowering finishes");
             assert!(at_limits(limits).mir().is_some());
             for short in [
                 AnalysisLimits {
@@ -1157,7 +1171,7 @@ fn active_disposer_cleans_only_remaining_fields() {
                     ..limits
                 },
             ] {
-                let limited = at_limits(short);
+                let limited = at_limits_run(short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -1334,10 +1348,6 @@ fn active_disposer_cleans_only_remaining_fields() {
             };
             let short = lower_body(receipt, module, &normal.id, limits).unwrap();
             crate::limit::assert_body_limit(&short);
-            assert!(
-                short.mir().is_none(),
-                "do not publish an unchecked disposer graph"
-            );
 
             for (name, code, witness) in [
                 ("triesEscape", "R0501", b"value: Escape".as_slice()),

@@ -50,8 +50,11 @@ fn observes_borrowed_scalar_temporary_within_its_statement() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let mut plain_depth = 0;
             for name in ["same", "grouped"] {
                 let report = check(name, AnalysisLimits::default());
@@ -154,7 +157,7 @@ fn observes_borrowed_scalar_temporary_within_its_statement() {
                             ..exact
                         },
                     ] {
-                        let limited = check(name, short);
+                        let limited = check_raw(name, short);
                         crate::limit::assert_body_limit(&limited);
                     }
                 }
@@ -171,7 +174,7 @@ fn observes_borrowed_scalar_temporary_within_its_statement() {
                 } else {
                     require_mir(&report, name);
                 }
-                let limited = check(
+                let limited = check_raw(
                     name,
                     AnalysisLimits {
                         max_depth: plain_depth,
@@ -233,7 +236,9 @@ fn later_use_requires_a_named_scalar_owner() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let named = lower("named");
             assert!(named.findings().is_empty());
@@ -352,13 +357,16 @@ fn incoming_shared_record_copies_carried_field() {
             }
         "#,
         |request, module, receipt, typed| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let report = lower("project");
@@ -531,12 +539,12 @@ fn incoming_shared_record_copies_carried_field() {
                             ..exact
                         },
                     ] {
-                        let limited = check(name, short);
+                        let limited = check_raw(name, short);
                         crate::limit::assert_body_limit(&limited);
                     }
                 }
                 assert!(lower("grouped").mir().is_some());
-                let limited = check(
+                let limited = check_raw(
                     "grouped",
                     AnalysisLimits {
                         max_depth: report.statistics().max_depth,
@@ -704,8 +712,10 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                 ("groupedUse", "project", false),
                 ("groupedOwner", "slot", false),
             ] {
-                let lower =
+                let lower_raw =
                     |limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+                let lower =
+                    |limits| lower_raw(limits).expect_finished("the body lowering finishes");
                 let report = lower(AnalysisLimits::default());
                 let mir = require_mir(&report, name);
                 assert!(report.findings().is_empty(), "{name}");
@@ -878,9 +888,7 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                         ..exact
                     },
                 ] {
-                    let report = lower(short);
-                    crate::limit::assert_body_limit(&report);
-                    assert!(report.mir().is_none(), "{name}");
+                    crate::limit::assert_body_limit(&lower_raw(short));
                 }
             }
         },
@@ -998,7 +1006,9 @@ fn borrowed_result_calls_retain_storage_and_all_contained_sources_until_last_use
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             for (name, code, site, related) in [
                 ("extractLocal", "R0202", "return extract(x);", "flag"),
@@ -1116,8 +1126,9 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report =
-                    lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+                let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(
                     report.mir().is_none() && report.findings().is_empty(),
@@ -1134,7 +1145,9 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("genericCall"))
                 .unwrap();
-            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(report.completion(), Completion::Checked);
             assert!(report.mir().is_some() && report.findings().is_empty());
             let used = report.statistics();
@@ -1144,7 +1157,9 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
                 max_entries: used.entries,
                 max_depth: used.max_depth,
             };
-            let replay = lower_body(receipt, module, &decl.id, exact).unwrap();
+            let replay = lower_body(receipt, module, &decl.id, exact)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(replay.completion(), Completion::Checked);
             assert!(replay.mir().is_some() && replay.findings().is_empty());
             assert_eq!(replay.statistics(), used);
@@ -1373,13 +1388,16 @@ fn carried_field_and_slot_borrow_differ() {
             }
         "#,
         |_, module, receipt| {
-            let lower_with = |name, limits| {
+            let lower_with_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower_with = |name, limits| {
+                lower_with_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| lower_with(name, AnalysisLimits::default());
 
@@ -1555,7 +1573,7 @@ fn carried_field_and_slot_borrow_differ() {
                     ..limits
                 },
             ] {
-                let limited = lower_with("groupedOnly", short);
+                let limited = lower_with_raw("groupedOnly", short);
                 crate::limit::assert_body_limit(&limited);
             }
 

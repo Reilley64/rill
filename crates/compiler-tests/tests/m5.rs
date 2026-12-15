@@ -283,7 +283,9 @@ fn ownership_from_installed_source() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
                     .id;
-                lower_body(receipt, module, id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let split = lower("split");
             let id = &module
@@ -299,6 +301,7 @@ fn ownership_from_installed_source() {
             assert!(
                 lower_body(receipt, module, id, limits)
                     .unwrap()
+                    .expect_finished("the body lowering finishes")
                     .mir()
                     .is_some()
             );
@@ -325,6 +328,7 @@ fn ownership_from_installed_source() {
                     }
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
                 .mir()
                 .is_some()
             );
@@ -566,6 +570,7 @@ fn installed_multi_module_borrow_join_and_early_exit() {
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             let accepted = lower("accepted");
             let mir = accepted.mir().unwrap_or_else(|| {
@@ -894,7 +899,9 @@ fn assert_whole_cleanup(
         max_entries: entries,
         max_depth: depth,
     };
-    let report = lower_body(receipt, module, id, exact).unwrap();
+    let report = lower_body(receipt, module, id, exact)
+        .unwrap()
+        .expect_finished("the body lowering finishes");
     assert_eq!(
         report.completion(),
         Completion::Checked,

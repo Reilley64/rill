@@ -180,7 +180,7 @@ fn check_incomplete_rows<'g>(
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
     }
     let (exact, short) = caps(graph_stats);
-    let graph = analyze_ownership(receipt, exact);
+    let graph = analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
     assert_eq!(graph.completion(), GraphCompletion::Incomplete);
     crate::limit::assert_stats(&graph, graph_stats, "");
     for cap in short {
@@ -188,7 +188,8 @@ fn check_incomplete_rows<'g>(
     }
     for &(name, work, entries, depth, expected) in rows {
         let decl = named(module, name);
-        let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+        let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+        let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
         let stats = statistics(work, entries, depth);
         let (exact, short) = caps(stats);
         let target = query(exact);
@@ -209,7 +210,7 @@ fn check_incomplete_rows<'g>(
         assert!(root.ordinary_mir().is_none());
         assert_eq!(root.blocked_at().unwrap().span.bytes(), expected.as_bytes());
         for cap in short {
-            let limited = query(cap);
+            let limited = query_raw(cap);
             crate::limit::assert_body_limit(&limited);
         }
     }
@@ -260,7 +261,8 @@ fn field_addition_checks_with_exact_and_one_short_caps() {
         SUPPORTED,
         |_, module, receipt| {
             let decl = named(module, "bare");
-            let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+            let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+            let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
             let stats = statistics(2736, 328, 4);
             let (exact, short) = caps(stats);
             let target = query(exact);
@@ -279,10 +281,11 @@ fn field_addition_checks_with_exact_and_one_short_caps() {
                 .collect();
             assert_eq!(ops, ["copy left", "copy right", "add"]);
             for cap in short {
-                let limited = query(cap);
+                let limited = query_raw(cap);
                 crate::limit::assert_body_limit(&limited);
             }
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = graph
                 .roots()
                 .iter()
@@ -321,7 +324,9 @@ fn separate_borrows_both_fields_then_writes_through_each_descriptor() {
         SEPARATE,
         |_, module, receipt| {
             let decl = named(module, "separate");
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.findings().is_empty() && target.blocked_at().is_none());
             let mir = target.mir().unwrap();
@@ -434,7 +439,9 @@ function viaReborrow(p: &mut i32): void {
 fn outline_of(test: &str, source: &str, name: &'static str, expected: &'static [&'static str]) {
     probe(test, source, |_, module, receipt| {
         let decl = named(module, name);
-        let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+        let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+            .unwrap()
+            .expect_finished("the body lowering finishes");
         assert_eq!(target.completion(), Completion::Checked, "{name}");
         let path = outline(target.mir().unwrap());
         assert_eq!(path[..expected.len()], *expected, "{name}");
@@ -562,7 +569,8 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 ("localRight", 2_100, 128, 4),
             ] {
                 let decl = named(module, name);
-                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
                 let stats = statistics(work, entries, depth);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -570,7 +578,7 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 crate::limit::assert_stats(&target, stats, name);
                 assert!(target.findings().is_empty() && target.blocked_at().is_none());
                 for cap in short {
-                    crate::limit::assert_body_limit(&query(cap));
+                    crate::limit::assert_body_limit(&query_raw(cap));
                 }
                 depths.push(depth);
             }
@@ -578,7 +586,8 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 depths[1] > depths[0],
                 "a grouped sum is deeper than the bare one"
             );
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for name in ["bare", "grouped", "localLeft", "localRight"] {
                 let decl = named(module, name);
                 let root = graph
@@ -678,7 +687,8 @@ fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one
                 ("loopLocalRight", 2_435, 300, 6),
             ] {
                 let decl = named(module, name);
-                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
                 let stats = statistics(work, entries, depth);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -686,7 +696,7 @@ fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one
                 crate::limit::assert_stats(&target, stats, name);
                 assert!(target.findings().is_empty() && target.blocked_at().is_none());
                 for cap in short {
-                    crate::limit::assert_body_limit(&query(cap));
+                    crate::limit::assert_body_limit(&query_raw(cap));
                 }
             }
         },

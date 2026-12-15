@@ -269,14 +269,16 @@ fn outcome(run: &TypedRun<'_>, limits: AnalysisLimits) -> Outcome {
             };
         }
     };
-    let ownership = typed.receipt().map(|receipt| {
-        let report = analyze_ownership(&receipt, limits);
-        (
-            format!("{:?}", report.completion()),
-            report.statistics(),
-            report.findings().len(),
-        )
-    });
+    let ownership = typed
+        .receipt()
+        .map(|receipt| match analyze_ownership(&receipt, limits) {
+            Run::Finished(report) => (
+                format!("{:?}", report.completion()),
+                report.statistics(),
+                report.findings().len(),
+            ),
+            Run::ResourceLimit(limited) => ("ResourceLimit".to_owned(), limited.statistics(), 0),
+        });
     Outcome {
         completion: Some(typed.completion()),
         statistics: typed.statistics(),
