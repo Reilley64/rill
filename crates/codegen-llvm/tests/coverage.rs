@@ -117,7 +117,7 @@ fn programs() -> Vec<Program> {
             status: 0,
             stdout: "computed\n",
             stderr: "",
-            covers: &[],
+            covers: &[Shape::InitializeBoolean],
         },
         Program {
             test: "an_i32_sum_is_checked_and_compared",
@@ -127,7 +127,7 @@ fn programs() -> Vec<Program> {
             status: 0,
             stdout: "computed\n",
             stderr: "",
-            covers: &[],
+            covers: &[Shape::CheckedAddI32, Shape::EqualI32, Shape::ScalarResult],
         },
     ]
 }

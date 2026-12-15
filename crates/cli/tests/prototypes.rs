@@ -612,7 +612,7 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
 #[test]
 fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() {
     let workspace = Workspace::new("backend-shape");
-    let entry = workspace.entry("main.rill", "let flag = true;\n");
+    let entry = workspace.entry("main.rill", "let flag = true == true;\n");
     let identity = workspace.identity(&entry);
     let before = workspace.files();
     for command in ["check", "build", "run"] {
@@ -620,7 +620,7 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
             &workspace.rill(&[command, &entry]),
             &identity,
             (1, 12),
-            ("let flag = true;", "true"),
+            ("let flag = true == true;", "true == true"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -629,7 +629,7 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
         (1, 12),
-        ("let flag = true;", "true"),
+        ("let flag = true == true;", "true == true"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
