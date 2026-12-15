@@ -475,7 +475,9 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     fn other_result(&self, ty: &Type<'g>, budget: &mut Budget) -> Work<Option<Shape>> {
         Ok(match ty.as_ref() {
-            TypeTerm::Primitive(p) if p.name() == "i32" => Some(Shape::ScalarResult),
+            TypeTerm::Primitive(p) if matches!(p.name(), "i32" | "bool") => {
+                Some(Shape::ScalarResult)
+            }
             TypeTerm::Nominal { .. }
                 if !self.is_text(ty, budget)?
                     && self.list_element(ty, budget)?.is_none()

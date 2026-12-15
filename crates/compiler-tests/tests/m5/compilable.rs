@@ -753,7 +753,7 @@ fn the_rule_meters_a_bool_result_exactly() {
         "compilable::the_rule_meters_a_bool_result_exactly",
         "function yes(): bool { return true; }\nlet v = yes();\n",
         Verdict::Compilable,
-        (15355, 346),
+        (15377, 358),
         Some((15355, 346)),
     );
 }
@@ -1618,7 +1618,7 @@ refused_scalar!(
     the_rule_blocks_equality_of_bool_results_at_its_site_exactly,
     "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
     b"yes() == yes()",
-    (15355, 346),
+    (13103, 319),
     None
 );
 
