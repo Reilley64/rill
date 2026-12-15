@@ -678,8 +678,11 @@ fn lent_ownership_is_checked(
         .iter()
         .find(|d| d.name.as_deref() == Some("caller"))
         .unwrap();
-    let target = lower_body(&receipt, app, &caller.id, Default::default()).unwrap();
-    let ownership = analyze_ownership(&receipt, Default::default());
+    let target = lower_body(&receipt, app, &caller.id, Default::default())
+        .unwrap()
+        .expect_finished("the body lowering finishes");
+    let ownership = analyze_ownership(&receipt, Default::default())
+        .expect_finished("the ownership run finishes");
     let root = ownership
         .roots()
         .iter()

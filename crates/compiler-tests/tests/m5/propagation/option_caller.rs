@@ -44,7 +44,9 @@ fn selected_shared_option_call_preserves_the_caller_backing() {
             let relay = declaration(module, "relay");
             let option = typed.option_role().unwrap();
             let defaults = AnalysisLimits::default();
-            let report = lower_body(receipt, module, &caller.id, defaults).unwrap();
+            let report = lower_body(receipt, module, &caller.id, defaults)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             let mir = report.mir().unwrap_or_else(|| {
                 panic!(
                     "blocked at {:?}",
@@ -103,7 +105,8 @@ fn selected_shared_option_call_preserves_the_caller_backing() {
             assert_return(&failure, &option.none.id, false, &[b"tail: string"]);
             assert!(mir.cancellation().is_none());
 
-            let graph = analyze_ownership(receipt, defaults);
+            let graph =
+                analyze_ownership(receipt, defaults).expect_finished("the ownership run finishes");
             let root = graph
                 .roots()
                 .iter()
@@ -182,6 +185,7 @@ fn call_result_keeps_local_backing_until_the_descriptor_dies() {
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             for (name, code, site, related) in [
                 (
@@ -286,6 +290,7 @@ fn a_selected_callee_needs_an_ordinary_body_proof_unless_the_call_is_structurall
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             for name in ["reached", "inConstantDeadBranch"] {
                 let rejected = run(name);
@@ -334,7 +339,9 @@ fn shared_option_postfix_call_does_not_open_other_call_contracts() {
         "#,
         |_, module, receipt| {
             let d = declaration(module, "ambiguous");
-            let report = lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap();
+            let report = lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(report.completion(), Completion::Incomplete);
             assert!(report.mir().is_none() && report.findings().is_empty());
             assert_eq!(
@@ -455,7 +462,9 @@ fn relay_caller_keeps_caps(
     probe_with_typed(test, &source, |_, module, receipt, typed| {
         let caller = declaration(module, name);
         let (stats, exact, short) = pinned(target);
-        let report = lower_body(receipt, module, &caller.id, exact).unwrap();
+        let report = lower_body(receipt, module, &caller.id, exact)
+            .unwrap()
+            .expect_finished("the body lowering finishes");
         assert_eq!(report.completion(), expected, "{name}");
         crate::limit::assert_stats(&report, stats, name);
         assert!(report.findings().is_empty());
@@ -477,7 +486,8 @@ fn relay_caller_keeps_caps(
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(pre_equality).1));
         let (stats, exact, short) = pinned(graph);
-        let report = analyze_ownership(receipt, exact);
+        let report =
+            analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
         assert_eq!(report.completion(), GraphCompletion::Incomplete, "{name}");
         crate::limit::assert_stats(&report, stats, name);
         let root = report
@@ -652,14 +662,7 @@ fn exclusive_relay_caller_exceeds_its_parent_caps() {
                 max_entries: 5792,
                 max_depth: 4,
             };
-            let report = analyze_ownership(receipt, old);
-            crate::limit::assert_graph_limit(&report);
-            assert!(
-                report
-                    .roots()
-                    .iter()
-                    .all(|root| root.mir().is_none() && root.ordinary_mir().is_none())
-            );
+            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
         },
     );
 }
@@ -735,7 +738,9 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
                     )
                 };
                 let (stats, exact, short) = pinned(target);
-                let report = lower_body(receipt, module, &caller.id, exact).unwrap();
+                let report = lower_body(receipt, module, &caller.id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(
                     (report.completion(), report.statistics()),
                     (Completion::Incomplete, stats),
@@ -749,7 +754,8 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
                 }
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
                 let (stats, exact, short) = pinned(graph);
-                let report = analyze_ownership(receipt, exact);
+                let report =
+                    analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
                 assert_eq!(
                     (report.completion(), report.statistics()),
                     (GraphCompletion::Incomplete, stats),

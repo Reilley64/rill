@@ -79,7 +79,8 @@ fn shared_descriptor_invokes_the_reaching_local_pair() {
             }
         "#,
         |request, module, receipt, typed| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let target = check_local_capture_root(module, receipt, &graph, "probe", None);
             let decl = capture_declaration(module, "probe");
             let verify = |mir: &Mir<'_>| {
@@ -117,13 +118,15 @@ fn shared_descriptor_invokes_the_reaching_local_pair() {
                     .unwrap(),
             );
 
-            let run = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
+            let run_raw = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
+            let run = |limit| run_raw(limit).expect_finished("the body lowering finishes");
             verify(run(exact(target.statistics())).mir().unwrap());
             for short in short_capture_limits(exact(target.statistics())) {
-                let limited = run(short);
+                let limited = run_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
-            let bounded = analyze_ownership(receipt, exact(graph.statistics()));
+            let bounded = analyze_ownership(receipt, exact(graph.statistics()))
+                .expect_finished("the ownership run finishes");
             verify(
                 capture_graph_root(module, &bounded, decl)
                     .ordinary_mir()
@@ -176,7 +179,8 @@ fn descriptor_access_ends_before_its_results_backing() {
             "#
             ),
             |_, module, receipt| {
-                let graph = analyze_ownership(receipt, AnalysisLimits::default());
+                let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let target = check_local_capture_root(module, receipt, &graph, "probe", rejection);
                 let decl = capture_declaration(module, "probe");
                 let root = capture_graph_root(module, &graph, decl);
@@ -222,7 +226,8 @@ fn descriptor_cannot_invoke_a_replaced_owner_or_use_exclusive_access() {
             }
         "#,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             check_local_capture_root(
                 module,
                 receipt,

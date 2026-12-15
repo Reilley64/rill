@@ -197,7 +197,8 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
                     .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
-                let whole = analyze_ownership(&receipt, AnalysisLimits::default());
+                let whole = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 for (name, expected) in &borrowed {
                     let declaration = module
                         .declarations
@@ -209,7 +210,8 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
                         .unwrap();
                     let targeted =
                         lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                            .unwrap();
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                     assert_eq!(targeted.completion(), Completion::Checked, "{name}");
                     assert!(targeted.findings().is_empty(), "{name}");
                     assert_eq!(&sequence(targeted.mir().unwrap()), expected, "{name}");

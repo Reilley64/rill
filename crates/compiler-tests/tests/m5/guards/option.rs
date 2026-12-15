@@ -14,7 +14,8 @@ pub(super) fn check(rows: &'static [Row], moved: Moved<'_>, test: &str) {
     let sources: Vec<&str> = rows.iter().map(|row| row.source).collect();
     programs(test, &sources, |index, graph, receipt| {
         let row = &rows[index];
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         let root = root(graph, &report, row.root);
         assert_eq!(root.completion(), Completion::Checked, "{}", row.name);
         assert_eq!(
@@ -803,7 +804,8 @@ fn guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blockers() {
         &sources,
         |index, graph, receipt| {
             let sibling = &SIBLINGS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(
                 report.completion(),
                 GraphCompletion::Incomplete,

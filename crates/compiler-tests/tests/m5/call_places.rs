@@ -57,7 +57,8 @@ fn check(test: &str, body: &str, result: &str, first_reader: &str) {
 fn check_arguments(test: &str, body: &str, written: [&str; 2], result: &str, first_reader: &str) {
     let source = format!("{}\n{HEAD}{body}", super::IMPORTS);
     programs(test, &[&source], |_, _, receipt| {
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         let root = startup(&report);
         assert_eq!(root.completion(), Completion::Checked);
         let (arguments, into, readers) = lookup_call(root.mir().unwrap());
@@ -268,7 +269,9 @@ fn a_grouped_borrow_in_a_lookup_adds_depth_once_per_layer_to_the_startup_root() 
                 .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
                 .unwrap();
             let owner = BodyOwner::Startup;
-            let report = lower_root(receipt, module, owner, AnalysisLimits::default()).unwrap();
+            let report = lower_root(receipt, module, owner, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(report.completion(), Completion::Checked, "{name}");
             assert_limits(receipt, module, owner, &report, STARTUP_COSTS[index]);
             if crate::limit::reporting() {
@@ -292,7 +295,8 @@ fn a_call_with_more_than_four_arguments_publishes_every_argument_place() {
         "call_places::a_call_with_more_than_four_arguments_publishes_every_argument_place",
         &[&source],
         |_, _, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             let mir = root.mir().unwrap();
@@ -330,7 +334,8 @@ fn a_call_holds_its_arguments_inline_up_to_the_inline_limit_and_in_a_vector_past
             "call_places::a_call_holds_its_arguments_inline_up_to_the_inline_limit_and_in_a_vector_past_it",
             &[&source],
             |_, _, receipt| {
-                let report = analyze_ownership(receipt, AnalysisLimits::default());
+                let report = analyze_ownership(receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = startup(&report);
                 assert_eq!(root.completion(), Completion::Checked);
                 let mir = root.mir().unwrap();

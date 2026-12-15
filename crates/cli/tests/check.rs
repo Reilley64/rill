@@ -1,4 +1,7 @@
-use compiler::analysis::AnalysisLimits;
+use compiler::analysis::ownership::analyze_ownership;
+use compiler::analysis::typed::analyze_typed;
+use compiler::analysis::{AnalysisLimits, Run};
+use compiler::loader::{self, InstalledRequest};
 use compiler::parser::ParseLimits;
 use std::fs;
 use std::process::{Command, Output};
@@ -734,6 +737,32 @@ fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_c
             "rill: analysis is incomplete: reached work {work} of {work}; this is not a passed check\n"
         )
     );
+    assert_analysis_stopped(&installation, "typed");
+}
+
+#[test]
+fn a_program_past_the_ownership_limit_exits_three_with_no_code() {
+    let installation = Installation::stage("ownership-limit");
+    let locals: String = (0..300).map(|n| format!("let a{n} = 1i32;\n")).collect();
+    let output = installation.check(&format!(
+        "function f(): i32 {{\n{locals}return a0;\n}}\nlet s = f();\n"
+    ));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        "rill: analysis is incomplete: reached an analysis limit; this is not a passed check\n"
+    );
+    assert_analysis_stopped(&installation, "ownership");
+}
+
+fn assert_analysis_stopped(installation: &Installation, analysis: &str) {
+    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
+    let stopped = stopped_analysis(&installation.root, &entry);
+    assert!(
+        stopped.starts_with(&format!("stop {analysis} ")),
+        "the {analysis} analysis did not stop first: {stopped}"
+    );
 }
 
 #[test]
@@ -1460,4 +1489,52 @@ fn a_variant_written_through_a_variant_typed_place_is_r0100() {
             ),
         ],
     );
+}
+
+const STOP_TEST: &str = "the_analysis_that_stops_on_the_entry_is_printed";
+
+#[test]
+#[ignore = "runs only as the staged child of stopped_analysis"]
+fn the_analysis_that_stops_on_the_entry_is_printed() {
+    let Some(entry) = std::env::var_os(support::PROBE_ENTRY) else {
+        return;
+    };
+    let limits = AnalysisLimits::default();
+    let request = InstalledRequest {
+        entry: entry.into(),
+        target: support::TARGET.into(),
+        options: Default::default(),
+        test_mode: false,
+        limits: Default::default(),
+    };
+    let graph = loader::load_installed(request).expect("the entry loads");
+    let line = match analyze_typed(&graph, limits) {
+        Run::ResourceLimit(limited) => {
+            format!("typed {:?}", limited.statistics())
+        }
+        Run::Finished(typed) => {
+            let spent = typed.statistics();
+            match typed
+                .receipt()
+                .map(|receipt| analyze_ownership(&receipt, limits))
+            {
+                None => format!("none: typed finished without a receipt {spent:?}"),
+                Some(Run::ResourceLimit(limited)) => {
+                    format!("ownership {:?} after typed {spent:?}", limited.statistics())
+                }
+                Some(Run::Finished(report)) => {
+                    format!("none: both finished {spent:?} {:?}", report.statistics())
+                }
+            }
+        }
+    };
+    println!("stop {line}");
+}
+
+fn stopped_analysis(prefix: &std::path::Path, entry: &std::path::Path) -> String {
+    let lines = support::staged_probe(prefix, entry, STOP_TEST, "stop ");
+    let [line] = lines.as_slice() else {
+        panic!("the staged analysis ran no test: {lines:?}");
+    };
+    line.clone()
 }

@@ -88,7 +88,8 @@ fn ownership_does_not_analyse_a_region_no_feasible_edge_reaches() {
             let source = sources[index];
             let start = source.find(case.region).unwrap();
             let end = start + case.region.len();
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert!(report.findings().is_empty(), "{}", case.name);
             let mut roots = 0;
             for root in application_roots(&report) {
@@ -123,7 +124,8 @@ fn the_same_statements_on_a_path_that_runs_are_a_use_after_move() {
         |index, _, receipt| {
             let name = REACHED[index].0;
             let source = sources[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let [finding] = report.findings() else {
                 panic!("{name}: expected one finding")
             };

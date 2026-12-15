@@ -66,8 +66,8 @@ function propagates(xs: List<i32>, gate: Option<bool>): Option<bool> {
 #[test]
 fn installed_consuming_list_iteration() {
     probe_with_typed(NAME, SOURCE, |request, module, receipt, typed| {
-        let graph = analyze_ownership(receipt, AnalysisLimits::default());
-        assert!(graph.inventory_complete());
+        let graph = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         assert_eq!(graph.test_mode(), request.test_mode);
         assert_eq!(graph.context(), receipt.context());
         for (name, expected) in [
@@ -91,7 +91,8 @@ fn installed_consuming_list_iteration() {
                 .iter()
                 .find(|r| r.site().module == &module.key && r.site().node == function.node)
                 .unwrap();
-            let run = |caps| lower_body(receipt, module, &function.id, caps).unwrap();
+            let run_raw = |caps| lower_body(receipt, module, &function.id, caps).unwrap();
+            let run = |caps| run_raw(caps).expect_finished("the body lowering finishes");
             let measured = run(AnalysisLimits::default());
             let (exact, short) = limits(measured.statistics());
             let report = run(exact);
@@ -111,7 +112,7 @@ fn installed_consuming_list_iteration() {
                 Delivery::Unresolved
             ));
             for cap in short {
-                let limited = run(cap);
+                let limited = run_raw(cap);
                 crate::limit::assert_body_limit(&limited);
             }
             if expected == Completion::Checked {
@@ -138,7 +139,7 @@ fn installed_consuming_list_iteration() {
             }
         }
         let (exact, short) = limits(graph.statistics());
-        let at = analyze_ownership(receipt, exact);
+        let at = analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
         assert_eq!(at.completion(), graph.completion());
         assert_eq!(at.statistics(), graph.statistics());
         for cap in short {
@@ -168,7 +169,9 @@ fn consuming_iteration_checks_each_items_lifetime_before_advancing() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             assert!(lower("released").mir().is_some());
             for (name, code, site, related) in [
@@ -216,7 +219,7 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
         function grouped(xs: List<i32>): void { for (let (((((((((item))))))))) of xs) { let _ = item; break; } }
     "#,
         |_, module, receipt| {
-            let run = |name: &str, cap| {
+            let run_raw = |name: &str, cap| {
                 let d = module
                     .declarations
                     .iter()
@@ -224,6 +227,8 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
                     .unwrap();
                 lower_body(receipt, module, &d.id, cap).unwrap()
             };
+            let run =
+                |name: &str, cap| run_raw(name, cap).expect_finished("the body lowering finishes");
             for (name, max_work, max_entries) in
                 [("propagates", 3089, 261), ("arithmetic", 1998, 68)]
             {
@@ -243,7 +248,7 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
             let grouped = run("grouped", default);
             assert!(bare.mir().is_some() && grouped.mir().is_some());
             assert!(grouped.statistics().max_depth > bare.statistics().max_depth);
-            let short = run(
+            let short = run_raw(
                 "grouped",
                 AnalysisLimits {
                     max_depth: grouped.statistics().max_depth - 1,
@@ -612,7 +617,9 @@ function refs(xs: List<&Record>): void { for (let item of xs) { break; } }
                 .iter()
                 .find(|d| d.name.as_deref() == Some("refs"))
                 .unwrap();
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             let blocks: Vec<_> = target
                 .mir()

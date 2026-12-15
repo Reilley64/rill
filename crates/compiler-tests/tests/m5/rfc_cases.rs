@@ -336,11 +336,12 @@ fn check_receipt<'g>(
         };
     }
     let receipt = typed.receipt().unwrap();
-    let ownership = analyze_ownership(&receipt, AnalysisLimits::default());
+    let ownership = analyze_ownership(&receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes");
     check_eq!(ownership.completion(), whole, "{context}");
     check_stats!(ownership, statistics(whole_stats), "{context}");
     let (exact, short) = limits(ownership.statistics());
-    let replay = analyze_ownership(&receipt, exact);
+    let replay = analyze_ownership(&receipt, exact).expect_finished("the ownership run finishes");
     check_eq!(replay.completion(), whole, "{context}");
     check_eq!(replay.statistics(), ownership.statistics(), "{context}");
     for short in short {
@@ -372,7 +373,7 @@ fn check_receipt<'g>(
                 name => d.id.kind == DeclarationKind::Function && d.name.as_deref() == Some(name),
             })
             .unwrap();
-        let query = |limits| {
+        let query_raw = |limits| {
             if root.name == "expect" {
                 lower_root(
                     &receipt,
@@ -385,6 +386,7 @@ fn check_receipt<'g>(
             }
             .unwrap()
         };
+        let query = |limits| query_raw(limits).expect_finished("the body lowering finishes");
         let target = query(AnalysisLimits::default());
         check_stats!(target, statistics(root.stats), "{context}");
         let findings: Vec<_> = target
@@ -438,7 +440,7 @@ fn check_receipt<'g>(
         check_eq!(replay.completion(), target.completion(), "{context}");
         check_eq!(replay.statistics(), target.statistics(), "{context}");
         for short in short {
-            let limited = query(short);
+            let limited = query_raw(short);
             check_limit!(context, crate::limit::assert_body_limit(&limited));
         }
         if !crate::limit::reporting()
@@ -447,7 +449,7 @@ fn check_receipt<'g>(
                 .find(|(name, new, _)| *name == root.name && *new == root.stats)
         {
             let (old, _) = limits(statistics(*old));
-            check_limit!(context, crate::limit::assert_body_limit(&query(old)));
+            check_limit!(context, crate::limit::assert_body_limit(&query_raw(old)));
         }
 
         let graph_root = ownership
@@ -3368,15 +3370,7 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
                 let limited = lower_body(&receipt, module, &counter.id, old).unwrap();
                 crate::limit::assert_body_limit(&limited);
                 let (old, _) = limits(statistics((187485, 4297, 6)));
-                let report = analyze_ownership(&receipt, old);
-                crate::limit::assert_graph_limit(&report);
-                assert!(report.findings().is_empty());
-                assert!(
-                    report
-                        .roots()
-                        .iter()
-                        .all(|root| root.mir().is_none() && root.ordinary_mir().is_none())
-                );
+                crate::limit::assert_graph_limit(&analyze_ownership(&receipt, old));
             }
         },
     );
@@ -3619,15 +3613,17 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
                 };
                 let ordered = find(DeclarationKind::Function, Some("ordered"));
                 let release = find(DeclarationKind::Implementation, None);
-                let targeted =
-                    lower_body(&receipt, module, &ordered.id, AnalysisLimits::default()).unwrap();
+                let targeted = lower_body(&receipt, module, &ordered.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked);
                 let mir = targeted.mir().unwrap();
                 assert_eq!(o19_sequence(mir), expected, "test_mode {test_mode}");
                 let disposer = mir.disposer(&release.id).unwrap();
                 assert_eq!(o19_sequence(disposer), active, "test_mode {test_mode}");
 
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = report
                     .roots()
                     .iter()
@@ -3890,7 +3886,9 @@ fn o19_displacing_a_holder_with_a_disposer_reads_its_old_view() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             assert_eq!(lower("displacedPlain").completion(), Completion::Checked);
             let report = lower("displaced");
@@ -4071,7 +4069,7 @@ fn check_receipt_collects_every_mismatch_before_it_fails() {
                     "whole",
                     &typed,
                     module,
-                    (GraphCompletion::ResourceLimit, (0, 0, 0)),
+                    (GraphCompletion::SourceRejected, (0, 0, 0)),
                     &roots,
                 );
             }))
@@ -4103,7 +4101,9 @@ function eq(): bool { return make().x == make().y; }
                 .iter()
                 .find(|d| d.name.as_deref() == Some("eq"))
                 .unwrap();
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             let path = outline(target.mir().unwrap());
             assert_eq!(

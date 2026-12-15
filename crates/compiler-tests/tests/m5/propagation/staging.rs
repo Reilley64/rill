@@ -262,10 +262,14 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
-            let graph = analyze_ownership(receipt, default);
+            let graph =
+                analyze_ownership(receipt, default).expect_finished("the ownership run finishes");
             let root = |name| {
                 graph
                     .roots()
@@ -311,7 +315,7 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 let at_cap = lower(name, exact(pinned));
                 assert_eq!(at_cap.completion(), completion, "{name}");
                 for short in one_short(pinned) {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -491,7 +495,7 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), blocked, "{name}");
                 assert_eq!(root(name).ordinary_completion(), Completion::Incomplete);
                 for short in one_short(parent) {
-                    crate::limit::assert_body_limit(&lower(name, short));
+                    crate::limit::assert_body_limit(&lower_raw(name, short));
                 }
             }
 
@@ -499,7 +503,12 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
             let whole = stats(245_642, 15_011, 10);
             crate::limit::assert_stats(&graph, whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
+            assert_eq!(
+                analyze_ownership(receipt, exact(whole))
+                    .expect_finished("the ownership run finishes")
+                    .statistics(),
+                whole
+            );
             for short in one_short(whole) {
                 let limited = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&limited);
@@ -521,10 +530,14 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
-            let graph = analyze_ownership(receipt, default);
+            let graph =
+                analyze_ownership(receipt, default).expect_finished("the ownership run finishes");
             let root = |name| {
                 graph
                     .roots()
@@ -569,12 +582,12 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                     "{name}"
                 );
                 for short in one_short(pinned) {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
-            crate::limit::assert_body_limit(&lower("certainNone", exact(stats(3548, 509, 4))));
-            crate::limit::assert_body_limit(&lower("skippedRead", exact(stats(3658, 569, 4))));
+            crate::limit::assert_body_limit(&lower_raw("certainNone", exact(stats(3548, 509, 4))));
+            crate::limit::assert_body_limit(&lower_raw("skippedRead", exact(stats(3658, 569, 4))));
             assert!(lower("grouped", default).statistics().max_depth > 6);
 
             let failure = |params: &str| {
@@ -731,7 +744,7 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), blocked, "{name}");
                 assert_eq!(root(name).ordinary_completion(), Completion::Incomplete);
                 for short in one_short(parent) {
-                    crate::limit::assert_body_limit(&lower(name, short));
+                    crate::limit::assert_body_limit(&lower_raw(name, short));
                 }
             }
 
@@ -739,7 +752,12 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             let whole = stats(226_793, 10_864, 9);
             crate::limit::assert_stats(&graph, whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            assert_eq!(analyze_ownership(receipt, exact(whole)).statistics(), whole);
+            assert_eq!(
+                analyze_ownership(receipt, exact(whole))
+                    .expect_finished("the ownership run finishes")
+                    .statistics(),
+                whole
+            );
             crate::limit::assert_graph_limit(&analyze_ownership(
                 receipt,
                 exact(stats(226_785, 10_862, 9)),
@@ -772,7 +790,8 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
         |_, module, receipt, typed| {
             assert_old_graph_cap(receipt, (198_126, 5_775, 5));
             let graph_stats = stats(198_487, 5_836, 5);
-            let graph = analyze_ownership(receipt, exact(graph_stats));
+            let graph = analyze_ownership(receipt, exact(graph_stats))
+                .expect_finished("the ownership run finishes");
             crate::limit::assert_stats(&graph, graph_stats, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
@@ -811,7 +830,9 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report = lower_body(receipt, module, &d.id, exact(pinned)).unwrap();
+                let report = lower_body(receipt, module, &d.id, exact(pinned))
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(
                     (report.completion(), report.statistics()),
                     (Completion::Checked, pinned),

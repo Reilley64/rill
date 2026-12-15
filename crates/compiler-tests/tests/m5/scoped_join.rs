@@ -149,13 +149,16 @@ fn cancellation_only_disposer_is_not_a_checked_join_exit() {
             }
         "#,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for (name, expected) in [
                 ("delivered", Completion::Incomplete),
                 ("plain", Completion::Checked),
             ] {
                 let d = &module.declarations[named(module, name)];
-                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap();
+                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 let root = graph
                     .roots()
                     .iter()
@@ -204,7 +207,9 @@ fn grouped_ordinary_call_keeps_its_cap_with_the_join_group_loaded() {
                 max_entries: 179,
                 max_depth: 7,
             };
-            let local = lower_body(&receipt, module, &d.id, cap).unwrap();
+            let local = lower_body(&receipt, module, &d.id, cap)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert!(local.mir().is_some());
             crate::limit::assert_triple(&local, (cap.max_work, cap.max_entries, cap.max_depth), "");
         },
@@ -996,7 +1001,9 @@ fn installed_scoped_join_checks_actual_child_frames_and_caller_successors() {
                         proof.slots[1].arrow().site.node
                     );
 
-                    let local = lower_body(&receipt, module, &caller.id, limits).unwrap();
+                    let local = lower_body(&receipt, module, &caller.id, limits)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                     assert_eq!(
                         local.completion(),
                         Completion::Checked,
@@ -1013,7 +1020,8 @@ fn installed_scoped_join_checks_actual_child_frames_and_caller_successors() {
                         ids,
                         [(0, "numbers"), (1, "numbers")],
                     );
-                    let owned = analyze_ownership(&receipt, limits);
+                    let owned = analyze_ownership(&receipt, limits)
+                        .expect_finished("the ownership run finishes");
                     assert_eq!(owned.context(), graph.id());
                     assert_eq!(owned.test_mode(), test_mode);
                     assert!(
@@ -1044,6 +1052,7 @@ fn installed_scoped_join_checks_actual_child_frames_and_caller_successors() {
                     assert!(
                         lower_body(&receipt, module, &caller.id, exact)
                             .unwrap()
+                            .expect_finished("the body lowering finishes")
                             .mir()
                             .is_some()
                     );
@@ -1122,9 +1131,12 @@ fn installed_join_publication_interns_the_actual_caller_state() {
                 let receipt = typed.receipt().unwrap();
                 let first = call_node(module, "join([() => (&numbers)[0u64]");
                 let second = call_node(module, "join([() => (&numbers)[1u64]");
-                let local = lower_body(&receipt, module, &caller.id, limits).unwrap();
+                let local = lower_body(&receipt, module, &caller.id, limits)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(local.completion(), Completion::Checked);
-                let owned = analyze_ownership(&receipt, limits);
+                let owned = analyze_ownership(&receipt, limits)
+                    .expect_finished("the ownership run finishes");
                 let root = owned
                     .roots()
                     .iter()
@@ -1286,7 +1298,9 @@ fn installed_join_rejects_the_second_overlapping_capture() {
                 assert_eq!(attempted.site.span.bytes(), b"&mut numbers");
                 assert_eq!(previous.site.span.bytes(), b"&numbers");
 
-                let local = lower_body(&receipt, module, &caller.id, limits).unwrap();
+                let local = lower_body(&receipt, module, &caller.id, limits)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(local.completion(), Completion::SourceRejected);
                 assert!(local.mir().is_none());
                 let [finding] = local.findings() else {
@@ -1296,7 +1310,8 @@ fn installed_join_rejects_the_second_overlapping_capture() {
                 assert_eq!(finding.site.span, attempted.site.span);
                 assert_eq!(finding.related.span, previous.site.span);
 
-                let owned = analyze_ownership(&receipt, limits);
+                let owned = analyze_ownership(&receipt, limits)
+                    .expect_finished("the ownership run finishes");
                 assert_eq!(owned.completion(), GraphCompletion::SourceRejected);
                 let root = owned
                     .roots()
@@ -1319,7 +1334,9 @@ fn installed_join_rejects_the_second_overlapping_capture() {
                     max_entries: stats.entries,
                     max_depth: stats.max_depth,
                 };
-                let replay = lower_body(&receipt, module, &caller.id, exact).unwrap();
+                let replay = lower_body(&receipt, module, &caller.id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(replay.completion(), Completion::SourceRejected);
                 assert_eq!(replay.findings()[0].site.span, attempted.site.span);
                 assert!(replay.mir().is_none());
@@ -1478,8 +1495,11 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                             if p.name() == predicate && arguments == std::slice::from_ref(referent)));
                     }
                     let second = &transfer.slots[1].arrow().captures[0];
-                    let local = lower_body(&receipt, module, &caller.id, limits).unwrap();
-                    let owned = analyze_ownership(&receipt, limits);
+                    let local = lower_body(&receipt, module, &caller.id, limits)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
+                    let owned = analyze_ownership(&receipt, limits)
+                        .expect_finished("the ownership run finishes");
                     let root = owned
                         .roots()
                         .iter()
@@ -1568,13 +1588,17 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                             max_entries: 838,
                             max_depth: 10,
                         };
-                        let stopped = lower_body(&receipt, module, &caller.id, old).unwrap();
+                        let stopped = lower_body(&receipt, module, &caller.id, old)
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                         assert_eq!(stopped.completion(), Completion::SourceRejected);
                         assert!(stopped.mir().is_none());
                         assert_eq!(stopped.findings()[0].code(), "R0201");
                     }
                     let (exact, short) = budget_caps(stats);
-                    let replay = lower_body(&receipt, module, &caller.id, exact).unwrap();
+                    let replay = lower_body(&receipt, module, &caller.id, exact)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                     assert_eq!(
                         (replay.completion(), replay.statistics()),
                         (expected, stats)
@@ -1594,7 +1618,8 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                         crate::limit::assert_graph_limit(&stopped);
                     }
                     let (exact, short) = budget_caps(graph_stats);
-                    let replay = analyze_ownership(&receipt, exact);
+                    let replay = analyze_ownership(&receipt, exact)
+                        .expect_finished("the ownership run finishes");
                     assert_eq!(
                         (replay.completion(), replay.statistics()),
                         (graph_expected, graph_stats)
@@ -1654,8 +1679,11 @@ function joined(input: List<i32>, extra: List<i32>): [i32, i32] {{
                     let receipt = typed
                         .receipt()
                         .expect("both calls type-check independently of ownership");
-                    let target = lower_body(&receipt, module, &caller.id, limits).unwrap();
-                    let owned = analyze_ownership(&receipt, limits);
+                    let target = lower_body(&receipt, module, &caller.id, limits)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
+                    let owned = analyze_ownership(&receipt, limits)
+                        .expect_finished("the ownership run finishes");
                     let root = owned
                         .roots()
                         .iter()
@@ -1726,7 +1754,9 @@ fn installed_join_polls_only_at_its_entry_checkpoint() {
         "#,
         |_, module, receipt, _| {
             let decl = &module.declarations[named(module, "joined")];
-            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(report.completion(), Completion::Checked);
             let mir = report.mir().unwrap();
             let forms: Vec<_> = (0..mir.blocks.len())
@@ -1902,7 +1932,8 @@ fn grouped_reference_publication_keeps_each_result_dependency() {
     "#,
         |_, module, receipt| {
             let d = &module.declarations[named(module, "joined")];
-            let lower = |limits| lower_body(receipt, module, &d.id, limits).unwrap();
+            let lower_raw = |limits| lower_body(receipt, module, &d.id, limits).unwrap();
+            let lower = |limits| lower_raw(limits).expect_finished("the body lowering finishes");
             let full = lower(AnalysisLimits::default());
             let s = full.statistics();
             let exact = AnalysisLimits {
@@ -1929,7 +1960,7 @@ fn grouped_reference_publication_keeps_each_result_dependency() {
                     ..exact
                 },
             ] {
-                let limited = lower(short);
+                let limited = lower_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1950,9 +1981,12 @@ fn grouped_reference_children_charge_depth_and_keep_the_written_escape() {
         function afterReturn(input: &i32): [&i32,&i32] {return [input,input]; return join([() => { let local=2i32; return &local; }, () => input]);}
     "#,
         |_, module, receipt| {
-            let run = |name: &str, limit| {
+            let run_raw = |name: &str, limit| {
                 let d = &module.declarations[named(module, name)];
                 lower_body(receipt, module, &d.id, limit).unwrap()
+            };
+            let run = |name: &str, limit| {
+                run_raw(name, limit).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let bare = run("bare", default);
@@ -1967,7 +2001,7 @@ fn grouped_reference_children_charge_depth_and_keep_the_written_escape() {
             assert_eq!(finding.related.span.bytes(), b"local");
             assert!(grouped.mir().is_none());
             assert!(grouped.statistics().max_depth > bare.statistics().max_depth);
-            let capped = run(
+            let capped = run_raw(
                 "grouped",
                 AnalysisLimits {
                     max_depth: bare.statistics().max_depth,
@@ -2276,10 +2310,13 @@ fn installed_join_checks_reference_result_escape_per_slot() {
                         proof.slots[0].arrow().site.node,
                         proof.slots[1].arrow().site.node
                     );
-                    let local = lower_body(&receipt, module, &caller.id, limits).unwrap();
+                    let local = lower_body(&receipt, module, &caller.id, limits)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                     assert_eq!(local.completion(), expected);
                     assert_eq!(local.mir().is_some(), expected == Completion::Checked);
-                    let owned = analyze_ownership(&receipt, limits);
+                    let owned = analyze_ownership(&receipt, limits)
+                        .expect_finished("the ownership run finishes");
                     let root = owned
                         .roots()
                         .iter()
@@ -2337,7 +2374,9 @@ fn installed_join_checks_reference_result_escape_per_slot() {
                     }
                     check_typed_budget(&graph, &typed);
                     let (exact, short) = caps(local.statistics());
-                    let replay = lower_body(&receipt, module, &caller.id, exact).unwrap();
+                    let replay = lower_body(&receipt, module, &caller.id, exact)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                     assert_eq!(replay.statistics(), local.statistics());
                     assert_eq!(replay.completion(), expected);
                     assert_eq!(replay.findings().len(), local.findings().len());
@@ -2346,7 +2385,8 @@ fn installed_join_checks_reference_result_escape_per_slot() {
                         crate::limit::assert_body_limit(&exhausted);
                     }
                     let (exact, short) = caps(owned.statistics());
-                    let replay = analyze_ownership(&receipt, exact);
+                    let replay = analyze_ownership(&receipt, exact)
+                        .expect_finished("the ownership run finishes");
                     assert_eq!(replay.statistics(), owned.statistics());
                     assert_eq!(replay.completion(), owned.completion());
                     for short in short {
@@ -2396,8 +2436,11 @@ fn installed_join_does_not_weaken_the_callers_retained_alias() {
                     let module = app(&graph);
                     let caller = &module.declarations[named(module, "caller")];
                     let joined = &module.declarations[named(module, "joined")].id;
-                    let target = lower_body(&receipt, module, &caller.id, limits).unwrap();
-                    let owned = analyze_ownership(&receipt, limits);
+                    let target = lower_body(&receipt, module, &caller.id, limits)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
+                    let owned = analyze_ownership(&receipt, limits)
+                        .expect_finished("the ownership run finishes");
                     let root = owned
                         .roots()
                         .iter()
@@ -2615,8 +2658,11 @@ fn grouped_list_comparison_preserves_the_checked_operands() {
             let d = &module.declarations[named(module, "ordered")];
             let call = call_node(module, "join([");
             let role = typed.routine_role().unwrap();
-            let local = lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap();
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = graph
                 .roots()
                 .iter()
@@ -2865,10 +2911,13 @@ fn installed_join_publishes_heterogeneous_list_results_in_input_order() {
                             &proof.role.implementation.id,
                             &proof.role.bridge.id,
                         ];
-                        let report = lower_body(&receipt, module, &caller.id, limits).unwrap();
+                        let report = lower_body(&receipt, module, &caller.id, limits)
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                         assert_eq!(report.completion(), Completion::Checked, "{source}");
                         prove_ordered_join(report.mir().unwrap(), node, ids, reads, literal);
-                        let owned = analyze_ownership(&receipt, limits);
+                        let owned = analyze_ownership(&receipt, limits)
+                            .expect_finished("the ownership run finishes");
                         let root = owned
                             .roots()
                             .iter()
@@ -2894,7 +2943,9 @@ fn installed_join_publishes_heterogeneous_list_results_in_input_order() {
                             crate::limit::assert_typed_limit(&exhausted);
                         }
                         let (exact, short) = budget_caps(report.statistics());
-                        let replay = lower_body(&receipt, module, &caller.id, exact).unwrap();
+                        let replay = lower_body(&receipt, module, &caller.id, exact)
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                         assert_eq!(replay.statistics(), report.statistics());
                         assert!(replay.mir().is_some());
                         for cap in short {
@@ -2902,7 +2953,8 @@ fn installed_join_publishes_heterogeneous_list_results_in_input_order() {
                             crate::limit::assert_body_limit(&exhausted);
                         }
                         let (exact, short) = budget_caps(owned.statistics());
-                        let replay = analyze_ownership(&receipt, exact);
+                        let replay = analyze_ownership(&receipt, exact)
+                            .expect_finished("the ownership run finishes");
                         assert_eq!(replay.statistics(), owned.statistics());
                         assert_eq!(replay.completion(), owned.completion());
                         for cap in short {
@@ -3136,7 +3188,8 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
                 max_depth: 8,
             };
             let (exact, graph_short) = budget_caps(graph_cost);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             crate::limit::assert_stats(&graph, graph_cost, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(
@@ -3240,7 +3293,9 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
                     max_depth: 8,
                 };
                 let (exact, short) = budget_caps(body_cost);
-                let local = lower_body(receipt, module, &d.id, exact).unwrap();
+                let local = lower_body(receipt, module, &d.id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 crate::limit::assert_stats(&local, body_cost, "");
                 let root = graph
                     .roots()
@@ -3905,7 +3960,9 @@ fn an_unchecked_result_pair_gets_no_pair_layout_in_ownership() {
                     .find(|d| d.name.as_deref() == Some("f"))
                     .unwrap()
                     .id;
-                let target = lower_body(&receipt, module, id, AnalysisLimits::default()).unwrap();
+                let target = lower_body(&receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(target.completion(), Completion::Incomplete, "{source}");
                 assert!(target.mir().is_none(), "{source}");
                 assert_eq!(

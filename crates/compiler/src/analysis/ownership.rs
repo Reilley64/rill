@@ -3,8 +3,8 @@ use super::declarations::{Budget, FieldClass};
 use super::scalars::{BodyOwner, NodeFactKind, NodeFacts, Site};
 use super::typed::{CollectionProvider, CollectionRepresentation, TypedReceipt, TypedReport};
 use super::{
-    AnalysisLimits, DeclarationShape, InvocationMode, Module, NodeId, QueryError, Statistics, Type,
-    TypeTerm, retained_bool_contents_type, retained_contents_type, retained_i32_record,
+    AnalysisLimits, DeclarationShape, InvocationMode, Module, NodeId, QueryError, Run, Statistics,
+    Type, TypeTerm, retained_bool_contents_type, retained_contents_type, retained_i32_record,
     retained_record_contents,
 };
 use crate::loader::{
@@ -23,8 +23,8 @@ mod scalar;
 
 pub use graph::{
     Delivery, Dependency, DependencyContract, GraphCompletion, GraphForwardedRetainingCall,
-    GraphObligation, GraphReport, GraphRetainingCall, RetainingCallSite, RootReport,
-    analyze_ownership,
+    GraphObligation, GraphReport, GraphRetainingCall, KnownRoot, LimitedGraph, RetainingCallSite,
+    RootReport, analyze_ownership,
 };
 pub use join::{
     JoinChildState, JoinDelivery, JoinEntry, JoinEvent, JoinNext, JoinWait, ScopedJoinFrame,
@@ -36,7 +36,6 @@ pub enum Completion {
     Checked,
     SourceRejected,
     Incomplete,
-    ResourceLimit,
 }
 
 #[derive(Debug)]
@@ -78,6 +77,19 @@ pub struct Report<'g> {
     blocked_at: Option<Site<'g>>,
     mir: Option<Mir<'g>>,
     statistics: Statistics,
+}
+
+/// A body lowering that ran out of budget. It keeps the statistics it spent and nothing else:
+/// no finding, blocker, MIR or verdict.
+#[derive(Debug)]
+pub struct LimitedBody {
+    statistics: Statistics,
+}
+
+impl LimitedBody {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
 }
 
 impl<'g> Report<'g> {
@@ -1286,7 +1298,7 @@ pub fn lower_root<'g>(
     module: &'g Module,
     owner: BodyOwner<'_>,
     limits: AnalysisLimits,
-) -> Result<Report<'g>, QueryError> {
+) -> Result<Run<Report<'g>, LimitedBody>, QueryError> {
     let typed = receipt.report;
     validate_request(typed, module, owner)?;
     let mut budget = Budget {
@@ -1369,7 +1381,7 @@ pub fn lower_body<'g>(
     module: &'g Module,
     declaration: &DeclarationId,
     limits: AnalysisLimits,
-) -> Result<Report<'g>, QueryError> {
+) -> Result<Run<Report<'g>, LimitedBody>, QueryError> {
     if declaration.kind != DeclarationKind::Function {
         return Err(QueryError::InvalidRequest);
     }
@@ -1397,7 +1409,7 @@ fn check_root<'g>(
     module: &'g Module,
     plan: RootPlan<'_, 'g>,
     mut budget: Budget,
-) -> Report<'g> {
+) -> Run<Report<'g>, LimitedBody> {
     let mut rejected_forwarding_calls = None;
     let mut result = checked_graph(
         typed,
@@ -1410,14 +1422,20 @@ fn check_root<'g>(
         && budget.reserve(1).is_err()
     {
         result = Err((at, Stop::Limit));
-        rejected_forwarding_calls = None;
     }
-    let mut report = report(result, budget.statistics);
-    report.rejected_forwarding_calls = rejected_forwarding_calls;
-    report
+    match report(result, budget.statistics) {
+        Run::Finished(mut report) => {
+            report.rejected_forwarding_calls = rejected_forwarding_calls;
+            Run::Finished(report)
+        }
+        limited => limited,
+    }
 }
 
-fn report<'g>(result: Result<Mir<'g>, (&'g Module, Stop)>, statistics: Statistics) -> Report<'g> {
+fn report<'g>(
+    result: Result<Mir<'g>, (&'g Module, Stop)>,
+    statistics: Statistics,
+) -> Run<Report<'g>, LimitedBody> {
     let (completion, findings, blocked_at, mir) = match result {
         Ok(mir) => (Completion::Checked, Vec::new(), None, Some(mir)),
         Err((
@@ -1439,16 +1457,16 @@ fn report<'g>(result: Result<Mir<'g>, (&'g Module, Stop)>, statistics: Statistic
             Some(site_at(module, node)),
             None,
         ),
-        Err((_, Stop::Limit)) => (Completion::ResourceLimit, Vec::new(), None, None),
+        Err((_, Stop::Limit)) => return Run::ResourceLimit(LimitedBody { statistics }),
     };
-    Report {
+    Run::Finished(Report {
         completion,
         findings,
         rejected_forwarding_calls: None,
         blocked_at,
         mir,
         statistics,
-    }
+    })
 }
 
 fn finding<'g>(module: &'g Module, site: NodeId, related: NodeId, kind: Conflict) -> Finding<'g> {

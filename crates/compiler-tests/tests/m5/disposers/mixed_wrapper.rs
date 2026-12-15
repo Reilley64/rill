@@ -1,8 +1,9 @@
 use super::*;
-use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{
-    DependencyContract, GraphCompletion, GraphReport, Place, Report, RootReport, analyze_ownership,
+    DependencyContract, GraphCompletion, GraphReport, LimitedBody, Place, Report, RootReport,
+    analyze_ownership,
 };
+use compiler::analysis::{Run, Statistics};
 
 const SOURCE: &str = r#"
             import std::core::dispose as release;
@@ -142,12 +143,12 @@ fn owned_events(events: &[(&'static str, &str)]) -> Vec<(&'static str, String)> 
 }
 
 fn assert_targeted<'g>(
-    query: impl Fn(AnalysisLimits) -> Report<'g>,
+    query: impl Fn(AnalysisLimits) -> Run<Report<'g>, LimitedBody>,
     pinned: Statistics,
     completion: Completion,
 ) {
     let (exact, short) = caps(pinned);
-    let replay = query(exact);
+    let replay = query(exact).expect_finished("the body lowering finishes");
     assert_eq!(replay.completion(), completion);
     assert_eq!(replay.statistics(), pinned);
     for short in short {
@@ -166,7 +167,8 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 let id = &named(module, name).id;
                 move |limits| lower_body(receipt, module, id, limits).unwrap()
             };
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let release = |root: &RootReport<'_>| {
                 matches!(root.dependencies(), [edge]
                     if matches!(edge.contract, DependencyContract::ProtectedRelease { .. }))
@@ -185,7 +187,8 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 ("mixedWrapper", stats(2_655, 266, 3), "view"),
                 ("mixedGrouped", stats(2_661, 266, 5), "((view))"),
             ] {
-                let target = query(name)(AnalysisLimits::default());
+                let target = query(name)(AnalysisLimits::default())
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
                 crate::limit::assert_stats(&target, pinned, name);
@@ -203,7 +206,8 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             }
 
             let pinned = stats(2_985, 425, 3);
-            let target = query("mixedExplicit")(AnalysisLimits::default());
+            let target = query("mixedExplicit")(AnalysisLimits::default())
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.findings().is_empty());
             crate::limit::assert_stats(&target, pinned, "");
@@ -226,7 +230,8 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             assert!(release(root));
 
             let pinned = stats(2_223, 174, 3);
-            let target = query("guardBesideView")(AnalysisLimits::default());
+            let target = query("guardBesideView")(AnalysisLimits::default())
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             crate::limit::assert_stats(&target, pinned, "");
             let beside = owned_events(&[
@@ -244,7 +249,8 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             assert!(release(root));
 
             let pinned = stats(5_887, 639, 3);
-            let target = query("disposedWrapperForward")(AnalysisLimits::default());
+            let target = query("disposedWrapperForward")(AnalysisLimits::default())
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             crate::limit::assert_stats(&target, pinned, "");
             assert_eq!(
@@ -268,7 +274,8 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
             crate::limit::assert_stats(&graph, pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             let (exact, short) = caps(pinned);
-            let replay = analyze_ownership(receipt, exact);
+            let replay =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(replay.statistics(), pinned);
             assert_eq!(replay.completion(), GraphCompletion::Incomplete);
             let old = AnalysisLimits {
@@ -289,7 +296,8 @@ fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
         "disposers::mixed_wrapper::borrowed_guards_and_exclusive_views_keep_their_parent_caps",
         SOURCE,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for (name, pinned, blocked) in [
                 ("wrapperReferenceOnly", stats(2_180, 166, 3), None),
                 (
@@ -310,7 +318,8 @@ fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
             ] {
                 let id = &named(module, name).id;
                 let query = |limits| lower_body(receipt, module, id, limits).unwrap();
-                let target = query(AnalysisLimits::default());
+                let target =
+                    query(AnalysisLimits::default()).expect_finished("the body lowering finishes");
                 crate::limit::assert_stats(&target, pinned, name);
                 assert!(target.findings().is_empty());
                 let root = graph_root(&graph, module, name);

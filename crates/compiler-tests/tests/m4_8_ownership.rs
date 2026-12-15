@@ -1960,7 +1960,9 @@ fn installed_pair_invocation(request: &InstalledRequest) {
                     Completion::Incomplete,
                 )
             };
-            let local = lower_body(&receipt, app, &user.id, limits).unwrap();
+            let local = lower_body(&receipt, app, &user.id, limits)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(local.completion(), expected);
             assert_eq!(local.mir().is_some(), expected == Completion::Checked);
         }

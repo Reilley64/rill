@@ -8,7 +8,7 @@ use compiler::analysis::generics::{GenericReport, GoalState, LimitedGeneric, Out
 use compiler::analysis::ordinary::{
     LimitedOrdinary, LimitedSelection, OrdinaryAnalysis, SelectionReport,
 };
-use compiler::analysis::ownership::{Completion, GraphCompletion, GraphReport, Report};
+use compiler::analysis::ownership::{GraphReport, LimitedBody, LimitedGraph, Report};
 use compiler::analysis::typed::{
     LimitedTyped, TypedCompletion, TypedReceipt, TypedReport, analyze_typed,
 };
@@ -142,6 +142,8 @@ measured_limit!(
     LimitedOrdinary<'_>,
     LimitedGeneric,
     LimitedConversions,
+    LimitedGraph<'_>,
+    LimitedBody,
 );
 
 impl<R: Measured, L: Measured> Measured for Run<R, L> {
@@ -219,48 +221,6 @@ pub(crate) fn measured<R: Measured>(
         &full.measured_completion(),
     );
     full
-}
-
-const UNNAMED: &str =
-    "publishes something its accessor list does not name (publishes_nothing_at_limit)";
-
-pub(crate) fn graph_limit_flaws(report: &GraphReport<'_>) -> Vec<&'static str> {
-    let mut flaws = Vec::new();
-    if report.completion() != GraphCompletion::ResourceLimit {
-        flaws.push("completion is not ResourceLimit");
-    }
-    if !report.findings().is_empty() {
-        flaws.push("publishes a finding");
-    }
-    if report
-        .roots()
-        .iter()
-        .chain(report.active_disposers())
-        .any(|root| root.mir().is_some() || root.ordinary_mir().is_some())
-    {
-        flaws.push("publishes MIR");
-    }
-    if flaws.is_empty() && !report.publishes_nothing_at_limit() {
-        flaws.push(UNNAMED);
-    }
-    flaws
-}
-
-pub(crate) fn body_limit_flaws(report: &Report<'_>) -> Vec<&'static str> {
-    let mut flaws = Vec::new();
-    if report.completion() != Completion::ResourceLimit {
-        flaws.push("completion is not ResourceLimit");
-    }
-    if !report.findings().is_empty() {
-        flaws.push("publishes a finding");
-    }
-    if report.mir().is_some() {
-        flaws.push("publishes MIR");
-    }
-    if flaws.is_empty() && !report.publishes_nothing_at_limit() {
-        flaws.push(UNNAMED);
-    }
-    flaws
 }
 
 pub(crate) fn conversion_use_flaws(graph: &Graph, report: &GenericReport<'_>) -> Vec<&'static str> {
@@ -412,29 +372,31 @@ pub(crate) fn assert_typed_limit_uses(
 }
 
 #[track_caller]
-pub(crate) fn assert_graph_limit(report: &GraphReport<'_>) {
+pub(crate) fn assert_graph_limit(run: &Run<GraphReport<'_>, LimitedGraph<'_>>) {
+    let Run::ResourceLimit(limited) = run else {
+        panic!("the run did not stop at its limit: {run:?}");
+    };
     record(
         "graph-limit",
         "",
         None,
-        triple(report.statistics()),
+        triple(limited.statistics()),
         "ResourceLimit",
     );
-    let flaws = graph_limit_flaws(report);
-    assert!(flaws.is_empty(), "{flaws:?} at {:?}", report.statistics());
 }
 
 #[track_caller]
-pub(crate) fn assert_body_limit(report: &Report<'_>) {
+pub(crate) fn assert_body_limit(run: &Run<Report<'_>, LimitedBody>) {
+    let Run::ResourceLimit(limited) = run else {
+        panic!("the run did not stop at its limit: {run:?}");
+    };
     record(
         "body-limit",
         "",
         None,
-        triple(report.statistics()),
+        triple(limited.statistics()),
         "ResourceLimit",
     );
-    let flaws = body_limit_flaws(report);
-    assert!(flaws.is_empty(), "{flaws:?} at {:?}", report.statistics());
 }
 
 #[track_caller]

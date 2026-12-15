@@ -36,8 +36,9 @@ pub(super) fn assert_standard_bodies(
             assert!(root.dependencies().is_empty());
             assert!(matches!(root.enabled_frame(), Delivery::Unresolved));
             assert_dispose_body(root.ordinary_mir().unwrap());
-            let targeted =
-                lower_root(receipt, core, root.owner(), AnalysisLimits::default()).unwrap();
+            let targeted = lower_root(receipt, core, root.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(targeted.completion(), Completion::Checked);
             assert_dispose_body(targeted.mir().unwrap());
             dispose_lines.push(root.site().span.coordinates().unwrap().0.line + 1);
@@ -51,8 +52,9 @@ pub(super) fn assert_standard_bodies(
                     provider.binding.unwrap().operation,
                     PrimitiveOperation::DisposeText
                 );
-                let targeted =
-                    lower_root(receipt, core, root.owner(), AnalysisLimits::default()).unwrap();
+                let targeted = lower_root(receipt, core, root.owner(), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Incomplete);
                 assert!(targeted.mir().is_none());
             }
@@ -183,7 +185,8 @@ fn assert_target_budget(
     module: &loader::Module,
     root: &RootReport<'_>,
 ) {
-    let run = |budget| lower_root(receipt, module, root.owner(), budget).unwrap();
+    let run_raw = |budget| lower_root(receipt, module, root.owner(), budget).unwrap();
+    let run = |budget| run_raw(budget).expect_finished("the root lowering finishes");
     let measured = run(AnalysisLimits::default());
     let budget = limits(measured.statistics());
     let exact = run(budget);
@@ -191,7 +194,7 @@ fn assert_target_budget(
     assert_eq!(exact.completion(), root.ordinary_completion());
     assert_eq!(exact.mir().is_some(), root.ordinary_mir().is_some());
     for short in one_short(budget) {
-        let result = run(short);
+        let result = run_raw(short);
         crate::limit::assert_body_limit(&result);
     }
 }
@@ -214,7 +217,8 @@ function shadow(value: &bool): bool {{ return copy(value); }}
                 .iter()
                 .find(|m| m.key.path == "main.rill")
                 .unwrap();
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let twice = root(&report, b"function twice");
             let wide = root(&report, b"function wide");
             let clear = root(&report, b"function clear");
@@ -269,8 +273,12 @@ function shadow(value: &bool): bool {{ return copy(value); }}
                     panic!()
                 };
                 for result in [
-                    lower_body(receipt, module, id, AnalysisLimits::default()).unwrap(),
-                    lower_root(receipt, module, caller.owner(), AnalysisLimits::default()).unwrap(),
+                    lower_body(receipt, module, id, AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the body lowering finishes"),
+                    lower_root(receipt, module, caller.owner(), AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes"),
                 ] {
                     assert_eq!(result.completion(), Completion::Checked);
                     assert!(result.mir().unwrap().cancellation().is_none());
@@ -363,7 +371,9 @@ function shadow(value: &bool): bool {{ return copy(value); }}
             let BodyOwner::Declaration(id) = conflict.owner() else {
                 panic!()
             };
-            let rejected = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+            let rejected = lower_body(receipt, module, id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(rejected.completion(), Completion::SourceRejected);
             assert!(rejected.mir().is_none());
             assert_eq!(rejected.findings()[0].code(), "R0201");
@@ -372,7 +382,8 @@ function shadow(value: &bool): bool {{ return copy(value); }}
             assert_target_budget(receipt, module, conflict);
 
             let budget = limits(report.statistics());
-            let exact = analyze_ownership(receipt, budget);
+            let exact =
+                analyze_ownership(receipt, budget).expect_finished("the ownership run finishes");
             assert_eq!(exact.statistics(), report.statistics());
             assert_eq!(exact.completion(), GraphCompletion::SourceRejected);
             let [finding] = exact.findings() else {
@@ -412,7 +423,8 @@ function text(value: string): void {{ release(value); }}
                 .iter()
                 .find(|m| m.key.path == "main.rill")
                 .unwrap();
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let [widths, repair, saved] = [
                 b"function widths".as_slice(),
                 b"function repair",
@@ -468,10 +480,13 @@ function text(value: string): void {{ release(value); }}
                 let BodyOwner::Declaration(id) = caller.owner() else {
                     panic!()
                 };
-                let targeted = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+                let targeted = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked);
-                let rooted =
-                    lower_root(receipt, module, caller.owner(), AnalysisLimits::default()).unwrap();
+                let rooted = lower_root(receipt, module, caller.owner(), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(rooted.completion(), Completion::Checked);
                 for mir in [
                     caller.ordinary_mir().unwrap(),
@@ -506,8 +521,9 @@ function text(value: string): void {{ release(value); }}
                     .iter()
                     .find(|root| root.owner() == BodyOwner::Declaration(id))
                     .unwrap();
-                let targeted =
-                    lower_root(receipt, module, root.owner(), AnalysisLimits::default()).unwrap();
+                let targeted = lower_root(receipt, module, root.owner(), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(root.ordinary_completion(), Completion::SourceRejected);
                 assert_eq!(targeted.completion(), Completion::SourceRejected);
                 assert!(targeted.mir().is_none() && root.ordinary_mir().is_none());
@@ -534,7 +550,8 @@ function text(value: string): void {{ release(value); }}
             assert_target_budget(receipt, core, body);
             assert_target_budget(receipt, module, widths);
             let budget = limits(report.statistics());
-            let exact = analyze_ownership(receipt, budget);
+            let exact =
+                analyze_ownership(receipt, budget).expect_finished("the ownership run finishes");
             assert_eq!(exact.statistics(), report.statistics());
             assert_eq!(exact.completion(), GraphCompletion::SourceRejected);
             assert_eq!(
@@ -655,9 +672,11 @@ type Pair = { flag: bool; }
 function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
 "#,
         |_, module, receipt, _| {
-            let run = |name, limits| {
+            let run_raw = |name, limits| {
                 lower_body(receipt, module, function_id(module, name), limits).unwrap()
             };
+            let run =
+                |name, limits| run_raw(name, limits).expect_finished("the body lowering finishes");
             let default = AnalysisLimits::default();
             let bare = run("bare", default);
             assert!(bare.mir().is_some());
@@ -672,7 +691,7 @@ function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
                 ("projected", Completion::Incomplete),
             ] {
                 assert_eq!(run(name, default).completion(), expected);
-                let short = run(name, limit);
+                let short = run_raw(name, limit);
                 crate::limit::assert_body_limit(&short);
             }
         },
@@ -713,7 +732,8 @@ fn distinct_scalar_targets_share_the_core_index_in_a_targeted_query() {
                     function_id(module, name),
                     AnalysisLimits::default(),
                 )
-                .unwrap();
+                .unwrap()
+                .expect_finished("the body lowering finishes");
                 let mir = result.mir().unwrap_or_else(|| panic!("{name}: {result:?}"));
                 let ops = linear(mir, mir.entry);
                 let targets: Vec<_> = ops
@@ -787,12 +807,14 @@ fn selected_generic_disposal_is_not_a_scalar_proof() {
             let proof = typed.bodies().goal(goal).unwrap();
             assert_eq!(proof.state, GoalState::Proved);
             assert!(!proof.selection.as_ref().unwrap().substitution.is_empty());
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let caller = root(&report, b"function generic");
             assert_pending(caller);
             assert!(caller.dependencies().is_empty());
-            let targeted =
-                lower_root(receipt, module, caller.owner(), AnalysisLimits::default()).unwrap();
+            let targeted = lower_root(receipt, module, caller.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(targeted.completion(), Completion::Incomplete);
             assert!(targeted.mir().is_none());
         },

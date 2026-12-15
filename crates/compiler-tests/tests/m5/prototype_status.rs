@@ -139,7 +139,7 @@ fn row(program: &str, summary: &ModeSummary) -> String {
                         .count(),
                     count(Completion::Incomplete),
                     count(Completion::SourceRejected),
-                    count(Completion::ResourceLimit),
+                    0,
                 ]
             }),
         ),

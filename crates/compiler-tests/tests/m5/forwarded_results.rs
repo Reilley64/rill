@@ -61,7 +61,8 @@ fn std_env_inputs_and_args_forward_their_bridge_results_as_ordered_sequences() {
         "forwarded_results::std_env_inputs_and_args_forward_their_bridge_results_as_ordered_sequences",
         &[ENV],
         |_, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let module = graph
                 .modules()
                 .iter()
@@ -79,7 +80,9 @@ fn std_env_inputs_and_args_forward_their_bridge_results_as_ordered_sequences() {
                     row.prefix
                 );
                 let targeted =
-                    lower_root(receipt, module, found.owner(), AnalysisLimits::default()).unwrap();
+                    lower_root(receipt, module, found.owner(), AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked, "{}", row.prefix);
                 assert_eq!(
                     trace(graph, &report, targeted.mir().unwrap()),
@@ -173,7 +176,8 @@ fn a_user_function_forwarding_a_result_reaches_checked_as_one_ordered_sequence()
         &sources,
         |index, graph, receipt| {
             let row = &USER_ROWS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let found = root(graph, &report, row.root);
             assert_eq!(found.completion(), Completion::Checked, "{}", row.name);
             assert_eq!(
@@ -258,7 +262,8 @@ fn forwarding_siblings_keep_their_parent_caps_and_blockers() {
         &sources,
         |index, graph, receipt| {
             let sibling = &SIBLINGS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(
                 report.completion(),
                 GraphCompletion::Incomplete,

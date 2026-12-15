@@ -45,7 +45,8 @@ fn callable_transfer_specialization_is_not_an_open_source_root_proof() {
             }
         "#,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let producer = root(&graph, b"function forward");
             assert_eq!(producer.ordinary_completion(), Completion::Incomplete);
             assert!(producer.ordinary_mir().is_none());
@@ -81,7 +82,9 @@ fn callable_transfer_specialization_is_not_an_open_source_root_proof() {
             let BodyOwner::Declaration(id) = overlap.owner() else {
                 panic!("named caller")
             };
-            let full = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+            let full = lower_body(receipt, module, id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(full.completion(), Completion::SourceRejected);
             let short = lower_body(
                 receipt,
@@ -134,7 +137,8 @@ fn callable_transfers_share_only_the_same_canonical_body_in_a_graph() {
             let report = analyze_ownership(
                 &typed.receipt().expect("typed receipt"),
                 AnalysisLimits::default(),
-            );
+            )
+            .expect_finished("the ownership run finishes");
             let checked = |path: &str, prefix: &[u8]| {
                 let root = report
                     .roots()
@@ -202,7 +206,8 @@ fn targeted_callable_transfer_dependencies_share_the_module_scan() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let run = |limits| lower_body(receipt, module, &caller.id, limits).unwrap();
+                let run_raw = |limits| lower_body(receipt, module, &caller.id, limits).unwrap();
+                let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
                 let checked = run(AnalysisLimits::default());
                 assert_eq!(checked.completion(), Completion::Checked, "{name}");
                 let used = checked.statistics();
@@ -222,7 +227,7 @@ fn targeted_callable_transfer_dependencies_share_the_module_scan() {
                         ..exact
                     },
                 ] {
-                    let limited = run(short);
+                    let limited = run_raw(short);
                     crate::limit::assert_body_limit(&limited);
                 }
                 used
@@ -265,7 +270,8 @@ function bad(seed: bool): void { let bit = false; let _ = independent(() => [&se
 function unknown(seed: bool): void { let bit = false; let _ = beyond(() => [&seed, bit]); }
 "#,
         |_, module, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
             for (prefix, expected) in [
                 (b"function bad(".as_slice(), Completion::SourceRejected),
@@ -277,7 +283,9 @@ function unknown(seed: bool): void { let bit = false; let _ = beyond(() => [&see
                 let BodyOwner::Declaration(id) = caller.owner() else {
                     panic!("named caller")
                 };
-                let target = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+                let target = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(target.completion(), expected);
                 assert!(target.mir().is_none());
                 if expected == Completion::Incomplete {
@@ -331,7 +339,8 @@ fn closed_callable_transfer_preserves_the_callees_ordinary_finding() {
         }
     "#,
         |_, module, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let caller = root(&report, b"function caller");
             let producer = root(&report, b"function forward");
             assert_eq!(producer.completion(), Completion::Incomplete);
@@ -357,7 +366,9 @@ fn closed_callable_transfer_preserves_the_callees_ordinary_finding() {
             let BodyOwner::Declaration(id) = caller.owner() else {
                 panic!("named caller")
             };
-            let targeted = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+            let targeted = lower_body(receipt, module, id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(targeted.completion(), Completion::SourceRejected);
             assert!(targeted.mir().is_none());
             for findings in [targeted.findings(), report.findings()] {
@@ -393,7 +404,8 @@ function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {{
         "graph::uncalled_enabled_frame_rejects_only_the_delivery_judgment",
         &[&source],
         |_, request, _, receipt, _| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(
                 report.completion(),
                 GraphCompletion::SourceRejected,
@@ -486,7 +498,8 @@ function {caller}(enter: bool): void {{
                 let typed = analyze_typed(&graph, AnalysisLimits::default())
                     .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("installed typed receipt");
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 assert_eq!(report.completion(), GraphCompletion::SourceRejected);
                 assert_eq!(
                     report
@@ -625,11 +638,11 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
         "graph::installed_inventory_keeps_standard_and_independent_application_roots",
         &[HELPER],
         |_, request, graph, receipt, typed| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.context(), graph.id());
             assert_eq!(report.test_mode(), request.test_mode);
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
-            assert!(report.inventory_complete());
             assert!(report.findings().is_empty());
             assert_eq!(report.roots().len(), 174);
             let ordered: Vec<_> = report
@@ -771,9 +784,9 @@ fn installed_reuse_is_reported_once_without_poisoning_independent_roots() {
         |index, _, graph, receipt, _| {
             let source = sources[index];
             let owner = ["value", "text", "value"][index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
-            assert!(report.inventory_complete());
             assert_eq!(report.roots().len(), 174);
             let [finding] = report.findings() else {
                 panic!("{:?}", report.findings());
@@ -821,6 +834,7 @@ fn installed_reuse_is_reported_once_without_poisoning_independent_roots() {
             assert_eq!(
                 lower_body(receipt, module, entry_id, AnalysisLimits::default())
                     .unwrap()
+                    .expect_finished("the body lowering finishes")
                     .completion(),
                 Completion::Checked
             );
@@ -835,7 +849,8 @@ fn one_budget_leaves_unfinished_work_unproved() {
         "graph::one_budget_leaves_unfinished_work_unproved",
         &[&startup],
         |_, _, _, receipt, _| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
             let stats = report.statistics();
             let limits = AnalysisLimits {
@@ -843,7 +858,8 @@ fn one_budget_leaves_unfinished_work_unproved() {
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            let exact = analyze_ownership(receipt, limits);
+            let exact =
+                analyze_ownership(receipt, limits).expect_finished("the ownership run finishes");
             assert_eq!(exact.statistics(), stats);
             assert_eq!(exact.completion(), report.completion());
             let [finding] = exact.findings() else {
@@ -874,15 +890,10 @@ fn one_budget_leaves_unfinished_work_unproved() {
             ] {
                 let exhausted = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&exhausted);
-                assert!(exhausted.inventory_complete());
-                assert_eq!(exhausted.roots().len(), 174);
-                assert!(
-                    exhausted
-                        .roots()
-                        .iter()
-                        .any(|root| root.completion() == Completion::ResourceLimit)
+                assert_eq!(
+                    exhausted.as_limited().unwrap().known_roots().unwrap().len(),
+                    174
                 );
-                assert!(exhausted.roots().iter().all(|root| root.mir().is_none()));
             }
             let prefix = analyze_ownership(
                 receipt,
@@ -892,15 +903,7 @@ fn one_budget_leaves_unfinished_work_unproved() {
                 },
             );
             crate::limit::assert_graph_limit(&prefix);
-            assert!(!prefix.inventory_complete());
-            assert!(!prefix.roots().is_empty() && prefix.roots().len() < 8);
-            assert!(
-                prefix
-                    .roots()
-                    .iter()
-                    .all(|root| root.completion() == Completion::ResourceLimit
-                        && root.mir().is_none())
-            );
+            assert!(prefix.as_limited().unwrap().known_roots().unwrap().len() < 8);
             let zero = analyze_ownership(
                 receipt,
                 AnalysisLimits {
@@ -910,8 +913,7 @@ fn one_budget_leaves_unfinished_work_unproved() {
                 },
             );
             crate::limit::assert_graph_limit(&zero);
-            assert!(!zero.inventory_complete());
-            assert!(zero.roots().is_empty());
+            assert!(zero.as_limited().unwrap().known_roots().is_none());
         },
     );
 }
@@ -950,9 +952,9 @@ fn installed_work_accounts_for_shared_module_path_prefixes() {
                     let typed = analyze_typed(&graph, AnalysisLimits::default())
                         .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().expect("installed typed receipt");
-                    let full = analyze_ownership(&receipt, AnalysisLimits::default());
+                    let full = analyze_ownership(&receipt, AnalysisLimits::default())
+                        .expect_finished("the ownership run finishes");
                     assert_eq!(full.completion(), GraphCompletion::Incomplete);
-                    assert!(full.inventory_complete());
                     assert_eq!(full.roots().len(), 176);
                     let expectation = root(&full, b"expect ready()");
                     assert_eq!(expectation.completion(), Completion::Checked);
@@ -976,8 +978,6 @@ fn installed_work_accounts_for_shared_module_path_prefixes() {
                         assert_eq!(stats.max_depth, short[mode].max_depth);
                         let same_work = analyze_ownership(&receipt, short[mode]);
                         crate::limit::assert_graph_limit(&same_work);
-                        assert!(same_work.inventory_complete());
-                        assert!(same_work.roots().iter().all(|root| root.mir().is_none()));
                     }
                 }
             }
@@ -1027,7 +1027,8 @@ expect left(true);
         &main,
         &[&source, &projected],
         |index, _, _, receipt, typed| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             assert!(report.findings().is_empty());
             assert_eq!(report.roots().len(), 178);
@@ -1101,7 +1102,8 @@ function neverCalled(owner: string): bool {{ let taken = owner; let again = owne
         "graph::nested_and_unused_bodies_are_independent_source_obligations",
         &[&source],
         |_, _, _, receipt, _| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
             assert_eq!(report.roots().len(), 177);
             let outer = root(&report, b"function outer(");
@@ -1144,7 +1146,8 @@ function closed(other: string): void {{ dispose(other); }}
         "graph::local_blocker_is_not_a_finished_dependency_verdict_on_exhaustion",
         &[&source],
         |_, _, _, receipt, _| {
-            let full = analyze_ownership(receipt, AnalysisLimits::default());
+            let full = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(
                 root(&full, b"function combined(").completion(),
                 Completion::SourceRejected
@@ -1156,7 +1159,8 @@ function closed(other: string): void {{ dispose(other); }}
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            let at = analyze_ownership(receipt, exact);
+            let at =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(at.completion(), GraphCompletion::SourceRejected);
             assert_eq!(at.statistics(), stats);
             let [finding] = at.findings() else {
@@ -1195,13 +1199,14 @@ function closed(other: string): void {{ dispose(other); }}
                 },
             );
             crate::limit::assert_graph_limit(&short);
-            let pending = root(&short, b"function combined(");
-            assert_eq!(pending.completion(), Completion::ResourceLimit);
-            assert_eq!(
-                pending.blocked_at().unwrap().span.bytes(),
-                b"dispose(other.text)"
+            let known = short.as_limited().unwrap().known_roots().unwrap();
+            assert!(
+                known.iter().any(|root| root
+                    .site()
+                    .span
+                    .bytes()
+                    .starts_with(b"function combined("))
             );
-            assert!(pending.mir().is_none());
         },
     );
 }
@@ -1221,7 +1226,8 @@ function owner(bag: Bag): void {{ let taken = bag; }}
         "graph::closure_stays_unpublished_until_the_final_pass_is_funded",
         &[&source],
         |_, _, _, receipt, _| {
-            let full = analyze_ownership(receipt, AnalysisLimits::default());
+            let full = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert!(root(&full, b"function closed(").ordinary_mir().is_some());
             assert!(root(&full, b"function owner(").ordinary_mir().is_some());
             assert!(!full.active_disposers().is_empty());
@@ -1243,12 +1249,7 @@ function owner(bag: Bag): void {{ let taken = bag; }}
                     },
                 ]
             }) {
-                let report = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&report);
-                for root in report.roots().iter().chain(report.active_disposers()) {
-                    assert_ne!(root.ordinary_completion(), Completion::Checked);
-                    assert!(root.ordinary_mir().is_none());
-                }
+                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
             }
         },
     );
@@ -1272,7 +1273,8 @@ function dropGuard(held: LockGuard<i32>): void {{}}
         "graph::active_disposer_is_not_a_source_root_or_a_protected_provider_proof",
         &[&source],
         |_, _, _, receipt, typed| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             let implementation = root(&report, b"implement release(");
             assert_eq!(implementation.completion(), Completion::Incomplete);

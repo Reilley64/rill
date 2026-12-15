@@ -2161,7 +2161,8 @@ fn pin_form(test: &'static str, case: Case, sequences: &[(&str, &[&str])]) {
                 .expect_finished("the typed run finishes");
             let receipt = typed.receipt().unwrap();
             let module = super::o12::application(&graph);
-            let whole = analyze_ownership(&receipt, AnalysisLimits::default());
+            let whole = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for (name, expected) in sequences {
                 let declaration = module
                     .declarations
@@ -2172,7 +2173,8 @@ fn pin_form(test: &'static str, case: Case, sequences: &[(&str, &[&str])]) {
                     .unwrap();
                 let targeted =
                     lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked, "{name}");
                 assert_eq!(&sequence(targeted.mir().unwrap()), expected, "{name}");
                 let root = whole

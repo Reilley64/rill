@@ -660,6 +660,7 @@ pub(super) fn at_parent_caps(
             match parent {
                 Parent::Exceeds => crate::limit::assert_graph_limit(&whole),
                 Parent::Rejects(_, previous) => {
+                    let whole = whole.expect_finished("the parent cap finishes");
                     assert_eq!(whole.completion(), GraphCompletion::SourceRejected);
                     let (previous, _) = limits(statistics(previous));
                     crate::limit::assert_graph_limit(&analyze_ownership(&receipt, previous));
@@ -678,6 +679,7 @@ pub(super) fn at_parent_caps(
                 match parent {
                     Parent::Exceeds => crate::limit::assert_body_limit(&report),
                     Parent::Rejects(code, _) => {
+                        let report = report.expect_finished("the parent cap finishes");
                         assert_eq!(report.completion(), Completion::SourceRejected, "{name}");
                         assert!(report.mir().is_none() && report.blocked_at().is_none());
                         let codes: Vec<_> = report.findings().iter().map(|f| f.code()).collect();

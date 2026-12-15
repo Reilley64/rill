@@ -45,7 +45,8 @@ fn startup_of<'g>(
         BodyOwner::Startup,
         AnalysisLimits::default(),
     )
-    .unwrap();
+    .unwrap()
+    .expect_finished("the root lowering finishes");
     (module, report)
 }
 
@@ -55,7 +56,8 @@ fn a_user_generic_function_called_with_a_string_reaches_checked_as_one_ordered_s
         "generic_calls::a_user_generic_function_called_with_a_string_reaches_checked_as_one_ordered_sequence",
         &format!("{KEEP}keep(\"a\");\n"),
         |_, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let start = startup(&report);
             assert_eq!(start.completion(), Completion::Checked);
             assert_eq!(
@@ -142,7 +144,8 @@ fn one_generic_body_serves_every_instance_and_each_call_keeps_its_own_type_argum
         "generic_calls::one_generic_body_serves_every_instance_and_each_call_keeps_its_own_type_arguments",
         &format!("{KEEP}let s = \"b\";\nkeep(\"a\");\nkeep(&s);\nkeep(1i32);\n"),
         |graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let start = startup(&report);
             assert_eq!(start.completion(), Completion::Checked);
             let call = "call function keep<T>(value: T): void";
@@ -190,7 +193,8 @@ fn a_generic_body_passes_its_parameter_on_and_a_second_use_is_rejected_once() {
             ),
         ],
         |index, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             if index == 0 {
                 assert_eq!(startup(&report).completion(), Completion::Checked);
                 assert_eq!(
@@ -275,7 +279,8 @@ fn a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_p
         "generic_calls::a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_path",
         &sources,
         |index, graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let (prefix, _, instance, expected) = INSTANCES[index];
             let root = function(&report, prefix);
             assert_eq!(root.completion(), Completion::Checked, "{prefix}");
@@ -346,7 +351,8 @@ fn grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_lower_to_their_
             let (module, targeted) = startup_of(graph, receipt);
             assert_eq!(targeted.completion(), Completion::Checked, "{name}");
             assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let events = sequence(&report, startup(&report).mir().unwrap());
             assert_eq!(events, wanted, "{name}");
             if crate::limit::reporting() {
@@ -592,7 +598,8 @@ fn a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument() {
             let (name, _, expected, triple) = GENERIC_LOANS[index];
             let (module, targeted) = startup_of(graph, receipt);
             assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             let findings: Vec<_> = report
                 .findings()

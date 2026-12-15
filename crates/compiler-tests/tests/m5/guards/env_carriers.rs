@@ -31,7 +31,8 @@ fn check(rows: &'static [Row], test: &str) {
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(test, &sources, |index, graph, receipt| {
         let row = &rows[index];
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         let found = root(graph, &report, row.root);
         assert_eq!(found.completion(), Completion::Checked, "{}", row.name);
         assert_eq!(
@@ -499,7 +500,8 @@ fn check_siblings(siblings: &'static [Sibling], moved: Moved<'_>, test: &str) {
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(test, &sources, |index, graph, receipt| {
         let sibling = &siblings[index];
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         assert_eq!(
             report.completion(),
             GraphCompletion::Incomplete,
