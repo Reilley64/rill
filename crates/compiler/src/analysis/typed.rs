@@ -2,7 +2,6 @@ use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
 use super::ordinary::{OrdinaryAnalysis, analyze_typed_inventory};
-use super::scalars::ScalarFailureKind;
 use super::{AnalysisLimits, Graph, Run, Stage, Statistics};
 
 mod collections;
@@ -523,33 +522,29 @@ fn typed_over<'g>(
         limits,
         statistics: bodies.statistics(),
     };
-    let mut completion = bodies.completion();
-    if completion != ScalarFailureKind::ResourceLimit
+    let mut exhausted = bodies.exhausted();
+    if !exhausted
         && inventory
             .mark_text_iteration_sources(bodies.take_text_iteration_sources(), &mut budget)
             .is_err()
     {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
-    if completion != ScalarFailureKind::ResourceLimit
-        && core::check_providers(&inventory, &bodies, &mut budget, &mut core).is_err()
-    {
-        completion = ScalarFailureKind::ResourceLimit;
+    if !exhausted && core::check_providers(&inventory, &bodies, &mut budget, &mut core).is_err() {
+        exhausted = true;
     }
     let mut public_interface_findings = Vec::new();
-    if completion != ScalarFailureKind::ResourceLimit
+    if !exhausted
         && interfaces::check(&inventory, &mut budget, &mut public_interface_findings).is_err()
     {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
     let present = core::Present::of(graph, &mut budget).unwrap_or_else(|()| {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
         core::Present::default()
     });
     let installed = graph.installed_source_keys().is_some();
-    let result_use = if completion != ScalarFailureKind::ResourceLimit
-        && (core.result.is_some() || installed && !present.result)
-    {
+    let result_use = if !exhausted && (core.result.is_some() || installed && !present.result) {
         let mut report = ResultUseReport::default();
         if result_use::check(
             &inventory,
@@ -587,9 +582,7 @@ fn typed_over<'g>(
         })
         .is_err()
         {
-            completion = ScalarFailureKind::ResourceLimit;
-        } else if !report.pending().is_empty() {
-            completion = ScalarFailureKind::Incomplete;
+            exhausted = true;
         }
         Some(report)
     } else {
@@ -599,17 +592,17 @@ fn typed_over<'g>(
         .as_ref()
         .is_some_and(ResultUseReport::routine_bound);
     let routine_protection = match routine {
-        Some(role) if completion != ScalarFailureKind::ResourceLimit => {
+        Some(role) if !exhausted => {
             super::ordinary::source::admitted_family(&inventory, &role.family.id, &mut budget)
                 .map(|family| family.is_ok())
         }
         _ => Ok(routine_source.is_none()),
     };
     if routine_protection.is_err() {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
     let mut core_inventories = core::InventoryCompleteness::default();
-    if completion != ScalarFailureKind::ResourceLimit
+    if !exhausted
         && core::check_inventories(
             &inventory,
             &core,
@@ -621,7 +614,7 @@ fn typed_over<'g>(
         )
         .is_err()
     {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
     let representation_complete = installed
         && (!present.result || core.result.is_some_and(|r| r.representation.is_some()))
@@ -692,7 +685,7 @@ fn typed_over<'g>(
         not_performed,
         result_use,
     };
-    let finished = if completion == ScalarFailureKind::ResourceLimit {
+    let finished = if exhausted {
         None
     } else {
         let finished = completion::finish(&report, &mut budget).ok();
