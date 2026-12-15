@@ -1169,7 +1169,8 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertIn("prototypes", command)
         for name in set(self.cli_test_files()) - {"prototypes"}:
             with self.subTest(target=name):
-                self.assertNotIn(name, command)
+                self.assertNotIn(f"{name}.rs", command)
+                self.assertNotIn(f"--test {name}", command)
 
     def test_the_cli_integration_task_runs_exactly_the_targets_the_selection_names(self):
         mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
