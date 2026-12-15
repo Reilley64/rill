@@ -135,7 +135,7 @@ type Row = (&'static str, usize, usize, usize, &'static str);
 fn keeps_parent_caps(
     test: &str,
     source: &'static str,
-    parent: Statistics,
+    parent: Option<Statistics>,
     graph_stats: Statistics,
     rows: &[Row],
 ) {
@@ -144,14 +144,39 @@ fn keeps_parent_caps(
     });
 }
 
+fn assert_parent_measurement(parent: Statistics, graph: Statistics) {
+    let one_short = |work, entries, max_depth| Statistics {
+        work: graph.work - work,
+        entries: graph.entries - entries,
+        max_depth: graph.max_depth - max_depth,
+    };
+    let own = [
+        graph,
+        one_short(1, 0, 0),
+        one_short(0, 1, 0),
+        one_short(0, 0, 1),
+    ];
+    assert!(
+        !own.contains(&parent),
+        "parent {parent:?} is a cap of the candidate's own cost, not the parent's measurement: pass None when the parent did not move"
+    );
+    assert!(
+        parent.work < graph.work
+            || parent.entries < graph.entries
+            || parent.max_depth < graph.max_depth,
+        "parent {parent:?} does not fall short of the candidate's cost {graph:?} on any axis, so its cap cannot give ResourceLimit"
+    );
+}
+
 fn check_incomplete_rows<'g>(
     module: &'g loader::Module,
     receipt: &TypedReceipt<'_, 'g>,
-    parent: Statistics,
+    parent: Option<Statistics>,
     graph_stats: Statistics,
     rows: &[Row],
 ) {
-    if parent != graph_stats {
+    if let Some(parent) = parent {
+        assert_parent_measurement(parent, graph_stats);
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
     }
     let (exact, short) = caps(graph_stats);
@@ -195,7 +220,7 @@ fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_arithmetic_keeps_its_parent_caps_and_sites",
         SIBLINGS,
-        statistics(199691, 5590, 5),
+        Some(statistics(199691, 5590, 5)),
         statistics(200052, 5651, 5),
         &[
             ("nested", 2770, 223, 3, "outer.inner.left + outer.extra"),
@@ -273,7 +298,7 @@ fn unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites",
         WRITE_SIBLINGS,
-        statistics(205722, 5894, 5),
+        Some(statistics(205722, 5894, 5)),
         statistics(206083, 5955, 5),
         &[
             ("localScalar", 2231, 196, 3, "*view += 1i32;"),
@@ -359,7 +384,7 @@ function separate(): i32 {
 fn stays_incomplete(
     test: &str,
     source: &'static str,
-    parent: Statistics,
+    parent: Option<Statistics>,
     graph: Statistics,
     row: Row,
 ) {
@@ -381,7 +406,7 @@ function viaOther(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(191325, 5018, 5),
+        Some(statistics(191325, 5018, 5)),
         statistics(191686, 5079, 5),
         ("viaOther", 2273, 103, 2, "*d += 1i32;"),
     );
@@ -400,7 +425,7 @@ function viaReborrow(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(191449, 5020, 5),
+        Some(statistics(191449, 5020, 5)),
         statistics(191810, 5081, 5),
         ("viaReborrow", 2277, 105, 2, "*d += 1i32;"),
     );
@@ -673,7 +698,7 @@ fn unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_site
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites",
         LITERAL_SUM_SCOPED_SIBLINGS,
-        statistics(201_301, 5_439, 5),
+        None,
         statistics(201_301, 5_439, 5),
         &[
             ("scopedLiteralThenField", 2_520, 218, 5, "1i32 + pair.left"),
@@ -712,7 +737,7 @@ fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_literal_sums_keep_their_parent_caps_and_sites",
         LITERAL_SUM_SIBLINGS,
-        statistics(194_968, 5_221, 5),
+        None,
         statistics(194_968, 5_221, 5),
         &[
             ("literalThenField", 2_324, 122, 3, "1i32 + pair.left"),
@@ -731,31 +756,40 @@ fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
     );
 }
 
+fn refuses_parent(test: &str, parent: Statistics, expected: &str) {
+    probe(test, LITERAL_SUM_SIBLINGS, |_, module, receipt| {
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            check_incomplete_rows(
+                module,
+                receipt,
+                Some(parent),
+                statistics(194_968, 5_221, 5),
+                &[("wideLiterals", 1_961, 57, 3, "1i64 + 2i64")],
+            );
+        }))
+        .expect_err("the parent cap was accepted");
+        let message = refused
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_default();
+        assert!(message.contains(expected), "{message}");
+    });
+}
+
 #[test]
 fn a_parent_cap_one_short_of_the_graph_is_not_a_parent_measurement() {
-    probe(
+    refuses_parent(
         "o05_field_arithmetic::a_parent_cap_one_short_of_the_graph_is_not_a_parent_measurement",
-        LITERAL_SUM_SIBLINGS,
-        |_, module, receipt| {
-            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                check_incomplete_rows(
-                    module,
-                    receipt,
-                    statistics(194_967, 5_221, 5),
-                    statistics(194_968, 5_221, 5),
-                    &[("wideLiterals", 1_961, 57, 3, "1i64 + 2i64")],
-                );
-            }))
-            .expect_err("a parent cap one short of the graph was accepted");
-            let message = refused
-                .downcast_ref::<String>()
-                .cloned()
-                .unwrap_or_default();
-            assert!(
-                message
-                    .contains("is a cap of the candidate's own cost, not the parent's measurement"),
-                "{message}"
-            );
-        },
+        statistics(194_967, 5_221, 5),
+        "is a cap of the candidate's own cost, not the parent's measurement",
+    );
+}
+
+#[test]
+fn a_parent_cap_the_graph_does_not_exceed_cannot_give_resource_limit() {
+    refuses_parent(
+        "o05_field_arithmetic::a_parent_cap_the_graph_does_not_exceed_cannot_give_resource_limit",
+        statistics(194_969, 5_221, 5),
+        "does not fall short of the candidate's cost",
     );
 }
