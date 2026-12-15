@@ -2378,7 +2378,7 @@ fn a_grouped_let_binder_of_an_owned_string_runs_as_its_ungrouped_control() {
 
 const ADD_AND_COMPARE: &str = "import std::log;\nfunction add(a: i32, b: i32): i32 { return a + b; }\nlet ok = add(2, 3) == 5;\nlog(\"computed\");\n";
 
-const SCALAR_PROGRAMS: [(&str, &str); 14] = [
+const SCALAR_PROGRAMS: [(&str, &str); 18] = [
     ("add-and-compare", ADD_AND_COMPARE),
     (
         "add-and-compare-grouped",
@@ -2432,6 +2432,22 @@ const SCALAR_PROGRAMS: [(&str, &str); 14] = [
         "equality-of-calls",
         "import std::log;\nfunction one(): i32 { return 1i32; }\nlet v = one() == one();\nlog(\"computed\");\n",
     ),
+    (
+        "bool-result-of-a-comparison",
+        "import std::log;\nfunction same(a: i32, b: i32): bool { return a == b; }\nlet ok = same(2, 2);\nlog(\"computed\");\n",
+    ),
+    (
+        "bool-result-of-a-comparison-grouped",
+        "import std::log;\nfunction same(a: i32, b: i32): bool { return (((a == b))); }\nlet ok = (((same(2, 3))));\nlog(\"computed\");\n",
+    ),
+    (
+        "bool-result-of-a-literal",
+        "import std::log;\nfunction yes(): bool { return true; }\nlet v = yes();\nlog(\"computed\");\n",
+    ),
+    (
+        "bool-parameter-and-result",
+        "import std::log;\nfunction same(flag: bool): bool { return flag; }\nlet v = same(false);\nlog(\"computed\");\n",
+    ),
 ];
 
 #[test]
@@ -2482,6 +2498,8 @@ fn an_i32_sum_below_the_overflow_still_runs() {
     assert_eq!(output.stdout, b"computed\n");
 }
 
+const OVERFLOW_REPORT: &[u8] = b"panic: attempt to add with overflow\n";
+
 #[test]
 fn an_i32_sum_that_overflows_panics_with_status_101() {
     let programs = [
@@ -2497,21 +2515,13 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
         let run = workspace.rill(&["run", &entry]);
         assert_eq!(run.status.code(), Some(101), "{source}{}", stderr(&run));
         assert!(run.stdout.is_empty(), "{source}{run:?}");
-        assert!(
-            stderr(&run).starts_with("panic: "),
-            "{source}{}",
-            stderr(&run)
-        );
+        assert_eq!(run.stderr, OVERFLOW_REPORT, "{source}{}", stderr(&run));
         let build = workspace.rill(&["build", &entry]);
         assert_eq!(build.status.code(), Some(0), "{source}{}", stderr(&build));
         let built = workspace.command(&workspace.work.join("main"), &[], None);
         assert_eq!(built.status.code(), Some(101), "{source}{}", stderr(&built));
         assert!(built.stdout.is_empty(), "{source}{built:?}");
-        assert!(
-            stderr(&built).starts_with("panic: "),
-            "{source}{}",
-            stderr(&built)
-        );
+        assert_eq!(built.stderr, OVERFLOW_REPORT, "{source}{}", stderr(&built));
     }
 }
 
@@ -2566,10 +2576,10 @@ const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 11] = [
         "true == true",
     ),
     (
-        "a-bool-result",
-        "function yes(): bool { return true; }\nlet v = yes();\n",
-        1,
-        "function yes(): bool { return true; }",
+        "equality-of-bool-results",
+        "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
+        2,
+        "yes() == yes()",
     ),
     (
         "a-sum-of-a-field-and-a-literal",

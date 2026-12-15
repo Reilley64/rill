@@ -129,6 +129,16 @@ fn programs() -> Vec<Program> {
             stderr: "",
             covers: &[Shape::CheckedAddI32, Shape::EqualI32, Shape::ScalarResult],
         },
+        Program {
+            test: "a_function_returns_a_boolean",
+            source: format!(
+                "{LOG}function same(a: i32, b: i32): bool {{ return a == b; }}\nlet ok = same(2, 2);\nlet no = same(2, 3);\nlog(\"computed\");\n"
+            ),
+            status: 0,
+            stdout: "computed\n",
+            stderr: "",
+            covers: &[Shape::EqualI32, Shape::ScalarResult],
+        },
     ]
 }
 
@@ -217,6 +227,11 @@ fn an_i32_sum_is_checked_and_compared() {
 }
 
 #[test]
+fn a_function_returns_a_boolean() {
+    lowers("a_function_returns_a_boolean");
+}
+
+#[test]
 fn an_i32_sum_that_overflows_panics_through_the_runtime() {
     let test = "an_i32_sum_that_overflows_panics_through_the_runtime";
     let source = format!(
@@ -229,7 +244,10 @@ fn an_i32_sum_that_overflows_panics_through_the_runtime() {
     let output = built.run();
     assert_eq!(output.status.code(), Some(101), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(output.stderr.starts_with(b"panic: "), "{output:?}");
+    assert_eq!(
+        output.stderr, b"panic: attempt to add with overflow\n",
+        "{output:?}"
+    );
 }
 
 #[test]

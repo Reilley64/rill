@@ -802,6 +802,17 @@ fn the_rule_meters_a_checked_i32_program_exactly() {
 }
 
 #[test]
+fn the_rule_meters_a_bool_result_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_bool_result_exactly",
+        "function yes(): bool { return true; }\nlet v = yes();\n",
+        Verdict::Compilable,
+        (15377, 358),
+        Some((15355, 346)),
+    );
+}
+
+#[test]
 fn the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly() {
     assert_rule_cost(
         "compilable::the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly",
@@ -1658,10 +1669,10 @@ refused_scalar!(
 );
 
 refused_scalar!(
-    the_rule_blocks_a_bool_result_at_its_site_exactly,
-    "function yes(): bool { return true; }\nlet v = yes();\n",
-    b"function yes(): bool { return true; }",
-    (15355, 346),
+    the_rule_blocks_equality_of_bool_results_at_its_site_exactly,
+    "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
+    b"yes() == yes()",
+    (13103, 319),
     None
 );
 
