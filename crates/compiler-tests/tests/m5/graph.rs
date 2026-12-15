@@ -891,7 +891,12 @@ fn one_budget_leaves_unfinished_work_unproved() {
                 let exhausted = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&exhausted);
                 assert_eq!(
-                    exhausted.as_limited().unwrap().known_roots().unwrap().len(),
+                    exhausted
+                        .as_limited()
+                        .unwrap()
+                        .known_roots()
+                        .unwrap()
+                        .count(),
                     174
                 );
             }
@@ -903,7 +908,7 @@ fn one_budget_leaves_unfinished_work_unproved() {
                 },
             );
             crate::limit::assert_graph_limit(&prefix);
-            assert!(prefix.as_limited().unwrap().known_roots().unwrap().len() < 8);
+            assert!(prefix.as_limited().unwrap().known_roots().unwrap().count() < 8);
             let zero = analyze_ownership(
                 receipt,
                 AnalysisLimits {
@@ -1202,14 +1207,8 @@ function closed(other: string): void {{ dispose(other); }}
                 },
             );
             crate::limit::assert_graph_limit(&short);
-            let known = short.as_limited().unwrap().known_roots().unwrap();
-            assert!(
-                known.iter().any(|root| root
-                    .site()
-                    .span
-                    .bytes()
-                    .starts_with(b"function combined("))
-            );
+            let mut known = short.as_limited().unwrap().known_roots().unwrap();
+            assert!(known.any(|root| root.site().span.bytes().starts_with(b"function combined(")));
         },
     );
 }

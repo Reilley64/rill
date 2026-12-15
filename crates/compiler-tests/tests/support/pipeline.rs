@@ -158,8 +158,8 @@ fn outcome(request: InstalledRequest, app: &Path) -> Outcome {
                 completion: "ResourceLimit".to_owned(),
                 roots: limited
                     .known_roots()
-                    .unwrap_or_default()
-                    .iter()
+                    .into_iter()
+                    .flatten()
                     .filter(|root| root.site().module.origin == Origin::Application)
                     .map(|root| RootSummary {
                         module: root.site().module.path.clone(),

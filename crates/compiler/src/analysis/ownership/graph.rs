@@ -3,6 +3,7 @@ use crate::analysis::typed::CollectionOperation;
 use crate::analysis::{ordinary::ImplementationFacts, scalars::BodyFacts};
 use crate::loader::{GraphId, ModuleKey, Origin, keyed};
 use std::collections::BTreeSet;
+use std::fmt;
 
 mod closed_release;
 mod forwarding;
@@ -270,10 +271,22 @@ impl<'g> KnownRoot<'g> {
 
 /// An ownership run that ran out of budget. It keeps the statistics it spent and the site and
 /// owner of each source root it reached, and no finding, MIR, delivery judgment or completion.
-#[derive(Debug)]
 pub struct LimitedGraph<'g> {
-    roots: Vec<KnownRoot<'g>>,
+    drafts: Vec<RootDraft<'g>>,
+    source_roots: usize,
     statistics: Statistics,
+}
+
+impl fmt::Debug for LimitedGraph<'_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("LimitedGraph")
+            .field(
+                "roots",
+                &self.known_roots().map(Iterator::collect::<Vec<_>>),
+            )
+            .field("statistics", &self.statistics)
+            .finish()
+    }
 }
 
 impl<'g> LimitedGraph<'g> {
@@ -284,8 +297,16 @@ impl<'g> LimitedGraph<'g> {
     /// The source roots reached, application then standard modules, in the order a finished
     /// run lists them. `None` when the run stopped before reaching any, which does not mean
     /// the program has none.
-    pub fn known_roots(&self) -> Option<&[KnownRoot<'g>]> {
-        (!self.roots.is_empty()).then_some(&self.roots)
+    pub fn known_roots(&self) -> Option<impl Iterator<Item = KnownRoot<'g>> + '_> {
+        (self.source_roots > 0 && !self.drafts.is_empty()).then(|| {
+            self.drafts
+                .iter()
+                .take(self.source_roots)
+                .map(|root| KnownRoot {
+                    site: root.site,
+                    owner: root.owner,
+                })
+        })
     }
 }
 
@@ -338,20 +359,9 @@ pub fn analyze_ownership<'g>(
         statistics: Statistics::default(),
     };
     let Ok(bodies) = analyze(typed, &mut draft, &mut budget) else {
-        let Draft {
-            source_roots,
-            bodies,
-            ..
-        } = draft;
         return Run::ResourceLimit(LimitedGraph {
-            roots: bodies
-                .into_iter()
-                .take(source_roots)
-                .map(|root| KnownRoot {
-                    site: root.site,
-                    owner: root.owner,
-                })
-                .collect(),
+            drafts: draft.bodies,
+            source_roots: draft.source_roots,
             statistics: budget.statistics,
         });
     };
