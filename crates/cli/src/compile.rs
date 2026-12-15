@@ -17,6 +17,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const SIGNAL_STATUS: u8 = 128;
 const CHECKING_ARCHIVE: &str = "librill_runtime_checking.a";
 const PRODUCT_ARCHIVE: &str = "librill_runtime.a";
+#[expect(dead_code, reason = "linked by rill test")]
+const TEST_ARCHIVE: &str = "librill_runtime_test.a";
 
 const BACKEND_FAILURE: u8 = 3;
 const CC_FAILURE: u8 = 1;

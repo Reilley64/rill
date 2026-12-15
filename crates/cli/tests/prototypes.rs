@@ -162,10 +162,15 @@ impl Drop for Workspace {
     }
 }
 
-fn runtime_archive(checking: bool) -> &'static Path {
+fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
     static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
     static CHECKING: OnceLock<PathBuf> = OnceLock::new();
-    let archive = if checking { &CHECKING } else { &PRODUCT };
+    static TEST: OnceLock<PathBuf> = OnceLock::new();
+    let archive = match feature {
+        None => &PRODUCT,
+        Some("checking") => &CHECKING,
+        Some(_) => &TEST,
+    };
     archive.get_or_init(|| {
         let executable = std::env::current_exe().expect("test executable path");
         let profile_directory = executable
@@ -179,9 +184,9 @@ fn runtime_archive(checking: bool) -> &'static Path {
         let mut built = profile_directory.to_path_buf();
         let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
         build.args(["build", "--locked", "-p", "rill-runtime"]);
-        if checking {
-            build.args(["--features", "checking"]);
-            target_directory.push("checking-runtime");
+        if let Some(feature) = feature {
+            build.args(["--features", feature]);
+            target_directory.push(format!("{feature}-runtime"));
             built = target_directory.join(profile_directory.file_name().unwrap());
         }
         build
@@ -208,10 +213,15 @@ fn runtime_archive(checking: bool) -> &'static Path {
 
 fn install_runtime_archive(root: &Path) {
     let directory = root.join("lib/rill/runtime").join(TARGET);
-    fs::copy(runtime_archive(false), directory.join("librill_runtime.a")).unwrap();
+    fs::copy(runtime_archive(None), directory.join("librill_runtime.a")).unwrap();
     fs::copy(
-        runtime_archive(true),
+        runtime_archive(Some("checking")),
         directory.join("librill_runtime_checking.a"),
+    )
+    .unwrap();
+    fs::copy(
+        runtime_archive(Some("test-entry")),
+        directory.join("librill_runtime_test.a"),
     )
     .unwrap();
 }
@@ -422,6 +432,21 @@ fn build_takes_check_allocations_before_or_after_the_entry_and_around_o() {
         } else {
             assert_hello(&program);
         }
+    }
+}
+
+#[test]
+fn the_installation_holds_the_test_runtime_archive_beside_the_product_archive() {
+    let workspace = Workspace::new("test-archive");
+    let directory = workspace
+        .rill
+        .parent()
+        .and_then(Path::parent)
+        .unwrap()
+        .join("lib/rill/runtime")
+        .join(TARGET);
+    for name in ["librill_runtime.a", "librill_runtime_test.a"] {
+        assert!(directory.join(name).is_file(), "no {name} in {directory:?}");
     }
 }
 
