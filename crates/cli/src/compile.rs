@@ -1,6 +1,7 @@
 use crate::check::{self, HOST_TARGET, INVOCATION_ERROR, escape, report_failure};
 use crate::interrupt;
 use crate::native_libs::NATIVE_LIBS;
+use crate::standard_streams;
 use compiler::analysis::compilable::CompilableProgram;
 use compiler::analysis::typed::TypedReport;
 use compiler::loader::Graph;
@@ -165,15 +166,16 @@ fn run_built(
     let object = emit(graph, typed, program, &scratch.0)?;
     let executable = scratch.0.join("program");
     link(&object, &executable, check_allocations)?;
-    let mut child = interrupt::unblock_signals(Command::new(&executable).arg0(entry))
-        .args(arguments)
-        .spawn()
-        .map_err(|error| {
-            Failure::new(
-                RUN_FAILURE,
-                format!("cannot run the built program: {error}"),
-            )
-        })?;
+    let mut command = Command::new(&executable);
+    command.arg0(entry);
+    interrupt::unblock_signals(&mut command);
+    standard_streams::leave_closed_as_the_caller_left_them(&mut command);
+    let mut child = command.args(arguments).spawn().map_err(|error| {
+        Failure::new(
+            RUN_FAILURE,
+            format!("cannot run the built program: {error}"),
+        )
+    })?;
     interrupt::set_child(Some(child.id()));
     let status = child.wait().map_err(|error| {
         Failure::new(
