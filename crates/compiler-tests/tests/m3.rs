@@ -984,9 +984,8 @@ fn a_parser_resource_limit_is_a_limit_and_publishes_no_finding() {
     f.write("app/main.rill", "expect true;");
     let mut request = f.request();
     request.limits.parser.max_work = 0;
-    let Err(Run::ResourceLimit(limited)) = load(request) else {
-        panic!("the parser budget is exhausted");
-    };
+    let result = load(request);
+    let limited = limit::assert_load_limit(&result);
     assert_eq!(limited.message, "loader work or storage budget exhausted");
 }
 
