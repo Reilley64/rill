@@ -312,9 +312,12 @@ pub(crate) fn assert_typed_limit_uses(
 }
 
 #[track_caller]
-fn assert_stopped_at_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>, what: &str) {
+fn assert_stopped_at_limit<'a, T, F: std::fmt::Debug, L>(
+    result: &'a Result<T, Run<F, L>>,
+    what: &str,
+) -> &'a L {
     match result {
-        Err(Run::ResourceLimit(_)) => {}
+        Err(Run::ResourceLimit(limited)) => limited,
         Err(Run::Finished(failure)) => {
             panic!("{what} finished instead of stopping at its limit: {failure:?}")
         }
@@ -323,13 +326,13 @@ fn assert_stopped_at_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L
 }
 
 #[track_caller]
-pub(crate) fn assert_load_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>) {
-    assert_stopped_at_limit(result, "the load");
+pub(crate) fn assert_load_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>) -> &L {
+    assert_stopped_at_limit(result, "the load")
 }
 
 #[track_caller]
-pub(crate) fn assert_failure_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>) {
-    assert_stopped_at_limit(result, "the run");
+pub(crate) fn assert_failure_limit<T, F: std::fmt::Debug, L>(result: &Result<T, Run<F, L>>) -> &L {
+    assert_stopped_at_limit(result, "the run")
 }
 
 #[track_caller]

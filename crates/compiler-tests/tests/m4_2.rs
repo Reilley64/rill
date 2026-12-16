@@ -4,7 +4,7 @@ mod limit;
 use compiler::analysis::declarations::{
     Check, Contract, PreludeContracts, Schema, check_declarations,
 };
-use compiler::analysis::{AnalysisLimits, Receipt, Run, analyze_declaration_types};
+use compiler::analysis::{AnalysisLimits, Receipt, analyze_declaration_types};
 use compiler::loader::{
     Declaration, DeclarationKind, Graph, Limits, Prelude, Request, Selector, load,
 };
@@ -189,12 +189,14 @@ fn controlled_limits_are_inclusive_and_exhaustion_is_the_limited_variant() {
             ..exact
         },
     ] {
-        let (Err(Run::ResourceLimit(first)), Err(Run::ResourceLimit(second))) = (
+        let (first, second) = (
             check_declarations(&types, contracts(&graph), limit),
             check_declarations(&types, contracts(&graph), limit),
-        ) else {
-            panic!("the declaration check stops at {limit:?}");
-        };
+        );
+        let (first, second) = (
+            limit::assert_failure_limit(&first),
+            limit::assert_failure_limit(&second),
+        );
         assert_eq!(first.statistics(), second.statistics());
     }
     let unlimited = AnalysisLimits {

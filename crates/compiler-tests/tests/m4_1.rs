@@ -1,7 +1,7 @@
 #[path = "support/limit.rs"]
 mod limit;
 
-use compiler::analysis::{AnalysisLimits, Run, Stage, TypeTerm, analyze_declaration_types};
+use compiler::analysis::{AnalysisLimits, Stage, TypeTerm, analyze_declaration_types};
 use compiler::loader::{
     Declaration, DeclarationKind, Graph, Limits, Module, Prelude, Request, Selector, load,
 };
@@ -447,12 +447,14 @@ fn annotation_limits_are_inclusive_deterministic_and_keep_known_type_uses() {
             ..exact
         },
     ] {
-        let (Err(Run::ResourceLimit(first)), Err(Run::ResourceLimit(second))) = (
+        let (first, second) = (
             analyze_declaration_types(&graph, limits),
             analyze_declaration_types(&graph, limits),
-        ) else {
-            panic!("the type analysis stops at {limits:?}");
-        };
+        );
+        let (first, second) = (
+            limit::assert_failure_limit(&first),
+            limit::assert_failure_limit(&second),
+        );
         assert_eq!(first.statistics(), second.statistics());
         assert_eq!(
             first.known_type_uses().map(Iterator::count),
