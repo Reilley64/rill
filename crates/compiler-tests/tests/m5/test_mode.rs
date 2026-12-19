@@ -5,7 +5,6 @@ use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis, Te
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::TypedReport;
 
-const MINUS: &str = "function minus(a: i32, b: i32): i32 { return a - b; }\n";
 const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 const REUSE: &str =
     "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
@@ -259,7 +258,7 @@ fn an_unsupported_startup_does_not_block_a_supported_expectation() {
 
 #[test]
 fn an_unsupported_function_no_expectation_reaches_does_not_block_test_mode() {
-    let program = format!("{MINUS}expect 1i32 == 1i32;\n");
+    let program = format!("{MASK}expect 1i32 == 1i32;\n");
     analysed(
         "test_mode::an_unsupported_function_no_expectation_reaches_does_not_block_test_mode",
         &[&[("main.rill", &program)]],
