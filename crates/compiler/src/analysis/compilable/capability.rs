@@ -96,6 +96,7 @@ impl Shape {
         Shape::ReborrowExclusive,
         Shape::CopyInto,
         Shape::MoveInto,
+        Shape::Observe,
         Shape::Call,
         Shape::GenericCall,
         Shape::WriteLine,

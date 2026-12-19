@@ -155,6 +155,16 @@ fn programs() -> Vec<Program> {
                 Shape::NegateI32,
             ],
         },
+        Program {
+            test: "a_branch_names_a_bool_local_and_logs_both_arms",
+            source: format!(
+                "{LOG}let ok = 1i32 == 1i32;\nif (ok) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\n"
+            ),
+            status: 0,
+            stdout: "yes\n",
+            stderr: "",
+            covers: &[Shape::EqualI32, Shape::Observe, Shape::Branch],
+        },
     ]
 }
 
@@ -326,6 +336,11 @@ fn a_function_returns_a_boolean() {
 #[test]
 fn an_arithmetic_chain_gates_a_trap_on_its_result() {
     lowers("an_arithmetic_chain_gates_a_trap_on_its_result");
+}
+
+#[test]
+fn a_branch_names_a_bool_local_and_logs_both_arms() {
+    lowers("a_branch_names_a_bool_local_and_logs_both_arms");
 }
 
 #[test]
