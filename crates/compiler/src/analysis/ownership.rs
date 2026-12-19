@@ -724,11 +724,50 @@ pub enum Operation<'g> {
         literal: i32,
         into: Place<'g>,
     },
+    /// Multiply the initialized i32 operands left-to-right, checked in every
+    /// build. Only success initializes `into` and reaches the normal
+    /// successor; overflow panics without unwinding or delivering a stop.
+    CheckedI32Mul {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
     /// Read the initialized i32 operands left-to-right and add them. As for
     /// `CheckedI32Multiply`, overflow has no cleanup or normal successor.
     CheckedI32Add {
         left: Place<'g>,
         right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Read the initialized i32 operands left-to-right and subtract them. As
+    /// for `CheckedI32Add`, the overflow trap has no cleanup or normal
+    /// successor.
+    CheckedI32Sub {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Divide the initialized i32 operands, truncating toward zero; a zero
+    /// divisor or `i32::MIN` divided by `-1` traps. As for `CheckedI32Add`,
+    /// a trap has no cleanup or normal successor.
+    CheckedI32Div {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Take the remainder of the initialized i32 operands, with the
+    /// dividend's sign; a zero divisor or `i32::MIN` remainder `-1` traps. As
+    /// for `CheckedI32Add`, a trap has no cleanup or normal successor.
+    CheckedI32Rem {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Read the initialized i32 operand and store its negation; negating
+    /// `i32::MIN` traps. As for `CheckedI32Add`, a trap has no cleanup or
+    /// normal successor.
+    NegateI32 {
+        operand: Place<'g>,
         into: Place<'g>,
     },
     EqualI32 {
@@ -2716,9 +2755,33 @@ enum Action<'g> {
         literal: i32,
         into: Slot,
     },
+    CheckedI32Mul {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
     CheckedI32Add {
         left: Slot,
         right: Slot,
+        into: Slot,
+    },
+    CheckedI32Sub {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    CheckedI32Div {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    CheckedI32Rem {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    NegateI32 {
+        operand: Slot,
         into: Slot,
     },
     EqualI32 {

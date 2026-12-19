@@ -13,7 +13,7 @@ use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::{TypedCompletion, TypedReport};
 
 const READY: &str = "function ready(text: &string): void {}\n";
-const MINUS: &str = "function minus(a: i32, b: i32): i32 { return a - b; }\n";
+const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 const FORWARD: &str =
     "function forward(job: once () => [&bool, bool]): once () => [&bool, bool] { return job; }
 function after(seed: bool): void {
@@ -171,15 +171,15 @@ fn a_checked_startup_reaching_only_checked_functions_is_compilable_although_the_
 
 #[test]
 fn an_unreachable_incomplete_function_does_not_block() {
-    let program = format!("{READY}{MINUS}ready(&\"x\");\n");
+    let program = format!("{READY}{MASK}ready(&\"x\");\n");
     check(
         "compilable::an_unreachable_incomplete_function_does_not_block",
         &program,
         "",
         |graph, typed, report| {
-            let minus = root_of(report, b"function minus(");
-            assert_eq!(minus.completion(), Completion::Incomplete);
-            assert_eq!(minus.blocked_at().unwrap().span.bytes(), b"a - b");
+            let mask = root_of(report, b"function mask(");
+            assert_eq!(mask.completion(), Completion::Incomplete);
+            assert_eq!(mask.blocked_at().unwrap().span.bytes(), b"a & b");
             let program = compilable(rule(graph, typed, report));
             let functions: Vec<_> = program.functions().iter().map(starts).collect();
             assert_eq!(functions, ["function ready"]);
@@ -312,7 +312,7 @@ fn a_bound_static_view_of_a_string_literal_is_admitted() {
 
 #[test]
 fn a_reachable_incomplete_function_blocks_with_its_span() {
-    let program = format!("{READY}{MINUS}ready(&\"x\");\nlet n = minus(3i32, 1i32);\n");
+    let program = format!("{READY}{MASK}ready(&\"x\");\nlet n = mask(3i32, 1i32);\n");
     check(
         "compilable::a_reachable_incomplete_function_blocks_with_its_span",
         &program,
@@ -320,7 +320,7 @@ fn a_reachable_incomplete_function_blocks_with_its_span() {
         |graph, typed, report| {
             let site = unsupported_site(graph, typed, rule(graph, typed, report));
             assert_eq!(site.module.path, "main.rill");
-            assert_eq!(site.span.bytes(), b"a - b");
+            assert_eq!(site.span.bytes(), b"a & b");
         },
     );
 }
@@ -398,7 +398,7 @@ fn a_program_that_reaches_a_custom_disposer_is_not_compilable_at_its_construct()
 
 #[test]
 fn an_imported_modules_startup_is_not_part_of_the_program() {
-    let helper = "export function ready(): void {}\nlet bad = 3i32 - 1i32;\n";
+    let helper = "export function ready(): void {}\nlet bad = 3i32 & 1i32;\n";
     let program = "import helper::ready;\nready();\n";
     check(
         "compilable::an_imported_modules_startup_is_not_part_of_the_program",
@@ -771,8 +771,8 @@ fn the_test_mode_meters_a_testable_program_exactly() {
 fn the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly() {
     assert_test_rule_cost(
         "compilable::the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly",
-        "function minus(a: i32, b: i32): i32 { return a - b; }\nexpect minus(3i32, 1i32) == 2i32;\n",
-        Verdict::Incomplete(b"a - b"),
+        "function mask(a: i32, b: i32): i32 { return a & b; }\nexpect mask(3i32, 1i32) == 1i32;\n",
+        Verdict::Incomplete(b"a & b"),
         (13389, 322),
         None,
     );
@@ -956,7 +956,7 @@ fn the_program_analysis_of_a_typed_receipt_is_the_compilable_program_rule() {
 #[test]
 fn the_program_analysis_blocks_on_an_ownership_blocker() {
     let program = format!(
-        "{}\n{READY}{MINUS}ready(&\"x\");\nlet n = minus(3i32, 1i32);\n",
+        "{}\n{READY}{MASK}ready(&\"x\");\nlet n = mask(3i32, 1i32);\n",
         super::IMPORTS
     );
     analysis_of_graph(
@@ -965,7 +965,7 @@ fn the_program_analysis_blocks_on_an_ownership_blocker() {
         AnalysisLimits::default(),
         |graph, typed, result| {
             let site = unsupported_site(graph, typed, result);
-            assert_eq!(site.span.bytes(), b"a - b");
+            assert_eq!(site.span.bytes(), b"a & b");
         },
     );
 }
@@ -1588,29 +1588,38 @@ macro_rules! refused_scalar {
     };
 }
 
-refused_scalar!(
-    the_rule_blocks_subtraction_at_its_site_exactly,
-    "function minus(a: i32, b: i32): i32 { return a - b; }\nlet n = minus(3, 1);\n",
-    b"a - b",
-    (13103, 319),
-    None
-);
+#[test]
+fn the_rule_meters_a_checked_subtraction_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_checked_subtraction_program_exactly",
+        "function minus(a: i32, b: i32): i32 { return a - b; }\nlet n = minus(3, 1);\n",
+        Verdict::Compilable,
+        (15414, 372),
+        None,
+    );
+}
 
-refused_scalar!(
-    the_rule_blocks_grouped_subtraction_at_its_site_exactly,
-    "function minus(a: i32, b: i32): i32 { return (((a - b))); }\nlet n = minus(3, 1);\n",
-    b"a - b",
-    (13103, 319),
-    None
-);
+#[test]
+fn the_rule_meters_a_grouped_subtraction_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_grouped_subtraction_program_exactly",
+        "function minus(a: i32, b: i32): i32 { return (((a - b))); }\nlet n = minus(3, 1);\n",
+        Verdict::Compilable,
+        (15420, 375),
+        None,
+    );
+}
 
-refused_scalar!(
-    the_rule_blocks_negation_at_its_site_exactly,
-    "function neg(a: i32): i32 { return -a; }\nlet n = neg(3);\n",
-    b"-a",
-    (13103, 319),
-    None
-);
+#[test]
+fn the_rule_meters_a_negation_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_negation_program_exactly",
+        "function neg(a: i32): i32 { return -a; }\nlet n = neg(3);\n",
+        Verdict::Compilable,
+        (15399, 367),
+        None,
+    );
+}
 
 refused_scalar!(
     the_rule_blocks_match_on_a_number_at_its_site_exactly,
@@ -1667,9 +1676,9 @@ refused_scalar!(
 );
 
 refused_scalar!(
-    the_rule_blocks_a_sum_of_a_field_and_a_literal_at_its_site_exactly,
-    "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
-    b"pair.left + 1i32",
+    the_rule_blocks_a_bitwise_and_at_its_site_exactly,
+    "function mask(a: i32, b: i32): i32 { return a & b; }\nlet n = mask(3i32, 1i32);\n",
+    b"a & b",
     (13103, 319),
     None
 );

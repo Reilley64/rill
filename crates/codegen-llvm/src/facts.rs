@@ -378,7 +378,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         })
     }
 
-    pub fn integer(&self, module: &Module, node: NodeId) -> Result<Option<u64>, BackendError> {
+    pub fn integer(&self, module: &Module, node: NodeId) -> Result<Option<i128>, BackendError> {
         let node = syntax::unwrap_groups(module, node)?;
         let Some(expression) = self.expression(module, node)? else {
             return Ok(None);
@@ -388,10 +388,12 @@ impl<'a, 'g> Facts<'a, 'g> {
                 value:
                     LiteralValue::Integer {
                         magnitude,
-                        negative: false,
+                        negative,
                     },
                 ..
-            }) => u64::try_from(magnitude).ok(),
+            }) => i128::try_from(magnitude)
+                .ok()
+                .map(|magnitude| if negative { -magnitude } else { magnitude }),
             _ => None,
         })
     }

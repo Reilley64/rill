@@ -124,7 +124,7 @@ const READY: &str = "function ready(text: &string): void {}\n";
 const REUSE: &str =
     "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
 const REUSE_AGAIN: &str = "function reuseAgain(item: string): bool { let taken = item; let again = item; return true; }\n";
-const MINUS: &str = "function minus(a: i32, b: i32): i32 { return a - b; }\n";
+const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 
 #[test]
 fn a_clean_program_exits_zero_with_no_report() {
@@ -138,7 +138,7 @@ fn a_clean_program_exits_zero_with_no_report() {
 #[test]
 fn a_program_that_is_compilable_while_other_code_is_unsupported_exits_zero() {
     let installation = Installation::stage("unreachable-unsupported");
-    let output = installation.check(&format!("{READY}{MINUS}ready(&\"x\");\n"));
+    let output = installation.check(&format!("{READY}{MASK}ready(&\"x\");\n"));
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(output.stderr.is_empty(), "{}", stderr(&output));
 }
@@ -402,14 +402,14 @@ fn a_typed_error_that_typed_analysis_cannot_finish_around_is_reported_not_r0605(
 fn an_unsupported_shape_exits_one_with_r0605_and_its_span() {
     let installation = Installation::stage("unsupported-shape");
     let output = installation.check(&format!(
-        "{READY}{MINUS}ready(&\"x\");\nlet n = minus(3i32, 1i32);\n"
+        "{READY}{MASK}ready(&\"x\");\nlet n = mask(3i32, 1i32);\n"
     ));
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
-        (2, MINUS.find("a - b").unwrap() + 1),
-        (MINUS.trim_end(), "a - b"),
+        (2, MASK.find("a & b").unwrap() + 1),
+        (MASK.trim_end(), "a & b"),
     );
 }
 
@@ -453,21 +453,21 @@ fn a_supported_expectation_exits_zero_with_no_report() {
 fn a_site_both_modes_refuse_is_reported_once() {
     let installation = Installation::stage("site-of-both-modes");
     let output = installation.check(&format!(
-        "{MINUS}let n = minus(3i32, 1i32);\nexpect minus(3i32, 1i32) == 2i32;\n"
+        "{MASK}let n = mask(3i32, 1i32);\nexpect mask(3i32, 1i32) == 2i32;\n"
     ));
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
-        (1, MINUS.find("a - b").unwrap() + 1),
-        (MINUS.trim_end(), "a - b"),
+        (1, MASK.find("a & b").unwrap() + 1),
+        (MASK.trim_end(), "a & b"),
     );
 }
 
 #[test]
 fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
     let installation = Installation::stage("sites-of-either-mode");
-    let output = installation.check("let bad = 3i32 - 1i32;\nexpect true == true;\n");
+    let output = installation.check("let bad = 3i32 & 1i32;\nexpect true == true;\n");
     let unsupported = (
         "R0605",
         "valid source whose shape the compiler cannot compile yet",
@@ -477,7 +477,7 @@ fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
         located(
             &installation,
             unsupported,
-            (1, "let bad = 3i32 - 1i32;"),
+            (1, "let bad = 3i32 & 1i32;"),
             (11, 11)
         ),
         located(
@@ -542,7 +542,7 @@ fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
 }
 
 const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 3] = [
-    ("01-basics.rill", "22:12"),
+    ("01-basics.rill", "10:10"),
     ("21-diagnostics/expect-failures.rill", "15:8"),
     ("21-diagnostics/locations.rill", "3:9"),
 ];

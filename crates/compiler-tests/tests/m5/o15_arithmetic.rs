@@ -293,7 +293,11 @@ expect seven() == 7i32 && true;
                 receipt,
                 caps(statistics(195299, 5173, 5)).0,
             ));
-            let graph_stats = statistics(195660, 5234, 5);
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(195660, 5234, 5)).0,
+            ));
+            let graph_stats = statistics(196656, 5679, 5);
             let (exact, short) = caps(graph_stats);
             let graph =
                 analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
@@ -302,27 +306,34 @@ expect seven() == 7i32 && true;
             for cap in short {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
+            checked_roots(
+                module,
+                receipt,
+                &graph,
+                &[
+                    (
+                        "function computed(",
+                        statistics(2003, 80, 3),
+                        statistics(2255, 201, 5),
+                    ),
+                    (
+                        "expect seven() + 1i32 == 8i32;",
+                        statistics(1991, 68, 1),
+                        statistics(4345, 326, 3),
+                    ),
+                    (
+                        "expect ((seven() + 1i32)) == 8i32;",
+                        statistics(1992, 68, 1),
+                        statistics(4350, 326, 5),
+                    ),
+                ],
+            );
             for (root, work, entries, depth, blocker) in [
                 ("function different(", 2003, 80, 3, "left != right"),
-                ("function computed(", 2003, 80, 3, "left * right == right"),
                 ("expect seven() != 7i32;", 1987, 68, 1, "seven() != 7i32"),
                 ("expect ready() == true;", 1988, 68, 1, "ready() == true"),
                 ("expect wide() == 7i64;", 1989, 68, 1, "wide() == 7i64"),
                 ("expect seven() < 8i32;", 1990, 68, 1, "seven() < 8i32"),
-                (
-                    "expect seven() + 1i32 == 8i32;",
-                    1991,
-                    68,
-                    1,
-                    "seven() + 1i32 == 8i32",
-                ),
-                (
-                    "expect ((seven() + 1i32)) == 8i32;",
-                    1992,
-                    68,
-                    1,
-                    "((seven() + 1i32)) == 8i32",
-                ),
                 (
                     "expect seven() == 7i32 && true;",
                     1993,
@@ -672,10 +683,7 @@ function computedRight(left: i32, right: i32): i32 { return left + (right * 10i3
                     .collect();
                 check_mix(&ops, 17, [b"left: i32", b"right: i32"]);
             }
-            for (name, expected) in [
-                ("otherWidth", "left * 10i64 + right"),
-                ("computedRight", "left + (right * 10i32)"),
-            ] {
+            for (name, expected) in [("otherWidth", "left * 10i64 + right")] {
                 let target = query(name);
                 let root = graph_root(&graph, module, named(module, name).node);
                 assert!(target.findings().is_empty());
@@ -692,14 +700,26 @@ function computedRight(left: i32, right: i32): i32 { return left + (right * 10i3
                     assert_eq!(blocked.unwrap().span.bytes(), expected.as_bytes());
                 }
             }
+            let target = query("computedRight");
+            let root = graph_root(&graph, module, named(module, "computedRight").node);
+            assert!(target.findings().is_empty());
+            for (completion, mir) in [
+                (target.completion(), target.mir()),
+                (root.ordinary_completion(), root.ordinary_mir()),
+            ] {
+                assert_eq!(completion, Completion::Checked, "computedRight");
+                assert!(mir.is_some());
+            }
+            assert!(target.blocked_at().is_none());
+            assert!(root.blocked_at().is_none());
         },
     );
 }
 
 #[test]
-fn unsupported_arithmetic_keeps_pre_arithmetic_caps_and_sites() {
+fn arithmetic_forms_check_with_exact_and_one_short_caps() {
     probe(
-        "o15_arithmetic::unsupported_arithmetic_keeps_pre_arithmetic_caps_and_sites",
+        "o15_arithmetic::arithmetic_forms_check_with_exact_and_one_short_caps",
         r#"
 function direct(left: i32, right: i32): i32 { return left * right; }
 function computed(left: i32, right: i32): i32 { return left * (4i32 + 6i32) + right; }
@@ -727,7 +747,11 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 receipt,
                 caps(statistics(195943, 5105, 5)).0,
             ));
-            let graph_stats = statistics(196304, 5166, 5);
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(196304, 5166, 5)).0,
+            ));
+            let graph_stats = statistics(198697, 6348, 18);
             let (exact, short) = caps(graph_stats);
             let graph =
                 analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
@@ -736,25 +760,32 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
             for cap in short {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
-            for (name, work, entries, depth, expected) in [
-                ("direct", 2043, 101, 3, "left * right"),
-                ("computed", 2043, 101, 3, "left * (4i32 + 6i32) + right"),
-                (
-                    "grouped",
-                    2043,
-                    101,
-                    3,
-                    "(((left * (((((((((4i32 + 6i32)))))))))))) + right",
-                ),
-                ("scoped", 2066, 113, 5, "left * (4i32 + 6i32) + right"),
-                (
-                    "screened",
-                    2071,
-                    106,
-                    3,
-                    "for (let item of xs) { return left * (4i32 + 6i32) + right; }",
-                ),
-            ] {
+            checked_rows(
+                module,
+                receipt,
+                &graph,
+                &[
+                    ("direct", statistics(2043, 101, 3), statistics(2178, 162, 4)),
+                    (
+                        "computed",
+                        statistics(2043, 101, 3),
+                        statistics(2653, 399, 7),
+                    ),
+                    (
+                        "grouped",
+                        statistics(2043, 101, 3),
+                        statistics(2664, 399, 18),
+                    ),
+                    ("scoped", statistics(2066, 113, 5), statistics(3093, 638, 9)),
+                ],
+            );
+            for (name, work, entries, depth, expected) in [(
+                "screened",
+                2071,
+                106,
+                3,
+                "for (let item of xs) { return left * (4i32 + 6i32) + right; }",
+            )] {
                 let decl = named(module, name);
                 let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
                 let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
@@ -1024,6 +1055,55 @@ fn caps(stats: Statistics) -> (AnalysisLimits, [AnalysisLimits; 3]) {
             },
         ],
     )
+}
+
+fn checked_rows(
+    module: &loader::Module,
+    receipt: &TypedReceipt<'_, '_>,
+    graph: &GraphReport<'_>,
+    rows: &[(&str, Statistics, Statistics)],
+) {
+    for &(name, old, stats) in rows {
+        let decl = named(module, name);
+        let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+        crate::limit::assert_body_limit(&query_raw(caps(old).0));
+        let (exact, short) = caps(stats);
+        let target = query_raw(exact).expect_finished("the body lowering finishes");
+        assert_eq!(target.completion(), Completion::Checked, "{name}");
+        crate::limit::assert_stats(&target, stats, name);
+        assert!(target.findings().is_empty() && target.blocked_at().is_none());
+        assert!(target.mir().is_some());
+        let root = graph_root(graph, module, decl.node);
+        assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
+        for cap in short {
+            crate::limit::assert_body_limit(&query_raw(cap));
+        }
+    }
+}
+
+fn checked_roots(
+    module: &loader::Module,
+    receipt: &TypedReceipt<'_, '_>,
+    graph: &GraphReport<'_>,
+    rows: &[(&str, Statistics, Statistics)],
+) {
+    for &(prefix, old, stats) in rows {
+        let decl = written(module, prefix);
+        let query_raw =
+            |cap| lower_root(receipt, module, BodyOwner::Declaration(&decl.id), cap).unwrap();
+        crate::limit::assert_body_limit(&query_raw(caps(old).0));
+        let (exact, short) = caps(stats);
+        let target = query_raw(exact).expect_finished("the root lowering finishes");
+        assert_eq!(target.completion(), Completion::Checked, "{prefix}");
+        crate::limit::assert_stats(&target, stats, prefix);
+        assert!(target.findings().is_empty() && target.blocked_at().is_none());
+        assert!(target.mir().is_some());
+        let root = graph_root(graph, module, decl.node);
+        assert_eq!(root.ordinary_completion(), Completion::Checked, "{prefix}");
+        for cap in short {
+            crate::limit::assert_body_limit(&query_raw(cap));
+        }
+    }
 }
 
 fn named<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declaration {

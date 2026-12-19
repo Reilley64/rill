@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 const LOG: &str = "import std::log;\n";
 const ADD: &str = "function add(a: i32, b: i32): i32 { return a + b; }\n";
-const SUB: &str = "function sub(a: i32, b: i32): i32 { return a - b; }\n";
+const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 const JSONL_ENTRY: &str = "main #1é.rill";
 const TWICE: &str = "export function twice(a: i32): i32 { return a + a; }\n";
 
@@ -107,19 +107,20 @@ fn t01_a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill
 }
 
 #[test]
-fn t10_an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_nothing_runs() {
+fn t10_an_expectation_calling_a_function_with_a_bitwise_and_is_r0605_at_its_site_and_nothing_runs()
+{
     let workspace = Workspace::new("test-unsupported");
-    let source = format!("{LOG}log(\"startup\");\n{SUB}expect sub(3, 1) == 2;\n");
+    let source = format!("{LOG}log(\"startup\");\n{MASK}expect mask(3, 1) == 1;\n");
     let entry = workspace.entry("main.rill", &source);
     let before = workspace.files();
     let identity = workspace.identity(&entry);
-    let minus = source.lines().nth(2).unwrap();
-    let column = minus.find("a - b").unwrap() + 1;
+    let site = source.lines().nth(2).unwrap();
+    let column = site.find("a & b").unwrap() + 1;
     workspace.assert_unsupported_shape(
         &workspace.rill(&["test", &entry]),
         &identity,
         (3, column),
-        (minus, "a - b"),
+        (site, "a & b"),
     );
     assert_eq!(workspace.files(), before);
     workspace.assert_no_scratch();
@@ -582,11 +583,11 @@ fn a_failed_top_level_equality_of_each_admitted_shape_reports_operand_text_and_p
 #[test]
 fn a_refused_run_writes_a_diagnostic_for_its_finding_then_a_rejected_summary() {
     let workspace = Workspace::new("test-jsonl-refused");
-    let source = format!("{SUB}expect sub(3, 1) == 2;\n");
+    let source = format!("{MASK}expect mask(3, 1) == 1;\n");
     let run = rill_test_jsonl(&workspace, &source);
     let identity = workspace.identity(&run.entry);
-    workspace.assert_unsupported_shape(&run.output, &identity, (1, 44), (SUB.trim_end(), "a - b"));
-    let place = location(&identity, "9cd15d8710650ac3", (43, 48), (1, 44), (1, 49));
+    workspace.assert_unsupported_shape(&run.output, &identity, (1, 45), (MASK.trim_end(), "a & b"));
+    let place = location(&identity, "8b01d89c80e6ffaf", (44, 49), (1, 45), (1, 50));
     let diagnostic = format!(
         "\"diagnostic\":{{\"code\":\"R0605\",\"severity\":\"error\",\"message\":\"valid source whose shape the compiler cannot compile yet\",\"primary\":{{\"location\":{place},\"label\":\"\"}},\"related\":[],\"notes\":[],\"help\":[],\"suggestions\":[]}}"
     );
@@ -1535,7 +1536,7 @@ fn a_test_program_that_writes_with_standard_output_closed_panics_and_the_run_end
 #[test]
 fn rill_tests_own_errors_reach_standard_error_when_standard_output_is_closed() {
     let workspace = Workspace::new("test-errors-stdout-closed");
-    let unsupported = workspace.entry("main.rill", &format!("{SUB}expect sub(3, 1) == 2;\n"));
+    let unsupported = workspace.entry("main.rill", &format!("{MASK}expect mask(3, 1) == 1;\n"));
     let finding = workspace.entry("finding.rill", "expect 1u8;\n");
     let absent = workspace.work.join("absent.rill");
     let cases: [(&[&str], i32, &str); 5] = [
@@ -1565,7 +1566,7 @@ fn rill_tests_own_errors_reach_standard_error_when_standard_output_is_closed() {
 #[test]
 fn rill_tests_own_errors_keep_their_status_when_standard_error_is_closed() {
     let workspace = Workspace::new("test-errors-stderr-closed");
-    let unsupported = workspace.entry("main.rill", &format!("{SUB}expect sub(3, 1) == 2;\n"));
+    let unsupported = workspace.entry("main.rill", &format!("{MASK}expect mask(3, 1) == 1;\n"));
     let finding = workspace.entry("finding.rill", "expect 1u8;\n");
     let absent = workspace.work.join("absent.rill");
     let cases: [(&[&str], i32); 5] = [

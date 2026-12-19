@@ -356,32 +356,7 @@ const ADMITTED: [(Form, &str); 19] = [
     ),
 ];
 
-const REFUSED: [Form; 13] = [
-    Form {
-        name: "subtraction",
-        helpers: "function sub(a: i32, b: i32): i32 { return a - b; }\n",
-        expression: "sub(3, 1) == 2",
-    },
-    Form {
-        name: "subtraction-grouped",
-        helpers: "function sub(a: i32, b: i32): i32 { return (((a - b))); }\n",
-        expression: "sub(3, 1) == 2",
-    },
-    Form {
-        name: "subtraction-of-literals",
-        helpers: "",
-        expression: "3i32 - 1i32 == 2i32",
-    },
-    Form {
-        name: "negation",
-        helpers: "function neg(a: i32): i32 { return -a; }\n",
-        expression: "neg(3) == 0",
-    },
-    Form {
-        name: "negated-literal",
-        helpers: "",
-        expression: "-3i32 == 0i32",
-    },
+const REFUSED: [Form; 8] = [
     Form {
         name: "match-on-a-number",
         helpers: "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\n",
@@ -403,7 +378,7 @@ const REFUSED: [Form; 13] = [
         expression: "yes() == yes()",
     },
     Form {
-        name: "a-sum-of-a-field-and-a-literal",
+        name: "record-construction",
         helpers: "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\n",
         expression: "bump(Pair { left: 1, right: 2 }) == 2",
     },
