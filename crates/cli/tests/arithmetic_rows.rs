@@ -149,6 +149,16 @@ fn assert_traps(workspace: &Workspace, name: &str, source: &str, text: &str) {
     );
 }
 
+fn assert_traps_under_rill_test(workspace: &Workspace, name: &str, source: &str, text: &str) {
+    let entry = workspace.entry(&format!("{name}.rill"), source);
+    let output = workspace.rill(&["test", &entry]);
+    assert_eq!(output.status.code(), Some(1), "{source}{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{source}{output:?}");
+    let report = stderr(&output);
+    assert!(report.starts_with(&format!("panic: {text}\n")), "{report}");
+    assert!(report.contains("ended early"), "{report}");
+}
+
 fn assert_expectations_pass(workspace: &Workspace, name: &str, source: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let identity = workspace.identity(&entry);
@@ -411,8 +421,13 @@ fn tp01_add_overflow_exits_101_with_its_exact_text() {
         "function over(): i32 { return 2147483647i32 + 1i32; }\nlet r = over();\n",
         "attempt to add with overflow",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect 2147483647i32 + 1i32 == 0;\n",
+        "attempt to add with overflow",
+    );
 }
-
 #[test]
 fn tp02_subtract_overflow_exits_101_with_its_exact_text() {
     let workspace = Workspace::new("tp02");
@@ -428,8 +443,13 @@ fn tp02_subtract_overflow_exits_101_with_its_exact_text() {
         "function over(a: i32): i32 { return a - 1i32; }\nlet r = over(-2147483648i32);\n",
         "attempt to subtract with overflow",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect -2147483648i32 - 1i32 == 0;\n",
+        "attempt to subtract with overflow",
+    );
 }
-
 #[test]
 fn tp03_multiply_overflow_exits_101_with_its_exact_text() {
     let workspace = Workspace::new("tp03");
@@ -445,8 +465,13 @@ fn tp03_multiply_overflow_exits_101_with_its_exact_text() {
         "function over(a: i32): i32 { return a * 2i32; }\nlet r = over(2147483647i32);\n",
         "attempt to multiply with overflow",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect 2147483647i32 * 2i32 == 0;\n",
+        "attempt to multiply with overflow",
+    );
 }
-
 #[test]
 fn tp04_divide_by_zero_exits_101_with_its_exact_text() {
     let workspace = Workspace::new("tp04");
@@ -462,8 +487,13 @@ fn tp04_divide_by_zero_exits_101_with_its_exact_text() {
         "function over(a: i32, b: i32): i32 { return a / b; }\nlet r = over(1, 0);\n",
         "attempt to divide by zero",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect 1i32 / 0i32 == 0;\n",
+        "attempt to divide by zero",
+    );
 }
-
 #[test]
 fn tp05_remainder_by_zero_exits_101_with_its_exact_text() {
     let workspace = Workspace::new("tp05");
@@ -479,8 +509,13 @@ fn tp05_remainder_by_zero_exits_101_with_its_exact_text() {
         "function over(a: i32, b: i32): i32 { return a % b; }\nlet r = over(1, 0);\n",
         "attempt to calculate the remainder with a divisor of zero",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect 1i32 % 0i32 == 0;\n",
+        "attempt to calculate the remainder with a divisor of zero",
+    );
 }
-
 #[test]
 fn tp06_minimum_over_negative_one_exits_101_with_its_exact_text() {
     let workspace = Workspace::new("tp06");
@@ -502,8 +537,13 @@ fn tp06_minimum_over_negative_one_exits_101_with_its_exact_text() {
         "function over(a: i32, b: i32): i32 { return a / b; }\nlet r = over(-2147483648i32, -1);\n",
         "attempt to divide with overflow",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect -2147483648i32 / -1i32 == 0;\n",
+        "attempt to divide with overflow",
+    );
 }
-
 #[test]
 fn tp07_minimum_modulo_negative_one_exits_101_with_its_exact_text() {
     let workspace = Workspace::new("tp07");
@@ -525,8 +565,13 @@ fn tp07_minimum_modulo_negative_one_exits_101_with_its_exact_text() {
         "function over(a: i32, b: i32): i32 { return a % b; }\nlet r = over(-2147483648i32, -1);\n",
         "attempt to calculate the remainder with overflow",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect -2147483648i32 % -1i32 == 0;\n",
+        "attempt to calculate the remainder with overflow",
+    );
 }
-
 #[test]
 fn tp08_negation_of_the_minimum_exits_101_with_its_exact_text() {
     let workspace = Workspace::new("tp08");
@@ -540,6 +585,12 @@ fn tp08_negation_of_the_minimum_exits_101_with_its_exact_text() {
         &workspace,
         "function",
         "function flip(a: i32): i32 { return -a; }\nlet r = flip(-2147483648i32);\n",
+        "attempt to negate with overflow",
+    );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "function flip(a: i32): i32 { return -a; }\nexpect flip(-2147483648i32) == 0;\n",
         "attempt to negate with overflow",
     );
 }
