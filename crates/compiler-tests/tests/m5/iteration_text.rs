@@ -479,7 +479,9 @@ fn check_paths<'g>(
 
     let setup = straight_blocks(mir, mir.entry);
     let setup = if name == "bypass" {
-        let Terminator::Branch { yes, no } = setup.last().unwrap().terminator else {
+        let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+            setup.last().unwrap().terminator
+        else {
             panic!("early return split")
         };
         let before_open = straight_blocks(mir, yes);
@@ -672,12 +674,14 @@ fn check_paths<'g>(
             matches!(next.operation, Operation::AdvanceOwnedListText { cursor: same, into, .. } if same_place(same, cursor) && same_place(into, item))
         );
         assert_eq!(clean(path), expected);
-        let Terminator::Branch { yes, .. } = next.terminator else {
+        let (Terminator::Branch { yes, .. } | Terminator::BranchOn { yes, .. }) = next.terminator
+        else {
             panic!("next visit")
         };
         yes
     };
-    let Terminator::Branch { yes, no } = head.terminator else {
+    let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) = head.terminator
+    else {
         panic!("Some / None")
     };
     exit(
@@ -697,7 +701,9 @@ fn check_paths<'g>(
         ),
         "bypass" => exit(&some_path, &["drop item", "suffix", "end control"]),
         "onReturn" => {
-            let Terminator::Branch { yes, no } = some_path.last().unwrap().terminator else {
+            let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+                some_path.last().unwrap().terminator
+            else {
                 panic!("return choices")
             };
             for (target, take_item) in [(yes, true), (no, false)] {
@@ -719,12 +725,16 @@ fn check_paths<'g>(
             }
         }
         "stopAfterSecond" => {
-            let Terminator::Branch { yes, .. } = some_path.last().unwrap().terminator else {
+            let (Terminator::Branch { yes, .. } | Terminator::BranchOn { yes, .. }) =
+                some_path.last().unwrap().terminator
+            else {
                 panic!("first visit")
             };
             let second = next(&straight_blocks(mir, yes), &["end view", "drop item"]);
             let second_path = straight_blocks(mir, second);
-            let Terminator::Branch { no, .. } = second_path.last().unwrap().terminator else {
+            let (Terminator::Branch { no, .. } | Terminator::BranchOn { no, .. }) =
+                second_path.last().unwrap().terminator
+            else {
                 panic!("second visit")
             };
             exit(
@@ -733,7 +743,9 @@ fn check_paths<'g>(
             );
         }
         "cycles" => {
-            let Terminator::Branch { yes, no } = some_path.last().unwrap().terminator else {
+            let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+                some_path.last().unwrap().terminator
+            else {
                 panic!("continue / fallthrough")
             };
             let continuing = straight_blocks(mir, yes);

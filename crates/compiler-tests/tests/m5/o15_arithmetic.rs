@@ -983,7 +983,9 @@ fn branch_path<'a, 'g>(mir: &'a Mir<'g>, taken: bool) -> Vec<&'a Operation<'g>> 
         ops.push(&block.operation);
         match block.terminator {
             Terminator::Goto(next) => pc = next,
-            Terminator::Branch { yes, no } => pc = if taken { yes } else { no },
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
+                pc = if taken { yes } else { no }
+            }
             Terminator::Return => return ops,
             other => panic!("expected a path with one branch, got {other:?}"),
         }

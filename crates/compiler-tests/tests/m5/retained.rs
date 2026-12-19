@@ -791,7 +791,9 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
             let condition = head.site.node;
             let mut exit_roots = None;
             for iterations in 0..=2 {
-                let Terminator::Branch { yes, no } = head.terminator else {
+                let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+                    head.terminator
+                else {
                     panic!("expected loop test after {iterations} iterations");
                 };
                 assert_eq!(head.site.node, condition);
@@ -2098,7 +2100,9 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
             let moved = lower("broaderMoved");
             let mir = require_mir(&moved, "broaderMoved");
             let prefix = straight_blocks(mir, mir.entry);
-            let Terminator::Branch { yes, no } = prefix.last().unwrap().terminator else {
+            let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+                prefix.last().unwrap().terminator
+            else {
                 panic!("expected both normal exits")
             };
             let [access] = prefix

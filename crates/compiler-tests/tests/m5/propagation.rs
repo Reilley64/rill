@@ -5932,7 +5932,9 @@ fn live_option_text_cleanup_drops_only_the_initialized_carrier_payload() {
                 .mir()
                 .expect("the join cleans only the carrier still initialized there");
             let route = straight_blocks(mir, mir.entry);
-            let Terminator::Branch { yes, no } = route.last().unwrap().terminator else {
+            let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+                route.last().unwrap().terminator
+            else {
                 panic!("expected the flag split")
             };
             assert_carrier_cleanup(&path_drops(mir, no));
@@ -9524,7 +9526,7 @@ fn calls_on_path<'g, const N: usize>(
         }
         match block.terminator {
             Terminator::Goto(next) => pc = next,
-            Terminator::Branch { yes, no } => {
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                 pc = if choices.next().expect("unexpected branch") {
                     yes
                 } else {

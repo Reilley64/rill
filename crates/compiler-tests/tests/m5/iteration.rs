@@ -458,10 +458,15 @@ fn check_paths<'g>(
         }
         "exhausted" => check_backedge(&some_path, head, &["item"]),
         "cycles" => {
-            let Terminator::Branch {
+            let (Terminator::Branch {
                 yes: continuing,
                 no: falling_through,
-            } = some_path.last().unwrap().terminator
+            }
+            | Terminator::BranchOn {
+                yes: continuing,
+                no: falling_through,
+                ..
+            }) = some_path.last().unwrap().terminator
             else {
                 panic!("conditional continue")
             };

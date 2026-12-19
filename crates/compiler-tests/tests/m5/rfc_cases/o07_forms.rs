@@ -41,7 +41,7 @@ fn through_the_yes_edges<'a, 'g>(mir: &'a Mir<'g>) -> Vec<Option<&'a Operation<'
         steps.push(Some(&block.operation));
         match block.terminator {
             Terminator::Goto(next) => pc = next,
-            Terminator::Branch { yes, .. } => {
+            Terminator::Branch { yes, .. } | Terminator::BranchOn { yes, .. } => {
                 steps.push(None);
                 pc = yes;
             }
