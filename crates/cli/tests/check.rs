@@ -668,12 +668,13 @@ fn assert_pin_mismatch_is_unavailable(name: &str, file: &str, message: &str) {
     let mut bytes = fs::read(&path).unwrap();
     bytes.extend_from_slice(b"\n// not the pinned bytes\n");
     fs::write(&path, bytes).unwrap();
+    let printed = fs::canonicalize(&path).unwrap();
     let output = installation.check("");
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert_eq!(
         stderr(&output),
-        format!("error[R0602]: {message}: {}\n", path.display())
+        format!("error[R0602]: {message}: {}\n", printed.display())
     );
 }
 
