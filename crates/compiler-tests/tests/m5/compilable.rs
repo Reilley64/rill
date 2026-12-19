@@ -1670,9 +1670,9 @@ refused_scalar!(
 );
 
 refused_scalar!(
-    the_rule_blocks_a_sum_of_a_field_and_a_literal_at_its_site_exactly,
-    "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
-    b"pair.left + 1i32",
+    the_rule_blocks_a_bitwise_and_at_its_site_exactly,
+    "function mask(a: i32, b: i32): i32 { return a & b; }\nlet n = mask(3i32, 1i32);\n",
+    b"a & b",
     (13103, 319),
     None
 );
