@@ -499,6 +499,7 @@ enum I32Operand {
     Difference,
     Negation,
     TupleElement,
+    Call,
 }
 struct ExpressionResult<'g> {
     ty: Type<'g>,
@@ -2775,8 +2776,17 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 if magnitude <= 2147483648
                         ),
                         NodeKind::Prefix("-") => matches!(operand(&inner), Negation),
-                        _ => matches!(operand(&inner), Local | Field),
+                        _ => matches!(
+                            operand(&inner),
+                            Local | Field | Product | Sum | Difference | Call
+                        ),
                     }
+                };
+                let classified = |o: I32Operand| {
+                    matches!(
+                        o,
+                        Local | Field | Literal | Product | Sum | Difference | Negation | Call
+                    )
                 };
                 let normal_i32 = slot.ty.as_ref().and_then(primitive_name) == Some("i32")
                     && !blocked
@@ -2847,28 +2857,19 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         TupleElement
                     }
+                    (NodeKind::Call, _) => Call,
                     (NodeKind::Binary("*"), [left, right])
-                        if matches!((operand(left), operand(right)), (Local, Literal)) =>
+                        if classified(operand(left)) && classified(operand(right)) =>
                     {
                         Product
                     }
                     (NodeKind::Binary("+"), [left, right])
-                        if matches!(
-                            (operand(left), operand(right)),
-                            (Local | Field | Product, Local | Field)
-                                | (Local | Literal, Literal)
-                                | (Literal, Local)
-                        ) =>
+                        if classified(operand(left)) && classified(operand(right)) =>
                     {
                         Sum
                     }
                     (NodeKind::Binary("-" | "/" | "%"), [left, right])
-                        if matches!(
-                            (operand(left), operand(right)),
-                            (Local | Field | Product, Local | Field)
-                                | (Local | Literal, Literal)
-                                | (Literal, Local)
-                        ) =>
+                        if classified(operand(left)) && classified(operand(right)) =>
                     {
                         Difference
                     }
