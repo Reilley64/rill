@@ -43,3 +43,7 @@ The owner did not decide these. Nothing above decides them.
 ## Note (2026-12-15): the overflow text of checked `i32` addition
 
 An `i32` overflow in `+` writes exactly `panic: attempt to add with overflow` and a newline to standard error and ends the program with status 101. The chief of staff decided the text under the owner's delegation (comment on ri-qlh, 2026-12-15 04:36Z). Other operators get their text in the slice that adds them.
+
+## Note (2026-12-19): the stack-overflow report moves from slice 3 to slice 3b
+
+Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): the stack-overflow report that the Open section above places in slice 3 moves to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above.

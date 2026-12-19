@@ -53,3 +53,7 @@ The owner did not decide these. Nothing above decides them.
 ## Note (2026-11-26): slice 1's single startup cleans its own scope
 
 Chief of staff ruling of 2026-11-26 on ri-qlh.22. Step 5 above keeps its place in the order of `main`, but in slice 1 the startup scope's owned values are cleaned inside `rill_startup` before it returns, and `rill_startup_cleanup` is a defined, exported symbol with an empty body. The observable result is the same: the checking allocator reports no live allocations after a normal exit. The symbol stays because statechart decision S7 cleans the startup scopes of several modules in the reverse of their initialization order, which needs cleanup separate from each module's startup function. ri-qlh.27 moves the cleanup into `rill_startup_cleanup` before slice 4. This note does not change the text above.
+
+## Note (2026-12-19): the stack options and the overflow report move from slice 3 to slice 3b
+
+Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): `--stack-size`, `--entry-stack-size` and the overflow report, which the text above places in slice 3, move to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above.
