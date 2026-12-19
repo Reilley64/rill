@@ -6,6 +6,7 @@ use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::TypedReport;
 
 const MINUS: &str = "function minus(a: i32, b: i32): i32 { return a - b; }\n";
+const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 const REUSE: &str =
     "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
 
@@ -97,14 +98,14 @@ fn the_first_unsupported_expectation_in_test_order_blocks_in_both_import_orders(
 
 #[test]
 fn an_unsupported_startup_is_not_a_root_of_test_mode() {
-    let program = "let bad = 3i32 - 1i32;\nexpect true == true;\n";
+    let program = "let bad = 3i32 & 1i32;\nexpect true == true;\n";
     analysed(
         "test_mode::an_unsupported_startup_is_not_a_root_of_test_mode",
         &[&[("main.rill", program)]],
         |graph, typed, program, tests| {
             assert_eq!(
                 unsupported_program_site(program).span.bytes(),
-                b"3i32 - 1i32"
+                b"3i32 & 1i32"
             );
             let site = unsupported_test_site(graph, typed, tests);
             assert_eq!(site.span.bytes(), b"true == true");
@@ -116,7 +117,7 @@ fn an_unsupported_startup_is_not_a_root_of_test_mode() {
 fn a_program_with_no_expectation_is_testable_whatever_its_startup() {
     analysed(
         "test_mode::a_program_with_no_expectation_is_testable_whatever_its_startup",
-        &[&[("main.rill", "let bad = 3i32 - 1i32;\n")]],
+        &[&[("main.rill", "let bad = 3i32 & 1i32;\n")]],
         |_, _, program, tests| {
             assert!(matches!(
                 program,
@@ -133,14 +134,14 @@ fn a_program_with_no_expectation_is_testable_whatever_its_startup() {
 
 #[test]
 fn an_unsupported_function_reached_by_an_expectation_blocks_with_its_span() {
-    let program = format!("{MINUS}expect minus(3i32, 1i32) == 2i32;\n");
+    let program = format!("{MASK}expect mask(3i32, 1i32) == 1i32;\n");
     analysed(
         "test_mode::an_unsupported_function_reached_by_an_expectation_blocks_with_its_span",
         &[&[("main.rill", &program)]],
         |graph, typed, program, tests| {
             assert!(matches!(program, Compilability::Compilable(_)));
             let site = unsupported_test_site(graph, typed, tests);
-            assert_eq!(site.span.bytes(), b"a - b");
+            assert_eq!(site.span.bytes(), b"a & b");
         },
     );
 }
@@ -240,12 +241,12 @@ fn an_unsupported_startup_does_not_block_a_supported_expectation() {
         "test_mode::an_unsupported_startup_does_not_block_a_supported_expectation",
         &[&[(
             "main.rill",
-            "let bad = 3i32 - 1i32;\nexpect 1i32 == 1i32;\n",
+            "let bad = 3i32 & 1i32;\nexpect 1i32 == 1i32;\n",
         )]],
         |_, _, program, tests| {
             assert_eq!(
                 unsupported_program_site(program).span.bytes(),
-                b"3i32 - 1i32"
+                b"3i32 & 1i32"
             );
             let tests = testable(tests);
             let [expectation] = tests.expectations() else {
