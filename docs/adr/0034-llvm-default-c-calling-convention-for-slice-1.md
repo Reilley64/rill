@@ -32,3 +32,7 @@ The first backend (ri-qlh.22.8, part A) fixed how a string crosses a call: as se
 The owner did not decide these. Nothing above decides them.
 
 - Whether the runtime's functions are called with the same convention. The runtime is a C-ABI static library, so they would be, but Q34 speaks only of calls inside generated code.
+
+## Note (2026-12-19): `tailcc` moves from slice 3 to slice 3b
+
+Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): `tailcc`, which the Decision and Consequences above place in slice 3 with recursion, and the convention change it brings, move to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above.
