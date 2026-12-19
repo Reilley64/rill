@@ -54,6 +54,10 @@ pub enum Shape {
     InitializeInteger,
     InitializeBoolean,
     CheckedAddI32,
+    CheckedSubI32,
+    CheckedDivI32,
+    CheckedRemI32,
+    NegateI32,
     EqualI32,
     TestVariant,
     /// Move the payload of an enum's first variant into a place.
@@ -101,6 +105,10 @@ impl Shape {
         Shape::InitializeInteger,
         Shape::InitializeBoolean,
         Shape::CheckedAddI32,
+        Shape::CheckedSubI32,
+        Shape::CheckedDivI32,
+        Shape::CheckedRemI32,
+        Shape::NegateI32,
         Shape::EqualI32,
         Shape::TestVariant,
         Shape::TakePayload,
@@ -245,12 +253,15 @@ impl<'a, 'g> Facts<'a, 'g> {
             };
             expression.literal.is_some_and(|literal| {
                 let LiteralValue::Integer {
-                    negative: false,
                     magnitude,
+                    negative,
                 } = literal.value
                 else {
                     return false;
                 };
+                if negative {
+                    return ty.name() == "i32" && magnitude <= 2147483648;
+                }
                 match ty.name() {
                     "u64" => u64::try_from(magnitude).is_ok(),
                     "i32" => i32::try_from(magnitude).is_ok(),
@@ -1090,6 +1101,18 @@ fn operation<'g>(
         } => (plain(from) && plain(into)).then_some(Shape::MoveInto),
         Operation::CheckedI32Add { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedAddI32)
+        }
+        Operation::CheckedI32Sub { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedSubI32)
+        }
+        Operation::CheckedI32Div { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedDivI32)
+        }
+        Operation::CheckedI32Rem { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedRemI32)
+        }
+        Operation::NegateI32 { operand, into } => {
+            (plain(operand) && plain(into)).then_some(Shape::NegateI32)
         }
         Operation::EqualI32 { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::EqualI32)

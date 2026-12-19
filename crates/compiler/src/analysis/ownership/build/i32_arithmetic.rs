@@ -93,6 +93,108 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     Operand::Local(_) => Ok(pc),
                 }
             }
+            NodeKind::Binary("-" | "/" | "%") => {
+                let right = self.arithmetic_operand(right, node, right_depth)?;
+                let left = self.arithmetic_operand(left, node, left_depth)?;
+                let mut next = next;
+                for operand in [right, left] {
+                    if let Operand::Field(slot, site, _) | Operand::Literal(slot, site, _) = operand
+                    {
+                        next = self.emit(site, Action::End(slot), Edges::Next(next))?;
+                    }
+                }
+                let action = match syntax[node].kind {
+                    NodeKind::Binary("-") => Action::CheckedI32Sub {
+                        left: left.slot(),
+                        right: right.slot(),
+                        into,
+                    },
+                    NodeKind::Binary("/") => Action::CheckedI32Div {
+                        left: left.slot(),
+                        right: right.slot(),
+                        into,
+                    },
+                    _ => Action::CheckedI32Rem {
+                        left: left.slot(),
+                        right: right.slot(),
+                        into,
+                    },
+                };
+                let mut pc = self.emit(node, action, Edges::Next(next))?;
+                if let Operand::Field(slot, site, site_depth)
+                | Operand::Literal(slot, site, site_depth) = right
+                {
+                    pc = self.expression(site, Some(slot), pc, site_depth)?;
+                }
+                match left {
+                    Operand::Field(slot, site, site_depth)
+                    | Operand::Literal(slot, site, site_depth) => {
+                        self.expression(site, Some(slot), pc, site_depth)
+                    }
+                    Operand::Local(_) => Ok(pc),
+                    _ => Err(pending),
+                }
+            }
+            _ => Err(pending),
+        }
+    }
+
+    pub(super) fn negate_i32(
+        &mut self,
+        node: NodeId,
+        _facts: &ExpressionFacts<'g>,
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let into = into.ok_or(Stop::Pending(node))?;
+        let pending = Stop::Pending(node);
+        let syntax = &self.module.syntax.nodes;
+        let [operand] = *syntax[node].children.as_slice() else {
+            return Err(pending);
+        };
+        let (operand, operand_depth) = self.ungroup_expression_at(operand, depth + 1)?;
+        if let Ok(facts) = self.value(operand)
+            && syntax[operand].kind == NodeKind::Literal
+            && matches!(
+                facts.literal.map(|literal| literal.value),
+                Some(LiteralValue::Integer { magnitude, negative: true })
+                    if magnitude <= 2147483648
+            )
+        {
+            return self.emit(operand, Action::Init(into), Edges::Next(next));
+        }
+        if syntax[operand].kind == NodeKind::Prefix("-") {
+            let inner = self.normal_value(operand)?;
+            let inner_slot = self.slot(operand, &inner.ty)?;
+            let pc = self.emit(
+                node,
+                Action::NegateI32 {
+                    operand: inner_slot,
+                    into,
+                },
+                Edges::Next(next),
+            )?;
+            return self.expression(operand, Some(inner_slot), pc, operand_depth);
+        }
+        let operand = self.arithmetic_operand(operand, node, operand_depth)?;
+        let mut next = next;
+        if let Operand::Field(slot, site, _) | Operand::Literal(slot, site, _) = operand {
+            next = self.emit(site, Action::End(slot), Edges::Next(next))?;
+        }
+        let pc = self.emit(
+            node,
+            Action::NegateI32 {
+                operand: operand.slot(),
+                into,
+            },
+            Edges::Next(next),
+        )?;
+        match operand {
+            Operand::Field(slot, site, site_depth) | Operand::Literal(slot, site, site_depth) => {
+                self.expression(site, Some(slot), pc, site_depth)
+            }
+            Operand::Local(_) => Ok(pc),
             _ => Err(pending),
         }
     }

@@ -3337,8 +3337,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 );
             }
             NodeKind::Literal => into.map_or(Action::None, Action::Init),
-            NodeKind::Binary("*" | "+") if facts.bounded_i32_arithmetic => {
+            NodeKind::Binary("*" | "+" | "-" | "/" | "%") if facts.bounded_i32_arithmetic => {
                 return self.checked_i32_arithmetic(node, facts, into, next, depth);
+            }
+            NodeKind::Prefix("-") if facts.bounded_i32_arithmetic => {
+                return self.negate_i32(node, facts, into, next, depth);
             }
             NodeKind::Binary("==") if facts.i32_equality => {
                 return self.i32_equality(node, into, next, depth);

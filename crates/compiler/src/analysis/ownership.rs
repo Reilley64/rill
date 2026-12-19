@@ -703,6 +703,37 @@ pub enum Operation<'g> {
         right: Place<'g>,
         into: Place<'g>,
     },
+    /// Read the initialized i32 operands left-to-right and subtract them. As
+    /// for `CheckedI32Add`, the overflow trap has no cleanup or normal
+    /// successor.
+    CheckedI32Sub {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Divide the initialized i32 operands, truncating toward zero; a zero
+    /// divisor or `i32::MIN` divided by `-1` traps. As for `CheckedI32Add`,
+    /// a trap has no cleanup or normal successor.
+    CheckedI32Div {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Take the remainder of the initialized i32 operands, with the
+    /// dividend's sign; a zero divisor or `i32::MIN` remainder `-1` traps. As
+    /// for `CheckedI32Add`, a trap has no cleanup or normal successor.
+    CheckedI32Rem {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Read the initialized i32 operand and store its negation; negating
+    /// `i32::MIN` traps. As for `CheckedI32Add`, a trap has no cleanup or
+    /// normal successor.
+    NegateI32 {
+        operand: Place<'g>,
+        into: Place<'g>,
+    },
     EqualI32 {
         left: Place<'g>,
         right: Place<'g>,
@@ -2685,6 +2716,25 @@ enum Action<'g> {
     CheckedI32Add {
         left: Slot,
         right: Slot,
+        into: Slot,
+    },
+    CheckedI32Sub {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    CheckedI32Div {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    CheckedI32Rem {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    NegateI32 {
+        operand: Slot,
         into: Slot,
     },
     EqualI32 {
