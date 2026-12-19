@@ -440,14 +440,42 @@ pub struct RetainedAtDelivery<'g> {
 pub struct Block<'g> {
     pub site: Site<'g>,
     pub operation: Operation<'g>,
-    pub terminator: Terminator,
+    pub terminator: Terminator<'g>,
     fresh_result_storage: Option<flow::transfer::FreshStorage<'g>>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place<'g> {
     pub root: Site<'g>,
     pub projection: Option<Projection<'g>>,
+}
+
+impl<'g> PartialEq for Projection<'g> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Field(a), Self::Field(b)) => a.id == b.id,
+            (
+                Self::NestedField { outer: a, inner: c },
+                Self::NestedField { outer: b, inner: d },
+            ) => a.id == b.id && c.id == d.id,
+            (Self::TupleElement(a), Self::TupleElement(b)) => a == b,
+            (
+                Self::NestedTupleElement { outer: a, inner: c },
+                Self::NestedTupleElement { outer: b, inner: d },
+            ) => a == b && c == d,
+            (
+                Self::VariantPayload {
+                    variant: a,
+                    index: c,
+                },
+                Self::VariantPayload {
+                    variant: b,
+                    index: d,
+                },
+            ) => a == b && c == d,
+            _ => false,
+        }
+    }
 }
 
 pub const INLINE_ARGUMENTS: usize = 4;
@@ -1259,10 +1287,16 @@ pub struct RecordTextDisposal<'g> {
     pub field: TextElementDisposal<'g>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Terminator {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Terminator<'g> {
     Goto(usize),
     Branch {
+        yes: usize,
+        no: usize,
+    },
+    /// A branch that names the bool place it tests.
+    BranchOn {
+        test: Place<'g>,
         yes: usize,
         no: usize,
     },
@@ -2848,6 +2882,7 @@ enum Action<'g> {
 enum Edges {
     Next(Pc),
     Branch { yes: Pc, no: Pc },
+    BranchOn { test: Slot, yes: Pc, no: Pc },
     End,
     FinishStartup,
     FinishExpectation,

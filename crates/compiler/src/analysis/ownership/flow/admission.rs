@@ -123,7 +123,8 @@ impl<'a, 'g> Admission<'a, 'g> {
         {
             self.candidate = !matches!(action, Action::Call(_))
                 && (!matches!(action, Action::BudgetBackedge { .. }) || node == loop_node)
-                && (!matches!(edges, Edges::Branch { .. }) || node == test);
+                && (!matches!(edges, Edges::Branch { .. } | Edges::BranchOn { .. })
+                    || node == test);
         }
         if matches!(
             action,
@@ -152,7 +153,8 @@ impl<'a, 'g> Admission<'a, 'g> {
                 self.delivery.loop_delivery = true;
                 self.delivery.forwarding_backedge |= forwarding_possible;
             }
-            self.delivery.branching |= matches!(edges, Edges::Branch { .. });
+            self.delivery.branching |=
+                matches!(edges, Edges::Branch { .. } | Edges::BranchOn { .. });
             if let Action::Call(index) = action {
                 self.delivery.calls_reached += 1;
                 self.delivery.call_block = Some(block);

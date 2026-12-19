@@ -153,6 +153,7 @@ impl Edges {
         let (first, second) = match self {
             Self::Next(pc) => (Some(pc), None),
             Self::Branch { yes, no } => (Some(yes), Some(no)),
+            Self::BranchOn { yes, no, .. } => (Some(yes), Some(no)),
             Self::End | Self::FinishStartup | Self::FinishExpectation => (None, None),
         };
         first.into_iter().chain(second)
@@ -1824,6 +1825,35 @@ impl<'g> CancellationTrace<'_, 'g> {
                         )?;
                     }
                 }
+                Terminator::BranchOn { yes, no, .. } => {
+                    let Some(slot) = self.branch_parameter(node, budget)? else {
+                        complete = false;
+                        continue;
+                    };
+                    let bit = 1u64 << slot;
+                    budget.step(1)?;
+                    let keep = if self.live[pc].contains(&slot) {
+                        bit
+                    } else {
+                        0
+                    };
+                    if yes_bits & bit == 0 {
+                        enqueue(
+                            (no, yes_bits, (no_bits & !bit) | keep),
+                            &mut visited,
+                            &mut pending,
+                            budget,
+                        )?;
+                    }
+                    if no_bits & bit == 0 {
+                        enqueue(
+                            (yes, (yes_bits & !bit) | keep, no_bits),
+                            &mut visited,
+                            &mut pending,
+                            budget,
+                        )?;
+                    }
+                }
                 Terminator::Return => {}
                 Terminator::FinishStartup | Terminator::FinishExpectation => return Ok(None),
             }
@@ -2437,7 +2467,7 @@ pub(super) fn run<'a, 'g>(
             );
         }
         admission.after(action, &operation, blocks.len());
-        if matches!(edges, Edges::Branch { .. }) {
+        if matches!(edges, Edges::Branch { .. } | Edges::BranchOn { .. }) {
             budget.reserve(state.len())?;
             if let Action::AdvanceOwnedList {
                 into: Some(item), ..
@@ -2460,6 +2490,20 @@ pub(super) fn run<'a, 'g>(
                     on_yes[slots[item].storage(item)].fill(State::Initialized(empty.clone()));
                 }
                 Terminator::Branch {
+                    yes: successor(yes, on_yes)?,
+                    no: successor(no, state)?,
+                }
+            }
+            Edges::BranchOn { test, yes, no } => {
+                let mut on_yes = state.clone();
+                if let Action::AdvanceOwnedList {
+                    into: Some(item), ..
+                } = action
+                {
+                    on_yes[slots[item].storage(item)].fill(State::Initialized(empty.clone()));
+                }
+                Terminator::BranchOn {
+                    test: slots[test].place(module),
                     yes: successor(yes, on_yes)?,
                     no: successor(no, state)?,
                 }

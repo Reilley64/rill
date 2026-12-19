@@ -2030,7 +2030,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     && syntax[self.program.slots[from].node].kind == NodeKind::Parameter
                     && let Edges::Next(branch) = self.program.code[tail].edges
                     && self.program.code[branch].node == test
-                    && matches!(self.program.code[branch].edges, Edges::Branch { .. })
+                    && matches!(
+                        self.program.code[branch].edges,
+                        Edges::Branch { .. } | Edges::BranchOn { .. }
+                    )
                 {
                     self.delivery.list_delivery_loop = Some(ListDeliveryLoop { node: child, test });
                 }
@@ -2926,8 +2929,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn condition(&mut self, node: NodeId, yes: Pc, no: Pc, depth: usize) -> ResultOf<Pc> {
-        let branch = self.branch(node, yes, no)?;
-        self.expression(node, None, branch, depth + 1)
+        let (branch, slot, named) = self.branch_named(node, yes, no, depth)?;
+        if named {
+            return self.expression(node, None, branch, depth + 1);
+        }
+        self.expression(node, slot, branch, depth + 1)
     }
 
     fn while_condition(
@@ -2938,13 +2944,17 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         exits: bool,
         depth: usize,
     ) -> ResultOf<Pc> {
-        let branch = if exits {
-            self.branch(node, yes, no)?
+        let (branch, slot, named) = if exits {
+            self.branch_named(node, yes, no, depth)?
         } else {
             self.value(node)?;
-            self.emit(node, Action::None, Edges::Next(yes))?
+            let head = self.emit(node, Action::None, Edges::Next(yes))?;
+            (head, None, false)
         };
-        self.expression(node, None, branch, depth + 1)
+        if named {
+            return self.expression(node, None, branch, depth + 1);
+        }
+        self.expression(node, slot, branch, depth + 1)
     }
 
     fn branch(&mut self, node: NodeId, yes: Pc, no: Pc) -> ResultOf<Pc> {
@@ -2955,6 +2965,68 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             (false, false) => return Err(Stop::Pending(node)),
         };
         self.emit(node, Action::None, edges)
+    }
+
+    fn branch_named(
+        &mut self,
+        node: NodeId,
+        yes: Pc,
+        no: Pc,
+        depth: usize,
+    ) -> ResultOf<(Pc, Option<Slot>, bool)> {
+        let facts = self.value(node)?;
+        let edges = match Self::feasible_outcomes(facts) {
+            (false, true) => Edges::Next(no),
+            (true, false) => Edges::Next(yes),
+            (true, true) => Edges::Branch { yes, no },
+            (false, false) => return Err(Stop::Pending(node)),
+        };
+        let Edges::Branch { yes, no } = edges else {
+            let pc = self.emit(node, Action::None, edges)?;
+            return Ok((pc, None, false));
+        };
+        if let Some(slot) = self.condition_place(node, depth)? {
+            let pc = self.emit(
+                node,
+                Action::None,
+                Edges::BranchOn {
+                    test: slot,
+                    yes,
+                    no,
+                },
+            )?;
+            return Ok((pc, None, true));
+        }
+        let (shape, _) = self.ungroup_expression_at(node, depth + 1)?;
+        if matches!(
+            self.module.syntax.nodes[shape].kind,
+            NodeKind::Literal | NodeKind::Call
+        ) {
+            let slot =
+                self.allocate_slot((node, &facts.ty), true, StorageCleanup::Unlowered, None)?;
+            let pc = self.emit(
+                node,
+                Action::None,
+                Edges::BranchOn {
+                    test: slot,
+                    yes,
+                    no,
+                },
+            )?;
+            return Ok((pc, Some(slot), false));
+        }
+        let pc = self.emit(node, Action::None, Edges::Branch { yes, no })?;
+        Ok((pc, None, false))
+    }
+
+    fn condition_place(&mut self, node: NodeId, depth: usize) -> ResultOf<Option<Slot>> {
+        let (shape, _) = self.ungroup_expression_at(node, depth + 1)?;
+        if self.module.syntax.nodes[shape].kind != NodeKind::ValueReference {
+            return Ok(None);
+        }
+        let facts = self.value(shape)?;
+        let slot = self.read_value_place(shape, &facts)?;
+        Ok(Some(slot))
     }
 
     fn propagate_condition(
