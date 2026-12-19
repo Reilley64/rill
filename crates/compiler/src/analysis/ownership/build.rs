@@ -2931,7 +2931,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     fn condition(&mut self, node: NodeId, yes: Pc, no: Pc, depth: usize) -> ResultOf<Pc> {
         let (branch, slot, named) = self.branch_named(node, yes, no, depth)?;
         if named {
-            return self.expression(node, None, branch, depth + 1);
+            return Ok(branch);
         }
         self.expression(node, slot, branch, depth + 1)
     }
@@ -2952,7 +2952,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             (head, None, false)
         };
         if named {
-            return self.expression(node, None, branch, depth + 1);
+            return Ok(branch);
         }
         self.expression(node, slot, branch, depth + 1)
     }
@@ -2985,19 +2985,20 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let pc = self.emit(node, Action::None, edges)?;
             return Ok((pc, None, false));
         };
-        if let Some(slot) = self.condition_place(node, depth)? {
-            let pc = self.emit(
-                node,
-                Action::None,
-                Edges::BranchOn {
-                    test: slot,
+        let shape = self.condition_shape(node);
+        if self.module.syntax.nodes[shape].kind == NodeKind::ValueReference {
+            let term = self.emit(node, Action::None, Edges::Branch { yes, no })?;
+            let read = self.expression(node, None, term, depth + 1)?;
+            if let Action::Read { from, into: None } = self.program.code[read].action {
+                self.program.code[term].edges = Edges::BranchOn {
+                    test: from,
                     yes,
                     no,
-                },
-            )?;
-            return Ok((pc, None, true));
+                };
+                return Ok((read, None, true));
+            }
+            return Err(Stop::Pending(node));
         }
-        let (shape, _) = self.ungroup_expression_at(node, depth + 1)?;
         if matches!(
             self.module.syntax.nodes[shape].kind,
             NodeKind::Literal | NodeKind::Call
@@ -3019,14 +3020,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok((pc, None, false))
     }
 
-    fn condition_place(&mut self, node: NodeId, depth: usize) -> ResultOf<Option<Slot>> {
-        let (shape, _) = self.ungroup_expression_at(node, depth + 1)?;
-        if self.module.syntax.nodes[shape].kind != NodeKind::ValueReference {
-            return Ok(None);
+    fn condition_shape(&self, node: NodeId) -> NodeId {
+        let mut node = node;
+        while self.module.syntax.nodes[node].kind == NodeKind::Group {
+            node = self.module.syntax.nodes[node].children[0];
         }
-        let facts = self.value(shape)?;
-        let slot = self.read_value_place(shape, &facts)?;
-        Ok(Some(slot))
+        node
     }
 
     fn propagate_condition(
