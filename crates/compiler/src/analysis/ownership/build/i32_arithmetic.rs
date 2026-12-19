@@ -4,6 +4,7 @@ use super::*;
 enum Operand {
     Local(Slot),
     Field(Slot, NodeId, usize),
+    Product(Slot, NodeId, usize),
     Literal(Slot, NodeId, usize),
     Value(Slot, NodeId, usize),
 }
@@ -13,6 +14,7 @@ impl Operand {
         match self {
             Operand::Local(slot)
             | Operand::Field(slot, ..)
+            | Operand::Product(slot, ..)
             | Operand::Literal(slot, ..)
             | Operand::Value(slot, ..) => slot,
         }
@@ -23,7 +25,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     pub(super) fn checked_i32_arithmetic(
         &mut self,
         node: NodeId,
-        _facts: &ExpressionFacts<'g>,
+        facts: &ExpressionFacts<'g>,
         into: Option<Slot>,
         next: Pc,
         depth: usize,
@@ -38,7 +40,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let (right, right_depth) = self.ungroup_expression_at(right, depth + 1)?;
         match syntax[node].kind {
             NodeKind::Binary("*") => {
-                if let Some(literal) = self.multiply_immediate(right) {
+                let immediate = self
+                    .normal_value(right)
+                    .ok()
+                    .and_then(|facts| self.arithmetic_literal(right, facts));
+                if let Some(literal) = immediate {
                     let left = self.arithmetic_operand(left, node, left_depth)?;
                     let mut next = next;
                     if let Operand::Field(slot, site, _)
@@ -58,6 +64,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     )?;
                     return match left {
                         Operand::Field(slot, site, site_depth)
+                        | Operand::Product(slot, site, site_depth)
                         | Operand::Literal(slot, site, site_depth)
                         | Operand::Value(slot, site, site_depth) => {
                             self.expression(site, Some(slot), pc, site_depth)
@@ -93,6 +100,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 }
                 match left {
                     Operand::Field(slot, site, site_depth)
+                    | Operand::Product(slot, site, site_depth)
                     | Operand::Literal(slot, site, site_depth)
                     | Operand::Value(slot, site, site_depth) => {
                         self.expression(site, Some(slot), pc, site_depth)
@@ -102,10 +110,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             NodeKind::Binary("+") => {
                 let right = self.arithmetic_operand(right, node, right_depth)?;
-                let left = self.arithmetic_operand(left, node, left_depth)?;
+                let left = if syntax[left].kind == NodeKind::Binary("*") {
+                    Operand::Product(self.slot(left, &facts.ty)?, left, left_depth)
+                } else {
+                    self.arithmetic_operand(left, node, left_depth)?
+                };
                 let mut next = next;
                 for operand in [right, left] {
                     if let Operand::Field(slot, site, _)
+                    | Operand::Product(slot, site, _)
                     | Operand::Literal(slot, site, _)
                     | Operand::Value(slot, site, _) = operand
                     {
@@ -128,6 +141,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     pc = self.expression(site, Some(slot), pc, site_depth)?;
                 }
                 match left {
+                    Operand::Product(slot, site, site_depth) => {
+                        let product = self.normal_value(site)?;
+                        self.checked_i32_arithmetic(site, product, Some(slot), pc, site_depth)
+                    }
                     Operand::Field(slot, site, site_depth)
                     | Operand::Literal(slot, site, site_depth)
                     | Operand::Value(slot, site, site_depth) => {
@@ -174,6 +191,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 }
                 match left {
                     Operand::Field(slot, site, site_depth)
+                    | Operand::Product(slot, site, site_depth)
                     | Operand::Literal(slot, site, site_depth)
                     | Operand::Value(slot, site, site_depth) => {
                         self.expression(site, Some(slot), pc, site_depth)
@@ -238,6 +256,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         )?;
         match operand {
             Operand::Field(slot, site, site_depth)
+            | Operand::Product(slot, site, site_depth)
             | Operand::Literal(slot, site, site_depth)
             | Operand::Value(slot, site, site_depth) => {
                 self.expression(site, Some(slot), pc, site_depth)
@@ -489,13 +508,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return None;
         };
         i32::try_from(magnitude).ok()
-    }
-
-    fn multiply_immediate(&self, node: NodeId) -> Option<i32> {
-        let NodeFactKind::Expression(facts) = &self.fact(&node)?.kind else {
-            return None;
-        };
-        self.arithmetic_literal(node, facts)
     }
 
     fn arithmetic_local_path<'f>(
