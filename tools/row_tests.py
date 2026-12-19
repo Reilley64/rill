@@ -33,7 +33,7 @@ MATRICES = (
         "docs/prototypes/01-basics.md",
         "crates/cli",
         {
-            "AR1": "`+` runs, but no test named after the row is written yet",
+            "AR1": "`+` runs only on locals, literals and fields; calls and nested expressions as operands are not yet admitted",
             "AR2": "subtraction is not yet admitted",
             "AR3": "multiplication is not yet admitted",
             "AR4": "division is not yet admitted",
@@ -70,7 +70,7 @@ MATRICES = (
             "TP8": "the negation-of-MIN trap is not yet admitted",
             "TP9": "compound assignment is not yet admitted",
             "TP10": "a skipped operand or an untaken branch is not yet admitted",
-            "TP11": "the add-overflow trap works, but no test named after the row is written yet",
+            "TP11": "no run yet shows a trap whose value is unused firing after earlier effects",
             "TP12": "the add-overflow trap works under rill test, but no test named after the row is written yet",
             "LT1": "a negated literal is not yet admitted",
             "LT2": "a negated literal is not yet admitted",
