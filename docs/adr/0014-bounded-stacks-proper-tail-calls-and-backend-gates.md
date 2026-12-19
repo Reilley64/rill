@@ -65,3 +65,7 @@ Backend validation ri-dej requires pinned revisions, commands, targets/build mod
 ## Note (2026-11-25, owner decision): no tail-call guarantee in slice 1
 
 Owner decision of 2026-11-25: M6 slice 1 gives no proper-tail-call guarantee. A tail-eligible call is an ordinary call under the C convention, and a deeply recursive program dies at the entry stack's guard page. `tailcc` closes the gap in slice 3. This note does not change the text above, which states the guarantee the language keeps. [ADR 0034](0034-llvm-default-c-calling-convention-for-slice-1.md) records the decision.
+
+## Note (2026-12-19): `tailcc` moves from slice 3 to slice 3b
+
+Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): the `tailcc` that the note above places in slice 3 moves to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above, which states the guarantee the language keeps.
