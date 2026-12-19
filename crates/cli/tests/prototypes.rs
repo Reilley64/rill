@@ -570,7 +570,7 @@ fn check_allocations_is_in_no_help_text() {
     }
 }
 
-const UNSUPPORTED: &str = "function ready(flag: bool): bool { return flag; }\nfunction minus(a: i32, b: i32): i32 { return a - b; }\nlet ok = ready(true);\nlet n = minus(3i32, 1i32);\n";
+const UNSUPPORTED: &str = "function ready(flag: bool): bool { return flag; }\nfunction mask(a: i32, b: i32): i32 { return a & b; }\nlet ok = ready(true);\nlet n = mask(3i32, 1i32);\n";
 
 #[test]
 fn run_prints_hello_world_and_leaves_nothing_behind() {
@@ -694,14 +694,14 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
     let entry = workspace.entry("main.rill", UNSUPPORTED);
     let before = workspace.files();
     let identity = workspace.identity(&entry);
-    let minus = UNSUPPORTED.lines().nth(1).unwrap();
-    let column = minus.find("a - b").unwrap() + 1;
+    let mask = UNSUPPORTED.lines().nth(1).unwrap();
+    let column = mask.find("a & b").unwrap() + 1;
     for command in ["check", "build", "run"] {
         workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
             (2, column),
-            (minus, "a - b"),
+            (mask, "a & b"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -710,7 +710,7 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
         (2, column),
-        (minus, "a - b"),
+        (mask, "a & b"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
@@ -2630,32 +2630,7 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
     }
 }
 
-const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 11] = [
-    (
-        "subtraction",
-        "function sub(a: i32, b: i32): i32 { return a - b; }\nlet n = sub(3, 1);\n",
-        1,
-        "a - b",
-    ),
-    (
-        "subtraction-grouped",
-        "function sub(a: i32, b: i32): i32 { return (((a - b))); }\nlet n = sub(3, 1);\n",
-        1,
-        "a - b",
-    ),
-    (
-        "subtraction-of-literals",
-        "let n = 3i32 - 1i32;\n",
-        1,
-        "3i32 - 1i32",
-    ),
-    (
-        "negation",
-        "function neg(a: i32): i32 { return -a; }\nlet n = neg(3);\n",
-        1,
-        "-a",
-    ),
-    ("negated-literal", "let n = -3i32;\n", 1, "-3i32"),
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 6] = [
     (
         "match-on-a-number",
         "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
@@ -2687,10 +2662,10 @@ const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 11] = [
         "yes() == yes()",
     ),
     (
-        "a-sum-of-a-field-and-a-literal",
+        "record-construction",
         "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
-        2,
-        "pair.left + 1i32",
+        3,
+        "1",
     ),
 ];
 
