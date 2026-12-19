@@ -36,6 +36,8 @@ pub enum Shape {
     BorrowExclusive,
     ReborrowExclusive,
     CopyInto,
+    /// Replace the contents of an i32 or bool place with an initialized value.
+    InstallScalar,
     MoveInto,
     Call,
     /// A call whose callee has type parameters: the backend lowers one
@@ -93,6 +95,7 @@ impl Shape {
         Shape::BorrowExclusive,
         Shape::ReborrowExclusive,
         Shape::CopyInto,
+        Shape::InstallScalar,
         Shape::MoveInto,
         Shape::Call,
         Shape::GenericCall,
@@ -514,6 +517,20 @@ impl<'a, 'g> Facts<'a, 'g> {
             .is_some_and(|ty| match ty.as_ref() {
                 TypeTerm::Primitive(p) => p.name() == "string",
                 TypeTerm::Parameter { .. } => true,
+                _ => false,
+            }))
+    }
+
+    fn place_is_scalar(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        Ok(slots
+            .get(node, budget)?
+            .is_some_and(|ty| match ty.as_ref() {
+                TypeTerm::Primitive(p) => p.name() == "i32" || p.name() == "bool",
                 _ => false,
             }))
     }
@@ -1122,6 +1139,10 @@ fn operation<'g>(
         Operation::NegateI32 { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NegateI32)
         }
+        Operation::Install { target, incoming } => (plain(target)
+            && plain(incoming)
+            && facts.place_is_scalar(slots, target.root.node, budget)?)
+        .then_some(Shape::InstallScalar),
         Operation::EqualI32 { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::EqualI32)
         }
@@ -1194,7 +1215,6 @@ fn operation<'g>(
         | Operation::WrapResultFailure { .. }
         | Operation::Dispose { .. }
         | Operation::EndDescriptor { .. }
-        | Operation::Install { .. }
         | Operation::CopyThrough { .. }
         | Operation::InstallThrough { .. }
         | Operation::InstallThroughTwoHop { .. }
