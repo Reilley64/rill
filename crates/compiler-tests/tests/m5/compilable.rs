@@ -1620,21 +1620,27 @@ refused_scalar!(
     None
 );
 
-refused_scalar!(
-    the_rule_blocks_if_on_a_named_bool_at_its_site_exactly,
-    "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (ok) { ready(&\"x\"); }\n",
-    b"ok",
-    (15355, 360),
-    Some((15340, 354))
-);
+#[test]
+fn the_rule_meters_if_on_a_named_bool_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_if_on_a_named_bool_exactly",
+        "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (ok) { ready(&\"x\"); }\n",
+        Verdict::Compilable,
+        (15435, 384),
+        Some((15355, 360)),
+    );
+}
 
-refused_scalar!(
-    the_rule_blocks_if_on_a_grouped_named_bool_at_its_site_exactly,
-    "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (((ok))) { ready(&\"x\"); }\n",
-    b"ok",
-    (15359, 362),
-    Some((15344, 356))
-);
+#[test]
+fn the_rule_meters_grouped_if_on_a_named_bool_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_grouped_if_on_a_named_bool_exactly",
+        "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (((ok))) { ready(&\"x\"); }\n",
+        Verdict::Compilable,
+        (15439, 386),
+        Some((15359, 362)),
+    );
+}
 
 refused_scalar!(
     the_rule_blocks_equality_of_bools_at_its_site_exactly,

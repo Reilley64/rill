@@ -1,0 +1,240 @@
+use std::fs;
+use std::process::{Command, Output};
+
+#[expect(
+    dead_code,
+    reason = "shared by every cli test target, each of which uses a subset"
+)]
+mod support;
+
+use support::Installation;
+
+fn run_rill(test: &str, command: &str, source: &str) -> Output {
+    let installation = Installation::stage(&format!("{test}-{command}"));
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, source).unwrap();
+    let output = rill_test_support::run_staged(
+        Command::new(installation.root.join("bin/rill"))
+            .args([command, entry.to_str().unwrap()])
+            .current_dir(installation.root.join("app")),
+    )
+    .expect("run the staged rill executable");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{command} refused: {stderr}");
+    output
+}
+
+fn assert_startup(test: &str, source: &str, stdout: &[u8]) {
+    let output = run_rill(test, "run", source);
+    assert_eq!(output.stdout, stdout, "{test}: startup output");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.is_empty(), "{test}: startup stderr: {stderr}");
+}
+
+fn assert_expectation(test: &str, source: &str) {
+    let output = run_rill(test, "test", source);
+    assert!(output.stdout.is_empty(), "{test}: expectation stdout");
+}
+
+const IMPORT: &str = "import std::log;\n";
+
+#[test]
+fn if01_if_without_else() {
+    let test = "if01_if_without_else";
+    assert_startup(
+        test,
+        &format!("{IMPORT}let flag: bool = true;\nif (flag) {{ log(\"yes\"); }}\nlog(\"done\");\n"),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let flag: bool = false;\nif (flag) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"done\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(flag: bool): void {{ if (flag) {{ log(\"yes\"); }} }}\nmark(true);\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(flag: bool): i32 { if (flag) { return 1; } return 2; }\nexpect pick(true) == 1;\nexpect pick(false) == 2;\n",
+    );
+}
+
+#[test]
+fn if02_if_with_else() {
+    let test = "if02_if_with_else";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let flag: bool = true;\nif (flag) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let flag: bool = false;\nif (flag) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"no\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(flag: bool): void {{ if (flag) {{ log(\"yes\"); }} else {{ log(\"no\"); }} }}\nmark(false);\nlog(\"done\");\n"
+        ),
+        b"no\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(flag: bool): i32 { if (flag) { return 1; } else { return 2; } }\nexpect pick(true) == 1;\nexpect pick(false) == 2;\n",
+    );
+}
+
+#[test]
+fn if03_else_if_chain() {
+    let test = "if03_else_if_chain";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let first: bool = true;\nlet second: bool = false;\nif (first) {{ log(\"one\"); }} else if (second) {{ log(\"two\"); }} else {{ log(\"both\"); }}\nlog(\"done\");\n"
+        ),
+        b"one\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let first: bool = false;\nlet second: bool = true;\nif (first) {{ log(\"one\"); }} else if (second) {{ log(\"two\"); }} else {{ log(\"both\"); }}\nlog(\"done\");\n"
+        ),
+        b"two\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let first: bool = false;\nlet second: bool = false;\nif (first) {{ log(\"one\"); }} else if (second) {{ log(\"two\"); }} else {{ log(\"both\"); }}\nlog(\"done\");\n"
+        ),
+        b"both\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(first: bool, second: bool): void {{ if (first) {{ log(\"one\"); }} else if (second) {{ log(\"two\"); }} else {{ log(\"both\"); }} }}\nmark(false, true);\nlog(\"done\");\n"
+        ),
+        b"two\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(first: bool, second: bool): i32 { if (first) { return 1; } else if (second) { return 2; } else { return 3; } }\nexpect pick(true, false) == 1;\nexpect pick(false, true) == 2;\nexpect pick(false, false) == 3;\n",
+    );
+}
+
+#[test]
+fn if04_literal_true_condition() {
+    let test = "if04_literal_true_condition";
+    assert_startup(
+        test,
+        &format!("{IMPORT}if (true) {{ log(\"yes\"); }}\nlog(\"done\");\n"),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!("{IMPORT}if (true) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(): void {{ if (true) {{ log(\"yes\"); }} }}\nmark();\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(): i32 { if (true) { return 1; } return 2; }\nexpect pick() == 1;\n",
+    );
+}
+
+#[test]
+fn if05_literal_false_condition() {
+    let test = "if05_literal_false_condition";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}if (false) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"no\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(): void {{ if (false) {{ log(\"yes\"); }} else {{ log(\"no\"); }} }}\nmark();\nlog(\"done\");\n"
+        ),
+        b"no\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(): i32 { if (false) { return 1; } else { return 2; } }\nexpect pick() == 2;\n",
+    );
+}
+
+#[test]
+fn if08_bool_local_and_call_conditions() {
+    let test = "if08_bool_local_and_call_conditions";
+    assert_startup(
+        test,
+        &format!("{IMPORT}let flag: bool = true;\nif (flag) {{ log(\"yes\"); }}\nlog(\"done\");\n"),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function enabled(): bool {{ return true; }}\nif (enabled()) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function enabled(): bool {{ return false; }}\nif (enabled()) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"no\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function enabled(): bool {{ return true; }}\nfunction mark(flag: bool): void {{ if (enabled()) {{ log(\"yes\"); }} else if (flag) {{ log(\"flag\"); }} }}\nmark(true);\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function enabled(): bool { return true; }\nfunction pick(flag: bool): i32 { if (enabled()) { return 1; } else if (flag) { return 2; } else { return 3; } }\nexpect pick(false) == 1;\n",
+    );
+}
+
+#[test]
+fn lp02_while_true_with_break() {
+    let test = "lp02_while_true_with_break";
+    assert_startup(
+        test,
+        &format!("{IMPORT}while (true) {{ log(\"once\"); break; }}\nlog(\"done\");\n"),
+        b"once\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(): void {{ while (true) {{ log(\"once\"); break; }} }}\nmark();\nlog(\"done\");\n"
+        ),
+        b"once\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function count(): i32 { while (true) { break; } return 7; }\nexpect count() == 7;\n",
+    );
+}

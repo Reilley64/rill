@@ -6,7 +6,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 #[path = "prototypes/rill_test.rs"]
@@ -57,7 +56,7 @@ impl Workspace {
             }
             None => {
                 let installation = Installation::stage(&format!("prototypes-{test}"));
-                install_runtime_archive(&installation.root);
+                support::install_runtime_archive(&installation.root);
                 let rill = installation.root.join("bin/rill");
                 let work = installation.root.join("work");
                 (rill, work, Some(installation))
@@ -219,70 +218,6 @@ impl Drop for Workspace {
             let _ = fs::remove_dir_all(&self.work);
         }
     }
-}
-
-fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
-    static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
-    static CHECKING: OnceLock<PathBuf> = OnceLock::new();
-    static TEST: OnceLock<PathBuf> = OnceLock::new();
-    let archive = match feature {
-        None => &PRODUCT,
-        Some("checking") => &CHECKING,
-        Some(_) => &TEST,
-    };
-    archive.get_or_init(|| {
-        let executable = std::env::current_exe().expect("test executable path");
-        let profile_directory = executable
-            .parent()
-            .and_then(Path::parent)
-            .expect("profile directory above deps");
-        let mut target_directory = profile_directory
-            .parent()
-            .expect("target directory")
-            .to_path_buf();
-        let mut built = profile_directory.to_path_buf();
-        let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-        build.args(["build", "--locked", "-p", "rill-runtime"]);
-        if let Some(feature) = feature {
-            build.args(["--features", feature]);
-            target_directory.push(format!("{feature}-runtime"));
-            built = target_directory.join(profile_directory.file_name().unwrap());
-        }
-        build
-            .arg("--target-dir")
-            .arg(&target_directory)
-            .current_dir(env!("CARGO_MANIFEST_DIR"));
-        match profile_directory.file_name().and_then(|name| name.to_str()) {
-            Some("debug") => {}
-            Some(name) => {
-                build.args(["--profile", name]);
-            }
-            None => panic!("profile directory has no name"),
-        }
-        assert!(
-            build
-                .status()
-                .expect("cargo build of the runtime")
-                .success(),
-            "cargo build of the runtime failed"
-        );
-        built.join("librill_runtime.a")
-    })
-}
-
-fn install_runtime_archive(root: &Path) {
-    let directory = root.join("lib/rill/runtime").join(TARGET);
-    fs::copy(runtime_archive(None), directory.join("librill_runtime.a")).unwrap();
-    fs::copy(
-        runtime_archive(Some("checking")),
-        directory.join("librill_runtime_checking.a"),
-    )
-    .unwrap();
-    fs::copy(
-        runtime_archive(Some("test-entry")),
-        directory.join("librill_runtime_test.a"),
-    )
-    .unwrap();
 }
 
 fn stderr(output: &Output) -> String {
@@ -741,49 +676,38 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
 }
 
 #[test]
-fn a_constant_if_condition_is_r0605_from_check_build_and_run_alike() {
+fn a_constant_if_condition_runs_from_check_build_and_run_alike() {
     let programs = [
         (
             "import std::log;\nif (true) { log(&\"a\"); }\nlog(&\"z\");\n",
-            "true",
+            b"a\nz\n",
         ),
         (
             "import std::log;\nif (false) { log(&\"a\"); } else { log(&\"b\"); }\nlog(&\"z\");\n",
-            "false",
+            b"b\nz\n",
         ),
         (
             "import std::log;\nif ((true)) { log(&\"a\"); }\nlog(&\"z\");\n",
-            "(true)",
+            b"a\nz\n",
         ),
         (
             "import std::log;\nif (((false))) { log(&\"a\"); } else { log(&\"b\"); }\nlog(&\"z\");\n",
-            "((false))",
+            b"b\nz\n",
         ),
     ];
-    for (index, (source, marked)) in programs.into_iter().enumerate() {
+    for (index, (source, output)) in programs.into_iter().enumerate() {
         let workspace = Workspace::new(&format!("constant-if-{index}"));
         let entry = workspace.entry("main.rill", source);
-        let identity = workspace.identity(&entry);
-        let before = workspace.files();
-        let condition = source.lines().nth(1).unwrap();
-        let column = condition.find(marked).unwrap() + 1;
-        for command in ["check", "build", "run"] {
-            workspace.assert_unsupported_shape(
-                &workspace.rill(&[command, &entry]),
-                &identity,
-                (2, column),
-                (condition, marked),
-            );
-            assert_eq!(workspace.files(), before);
-            workspace.assert_no_scratch();
-        }
-        workspace.assert_unsupported_shape(
-            &workspace.rill(&["build", &entry, "-o", "app/built"]),
-            &identity,
-            (2, column),
-            (condition, marked),
-        );
-        assert!(!workspace.work.join("app/built").exists());
+        let checked = workspace.rill(&["check", &entry]);
+        assert!(checked.status.success(), "{}", stderr(&checked));
+        let built = workspace.rill(&["build", &entry, "-o", "app/built"]);
+        assert!(built.status.success(), "{}", stderr(&built));
+        assert!(workspace.work.join("app/built").exists());
+        let ran = workspace.rill(&["run", &entry]);
+        assert_eq!(ran.status.code(), Some(0), "{}", stderr(&ran));
+        assert_eq!(ran.stdout, output);
+        assert!(ran.stderr.is_empty(), "{}", stderr(&ran));
+        workspace.assert_no_scratch();
     }
 }
 

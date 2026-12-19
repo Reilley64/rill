@@ -6,6 +6,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
+    sync::OnceLock,
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -191,4 +192,68 @@ pub(crate) fn assert_typed_publishes_no_finding(prefix: &Path, entry: &Path) {
             "a source finding is present: {line}"
         );
     }
+}
+
+pub(crate) fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
+    static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
+    static CHECKING: OnceLock<PathBuf> = OnceLock::new();
+    static TEST: OnceLock<PathBuf> = OnceLock::new();
+    let archive = match feature {
+        None => &PRODUCT,
+        Some("checking") => &CHECKING,
+        Some(_) => &TEST,
+    };
+    archive.get_or_init(|| {
+        let executable = std::env::current_exe().expect("test executable path");
+        let profile_directory = executable
+            .parent()
+            .and_then(Path::parent)
+            .expect("profile directory above deps");
+        let mut target_directory = profile_directory
+            .parent()
+            .expect("target directory")
+            .to_path_buf();
+        let mut built = profile_directory.to_path_buf();
+        let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+        build.args(["build", "--locked", "-p", "rill-runtime"]);
+        if let Some(feature) = feature {
+            build.args(["--features", feature]);
+            target_directory.push(format!("{feature}-runtime"));
+            built = target_directory.join(profile_directory.file_name().unwrap());
+        }
+        build
+            .arg("--target-dir")
+            .arg(&target_directory)
+            .current_dir(env!("CARGO_MANIFEST_DIR"));
+        match profile_directory.file_name().and_then(|name| name.to_str()) {
+            Some("debug") => {}
+            Some(name) => {
+                build.args(["--profile", name]);
+            }
+            None => panic!("profile directory has no name"),
+        }
+        assert!(
+            build
+                .status()
+                .expect("cargo build of the runtime")
+                .success(),
+            "cargo build of the runtime failed"
+        );
+        built.join("librill_runtime.a")
+    })
+}
+
+pub(crate) fn install_runtime_archive(root: &Path) {
+    let directory = root.join("lib/rill/runtime").join(TARGET);
+    fs::copy(runtime_archive(None), directory.join("librill_runtime.a")).unwrap();
+    fs::copy(
+        runtime_archive(Some("checking")),
+        directory.join("librill_runtime_checking.a"),
+    )
+    .unwrap();
+    fs::copy(
+        runtime_archive(Some("test-entry")),
+        directory.join("librill_runtime_test.a"),
+    )
+    .unwrap();
 }
