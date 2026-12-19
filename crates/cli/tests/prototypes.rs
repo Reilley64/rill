@@ -2554,7 +2554,7 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
     }
 }
 
-const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 6] = [
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 5] = [
     (
         "match-on-a-number",
         "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
@@ -2566,12 +2566,6 @@ const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 6] = [
         "import std::log;\nfunction when(a: i32): void { if (a == 1) { log(\"x\"); } }\nwhen(1);\n",
         2,
         "a == 1",
-    ),
-    (
-        "if-on-a-named-bool",
-        "import std::log;\nlet ok = 1i32 == 1i32;\nif (ok) { log(\"x\"); }\n",
-        3,
-        "ok",
     ),
     (
         "equality-of-bools",
