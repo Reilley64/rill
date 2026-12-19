@@ -987,7 +987,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 let overflow = self
                     .context
                     .append_basic_block(frame.function, "mul.checked.overflow");
-                let fits = self.context.append_basic_block(frame.function, "mul.checked.fits");
+                let fits = self
+                    .context
+                    .append_basic_block(frame.function, "mul.checked.fits");
                 built(self.builder.build_conditional_branch(
                     overflowed.into_int_value(),
                     overflow,
