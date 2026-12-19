@@ -336,6 +336,48 @@ fn ar06_unary_negation_admits_local_literal_call_and_nested_operands() {
 }
 
 #[test]
+fn cm01_equality_with_arithmetic_operands_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm01");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "{ID}import std::log;\nlet a = 1i32;\nlet b = 2i32;\nlet c = a + b;\nlet ok = a + b == c;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "{ID}import std::log;\nfunction eq(left: i32, right: i32): bool {{ return left + right == 3i32; }}\nlet ok = eq(id(1), 2i32);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("{ID}expect id(1) + 1i32 == 2i32;\nexpect id(7) + id(2) == 9i32;\n"),
+    );
+    let false_source = format!("{ID}expect id(1) + 1i32 == 3i32;\n");
+    let entry = workspace.entry("false.rill", &false_source);
+    let identity = workspace.identity(&entry);
+    let output = workspace.rill(&["test", &entry]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{false_source}{}",
+        stderr(&output)
+    );
+    assert!(output.stdout.is_empty(), "{false_source}{output:?}");
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "{identity}:2:8: fail: id(1) + 1i32 == 3i32\n  left 2, right 3\nrill: 1 discovered, 1 evaluated, 0 passed, 1 failed\n"
+        ),
+        "{false_source}"
+    );
+}
+
+#[test]
 fn lt01_negated_literal_as_value_and_argument() {
     let workspace = Workspace::new("lt01");
     assert_runs_clean(

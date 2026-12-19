@@ -33,7 +33,6 @@ MATRICES = (
         "docs/prototypes/01-basics.md",
         "crates/cli",
         {
-            "CM1": "i32 `==` runs, but no test named after the row is written yet",
             "CM2": "i32 `!=` is not yet admitted",
             "CM3": "i32 `<` is not yet admitted",
             "CM4": "i32 `<=` is not yet admitted",
