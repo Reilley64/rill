@@ -694,3 +694,236 @@ fn tp12_a_trap_inside_an_expectation_ends_the_run_early() {
         "{report}"
     );
 }
+
+#[test]
+fn lc01_immutable_i32_and_bool_locals_run() {
+    let workspace = Workspace::new("lc01");
+    assert_traps(
+        &workspace,
+        "startup",
+        "function idb(t: bool): bool { return t; }\nimport std::log;\nlet x = 1i32;\nlet t = true;\nlet r = idb(t);\nlet z = 1i32 / (x - 1i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_traps(
+        &workspace,
+        "function",
+        "function f(): i32 { let x = 1i32; return x; }\nlet z = 1i32 / (f() - 1i32);\n",
+        "attempt to divide by zero",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function f(): i32 { let x = 1i32; return x; }\nfunction g(): bool { let t = true; return t; }\nexpect f() == 1;\nexpect g();\n",
+    );
+}
+
+#[test]
+fn lc02_let_mut_and_assignment_on_an_i32_local() {
+    let workspace = Workspace::new("lc02");
+    assert_traps(
+        &workspace,
+        "startup",
+        "import std::log;\nlet mut a = 1i32;\na = 2i32;\nlet z = 1i32 / (a - 2i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_traps(
+        &workspace,
+        "function",
+        "import std::log;\nfunction f(): i32 { let mut a = 1i32; a = 2i32; return a; }\nlet z = 1i32 / (f() - 2i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function f(): i32 { let mut a = 1i32; a = 2i32; return a; }\nexpect f() == 2;\n",
+    );
+}
+
+#[test]
+fn lc03_assignment_on_a_bool_local() {
+    let workspace = Workspace::new("lc03");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        "import std::log;\nlet mut b = false;\nb = true;\nlog(\"computed\");\n",
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        "import std::log;\nfunction f(): bool { let mut b = false; b = true; return b; }\nlet r = f();\nlog(\"computed\");\n",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function f(): bool { let mut b = false; b = true; return b; }\nexpect f();\n",
+    );
+}
+
+#[test]
+fn lc04_addition_assignment_admits_any_right_side() {
+    let workspace = Workspace::new("lc04");
+    assert_traps(
+        &workspace,
+        "startup",
+        "function id(x: i32): i32 { return x; }\nimport std::log;\nlet mut a = 1i32;\na += id(2);\nlet z = 1i32 / (a - 3i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    let entry = workspace.entry(
+        "once.rill",
+        "import std::log;\nfunction note(): i32 { log(\"n\"); return 2i32; }\nlet mut a = 1i32;\na += note();\nlog(\"done\");\n",
+    );
+    let output = workspace.rill(&["run", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"n\ndone\n", "{output:?}");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    assert_traps(
+        &workspace,
+        "function",
+        "function id(x: i32): i32 { return x; }\nimport std::log;\nfunction f(): i32 { let mut a = 1i32; a += id(2); return a; }\nlet z = 1i32 / (f() - 3i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function id(x: i32): i32 { return x; }\nfunction f(): i32 { let mut a = 1i32; a += id(2); return a; }\nexpect f() == 3;\n",
+    );
+}
+
+#[test]
+fn lc05_subtraction_assignment_admits_any_right_side() {
+    let workspace = Workspace::new("lc05");
+    assert_traps(
+        &workspace,
+        "startup",
+        "function id(x: i32): i32 { return x; }\nimport std::log;\nlet mut a = 5i32;\na -= (id(2) + 1i32);\nlet z = 1i32 / (a - 2i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_traps(
+        &workspace,
+        "function",
+        "function id(x: i32): i32 { return x; }\nimport std::log;\nfunction f(): i32 { let mut a = 5i32; a -= (id(2) + 1i32); return a; }\nlet z = 1i32 / (f() - 2i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function id(x: i32): i32 { return x; }\nfunction f(): i32 { let mut a = 5i32; a -= (id(2) + 1i32); return a; }\nexpect f() == 2;\n",
+    );
+}
+
+#[test]
+fn lc06_multiplication_assignment_admits_any_right_side() {
+    let workspace = Workspace::new("lc06");
+    assert_traps(
+        &workspace,
+        "startup",
+        "import std::log;\nlet mut a = 3i32;\na *= a;\nlet z = 1i32 / (a - 9i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_traps(
+        &workspace,
+        "function",
+        "import std::log;\nfunction f(): i32 { let mut a = 3i32; a *= a; return a; }\nlet z = 1i32 / (f() - 9i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function f(): i32 { let mut a = 3i32; a *= a; return a; }\nexpect f() == 9;\n",
+    );
+}
+
+#[test]
+fn lc07_division_assignment_admits_any_right_side() {
+    let workspace = Workspace::new("lc07");
+    assert_traps(
+        &workspace,
+        "startup",
+        "import std::log;\nlet mut a = 12i32;\na /= 4i32;\nlet z = 1i32 / (a - 3i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_traps(
+        &workspace,
+        "function",
+        "import std::log;\nfunction f(): i32 { let mut a = 12i32; a /= 4i32; return a; }\nlet z = 1i32 / (f() - 3i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function f(): i32 { let mut a = 12i32; a /= 4i32; return a; }\nexpect f() == 3;\n",
+    );
+}
+
+#[test]
+fn lc08_remainder_assignment_admits_any_right_side() {
+    let workspace = Workspace::new("lc08");
+    assert_traps(
+        &workspace,
+        "startup",
+        "function id(x: i32): i32 { return x; }\nimport std::log;\nlet mut a = 7i32;\na %= id(4);\nlet z = 1i32 / (a - 3i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_traps(
+        &workspace,
+        "function",
+        "function id(x: i32): i32 { return x; }\nimport std::log;\nfunction f(): i32 { let mut a = 7i32; a %= id(4); return a; }\nlet z = 1i32 / (f() - 3i32);\nlog(\"computed\");\n",
+        "attempt to divide by zero",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        "function id(x: i32): i32 { return x; }\nfunction f(): i32 { let mut a = 7i32; a %= id(4); return a; }\nexpect f() == 3;\n",
+    );
+}
+
+#[test]
+fn tp09_compound_assignment_traps_with_its_operators_text() {
+    let workspace = Workspace::new("tp09");
+    for (name, startup, declared, text) in [
+        (
+            "add",
+            "let mut a = 2147483647i32;\na += 1i32;\n",
+            "function over(): i32 { let mut a = 2147483647i32; a += 1i32; return a; }\n",
+            "attempt to add with overflow",
+        ),
+        (
+            "subtract",
+            "let mut a = -2147483648i32;\na -= 1i32;\n",
+            "function over(): i32 { let mut a = -2147483648i32; a -= 1i32; return a; }\n",
+            "attempt to subtract with overflow",
+        ),
+        (
+            "multiply",
+            "let mut a = 2147483647i32;\na *= 2i32;\n",
+            "function over(): i32 { let mut a = 2147483647i32; a *= 2i32; return a; }\n",
+            "attempt to multiply with overflow",
+        ),
+        (
+            "divide",
+            "let mut a = 1i32;\na /= 0i32;\n",
+            "function over(): i32 { let mut a = 1i32; a /= 0i32; return a; }\n",
+            "attempt to divide by zero",
+        ),
+        (
+            "remainder",
+            "let mut a = 1i32;\na %= 0i32;\n",
+            "function over(): i32 { let mut a = 1i32; a %= 0i32; return a; }\n",
+            "attempt to calculate the remainder with a divisor of zero",
+        ),
+    ] {
+        assert_traps(&workspace, &format!("startup-{name}"), startup, text);
+        assert_traps(
+            &workspace,
+            &format!("function-{name}"),
+            &format!("{declared}let r = over();\n"),
+            text,
+        );
+        assert_traps_under_rill_test(
+            &workspace,
+            &format!("expectation-{name}"),
+            &format!("{declared}expect over() == 0;\n"),
+            text,
+        );
+    }
+}
