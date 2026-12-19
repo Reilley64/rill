@@ -4,8 +4,8 @@ use super::*;
 enum Operand {
     Local(Slot),
     Field(Slot, NodeId, usize),
-    Product(Slot, NodeId, usize),
     Literal(Slot, NodeId, usize),
+    Value(Slot, NodeId, usize),
 }
 
 impl Operand {
@@ -13,8 +13,8 @@ impl Operand {
         match self {
             Operand::Local(slot)
             | Operand::Field(slot, ..)
-            | Operand::Product(slot, ..)
-            | Operand::Literal(slot, ..) => slot,
+            | Operand::Literal(slot, ..)
+            | Operand::Value(slot, ..) => slot,
         }
     }
 }
@@ -23,7 +23,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     pub(super) fn checked_i32_arithmetic(
         &mut self,
         node: NodeId,
-        facts: &ExpressionFacts<'g>,
+        _facts: &ExpressionFacts<'g>,
         into: Option<Slot>,
         next: Pc,
         depth: usize,
@@ -38,31 +38,76 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let (right, right_depth) = self.ungroup_expression_at(right, depth + 1)?;
         match syntax[node].kind {
             NodeKind::Binary("*") => {
-                let left = self.arithmetic_local(left, node)?;
-                let literal = self.normal_value(right)?;
-                let literal = self.arithmetic_literal(right, literal).ok_or(pending)?;
-                self.emit(
-                    node,
-                    Action::CheckedI32Multiply {
-                        left,
-                        literal,
-                        into,
-                    },
-                    Edges::Next(next),
-                )
-            }
-            NodeKind::Binary("+") => {
+                if let Some(literal) = self.multiply_immediate(right) {
+                    let left = self.arithmetic_operand(left, node, left_depth)?;
+                    let mut next = next;
+                    if let Operand::Field(slot, site, _)
+                    | Operand::Literal(slot, site, _)
+                    | Operand::Value(slot, site, _) = left
+                    {
+                        next = self.emit(site, Action::End(slot), Edges::Next(next))?;
+                    }
+                    let pc = self.emit(
+                        node,
+                        Action::CheckedI32Multiply {
+                            left: left.slot(),
+                            literal,
+                            into,
+                        },
+                        Edges::Next(next),
+                    )?;
+                    return match left {
+                        Operand::Field(slot, site, site_depth)
+                        | Operand::Literal(slot, site, site_depth)
+                        | Operand::Value(slot, site, site_depth) => {
+                            self.expression(site, Some(slot), pc, site_depth)
+                        }
+                        Operand::Local(_) => Ok(pc),
+                    };
+                }
                 let right = self.arithmetic_operand(right, node, right_depth)?;
-                let left = if syntax[left].kind == NodeKind::Binary("*") {
-                    Operand::Product(self.slot(left, &facts.ty)?, left, left_depth)
-                } else {
-                    self.arithmetic_operand(left, node, left_depth)?
-                };
+                let left = self.arithmetic_operand(left, node, left_depth)?;
                 let mut next = next;
                 for operand in [right, left] {
                     if let Operand::Field(slot, site, _)
-                    | Operand::Product(slot, site, _)
-                    | Operand::Literal(slot, site, _) = operand
+                    | Operand::Literal(slot, site, _)
+                    | Operand::Value(slot, site, _) = operand
+                    {
+                        next = self.emit(site, Action::End(slot), Edges::Next(next))?;
+                    }
+                }
+                let mut pc = self.emit(
+                    node,
+                    Action::CheckedI32Mul {
+                        left: left.slot(),
+                        right: right.slot(),
+                        into,
+                    },
+                    Edges::Next(next),
+                )?;
+                if let Operand::Field(slot, site, site_depth)
+                | Operand::Literal(slot, site, site_depth)
+                | Operand::Value(slot, site, site_depth) = right
+                {
+                    pc = self.expression(site, Some(slot), pc, site_depth)?;
+                }
+                match left {
+                    Operand::Field(slot, site, site_depth)
+                    | Operand::Literal(slot, site, site_depth)
+                    | Operand::Value(slot, site, site_depth) => {
+                        self.expression(site, Some(slot), pc, site_depth)
+                    }
+                    Operand::Local(_) => Ok(pc),
+                }
+            }
+            NodeKind::Binary("+") => {
+                let right = self.arithmetic_operand(right, node, right_depth)?;
+                let left = self.arithmetic_operand(left, node, left_depth)?;
+                let mut next = next;
+                for operand in [right, left] {
+                    if let Operand::Field(slot, site, _)
+                    | Operand::Literal(slot, site, _)
+                    | Operand::Value(slot, site, _) = operand
                     {
                         next = self.emit(site, Action::End(slot), Edges::Next(next))?;
                     }
@@ -77,17 +122,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     Edges::Next(next),
                 )?;
                 if let Operand::Field(slot, site, site_depth)
-                | Operand::Literal(slot, site, site_depth) = right
+                | Operand::Literal(slot, site, site_depth)
+                | Operand::Value(slot, site, site_depth) = right
                 {
                     pc = self.expression(site, Some(slot), pc, site_depth)?;
                 }
                 match left {
-                    Operand::Product(slot, site, site_depth) => {
-                        let product = self.normal_value(site)?;
-                        self.checked_i32_arithmetic(site, product, Some(slot), pc, site_depth)
-                    }
                     Operand::Field(slot, site, site_depth)
-                    | Operand::Literal(slot, site, site_depth) => {
+                    | Operand::Literal(slot, site, site_depth)
+                    | Operand::Value(slot, site, site_depth) => {
                         self.expression(site, Some(slot), pc, site_depth)
                     }
                     Operand::Local(_) => Ok(pc),
@@ -98,7 +141,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 let left = self.arithmetic_operand(left, node, left_depth)?;
                 let mut next = next;
                 for operand in [right, left] {
-                    if let Operand::Field(slot, site, _) | Operand::Literal(slot, site, _) = operand
+                    if let Operand::Field(slot, site, _)
+                    | Operand::Literal(slot, site, _)
+                    | Operand::Value(slot, site, _) = operand
                     {
                         next = self.emit(site, Action::End(slot), Edges::Next(next))?;
                     }
@@ -122,17 +167,18 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 };
                 let mut pc = self.emit(node, action, Edges::Next(next))?;
                 if let Operand::Field(slot, site, site_depth)
-                | Operand::Literal(slot, site, site_depth) = right
+                | Operand::Literal(slot, site, site_depth)
+                | Operand::Value(slot, site, site_depth) = right
                 {
                     pc = self.expression(site, Some(slot), pc, site_depth)?;
                 }
                 match left {
                     Operand::Field(slot, site, site_depth)
-                    | Operand::Literal(slot, site, site_depth) => {
+                    | Operand::Literal(slot, site, site_depth)
+                    | Operand::Value(slot, site, site_depth) => {
                         self.expression(site, Some(slot), pc, site_depth)
                     }
                     Operand::Local(_) => Ok(pc),
-                    _ => Err(pending),
                 }
             }
             _ => Err(pending),
@@ -191,11 +237,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Edges::Next(next),
         )?;
         match operand {
-            Operand::Field(slot, site, site_depth) | Operand::Literal(slot, site, site_depth) => {
+            Operand::Field(slot, site, site_depth)
+            | Operand::Literal(slot, site, site_depth)
+            | Operand::Value(slot, site, site_depth) => {
                 self.expression(site, Some(slot), pc, site_depth)
             }
             Operand::Local(_) => Ok(pc),
-            _ => Err(pending),
         }
     }
 
@@ -444,6 +491,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         i32::try_from(magnitude).ok()
     }
 
+    fn multiply_immediate(&self, node: NodeId) -> Option<i32> {
+        let NodeFactKind::Expression(facts) = &self.fact(&node)?.kind else {
+            return None;
+        };
+        self.arithmetic_literal(node, facts)
+    }
+
     fn arithmetic_local_path<'f>(
         &self,
         node: NodeId,
@@ -478,29 +532,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 depth,
             ));
         }
-        self.arithmetic_local_of(operand, facts, node)
-            .map(Operand::Local)
-    }
-
-    fn arithmetic_local(&mut self, operand: NodeId, node: NodeId) -> ResultOf<Slot> {
-        let facts = self.normal_value(operand)?;
-        self.arithmetic_local_of(operand, facts, node)
-    }
-
-    fn arithmetic_local_of(
-        &mut self,
-        operand: NodeId,
-        facts: &ExpressionFacts<'g>,
-        node: NodeId,
-    ) -> ResultOf<Slot> {
-        let path = self
-            .arithmetic_local_path(operand, facts)
-            .ok_or(Stop::Pending(node))?;
-        self.budget.step(1)?;
-        self.bindings
-            .named
-            .get(path.root)
-            .copied()
-            .ok_or(Stop::Pending(node))
+        if let Some(path) = self.arithmetic_local_path(operand, facts) {
+            self.budget.step(1)?;
+            return self
+                .bindings
+                .named
+                .get(path.root)
+                .copied()
+                .map(Operand::Local)
+                .ok_or(Stop::Pending(node));
+        }
+        Ok(Operand::Value(
+            self.slot(operand, &facts.ty)?,
+            operand,
+            depth,
+        ))
     }
 }

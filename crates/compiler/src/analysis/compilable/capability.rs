@@ -54,6 +54,7 @@ pub enum Shape {
     InitializeInteger,
     InitializeBoolean,
     CheckedAddI32,
+    CheckedMulI32,
     CheckedSubI32,
     CheckedDivI32,
     CheckedRemI32,
@@ -105,6 +106,7 @@ impl Shape {
         Shape::InitializeInteger,
         Shape::InitializeBoolean,
         Shape::CheckedAddI32,
+        Shape::CheckedMulI32,
         Shape::CheckedSubI32,
         Shape::CheckedDivI32,
         Shape::CheckedRemI32,
@@ -1102,6 +1104,12 @@ fn operation<'g>(
         Operation::CheckedI32Add { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedAddI32)
         }
+        Operation::CheckedI32Mul { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedMulI32)
+        }
+        Operation::CheckedI32Multiply { left, into, .. } => {
+            (plain(left) && plain(into)).then_some(Shape::CheckedMulI32)
+        }
         Operation::CheckedI32Sub { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedSubI32)
         }
@@ -1150,7 +1158,6 @@ fn operation<'g>(
         | Operation::ReadListI32 { .. }
         | Operation::LookupListElement { .. }
         | Operation::EqualI32Literal { .. }
-        | Operation::CheckedI32Multiply { .. }
         | Operation::FormatI32Template { .. }
         | Operation::CopyReferent { .. }
         | Operation::BindBorrowedMember { .. }

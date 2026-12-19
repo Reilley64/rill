@@ -959,6 +959,45 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 self.builder.position_at_end(fits);
                 built(self.builder.build_store(into.ptr, product))?;
             }
+            Operation::CheckedI32Mul { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let mul = Intrinsic::find("llvm.smul.with.overflow")
+                    .and_then(|intrinsic| intrinsic.get_declaration(&self.module, &[i32.into()]))
+                    .ok_or_else(|| BackendError::internal("no checked multiplication intrinsic"))?;
+                let ValueKind::Basic(pair) = built(self.builder.build_call(
+                    mul,
+                    &[left.into(), right.into()],
+                    "checked",
+                ))?
+                .try_as_basic_value() else {
+                    return Err(BackendError::internal(
+                        "a checked multiplication returned no pair",
+                    ));
+                };
+                let pair = pair.into_struct_value();
+                let product = built(self.builder.build_extract_value(pair, 0, "product"))?;
+                let overflowed = built(self.builder.build_extract_value(pair, 1, "overflowed"))?;
+                let overflow = self
+                    .context
+                    .append_basic_block(frame.function, "mul.checked.overflow");
+                let fits = self.context.append_basic_block(frame.function, "mul.checked.fits");
+                built(self.builder.build_conditional_branch(
+                    overflowed.into_int_value(),
+                    overflow,
+                    fits,
+                ))?;
+                self.builder.position_at_end(overflow);
+                self.panic_with_message(MULTIPLY_OVERFLOW_MESSAGE)?;
+                self.builder.position_at_end(fits);
+                built(self.builder.build_store(into.ptr, product))?;
+            }
             Operation::CheckedI32Div { left, right, into } => {
                 let (left, right, into) = (
                     self.place(frame, left, site)?,

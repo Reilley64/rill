@@ -53,7 +53,8 @@ pub(super) fn checked_i32_arithmetic<'a, 'g>(
     | Action::CheckedI32Add { left, into, .. }
     | Action::CheckedI32Sub { left, into, .. }
     | Action::CheckedI32Div { left, into, .. }
-    | Action::CheckedI32Rem { left, into, .. }) = action
+    | Action::CheckedI32Rem { left, into, .. }
+    | Action::CheckedI32Mul { left, into, .. }) = action
     else {
         unreachable!("dispatched on this action")
     };
@@ -61,7 +62,8 @@ pub(super) fn checked_i32_arithmetic<'a, 'g>(
         Action::CheckedI32Add { right, .. }
         | Action::CheckedI32Sub { right, .. }
         | Action::CheckedI32Div { right, .. }
-        | Action::CheckedI32Rem { right, .. } => Some(right),
+        | Action::CheckedI32Rem { right, .. }
+        | Action::CheckedI32Mul { right, .. } => Some(right),
         _ => None,
     };
     for operand in std::iter::once(left).chain(right) {
@@ -103,6 +105,11 @@ pub(super) fn checked_i32_arithmetic<'a, 'g>(
             into: local(into),
         },
         Action::CheckedI32Rem { right, .. } => Operation::CheckedI32Rem {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::CheckedI32Mul { right, .. } => Operation::CheckedI32Mul {
             left: local(left),
             right: local(right),
             into: local(into),

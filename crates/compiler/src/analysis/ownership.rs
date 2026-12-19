@@ -696,6 +696,14 @@ pub enum Operation<'g> {
         literal: i32,
         into: Place<'g>,
     },
+    /// Multiply the initialized i32 operands left-to-right, checked in every
+    /// build. Only success initializes `into` and reaches the normal
+    /// successor; overflow panics without unwinding or delivering a stop.
+    CheckedI32Mul {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
     /// Read the initialized i32 operands left-to-right and add them. As for
     /// `CheckedI32Multiply`, overflow has no cleanup or normal successor.
     CheckedI32Add {
@@ -2711,6 +2719,11 @@ enum Action<'g> {
     CheckedI32Multiply {
         left: Slot,
         literal: i32,
+        into: Slot,
+    },
+    CheckedI32Mul {
+        left: Slot,
+        right: Slot,
         into: Slot,
     },
     CheckedI32Add {

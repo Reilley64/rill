@@ -248,7 +248,8 @@ fn liveness(
             Action::CheckedI32Add { left, right, into } => ([Some(left), Some(right)], Some(into)),
             Action::CheckedI32Sub { left, right, into }
             | Action::CheckedI32Div { left, right, into }
-            | Action::CheckedI32Rem { left, right, into } => {
+            | Action::CheckedI32Rem { left, right, into }
+            | Action::CheckedI32Mul { left, right, into } => {
                 ([Some(left), Some(right)], Some(into))
             }
             Action::NegateI32 { operand, into } => use_one(Some(operand), Some(into)),

@@ -180,7 +180,8 @@ pub(super) fn transfer<'a, 'g>(
         | Action::CheckedI32Add { .. }
         | Action::CheckedI32Sub { .. }
         | Action::CheckedI32Div { .. }
-        | Action::CheckedI32Rem { .. } => {
+        | Action::CheckedI32Rem { .. }
+        | Action::CheckedI32Mul { .. } => {
             scalars::checked_i32_arithmetic(frame, step, state, budget)?
         }
         Action::NegateI32 { .. } => scalars::negate_i32(frame, step, state, budget)?,
