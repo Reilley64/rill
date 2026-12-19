@@ -139,6 +139,22 @@ fn programs() -> Vec<Program> {
             stderr: "",
             covers: &[Shape::EqualI32, Shape::ScalarResult],
         },
+        Program {
+            test: "an_arithmetic_chain_gates_a_trap_on_its_result",
+            source: format!(
+                "{LOG}function id(x: i32): i32 {{ return x; }}\nlog(\"before\");\nlet s = id(7) - id(2);\nlet m = s * id(3);\nlet d = m / id(2);\nlet r = -d % id(5);\nlet n = -r;\nlet z = 1i32 / (n - 2i32);\n"
+            ),
+            status: 101,
+            stdout: "before\n",
+            stderr: "panic: attempt to divide by zero\n",
+            covers: &[
+                Shape::CheckedSubI32,
+                Shape::CheckedMulI32,
+                Shape::CheckedDivI32,
+                Shape::CheckedRemI32,
+                Shape::NegateI32,
+            ],
+        },
     ]
 }
 
@@ -150,20 +166,44 @@ struct TestProgram {
 }
 
 fn test_programs() -> Vec<TestProgram> {
-    vec![TestProgram {
-        test: "an_expectation_is_lowered_and_finished",
-        source: "function add(a: i32, b: i32): i32 { return a + b; }\nexpect add(2, 3) == 5;\nexpect false;\n",
-        results: &["pass", "fail"],
-        covers: &[
-            Shape::FinishExpectation,
-            Shape::CheckedAddI32,
-            Shape::EqualI32,
-            Shape::ScalarResult,
-            Shape::ScalarParameter,
-            Shape::InitializeBoolean,
-            Shape::Export,
-        ],
-    }]
+    vec![
+        TestProgram {
+            test: "an_expectation_is_lowered_and_finished",
+            source: "function add(a: i32, b: i32): i32 { return a + b; }\nexpect add(2, 3) == 5;\nexpect false;\n",
+            results: &["pass", "fail"],
+            covers: &[
+                Shape::FinishExpectation,
+                Shape::CheckedAddI32,
+                Shape::EqualI32,
+                Shape::ScalarResult,
+                Shape::ScalarParameter,
+                Shape::InitializeBoolean,
+                Shape::Export,
+            ],
+        },
+        TestProgram {
+            test: "an_expectation_record_shows_each_arithmetic_result",
+            source: "function id(x: i32): i32 { return x; }\nexpect id(7) - id(2) == 5;\nexpect id(3) * id(4) == 12;\nexpect -7i32 / id(2) == -3i32;\nexpect -7i32 % id(2) == -1i32;\nexpect -id(7) == 0i32 - 7i32;\nexpect -id(3) == 0i32;\n",
+            results: &[
+                "pass",
+                "pass",
+                "pass",
+                "pass",
+                "pass",
+                "fail left i32 -3 right i32 0",
+            ],
+            covers: &[
+                Shape::CheckedSubI32,
+                Shape::CheckedMulI32,
+                Shape::CheckedDivI32,
+                Shape::CheckedRemI32,
+                Shape::NegateI32,
+                Shape::FinishExpectation,
+                Shape::EqualI32,
+                Shape::ScalarParameter,
+            ],
+        },
+    ]
 }
 
 fn lowers_tests(test: &str) {
@@ -284,6 +324,11 @@ fn a_function_returns_a_boolean() {
 }
 
 #[test]
+fn an_arithmetic_chain_gates_a_trap_on_its_result() {
+    lowers("an_arithmetic_chain_gates_a_trap_on_its_result");
+}
+
+#[test]
 fn an_i32_sum_that_overflows_panics_through_the_runtime() {
     let test = "an_i32_sum_that_overflows_panics_through_the_runtime";
     let source = format!(
@@ -305,6 +350,11 @@ fn an_i32_sum_that_overflows_panics_through_the_runtime() {
 #[test]
 fn an_expectation_is_lowered_and_finished() {
     lowers_tests("an_expectation_is_lowered_and_finished");
+}
+
+#[test]
+fn an_expectation_record_shows_each_arithmetic_result() {
+    lowers_tests("an_expectation_record_shows_each_arithmetic_result");
 }
 
 #[test]

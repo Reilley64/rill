@@ -496,7 +496,10 @@ enum I32Operand {
     Literal,
     Product,
     Sum,
+    Difference,
+    Negation,
     TupleElement,
+    Call,
 }
 struct ExpressionResult<'g> {
     ty: Type<'g>,
@@ -2758,6 +2761,33 @@ impl<'r, 'g> Checker<'r, 'g> {
                 use I32Operand::*;
                 let slot = &inference.slots[&node];
                 let operand = |child: &NodeId| inference.slots[child].i32_operand;
+                let negated = |inner: NodeId| {
+                    let mut inner = inner;
+                    while module.syntax.nodes[inner].kind == NodeKind::Group {
+                        let [child] = module.syntax.nodes[inner].children.as_slice() else {
+                            return false;
+                        };
+                        inner = *child;
+                    }
+                    match module.syntax.nodes[inner].kind {
+                        NodeKind::Literal => matches!(
+                            inference.slots[&inner].literal.map(|literal| literal.value),
+                            Some(LiteralValue::Integer { magnitude, negative: true })
+                                if magnitude <= 2147483648
+                        ),
+                        NodeKind::Prefix("-") => matches!(operand(&inner), Negation),
+                        _ => matches!(
+                            operand(&inner),
+                            Local | Field | Product | Sum | Difference | Call
+                        ),
+                    }
+                };
+                let classified = |o: I32Operand| {
+                    matches!(
+                        o,
+                        Local | Field | Literal | Product | Sum | Difference | Negation | Call
+                    )
+                };
                 let normal_i32 = slot.ty.as_ref().and_then(primitive_name) == Some("i32")
                     && !blocked
                     && !slot.blocked
@@ -2827,21 +2857,23 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         TupleElement
                     }
+                    (NodeKind::Call, _) => Call,
                     (NodeKind::Binary("*"), [left, right])
-                        if matches!((operand(left), operand(right)), (Local, Literal)) =>
+                        if classified(operand(left)) && classified(operand(right)) =>
                     {
                         Product
                     }
                     (NodeKind::Binary("+"), [left, right])
-                        if matches!(
-                            (operand(left), operand(right)),
-                            (Local | Field | Product, Local | Field)
-                                | (Local | Literal, Literal)
-                                | (Literal, Local)
-                        ) =>
+                        if classified(operand(left)) && classified(operand(right)) =>
                     {
                         Sum
                     }
+                    (NodeKind::Binary("-" | "/" | "%"), [left, right])
+                        if classified(operand(left)) && classified(operand(right)) =>
+                    {
+                        Difference
+                    }
+                    (NodeKind::Prefix("-"), [child]) if negated(*child) => Negation,
                     _ => Other,
                 }
             };
@@ -2997,7 +3029,10 @@ impl<'r, 'g> Checker<'r, 'g> {
                         initializer: slot.initializer,
                         bounded_i32_arithmetic: matches!(
                             slot.i32_operand,
-                            I32Operand::Product | I32Operand::Sum
+                            I32Operand::Product
+                                | I32Operand::Sum
+                                | I32Operand::Difference
+                                | I32Operand::Negation
                         ),
                         i32_equality: i32_comparison(node),
                         i32_equality_conjunction: module.syntax.nodes[node].kind

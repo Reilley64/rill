@@ -33,6 +33,13 @@ use std::path::Path;
 const STARTUP: &str = "rill_startup";
 const STARTUP_CLEANUP: &str = "rill_startup_cleanup";
 const OVERFLOW_MESSAGE: &str = "attempt to add with overflow";
+const SUBTRACT_OVERFLOW_MESSAGE: &str = "attempt to subtract with overflow";
+const MULTIPLY_OVERFLOW_MESSAGE: &str = "attempt to multiply with overflow";
+const DIVIDE_BY_ZERO_MESSAGE: &str = "attempt to divide by zero";
+const REMAINDER_BY_ZERO_MESSAGE: &str = "attempt to calculate the remainder with a divisor of zero";
+const DIVIDE_OVERFLOW_MESSAGE: &str = "attempt to divide with overflow";
+const REMAINDER_OVERFLOW_MESSAGE: &str = "attempt to calculate the remainder with overflow";
+const NEGATE_OVERFLOW_MESSAGE: &str = "attempt to negate with overflow";
 const TEST_OPERAND_I32: &str = "rill_rt_test_operand_i32";
 const LEFT_SIDE: u64 = 0;
 const RIGHT_SIDE: u64 = 1;
@@ -696,21 +703,21 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         self.store_owned_literal(slot.ptr, &bytes)?;
                     }
                     Repr::Int(bits) => {
-                        let value = match self.facts.integer(module, site.node)? {
+                        let value: i128 = match self.facts.integer(module, site.node)? {
                             Some(value) => value,
-                            None => u64::from(self.facts.boolean(module, site.node)?.ok_or_else(
-                                || {
+                            None => i128::from(
+                                self.facts.boolean(module, site.node)?.ok_or_else(|| {
                                     BackendError::unsupported(
                                         site,
                                         "an initialization other than an integer or a boolean literal",
                                     )
-                                },
-                            )?),
+                                })?,
+                            ),
                         };
                         let ty = self.int(bits);
                         built(
                             self.builder
-                                .build_store(slot.ptr, ty.const_int(value, false)),
+                                .build_store(slot.ptr, ty.const_int(value as u64, false)),
                         )?;
                     }
                     _ => {
@@ -871,6 +878,286 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 self.builder.position_at_end(fits);
                 built(self.builder.build_store(into.ptr, sum))?;
             }
+            Operation::CheckedI32Sub { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let sub = Intrinsic::find("llvm.ssub.with.overflow")
+                    .and_then(|intrinsic| intrinsic.get_declaration(&self.module, &[i32.into()]))
+                    .ok_or_else(|| BackendError::internal("no checked subtraction intrinsic"))?;
+                let ValueKind::Basic(pair) = built(self.builder.build_call(
+                    sub,
+                    &[left.into(), right.into()],
+                    "checked",
+                ))?
+                .try_as_basic_value() else {
+                    return Err(BackendError::internal(
+                        "a checked subtraction returned no pair",
+                    ));
+                };
+                let pair = pair.into_struct_value();
+                let diff = built(self.builder.build_extract_value(pair, 0, "diff"))?;
+                let overflowed = built(self.builder.build_extract_value(pair, 1, "overflowed"))?;
+                let overflow = self
+                    .context
+                    .append_basic_block(frame.function, "sub.overflow");
+                let fits = self.context.append_basic_block(frame.function, "sub.fits");
+                built(self.builder.build_conditional_branch(
+                    overflowed.into_int_value(),
+                    overflow,
+                    fits,
+                ))?;
+                self.builder.position_at_end(overflow);
+                self.panic_with_message(SUBTRACT_OVERFLOW_MESSAGE)?;
+                self.builder.position_at_end(fits);
+                built(self.builder.build_store(into.ptr, diff))?;
+            }
+            Operation::CheckedI32Multiply {
+                left,
+                literal,
+                into,
+            } => {
+                let (left, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = i32.const_int(*literal as u64, false);
+                let mul = Intrinsic::find("llvm.smul.with.overflow")
+                    .and_then(|intrinsic| intrinsic.get_declaration(&self.module, &[i32.into()]))
+                    .ok_or_else(|| BackendError::internal("no checked multiplication intrinsic"))?;
+                let ValueKind::Basic(pair) = built(self.builder.build_call(
+                    mul,
+                    &[left.into(), right.into()],
+                    "checked",
+                ))?
+                .try_as_basic_value() else {
+                    return Err(BackendError::internal(
+                        "a checked multiplication returned no pair",
+                    ));
+                };
+                let pair = pair.into_struct_value();
+                let product = built(self.builder.build_extract_value(pair, 0, "product"))?;
+                let overflowed = built(self.builder.build_extract_value(pair, 1, "overflowed"))?;
+                let overflow = self
+                    .context
+                    .append_basic_block(frame.function, "mul.overflow");
+                let fits = self.context.append_basic_block(frame.function, "mul.fits");
+                built(self.builder.build_conditional_branch(
+                    overflowed.into_int_value(),
+                    overflow,
+                    fits,
+                ))?;
+                self.builder.position_at_end(overflow);
+                self.panic_with_message(MULTIPLY_OVERFLOW_MESSAGE)?;
+                self.builder.position_at_end(fits);
+                built(self.builder.build_store(into.ptr, product))?;
+            }
+            Operation::CheckedI32Mul { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let mul = Intrinsic::find("llvm.smul.with.overflow")
+                    .and_then(|intrinsic| intrinsic.get_declaration(&self.module, &[i32.into()]))
+                    .ok_or_else(|| BackendError::internal("no checked multiplication intrinsic"))?;
+                let ValueKind::Basic(pair) = built(self.builder.build_call(
+                    mul,
+                    &[left.into(), right.into()],
+                    "checked",
+                ))?
+                .try_as_basic_value() else {
+                    return Err(BackendError::internal(
+                        "a checked multiplication returned no pair",
+                    ));
+                };
+                let pair = pair.into_struct_value();
+                let product = built(self.builder.build_extract_value(pair, 0, "product"))?;
+                let overflowed = built(self.builder.build_extract_value(pair, 1, "overflowed"))?;
+                let overflow = self
+                    .context
+                    .append_basic_block(frame.function, "mul.checked.overflow");
+                let fits = self
+                    .context
+                    .append_basic_block(frame.function, "mul.checked.fits");
+                built(self.builder.build_conditional_branch(
+                    overflowed.into_int_value(),
+                    overflow,
+                    fits,
+                ))?;
+                self.builder.position_at_end(overflow);
+                self.panic_with_message(MULTIPLY_OVERFLOW_MESSAGE)?;
+                self.builder.position_at_end(fits);
+                built(self.builder.build_store(into.ptr, product))?;
+            }
+            Operation::CheckedI32Div { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let zero = i32.const_int(0, false);
+                let one = i32.const_int(1, false);
+                let minus_one = built(self.builder.build_int_neg(one, "minus.one"))?;
+                let minimum = i32.const_int(u64::from(i32::MIN.unsigned_abs()), false);
+                let zero_block = self.context.append_basic_block(frame.function, "div.zero");
+                let guard = self.context.append_basic_block(frame.function, "div.guard");
+                let trap = self.context.append_basic_block(frame.function, "div.trap");
+                let compute = self
+                    .context
+                    .append_basic_block(frame.function, "div.compute");
+                let is_zero = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    right.into_int_value(),
+                    zero,
+                    "is.zero",
+                ))?;
+                built(
+                    self.builder
+                        .build_conditional_branch(is_zero, zero_block, guard),
+                )?;
+                self.builder.position_at_end(zero_block);
+                self.panic_with_message(DIVIDE_BY_ZERO_MESSAGE)?;
+                self.builder.position_at_end(guard);
+                let is_min = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    left.into_int_value(),
+                    minimum,
+                    "is.min",
+                ))?;
+                let is_minus_one = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    right.into_int_value(),
+                    minus_one,
+                    "is.minus.one",
+                ))?;
+                let both = built(self.builder.build_and(
+                    is_min,
+                    is_minus_one,
+                    "min.over.minus.one",
+                ))?;
+                built(self.builder.build_conditional_branch(both, trap, compute))?;
+                self.builder.position_at_end(trap);
+                self.panic_with_message(DIVIDE_OVERFLOW_MESSAGE)?;
+                self.builder.position_at_end(compute);
+                let quotient = built(self.builder.build_int_signed_div(
+                    left.into_int_value(),
+                    right.into_int_value(),
+                    "quotient",
+                ))?;
+                built(self.builder.build_store(into.ptr, quotient))?;
+            }
+            Operation::CheckedI32Rem { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let zero = i32.const_int(0, false);
+                let one = i32.const_int(1, false);
+                let minus_one = built(self.builder.build_int_neg(one, "minus.one"))?;
+                let minimum = i32.const_int(u64::from(i32::MIN.unsigned_abs()), false);
+                let zero_block = self.context.append_basic_block(frame.function, "rem.zero");
+                let guard = self.context.append_basic_block(frame.function, "rem.guard");
+                let trap = self.context.append_basic_block(frame.function, "rem.trap");
+                let compute = self
+                    .context
+                    .append_basic_block(frame.function, "rem.compute");
+                let is_zero = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    right.into_int_value(),
+                    zero,
+                    "is.zero",
+                ))?;
+                built(
+                    self.builder
+                        .build_conditional_branch(is_zero, zero_block, guard),
+                )?;
+                self.builder.position_at_end(zero_block);
+                self.panic_with_message(REMAINDER_BY_ZERO_MESSAGE)?;
+                self.builder.position_at_end(guard);
+                let is_min = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    left.into_int_value(),
+                    minimum,
+                    "is.min",
+                ))?;
+                let is_minus_one = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    right.into_int_value(),
+                    minus_one,
+                    "is.minus.one",
+                ))?;
+                let both = built(self.builder.build_and(
+                    is_min,
+                    is_minus_one,
+                    "min.over.minus.one",
+                ))?;
+                built(self.builder.build_conditional_branch(both, trap, compute))?;
+                self.builder.position_at_end(trap);
+                self.panic_with_message(REMAINDER_OVERFLOW_MESSAGE)?;
+                self.builder.position_at_end(compute);
+                let remainder = built(self.builder.build_int_signed_rem(
+                    left.into_int_value(),
+                    right.into_int_value(),
+                    "remainder",
+                ))?;
+                built(self.builder.build_store(into.ptr, remainder))?;
+            }
+            Operation::NegateI32 { operand, into } => {
+                let (operand, into) = (
+                    self.place(frame, operand, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let value = built(self.builder.build_load(i32, operand.ptr, "operand"))?;
+                let zero = i32.const_int(0, false);
+                let sub = Intrinsic::find("llvm.ssub.with.overflow")
+                    .and_then(|intrinsic| intrinsic.get_declaration(&self.module, &[i32.into()]))
+                    .ok_or_else(|| BackendError::internal("no checked subtraction intrinsic"))?;
+                let ValueKind::Basic(pair) = built(self.builder.build_call(
+                    sub,
+                    &[zero.into(), value.into()],
+                    "checked",
+                ))?
+                .try_as_basic_value() else {
+                    return Err(BackendError::internal(
+                        "a checked subtraction returned no pair",
+                    ));
+                };
+                let pair = pair.into_struct_value();
+                let diff = built(self.builder.build_extract_value(pair, 0, "diff"))?;
+                let overflowed = built(self.builder.build_extract_value(pair, 1, "overflowed"))?;
+                let overflow = self
+                    .context
+                    .append_basic_block(frame.function, "neg.overflow");
+                let fits = self.context.append_basic_block(frame.function, "neg.fits");
+                built(self.builder.build_conditional_branch(
+                    overflowed.into_int_value(),
+                    overflow,
+                    fits,
+                ))?;
+                self.builder.position_at_end(overflow);
+                self.panic_with_message(NEGATE_OVERFLOW_MESSAGE)?;
+                self.builder.position_at_end(fits);
+                built(self.builder.build_store(into.ptr, diff))?;
+            }
             Operation::EqualI32 { left, right, into } => {
                 let reports = frame.exported == Some(into.root.node) && into.projection.is_none();
                 let (left, right, into) = (
@@ -997,6 +1284,13 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         )?;
         built(self.builder.build_unreachable())?;
         Ok(())
+    }
+
+    fn panic_with_message(&mut self, message: &str) -> Result<(), BackendError> {
+        let bytes = message.as_bytes();
+        let pointer = self.literal(bytes);
+        let length = self.word.const_int(bytes.len() as u64, false);
+        self.panic_with(pointer, length)
     }
 
     fn take_payload(

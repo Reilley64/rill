@@ -10,8 +10,8 @@ string-append-growth	run	ok	Checked	1	0	0	0	ok	1
 string-append-growth	test	ok	Checked	1	0	0	0	ok	1
 prototypes/00-hello.rill	run	ok	Checked	1	0	0	0	ok	1
 prototypes/00-hello.rill	test	ok	Checked	1	0	0	0	ok	1
-prototypes/01-basics.rill	run	ok	Checked	4	5	0	0	-	B
-prototypes/01-basics.rill	test	ok	Checked	4	5	0	0	-	B
+prototypes/01-basics.rill	run	ok	Checked	5	4	0	0	-	B
+prototypes/01-basics.rill	test	ok	Checked	5	4	0	0	-	B
 prototypes/02-caused-by-errors.rill	run	ok	Incomplete	-	-	-	-	-	5
 prototypes/02-caused-by-errors.rill	test	ok	Incomplete	-	-	-	-	-	5
 prototypes/03-overloads.rill	run	SourceRejected:R0400:import has no public target:map	-	-	-	-	-	-	4

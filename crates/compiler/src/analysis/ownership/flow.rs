@@ -246,6 +246,13 @@ fn liveness(
             Action::EqualI32Literal { from, into, .. } => use_one(Some(from), Some(into)),
             Action::CheckedI32Multiply { left, into, .. } => use_one(Some(left), Some(into)),
             Action::CheckedI32Add { left, right, into } => ([Some(left), Some(right)], Some(into)),
+            Action::CheckedI32Sub { left, right, into }
+            | Action::CheckedI32Div { left, right, into }
+            | Action::CheckedI32Rem { left, right, into }
+            | Action::CheckedI32Mul { left, right, into } => {
+                ([Some(left), Some(right)], Some(into))
+            }
+            Action::NegateI32 { operand, into } => use_one(Some(operand), Some(into)),
             Action::EqualI32 { left, right, into } => ([Some(left), Some(right)], Some(into)),
             Action::FormatI32Template { into, .. } => use_one(None, Some(into)),
             Action::Reborrow { parent, into, .. } => {

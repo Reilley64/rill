@@ -49,13 +49,21 @@ pub(super) fn checked_i32_arithmetic<'a, 'g>(
     } = step;
     let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
-    let (Action::CheckedI32Multiply { left, into, .. } | Action::CheckedI32Add { left, into, .. }) =
-        action
+    let (Action::CheckedI32Multiply { left, into, .. }
+    | Action::CheckedI32Add { left, into, .. }
+    | Action::CheckedI32Sub { left, into, .. }
+    | Action::CheckedI32Div { left, into, .. }
+    | Action::CheckedI32Rem { left, into, .. }
+    | Action::CheckedI32Mul { left, into, .. }) = action
     else {
         unreachable!("dispatched on this action")
     };
     let right = match action {
-        Action::CheckedI32Add { right, .. } => Some(right),
+        Action::CheckedI32Add { right, .. }
+        | Action::CheckedI32Sub { right, .. }
+        | Action::CheckedI32Div { right, .. }
+        | Action::CheckedI32Rem { right, .. }
+        | Action::CheckedI32Mul { right, .. } => Some(right),
         _ => None,
     };
     for operand in std::iter::once(left).chain(right) {
@@ -86,7 +94,68 @@ pub(super) fn checked_i32_arithmetic<'a, 'g>(
             right: local(right),
             into: local(into),
         },
+        Action::CheckedI32Sub { right, .. } => Operation::CheckedI32Sub {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::CheckedI32Div { right, .. } => Operation::CheckedI32Div {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::CheckedI32Rem { right, .. } => Operation::CheckedI32Rem {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::CheckedI32Mul { right, .. } => Operation::CheckedI32Mul {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
         _ => unreachable!(),
+    })
+}
+
+pub(super) fn negate_i32<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame {
+        module,
+        slots,
+        live,
+        ..
+    } = *frame;
+    let Step {
+        pc, node, action, ..
+    } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::NegateI32 { operand, into } = action else {
+        unreachable!("dispatched on this action")
+    };
+    require_initialized(slots, state, operand, node, budget)?;
+    conflict(
+        slots,
+        state,
+        &live[pc],
+        operand,
+        (node, Conflict::Access),
+        Access::Observe,
+        budget,
+    )?;
+    budget.step(1)?;
+    if !matches!(state[into], State::Vacant) {
+        return Err(Stop::Pending(node));
+    }
+    state[into] = State::Initialized(empty.clone());
+    Ok(Operation::NegateI32 {
+        operand: local(operand),
+        into: local(into),
     })
 }
 
