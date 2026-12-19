@@ -9,7 +9,8 @@ fn receipts_in_both_modes(test: &str, source: &str) {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(
                 typed.receipt().is_some(),
                 "test_mode {test_mode}: {:?}, core {:?}",

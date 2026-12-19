@@ -142,7 +142,9 @@ pub fn emit(test: &str, source: &str) -> Option<Built> {
     let root = PathBuf::from(std::env::var_os(PROBE_ROOT).expect("a probe child"));
     let graph = loader::load_installed(request).expect("the staged program loads");
     let limits = AnalysisLimits::default();
-    let typed = analyze_typed(&graph, limits);
+    let typed = analyze_typed(&graph, limits)
+        .finished()
+        .expect("the staged program is analyzed within the default limits");
     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
     let program = match analysis.compilability() {
         Compilability::Compilable(program) => program,
@@ -354,7 +356,9 @@ fn decide_cases(root: &Path, cases: &[(&str, &str)]) {
         let entry = directory.join("main.rill");
 
         let graph = load(entry.clone(), false);
-        let typed = analyze_typed(&graph, limits);
+        let typed = analyze_typed(&graph, limits)
+            .finished()
+            .expect("the case is analyzed within the default limits");
         let analysis = ProgramAnalysis::new(&graph, &typed, limits);
         match analysis.compilability() {
             Compilability::Compilable(program) => {
@@ -377,7 +381,9 @@ fn decide_cases(root: &Path, cases: &[(&str, &str)]) {
         }
 
         let graph = load(entry, true);
-        let typed = analyze_typed(&graph, limits);
+        let typed = analyze_typed(&graph, limits)
+            .finished()
+            .expect("the case is analyzed within the default limits");
         let analysis = ProgramAnalysis::new(&graph, &typed, limits);
         match analysis.test_compilability() {
             TestCompilability::Testable(program) => {

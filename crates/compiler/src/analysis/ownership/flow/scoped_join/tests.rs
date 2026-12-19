@@ -528,7 +528,9 @@ fn real_frames_drive_the_scoped_join_transitions() {
                 limits: Default::default(),
             })
             .unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .finished()
+                .expect("the default limits finish");
             assert!(typed.receipt().is_some(), "{:?}", typed.completion());
             let module = graph
                 .modules()
@@ -632,7 +634,9 @@ fn moved_second_capture_precedes_first_child_export() {
             limits: Default::default(),
         })
         .unwrap();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .finished()
+            .expect("the default limits finish");
         assert!(typed.receipt().is_some());
         let module = graph
             .modules()

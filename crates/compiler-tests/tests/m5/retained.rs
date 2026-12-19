@@ -13,7 +13,7 @@ fn original_two_hop_bool_store_distinguishes_incoming_and_local_backing() {
             }
         "#,
         |_, module, receipt| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
@@ -21,9 +21,12 @@ fn original_two_hop_bool_store_distinguishes_incoming_and_local_backing() {
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
             };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let keep = lower("keep");
-            assert_retained_call_limits(&keep, |limits| check("keep", limits));
+            assert_retained_call_limits(&keep, |limits| check_raw("keep", limits));
             let mir = require_mir(&keep, "keep");
             let path: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
@@ -119,10 +122,14 @@ fn original_two_hop_relay_checks_reached_bodies_and_preserves_backing() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check = |name, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
+            let check_raw =
+                |name, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let relay = lower("relay");
-            assert_retained_call_limits(&relay, |limits| check("relay", limits));
+            assert_retained_call_limits(&relay, |limits| check_raw("relay", limits));
             assert_eq!(
                 relay.completion(),
                 Completion::Checked,
@@ -257,7 +264,9 @@ fn two_hop_relay_does_not_admit_aliases_or_changed_descriptors() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             for (name, site) in [
                 ("moved", b"alias".as_slice()),
@@ -329,7 +338,9 @@ fn retained_call_with_a_bool_destination_admits_one_independent_bool() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             assert_eq!(lower("oneBool").completion(), Completion::Checked);
             for name in ["alone", "oneBoolEnding"] {
@@ -394,13 +405,16 @@ fn caller_owned_descriptor_cannot_retain_body_local_sources() {
             }
         "#,
         |_, module, receipt| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let remembered = lower("remember");
@@ -453,7 +467,7 @@ fn caller_owned_descriptor_cannot_retain_body_local_sources() {
                     ..limits
                 },
             ] {
-                let limited = check("remember", short);
+                let limited = check_raw("remember", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -552,8 +566,11 @@ fn direct_calls_retain_compatible_inputs_not_the_access_loan() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let remember = &declaration("remember").id;
             let valid = lower("valid");
@@ -658,7 +675,7 @@ fn direct_calls_retain_compatible_inputs_not_the_access_loan() {
                     ..limits
                 },
             ] {
-                let limited = check("valid", short);
+                let limited = check_raw("valid", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -730,8 +747,11 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             for name in ["late", "two"] {
                 let report = lower(name);
@@ -864,7 +884,7 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
                     ..exact
                 },
             ] {
-                let limited = check("repaired", short);
+                let limited = check_raw("repaired", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -956,8 +976,11 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let source = check("pipedSource");
             let mir = source
@@ -1150,7 +1173,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                     ..limits
                 },
             ] {
-                let limited = lower("pipedSource", short);
+                let limited = lower_raw("pipedSource", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1236,8 +1259,11 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let report = check("checked");
             let mir = report
@@ -1387,7 +1413,7 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                     ..limits
                 },
             ] {
-                let limited = lower("checked", short);
+                let limited = lower_raw("checked", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1461,8 +1487,11 @@ fn paired_retention_keeps_both_exclusive_source_restrictions() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let forwarded = check("forward");
             let mir = forwarded
@@ -1578,7 +1607,7 @@ fn paired_retention_keeps_both_exclusive_source_restrictions() {
                     ..limits
                 },
             ] {
-                let limited = lower("forward", short);
+                let limited = lower_raw("forward", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1647,8 +1676,11 @@ fn paired_retention_pipes_keep_formal_roles_and_input_first() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let forwarded = check("forward");
             let mir = forwarded
@@ -1778,7 +1810,7 @@ fn paired_retention_pipes_keep_formal_roles_and_input_first() {
                     ..limits
                 },
             ] {
-                let limited = lower("forward", short);
+                let limited = lower_raw("forward", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1914,8 +1946,11 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let remember = lower("remember");
             let remember_mir = remember
@@ -2177,7 +2212,7 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
             );
 
             for (name, report) in [("caller", caller), ("broaderCaller", reached)] {
-                assert_retained_call_limits(&report, |limits| check(name, limits));
+                assert_retained_call_limits(&report, |limits| check_raw(name, limits));
             }
         },
     );
@@ -2239,8 +2274,11 @@ fn scalar_stages_do_not_narrow_or_extend_retained_backing() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let pair = lower("pair");
             let mir = require_mir(&pair, "pair");
@@ -2257,7 +2295,7 @@ fn scalar_stages_do_not_narrow_or_extend_retained_backing() {
             );
 
             let piped = lower("piped");
-            assert_retained_call_limits(&piped, |limits| check("piped", limits));
+            assert_retained_call_limits(&piped, |limits| check_raw("piped", limits));
             let mir = require_mir(&piped, "piped");
             let route: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
@@ -2412,8 +2450,11 @@ fn direct_calls_retain_sources_in_named_record_fields() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = &declaration("remember").id;
             let valid = lower("valid");
@@ -2510,7 +2551,7 @@ fn direct_calls_retain_sources_in_named_record_fields() {
                     ..limits
                 },
             ] {
-                let limited = check("valid", short);
+                let limited = check_raw("valid", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -2612,8 +2653,11 @@ fn exclusive_aliases_retain_sources_in_the_proved_target() {
                     })
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = &declaration("remember").id;
             let valid = lower("valid");
@@ -2723,7 +2767,7 @@ fn exclusive_aliases_retain_sources_in_the_proved_target() {
                     ..limits
                 },
             ] {
-                let limited = check("valid", short);
+                let limited = check_raw("valid", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -2796,8 +2840,11 @@ fn moved_incoming_access_keeps_the_original_caller_destination() {
                     })
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let remember = &declaration("remember").id;
             let relay = lower("relay");
@@ -2947,7 +2994,7 @@ fn moved_incoming_access_keeps_the_original_caller_destination() {
                     ..limits
                 },
             ] {
-                let limited = check("valid", short);
+                let limited = check_raw("valid", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -3012,13 +3059,16 @@ fn exact_alias_reads_and_writes_keep_value_and_access_separate() {
             }
         "#,
         |_, module, receipt| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let incoming = lower("readIncoming");
@@ -3110,7 +3160,7 @@ fn exact_alias_reads_and_writes_keep_value_and_access_separate() {
                     ..limits
                 },
             ] {
-                let short = check("replace", short);
+                let short = check_raw("replace", short);
                 crate::limit::assert_body_limit(&short);
             }
             for (name, code, site, related) in [
@@ -3250,8 +3300,11 @@ fn retained_shared_view_preserves_incoming_exclusive_access() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let stash = lower("stash");
             let mir = stash
@@ -3356,7 +3409,7 @@ fn retained_shared_view_preserves_incoming_exclusive_access() {
                     ..limits
                 },
             ] {
-                let report = check("resumes", short);
+                let report = check_raw("resumes", short);
                 crate::limit::assert_body_limit(&report);
             }
             let replaces = lower("replacesOld");
@@ -3445,7 +3498,9 @@ fn moved_incoming_write_checks_the_original_caller_contents() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let report = lower("overwrite");
             let mir = report
@@ -3630,7 +3685,12 @@ fn terminal_nested_retained_writes_receive_typed_receipts() {
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            assert!(analyze_typed(&graph, exact).receipt().is_some());
+            assert!(
+                analyze_typed(&graph, exact)
+                    .expect_finished("the typed run finishes")
+                    .receipt()
+                    .is_some()
+            );
             for short in [
                 AnalysisLimits {
                     max_work: exact.max_work - 1,
@@ -3897,8 +3957,11 @@ fn direct_retaining_option_call_checks_reached_propagation_exits() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let good = lower("callerOK");
             let bad = lower("callerBad");
@@ -3959,11 +4022,11 @@ fn direct_retaining_option_call_checks_reached_propagation_exits() {
                 Obligation::EndStorage(ended_slot),
             ] if ended_gate.root.node == gate.root.node && ended_seed.root.node == seed.root.node
                 && ended_slot.root.node == parent.root.node));
-            assert_retained_call_limits(&good, |limits| check("callerOK", limits));
+            assert_retained_call_limits(&good, |limits| check_raw("callerOK", limits));
             let grouped = lower("groupedDest");
             require_mir(&grouped, "groupedDest");
             assert!(grouped.statistics().max_depth > good.statistics().max_depth);
-            assert_retained_call_limits(&grouped, |limits| check("groupedDest", limits));
+            assert_retained_call_limits(&grouped, |limits| check_raw("groupedDest", limits));
 
             assert!(bad.mir().is_none());
             let [finding] = bad.findings() else {
@@ -4040,7 +4103,9 @@ fn retaining_option_call_preserves_old_and_possible_new_backing_in_caller() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &declaration.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             require_mir(&lower("ignore"), "ignore");
             for (name, call) in [
@@ -4137,7 +4202,8 @@ fn retaining_option_call_requires_exact_direct_signature_and_incoming_destinatio
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 assert_eq!(
                     report.completion(),
                     Completion::Incomplete,
@@ -4152,7 +4218,10 @@ fn retaining_option_call_requires_exact_direct_signature_and_incoming_destinatio
 
 fn assert_retained_call_limits<'g>(
     report: &Report<'g>,
-    check: impl Fn(AnalysisLimits) -> Report<'g>,
+    check: impl Fn(
+        AnalysisLimits,
+    )
+        -> compiler::analysis::Run<Report<'g>, compiler::analysis::ownership::LimitedBody>,
 ) {
     let stats = report.statistics();
     let limits = AnalysisLimits {
@@ -4160,7 +4229,12 @@ fn assert_retained_call_limits<'g>(
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    assert!(check(limits).mir().is_some());
+    assert!(
+        check(limits)
+            .expect_finished("the body lowering finishes")
+            .mir()
+            .is_some()
+    );
     for short in [
         AnalysisLimits {
             max_work: limits.max_work - 1,
@@ -4175,8 +4249,7 @@ fn assert_retained_call_limits<'g>(
             ..limits
         },
     ] {
-        let limited = check(short);
-        crate::limit::assert_body_limit(&limited);
+        crate::limit::assert_body_limit(&check(short));
     }
 }
 

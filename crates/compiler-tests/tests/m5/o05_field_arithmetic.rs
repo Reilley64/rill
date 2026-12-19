@@ -135,7 +135,7 @@ type Row = (&'static str, usize, usize, usize, &'static str);
 fn keeps_parent_caps(
     test: &str,
     source: &'static str,
-    parent: Statistics,
+    parent: Option<Statistics>,
     graph_stats: Statistics,
     rows: &[Row],
 ) {
@@ -144,18 +144,43 @@ fn keeps_parent_caps(
     });
 }
 
+fn assert_parent_measurement(parent: Statistics, graph: Statistics) {
+    let one_short = |work, entries, max_depth| Statistics {
+        work: graph.work - work,
+        entries: graph.entries - entries,
+        max_depth: graph.max_depth - max_depth,
+    };
+    let own = [
+        graph,
+        one_short(1, 0, 0),
+        one_short(0, 1, 0),
+        one_short(0, 0, 1),
+    ];
+    assert!(
+        !own.contains(&parent),
+        "parent {parent:?} is a cap of the candidate's own cost, not the parent's measurement: pass None when the parent did not move"
+    );
+    assert!(
+        parent.work < graph.work
+            || parent.entries < graph.entries
+            || parent.max_depth < graph.max_depth,
+        "parent {parent:?} does not fall short of the candidate's cost {graph:?} on any axis, so its cap cannot give ResourceLimit"
+    );
+}
+
 fn check_incomplete_rows<'g>(
     module: &'g loader::Module,
     receipt: &TypedReceipt<'_, 'g>,
-    parent: Statistics,
+    parent: Option<Statistics>,
     graph_stats: Statistics,
     rows: &[Row],
 ) {
-    if parent != graph_stats {
+    if let Some(parent) = parent {
+        assert_parent_measurement(parent, graph_stats);
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(parent).0));
     }
     let (exact, short) = caps(graph_stats);
-    let graph = analyze_ownership(receipt, exact);
+    let graph = analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
     assert_eq!(graph.completion(), GraphCompletion::Incomplete);
     crate::limit::assert_stats(&graph, graph_stats, "");
     for cap in short {
@@ -163,7 +188,8 @@ fn check_incomplete_rows<'g>(
     }
     for &(name, work, entries, depth, expected) in rows {
         let decl = named(module, name);
-        let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+        let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+        let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
         let stats = statistics(work, entries, depth);
         let (exact, short) = caps(stats);
         let target = query(exact);
@@ -184,7 +210,7 @@ fn check_incomplete_rows<'g>(
         assert!(root.ordinary_mir().is_none());
         assert_eq!(root.blocked_at().unwrap().span.bytes(), expected.as_bytes());
         for cap in short {
-            let limited = query(cap);
+            let limited = query_raw(cap);
             crate::limit::assert_body_limit(&limited);
         }
     }
@@ -195,7 +221,7 @@ fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_arithmetic_keeps_its_parent_caps_and_sites",
         SIBLINGS,
-        statistics(199691, 5590, 5),
+        Some(statistics(199691, 5590, 5)),
         statistics(200052, 5651, 5),
         &[
             ("nested", 2770, 223, 3, "outer.inner.left + outer.extra"),
@@ -235,7 +261,8 @@ fn field_addition_checks_with_exact_and_one_short_caps() {
         SUPPORTED,
         |_, module, receipt| {
             let decl = named(module, "bare");
-            let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+            let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+            let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
             let stats = statistics(2736, 328, 4);
             let (exact, short) = caps(stats);
             let target = query(exact);
@@ -254,10 +281,11 @@ fn field_addition_checks_with_exact_and_one_short_caps() {
                 .collect();
             assert_eq!(ops, ["copy left", "copy right", "add"]);
             for cap in short {
-                let limited = query(cap);
+                let limited = query_raw(cap);
                 crate::limit::assert_body_limit(&limited);
             }
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = graph
                 .roots()
                 .iter()
@@ -273,7 +301,7 @@ fn unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_field_reborrow_writes_keep_their_parent_caps_and_sites",
         WRITE_SIBLINGS,
-        statistics(205722, 5894, 5),
+        Some(statistics(205722, 5894, 5)),
         statistics(206083, 5955, 5),
         &[
             ("localScalar", 2231, 196, 3, "*view += 1i32;"),
@@ -296,7 +324,9 @@ fn separate_borrows_both_fields_then_writes_through_each_descriptor() {
         SEPARATE,
         |_, module, receipt| {
             let decl = named(module, "separate");
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.findings().is_empty() && target.blocked_at().is_none());
             let mir = target.mir().unwrap();
@@ -359,7 +389,7 @@ function separate(): i32 {
 fn stays_incomplete(
     test: &str,
     source: &'static str,
-    parent: Statistics,
+    parent: Option<Statistics>,
     graph: Statistics,
     row: Row,
 ) {
@@ -381,7 +411,7 @@ function viaOther(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(191325, 5018, 5),
+        Some(statistics(191325, 5018, 5)),
         statistics(191686, 5079, 5),
         ("viaOther", 2273, 103, 2, "*d += 1i32;"),
     );
@@ -400,7 +430,7 @@ function viaReborrow(p: &mut i32): void {
   *d += 1i32;
 }
 "#,
-        statistics(191449, 5020, 5),
+        Some(statistics(191449, 5020, 5)),
         statistics(191810, 5081, 5),
         ("viaReborrow", 2277, 105, 2, "*d += 1i32;"),
     );
@@ -409,7 +439,9 @@ function viaReborrow(p: &mut i32): void {
 fn outline_of(test: &str, source: &str, name: &'static str, expected: &'static [&'static str]) {
     probe(test, source, |_, module, receipt| {
         let decl = named(module, name);
-        let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+        let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+            .unwrap()
+            .expect_finished("the body lowering finishes");
         assert_eq!(target.completion(), Completion::Checked, "{name}");
         let path = outline(target.mir().unwrap());
         assert_eq!(path[..expected.len()], *expected, "{name}");
@@ -537,7 +569,8 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 ("localRight", 2_100, 128, 4),
             ] {
                 let decl = named(module, name);
-                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
                 let stats = statistics(work, entries, depth);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -545,7 +578,7 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 crate::limit::assert_stats(&target, stats, name);
                 assert!(target.findings().is_empty() && target.blocked_at().is_none());
                 for cap in short {
-                    crate::limit::assert_body_limit(&query(cap));
+                    crate::limit::assert_body_limit(&query_raw(cap));
                 }
                 depths.push(depth);
             }
@@ -553,7 +586,8 @@ fn i32_sums_with_a_literal_operand_check_with_exact_and_one_short_caps() {
                 depths[1] > depths[0],
                 "a grouped sum is deeper than the bare one"
             );
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for name in ["bare", "grouped", "localLeft", "localRight"] {
                 let decl = named(module, name);
                 let root = graph
@@ -653,7 +687,8 @@ fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one
                 ("loopLocalRight", 2_435, 300, 6),
             ] {
                 let decl = named(module, name);
-                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
                 let stats = statistics(work, entries, depth);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -661,7 +696,7 @@ fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one
                 crate::limit::assert_stats(&target, stats, name);
                 assert!(target.findings().is_empty() && target.blocked_at().is_none());
                 for cap in short {
-                    crate::limit::assert_body_limit(&query(cap));
+                    crate::limit::assert_body_limit(&query_raw(cap));
                 }
             }
         },
@@ -673,7 +708,7 @@ fn unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_site
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites",
         LITERAL_SUM_SCOPED_SIBLINGS,
-        statistics(201_301, 5_439, 5),
+        None,
         statistics(201_301, 5_439, 5),
         &[
             ("scopedLiteralThenField", 2_520, 218, 5, "1i32 + pair.left"),
@@ -686,6 +721,44 @@ fn unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_site
             ("loopWideLiterals", 2_158, 156, 5, "1i64 + 2i64"),
             ("scopedNegatedLiteral", 2_164, 159, 5, "a + -1i32"),
             ("loopNegatedLiteral", 2_165, 160, 5, "a + -1i32"),
+        ],
+    );
+}
+
+const GROUPED_FIELD_LITERAL_SCOPED_SIBLINGS: &str = r#"
+type Pair = { left: i32; right: i32 };
+function scopedGroupedFieldLiteral(pair: Pair, gate: bool): i32 {
+  if (gate) { return ((pair.left)) + (1i32); }
+  return 0i32;
+}
+function loopGroupedFieldLiteral(pair: Pair, again: bool): i32 {
+  while (again) { return ((pair.left)) + (1i32); }
+  return 0i32;
+}
+"#;
+
+#[test]
+fn the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_sites() {
+    keeps_parent_caps(
+        "o05_field_arithmetic::the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_sites",
+        GROUPED_FIELD_LITERAL_SCOPED_SIBLINGS,
+        None,
+        statistics(193_333, 5_169, 5),
+        &[
+            (
+                "scopedGroupedFieldLiteral",
+                2_308,
+                112,
+                5,
+                "((pair.left)) + (1i32)",
+            ),
+            (
+                "loopGroupedFieldLiteral",
+                2_309,
+                113,
+                5,
+                "((pair.left)) + (1i32)",
+            ),
         ],
     );
 }
@@ -712,7 +785,7 @@ fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
     keeps_parent_caps(
         "o05_field_arithmetic::unsupported_literal_sums_keep_their_parent_caps_and_sites",
         LITERAL_SUM_SIBLINGS,
-        statistics(194_968, 5_221, 5),
+        None,
         statistics(194_968, 5_221, 5),
         &[
             ("literalThenField", 2_324, 122, 3, "1i32 + pair.left"),
@@ -728,5 +801,43 @@ fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
             ("wideLiterals", 1_961, 57, 3, "1i64 + 2i64"),
             ("negatedLiteral", 1_968, 63, 3, "a + -1i32"),
         ],
+    );
+}
+
+fn refuses_parent(test: &str, parent: Statistics, expected: &str) {
+    probe(test, LITERAL_SUM_SIBLINGS, |_, module, receipt| {
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            check_incomplete_rows(
+                module,
+                receipt,
+                Some(parent),
+                statistics(194_968, 5_221, 5),
+                &[("wideLiterals", 1_961, 57, 3, "1i64 + 2i64")],
+            );
+        }))
+        .expect_err("the parent cap was accepted");
+        let message = refused
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_default();
+        assert!(message.contains(expected), "{message}");
+    });
+}
+
+#[test]
+fn a_parent_cap_one_short_of_the_graph_is_not_a_parent_measurement() {
+    refuses_parent(
+        "o05_field_arithmetic::a_parent_cap_one_short_of_the_graph_is_not_a_parent_measurement",
+        statistics(194_967, 5_221, 5),
+        "is a cap of the candidate's own cost, not the parent's measurement",
+    );
+}
+
+#[test]
+fn a_parent_cap_the_graph_does_not_exceed_cannot_give_resource_limit() {
+    refuses_parent(
+        "o05_field_arithmetic::a_parent_cap_the_graph_does_not_exceed_cannot_give_resource_limit",
+        statistics(194_969, 5_221, 5),
+        "does not fall short of the candidate's cost",
     );
 }

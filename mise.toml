@@ -56,6 +56,12 @@ depends = ["doctor"]
 env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
 run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"]
 
+[tasks."test:repeat"]
+description = "Build one test binary once and run it many times at a high thread count; the target is <package>:<test binary> (the cargo package and the file under its tests/), for example mise run test:repeat -- rill-runtime:harness 150 27; prints a line per failed run and a final count, and exits with the number of failed runs (at most 255); a usage error or failed build exits 2"
+depends = ["doctor"]
+env = { TMPDIR = "{{ config_root }}/target/tmp/repeat" }
+run = ["mkdir -p target/tmp/repeat", "python tools/repeat.py"]
+
 [tasks."ci:head"]
 description = "Print one line per job of both CI workflows for a commit (default: the current branch head on origin) and a verdict line (mise run ci:head -- <sha> [--compare <sha>])"
 depends = ["doctor"]
@@ -150,6 +156,21 @@ description = "Run the prototype acceptance tests through the rill staged by bui
 depends = ["doctor"]
 env = { LLVM_SYS_231_STRICT_VERSIONING = "1", RILL_PROTOTYPES_PREFIX = "{{ config_root }}/target/prototypes/prefix", TMPDIR = "{{ config_root }}/target/tmp/prototypes" }
 run = ["mkdir -p target/tmp/prototypes", "cargo test --locked -p cli --test prototypes"]
+
+[tasks."test:cli-unit"]
+description = "Run the cli crate's unit tests (the binary's, not the tests/ files) with the llvm feature, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/cli-unit" }
+run = ["mkdir -p target/tmp/cli-unit", "cargo test --locked -p cli --bins"]
+
+[tasks."test:cli-integration"]
+description = "Run every integration test target of the cli crate but prototypes (that is test:prototypes) with the llvm feature, with a TMPDIR under target/; a new tests/*.rs file is picked up from cargo metadata, and the task fails if that selection fails or is empty; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/cli-integration" }
+run = [
+  "mkdir -p target/tmp/cli-integration",
+  "targets=$(cargo metadata --no-deps --format-version 1 | python -c \"import json,sys; print(*[a for p in json.load(sys.stdin)['packages'] if p['name']=='cli' for t in sorted(p['targets'], key=lambda t: t['name']) if t['kind']==['test'] and t['name']!='prototypes' for a in ('--test', t['name'])])\") && test -n \"$targets\" && cargo test --locked -p cli $targets",
+]
 
 [tasks."test:codegen-llvm"]
 description = "Run the codegen-llvm tests, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"

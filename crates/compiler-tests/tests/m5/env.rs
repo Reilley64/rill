@@ -120,10 +120,12 @@ fn a_tampered_env_rill_is_rejected_against_the_toolchain_pin() {
             fs::write(&path, bytes).unwrap();
             for source in ["", IMPORT] {
                 fs::write(&request.entry, source).unwrap();
-                let error = loader::load_installed(request.clone()).unwrap_err();
+                let error = loader::load_installed(request.clone())
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget");
                 assert_eq!(
                     error.kind,
-                    loader::FailureKind::InvalidRequest,
+                    loader::FailureKind::InstallationUnavailable,
                     "{source:?}"
                 );
                 assert!(
@@ -143,7 +145,8 @@ fn typed_checked(
     fs::write(&request.entry, source).unwrap();
     for request in modes(request) {
         let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert_eq!(typed.completion(), TypedCompletion::Checked, "{source:?}");
         check(&graph, &typed);
     }
@@ -202,7 +205,8 @@ fn the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key() {
             for request in modes(&request) {
                 let test_mode = request.test_mode;
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked, "{test_mode}");
                 let used = typed.statistics();
                 crate::limit::assert_triple(&typed, (345_796, 49_521, 12), test_mode);
@@ -211,7 +215,7 @@ fn the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key() {
                     max_entries: used.entries,
                     max_depth: used.max_depth,
                 };
-                let replay = analyze_typed(&graph, exact);
+                let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
                 assert_eq!(replay.completion(), TypedCompletion::Checked, "{test_mode}");
                 for short in [
                     AnalysisLimits {
@@ -225,7 +229,6 @@ fn the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key() {
                 ] {
                     let limited = analyze_typed(&graph, short);
                     crate::limit::assert_typed_limit(&limited);
-                    assert!(limited.receipt().is_none(), "{test_mode}");
                 }
             }
         },

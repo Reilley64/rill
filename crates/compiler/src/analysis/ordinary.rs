@@ -12,14 +12,13 @@ pub(super) mod source;
 pub use metadata::{DefaultMetadata, HeaderMetadata, RequirementMetadata, RequirementTarget};
 pub use patterns::InputKey;
 pub use selection::{
-    HypotheticalOutcome, InputContract, InputMatch, InputPremise, SelectionBlocker,
-    SelectionReport, select_inputs,
+    HypotheticalOutcome, InputContract, InputMatch, InputPremise, LimitedSelection,
+    SelectionBlocker, SelectionReport, select_inputs,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Completion {
     Incomplete,
-    ResourceLimit,
 }
 
 #[derive(Debug)]
@@ -136,49 +135,75 @@ pub struct OrdinaryAnalysis<'g> {
     types: PartialFacts<'g>,
     summaries: DeclarationSummaries,
     declaration_issues: Vec<DeclarationIssue<'g>>,
-    withheld_issues: Vec<DeclarationIssue<'g>>,
     unusable: DeclarationTable<'g, ()>,
     headers: metadata::Headers<'g>,
     statistics: Statistics,
-    completion: Completion,
+    limited: bool,
     reached_validation: bool,
 }
 
+/// An inventory that ran out of budget. It keeps the facts that hold whatever the budget was,
+/// and no finding.
+pub struct LimitedOrdinary<'g> {
+    analysis: OrdinaryAnalysis<'g>,
+}
+
+impl std::fmt::Debug for LimitedOrdinary<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LimitedOrdinary")
+            .field("statistics", &self.analysis.statistics)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The defaults and requirements of a declaration header that a limited run established.
+#[derive(Debug)]
+pub struct KnownHeader<'a, 'g> {
+    pub defaults: &'a [DefaultMetadata<'g>],
+    pub requirements: &'a [RequirementMetadata<'g>],
+}
+
+impl<'g> LimitedOrdinary<'g> {
+    pub(super) fn new(analysis: OrdinaryAnalysis<'g>) -> Self {
+        Self { analysis }
+    }
+
+    pub fn statistics(&self) -> Statistics {
+        self.analysis.statistics
+    }
+
+    pub fn known_declaration(&self, id: &DeclarationId) -> Option<&DeclarationFacts<'g>> {
+        self.analysis.known_declaration(id)
+    }
+
+    pub fn known_header(&self, id: &DeclarationId) -> Option<KnownHeader<'_, 'g>> {
+        self.analysis.known_header(id)
+    }
+
+    pub fn known_family(&self, id: &DeclarationId) -> Option<&FamilyFacts<'g>> {
+        self.analysis.known_family(id)
+    }
+}
+
 impl<'g> OrdinaryAnalysis<'g> {
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            types,
-            declaration_issues,
-            headers,
-            summaries: _summaries,
-            graph: _graph,
-            lexical: _lexical,
-            families: _families,
-            withheld_issues: _withheld_issues,
-            unusable: _unusable,
-            statistics: _statistics,
-            completion: _completion,
-            reached_validation: _reached_validation,
-        } = self;
-        types.publishes_nothing_at_limit()
-            && declaration_issues.is_empty()
-            && headers
-                .values()
-                .all(metadata::HeaderMetadata::publishes_nothing_at_limit)
+    pub(super) fn known_declaration(&self, id: &DeclarationId) -> Option<&DeclarationFacts<'g>> {
+        self.types.declarations.get(id)
     }
 
-    pub(super) fn withhold_findings(&mut self) {
-        self.completion = Completion::ResourceLimit;
-        self.types.withhold_findings();
-        self.withheld_issues = std::mem::take(&mut self.declaration_issues);
-        for header in self.headers.values_mut() {
-            header.withhold_findings();
-        }
+    pub(super) fn known_header(&self, id: &DeclarationId) -> Option<KnownHeader<'_, 'g>> {
+        let header = self.headers.get(id)?;
+        Some(KnownHeader {
+            defaults: &header.defaults,
+            requirements: &header.requirements,
+        })
     }
 
-    pub(super) fn metered_issues(&self) -> impl Iterator<Item = &DeclarationIssue<'g>> {
-        self.declaration_issues.iter().chain(&self.withheld_issues)
+    pub(super) fn known_family(&self, id: &DeclarationId) -> Option<&FamilyFacts<'g>> {
+        self.families.get(id)
+    }
+
+    pub(super) fn limited(&self) -> bool {
+        self.limited
     }
 
     pub(super) fn graph(&self) -> &'g Graph {
@@ -218,7 +243,7 @@ impl<'g> OrdinaryAnalysis<'g> {
     }
 
     pub fn completion(&self) -> Completion {
-        self.completion
+        Completion::Incomplete
     }
 
     pub fn context(&self) -> GraphId {
@@ -759,13 +784,15 @@ impl<'g> OrdinaryAnalysis<'g> {
 
 /// Analyze an actual M3 capture. M3 does not carry core role/protection admission.
 /// Results remain partial, never a checked ordinary collection or source call.
-/// A `ResourceLimit` report publishes no finding (metering rule 8).
-pub fn analyze_ordinary(graph: &Graph, limits: AnalysisLimits) -> OrdinaryAnalysis<'_> {
-    let mut report = analyze_ordinary_types(graph, limits, Statistics::default(), false, false);
-    if report.completion == Completion::ResourceLimit {
-        report.withhold_findings();
+pub fn analyze_ordinary(
+    graph: &Graph,
+    limits: AnalysisLimits,
+) -> Run<OrdinaryAnalysis<'_>, LimitedOrdinary<'_>> {
+    let report = analyze_ordinary_types(graph, limits, Statistics::default(), false, false);
+    if report.limited {
+        return Run::ResourceLimit(LimitedOrdinary::new(report));
     }
-    report
+    Run::Finished(report)
 }
 
 pub(super) fn analyze_typed_inventory(
@@ -779,9 +806,6 @@ pub(super) fn extend_nominal_types<'g>(
     input: &OrdinaryAnalysis<'g>,
     budget: &mut Budget,
 ) -> Work<Option<OrdinaryAnalysis<'g>>> {
-    if input.completion() == Completion::ResourceLimit {
-        return Ok(None);
-    }
     for obligation in input.type_facts().obligations() {
         budget.step(1)?;
         if matches!(
@@ -822,11 +846,10 @@ fn analyze_ordinary_types(
         types: analyzer.facts,
         summaries: DeclarationSummaries::default(),
         declaration_issues: Vec::new(),
-        withheld_issues: Vec::new(),
         unusable: DeclarationTable::new(),
         headers,
         statistics: analyzer.statistics,
-        completion: Completion::Incomplete,
+        limited: false,
         reached_validation: elaborated,
     };
     let mut budget = Budget {
@@ -839,7 +862,7 @@ fn analyze_ordinary_types(
             .and_then(|()| report.collect(&mut budget))
             .is_err()
     {
-        report.completion = Completion::ResourceLimit;
+        report.limited = true;
     }
     report.statistics = budget.statistics;
     report

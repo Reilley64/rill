@@ -141,7 +141,7 @@ The requested target/context/toolchain facts cannot be supplied. Distinguish con
 Arguments, report destination mode or code lookup are invalid. Explain usage without a fabricated source location.
 
 ### R0604. Driver I/O/report failure
-Reading or writing the requested inputs, artifacts or report failed. This is a nonzero operation failure, not successful analysis or automatically an internal compiler defect.
+Reading or writing the requested inputs, artifacts or report failed. This is a nonzero operation failure, not successful analysis or automatically an internal compiler defect. A host operation the driver needs to produce or run the requested artifact (starting or waiting for a process, installing its signal handling) is the same failure.
 
 ### R0605. Unsupported program shape
 The source is valid, but a body reachable from startup, or from an expectation in test mode, has a shape the compiler cannot compile yet. This is not a source error: it names the first blocking span and is distinct from R0200 to R0502. It never replaces a finding or a resource limit. See [the compilable program](../GLOSSARY.md) and [the compilable-program rule](diagnostic-contracts.md#compilable-programs).

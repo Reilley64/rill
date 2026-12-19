@@ -41,21 +41,6 @@ pub(super) struct InstalledCore<'g> {
     pub(super) conversions: numeric::ConversionCore<'g>,
 }
 
-impl InstalledCore<'_> {
-    pub(super) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            primitives,
-            conversions,
-            option: _option,
-            option_inspection: _option_inspection,
-            result: _result,
-            result_inspection: _result_inspection,
-            show: _show,
-        } = self;
-        primitives.publishes_nothing_at_limit() && conversions.publishes_nothing_at_limit()
-    }
-}
-
 pub(super) fn roles_complete(
     inventory: &OrdinaryAnalysis<'_>,
     core: &InstalledCore<'_>,

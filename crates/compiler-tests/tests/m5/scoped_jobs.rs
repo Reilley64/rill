@@ -38,7 +38,8 @@ fn unsupported_list_arrow_shapes_keep_the_old_caps() {
                     max_entries: 58399,
                     max_depth: 12,
                 },
-            );
+            )
+            .expect_finished("the typed run finishes");
             assert!(typed.receipt().is_some());
             for (name, max_work, max_entries) in [("partial", 2394, 148), ("mixed", 2399, 152)] {
                 let d = module
@@ -56,7 +57,8 @@ fn unsupported_list_arrow_shapes_keep_the_old_caps() {
                         max_depth: 3,
                     },
                 )
-                .unwrap();
+                .unwrap()
+                .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete);
                 assert!(report.mir().is_none() && report.findings().is_empty());
             }
@@ -117,9 +119,12 @@ fn installed_two_list_arrow_frames() {
                     .unwrap()
             };
             let lower = |name| {
-                lower_body(&receipt, module, &decl(name).id, AnalysisLimits::default()).unwrap()
+                lower_body(&receipt, module, &decl(name).id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
-            let graph = analyze_ownership(&receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = |graph: &GraphReport<'_>, name| {
                 graph
                     .roots()
@@ -316,7 +321,8 @@ fn installed_two_list_arrow_frames() {
                     max_depth: 3,
                 },
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the body lowering finishes");
             assert_eq!(unknown.completion(), Completion::Incomplete);
             assert!(unknown.mir().is_none());
             assert!(graph.roots()[root(&graph, "unknown")].mir().is_none());
@@ -336,7 +342,8 @@ fn installed_two_list_arrow_frames() {
                 max_entries: entries,
                 max_depth,
             };
-            let exact_graph = analyze_ownership(&receipt, exact);
+            let exact_graph =
+                analyze_ownership(&receipt, exact).expect_finished("the ownership run finishes");
             assert!(
                 exact_graph.roots()[root(&exact_graph, "sameRoot")]
                     .mir()
@@ -425,7 +432,9 @@ fn shared_job_source_moves_and_releases_through_the_installed_list_backing() {
                     .unwrap()
             };
             let lower = |name| {
-                lower_body(receipt, module, &decl(name).id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl(name).id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let explicit = lower("explicit");
             let implicit = lower("implicit");
@@ -500,7 +509,8 @@ fn shared_job_source_moves_and_releases_through_the_installed_list_backing() {
                 assert!(std::ptr::eq(*bridge, &provider.bridge.id));
                 operand.root.node
             };
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert!(
                 graph
                     .open_obligations()
@@ -614,7 +624,9 @@ fn list_backing_cleanup_follows_the_owner_not_the_parameter_slot() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(&receipt, module, &d.id, AnalysisLimits::default()).unwrap()
+                lower_body(&receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             for name in ["discard", "handoff"] {
                 let body = lower(name);
@@ -641,7 +653,8 @@ fn list_backing_cleanup_follows_the_owner_not_the_parameter_slot() {
                     );
                 }
             }
-            let graph = analyze_ownership(&receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = |path: &str, name: &str| {
                 let prefix = format!("function {name}(");
                 graph
@@ -734,8 +747,13 @@ fn installed_shared_list_literal_reads() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower = |name| lower_body(receipt, module, &decl(name).id, limits).unwrap();
-            let graph = analyze_ownership(receipt, limits);
+            let lower = |name| {
+                lower_body(receipt, module, &decl(name).id, limits)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
+            };
+            let graph =
+                analyze_ownership(receipt, limits).expect_finished("the ownership run finishes");
             let root = |name| {
                 graph
                     .roots()
@@ -911,7 +929,7 @@ fn installed_shared_list_literal_reads() {
             })
             .unwrap();
             for graph in [&source_only, &wrong_target] {
-                let typed = analyze_typed(graph, limits);
+                let typed = analyze_typed(graph, limits).expect_finished("the typed run finishes");
                 assert!(typed.receipt().is_none());
                 assert!(typed.list_operations_artifact().is_none());
                 assert!(typed.collection_representations().next().is_none());
@@ -933,13 +951,16 @@ fn grouped_list_index_and_unadmitted_selectors() {
             function exclusive(view: &mut List<i32>): i32 { return view[0u64]; }
         "#,
         |_, module, receipt| {
-            let run = |name: &str, limits| {
+            let run_raw = |name: &str, limits| {
                 let d = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &d.id, limits).unwrap()
+            };
+            let run = |name: &str, limits| {
+                run_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             for (name, index) in [("bare", 1), ("grouped", 1), ("named", 0)] {
@@ -956,7 +977,7 @@ fn grouped_list_index_and_unadmitted_selectors() {
             }
             let depth = run("grouped", default).statistics().max_depth;
             assert!(depth > run("bare", default).statistics().max_depth);
-            let limited = run(
+            let limited = run_raw(
                 "grouped",
                 AnalysisLimits {
                     max_depth: depth - 1,
@@ -1053,6 +1074,7 @@ fn check_exact(
     assert!(
         lower_body(receipt, module, id, exact)
             .unwrap()
+            .expect_finished("the body lowering finishes")
             .mir()
             .is_some()
     );

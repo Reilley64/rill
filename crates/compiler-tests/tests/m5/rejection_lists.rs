@@ -112,7 +112,8 @@ fn every_list_typed_completion_rejects_on_is_read_by_the_precedence_path() {
                     fs::write(&request.entry, &program).unwrap();
                     let graph = loader::load_installed(request.clone()).unwrap();
                     let limits = AnalysisLimits::default();
-                    let typed = analyze_typed(&graph, limits);
+                    let typed =
+                        analyze_typed(&graph, limits).expect_finished("the typed run finishes");
                     assert!(typed.receipt().is_none(), "{} {shape}", list.name);
                     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
                     let found: Vec<_> = match analysis.compilability() {

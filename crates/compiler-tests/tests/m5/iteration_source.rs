@@ -41,6 +41,7 @@ fn installed_list_source_can_propagate_before_cursor_commitment() {
             let (exact, short) = limits(receipt.statistics());
             assert_eq!(
                 analyze_typed(&capture, exact)
+                    .expect_finished("the typed run finishes")
                     .receipt()
                     .unwrap()
                     .statistics(),
@@ -50,9 +51,11 @@ fn installed_list_source_can_propagate_before_cursor_commitment() {
                 let limited = analyze_typed(&capture, cap);
                 crate::limit::assert_typed_limit(&limited);
             }
-            let measured = analyze_ownership(receipt, AnalysisLimits::default());
+            let measured = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let (exact, short) = limits(measured.statistics());
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(graph.statistics(), measured.statistics());
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(graph.test_mode(), request.test_mode);
@@ -73,14 +76,15 @@ fn installed_list_source_can_propagate_before_cursor_commitment() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+                let run_raw = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+                let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
                 let stats = run(AnalysisLimits::default()).statistics();
                 let (exact, short) = limits(stats);
                 assert!(lower_body(receipt, foreign, &function.id, exact).is_err());
                 let body = run(exact);
                 crate::limit::assert_stats(&body, stats, "");
                 for cap in short {
-                    let limited = run(cap);
+                    let limited = run_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
                 let root = graph
@@ -392,7 +396,8 @@ fn grouped_computed_source_keeps_the_pre_literal_budget() {
                     max_depth: 4,
                 },
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Incomplete);
             assert!(target.mir().is_none() && target.findings().is_empty());
             assert_eq!(
@@ -408,7 +413,8 @@ fn grouped_computed_source_keeps_the_pre_literal_budget() {
                     max_entries: 5611,
                     max_depth: 5,
                 },
-            );
+            )
+            .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let root = graph
                 .roots()
@@ -439,7 +445,8 @@ fn unproved_list_sources_keep_their_old_caps() {
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             crate::limit::assert_stats(&graph, stats, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             for cap in short {
@@ -477,7 +484,9 @@ fn unproved_list_sources_keep_their_old_caps() {
                     max_depth,
                 };
                 let (exact, short) = limits(stats);
-                let body = lower_body(receipt, module, &function.id, exact).unwrap();
+                let body = lower_body(receipt, module, &function.id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 crate::limit::assert_stats(&body, stats, "");
                 let root = graph
                     .roots()
@@ -562,7 +571,8 @@ function elementDisposer(gate: Option<Owner>, first: Owner, last: Owner): Option
                 max_depth: 0,
             };
             let (exact, short) = limits(stats);
-            let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+            let run_raw = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+            let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
             let body = run(exact);
             crate::limit::assert_stats(&body, stats, "");
             assert_eq!(body.completion(), Completion::Incomplete);
@@ -572,10 +582,11 @@ function elementDisposer(gate: Option<Owner>, first: Owner, last: Owner): Option
             );
             assert!(body.mir().is_none() && body.findings().is_empty());
             for cap in short {
-                let limited = run(cap);
+                let limited = run_raw(cap);
                 crate::limit::assert_body_limit(&limited);
             }
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = graph
                 .roots()
                 .iter()

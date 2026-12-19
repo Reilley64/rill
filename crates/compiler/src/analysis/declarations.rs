@@ -192,15 +192,29 @@ pub enum CheckFailureKind {
     InvalidRequest,
     SourceRejected,
     Incomplete,
-    ResourceLimit,
 }
+/// A finished check that did not give a receipt: its findings and obligations are the same at
+/// every cap that finishes.
 #[derive(Debug)]
-pub struct CheckFailure<'r, 'g> {
+pub struct FinishedCheckFailure<'r, 'g> {
     pub kind: CheckFailureKind,
     pub partial: Box<CheckFacts<'r, 'g>>,
     pub statistics: Statistics,
     pub complete_diagnostics: bool,
 }
+/// A check that ran out of budget. It keeps the statistics it spent and no fact.
+#[derive(Debug)]
+pub struct LimitedCheckFailure {
+    statistics: Statistics,
+}
+impl LimitedCheckFailure {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+}
+/// A declaration check that gave no receipt: it finished with a failure, or ran out of budget
+/// and keeps no finding.
+pub type CheckFailure<'r, 'g> = Run<FinishedCheckFailure<'r, 'g>, LimitedCheckFailure>;
 #[derive(Debug)]
 pub struct DeclarationReceipt<'r, 'g> {
     pub(super) types: &'r Receipt<'g>,
@@ -960,21 +974,24 @@ pub fn check_declarations<'r, 'g>(
         || contracts.copy.schema != Schema::BorrowedCopy
         || contracts.dispose.schema != Schema::ConsumingDispose
     {
-        return Err(CheckFailure {
+        return Err(Run::Finished(FinishedCheckFailure {
             kind: CheckFailureKind::InvalidRequest,
             partial: Box::default(),
             statistics: Statistics::default(),
             complete_diagnostics: false,
-        });
+        }));
     }
     let mut budget = Budget {
         limits,
         statistics: Statistics::default(),
     };
     let (result, facts) = check_inventory(types.graph, &types.facts, contracts, &mut budget);
-    let kind = if result.is_err() {
-        Some(CheckFailureKind::ResourceLimit)
-    } else if !facts.obligations.is_empty() {
+    if result.is_err() {
+        return Err(Run::ResourceLimit(LimitedCheckFailure {
+            statistics: budget.statistics,
+        }));
+    }
+    let kind = if !facts.obligations.is_empty() {
         Some(CheckFailureKind::Incomplete)
     } else if !facts.findings.is_empty() {
         Some(CheckFailureKind::SourceRejected)
@@ -982,12 +999,12 @@ pub fn check_declarations<'r, 'g>(
         None
     };
     if let Some(kind) = kind {
-        Err(CheckFailure {
+        Err(Run::Finished(FinishedCheckFailure {
             kind,
             partial: Box::new(facts),
             statistics: budget.statistics,
             complete_diagnostics: false,
-        })
+        }))
     } else {
         Ok(DeclarationReceipt {
             types,

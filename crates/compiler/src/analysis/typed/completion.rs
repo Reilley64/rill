@@ -10,7 +10,6 @@ pub enum TypedCompletion {
     Checked,
     SourceRejected,
     Incomplete,
-    ResourceLimit,
 }
 
 pub(super) fn finish(report: &TypedReport<'_>, budget: &mut Budget) -> Work<TypedCompletion> {

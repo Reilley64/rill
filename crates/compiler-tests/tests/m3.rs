@@ -1,3 +1,7 @@
+#[path = "support/limit.rs"]
+mod limit;
+
+use compiler::analysis::Run;
 use compiler::loader::{
     FailureKind, Limits, Lookup, Namespace, Origin, Prelude, Request, Selector, Target, load,
     validate_inputs,
@@ -61,7 +65,7 @@ impl Drop for Fixture {
     }
 }
 
-fn has_code(error: &compiler::loader::Failure, code: &str) -> bool {
+fn has_code(error: &compiler::loader::FinishedFailure, code: &str) -> bool {
     error.findings.iter().any(|d| d.code == code)
 }
 
@@ -71,7 +75,9 @@ fn m8_unanchored_cycles_and_dependent_aliases_are_cyclic_not_missing() {
     f.write("app/a.rill", "export import b::{X};");
     f.write("app/b.rill", "export import a::{X};");
     f.write("app/main.rill", "import a::{X};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     for name in ["a.rill", "b.rill", "main.rill"] {
         assert!(
@@ -141,7 +147,9 @@ fn entry_link_cannot_choose_another_application_root() {
     f.write("outside.rill", "expect true;");
     fs::create_dir(f.0.join("app")).unwrap();
     std::os::unix::fs::symlink("../outside.rill", f.0.join("app/main.rill")).unwrap();
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(error.findings.iter().any(|d| d.code == "R0404"));
 }
@@ -152,7 +160,9 @@ fn m2_ungrouped_competition_grouped_export() {
     f.write("app/api.rill", "export type Widget = {};");
     f.write("app/api/Widget.rill", "");
     f.write("app/main.rill", "import api::Widget;");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0402"));
     let candidates = &error.partial.imports[0].candidates;
     assert_eq!(candidates.len(), 2);
@@ -176,7 +186,12 @@ fn m3_import_roots_ignore_local_aliases() {
     let f = Fixture::new();
     f.write("app/api.rill", "export type Hidden = {};");
     f.write("app/main.rill", "import api as A; import A::{Hidden};");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0400"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0400"
+    ));
     f.write("app/A.rill", "export type Hidden = {};");
     let graph = load(f.request()).unwrap();
     let imported = graph
@@ -227,7 +242,12 @@ fn m12_module_and_function_both_install_and_m15_private_half_stays_private() {
         Lookup::Private
     );
     f.write("app/main.rill", "import api::{Secret};");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0401"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0401"
+    ));
 }
 
 #[test]
@@ -238,7 +258,9 @@ fn m13_collision_and_failed_group_publish_no_imports() {
         "export type X = {}; export function X(): void {}",
     );
     f.write("app/main.rill", "function X(): void {} import api::{X};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0403"));
     assert_eq!(
         error
@@ -253,7 +275,9 @@ fn m13_collision_and_failed_group_publish_no_imports() {
     );
     f.write("app/bad.rill", "export import api::{X, Missing};");
     f.write("app/main.rill", "export import bad::{X};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0400"));
     assert!(!error.partial.complete_diagnostics);
     assert!(
@@ -289,7 +313,9 @@ fn m8_anchored_cycles_retain_one_identity_and_multiple_anchors_collide() {
         graph.lookup_export(b, Namespace::TypeModule, &["X"])
     );
     f.write("app/b.rill", "export type X = {}; export import a::{X};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0402"));
     assert!(!has_code(&error, "R0405"));
     f.write("app/a.rill", "export import b as B;");
@@ -331,7 +357,9 @@ fn m6_m7_implementation_records_keep_canonical_family_and_distinct_bodies() {
             .contains("&Q): string")
     );
     f.write("app/main.rill", "function work(value: i32): bool { return true; } implement work(value: i32): bool { return true; }");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(error.findings.iter().any(|d| d.message.contains("family")));
 }
@@ -346,7 +374,10 @@ fn source_changes_and_new_candidates_keep_old_snapshots() {
     let old = graph.expectations()[0].span.clone();
     f.write("app/main.rill", "expect false;");
     assert_eq!(
-        validate_inputs(&graph, Limits::default()).unwrap_err().kind,
+        validate_inputs(&graph, Limits::default())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::SourceChanged
     );
     assert_eq!(old.bytes(), b"expect true;");
@@ -354,10 +385,18 @@ fn source_changes_and_new_candidates_keep_old_snapshots() {
     validate_inputs(&graph, Limits::default()).unwrap();
     f.write("app/api/Thing.rill", "");
     assert_eq!(
-        validate_inputs(&graph, Limits::default()).unwrap_err().kind,
+        validate_inputs(&graph, Limits::default())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::SourceChanged
     );
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0402"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0402"
+    ));
     fs::remove_file(f.0.join("app/api/Thing.rill")).unwrap();
     let fresh = load(f.request()).unwrap();
     assert_ne!(graph.id(), fresh.id());
@@ -375,7 +414,9 @@ fn missing_child_after_valid_directory_link_is_a_missing_import() {
     f.write("app/real/anchor.rill", "");
     std::os::unix::fs::symlink("real", f.0.join("app/linked")).unwrap();
     f.write("app/main.rill", "import linked::Missing;");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(has_code(&error, "R0400"));
 }
@@ -464,7 +505,12 @@ fn m14_standard_unprefixed_has_no_application_fallback_and_roots_are_explicit() 
     f.write("app/helper.rill", "not valid Rill");
     f.write("app/main.rill", "import std;");
     f.write("std/std.rill", "export import helper as H;");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0400"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0400"
+    ));
     f.write("std/helper.rill", "export type T = {};");
     f.write(
         "app/nested/leaf.rill",
@@ -487,7 +533,12 @@ fn m14_standard_unprefixed_has_no_application_fallback_and_roots_are_explicit() 
             .any(|m| m.key.origin == Origin::Standard && m.key.path == "std.rill")
     );
     f.write("app/main.rill", "import super::outside;");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0404"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0404"
+    ));
 }
 
 #[test]
@@ -551,7 +602,10 @@ fn no_child_autoload_or_unrelated_scan_but_candidate_facades_join_graph() {
     validate_inputs(&graph, Limits::default()).unwrap();
     f.write("app/api.rill", "invalid syntax");
     assert_eq!(
-        load(f.request()).unwrap_err().kind,
+        load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::SourceRejected
     );
 }
@@ -642,7 +696,12 @@ fn file_export_facade_routes_deduplicate_by_canonical_identity() {
     assert!(c.candidates[0].routes.len() >= 2);
     fs::remove_file(f.0.join("app/a/c.rill")).unwrap();
     f.write("app/a/c.rill", "export type Thing = {};");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0402"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0402"
+    ));
 }
 
 #[test]
@@ -651,7 +710,9 @@ fn private_intermediate_modules_are_not_missing_or_public_routes() {
     f.write("app/real.rill", "export type T = {};");
     f.write("app/api.rill", "import real as inner;");
     f.write("app/main.rill", "import api::inner::T;");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0401"));
     assert!(!has_code(&error, "R0400"));
     f.write("app/api/inner/T.rill", "");
@@ -667,7 +728,9 @@ fn exact_case_and_unicode_spelling_never_silently_match() {
     load(f.request()).unwrap();
     for wrong in ["case", "Caf\u{e9}"] {
         f.write("app/main.rill", &format!("import {wrong};"));
-        let error = load(f.request()).unwrap_err();
+        let error = load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget");
         if error.kind == FailureKind::InputFailure {
             eprintln!(
                 "host limitation: filesystem lookup cannot distinguish exact spelling for {wrong}; rejected instead of merging"
@@ -688,7 +751,9 @@ fn findings_follow_origin_order_not_absolute_root_order() {
     let mut request = f.request();
     request.entry = f.0.join("z-app/main.rill");
     request.standard_root = f.0.join("a-std");
-    let error = load(request).unwrap_err();
+    let error = load(request)
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     let locations: Vec<_> = error
         .findings
         .iter()
@@ -706,13 +771,28 @@ fn m9_escaping_file_directory_and_standard_links_reject() {
     f.write("outside/leaf.rill", "");
     f.write("app/main.rill", "import escape;");
     std::os::unix::fs::symlink("../outside.rill", f.0.join("app/escape.rill")).unwrap();
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0404"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0404"
+    ));
     std::os::unix::fs::symlink("../outside", f.0.join("app/escapeDir")).unwrap();
     f.write("app/main.rill", "import escapeDir::leaf;");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0404"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0404"
+    ));
     std::os::unix::fs::symlink("../outside.rill", f.0.join("std/escape.rill")).unwrap();
     f.write("app/main.rill", "import std::escape;");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0404"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0404"
+    ));
 }
 
 #[cfg(unix)]
@@ -723,13 +803,19 @@ fn host_failures_are_not_missing_candidates() {
     f.write("app/main.rill", "import broken;");
     std::os::unix::fs::symlink("absent.rill", f.0.join("app/broken.rill")).unwrap();
     assert_eq!(
-        load(f.request()).unwrap_err().kind,
+        load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::InputFailure
     );
     std::os::unix::fs::symlink("loop.rill", f.0.join("app/loop.rill")).unwrap();
     f.write("app/main.rill", "import loop;");
     assert_eq!(
-        load(f.request()).unwrap_err().kind,
+        load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::InputFailure
     );
     let short = PathBuf::from("/tmp").join(format!(
@@ -743,18 +829,30 @@ fn host_failures_are_not_missing_candidates() {
     let _socket = socket.unwrap();
     f.write("app/main.rill", "import special;");
     assert_eq!(
-        load(f.request()).unwrap_err().kind,
+        load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::InputFailure
     );
     fs::remove_file(f.0.join("app/main.rill")).unwrap();
     assert_eq!(
-        load(f.request()).unwrap_err().kind,
+        load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::InputFailure
     );
     f.write("app/main.rill", "");
     let mut request = f.request();
     request.standard_root = f.0.join("absent-root");
-    assert_eq!(load(request).unwrap_err().kind, FailureKind::InputFailure);
+    assert_eq!(
+        load(request)
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
+        FailureKind::InputFailure
+    );
 }
 
 #[cfg(unix)]
@@ -771,7 +869,13 @@ fn unreadable_competing_facade_prevents_a_unique_result() {
     let result = load(f.request());
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     if denied {
-        assert_eq!(result.unwrap_err().kind, FailureKind::InputFailure);
+        assert_eq!(
+            result
+                .unwrap_err()
+                .expect_finished("the load finishes within its budget")
+                .kind,
+            FailureKind::InputFailure
+        );
     } else {
         eprintln!(
             "host limitation: privileged host bypasses permission denial; unreadable-file assertion is unsupported here"
@@ -793,14 +897,20 @@ fn changed_links_roots_and_removed_dependencies_invalidate_capture() {
     fs::remove_file(&link).unwrap();
     std::os::unix::fs::symlink("b.rill", &link).unwrap();
     assert_eq!(
-        validate_inputs(&graph, Limits::default()).unwrap_err().kind,
+        validate_inputs(&graph, Limits::default())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::SourceChanged
     );
     fs::remove_file(&link).unwrap();
     f.write("outside.rill", "");
     std::os::unix::fs::symlink("../outside.rill", &link).unwrap();
     assert_eq!(
-        validate_inputs(&graph, Limits::default()).unwrap_err().kind,
+        validate_inputs(&graph, Limits::default())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::SourceChanged
     );
     fs::remove_file(&link).unwrap();
@@ -808,7 +918,10 @@ fn changed_links_roots_and_removed_dependencies_invalidate_capture() {
     let fresh = load(f.request()).unwrap();
     fs::remove_file(f.0.join("app/b.rill")).unwrap();
     assert!(matches!(
-        validate_inputs(&fresh, Limits::default()).unwrap_err().kind,
+        validate_inputs(&fresh, Limits::default())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::SourceChanged | FailureKind::InputFailure
     ));
     f.write("app/main.rill", "");
@@ -824,7 +937,10 @@ fn changed_links_roots_and_removed_dependencies_invalidate_capture() {
     fs::remove_file(&std_link).unwrap();
     std::os::unix::fs::symlink("other-std", &std_link).unwrap();
     assert_eq!(
-        validate_inputs(&graph, Limits::default()).unwrap_err().kind,
+        validate_inputs(&graph, Limits::default())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
         FailureKind::SourceChanged
     );
 }
@@ -844,7 +960,7 @@ fn finite_limits_are_incomplete_not_source_errors_and_boundaries_are_inclusive()
             5 => request.limits.max_directory_entries = 0,
             _ => request.limits.parser.max_work = 0,
         }
-        assert_eq!(load(request).unwrap_err().kind, FailureKind::ResourceLimit);
+        limit::assert_load_limit(&load(request));
     }
     let main = fs::read(f.0.join("app/main.rill")).unwrap().len();
     let core = fs::read(f.0.join("std/core.rill")).unwrap().len();
@@ -854,15 +970,12 @@ fn finite_limits_are_incomplete_not_source_errors_and_boundaries_are_inclusive()
     request.limits.max_total_bytes = main + core;
     let graph = load(request.clone()).unwrap();
     request.limits.max_total_bytes -= 1;
-    assert_eq!(load(request).unwrap_err().kind, FailureKind::ResourceLimit);
+    limit::assert_load_limit(&load(request));
     let limits = Limits {
         max_work: 0,
         ..Limits::default()
     };
-    assert_eq!(
-        validate_inputs(&graph, limits).unwrap_err().kind,
-        FailureKind::ResourceLimit
-    );
+    limit::assert_load_limit(&validate_inputs(&graph, limits));
 }
 
 #[test]
@@ -871,9 +984,37 @@ fn a_parser_resource_limit_is_a_limit_and_publishes_no_finding() {
     f.write("app/main.rill", "expect true;");
     let mut request = f.request();
     request.limits.parser.max_work = 0;
-    let error = load(request).unwrap_err();
-    assert_eq!(error.kind, FailureKind::ResourceLimit);
-    assert!(error.findings.is_empty(), "{:?}", error.findings);
+    let result = load(request);
+    let limited = limit::assert_load_limit(&result);
+    assert_eq!(limited.message, "loader work or storage budget exhausted");
+}
+
+#[test]
+fn a_load_with_import_findings_is_a_limit_below_the_cap_it_finishes_at_with_all_four_findings() {
+    let f = Fixture::new();
+    f.write("app/api.rill", "export type X = {};");
+    f.write(
+        "app/main.rill",
+        "import api::{M1}; import api::{M2}; import api::{M3}; import api::{X as Y}; import api::{M4};",
+    );
+    let mut finishing_cap = None;
+    for max_work in 0..=Limits::default().max_work {
+        let mut request = f.request();
+        request.limits.max_work = max_work;
+        match load(request).unwrap_err() {
+            Run::ResourceLimit(_) => {}
+            Run::Finished(error) => {
+                assert_eq!(error.kind, FailureKind::SourceRejected);
+                assert_eq!(error.findings.len(), 4, "{:?}", error.findings);
+                finishing_cap = Some(max_work);
+                break;
+            }
+        }
+    }
+    assert!(
+        finishing_cap.is_some_and(|cap| cap > 0),
+        "the load finishes only above cap 0, so the sweep exercised the limited variant: {finishing_cap:?}"
+    );
 }
 
 #[test]
@@ -881,13 +1022,17 @@ fn m1_m2_failures_propagate_without_successful_prefixes() {
     let f = Fixture::new();
     f.write("app/main.rill", "");
     fs::write(f.0.join("app/main.rill"), b"//\xff").unwrap();
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert_eq!(error.findings[0].code, "R0001");
     assert_eq!(error.findings[0].span.as_ref().unwrap().bytes(), b"\xff");
     f.write("app/main.rill", "import unused;");
     f.write("app/unused.rill", "function bad(): void { let broken = ; }");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(
         error.findings[0]
@@ -904,7 +1049,7 @@ fn m1_m2_failures_propagate_without_successful_prefixes() {
     );
     let mut request = f.request();
     request.limits.parser.max_nesting = 2;
-    assert_eq!(load(request).unwrap_err().kind, FailureKind::ResourceLimit);
+    limit::assert_load_limit(&load(request));
 }
 
 #[test]
@@ -918,13 +1063,22 @@ fn explicit_prelude_requires_public_bodyless_families() {
     ] {
         f.write("std/core.rill", core);
         assert_eq!(
-            load(f.request()).unwrap_err().kind,
+            load(f.request())
+                .unwrap_err()
+                .expect_finished("the load finishes within its budget")
+                .kind,
             FailureKind::InvalidRequest
         );
     }
     let mut request = f.request();
     request.prelude.copy.module = "../outside.rill".into();
-    assert_eq!(load(request).unwrap_err().kind, FailureKind::InvalidRequest);
+    assert_eq!(
+        load(request)
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
+        FailureKind::InvalidRequest
+    );
 }
 
 #[test]
@@ -1003,7 +1157,12 @@ fn repeated_super_paths_stay_within_each_origin() {
         "std/deep/nested/leaf.rill",
         "import super::super::super::peer;",
     );
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0404"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0404"
+    ));
 }
 
 #[test]
@@ -1061,7 +1220,7 @@ fn parser_work_is_reported_and_constrains_the_shared_loader_budget() {
     let parser_work: usize = graph.modules().iter().map(|m| m.syntax.work).sum();
     let mut request = f.request();
     request.limits.max_work = parser_work - 1;
-    assert_eq!(load(request).unwrap_err().kind, FailureKind::ResourceLimit);
+    limit::assert_load_limit(&load(request));
 }
 
 #[test]
@@ -1097,9 +1256,11 @@ fn long_alias_graphs_terminate_deterministically_and_respect_limits() {
     assert_eq!(inventories(&first), inventories(&second));
     let mut request = f.request();
     request.limits.max_work = 1000;
-    assert_eq!(load(request).unwrap_err().kind, FailureKind::ResourceLimit);
+    limit::assert_load_limit(&load(request));
     f.write("app/m79.rill", "export import m0::{T};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0405"));
     assert!(!has_code(&error, "R0400"));
 }
@@ -1142,9 +1303,19 @@ fn module_startup_binders_and_group_aliases_participate_in_collisions() {
         "export function X(): void {} export type A = {}; export type B = {};",
     );
     f.write("app/main.rill", "let X = 1i32; import api::{X};");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0403"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0403"
+    ));
     f.write("app/main.rill", "import api::{A as Same, B as Same};");
-    assert!(has_code(&load(f.request()).unwrap_err(), "R0403"));
+    assert!(has_code(
+        &load(f.request())
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget"),
+        "R0403"
+    ));
     f.write(
         "app/main.rill",
         "import api::{A as Same, A as Same}; function outer(): void { let Same = 1i32; }",
@@ -1160,7 +1331,9 @@ fn private_qualified_implementation_targets_are_not_missing() {
         "app/main.rill",
         "import family as F; implement F::hidden(value: &i32): bool { return true; }",
     );
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0401"));
     assert!(!has_code(&error, "R0400"));
     let witness = &error
@@ -1187,10 +1360,7 @@ fn acyclic_link_work_ceiling_is_resource_incomplete_not_a_link_loop() {
         };
         std::os::unix::fs::symlink(target, f.0.join(format!("app/link{index}.rill"))).unwrap();
     }
-    assert_eq!(
-        load(f.request()).unwrap_err().kind,
-        FailureKind::ResourceLimit
-    );
+    limit::assert_load_limit(&load(f.request()));
 }
 
 #[test]
@@ -1270,7 +1440,9 @@ fn link_target_parent_steps_follow_native_resolution_not_lexical_cleanup() {
 fn missing_explicit_standard_facade_is_a_missing_import_not_host_failure() {
     let f = Fixture::new();
     f.write("app/main.rill", "import std;");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(has_code(&error, "R0400"));
 }
@@ -1312,7 +1484,9 @@ fn private_route_witness_retains_binding_owner_target_and_blocked_position() {
     f.write("app/real.rill", "export type Chosen = {};");
     f.write("app/api.rill", "import real as Hidden;");
     f.write("app/main.rill", "import api::Hidden::{Chosen};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     let witness = &error
         .findings
         .iter()
@@ -1340,7 +1514,9 @@ fn public_group_base_does_not_inherit_private_counterpart_failures() {
         "export import real as R; function R(): void {}",
     );
     f.write("app/main.rill", "import api::R::{Missing};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0400"));
     assert!(!has_code(&error, "R0401"));
 }
@@ -1355,7 +1531,9 @@ fn privacy_witnesses_use_actual_namespace_halves_after_closure() {
         "import real as Hidden; export import values::{publicValue as Hidden};",
     );
     f.write("app/main.rill", "import api::Hidden::{Chosen};");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0401"));
     assert!(!has_code(&error, "R0400"));
     f.write("app/main.rill", "import api::{Hidden};");
@@ -1369,7 +1547,9 @@ fn privacy_witnesses_use_actual_namespace_halves_after_closure() {
     assert_eq!(bindings[0].namespace, Namespace::ValueFunction);
     f.write("app/api.rill", "import values::{publicValue as Internal};");
     f.write("app/main.rill", "import api::Internal::Child;");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert!(has_code(&error, "R0400"));
     assert!(!has_code(&error, "R0401"));
 }
@@ -1404,7 +1584,7 @@ fn grouped_selection_after_long_qualification_has_bounded_resolution_copies() {
     );
     let mut request = f.request();
     request.limits.max_work = 50_000;
-    assert_eq!(load(request).unwrap_err().kind, FailureKind::ResourceLimit);
+    limit::assert_load_limit(&load(request));
 }
 
 #[cfg(unix)]
@@ -1414,7 +1594,9 @@ fn link_target_spelling_limitations_are_not_mislabeled_as_broken_links() {
     f.write("app/Case.rill", "");
     std::os::unix::fs::symlink("case.rill", f.0.join("app/alias.rill")).unwrap();
     f.write("app/main.rill", "import alias;");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::InputFailure);
     if fs::metadata(f.0.join("app/alias.rill")).is_ok() {
         assert!(error.message.contains("exact"));
@@ -1526,11 +1708,15 @@ fn source_only_standard_root_without_output_gives_the_ordinary_missing_import() 
     real_stdlib(&f);
     fs::remove_file(f.0.join("std/output.rill")).unwrap();
     f.write("app/main.rill", "import std::log; log(\"x\");");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(has_code(&error, "R0400"), "{error:?}");
     f.write("app/main.rill", "import std;");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, FailureKind::SourceRejected);
     assert!(has_code(&error, "R0400"), "{error:?}");
 }

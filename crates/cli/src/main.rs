@@ -28,12 +28,27 @@ mod sink;
 #[cfg(feature = "llvm")]
 mod standard_streams;
 
+use check::DriverError;
 use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+macro_rules! driver_messages {
+    () => {
+        "\
+A driver message prints as error[R0603] (an invalid invocation), error[R0604]
+(an input, artifact or report that cannot be read or written), error[R0602]
+(an unavailable command or toolchain) or error[R9000] (an internal tool
+failure, status 3), followed by the message and no location. A limit that
+stops analysis prints a rill: analysis is incomplete line with status 3 and no
+code.
+"
+    };
+}
+
 #[cfg(feature = "llvm")]
-const HELP: &str = "\
+const HELP: &str = concat!(
+    "\
 Rill compiler scaffold
 
 Usage: rill <command> [<entry>]
@@ -73,8 +88,10 @@ inherited, deletes it and prints a report on standard error: one line for each
 expectation (its location, pass or fail, and for a failure its expression text),
 then the counts discovered, evaluated, passed and failed. A panic or a signal
 that ends the test program is reported as an early end naming the first
-expectation without a result. test takes only --report-format and --report-file,
-both before the entry, and nothing after the entry. --report-format jsonl needs
+expectation without a result. The human report prints every failed expectation
+and at most 20 findings that refuse the run, and says how many findings it
+omitted. test takes only --report-format and --report-file, both before the
+entry, and nothing after the entry. --report-format jsonl needs
 --report-file <path>, a file that is not the entry, not a file of the
 installation and not standard output or standard error: it receives one JSON
 record per line (version 1 of docs/diagnostic-report.schema.json): an
@@ -98,10 +115,14 @@ invocations and unavailable
 commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
-";
+
+",
+    driver_messages!()
+);
 
 #[cfg(not(feature = "llvm"))]
-const HELP: &str = "\
+const HELP: &str = concat!(
+    "\
 Rill compiler scaffold
 
 Usage: rill <command> [<entry>]
@@ -136,7 +157,10 @@ stops at a limit and is incomplete. Invalid invocations and unavailable
 commands exit 2 with an explanation on stderr. Unavailability is a scaffold
 limitation, not a compiler check/build/test outcome or an internal compiler
 failure. The driver contract also defines interruption (130).
-";
+
+",
+    driver_messages!()
+);
 
 fn main() -> ExitCode {
     #[cfg_attr(not(feature = "llvm"), allow(unused_mut))]
@@ -288,12 +312,12 @@ fn test(rest: &[&str]) -> ExitCode {
 }
 
 fn unavailable(command: &str) -> ExitCode {
-    fail(&format!(
+    DriverError::unavailable(format!(
         "'{command}' is not implemented in this scaffold; no compiler operation or LSP server was started"
     ))
+    .report(check::INVOCATION_ERROR)
 }
 
 fn fail(message: &str) -> ExitCode {
-    eprintln!("rill: {message}");
-    ExitCode::from(2)
+    DriverError::invocation(message).report(check::INVOCATION_ERROR)
 }

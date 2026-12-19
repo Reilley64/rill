@@ -14,10 +14,10 @@ pub mod messages;
 use super::declarations::Budget;
 use super::ordinary::DeclarationIssue;
 use super::{
-    AnalysisLimits, Declaration, Statistics,
+    AnalysisLimits, Declaration, Run, Statistics,
     ownership::{
         Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
-        GraphReport, Mir, RootReport, Terminator, analyze_ownership,
+        GraphReport, LimitedGraph, Mir, RootReport, Terminator, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
@@ -211,7 +211,7 @@ impl<'r, 'g> TestProgram<'r, 'g> {
 pub struct ProgramAnalysis<'t, 'g> {
     graph: &'g Graph,
     typed: &'t TypedReport<'g>,
-    ownership: Option<GraphReport<'g>>,
+    ownership: Option<Run<GraphReport<'g>, LimitedGraph<'g>>>,
     limits: AnalysisLimits,
 }
 
@@ -236,7 +236,12 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
     /// on the ownership report.
     pub fn compilability(&self) -> Compilability<'_, 'g> {
         match &self.ownership {
-            Some(report) => compilable_program(self.graph, self.typed, report, self.limits),
+            Some(Run::Finished(report)) => {
+                compilable_program(self.graph, self.typed, report, self.limits)
+            }
+            Some(Run::ResourceLimit(limited)) => Compilability::Blocked(Blocker::ResourceLimit {
+                statistics: limited.statistics(),
+            }),
             None => {
                 let mut budget = budget(self.limits);
                 match typed_blocker(self.typed, &mut budget) {
@@ -251,7 +256,14 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
     /// as tests.
     pub fn test_compilability(&self) -> TestCompilability<'_, 'g> {
         match &self.ownership {
-            Some(report) => compilable_tests(self.graph, self.typed, report, self.limits),
+            Some(Run::Finished(report)) => {
+                compilable_tests(self.graph, self.typed, report, self.limits)
+            }
+            Some(Run::ResourceLimit(limited)) => {
+                TestCompilability::Blocked(Blocker::ResourceLimit {
+                    statistics: limited.statistics(),
+                })
+            }
             None => {
                 let mut budget = budget(self.limits);
                 match typed_blocker(self.typed, &mut budget) {
@@ -280,9 +292,6 @@ fn spent<'r, 'g>(budget: &Budget) -> Compilability<'r, 'g> {
 
 fn typed_blocker<'r, 'g>(typed: &TypedReport<'g>, budget: &mut Budget) -> Work<Blocker<'r, 'g>> {
     Ok(match typed.completion() {
-        TypedCompletion::ResourceLimit => Blocker::ResourceLimit {
-            statistics: typed.statistics(),
-        },
         TypedCompletion::SourceRejected => Blocker::TypedRejected {
             findings: typed_findings(typed, budget)?,
         },
@@ -719,15 +728,8 @@ enum Mode {
     Tests,
 }
 
-fn limit<'r, 'g>(report: &GraphReport<'g>) -> Blocker<'r, 'g> {
-    Blocker::ResourceLimit {
-        statistics: report.statistics(),
-    }
-}
-
 fn gate<'r, 'g>(report: &'r GraphReport<'g>, budget: &mut Budget) -> Work<Option<Blocker<'r, 'g>>> {
     match report.completion() {
-        GraphCompletion::ResourceLimit => return Ok(Some(limit(report))),
         GraphCompletion::SourceRejected if !report.findings().is_empty() => {
             let found = report.findings();
             budget.reserve(found.len())?;
@@ -827,7 +829,6 @@ fn reach<'r, 'g>(
         };
         let mir = match (root.completion(), root.mir()) {
             (Completion::Checked, Some(mir)) => mir,
-            (Completion::ResourceLimit, _) => return Ok(Err(limit(report))),
             _ => {
                 return Ok(Err(Blocker::Incomplete {
                     site: root.blocked_at().unwrap_or(root.site()),

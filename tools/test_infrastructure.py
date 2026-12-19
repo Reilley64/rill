@@ -5,8 +5,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -34,20 +36,55 @@ def matrix_entries(name, event):
     return [{"os": system} for system in matrix["os"]]
 
 
-def suite_steps(workflow, job):
-    """Expand the shared composite at its call site, preserving the caller's scope gate."""
+UPLOAD_STEPS = ("Package: Archive the staged prefix", "Publish: Upload the staged prefix")
+
+
+def suite_steps(workflow, job, conditional=(), root=doctor.ROOT):
+    """Expand the shared composite at its call site, preserving the caller's scope gate.
+
+    A composite step takes the caller's gate and no condition of its own, except a step named in `conditional`,
+    whose own condition joins the gate; any other step with a condition is refused."""
     steps = []
     for step in workflow["jobs"][job]["steps"]:
         if step.get("uses") != f"./.github/actions/{job}":
             steps.append(step)
             continue
-        action = yaml.load((doctor.ROOT / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
+        action = yaml.load((root / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
         for child in action["runs"]["steps"]:
             gate = step["if"]
             if "if" in child:
+                if child["name"] not in conditional:
+                    raise ValueError(f"{step['uses']}: step {child['name']!r} has a condition of its own")
                 gate += " && " + child["if"]
             steps.append(child | {"if": gate})
     return steps
+
+
+class SuiteStepsTests(unittest.TestCase):
+    CALLER = {"jobs": {"suite": {"steps": [{"uses": "./.github/actions/suite", "if": "gate"}]}}}
+
+    def expand(self, *children, **kwargs):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github/actions/suite").mkdir(parents=True)
+            (root / ".github/actions/suite/action.yml").write_text(
+                yaml.dump({"runs": {"using": "composite", "steps": list(children)}}))
+            return suite_steps(self.CALLER, "suite", root=root, **kwargs)
+
+    def test_a_composite_step_with_its_own_condition_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "Stray: Skip on pull requests"):
+            self.expand({"name": "Test: Run", "run": "true"},
+                        {"name": "Stray: Skip on pull requests", "if": "github.event_name == 'push'", "run": "true"})
+
+    def test_a_composite_step_with_a_named_condition_keeps_it_under_the_callers_gate(self):
+        steps = self.expand({"name": "Test: Run", "run": "true"},
+                            {"name": "Publish: Upload", "if": "other", "run": "true"},
+                            conditional=("Publish: Upload",))
+        self.assertEqual([step["if"] for step in steps], ["gate", "gate && other"])
+
+    def test_an_unconditional_composite_step_takes_the_callers_gate(self):
+        [step] = self.expand({"name": "Test: Run", "run": "true"})
+        self.assertEqual(step["if"], "gate")
 
 
 class DocumentationTests(unittest.TestCase):
@@ -822,6 +859,44 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertEqual(shared[0]["with"], {"os": "${{ matrix.os }}", "llvm": "${{ matrix.llvm }}"})
 
 
+class PullRequestTitleWorkflowTests(unittest.TestCase):
+    NAME = "Test: Pull request title"
+
+    def workflow(self):
+        return workflow_file("pr-title.yml")
+
+    def test_a_title_edit_reruns_the_check_without_the_scaffold_suite(self):
+        workflow = self.workflow()
+        self.assertEqual(workflow["on"], {"pull_request": {"types": ["opened", "edited", "reopened", "synchronize"]}})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(len(workflow["jobs"]), 1)
+        job = next(iter(workflow["jobs"].values()))
+        self.assertNotIn("strategy", job)
+        self.assertNotIn("if", job)
+        self.assertLessEqual(int(job["timeout-minutes"]), 5)
+
+    def test_the_job_name_is_the_required_status_context(self):
+        workflow = self.workflow()
+        self.assertEqual(workflow["name"], self.NAME)
+        self.assertEqual(next(iter(workflow["jobs"].values()))["name"], self.NAME)
+
+    def test_the_title_reaches_the_tool_only_through_the_environment(self):
+        job = next(iter(self.workflow()["jobs"].values()))
+        checks = [step for step in job["steps"] if "tools/check_pr_title.py" in step.get("run", "")]
+        self.assertEqual(len(checks), 1)
+        self.assertEqual(checks[0]["env"], {"TITLE": "${{ github.event.pull_request.title }}"})
+        for step in job["steps"]:
+            self.assertNotIn("${{", step.get("run", ""), step["name"])
+
+    def test_the_accepted_types_in_the_guide_are_the_tools_types(self):
+        import check_pr_title
+        guide = (doctor.ROOT / ".github/AGENTS.md").read_text()
+        section = guide.split("## Pull request titles", 1)[1].split("\n## ", 1)[0]
+        listed = re.search(r"^Accepted types: (.+)\.$", section, re.M)
+        self.assertIsNotNone(listed, "The guide has no 'Accepted types:' line")
+        self.assertEqual(re.findall(r"`([a-z]+)`", listed.group(1)), list(check_pr_title.TYPES))
+
+
 class WorkflowMatrixTests(unittest.TestCase):
     def test_only_a_label_request_selects_both_macos_profiles_instead_of_linux(self):
         for name in ["check.yml", "native.yml"]:
@@ -932,6 +1007,9 @@ class ScaffoldScopeTests(unittest.TestCase):
 class NativeAcceptanceTests(unittest.TestCase):
     BUILD_STEP = "Build: Stage the prototypes installation"
     TEST_STEP = "Test: Run the prototype acceptance through the staged rill"
+    SMOKE_STEP = "Test: Run the LLVM backend smoke"
+    CLI_UNIT_STEP = "Test: Run the cli unit tests with LLVM"
+    CLI_INTEGRATION_STEP = "Test: Run the cli integration tests with LLVM"
     RUNTIME_STEP = "Test: Verify native runtime acceptance is unavailable"
     RELEASE_STEP = "Build and test: Verify the product gates stop at the unavailable build task"
     SCOPE = "Setup: Decide whether native paths changed"
@@ -940,7 +1018,7 @@ class NativeAcceptanceTests(unittest.TestCase):
 
     def native_steps(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        return suite_steps(workflow, "native")
+        return suite_steps(workflow, "native", UPLOAD_STEPS)
 
     def scope(self, event, *changed):
         script = next(step["run"] for step in self.native_steps() if step["name"] == self.SCOPE)
@@ -1004,7 +1082,7 @@ class NativeAcceptanceTests(unittest.TestCase):
                 condition = step.get("if", "")
                 self.assertTrue(self.GATE in condition or condition == "github.event_name == 'workflow_dispatch'", condition)
         for name in ["Setup: Restore the Cargo build cache", "Setup: Install the trimmed LLVM",
-                     "Test: Run the LLVM backend smoke", self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
+                     self.SMOKE_STEP, self.CLI_UNIT_STEP, self.CLI_INTEGRATION_STEP, self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
             with self.subTest(step=name):
                 [step] = [step for step in steps if step["name"] == name]
                 self.assertEqual(step["if"], self.GATE)
@@ -1038,11 +1116,123 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertLess(names.index(self.BUILD_STEP), names.index(self.TEST_STEP))
         self.assertEqual([step["name"] for step in steps if "test:runtime" in step.get("run", "")], [self.RUNTIME_STEP])
 
-    PACKAGE_STEP = "Package: Archive the staged prefix"
-    PUBLISH_STEP = "Publish: Upload the staged prefix"
-    PUSH_GATE = f"{GATE} && github.event_name == 'push'"
+    def test_the_cli_unit_tests_run_with_llvm_right_after_the_backend_smoke(self):
+        steps = self.native_steps()
+        names = [step["name"] for step in steps]
+        self.assertEqual(names.count(self.CLI_UNIT_STEP), 1)
+        self.assertEqual(names.index(self.CLI_UNIT_STEP), names.index(self.SMOKE_STEP) + 1)
+        [smoke] = [step for step in steps if step["name"] == self.SMOKE_STEP]
+        [step] = [step for step in steps if step["name"] == self.CLI_UNIT_STEP]
+        self.assertEqual(step["run"], "mise run test:cli-unit")
+        self.assertEqual(step["env"], smoke["env"])
+        self.assertEqual(step["if"], self.GATE)
 
-    def test_the_staged_prefix_is_packaged_and_uploaded_on_pushes_only_right_after_it_is_staged(self):
+    def test_the_cli_unit_task_runs_the_binary_unit_tests_with_the_default_features(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        task = mise["test:cli-unit"]
+        self.assertEqual(task["run"][-1], "cargo test --locked -p cli --bins")
+        self.assertEqual(task["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
+        self.assertEqual(task["env"]["TMPDIR"], "{{ config_root }}/target/tmp/cli-unit")
+        self.assertIn("mkdir -p target/tmp/cli-unit", task["run"])
+        tasks = list(mise)
+        self.assertEqual(tasks.index("test:cli-unit"), tasks.index("test:prototypes") + 1)
+
+    def test_the_cli_integration_tests_run_with_llvm_right_after_the_cli_unit_tests(self):
+        steps = self.native_steps()
+        names = [step["name"] for step in steps]
+        self.assertEqual(names.count(self.CLI_INTEGRATION_STEP), 1)
+        self.assertEqual(names.index(self.CLI_INTEGRATION_STEP), names.index(self.CLI_UNIT_STEP) + 1)
+        [unit] = [step for step in steps if step["name"] == self.CLI_UNIT_STEP]
+        [step] = [step for step in steps if step["name"] == self.CLI_INTEGRATION_STEP]
+        self.assertEqual(step["run"], "mise run test:cli-integration")
+        self.assertEqual(step["env"], unit["env"])
+        self.assertEqual(step["if"], self.GATE)
+
+    def test_the_cli_integration_task_runs_every_test_target_but_prototypes_with_the_default_features(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        task = mise["test:cli-integration"]
+        self.assertEqual(task["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
+        self.assertEqual(task["env"]["TMPDIR"], "{{ config_root }}/target/tmp/cli-integration")
+        self.assertIn("mkdir -p target/tmp/cli-integration", task["run"])
+        self.assertNotIn("RILL_PROTOTYPES_PREFIX", task["env"])
+        tasks = list(mise)
+        self.assertEqual(tasks.index("test:cli-integration"), tasks.index("test:cli-unit") + 1)
+
+    @staticmethod
+    def cli_test_files():
+        return sorted(path.stem for path in (doctor.ROOT / "crates/cli/tests").glob("*.rs"))
+
+    def test_the_cli_integration_task_selects_its_targets_by_a_rule_not_a_list(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        command = mise["test:cli-integration"]["run"][-1]
+        self.assertIn("cargo metadata", command)
+        self.assertIn("prototypes", command)
+        for name in set(self.cli_test_files()) - {"prototypes"}:
+            with self.subTest(target=name):
+                self.assertNotIn(f"{name}.rs", command)
+                self.assertNotIn(f"--test {name}", command)
+
+    def test_the_cli_integration_task_runs_exactly_the_targets_the_selection_names(self):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        command = mise["test:cli-integration"]["run"][-1]
+        with tempfile.TemporaryDirectory() as directory:
+            cargo = Path(directory) / "cargo"
+            cargo.write_text('#!/bin/sh\nif [ "$1" = metadata ]; then exec "$REAL_CARGO" "$@"; fi\necho "cargo $*"\n')
+            cargo.chmod(0o755)
+            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+                   "REAL_CARGO": shutil.which("cargo") or "cargo"}
+            result = subprocess.run(["bash", "-e", "-c", command], cwd=doctor.ROOT,
+                                    capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = "".join(f" --test {name}" for name in self.cli_test_files() if name != "prototypes")
+        self.assertEqual(result.stdout.strip(), f"cargo test --locked -p cli{expected}")
+
+    def run_cli_integration_with(self, fake_tool, script):
+        mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
+        command = mise["test:cli-integration"]["run"][-1]
+        with tempfile.TemporaryDirectory() as directory:
+            tool = Path(directory) / fake_tool
+            tool.write_text(f"#!/bin/sh\n{script}\n")
+            tool.chmod(0o755)
+            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}"}
+            if fake_tool != "cargo":
+                cargo = Path(directory) / "cargo"
+                cargo.write_text('#!/bin/sh\nif [ "$1" = metadata ]; then exec "$REAL_CARGO" "$@"; fi\necho "cargo $*"\n')
+                cargo.chmod(0o755)
+                env["REAL_CARGO"] = shutil.which("cargo") or "cargo"
+            return subprocess.run(["bash", "-e", "-c", command], cwd=doctor.ROOT, capture_output=True, text=True, env=env)
+
+    def test_the_cli_integration_task_fails_when_the_target_selection_fails(self):
+        for fake_tool, script in (("cargo", 'if [ "$1" = metadata ]; then exit 1; fi\necho "cargo $*"'), ("python", "exit 1")):
+            with self.subTest(failing=fake_tool):
+                result = self.run_cli_integration_with(fake_tool, script)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("cargo test", result.stdout)
+
+    def test_the_cli_integration_task_fails_when_the_target_selection_is_empty(self):
+        for name, script in (("no packages", 'if [ "$1" = metadata ]; then echo \'{"packages": []}\'; exit 0; fi\necho "cargo $*"'),
+                             ("no test targets", 'if [ "$1" = metadata ]; then echo \'{"packages": [{"name": "cli", "targets": []}]}\'; exit 0; fi\necho "cargo $*"')):
+            with self.subTest(selection=name):
+                result = self.run_cli_integration_with("cargo", script)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("cargo test", result.stdout)
+
+    PACKAGE_STEP, PUBLISH_STEP = UPLOAD_STEPS
+    UPLOAD_GATE = f"{GATE} && ("
+
+    def upload_condition(self, event_name, head_repo=None, head_ref=None):
+        """Evaluate the composite's own upload condition for one event, as GitHub would."""
+        action = yaml.load((doctor.ROOT / ".github/actions/native/action.yml").read_text(), Loader=yaml.BaseLoader)
+        [package] = [step for step in action["runs"]["steps"] if step["name"] == self.PACKAGE_STEP]
+        [publish] = [step for step in action["runs"]["steps"] if step["name"] == self.PUBLISH_STEP]
+        self.assertEqual(package["if"], publish["if"])
+        pull_request = SimpleNamespace(head=SimpleNamespace(repo=SimpleNamespace(full_name=head_repo), ref=head_ref))
+        github = SimpleNamespace(event_name=event_name, repository="owner/rill",
+                                 event=SimpleNamespace(pull_request=pull_request))
+        expression = package["if"].replace("&&", " and ").replace("||", " or ").replace("startsWith(", "starts_with(")
+        return eval(expression, {"__builtins__": {}}, {"github": github, "starts_with": lambda text, prefix: text.lower().startswith(prefix.lower())})
+
+    def test_the_staged_prefix_is_packaged_and_uploaded_right_after_it_is_staged(self):
         steps = self.native_steps()
         names = [step["name"] for step in steps]
         self.assertEqual(names[names.index(self.BUILD_STEP) + 1:][:2], [self.PACKAGE_STEP, self.PUBLISH_STEP])
@@ -1050,7 +1240,20 @@ class NativeAcceptanceTests(unittest.TestCase):
         for name in [self.PACKAGE_STEP, self.PUBLISH_STEP]:
             with self.subTest(step=name):
                 [step] = [step for step in steps if step["name"] == name]
-                self.assertEqual(step["if"], self.PUSH_GATE)
+                self.assertTrue(step["if"].startswith(self.UPLOAD_GATE) and step["if"].endswith(")"), step["if"])
+
+    def test_the_prefix_is_uploaded_for_pushes_and_same_repository_integration_pull_requests_only(self):
+        for label, expected, args in [
+            ("a push to main", True, ("push",)),
+            ("a same-repository integration pull request", True, ("pull_request", "owner/rill", "integration/m6-upkeep-2")),
+            ("a ci:macos label run on the same integration pull request", True, ("pull_request", "owner/rill", "integration/m6-upkeep-2")),
+            ("a fork pull request from an integration head", False, ("pull_request", "fork/rill", "integration/m6-upkeep-2")),
+            ("a same-repository pull request from another head", False, ("pull_request", "owner/rill", "feature/integration/x")),
+            ("a same-repository pull request from the bare name", False, ("pull_request", "owner/rill", "integration")),
+            ("a dispatched run", False, ("workflow_dispatch",)),
+        ]:
+            with self.subTest(event=label):
+                self.assertIs(self.upload_condition(*args), expected)
 
     def test_the_prefix_artifact_is_named_for_the_platform_and_kept_three_days(self):
         [step] = [step for step in self.native_steps() if step["name"] == self.PUBLISH_STEP]
@@ -1148,7 +1351,7 @@ class SharedSuiteTests(unittest.TestCase):
 
     def test_native_acceptance_calls_no_task_that_runs_the_checks_scaffold_checks_runs(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        scripts = "\n".join(step.get("run", "") for step in suite_steps(workflow, "native"))
+        scripts = "\n".join(step.get("run", "") for step in suite_steps(workflow, "native", UPLOAD_STEPS))
         self.assertNotRegex(scripts, r"mise run (check|verify:release)\b")
         check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertIn("mise run check", [step.get("run") for step in suite_steps(check, "check")])
@@ -1179,7 +1382,7 @@ class CargoCacheTests(unittest.TestCase):
         return workflow, workflow["jobs"][job]
 
     def cache_steps(self, file, job):
-        steps = suite_steps(self.load(file, job)[0], job)
+        steps = suite_steps(self.load(file, job)[0], job, UPLOAD_STEPS if job == "native" else ())
         return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
 
     def systems(self, file, job):

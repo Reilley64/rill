@@ -16,7 +16,9 @@ pub(crate) struct Route<'a> {
 }
 
 pub(crate) fn typed_work(graph: &Graph) -> Statistics {
-    analyze_typed(graph, AnalysisLimits::default()).statistics()
+    analyze_typed(graph, AnalysisLimits::default())
+        .expect_finished("the typed run finishes")
+        .statistics()
 }
 
 pub(crate) fn typed_limit(graph: &Graph, limits: AnalysisLimits) {

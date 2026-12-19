@@ -63,10 +63,18 @@ Preserve unavailable product gates and their nonzero exits until real implementa
 A scaffold build or LLVM smoke does not establish Rill execution or target support.
 Use the [development guide](../docs/development.md) for task scope and prerequisites.
 
+## Pull request titles
+
+A pull request is squash-merged under its title, so `pr-title.yml` (`Test: Pull request title`) refuses a title that is not a conventional commit, `type(scope)!: description`. The scope and the `!` are optional, and the description is non-empty with no leading or trailing space. Run `python3 tools/check_pr_title.py` with the title in `TITLE`; it reads the title from the environment, and the workflow passes it through `env:`, never `${{ }}` in `run:`.
+
+Accepted types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+
+These are the Conventional Commits types this repository uses, by the owner's delegated ruling; `merge` is not one, because `main` is squash-only and no pull request title is a merge. Add a type to `TYPES` in `tools/check_pr_title.py` and to this list together.
+
 ## Changes and verification
 
 Check required GitHub status contexts before changing job display names.
-Keep the eight required contexts: `check.yml` and `native.yml` on Ubuntu x64 and ARM64 for PR updates, and a separate `macos.yml` on Apple Silicon and Intel for a fresh `ci:macos` label. Both paths use the suites in `.github/actions/`. Keep the label event out of the automatic workflows. Integration branches get one automatic matrix through the PR, never a duplicate push run. Only main pushes write and prune caches. Verify the event contract with `WorkflowTriggerTests` and `WorkflowMatrixTests` in `tools/test_infrastructure.py`.
+Keep every required context: the jobs of `check.yml` and `native.yml` on Ubuntu x64 and ARM64 for PR updates, those of a separate `macos.yml` on Apple Silicon and Intel for a fresh `ci:macos` label, and the title check `Test: Pull request title`, a required context beside them. Both paths use the suites in `.github/actions/`. Keep the label event out of the automatic workflows. Integration branches get one automatic matrix through the PR, never a duplicate push run. Only main pushes write and prune caches. Verify the event contract with `WorkflowTriggerTests` and `WorkflowMatrixTests` in `tools/test_infrastructure.py`.
 Report unavailable configuration checks rather than assuming they are clear.
 
 For formatting-only edits, compare parsed YAML before and after.

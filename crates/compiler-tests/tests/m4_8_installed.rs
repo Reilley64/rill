@@ -75,7 +75,8 @@ fn a_missing_pinned_module_blocks_the_roles_and_keeps_the_others() {
                 limits: Limits::default(),
             })
             .unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(report.core_blockers().contains(&CoreBlocker::Roles));
             assert!(report.bytes_role().is_none());
             assert!(report.list_role().is_some());
@@ -118,7 +119,8 @@ fn installed_option(profile: &InstalledRequest) {
             ..profile.clone()
         })
         .unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let role = report.option_role().expect("admitted Option schema");
         assert_eq!(role.declaration.name.as_deref(), Some("Option"));
         assert_eq!(role.some.name.as_deref(), Some("Some"));
@@ -249,10 +251,9 @@ fn installed_option(profile: &InstalledRequest) {
             max_work: role_work - 1,
             ..at_role
         };
-        assert!(analyze_typed(&graph, at_role).option_role().is_some());
+        limit::assert_typed_limit(&analyze_typed(&graph, at_role));
         let exhausted = analyze_typed(&graph, before_role);
         limit::assert_typed_limit(&exhausted);
-        assert!(exhausted.option_role().is_none());
 
         let short = AnalysisLimits {
             max_work: report.statistics().work - 1,
@@ -279,7 +280,8 @@ fn option_guards(root: &Path, profile: &InstalledRequest) {
             ..profile.clone()
         })
         .unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(report.bodies().findings().is_empty());
         let app = graph
             .modules()
@@ -324,7 +326,8 @@ fn option_pipe(root: &Path, profile: &InstalledRequest) {
         ..profile.clone()
     })
     .unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(report.bodies().findings().is_empty());
     let app = graph
         .modules()
@@ -367,7 +370,8 @@ fn reject_propagation(root: &Path, profile: &InstalledRequest) {
         ..profile.clone()
     })
     .unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let kinds: Vec<_> = report.bodies().findings().iter().map(|f| f.kind).collect();
     assert_eq!(
         kinds,
@@ -393,7 +397,8 @@ fn propagation_prerequisites(root: &Path, profile: &InstalledRequest) {
         ..profile.clone()
     })
     .unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let app = graph
         .modules()
         .iter()
@@ -470,7 +475,8 @@ fn untrusted_profiles(root: &Path, profile: &InstalledRequest) {
     })
     .unwrap();
     for graph in [&source, &unknown_target, &unknown_options] {
-        let report = analyze_typed(graph, AnalysisLimits::default());
+        let report = analyze_typed(graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(report.option_role().is_none() && report.option_inspection().is_none());
         assert!(report.core_blockers().contains(&CoreBlocker::Roles));
         assert!(
@@ -494,7 +500,8 @@ fn metadata_trigger(root: &Path, profile: &InstalledRequest) {
     assert_eq!(idle.modules().len(), 2, "no trigger or explicit import");
     fs::write(&request.entry, "enum Local<T> { Some(T), None } function pending(x: Local<bool>): Local<bool> { let _ = x?; return x; }").unwrap();
     let graph = loader::load_installed(request.clone()).unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(report.option_inspection().is_some());
     assert!(
         report
@@ -511,17 +518,15 @@ fn metadata_trigger(root: &Path, profile: &InstalledRequest) {
     );
     let mut short = request.clone();
     short.limits.max_modules = 2;
-    assert_eq!(
-        loader::load_installed(short).unwrap_err().kind,
-        FailureKind::ResourceLimit
-    );
+    limit::assert_load_limit(&loader::load_installed(short));
 
     let installed = root.join("lib/rill/std/option.rill");
     let temporary = installed.with_extension("saved");
     fs::rename(&installed, &temporary).unwrap();
     let absent = loader::load_installed(request).unwrap();
     fs::rename(&temporary, installed).unwrap();
-    let report = analyze_typed(&absent, AnalysisLimits::default());
+    let report =
+        analyze_typed(&absent, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(report.option_role().is_none());
     assert!(
         report
@@ -539,16 +544,20 @@ fn pin_mismatch(root: &Path, request: InstalledRequest) {
         b"!unparseable pinned source\n",
     )
     .unwrap();
-    let rejected = loader::load_installed(request).unwrap_err();
-    assert_eq!(rejected.kind, FailureKind::InvalidRequest);
+    let rejected = loader::load_installed(request)
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
+    assert_eq!(rejected.kind, FailureKind::InstallationUnavailable);
     assert_eq!(
         loader::validate_inputs(&retained, Limits::default())
             .unwrap_err()
+            .expect_finished("the load finishes within its budget")
             .kind,
         FailureKind::SourceChanged
     );
     assert!(
         analyze_typed(&retained, AnalysisLimits::default())
+            .expect_finished("the typed run finishes")
             .option_inspection()
             .is_some()
     );

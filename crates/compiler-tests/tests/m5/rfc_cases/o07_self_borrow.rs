@@ -861,7 +861,8 @@ fn check_typed_incomplete(test: &str, forms: &[&TypedForm]) {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let module = graph
                     .modules()
                     .iter()

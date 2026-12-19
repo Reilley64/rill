@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import sys
 import tempfile
@@ -221,15 +222,15 @@ class ReportTests(Fixture):
         report = self.report({"only_old": {"lines": [
             record(0, line_of("used(graph), PRE"), (44, 5, 1), (40, 4, 1), kind="triple", outcome="ResourceLimit")]}})
         self.assertEqual(report["moved"], [])
-        (held,) = report["old_cap_holds"]
+        (held,) = report["old_caps_giving_resource_limit"]
         self.assertEqual((held["key"], held["old"], "new" in held), ("m5::only_old#0", [44, 5, 1], False))
         self.assertEqual(report["clusters"], [])
-        self.assertIn("old caps that still hold: 1", repin.format_counts([], [], report["tests"], report["pins"], report))
+        self.assertIn("old caps that still give ResourceLimit: 1", repin.format_counts([], [], report["tests"], report["pins"], report))
 
     def test_an_old_cap_that_no_longer_gives_resource_limit_is_a_failure_that_is_neither_moved_nor_clustered(self):
         report = self.report({"only_old": {"lines": [
             record(0, line_of("used(graph), PRE"), (44, 5, 1), (45, 5, 1), kind="triple", outcome="Checked")]}})
-        self.assertEqual((report["moved"], report["old_cap_holds"], report["clusters"], report["counts"]), ([], [], [], {}))
+        self.assertEqual((report["moved"], report["old_caps_giving_resource_limit"], report["clusters"], report["counts"]), ([], [], [], {}))
         (failure,) = report["failures"]
         self.assertEqual((failure["key"], failure["status"], failure["old"], failure["follows_pin"]), ("m5::only_old#0", "old-cap-moved", [44, 5, 1], True))
         self.assertIn("PRE_EQUALITY_GRAPH", failure["message"])
@@ -240,6 +241,84 @@ class ReportTests(Fixture):
         self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
         self.assertIn("old cap", refused[0]["reason"])
 
+    def old_cap_report(self, measured, outcome="Checked", kind="analyze_typed"):
+        return self.report({"only_old": {"lines": [
+            record(0, line_of("used(graph), PRE"), (44, 5, 1), measured, kind=kind, outcome=outcome)]}})
+
+    def test_an_old_cap_at_or_above_the_cost_on_every_axis_is_information_that_names_its_test(self):
+        for outcome in ("Checked", "SourceRejected", "Incomplete"):
+            for measured in ((40, 4, 0), (44, 5, 1), (44, 4, 1), (40, 5, 1), (44, 5, 0)):
+                with self.subTest(outcome=outcome, measured=measured):
+                    report = self.old_cap_report(measured, outcome)
+                    self.assertEqual((report["moved"], report["failures"], report["old_caps_giving_resource_limit"], report["clusters"]), ([], [], [], []))
+                    (above,) = report["old_caps_above_cost"]
+                    self.assertEqual((above["key"], above["old"], above["measured"], above["outcome"]), ("m5::only_old#0", [44, 5, 1], list(measured), outcome))
+                    text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                    self.assertIn("0 moved, 0 failures that are not pins", text)
+                    self.assertIn("old caps above the new cost that still hold: 1", text)
+                    (line,) = repin.format_old_caps_above_cost(report["old_caps_above_cost"]).splitlines()
+                    self.assertIn("m5::only_old", line)
+                    self.assertIn("m5::only_old#0", line)
+
+    def test_an_old_cap_below_the_cost_on_any_axis_stays_a_failure(self):
+        for axis, measured in ("work", (45, 5, 1)), ("entries", (44, 6, 1)), ("depth", (44, 5, 2)), ("work only", (45, 4, 0)):
+            with self.subTest(axis=axis):
+                report = self.old_cap_report(measured)
+                self.assertEqual(report["old_caps_above_cost"], [])
+                (failure,) = report["failures"]
+                self.assertEqual((failure["key"], failure["status"]), ("m5::only_old#0", "old-cap-moved"))
+                self.assertIn("below the measured cost on some axis", failure["message"])
+                self.assertNotIn("no longer gives", failure["message"])
+                text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                self.assertNotIn("old caps above the new cost", text)
+
+    def test_an_equality_record_named_old_or_parent_is_never_information_when_unchanged(self):
+        for kind in ("triple", "stats"):
+            with self.subTest(kind=kind):
+                report = self.old_cap_report((44, 5, 1), kind=kind)
+                self.assertEqual(report["pins"], 1)
+                self.assertEqual(
+                    (report["moved"], report["failures"], report["old_caps_giving_resource_limit"], report["old_caps_above_cost"], report["unknown_completion"]),
+                    ([], [], [], [], []))
+
+    def test_an_equality_record_named_old_or_parent_that_falls_keeps_the_class_it_had(self):
+        for kind in ("triple", "stats"):
+            for measured in ((40, 4, 0), (44, 5, 0), (40, 5, 1)):
+                with self.subTest(kind=kind, measured=measured):
+                    report = self.old_cap_report(measured, kind=kind)
+                    self.assertEqual((report["moved"], report["old_caps_giving_resource_limit"], report["old_caps_above_cost"]), ([], [], []))
+                    (failure,) = report["failures"]
+                    self.assertEqual((failure["key"], failure["status"], failure["old"]), ("m5::only_old#0", "old-cap-moved", [44, 5, 1]))
+                    self.assertIn("PRE_EQUALITY_GRAPH", failure["message"])
+
+    def test_a_legacy_caps_row_or_an_unknown_kind_named_old_or_parent_that_falls_is_a_failure(self):
+        for kind in ("legacy-caps", "some_new_kind"):
+            for measured in ((40, 4, 0), (44, 5, 0), (40, 5, 1)):
+                with self.subTest(kind=kind, measured=measured):
+                    report = self.old_cap_report(measured, kind=kind)
+                    self.assertEqual((report["moved"], report["old_caps_giving_resource_limit"], report["old_caps_above_cost"]), ([], [], []))
+                    (failure,) = report["failures"]
+                    self.assertEqual((failure["key"], failure["status"], failure["old"]), ("m5::only_old#0", "old-cap-moved", [44, 5, 1]))
+
+    def test_an_equality_record_named_old_or_parent_at_resource_limit_is_an_old_cap_that_still_gives_it(self):
+        report = self.old_cap_report((40, 4, 0), "ResourceLimit", kind="triple")
+        self.assertEqual((report["moved"], report["failures"], report["old_caps_above_cost"]), ([], [], []))
+        (held,) = report["old_caps_giving_resource_limit"]
+        self.assertEqual(held["key"], "m5::only_old#0")
+
+    def test_a_cap_that_is_not_named_old_or_parent_is_never_information(self):
+        report = self.report({"moved": {"lines": [
+            record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3)),
+            record(1, line_of("(2_277"), (2277, 201, 6), (2277, 201, 6), kind="triple")]}})
+        self.assertEqual(([pin["ordinal"] for pin in report["moved"]], report["old_caps_above_cost"], report["failures"]), ([0], [], []))
+
+    def test_apply_refuses_an_old_cap_above_the_cost_and_names_it_in_the_reason(self):
+        report = self.old_cap_report((40, 4, 1))
+        changed, refused = repin.apply_report(self.root, report, [(-4, -1, 0)], ["m5::only_old#0"])
+        self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
+        (item,) = refused
+        self.assertEqual((item["test"], item["reason"].split(":")[0]), ("only_old", "old cap above the new cost that still holds"))
+
     def test_a_pin_of_unknown_empty_or_missing_completion_is_reported_apart_from_moved_pins(self):
         for outcome in ("unknown", ""):
             with self.subTest(outcome=outcome):
@@ -249,12 +328,83 @@ class ReportTests(Fixture):
                 self.assertEqual([pin["ordinal"] for pin in report["moved"]], [1])
                 (unknown,) = report["unknown_completion"]
                 self.assertEqual((unknown["key"], unknown["old"], unknown["outcome"], "new" in unknown), ("m5::moved#0", [1000, 20, 3], outcome, False))
-                self.assertEqual((report["cap_now_short"], report["old_cap_holds"], report["failures"]), ([], [], []))
+                self.assertEqual((report["cap_now_short"], report["old_caps_giving_resource_limit"], report["failures"]), ([], [], []))
                 self.assertEqual(report["clusters"], [{"rows": 1, "delta": [13, 0, 0]}])
                 self.assertNotIn("typed", report["counts"])
                 text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
                 self.assertIn("1 moved", text)
                 self.assertIn("unknown completion: 1", text)
+
+    def test_only_the_completion_enum_variants_are_known_completions(self):
+        for outcome in ("Checked", "SourceRejected", "Incomplete"):
+            with self.subTest(known=outcome):
+                report = self.report({"moved": {"lines": [
+                    record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome=outcome)]}})
+                self.assertEqual(([pin["outcome"] for pin in report["moved"]], report["unknown_completion"]), ([outcome], []))
+        for outcome in (" unknown", "unknown ", "?", "null", "None", "checked", "CHECKED", "Checked ", " Checked", "Check ed",
+                        "resourcelimit", "ResourceLimit ", "Complete", "0", "false", "[\"unknown\"]"):
+            with self.subTest(unknown=outcome):
+                report = self.report({"moved": {"lines": [
+                    record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome=outcome)]}})
+                (unknown,) = report["unknown_completion"]
+                self.assertEqual((unknown["key"], unknown["outcome"]), ("m5::moved#0", outcome))
+                self.assertEqual((report["moved"], report["cap_now_short"], report["old_caps_giving_resource_limit"], report["clusters"]), ([], [], [], []))
+                text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                self.assertIn("unknown completion: 1", text)
+
+    def test_a_record_without_the_outcome_column_is_reported_under_unknown_completion(self):
+        seven_fields = record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3)).rsplit("\t", 1)[0]
+        self.assertEqual(len(seven_fields.split("\t")), 7)
+        (parsed,) = repin.parse_records(seven_fields + "\n")
+        self.assertEqual((parsed["pinned"], parsed["measured"], parsed["outcome"]), ((1000, 20, 3), (990, 18, 3), None))
+        report = self.report({"moved": {"lines": [seven_fields]}})
+        self.assertEqual(report["pins"], 1)
+        (unknown,) = report["unknown_completion"]
+        self.assertEqual((unknown["key"], unknown["old"], unknown["outcome"]), ("m5::moved#0", [1000, 20, 3], None))
+        self.assertEqual((report["moved"], report["failures"]), ([], []))
+        text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+        self.assertIn("unknown completion: 1", text)
+
+    def test_an_unchanged_record_without_a_known_completion_is_reported_under_unknown_completion(self):
+        unchanged = record(0, line_of("assert_stats("), (1000, 20, 3), (1000, 20, 3))
+        for line in (unchanged.rsplit("\t", 1)[0], unchanged.replace("Checked", "unknown"), unchanged.replace("Checked", "")):
+            with self.subTest(line=line):
+                report = self.report({"unchanged": {"lines": [line]}})
+                self.assertEqual(report["pins"], 1)
+                (unknown,) = report["unknown_completion"]
+                self.assertEqual((unknown["key"], unknown["old"], unknown["measured"]), ("m5::unchanged#0", [1000, 20, 3], [1000, 20, 3]))
+                self.assertEqual((report["moved"], report["failures"], report["cap_now_short"]), ([], [], []))
+                text = repin.format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report)
+                self.assertIn("unknown completion: 1", text)
+
+    def test_the_moved_legacy_caps_rows_do_not_scan_the_tests_tree_at_report_time(self):
+        directory = "crates/compiler-tests/tests"
+        site_text = "fn replay() {\n    record();\n}\n\nfn held() {\n    let old_caps = (20_000, 5, 2);\n    record();\n}\n"
+        (self.root / directory / "m5").mkdir(parents=True, exist_ok=True)
+        (self.root / directory / "m5/legacy_caps.rs").write_text(site_text)
+        for index in range(6):
+            (self.root / directory / f"other_{index}.rs").write_text(f"fn other_{index}() {{\n    let value = (10_000, {index}, 2);\n}}\n")
+        site = f"{directory}/m5/legacy_caps.rs"
+        rows = [f"main\t{index}\t{site}:2\tlegacy-caps\tfixture\t{10_000 + index},5,2\t{10_001 + index},5,2\tChecked\n" for index in range(40)]
+        rows.append(f"main\t40\t{site}:7\tlegacy-caps\tfixture\t20000,5,2\t19999,5,2\tResourceLimit\n")
+        results = [{"bin": "m5", "test": "replay", "status": "ok", "elapsed_s": 0, "records": repin.parse_records("".join(rows))}]
+
+        class Scanning:
+            texts = set()
+
+            def __init__(self, pattern):
+                self.pattern = pattern
+
+            def finditer(self, text):
+                Scanning.texts.add(text)
+                return self.pattern.finditer(text)
+
+        forms = tuple((form, Scanning(pattern), slots) for form, pattern, slots in repin.LITERAL_FORMS)
+        with patch.object(repin, "LITERAL_FORMS", forms), patch.object(repin, "PAIR", Scanning(repin.PAIR)):
+            moved, failures, _pins, _steady, cap_now_short, old_caps_giving_resource_limit, _unknown, _above = repin.classify(results, self.root)
+        self.assertEqual((len(moved), failures, cap_now_short, [pin["old"] for pin in old_caps_giving_resource_limit]), (40, [], [], [[20000, 5, 2]]))
+        self.assertEqual({pin["family"] for pin in moved}, {"legacy-caps"})
+        self.assertLessEqual(Scanning.texts, {site_text})
 
     def apply_all_clusters(self, report):
         return repin.apply_report(self.root, report, [tuple(cluster["delta"]) for cluster in report["clusters"]], [])
@@ -521,20 +671,20 @@ class ApplyTests(Fixture):
         self.assertEqual(changed, [])
         self.assertIn("old cap", [item for item in refused if item["test"] == "only_old"][0]["reason"])
 
-    def test_apply_refuses_a_cap_now_short_and_an_old_cap_that_holds_with_the_reason(self):
+    def test_apply_refuses_a_cap_now_short_and_an_old_cap_that_still_gives_resource_limit_with_the_reason(self):
         report = self.report({
             "moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome="ResourceLimit")]},
             "only_old": {"lines": [record(0, line_of("used(graph), PRE"), (44, 5, 1), (40, 4, 1), kind="triple", outcome="ResourceLimit")]}})
         changed, refused = repin.apply_report(self.root, report, [(1, 0, 0)], ["m5::moved#0", "m5::only_old#0"])
         self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
         self.assertEqual(sorted((item["test"], item["reason"].split(":")[0]) for item in refused),
-                         [("moved", "cap now short"), ("only_old", "old cap that still holds")])
+                         [("moved", "cap now short"), ("only_old", "old cap that still gives ResourceLimit")])
 
     def test_apply_refuses_a_pin_of_unknown_completion_and_a_resource_limit_pin_under_moved_of_an_older_report(self):
         for outcome in ("unknown", "", "ResourceLimit", None):
             with self.subTest(outcome=outcome):
                 report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3))]}})
-                for key in ("cap_now_short", "old_cap_holds", "unknown_completion"):
+                for key in ("cap_now_short", "old_caps_giving_resource_limit", "unknown_completion"):
                     del report[key]
                 if outcome is None:
                     del report["moved"][0]["outcome"]
@@ -545,6 +695,16 @@ class ApplyTests(Fixture):
                 (item,) = refused
                 self.assertIn("m5::moved#0", item["reason"])
                 self.assertIn("completion", item["reason"])
+
+    def test_apply_refuses_a_pin_whose_edited_completion_is_not_a_variant_name(self):
+        for outcome in (0, False, ["unknown"], "?", "checked", " Checked", "Checked ", "ResourceLimit "):
+            with self.subTest(outcome=outcome):
+                report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3))]}})
+                report["moved"][0]["outcome"] = outcome
+                changed, refused = repin.apply_report(self.root, report, [(-10, -2, 0)], ["m5::moved#0"])
+                self.assertEqual((changed, (self.root / SAMPLE).read_text()), ([], SOURCE))
+                (item,) = refused
+                self.assertIn("m5::moved#0 has unknown completion", item["reason"])
 
     def test_apply_refuses_a_pin_of_unknown_completion_by_key_with_the_reason(self):
         report = self.report({"moved": {"lines": [record(0, line_of("assert_stats("), (1000, 20, 3), (990, 18, 3), outcome="unknown")]}})
@@ -565,6 +725,56 @@ class ApplyTests(Fixture):
         with patch("builtins.print") as printed:
             repin.main(["apply", "--report", str(path), "--cluster=1,0,0", "--cluster", "+2,+0,0", "--residual", "m5::moved#0"], root=self.root)
         self.assertIn("changed 3 literals, refused 0 pins", printed.call_args_list[0].args[0])
+
+
+COMPLETION_ENUMS = (
+    ("crates/compiler/src/analysis/ownership.rs", "Completion"),
+    ("crates/compiler/src/analysis/ownership/graph.rs", "GraphCompletion"),
+    ("crates/compiler/src/analysis/typed/completion.rs", "TypedCompletion"),
+    ("crates/compiler/src/analysis/ordinary.rs", "Completion"),
+    ("crates/compiler/src/analysis/scalars.rs", "ScalarFailureKind"),
+)
+
+
+LIMIT_RS = "crates/compiler-tests/tests/support/limit.rs"
+
+
+def limited_outcome():
+    text = (repin.ROOT / LIMIT_RS).read_text()
+    arm = re.search(r"Run::ResourceLimit\(\w+\) => \w+\.measured_completion\(\),", text)
+    limited = re.search(r'macro_rules! measured_limit \{.*?fn measured_completion\(&self\) -> String \{\s*"([A-Z]\w*)"\.to_owned\(\)', text, re.S)
+    assert arm and limited, f"{LIMIT_RS} no longer reports a limited run through measured_completion"
+    return limited.group(1)
+
+
+class CompletionVariantTests(unittest.TestCase):
+    def test_the_known_completions_are_the_variants_of_the_enums_limit_rs_writes(self):
+        variants = set()
+        for path, name in COMPLETION_ENUMS:
+            with self.subTest(enum=f"{path}::{name}"):
+                body = re.search(rf"pub enum {name} \{{\n(.*?)\n\}}", (repin.ROOT / path).read_text(), re.S)
+                self.assertIsNotNone(body)
+                names = [line.strip().rstrip(",") for line in body.group(1).splitlines()]
+                self.assertTrue(names and all(re.fullmatch(r"[A-Z]\w*", item) for item in names), names)
+                variants |= set(names)
+        limited = limited_outcome()
+        self.assertNotIn(limited, variants)
+        self.assertEqual(variants | {limited}, set(repin.KNOWN_COMPLETIONS))
+
+
+class CappedKindTests(unittest.TestCase):
+    def kinds_written(self, pattern, paths):
+        return {kind for path in paths for kind in re.findall(pattern, path.read_text())}
+
+    def test_the_capped_kinds_are_the_kinds_limit_measured_is_called_with(self):
+        tests = list((repin.ROOT / "crates" / repin.PACKAGE / "tests").glob("**/*.rs"))
+        self.assertEqual(self.kinds_written(r'limit::measured\(\s*"([^"]+)"', tests), set(repin.CAPPED_KINDS))
+
+    def test_no_other_record_is_a_capped_kind(self):
+        tests = repin.ROOT / "crates" / repin.PACKAGE / "tests"
+        written = self.kinds_written(r'\brecord\(\s*"([^"]+)"', [tests / "support" / "limit.rs", tests / "m5" / "legacy_caps.rs"])
+        self.assertTrue({"stats", "triple", "legacy-caps"} <= written, written)
+        self.assertEqual(written & set(repin.CAPPED_KINDS), set())
 
 
 class ParsePanicTests(unittest.TestCase):

@@ -71,8 +71,11 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                     .unwrap()
             };
             let field = |record, name| canonical_record_field(typed, &module.key, record, name);
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let check_drops = |mir: &Mir<'_>, entry| {
                 assert!(
@@ -229,7 +232,7 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                     ..exact
                 },
             ] {
-                let limited = lower("customRoot", short);
+                let limited = lower_raw("customRoot", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -249,7 +252,7 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                     ..exact
                 },
             ] {
-                let limited = lower("cleanup", short);
+                let limited = lower_raw("cleanup", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -305,8 +308,11 @@ fn moving_a_nested_record_field_leaves_its_sibling_initialized() {
                     .unwrap()
             };
             let field = |record, name| canonical_record_field(typed, &module.key, record, name);
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let branch = lower("branch", default);
             let mir = branch
@@ -535,7 +541,7 @@ fn moving_a_nested_record_field_leaves_its_sibling_initialized() {
                     ..exact
                 },
             ] {
-                let limited = lower("branch", short);
+                let limited = lower_raw("branch", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -599,8 +605,11 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                     .unwrap()
             };
             let field = |record, name| canonical_record_field(typed, &module.key, record, name);
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let local = lower("localExit", default);
             let mir = local
@@ -776,7 +785,7 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                     ..exact
                 },
             ] {
-                let limited = lower("afterWhole", short);
+                let limited = lower_raw("afterWhole", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -841,13 +850,16 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
         "#,
         |_, module, receipt, typed| {
             let field = |record, name| canonical_record_field(typed, &module.key, record, name);
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let declaration = module
                     .declarations
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let joined = lower("join", default);
@@ -1024,7 +1036,7 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
                     ..exact
                 },
             ] {
-                let limited = lower("loopRestore", short);
+                let limited = lower_raw("loopRestore", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1111,7 +1123,9 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("groupedUnsupported"))
                 .unwrap();
-            let grouped = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+            let grouped_raw = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+            let grouped =
+                |limits| grouped_raw(limits).expect_finished("the body lowering finishes");
             let unsupported = grouped(AnalysisLimits::default());
             assert_eq!(unsupported.completion(), Completion::Incomplete);
             assert_eq!(
@@ -1128,12 +1142,11 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                 .completion(),
                 Completion::Incomplete
             );
-            let one_short = grouped(AnalysisLimits {
+            let one_short = grouped_raw(AnalysisLimits {
                 max_depth: exact_depth - 1,
                 ..AnalysisLimits::default()
             });
             crate::limit::assert_body_limit(&one_short);
-            assert!(one_short.findings().is_empty() && one_short.mir().is_none());
 
             for (name, moved_at) in [
                 ("replace", None),
@@ -1152,7 +1165,8 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 if report.completion() != expected {
                     failures.push(format!(
                         "test_mode={}: M4 {:?}; {name}: expected {expected:?}, got {:?} at {:?}; MIR={}, findings={:?}",
@@ -1174,7 +1188,7 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                     continue;
                 }
 
-                let limited = grouped(AnalysisLimits {
+                let limited = grouped_raw(AnalysisLimits {
                     max_depth: report.statistics().max_depth,
                     ..AnalysisLimits::default()
                 });
@@ -1300,7 +1314,8 @@ fn direct_owned_nested_record_leaf_reads_and_repair() {
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 let expected = if rejected.is_some() {
                     Completion::SourceRejected
                 } else {
@@ -1407,13 +1422,16 @@ fn nested_leaf_borrow_groups_count_toward_depth() {
             }
         "#,
         |_, module, receipt, _| {
-            let lower = |name: &str, limits| {
+            let lower_raw = |name: &str, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name: &str, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let bare = lower("bare", AnalysisLimits::default());
             assert!(bare.mir().is_some());
@@ -1423,7 +1441,7 @@ fn nested_leaf_borrow_groups_count_toward_depth() {
                 ..Default::default()
             };
             assert!(lower("bare", limits).mir().is_some());
-            let grouped = lower("grouped", limits);
+            let grouped = lower_raw("grouped", limits);
             crate::limit::assert_body_limit(&grouped);
         },
     );
@@ -1551,7 +1569,8 @@ fn direct_owned_nested_record_leaf_loans_respect_overlap_and_last_use() {
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 let expected = if rejected.is_some() {
                     Completion::SourceRejected
                 } else {
@@ -1684,13 +1703,16 @@ fn owned_nested_record_pattern_transfers_exact_leaves_and_cleans_the_remainder()
         "#,
         |_, module, receipt, typed| {
             let field = |record, name| canonical_record_field(typed, &module.key, record, name);
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let unpack = lower("unpack", default);
@@ -1909,7 +1931,7 @@ fn owned_nested_record_pattern_transfers_exact_leaves_and_cleans_the_remainder()
                     ..exact
                 },
             ] {
-                let report = lower("unpack", short);
+                let report = lower_raw("unpack", short);
                 crate::limit::assert_body_limit(&report);
             }
         },
@@ -1953,13 +1975,16 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
         "#,
         |_, module, receipt, typed| {
             let field = |record, name| canonical_record_field(typed, &module.key, record, name);
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let clean = lower("cleanup", default);
@@ -2151,7 +2176,7 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                     ..exact
                 },
             ] {
-                let report = lower("cleanup", short);
+                let report = lower_raw("cleanup", short);
                 crate::limit::assert_body_limit(&report);
             }
         },
@@ -2208,6 +2233,7 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             let report = lower("defaultCleanup");
             let mir = report.mir().expect("default nested cleanup after a split");
@@ -2365,9 +2391,11 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                         max_entries: pinned.entries,
                         max_depth: pinned.max_depth,
                     };
-                    let check = |limits| {
+                    let check_raw = |limits| {
                         lower_body(receipt, module, &declaration(name).id, limits).unwrap()
                     };
+                    let check =
+                        |limits| check_raw(limits).expect_finished("the body lowering finishes");
                     assert_eq!(check(exact).completion(), Completion::SourceRejected);
                     for short in [
                         AnalysisLimits {
@@ -2383,7 +2411,7 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                             ..exact
                         },
                     ] {
-                        let limited = check(short);
+                        let limited = check_raw(short);
                         crate::limit::assert_body_limit(&limited);
                     }
                     continue;
@@ -2494,7 +2522,9 @@ fn owned_record_projections() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
                     .id;
-                lower_body(receipt, module, id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let field_split = lower("splitField");
             let mir = field_split.mir().unwrap_or_else(|| {
@@ -2663,7 +2693,8 @@ fn owned_record_projections() {
                 ..request.clone()
             })
             .unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(typed.receipt().is_none());
             assert!(
                 typed
@@ -2706,13 +2737,16 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
             }
         "#,
         |_, module, receipt, typed| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let explicit = module
                 .syntax
@@ -2888,7 +2922,7 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
                         ..exact
                     },
                 ] {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -3009,7 +3043,9 @@ fn interrupted_record_initialization_keeps_unreached_and_unsupported_shapes_sepa
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let role = typed.option_role().unwrap();
             let skipped = lower("skipSuffix");
@@ -3143,7 +3179,8 @@ fn named_flat_rebuild_stages_before_displacement_and_transfers_cleanup() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("rebuilt"))
                 .unwrap();
-            let lower = |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
+            let lower_raw = |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
+            let lower = |limits| lower_raw(limits).expect_finished("the body lowering finishes");
             let default = AnalysisLimits::default();
             let report = lower(default);
             let mir = report.mir().unwrap_or_else(|| {
@@ -3238,7 +3275,7 @@ fn named_flat_rebuild_stages_before_displacement_and_transfers_cleanup() {
                     ..exact
                 },
             ] {
-                let limited = lower(short);
+                let limited = lower_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -3304,13 +3341,16 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
             }
         "#,
         |_, module, receipt| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let bare = lower("movedField");
@@ -3322,7 +3362,7 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 check("movedField", depth).completion(),
                 Completion::SourceRejected
             );
-            let limited = check("movedFieldGrouped", depth);
+            let limited = check_raw("movedFieldGrouped", depth);
             crate::limit::assert_body_limit(&limited);
             for (name, code, site, related) in [
                 (

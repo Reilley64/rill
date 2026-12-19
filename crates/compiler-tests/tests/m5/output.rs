@@ -29,7 +29,8 @@ pub(super) fn programs(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
                 verify(index, &graph, &receipt);
             }
@@ -129,7 +130,8 @@ fn r01_r03_hello_world_moves_the_literal_into_log_and_startup_disposes_nothing()
         "output::r01_r03_hello_world_moves_the_literal_into_log_and_startup_disposes_nothing",
         HELLO_WORLD,
         |_, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             let mir = root.mir().unwrap();
@@ -154,7 +156,8 @@ fn r01_r03_a_borrowed_text_stays_owned_by_startup_and_is_dropped_by_it() {
         "output::r01_r03_a_borrowed_text_stays_owned_by_startup_and_is_dropped_by_it",
         "import std::log;\nlet s = \"x\";\nlog(&s);\n",
         |_, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             assert_eq!(
@@ -176,7 +179,8 @@ fn r01_r03_a_moved_text_leaves_nothing_for_startup_to_drop() {
         "output::r01_r03_a_moved_text_leaves_nothing_for_startup_to_drop",
         "import std::log;\nlet s = \"x\";\nlog(s);\n",
         |_, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             assert_eq!(
@@ -197,7 +201,8 @@ fn the_four_output_roots_lower_to_their_operations_in_order() {
         "output::the_four_output_roots_lower_to_their_operations_in_order",
         HELLO_WORLD,
         |_, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for (prefix, expected) in [
                 (
                     "implement log(text: string)",
@@ -251,7 +256,8 @@ fn the_log_string_root_sets_the_graph_depth() {
         "output::the_log_string_root_sets_the_graph_depth",
         HELLO_WORLD,
         |graph, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let mut depths = Vec::new();
             for (prefix, triple) in [
                 ("implement log(text: string)", (575, 126, 6)),
@@ -261,8 +267,9 @@ fn the_log_string_root_sets_the_graph_depth() {
             ] {
                 let root = output_root(&report, prefix);
                 let module = module_of(graph, root.site().module);
-                let targeted =
-                    lower_root(receipt, module, root.owner(), AnalysisLimits::default()).unwrap();
+                let targeted = lower_root(receipt, module, root.owner(), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked, "{prefix}");
                 assert_limits(receipt, module, root.owner(), &targeted, triple);
                 depths.push(triple.2);
@@ -291,7 +298,8 @@ fn startup_report<'g>(
         BodyOwner::Startup,
         AnalysisLimits::default(),
     )
-    .unwrap();
+    .unwrap()
+    .expect_finished("the root lowering finishes");
     (module, report)
 }
 
@@ -380,6 +388,7 @@ fn unsupported_output_siblings_stay_incomplete_at_their_call_and_only_the_diverg
                 crate::limit::assert_body_limit(&parent_report);
                 return;
             }
+            let parent_report = parent_report.expect_finished("the parent cap finishes");
             assert_eq!(parent_report.completion(), Completion::Incomplete, "{name}");
             assert_eq!(
                 parent_report.blocked_at().unwrap().span.bytes(),
@@ -468,7 +477,8 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
             if let Some(old) = old {
                 assert_old_targeted_cap(receipt, module, BodyOwner::Startup, old);
             }
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked, "{name}");
             let mir = root.mir().unwrap();
@@ -531,7 +541,8 @@ fn grouped_and_scoped_log_calls_add_depth_once_per_layer_and_keep_their_receipt(
                 "{name}"
             );
             assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(startup(&report).completion(), Completion::Checked, "{name}");
             let depth = |label: &str| GROUPED.iter().find(|row| row.0 == label).unwrap().2.2;
             assert_eq!(depth("literal group"), depth("literal") + 1);
@@ -678,7 +689,8 @@ fn append_hello_lowers_to_an_exclusive_borrow_a_call_and_an_append() {
         "output::append_hello_lowers_to_an_exclusive_borrow_a_call_and_an_append",
         &format!("{APPEND_IMPORTS}{APPEND_HELLO}"),
         |_, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             assert_eq!(root.completion(), Completion::Checked);
             assert_eq!(
@@ -796,7 +808,8 @@ fn code_after_a_panic_is_not_ownership_checked_and_grants_nothing() {
         &sources,
         |index, _, receipt| {
             let (name, source, blocker, expected) = AFTER_PANIC[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = startup(&report);
             if blocker.is_empty() {
                 assert_eq!(root.completion(), Completion::Checked, "{name}");
@@ -850,7 +863,8 @@ fn the_hello_prototype_pins_its_typed_cost_exact_and_one_short() {
                         max_depth: pinned.max_depth,
                     },
                     at,
-                );
+                )
+                .expect_finished("the run finishes");
                 assert_eq!(
                     exact.completion(),
                     compiler::analysis::typed::TypedCompletion::Checked

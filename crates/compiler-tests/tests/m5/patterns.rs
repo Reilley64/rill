@@ -36,8 +36,11 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &function(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let [text, scalar] = module
                 .declarations
                 .iter()
@@ -188,7 +191,8 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                 assert_eq!(finding.related.span.bytes(), b"input");
                 assert_eq!(finding.related.span.start(), read(b"(first) = input;"));
             };
-            let graph = analyze_ownership(receipt, default);
+            let graph =
+                analyze_ownership(receipt, default).expect_finished("the ownership run finishes");
             assert_eq!(graph.context(), receipt.context());
             assert_eq!(graph.test_mode(), request.test_mode);
             if let Some(normal) = &normal_context {
@@ -197,7 +201,6 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                 normal_context = Some(graph.context());
             }
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            assert!(graph.inventory_complete());
             rejected(graph.findings());
             let root = |name| {
                 graph
@@ -266,7 +269,7 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                         ..exact
                     },
                 ] {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -277,7 +280,9 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                 max_entries: stats.entries,
             };
             assert_eq!(
-                analyze_ownership(receipt, exact).completion(),
+                analyze_ownership(receipt, exact)
+                    .expect_finished("the ownership run finishes")
+                    .completion(),
                 GraphCompletion::SourceRejected
             );
             for short in [
@@ -300,14 +305,19 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                 },
             );
             crate::limit::assert_graph_limit(&shallow);
+            let known: Vec<_> = shallow
+                .as_limited()
+                .unwrap()
+                .known_roots()
+                .unwrap()
+                .collect();
             for name in ["groupedSource", "groupedPattern"] {
-                let root = shallow
-                    .roots()
-                    .iter()
-                    .find(|root| root.owner() == BodyOwner::Declaration(&function(name).id))
-                    .unwrap();
-                assert_eq!(root.ordinary_completion(), Completion::ResourceLimit);
-                assert!(root.ordinary_mir().is_none());
+                assert!(
+                    known
+                        .iter()
+                        .any(|root| root.owner() == BodyOwner::Declaration(&function(name).id)),
+                    "{name}"
+                );
             }
         },
     );
@@ -347,7 +357,8 @@ fn narrow_variant_early_exit_keeps_only_the_reached_owner() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().unwrap();
                     let module = graph.modules().iter().find(|m| m.key.path == file).unwrap();
                     let decl = module
@@ -363,7 +374,9 @@ fn narrow_variant_early_exit_keeps_only_the_reached_owner() {
                                 && d.id.kind == loader::DeclarationKind::Variant
                         })
                         .unwrap();
-                    let run = |limits| lower_body(&receipt, module, &decl.id, limits).unwrap();
+                    let run_raw = |limits| lower_body(&receipt, module, &decl.id, limits).unwrap();
+                    let run =
+                        |limits| run_raw(limits).expect_finished("the body lowering finishes");
                     let result = run(AnalysisLimits::default());
                     let mir = result
                         .mir()
@@ -387,7 +400,7 @@ fn narrow_variant_early_exit_keeps_only_the_reached_owner() {
                             (stats.entries, stats.max_depth),
                             (short[i].max_entries, short[i].max_depth)
                         );
-                        let exhausted = run(short[i]);
+                        let exhausted = run_raw(short[i]);
                         crate::limit::assert_body_limit(&exhausted);
                     }
                 }
@@ -417,7 +430,8 @@ fn owned_narrow_variant_keeps_other_storage_routes_incomplete() {
     "#,
         |_, module, receipt| {
             let limits = AnalysisLimits::default();
-            let graph = analyze_ownership(receipt, limits);
+            let graph =
+                analyze_ownership(receipt, limits).expect_finished("the ownership run finishes");
             for name in [
                 "borrowed",
                 "groupedInput",
@@ -433,7 +447,9 @@ fn owned_narrow_variant_keeps_other_storage_routes_incomplete() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report = lower_body(receipt, module, &decl.id, limits).unwrap();
+                let report = lower_body(receipt, module, &decl.id, limits)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 let root = graph
@@ -445,7 +461,7 @@ fn owned_narrow_variant_keeps_other_storage_routes_incomplete() {
                 assert!(root.ordinary_mir().is_none());
             }
             assert!(graph.findings().is_empty());
-            let run = |name: &str, limits| {
+            let run_raw = |name: &str, limits| {
                 let decl = module
                     .declarations
                     .iter()
@@ -453,13 +469,16 @@ fn owned_narrow_variant_keeps_other_storage_routes_incomplete() {
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
             };
+            let run = |name: &str, limits| {
+                run_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let tight = AnalysisLimits {
                 max_depth: run("borrowed", limits).statistics().max_depth,
                 ..limits
             };
             assert_eq!(run("borrowed", tight).completion(), Completion::Incomplete);
             for name in ["groupedInput", "groupedChild"] {
-                let short = run(name, tight);
+                let short = run_raw(name, tight);
                 crate::limit::assert_body_limit(&short);
             }
         },
@@ -559,6 +578,7 @@ fn constructed_nested_record_pattern_cleans_named_binding_on_option_exits() {
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             let field = |name| {
                 &module
@@ -775,8 +795,11 @@ fn owned_record_binding_transfers_fields_and_cleans_the_remainder() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let field = |name| {
                 module
@@ -880,7 +903,7 @@ fn owned_record_binding_transfers_fields_and_cleans_the_remainder() {
                     ..limits
                 },
             ] {
-                let limited = check("unpack", short);
+                let limited = check_raw("unpack", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -1044,13 +1067,16 @@ fn shared_record_binding_uses_canonical_fields_and_retains_backing() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let check = |name| lower(name, AnalysisLimits::default());
             let forwarded = check("forward");
@@ -1120,7 +1146,7 @@ fn shared_record_binding_uses_canonical_fields_and_retains_backing() {
                     ..limits
                 },
             ] {
-                let limited = lower("forward", short);
+                let limited = lower_raw("forward", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let ignored = check("ignores");
@@ -1272,6 +1298,7 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             let report = lower("unpack");
             let flat = AnalysisLimits {
@@ -1279,7 +1306,9 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
                 max_entries: 1200,
                 ..AnalysisLimits::default()
             };
-            let bounded = lower_body(receipt, module, &declaration("unpack").id, flat).unwrap();
+            let bounded = lower_body(receipt, module, &declaration("unpack").id, flat)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(bounded.completion(), Completion::Checked);
             assert!(bounded.mir().is_some());
             let mir = report
@@ -1332,8 +1361,9 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
                 max_entries: report.statistics().entries,
                 ..AnalysisLimits::default()
             };
-            let check =
+            let check_raw =
                 |limits| lower_body(receipt, module, &declaration("unpack").id, limits).unwrap();
+            let check = |limits| check_raw(limits).expect_finished("the body lowering finishes");
             assert!(check(limits).mir().is_some());
             for short in [
                 AnalysisLimits {
@@ -1345,7 +1375,7 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
                     ..limits
                 },
             ] {
-                let limited = check(short);
+                let limited = check_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -1531,13 +1561,16 @@ fn fresh_exclusive_tuple_pattern_keeps_the_original_restriction() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let check = |name| lower(name, AnalysisLimits::default());
             let copies = check("copies");
@@ -1616,7 +1649,7 @@ fn fresh_exclusive_tuple_pattern_keeps_the_original_restriction() {
                     ..limits
                 },
             ] {
-                let limited = lower("resumes", short);
+                let limited = lower_raw("resumes", short);
                 crate::limit::assert_body_limit(&limited);
             }
             assert!(
@@ -1757,13 +1790,16 @@ fn explicit_exclusive_tuple_pattern_reborrow_suspends_the_named_parent() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let check = |name| lower(name, AnalysisLimits::default());
             let resumes = check("resumes");
@@ -1822,7 +1858,7 @@ fn explicit_exclusive_tuple_pattern_reborrow_suspends_the_named_parent() {
                     ..limits
                 },
             ] {
-                let limited = lower("resumes", short);
+                let limited = lower_raw("resumes", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let incoming = check("incoming");
@@ -1980,13 +2016,16 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let check = |name| lower(name, AnalysisLimits::default());
             for name in ["tupleForward", "recordForward", "throughParameter"] {
@@ -2171,7 +2210,7 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
                     ..limits
                 },
             ] {
-                let limited = lower("tupleForward", short);
+                let limited = lower_raw("tupleForward", short);
                 crate::limit::assert_body_limit(&limited);
             }
             for (name, code, site, related) in [
@@ -2301,7 +2340,10 @@ fn nested_exclusive_patterns_keep_the_incoming_parent_suspended() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let incoming = lower("incoming", default);
             let mir = incoming
@@ -2455,7 +2497,7 @@ fn nested_exclusive_patterns_keep_the_incoming_parent_suspended() {
                     ..exact
                 },
             ] {
-                let report = lower("resumes", short);
+                let report = lower_raw("resumes", short);
                 crate::limit::assert_body_limit(&report);
             }
         },
@@ -2509,13 +2551,16 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let declaration = module
                     .declarations
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let unpack = lower("unpack", default);
@@ -2765,7 +2810,7 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
                 ..default
             };
             assert!(lower("depthBare", depth).mir().is_some());
-            let grouped = lower("depthGrouped", depth);
+            let grouped = lower_raw("depthGrouped", depth);
             crate::limit::assert_body_limit(&grouped);
             for short in [
                 AnalysisLimits {
@@ -2777,7 +2822,7 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
                     ..exact
                 },
             ] {
-                let report = lower("unpack", short);
+                let report = lower_raw("unpack", short);
                 crate::limit::assert_body_limit(&report);
             }
         },
@@ -2852,7 +2897,8 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 if matches!(name, "reuse" | "partial")
                     && report.completion() == Completion::SourceRejected
                 {
@@ -3150,8 +3196,9 @@ fn named_owned_record_pattern_transfers_whole_child() {
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
-                let report =
-                    lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+                let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 let evidence = format!(
                     "{mode}: {name}: M4 receipt; M5 {:?}, MIR={}, blocker={:?}, findings={:?}",
                     report.completion(),
@@ -3342,13 +3389,16 @@ fn whole_record_child_preflight_counts_grouped_sources() {
         }
     "#,
         |_, module, receipt| {
-            let lower = |name: &str, limits| {
+            let lower_raw = |name: &str, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name: &str, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let bare = lower("bare", default);
@@ -3364,7 +3414,7 @@ fn whole_record_child_preflight_counts_grouped_sources() {
             };
             assert!(lower("bare", limits).mir().is_some());
             for name in ["grouped", "constructed"] {
-                let short = lower(name, limits);
+                let short = lower_raw(name, limits);
                 crate::limit::assert_body_limit(&short);
             }
         },
@@ -3407,13 +3457,16 @@ fn named_owned_tuple_pattern_transfers_whole_child() {
         |request, module, receipt| {
             let default = AnalysisLimits::default();
             let mode = if request.test_mode { "test" } else { "normal" };
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|decl| decl.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             for (name, expected) in [
                 ("exported", Completion::Checked),
@@ -3574,7 +3627,7 @@ fn named_owned_tuple_pattern_transfers_whole_child() {
                         ..exact
                     },
                 ] {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -3627,13 +3680,16 @@ fn grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreacha
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let declaration = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &declaration.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let report = lower("grouped", default);
@@ -3728,7 +3784,7 @@ fn grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreacha
                     ..exact
                 },
             ] {
-                let bounded = lower("grouped", short);
+                let bounded = lower_raw("grouped", short);
                 crate::limit::assert_body_limit(&bounded);
             }
 
@@ -3739,7 +3795,7 @@ fn grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreacha
                 ..default
             };
             assert!(lower("bareInner", depth).mir().is_some());
-            let limited = lower("groupedInner", depth);
+            let limited = lower_raw("groupedInner", depth);
             crate::limit::assert_body_limit(&limited);
 
             let moved = lower("movedInConstantDeadBranch", default);
@@ -3860,13 +3916,16 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let check = |name| lower(name, AnalysisLimits::default());
             for name in ["view", "mixed", "aliasEnds", "ignores"] {
@@ -4011,7 +4070,7 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
                     ..limits
                 },
             ] {
-                let limited = lower("view", short);
+                let limited = lower_raw("view", short);
                 crate::limit::assert_body_limit(&limited);
             }
             for (name, site) in [
@@ -4090,13 +4149,16 @@ fn shared_tuple_binding_copies_scalars_and_borrows_string_members() {
             }
         "#,
         |_, module, receipt| {
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let check = |name| lower(name, AnalysisLimits::default());
             let view = check("view");
@@ -4149,7 +4211,7 @@ fn shared_tuple_binding_copies_scalars_and_borrows_string_members() {
                     ..limits
                 },
             ] {
-                let limited = lower("view", short);
+                let limited = lower_raw("view", short);
                 crate::limit::assert_body_limit(&limited);
             }
             let ignored = check("ignores");

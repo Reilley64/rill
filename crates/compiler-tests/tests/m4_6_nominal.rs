@@ -1,13 +1,13 @@
 #[path = "support/limit.rs"]
 mod limit;
 
-use compiler::analysis::generics::{GenericReport, analyze_generics};
+use compiler::analysis::generics::{GenericReport, LimitedGeneric, analyze_generics};
 use compiler::analysis::ordinary::analyze_ordinary;
 use compiler::analysis::scalars::data::{ArgumentOrigin, DataExpression};
 use compiler::analysis::scalars::{
     BodyOwner, NodeFactKind, ScalarFailureKind, ScalarFindingKind, ScalarUnsupported,
 };
-use compiler::analysis::{AnalysisLimits, FindingKind, TypeTerm, Unsupported};
+use compiler::analysis::{AnalysisLimits, FindingKind, Run, TypeTerm, Unsupported};
 use compiler::loader::{Limits, Module, Prelude, Request, Selector, load};
 use compiler::parser::NodeKind;
 use std::collections::BTreeMap;
@@ -32,6 +32,20 @@ fn inspect_with_limits(
     companions: &[(&str, &str)],
     limits: AnalysisLimits,
     check: impl FnOnce(&Module, &GenericReport<'_>),
+) {
+    inspect_run(source, companions, limits, |module, run| {
+        check(
+            module,
+            run.as_finished().expect("the generics run finishes"),
+        );
+    });
+}
+
+fn inspect_run(
+    source: &str,
+    companions: &[(&str, &str)],
+    limits: AnalysisLimits,
+    check: impl FnOnce(&Module, &Run<GenericReport<'_>, LimitedGeneric>),
 ) {
     let fixture = Fixture(std::env::temp_dir().join(format!(
         "rill-m4-6-nominal-{}-{}",
@@ -69,7 +83,8 @@ fn inspect_with_limits(
         limits: Limits::default(),
     })
     .unwrap();
-    let ordinary = analyze_ordinary(&graph, AnalysisLimits::default());
+    let ordinary = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
     let report = analyze_generics(&ordinary, limits);
     let module = graph
         .modules()
@@ -240,7 +255,7 @@ fn a_repeating_default_is_pending_but_a_growing_application_exhausts_depth() {
             assert!(report.findings().is_empty());
         },
     );
-    inspect_with_limits(
+    inspect_run(
         "type Cell<A> = { value: A }; type Grow<A, B = Grow<Cell<A>>> = { marker: bool };
          let c: Grow<bool> = Grow { marker: true };",
         &[],
@@ -248,16 +263,7 @@ fn a_repeating_default_is_pending_but_a_growing_application_exhausts_depth() {
             max_depth: 24,
             ..AnalysisLimits::default()
         },
-        |module, report| {
-            limit::assert_generics_limit(report);
-            assert!(report.body(module, BodyOwner::Startup).unwrap().is_none());
-            assert!(
-                !report
-                    .annotations()
-                    .obligations()
-                    .any(|o| o.reason == Unsupported::RecursiveDefault)
-            );
-        },
+        |_, report| limit::assert_generics_limit(report),
     );
 }
 

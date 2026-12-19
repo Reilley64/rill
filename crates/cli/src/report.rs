@@ -1,4 +1,4 @@
-use crate::check::Diagnostic;
+use crate::check::{Diagnostic, DriverError};
 use crate::driver::{Ending, Expectation, Impossible, Operands, Outcome, Report, Value};
 use compiler::source::Span;
 use std::collections::BTreeMap;
@@ -12,12 +12,11 @@ pub struct Located {
 pub fn render(expectations: &[Expectation], report: &Report) -> String {
     let mut text = String::new();
     if let Ending::Impossible(reason) = report.ending {
-        let _ = writeln!(
-            text,
-            "rill: the test program's records cannot be correct: {}; this is a tool failure, not a test result",
+        return DriverError::internal(format!(
+            "the test program's records cannot be correct: {}; this is a tool failure, not a test result",
             describe(reason)
-        );
-        return text;
+        ))
+        .text();
     }
     for (expectation, outcome) in expectations.iter().zip(&report.results) {
         let Expectation {
@@ -105,20 +104,11 @@ pub fn jsonl_run(
     let discovered = expectations.len();
     if let Ending::Impossible(reason) = report.ending {
         let reason = describe(reason);
-        records.tool_failure(&format!(
-            "the test program's records cannot be correct: {reason}"
-        ));
-        records.summary(&Summary {
-            phase: "driver",
-            outcome: "failed",
-            exact: false,
-            counts: Counts {
-                discovered,
-                ..Counts::default()
-            },
-            reason: Some(&reason),
-            unrecorded: None,
-        });
+        records.driver_failure(
+            &format!("the test program's records cannot be correct: {reason}"),
+            &reason,
+            discovered,
+        );
         return records.finish();
     }
     for (place, outcome) in located.iter().zip(&report.results) {
@@ -156,6 +146,12 @@ pub fn jsonl_run(
         reason: reason.as_deref(),
         unrecorded: reason.as_ref().and_then(|_| located.get(next)),
     });
+    records.finish()
+}
+
+pub fn jsonl_tool_failure(run_id: String, message: &str) -> String {
+    let mut records = Records::new(run_id);
+    records.driver_failure(message, message, 0);
     records.finish()
 }
 
@@ -322,6 +318,21 @@ impl Records {
             "{{\"expression\":{},\"role\":\"{role}\",\"status\":\"captured\"{location},\"type\":\"i32\",\"rendered\":\"{value}\"}}",
             quoted(&expression)
         )
+    }
+
+    fn driver_failure(&mut self, message: &str, reason: &str, discovered: usize) {
+        self.tool_failure(message);
+        self.summary(&Summary {
+            phase: "driver",
+            outcome: "failed",
+            exact: false,
+            counts: Counts {
+                discovered,
+                ..Counts::default()
+            },
+            reason: Some(reason),
+            unrecorded: None,
+        });
     }
 
     fn tool_failure(&mut self, message: &str) {
@@ -497,7 +508,31 @@ mod tests {
         let report = report(&[Outcome::Pass], Ending::Impossible(Impossible::Malformed));
         assert_eq!(
             render(&expectations(), &report),
-            "rill: the test program's records cannot be correct: a line is not a record; this is a tool failure, not a test result\n"
+            "error[R9000]: the test program's records cannot be correct: a line is not a record; this is a tool failure, not a test result\n"
+        );
+    }
+
+    #[test]
+    fn a_report_prints_every_pass_and_every_failure_and_no_omission_line() {
+        let report = report(
+            &[Outcome::Fail(None), Outcome::Pass, Outcome::Fail(None)],
+            Ending::Complete,
+        );
+        assert_eq!(
+            render(&expectations(), &report),
+            "a.rill:1:8: fail: e1\na.rill:2:8: pass\na.rill:3:8: fail: e3\nrill: 3 discovered, 3 evaluated, 1 passed, 2 failed\n"
+        );
+    }
+
+    #[test]
+    fn an_internal_failure_of_the_driver_writes_one_tool_failure_and_a_failed_summary() {
+        let records = lines(&jsonl_tool_failure("r".to_owned(), "a finding"));
+        assert_eq!(
+            records,
+            [
+                r#"{"schemaVersion":1,"runId":"r","sequence":"1","kind":"toolFailure","context":null,"failure":{"code":"R9000","message":"a finding","phase":"driver","analysisTrusted":false}}"#,
+                r#"{"schemaVersion":1,"runId":"r","sequence":"2","kind":"summary","context":null,"summary":{"operation":"test","phase":"driver","outcome":"failed","analysisComplete":true,"reportComplete":false,"countsExact":false,"counts":{"errors":"0","warnings":"0","expectationsDiscovered":"0","expectationsEvaluated":"0","expectationsPassed":"0","expectationsFailed":"0","omittedPrimaryReports":"0"},"reason":"a finding"}}"#,
+            ]
         );
     }
 

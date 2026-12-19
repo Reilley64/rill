@@ -110,7 +110,8 @@ function textBind(): void { let view = &named(); }
                         max_depth,
                     },
                     |limits| analyze_typed(&graph, limits),
-                );
+                )
+                .expect_finished("the run finishes");
                 assert_eq!(exact.completion(), TypedCompletion::Checked);
                 crate::limit::assert_stats(
                     &exact,
@@ -191,16 +192,19 @@ fn the_summary_table_reserves_exactly_one_entry_per_declaration() {
         .entries;
     let mut stops = std::collections::BTreeSet::from([total]);
     for max_entries in 0..total {
-        let failure = check_declarations(
+        let result = check_declarations(
             &types,
             contracts(),
             AnalysisLimits {
                 max_entries,
                 ..unlimited
             },
-        )
-        .unwrap_err();
-        stops.insert(failure.statistics.entries);
+        );
+        stops.insert(
+            crate::limit::assert_failure_limit(&result)
+                .statistics()
+                .entries,
+        );
     }
     let stops: Vec<_> = stops.into_iter().collect();
     let reserves: Vec<_> = stops.windows(2).map(|pair| pair[1] - pair[0]).collect();

@@ -1,10 +1,11 @@
 use super::{NOT_WRITABLE, Workspace, stderr};
+use compiler::parser::ParseLimits;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 const LOG: &str = "import std::log;\n";
@@ -43,7 +44,7 @@ fn expect_true_and_expect_add_2_3_eq_5_exit_0() {
 }
 
 #[test]
-fn every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_status_0() {
+fn t07_every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_status_0() {
     let workspace = Workspace::new("test-pass-three");
     let source = format!("{ADD}expect true;\nexpect add(2, 3) == 5;\nexpect add(1, 1) == 2;\n");
     let (entry, output) = rill_test(&workspace, &source);
@@ -60,7 +61,7 @@ fn every_expectation_of_one_program_passing_gives_one_pass_each_a_summary_and_st
 }
 
 #[test]
-fn a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
+fn t09_a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
     let workspace = Workspace::new("test-e2");
     let before = workspace.files();
     let (entry, output) = rill_test(&workspace, "expect false;\nexpect true;\n");
@@ -92,7 +93,7 @@ fn a_false_expectation_and_a_true_one_give_one_failure_one_pass_and_status_1() {
 }
 
 #[test]
-fn a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill_test() {
+fn t01_a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill_test() {
     let workspace = Workspace::new("test-startup-log");
     let source = format!("{LOG}log(\"startup\");\nexpect true;\n");
     let entry = workspace.entry("main.rill", &source);
@@ -106,7 +107,7 @@ fn a_program_whose_startup_calls_log_leaves_standard_output_empty_under_rill_tes
 }
 
 #[test]
-fn an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_nothing_runs() {
+fn t10_an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_nothing_runs() {
     let workspace = Workspace::new("test-unsupported");
     let source = format!("{LOG}log(\"startup\");\n{SUB}expect sub(3, 1) == 2;\n");
     let entry = workspace.entry("main.rill", &source);
@@ -125,7 +126,7 @@ fn an_expectation_calling_a_function_with_subtraction_is_r0605_at_its_site_and_n
 }
 
 #[test]
-fn an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_nothing_runs() {
+fn t10_an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_nothing_runs() {
     let workspace = Workspace::new("test-unsupported-match");
     let source = format!(
         "{LOG}log(\"startup\");\nfunction pick(n: i32): i32 {{\n  return match (n) {{\n    0 => 1,\n    _ => 2,\n  }};\n}}\nexpect pick(0) == 1;\n"
@@ -146,7 +147,7 @@ fn an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_noth
 }
 
 #[test]
-fn an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() {
+fn t10_an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() {
     let workspace = Workspace::new("test-invocation");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
     let before = workspace.files();
@@ -155,7 +156,6 @@ fn an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() 
         vec!["test", "--unknown", &entry],
         vec!["test", &entry, "--unknown"],
         vec!["test", "--color", "auto", &entry],
-        vec!["test", "--max-diagnostics", "5", &entry],
         vec!["test", "--check-allocations", &entry],
     ] {
         let output = workspace.rill(&args);
@@ -166,7 +166,7 @@ fn an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() 
             stderr(&output)
         );
         assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
-        assert!(stderr(&output).starts_with("rill: "), "{args:?}");
+        assert!(stderr(&output).starts_with("error[R0603]: "), "{args:?}");
         assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
         workspace.assert_no_scratch();
         assert_eq!(workspace.files(), before);
@@ -196,7 +196,7 @@ fn the_report_names_each_expectation_by_its_source_location_and_text_across_two_
 }
 
 #[test]
-fn a_failed_top_level_equality_of_i32_reports_left_and_right_from_its_one_evaluation() {
+fn t02_a_failed_top_level_equality_of_i32_reports_left_and_right_from_its_one_evaluation() {
     let workspace = Workspace::new("test-operands");
     let source = format!(
         "{LOG}{ADD}function seen(n: i32): i32 {{ log(\"seen\"); return n; }}\nexpect add(2, 2) == 5;\nexpect seen(7) == seen(8);\nexpect add(2, 3) == 5;\n"
@@ -272,6 +272,39 @@ fn a_panicking_expectation_ends_the_run_early_and_names_the_first_expectation_wi
 
 const BUDGET: &str = r#""previewBudget":{"maxDepth":"4","maxChildren":"8","maxRenderedBytes":"4096"},"previewIncomplete":false"#;
 
+fn run_python_tool(arguments: &[&str]) -> Output {
+    Command::new("mise")
+        .args(["exec", "--", "uv"])
+        .args(arguments)
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .output()
+        .expect("run mise exec -- uv")
+}
+
+fn validate_report(report: &Path) {
+    static ENVIRONMENT: OnceLock<()> = OnceLock::new();
+    ENVIRONMENT.get_or_init(|| {
+        let synced = run_python_tool(&["sync", "--project", "tools/python", "--locked"]);
+        assert!(synced.status.success(), "uv sync: {}", stderr(&synced));
+    });
+    let report = report.to_str().expect("a report path is UTF-8");
+    let checked = run_python_tool(&[
+        "run",
+        "--project",
+        "tools/python",
+        "--locked",
+        "--no-sync",
+        "python",
+        "tools/validate_report_jsonl.py",
+        report,
+    ]);
+    assert!(
+        checked.status.success(),
+        "{report} does not match docs/diagnostic-report.schema.json:\n{}",
+        stderr(&checked)
+    );
+}
+
 struct Jsonl {
     entry: String,
     output: Output,
@@ -288,7 +321,11 @@ fn rill_test_jsonl(workspace: &Workspace, source: &str) -> Jsonl {
         "report.jsonl",
         &entry,
     ]);
-    let written = fs::read_to_string(workspace.work.join("report.jsonl")).unwrap_or_default();
+    let report = workspace.work.join("report.jsonl");
+    if report.exists() {
+        validate_report(&report);
+    }
+    let written = fs::read_to_string(&report).unwrap_or_default();
     let lines = written.lines().map(str::to_owned).collect();
     Jsonl {
         entry,
@@ -378,6 +415,25 @@ fn summary(phase: &str, outcome: &str, counts: &str, extra: &str) -> String {
     format!(
         "\"summary\":{{\"operation\":\"test\",\"phase\":\"{phase}\",\"outcome\":\"{outcome}\",\"analysisComplete\":true,\"reportComplete\":true,\"countsExact\":true,{counts}{extra}}}"
     )
+}
+
+#[test]
+fn a_run_stopped_by_a_loader_limit_leaves_an_empty_report_that_validates() {
+    let workspace = Workspace::new("test-jsonl-loader-limit");
+    let depth = ParseLimits::default().max_nesting + 1;
+    let source = format!("let x = {}1i32{};\n", "(".repeat(depth), ")".repeat(depth));
+    let run = rill_test_jsonl(&workspace, &source);
+    assert_eq!(run.output.status.code(), Some(3), "{}", stderr(&run.output));
+    assert!(run.output.stdout.is_empty(), "{:?}", run.output);
+    assert!(
+        stderr(&run.output).contains("the loader limit"),
+        "{}",
+        stderr(&run.output)
+    );
+    let report = workspace.work.join("report.jsonl");
+    assert!(report.exists());
+    assert_eq!(fs::metadata(&report).unwrap().len(), 0);
+    validate_report(&report);
 }
 
 #[test]
@@ -637,7 +693,6 @@ fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_c
         ],
         vec!["test", "--report-format", "jsonl", "--report-file"],
         vec!["test", "--color", "never", &entry],
-        vec!["test", "--max-diagnostics", "5", &entry],
         vec![
             "test",
             "--report-format",
@@ -657,7 +712,7 @@ fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_c
         );
         assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
         assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
-        assert!(stderr(&output).starts_with("rill: "), "{args:?}");
+        assert!(stderr(&output).starts_with("error[R0603]: "), "{args:?}");
         workspace.assert_no_scratch();
         assert_eq!(workspace.files(), before, "{args:?}");
     }
@@ -671,6 +726,7 @@ fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_c
         &passing,
     ]);
     assert_eq!(control.status.code(), Some(0), "{}", stderr(&control));
+    validate_report(&workspace.work.join("report.jsonl"));
 }
 
 #[test]
@@ -689,6 +745,7 @@ fn a_report_file_that_is_the_entry_a_toolchain_file_or_a_directory_exits_2_and_c
         &entry,
     ]);
     assert_eq!(control.status.code(), Some(0), "{}", stderr(&control));
+    validate_report(&workspace.work.join("report.jsonl"));
     for sink in [
         entry.clone(),
         workspace.identity(&entry),
@@ -840,7 +897,7 @@ fn expectation_places(lines: &[String]) -> Vec<(String, String)> {
 }
 
 #[test]
-fn results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_records() {
+fn t08_results_follow_test_order_across_two_modules_and_the_summary_counts_are_the_records() {
     let workspace = Workspace::new("test-jsonl-two-modules");
     workspace.entry(
         "lib.rill",
@@ -1003,7 +1060,7 @@ fn assert_has_no_record_at(report: &str, place: &str) {
 }
 
 #[test]
-fn a_pass_then_an_i32_overflow_panic_then_a_third_expectation_ends_early_with_one_pass() {
+fn t04_a_pass_then_an_i32_overflow_panic_then_a_third_expectation_ends_early_with_one_pass() {
     let workspace = Workspace::new("test-overflow-panic");
     let source = format!("{ADD}expect add(1, 2) == 3;\n{OVERFLOW}expect true;\n");
     let (entry, output) = rill_test(&workspace, &source);
@@ -1200,7 +1257,7 @@ const ALPHA: &str = "export function one(): i32 { return 1; }\nexpect one() == 1
 const BETA: &str = "export function two(): i32 { return 2; }\nexpect two() == 3;\nexpect true;\n";
 
 #[test]
-fn the_report_order_is_the_same_whichever_order_the_entry_imports_two_modules() {
+fn t03_the_report_order_is_the_same_whichever_order_the_entry_imports_two_modules() {
     let workspace = Workspace::new("test-import-orders");
     workspace.entry("alpha.rill", ALPHA);
     workspace.entry("beta.rill", BETA);
@@ -1231,7 +1288,7 @@ fn the_report_order_is_the_same_whichever_order_the_entry_imports_two_modules() 
 }
 
 #[test]
-fn an_expectation_that_is_not_a_bool_is_a_source_finding_with_status_1_and_nothing_run() {
+fn t10_an_expectation_that_is_not_a_bool_is_a_source_finding_with_status_1_and_nothing_run() {
     let workspace = Workspace::new("test-finding");
     let before = workspace.files();
     let (entry, output) = rill_test(&workspace, "expect true;\nexpect 1u8;\n");
@@ -1248,6 +1305,132 @@ fn an_expectation_that_is_not_a_bool_is_a_source_finding_with_status_1_and_nothi
     workspace.assert_no_scratch();
 }
 
+const FAILURES: usize = 25;
+const LIMIT: usize = 20;
+
+fn omitted(count: usize, limit: usize) -> String {
+    format!("rill: {count} more reports omitted; the limit is {limit}\n")
+}
+
+fn failures_between_passes() -> String {
+    let mut source = String::from("expect true;\n");
+    for _ in 0..FAILURES {
+        source.push_str("expect false;\n");
+    }
+    source.push_str("expect true;\n");
+    source
+}
+
+fn full_report(identity: &str) -> String {
+    let mut text = format!("{identity}:1:8: pass\n");
+    for line in 2..2 + FAILURES {
+        text.push_str(&format!("{identity}:{line}:8: fail: false\n"));
+    }
+    let last = FAILURES + 2;
+    text.push_str(&format!("{identity}:{last}:8: pass\n"));
+    text.push_str(&format!(
+        "rill: {} discovered, {} evaluated, 2 passed, {FAILURES} failed\n",
+        FAILURES + 2,
+        FAILURES + 2
+    ));
+    text
+}
+
+#[test]
+fn the_human_report_prints_every_failed_expectation_and_no_omission_line() {
+    let workspace = Workspace::new("test-limit-default");
+    let (entry, output) = rill_test(&workspace, &failures_between_passes());
+    let identity = workspace.identity(&entry);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), full_report(&identity));
+    assert!(!stderr(&output).contains("more reports omitted"));
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn max_diagnostics_is_an_unknown_option_that_checks_nothing() {
+    let workspace = Workspace::new("test-max-diagnostics-unknown");
+    let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
+    let before = workspace.files();
+    let jsonl = ["--report-format", "jsonl", "--report-file", "report.jsonl"];
+    let mut with_report = vec!["test"];
+    with_report.extend(jsonl);
+    with_report.extend(["--max-diagnostics", "5", &entry]);
+    for args in [
+        vec!["test", "--max-diagnostics", "5", &entry],
+        vec!["test", "--max-diagnostics", &entry],
+        with_report,
+    ] {
+        let output = workspace.rill(&args);
+        let control = workspace.rill(&["test", "--frobnicate", "x", &entry]);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        assert_eq!(stderr(&output), stderr(&control), "{args:?}");
+        assert!(stderr(&output).starts_with("error[R0603]: "), "{args:?}");
+        assert!(
+            !stderr(&output).contains("--max-diagnostics"),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
+    }
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_jsonl_report_and_the_human_report_each_keep_every_failed_expectation() {
+    let workspace = Workspace::new("test-limit-jsonl-keeps");
+    let entry = workspace.entry("main.rill", &failures_between_passes());
+    let output = workspace.rill(&[
+        "test",
+        "--report-format",
+        "jsonl",
+        "--report-file",
+        "report.jsonl",
+        &entry,
+    ]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(
+        stderr(&output),
+        full_report(&workspace.identity(&entry)),
+        "{}",
+        stderr(&output)
+    );
+    let report = workspace.work.join("report.jsonl");
+    validate_report(&report);
+    let records = fs::read_to_string(&report).unwrap();
+    assert_eq!(
+        records.matches("\"status\":\"failed\"").count(),
+        FAILURES,
+        "{records}"
+    );
+}
+
+#[test]
+fn refusing_findings_stop_at_twenty_and_say_how_many_they_omitted() {
+    let workspace = Workspace::new("test-limit-findings");
+    let source = "expect 1u8;\n".repeat(FAILURES);
+    let entry = workspace.entry("main.rill", &source);
+    let before = workspace.files();
+    let output = workspace.rill(&["test", &entry]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let report = stderr(&output);
+    assert_eq!(report.matches("error[R0101]").count(), LIMIT, "{report}");
+    assert!(
+        report.ends_with(&omitted(FAILURES - LIMIT, LIMIT)),
+        "{report}"
+    );
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
 fn failing_cc(workspace: &Workspace) -> String {
     let directory = workspace.work.join("fake-bin");
     fs::create_dir_all(&directory).unwrap();
@@ -1258,7 +1441,30 @@ fn failing_cc(workspace: &Workspace) -> String {
 }
 
 #[test]
-fn a_build_that_fails_exits_1_and_runs_no_test() {
+fn a_test_program_that_cannot_be_started_exits_1_as_an_io_failure_and_leaves_no_scratch() {
+    let workspace = Workspace::new("test-program-not-executable");
+    let entry = workspace.entry("main.rill", "expect false;\n");
+    let before = workspace.files();
+    let directory = workspace.work.join("fake-bin");
+    fs::create_dir_all(&directory).unwrap();
+    let cc = directory.join("cc");
+    fs::write(&cc, "#!/bin/sh\n: > \"$2\"\n").unwrap();
+    fs::set_permissions(&cc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let path = directory.into_os_string().into_string().unwrap();
+    let output = workspace.command(&workspace.rill, &["test", &entry], Some(&path));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        stderr(&output),
+        "error[R0604]: cannot run the test program: Permission denied (os error 13)\n"
+    );
+    workspace.assert_no_scratch();
+    fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
+    assert_eq!(workspace.files(), before);
+}
+
+#[test]
+fn t10_a_build_that_fails_exits_1_and_runs_no_test() {
     let workspace = Workspace::new("test-build-fails");
     let entry = workspace.entry("main.rill", "expect false;\n");
     let path = failing_cc(&workspace);
@@ -1267,12 +1473,12 @@ fn a_build_that_fails_exits_1_and_runs_no_test() {
         (
             "a cc that fails",
             path.as_str(),
-            "rill: cc failed to link the program (exit status: 1)\nlink error\n",
+            "error[R0604]: cc failed to link the program (exit status: 1)\nlink error\n",
         ),
         (
             "no cc",
             "",
-            "rill: cannot run cc: No such file or directory (os error 2)\n",
+            "error[R0602]: cannot run cc: No such file or directory (os error 2)\n",
         ),
     ] {
         let output = workspace.command(&workspace.rill, &["test", &entry], Some(path));
@@ -1336,8 +1542,8 @@ fn rill_tests_own_errors_reach_standard_error_when_standard_output_is_closed() {
         (&["test", &unsupported], 1, "R0605"),
         (&["test", &finding], 1, "R0101"),
         (&["test", absent.to_str().unwrap()], 2, "absent.rill"),
-        (&["test"], 2, "rill: test expects an entry path"),
-        (&["test", &finding, "extra"], 2, "rill: "),
+        (&["test"], 2, "error[R0603]: test expects an entry path"),
+        (&["test", &finding, "extra"], 2, "error[R0603]: "),
     ];
     for (args, status, text) in cases {
         let output = workspace.command_with_closed(&workspace.rill, args, &[1]);

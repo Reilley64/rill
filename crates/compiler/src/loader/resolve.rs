@@ -98,6 +98,7 @@ pub(super) fn load(
             ownership_archive,
             collection_links: executable.map(installed::CollectionLinks::capture),
         }),
+        Err(error) if error.kind == FaultKind::Limit => Err(error),
         Err(mut error) => {
             error.findings.append(&mut engine.findings);
             error.findings.sort_by(|a, b| {
@@ -481,7 +482,7 @@ impl Engine {
             && Some(bytes.as_slice()) != self.installed.map(|profile| profile.error_storage().1)
         {
             let mut error = failure(
-                FailureKind::InvalidRequest,
+                FailureKind::InstallationUnavailable,
                 "installed error storage differs from toolchain pin",
             );
             error.path = Some(path.clone());
@@ -490,7 +491,7 @@ impl Engine {
         let ownership_archive = if let Some((path, bytes)) = archive {
             if Some(bytes.as_slice()) != installed::OWNERSHIP_ARCHIVE {
                 let mut error = failure(
-                    FailureKind::InvalidRequest,
+                    FailureKind::InstallationUnavailable,
                     "installed ownership archive differs from toolchain pin",
                 );
                 error.path = Some(path);
@@ -535,7 +536,7 @@ impl Engine {
         Ok(())
     }
 
-    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Failure {
+    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Fault {
         if let Err(changed) = self.host.replay(
             self.request.limits,
             self.modules
@@ -547,7 +548,7 @@ impl Engine {
             return changed;
         }
         let mut error = failure(
-            FailureKind::InvalidRequest,
+            FailureKind::InstallationUnavailable,
             "installed source differs from toolchain pin",
         );
         error.path = Some(path);
@@ -1425,7 +1426,7 @@ fn finding(
     })
 }
 
-fn rejected(mut findings: Vec<Finding>) -> Failure {
+fn rejected(mut findings: Vec<Finding>) -> Fault {
     fn location(f: &Finding) -> Option<(&str, usize)> {
         f.span
             .as_ref()

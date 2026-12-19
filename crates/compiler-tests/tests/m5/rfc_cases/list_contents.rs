@@ -2106,7 +2106,8 @@ fn r1_caller_provided_exclusive_source_stops_typed() {
                         ..request.clone()
                     };
                     let graph = loader::load_installed(request).unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     assert_eq!(typed.completion(), TypedCompletion::Incomplete);
                     crate::limit::assert_stats(&typed, statistics(stats), "");
                     assert!(typed.receipt().is_none());
@@ -2132,7 +2133,7 @@ fn r1_caller_provided_exclusive_source_stops_typed() {
                     let (exact, short) = limits(statistics(stats));
                     let replay =
                         crate::limit::measured("analyze_typed", "replay", exact, |limits| {
-                            analyze_typed(&graph, limits)
+                            analyze_typed(&graph, limits).expect_finished("the typed run finishes")
                         });
                     assert_eq!(replay.completion(), TypedCompletion::Incomplete);
                     assert_eq!(replay.statistics(), typed.statistics());
@@ -2156,10 +2157,12 @@ fn pin_form(test: &'static str, case: Case, sequences: &[(&str, &[&str])]) {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let receipt = typed.receipt().unwrap();
             let module = super::o12::application(&graph);
-            let whole = analyze_ownership(&receipt, AnalysisLimits::default());
+            let whole = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for (name, expected) in sequences {
                 let declaration = module
                     .declarations
@@ -2170,7 +2173,8 @@ fn pin_form(test: &'static str, case: Case, sequences: &[(&str, &[&str])]) {
                     .unwrap();
                 let targeted =
                     lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked, "{name}");
                 assert_eq!(&sequence(targeted.mir().unwrap()), expected, "{name}");
                 let root = whole
@@ -2198,7 +2202,8 @@ pub(super) fn old_root_caps(request: &InstalledRequest, olds: &[OldCaps<'_>]) {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let receipt = typed.receipt().unwrap();
             let module = super::o12::application(&graph);
             if *whole != NO_GRAPH_CAP {

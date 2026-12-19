@@ -110,7 +110,8 @@ pub(super) fn check(test: &str, form: &Form) {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let context = format!("test_mode {test_mode}");
             assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
             crate::limit::assert_stats(&typed, statistics(form.typed_stats), &context);
@@ -128,7 +129,8 @@ pub(super) fn check(test: &str, form: &Form) {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 let body = lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                    .unwrap();
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(
                     sequence(module, body.mir().unwrap()),
                     *expected,
@@ -535,7 +537,8 @@ function tupleForm(): i32 {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let module = graph
                     .modules()
                     .iter()

@@ -63,7 +63,8 @@ fn installed_formatting_and_conversions() {
 }
 
 fn formatting(graph: &Graph) {
-    let report = analyze_typed(graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let role = report.show_role().expect("canonical show");
     assert_eq!(role.id.module.origin, Origin::Standard);
     assert!(
@@ -138,7 +139,8 @@ fn direct_formatting(root: &std::path::Path, test_mode: bool) {
         limits: Limits::default(),
     })
     .unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let app = graph
         .modules()
         .iter()
@@ -192,7 +194,8 @@ fn numeric_conversions(root: &std::path::Path, test_mode: bool) {
         limits: Limits::default(),
     })
     .unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let app = graph
         .modules()
         .iter()
@@ -257,7 +260,8 @@ fn protected_replacements(root: &std::path::Path, test_mode: bool) {
         ..request(root, test_mode)
     })
     .unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let issues = report.into_registration_issues().unwrap();
     assert_eq!(
         issues
@@ -289,6 +293,7 @@ fn authority_boundaries(root: &std::path::Path) {
     .unwrap();
     assert!(
         analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes")
             .into_role()
             .is_none()
     );
@@ -296,7 +301,8 @@ fn authority_boundaries(root: &std::path::Path) {
     let path = standard_root.join("format.rill");
     fs::remove_file(&path).unwrap();
     let graph = load_installed(request(root, false)).unwrap();
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(report.show_role().is_none());
     assert!(
         report
@@ -308,8 +314,11 @@ fn authority_boundaries(root: &std::path::Path) {
 
     fs::write(path, "export function show<T>(x: &T): string;").unwrap();
     assert_eq!(
-        load_installed(request(root, false)).unwrap_err().kind,
-        loader::FailureKind::InvalidRequest
+        load_installed(request(root, false))
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
+        loader::FailureKind::InstallationUnavailable
     );
 }
 

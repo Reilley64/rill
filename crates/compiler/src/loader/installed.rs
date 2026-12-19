@@ -198,12 +198,16 @@ pub(super) struct MetadataEdge {
 
 /// Load using the standard root beside the running toolchain executable.
 /// Unsupported profiles can load source but receive no first-party evidence.
-pub fn load_installed(input: InstalledRequest) -> Result<Graph> {
+pub fn load_installed(input: InstalledRequest) -> std::result::Result<Graph, Failure> {
+    load_installed_with(input).map_err(Failure::from)
+}
+
+fn load_installed_with(input: InstalledRequest) -> Result<Graph> {
     let executable = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .map_err(|_| {
             failure(
-                FailureKind::InputFailure,
+                FailureKind::InstallationUnavailable,
                 "cannot locate the running toolchain executable",
             )
         })?;
@@ -212,10 +216,12 @@ pub fn load_installed(input: InstalledRequest) -> Result<Graph> {
         .filter(|directory| directory.file_name().is_some_and(|name| name == "bin"))
         .and_then(Path::parent)
         .ok_or_else(|| {
-            filesystem::host_error(
-                &executable,
+            let mut error = failure(
+                FailureKind::InstallationUnavailable,
                 "toolchain executable is outside an installed bin directory",
-            )
+            );
+            error.path = Some(executable.clone());
+            error
         })?;
     let profile = InstalledProfile::select(&input);
     let selector = |name: &str| Selector {

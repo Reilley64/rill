@@ -983,7 +983,8 @@ fn installed_over_parent(
             options: Default::default(),
         })
         .unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(
             !report
                 .bodies()
@@ -1005,7 +1006,8 @@ fn installed_over_parent(
                     max_depth,
                 },
                 |limits| analyze_typed(&graph, limits),
-            );
+            )
+            .expect_finished("the pinned cap finishes");
             check(&fixed);
         }
         if let Some((max_work, max_entries, max_depth)) = over_parent {
@@ -1061,7 +1063,7 @@ fn replay_exact(
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    let replay = analyze_typed(graph, exact);
+    let replay = analyze_typed(graph, exact).expect_finished("the typed run finishes");
     crate::limit::assert_stats(&replay, stats, name);
     check(&replay);
     exact
@@ -1085,7 +1087,8 @@ fn installed_read_only(
             options: Default::default(),
         })
         .unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         eprintln!("{name}, test={test_mode}: {:?}", report.statistics());
         let check = |report: &TypedReport<'_>| {
             let found: Vec<_> = report

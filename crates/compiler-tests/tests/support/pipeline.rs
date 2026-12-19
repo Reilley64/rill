@@ -1,8 +1,8 @@
-use compiler::analysis::ownership::{Completion, Operation, analyze_ownership};
+use compiler::analysis::ownership::{Completion, GraphReport, Operation, analyze_ownership};
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::analyze_typed;
-use compiler::analysis::{AnalysisLimits, Statistics};
-use compiler::loader::{self, InstalledRequest, Origin};
+use compiler::analysis::{AnalysisLimits, Run, Statistics};
+use compiler::loader::{self, Graph, InstalledRequest, Origin};
 use std::{
     fs,
     panic::{self, AssertUnwindSafe},
@@ -43,10 +43,25 @@ pub(crate) struct GraphSummary {
 pub(crate) struct RootSummary {
     pub(crate) module: String,
     pub(crate) owner: String,
-    pub(crate) completion: Completion,
+    pub(crate) completion: RootCompletion,
     pub(crate) has_mir: bool,
     pub(crate) blocked_at: Option<String>,
     pub(crate) whole_value_uses: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RootCompletion {
+    Reached(Completion),
+    ResourceLimit,
+}
+
+impl std::fmt::Display for RootCompletion {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Reached(completion) => write!(out, "{completion:?}"),
+            Self::ResourceLimit => out.write_str("ResourceLimit"),
+        }
+    }
 }
 
 pub(crate) fn summarize(request: &InstalledRequest, app: &Path, entry: &str) -> [ModeSummary; 2] {
@@ -98,7 +113,19 @@ fn copy_tree(from: &Path, to: &Path) {
 fn outcome(request: InstalledRequest, app: &Path) -> Outcome {
     let graph = match loader::load_installed(request) {
         Ok(graph) => graph,
-        Err(failure) => {
+        Err(Run::ResourceLimit(limited)) => {
+            return Outcome::LoadFailed {
+                kind: "ResourceLimit".to_owned(),
+                code: None,
+                message: limited.message.replace(&app.display().to_string(), "<app>"),
+                text: limited
+                    .span
+                    .as_ref()
+                    .map(|span| span.bytes().escape_ascii().to_string())
+                    .unwrap_or_default(),
+            };
+        }
+        Err(Run::Finished(failure)) => {
             let first = failure.findings.first();
             return Outcome::LoadFailed {
                 kind: format!("{:?}", failure.kind),
@@ -114,77 +141,115 @@ fn outcome(request: InstalledRequest, app: &Path) -> Outcome {
             };
         }
     };
-    let typed = analyze_typed(&graph, AnalysisLimits::default());
+    let typed = match analyze_typed(&graph, AnalysisLimits::default()) {
+        Run::Finished(typed) => typed,
+        Run::ResourceLimit(limited) => {
+            return Outcome::Analysed {
+                typed: "ResourceLimit".to_owned(),
+                typed_statistics: limited.statistics(),
+                graph: None,
+            };
+        }
+    };
     let graph = typed.receipt().map(|receipt| {
-        let report = analyze_ownership(&receipt, AnalysisLimits::default());
-        let roots = report
-            .roots()
-            .iter()
-            .filter(|root| root.site().module.origin == Origin::Application)
-            .map(|root| {
-                let owner = match root.owner() {
-                    BodyOwner::Startup => "startup".to_owned(),
-                    BodyOwner::Declaration(id) => {
-                        let name = graph
-                            .modules()
-                            .iter()
-                            .find(|module| module.key == id.module)
-                            .and_then(|module| module.declarations.iter().find(|d| &d.id == id))
-                            .and_then(|declaration| declaration.name.clone());
-                        format!(
-                            "{:?}:{}",
-                            id.kind,
-                            name.unwrap_or_else(|| id.start.to_string())
-                        )
-                    }
-                };
-                RootSummary {
-                    module: root.site().module.path.clone(),
-                    owner,
-                    completion: root.completion(),
-                    has_mir: root.mir().is_some(),
-                    blocked_at: root.blocked_at().map(|site| text(&site)),
-                    whole_value_uses: root
-                        .ordinary_mir()
-                        .into_iter()
-                        .flat_map(|mir| &mir.blocks)
-                        .filter_map(|block| match &block.operation {
-                            Operation::Copy { from, .. } if from.projection.is_none() => Some(
-                                format!("Copy {}@{}", text(&block.site), block.site.span.start()),
-                            ),
-                            Operation::Move { from, .. } if from.projection.is_none() => Some(
-                                format!("Move {}@{}", text(&block.site), block.site.span.start()),
-                            ),
-                            _ => None,
-                        })
-                        .collect(),
-                }
-            })
-            .collect();
-        GraphSummary {
-            completion: format!("{:?}", report.completion()),
-            roots,
-            findings: report
-                .findings()
-                .iter()
-                .map(|finding| {
-                    format!(
-                        "{} {}@{} {:?} related {:?}",
-                        finding.code(),
-                        finding.site.module.path,
-                        finding.site.span.start(),
-                        text(&finding.site),
-                        text(&finding.related)
-                    )
-                })
-                .collect(),
-            statistics: report.statistics(),
+        match analyze_ownership(&receipt, AnalysisLimits::default()) {
+            Run::Finished(report) => finished_graph(&graph, &report),
+            Run::ResourceLimit(limited) => GraphSummary {
+                completion: "ResourceLimit".to_owned(),
+                roots: limited
+                    .known_roots()
+                    .into_iter()
+                    .flatten()
+                    .filter(|root| root.site().module.origin == Origin::Application)
+                    .map(|root| RootSummary {
+                        module: root.site().module.path.clone(),
+                        owner: owner_name(&graph, root.owner()),
+                        completion: RootCompletion::ResourceLimit,
+                        has_mir: false,
+                        blocked_at: None,
+                        whole_value_uses: Vec::new(),
+                    })
+                    .collect(),
+                findings: Vec::new(),
+                statistics: limited.statistics(),
+            },
         }
     });
     Outcome::Analysed {
         typed: format!("{:?}", typed.completion()),
         typed_statistics: typed.statistics(),
         graph,
+    }
+}
+
+fn owner_name(graph: &Graph, owner: BodyOwner<'_>) -> String {
+    match owner {
+        BodyOwner::Startup => "startup".to_owned(),
+        BodyOwner::Declaration(id) => {
+            let name = graph
+                .modules()
+                .iter()
+                .find(|module| module.key == id.module)
+                .and_then(|module| module.declarations.iter().find(|d| &d.id == id))
+                .and_then(|declaration| declaration.name.clone());
+            format!(
+                "{:?}:{}",
+                id.kind,
+                name.unwrap_or_else(|| id.start.to_string())
+            )
+        }
+    }
+}
+
+fn finished_graph(graph: &Graph, report: &GraphReport<'_>) -> GraphSummary {
+    let roots = report
+        .roots()
+        .iter()
+        .filter(|root| root.site().module.origin == Origin::Application)
+        .map(|root| RootSummary {
+            module: root.site().module.path.clone(),
+            owner: owner_name(graph, root.owner()),
+            completion: RootCompletion::Reached(root.completion()),
+            has_mir: root.mir().is_some(),
+            blocked_at: root.blocked_at().map(|site| text(&site)),
+            whole_value_uses: root
+                .ordinary_mir()
+                .into_iter()
+                .flat_map(|mir| &mir.blocks)
+                .filter_map(|block| match &block.operation {
+                    Operation::Copy { from, .. } if from.projection.is_none() => Some(format!(
+                        "Copy {}@{}",
+                        text(&block.site),
+                        block.site.span.start()
+                    )),
+                    Operation::Move { from, .. } if from.projection.is_none() => Some(format!(
+                        "Move {}@{}",
+                        text(&block.site),
+                        block.site.span.start()
+                    )),
+                    _ => None,
+                })
+                .collect(),
+        })
+        .collect();
+    GraphSummary {
+        completion: format!("{:?}", report.completion()),
+        roots,
+        findings: report
+            .findings()
+            .iter()
+            .map(|finding| {
+                format!(
+                    "{} {}@{} {:?} related {:?}",
+                    finding.code(),
+                    finding.site.module.path,
+                    finding.site.span.start(),
+                    text(&finding.site),
+                    text(&finding.related)
+                )
+            })
+            .collect(),
+        statistics: report.statistics(),
     }
 }
 

@@ -51,7 +51,8 @@ fn ledger_counter_has_targeted_and_graph_mir() {
 fn counter_probe(test: &str, source: &str, name: &str) {
     probe(test, source, |request, module, receipt| {
         let decl = named(module, name);
-        let query = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+        let query_raw = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+        let query = |limits| query_raw(limits).expect_finished("the body lowering finishes");
         let target = query(AnalysisLimits::default());
         assert_eq!(
             target.completion(),
@@ -67,13 +68,15 @@ fn counter_probe(test: &str, source: &str, name: &str) {
         assert_eq!(replay.statistics(), target.statistics());
         check_counter(replay.mir().unwrap());
         for short in short {
-            let limited = query(short);
+            let limited = query_raw(short);
             crate::limit::assert_body_limit(&limited);
         }
 
-        let graph = analyze_ownership(receipt, AnalysisLimits::default());
+        let graph = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         let (exact, short) = caps(graph.statistics());
-        let replay = analyze_ownership(receipt, exact);
+        let replay =
+            analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
         assert_eq!(replay.statistics(), graph.statistics());
         assert_eq!(replay.completion(), graph.completion());
         for graph in [&graph, &replay] {
@@ -96,7 +99,8 @@ fn counter_probe(test: &str, source: &str, name: &str) {
             BodyOwner::Declaration(&expect.id),
             AnalysisLimits::default(),
         )
-        .unwrap();
+        .unwrap()
+        .expect_finished("the root lowering finishes");
         let root = graph_root(&graph, module, expect.node);
         assert!(expectation.findings().is_empty());
         for (completion, mir) in [
@@ -130,17 +134,18 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
         O15,
         |_, module, receipt| {
             let decl = named(module, "counter");
-            let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+            let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+            let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
             let stats = statistics(2534, 329, 6);
             let parent = 2530;
             assert_eq!(stats.work - parent, 4);
-            crate::limit::assert_body_limit(&query(caps(statistics(parent, 329, 6)).0));
+            crate::limit::assert_body_limit(&query_raw(caps(statistics(parent, 329, 6)).0));
             let (exact, short) = caps(stats);
             let target = query(exact);
             assert_eq!(target.completion(), Completion::Checked);
             crate::limit::assert_stats(&target, stats, "");
             for cap in short {
-                let limited = query(cap);
+                let limited = query_raw(cap);
                 crate::limit::assert_body_limit(&limited);
             }
             crate::limit::assert_graph_limit(&analyze_ownership(
@@ -153,7 +158,8 @@ fn rfc_counter_caps_include_the_charged_local_reads() {
             ));
             let graph_stats = statistics(192932, 5377, 6);
             let (exact, short) = caps(graph_stats);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             crate::limit::assert_stats(&graph, graph_stats, "");
             let root = graph_root(&graph, module, decl.node);
@@ -185,7 +191,8 @@ fn counter_expectation_checks_past_its_incomplete_cap() {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -200,10 +207,11 @@ fn counter_expectation_checks_past_its_incomplete_cap() {
                             && d.span.bytes().starts_with(b"expect counter(")
                     })
                     .unwrap();
-                let query = |cap| {
+                let query_raw = |cap| {
                     lower_root(&receipt, module, BodyOwner::Declaration(&expect.id), cap).unwrap()
                 };
-                let incomplete = query(caps(statistics(2279, 210, 1)).0);
+                let query = |cap| query_raw(cap).expect_finished("the root lowering finishes");
+                let incomplete = query_raw(caps(statistics(2279, 210, 1)).0);
                 crate::limit::assert_body_limit(&incomplete);
 
                 let stats = statistics(5327, 781, 6);
@@ -215,12 +223,13 @@ fn counter_expectation_checks_past_its_incomplete_cap() {
                 assert!(target.findings().is_empty());
                 let counter = &named(module, "counter").id;
                 check_expectation(target.mir().unwrap(), counter, "counter()", "12i32");
-                let graph = analyze_ownership(&receipt, AnalysisLimits::default());
+                let graph = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = graph_root(&graph, module, expect.node);
                 assert_eq!(root.ordinary_completion(), Completion::Checked);
                 check_expectation(root.ordinary_mir().unwrap(), counter, "counter()", "12i32");
                 for cap in short {
-                    let limited = query(cap);
+                    let limited = query_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -286,7 +295,8 @@ expect seven() == 7i32 && true;
             ));
             let graph_stats = statistics(195660, 5234, 5);
             let (exact, short) = caps(graph_stats);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             crate::limit::assert_stats(&graph, graph_stats, "");
             for cap in short {
@@ -322,9 +332,10 @@ expect seven() == 7i32 && true;
                 ),
             ] {
                 let decl = written(module, root);
-                let query = |cap| {
+                let query_raw = |cap| {
                     lower_root(receipt, module, BodyOwner::Declaration(&decl.id), cap).unwrap()
                 };
+                let query = |cap| query_raw(cap).expect_finished("the root lowering finishes");
                 let stats = statistics(work, entries, depth);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -343,7 +354,7 @@ expect seven() == 7i32 && true;
                     blocker.as_bytes()
                 );
                 for cap in short {
-                    let limited = query(cap);
+                    let limited = query_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -372,7 +383,8 @@ expect 7i32 == seven();
             ));
             let graph_stats = statistics(194721, 5605, 8);
             let (exact, short) = caps(graph_stats);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             crate::limit::assert_stats(&graph, graph_stats, "");
             for cap in short {
@@ -387,9 +399,10 @@ expect 7i32 == seven();
                 ("expect 7i32 == seven();", 4066, 185, 3),
             ] {
                 let decl = written(module, root);
-                let query = |cap| {
+                let query_raw = |cap| {
                     lower_root(receipt, module, BodyOwner::Declaration(&decl.id), cap).unwrap()
                 };
+                let query = |cap| query_raw(cap).expect_finished("the root lowering finishes");
                 let stats = statistics(work, entries, depth);
                 assert_eq!(
                     query(AnalysisLimits::default()).statistics(),
@@ -457,7 +470,7 @@ expect 7i32 == seven();
                     }
                 }
                 for cap in short {
-                    let limited = query(cap);
+                    let limited = query_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -516,7 +529,8 @@ export function pick(left: i32, right: i32): i32 { return right; }
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let work = |path: &str, name: &str| {
                     let module = graph
@@ -530,7 +544,8 @@ export function pick(left: i32, right: i32): i32 { return right; }
                         &named(module, name).id,
                         AnalysisLimits::default(),
                     )
-                    .unwrap();
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                     assert_eq!(target.completion(), Completion::Checked, "{path} {name}");
                     target.statistics().work as isize
                 };
@@ -636,7 +651,8 @@ function otherWidth(left: i64, right: i64): i64 { return left * 10i64 + right; }
 function computedRight(left: i32, right: i32): i32 { return left + (right * 10i32); }
 "#,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let query = |name| {
                 lower_body(
                     receipt,
@@ -645,6 +661,7 @@ function computedRight(left: i32, right: i32): i32 { return left + (right * 10i3
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             let mix = query("mix");
             let root = graph_root(&graph, module, named(module, "mix").node);
@@ -712,7 +729,8 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
             ));
             let graph_stats = statistics(196304, 5166, 5);
             let (exact, short) = caps(graph_stats);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             crate::limit::assert_stats(&graph, graph_stats, "");
             for cap in short {
@@ -738,7 +756,8 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 ),
             ] {
                 let decl = named(module, name);
-                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
                 let stats = statistics(work, entries, depth);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -754,7 +773,7 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 assert!(root.ordinary_mir().is_none());
                 assert_eq!(root.blocked_at().unwrap().span.bytes(), expected.as_bytes());
                 for cap in short {
-                    let limited = query(cap);
+                    let limited = query_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -787,7 +806,8 @@ function arrowUninvoked(first: i32, second: i32): i32 {
             ));
             let graph_stats = statistics(192074, 5054, 5);
             let (exact, short) = caps(graph_stats);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             crate::limit::assert_stats(&graph, graph_stats, "");
             for cap in short {
@@ -804,7 +824,8 @@ function arrowUninvoked(first: i32, second: i32): i32 {
                 ),
             ] {
                 let decl = named(module, name);
-                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+                let query = |cap| query_raw(cap).expect_finished("the body lowering finishes");
                 let stats = statistics(work, entries, depth);
                 let (exact, short) = caps(stats);
                 let target = query(exact);
@@ -819,7 +840,7 @@ function arrowUninvoked(first: i32, second: i32): i32 {
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete, "{name}");
                 assert_eq!(root.blocked_at().unwrap().span.bytes(), expected.as_bytes());
                 for cap in short {
-                    let limited = query(cap);
+                    let limited = query_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -876,7 +897,8 @@ function constantDead(owner: string): i32 {
 }
 "#,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for (name, expected, branch) in [
                 ("trapAdd", &[b"+".as_slice()][..], None),
                 ("discard", &[b"*".as_slice(), b"+".as_slice()][..], None),
@@ -889,8 +911,9 @@ function constantDead(owner: string): i32 {
                 ),
             ] {
                 let decl = named(module, name);
-                let target =
-                    lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+                let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 let root = graph_root(&graph, module, decl.node);
                 for mir in [target.mir().unwrap(), root.ordinary_mir().unwrap()] {
                     let path = match branch {

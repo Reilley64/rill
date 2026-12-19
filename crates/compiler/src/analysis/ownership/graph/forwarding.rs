@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn has_leaf_checkpoint(
     work: &[WorkItem<'_, '_>],
-    report: &GraphReport<'_>,
+    report: &Draft<'_>,
     leaf: usize,
 ) -> bool {
     let item = &work[leaf];
@@ -17,7 +17,7 @@ pub(super) fn has_leaf_checkpoint(
 
 pub(super) fn check<'g>(
     work: &mut [WorkItem<'_, 'g>],
-    report: &mut GraphReport<'g>,
+    report: &mut Draft<'g>,
     candidates: Vec<(usize, usize, usize)>,
     budget: &mut Budget,
 ) -> Result<(), ()> {

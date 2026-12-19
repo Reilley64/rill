@@ -29,7 +29,8 @@ pub(super) fn programs(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().expect("typed receipt");
                 verify(index, &graph, &receipt);
             }
@@ -204,7 +205,7 @@ pub(super) fn assert_graph_caps(
         max_entries: entries,
         max_depth: depth,
     };
-    let exact = analyze_ownership(receipt, limits);
+    let exact = analyze_ownership(receipt, limits).expect_finished("the ownership run finishes");
     assert_eq!(exact.completion(), report.completion(), "{context}");
     let stats = exact.statistics();
     assert_eq!(
@@ -272,6 +273,8 @@ pub(super) fn assert_targeted_caps(
         .iter()
         .find(|d| d.name.as_deref() == Some(name));
     let owner = declaration.map_or(BodyOwner::Startup, |d| BodyOwner::Declaration(&d.id));
-    let report = lower_root(receipt, module, owner, AnalysisLimits::default()).unwrap();
+    let report = lower_root(receipt, module, owner, AnalysisLimits::default())
+        .unwrap()
+        .expect_finished("the root lowering finishes");
     assert_limits(receipt, module, owner, &report, caps);
 }

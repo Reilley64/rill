@@ -35,17 +35,6 @@ pub struct HeaderMetadata<'g> {
 }
 
 impl<'g> HeaderMetadata<'g> {
-    pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            type_metadata,
-            defaults: _defaults,
-            requirements: _requirements,
-            route: _route,
-            output: _output,
-        } = self;
-        type_metadata.publishes_nothing_at_limit()
-    }
-
     pub(in crate::analysis) fn stamp_route(&self, route: ImplementationRoute) {
         let held = self.route.get();
         debug_assert!(
@@ -71,10 +60,6 @@ impl<'g> HeaderMetadata<'g> {
 
     pub(in crate::analysis) fn output(&self) -> Option<PrimitiveOperation> {
         self.output.get()
-    }
-
-    pub(in crate::analysis) fn withhold_findings(&mut self) {
-        self.type_metadata.withhold_findings();
     }
 
     pub fn type_metadata(&self) -> &PartialFacts<'g> {

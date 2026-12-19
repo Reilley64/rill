@@ -726,6 +726,15 @@ fn root_query<'g>(
     name: &str,
     limits: AnalysisLimits,
 ) -> Report<'g> {
+    root_query_raw(receipt, module, name, limits).expect_finished("the body lowering finishes")
+}
+
+fn root_query_raw<'g>(
+    receipt: &TypedReceipt<'_, 'g>,
+    module: &'g loader::Module,
+    name: &str,
+    limits: AnalysisLimits,
+) -> compiler::analysis::Run<Report<'g>, compiler::analysis::ownership::LimitedBody> {
     let declaration = decl(module, name);
     if name == "expect" {
         lower_root(
@@ -742,6 +751,7 @@ fn root_query<'g>(
 
 fn graph_of<'g>(receipt: &TypedReceipt<'_, 'g>) -> GraphReport<'g> {
     analyze_ownership(receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes")
 }
 
 fn kind(operation: &Operation<'_>) -> String {
@@ -867,7 +877,8 @@ fn each(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let module = graph
                     .modules()
                     .iter()
@@ -895,14 +906,16 @@ fn replay_caps<'g>(
     assert_eq!(replay.completion(), target.completion(), "{context}");
     assert_eq!(replay.statistics(), target.statistics(), "{context}");
     for short in short {
-        let limited = root_query(receipt, module, name, short);
+        let limited = root_query_raw(receipt, module, name, short);
         crate::limit::assert_body_limit(&limited);
     }
     let whole = graph_of(receipt);
     crate::limit::assert_stats(&whole, stats(graph), format!("{context}: graph"));
     let (exact, short) = limits(whole.statistics());
     assert_eq!(
-        analyze_ownership(receipt, exact).statistics(),
+        analyze_ownership(receipt, exact)
+            .expect_finished("the ownership run finishes")
+            .statistics(),
         whole.statistics(),
         "{context}"
     );
@@ -968,7 +981,7 @@ fn old_stop_caps_give_resource_limit() {
                     max_entries,
                     max_depth,
                 };
-                let limited = root_query(receipt, module, name, old);
+                let limited = root_query_raw(receipt, module, name, old);
                 crate::limit::assert_body_limit(&limited);
             }
             let (max_work, max_entries, max_depth) = OLD_GRAPH;
@@ -1007,7 +1020,8 @@ fn old_fixture_graph_caps_give_resource_limit() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().unwrap();
                     let old = AnalysisLimits {
                         max_work,
@@ -1190,7 +1204,9 @@ fn a_list_literal_stages_each_element_then_commits_once_with_no_stage_left_live(
                 .iter()
                 .find(|d| d.name.as_deref() == Some("lit"))
                 .unwrap();
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             let mir = target.mir().unwrap();
             assert_eq!(

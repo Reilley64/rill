@@ -33,7 +33,7 @@ fn analysed(
                 };
                 let limits = AnalysisLimits::default();
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, limits);
+                let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
                 let analysis = ProgramAnalysis::new(&graph, &typed, limits);
                 verify(
                     &graph,

@@ -1,6 +1,6 @@
-use compiler::analysis::AnalysisLimits;
 use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis};
 use compiler::analysis::typed::analyze_typed;
+use compiler::analysis::{AnalysisLimits, Run};
 use compiler::loader::{self, InstalledRequest};
 use std::{
     fs,
@@ -79,7 +79,7 @@ pub(crate) fn assert_unsupported_shape(
     );
 }
 
-const PROBE_ENTRY: &str = "RILL_CLI_PROBE_ENTRY";
+pub(crate) const PROBE_ENTRY: &str = "RILL_CLI_PROBE_ENTRY";
 const PROBE_TEST: &str = "support::the_installed_analysis_of_the_entry_is_printed";
 
 #[test]
@@ -99,15 +99,28 @@ fn the_installed_analysis_of_the_entry_is_printed() {
         };
         let graph = match loader::load_installed(request) {
             Ok(graph) => graph,
-            Err(error) => {
+            Err(Run::Finished(error)) => {
                 println!(
                     "analysis test_mode={test_mode} load failed: {:?} {}",
                     error.kind, error.message
                 );
                 continue;
             }
+            Err(Run::ResourceLimit(limited)) => {
+                println!(
+                    "analysis test_mode={test_mode} load failed: ResourceLimit {}",
+                    limited.message
+                );
+                continue;
+            }
         };
-        let typed = analyze_typed(&graph, limits);
+        let typed = match analyze_typed(&graph, limits) {
+            Run::Finished(typed) => typed,
+            Run::ResourceLimit(_) => {
+                println!("analysis test_mode={test_mode} completion=ResourceLimit findings=[]");
+                continue;
+            }
+        };
         let analysis = ProgramAnalysis::new(&graph, &typed, limits);
         let findings = match analysis.compilability() {
             Compilability::Blocked(Blocker::TypedRejected { findings }) => findings
@@ -127,7 +140,12 @@ fn the_installed_analysis_of_the_entry_is_printed() {
     }
 }
 
-pub(crate) fn installed_analysis(prefix: &Path, entry: &Path) -> Vec<String> {
+pub(crate) fn staged_probe(
+    prefix: &Path,
+    entry: &Path,
+    test: &str,
+    line_prefix: &str,
+) -> Vec<String> {
     static STAGED: AtomicUsize = AtomicUsize::new(0);
     let staged = prefix.join("bin").join(format!(
         "analysis-{}-{}",
@@ -137,7 +155,7 @@ pub(crate) fn installed_analysis(prefix: &Path, entry: &Path) -> Vec<String> {
     rill_test_support::stage_current_exe(&staged).unwrap();
     let output = rill_test_support::run_staged(
         Command::new(&staged)
-            .args(["--exact", PROBE_TEST, "--include-ignored", "--nocapture"])
+            .args(["--exact", test, "--include-ignored", "--nocapture"])
             .env(PROBE_ENTRY, entry),
     )
     .expect("run the staged analysis");
@@ -148,12 +166,16 @@ pub(crate) fn installed_analysis(prefix: &Path, entry: &Path) -> Vec<String> {
         "{stdout}{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let lines: Vec<String> = stdout
+    stdout
         .lines()
-        .filter(|line| line.starts_with("analysis test_mode="))
+        .filter(|line| line.starts_with(line_prefix))
         .map(str::to_owned)
-        .collect();
-    assert_eq!(lines.len(), 2, "the staged analysis ran no test: {stdout}");
+        .collect()
+}
+
+pub(crate) fn installed_analysis(prefix: &Path, entry: &Path) -> Vec<String> {
+    let lines = staged_probe(prefix, entry, PROBE_TEST, "analysis test_mode=");
+    assert_eq!(lines.len(), 2, "the staged analysis ran no test: {lines:?}");
     lines
 }
 

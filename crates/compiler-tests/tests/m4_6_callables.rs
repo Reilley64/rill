@@ -62,8 +62,8 @@ fn check(
     let fixture = Fixture::new(source);
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     assert(&graph, &report);
 }
 

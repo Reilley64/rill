@@ -26,7 +26,8 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(191781, 4867, 6)));
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(196691, 5821, 6)));
-            let graph = analyze_ownership(receipt, limits(197052, 5882, 6));
+            let graph = analyze_ownership(receipt, limits(197052, 5882, 6))
+                .expect_finished("the ownership run finishes");
             crate::limit::assert_stats(
                 &graph,
                 compiler::analysis::Statistics {
@@ -48,8 +49,9 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let local =
-                    lower_body(receipt, module, &d.id, limits(work, entries, depth)).unwrap();
+                let local = lower_body(receipt, module, &d.id, limits(work, entries, depth))
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(local.completion(), Completion::Checked, "{name}");
                 assert!(local.mir().unwrap().cancellation().is_none());
                 let root = graph
@@ -59,7 +61,9 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
                     .unwrap();
                 assert!(root.mir().is_some(), "{name}");
                 assert!(matches!(root.enabled_frame(), Delivery::Unresolved));
-                let unconstrained = lower_body(receipt, module, &d.id, Default::default()).unwrap();
+                let unconstrained = lower_body(receipt, module, &d.id, Default::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert!(
                     unconstrained.mir().unwrap().cancellation().is_none(),
                     "{name} must not publish an entry-only proof"
@@ -111,9 +115,12 @@ fn installed_list_backing_on_budget_delivery() {
                     .unwrap()
             };
             let declaration = decl("read");
-            let local = lower_body(receipt, module, &declaration.id, limits).unwrap();
+            let local = lower_body(receipt, module, &declaration.id, limits)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(local.completion(), Completion::Checked, "{local:?}");
-            let graph = analyze_ownership(receipt, limits);
+            let graph =
+                analyze_ownership(receipt, limits).expect_finished("the ownership run finishes");
             let root_at = |graph: &GraphReport<'_>, name| {
                 graph
                     .roots()
@@ -198,7 +205,9 @@ fn installed_list_backing_on_budget_delivery() {
                 let (_, ordinary_exit) = branch_targets(mir);
                 assert_release(&path_drops(mir, ordinary_exit), b"numbers");
             }
-            let released = lower_body(receipt, module, &decl("released").id, limits).unwrap();
+            let released = lower_body(receipt, module, &decl("released").id, limits)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             let released_mir = released.mir().unwrap();
             let released_proof = released_mir.cancellation().unwrap();
             let [CancellationSuccessor::LoopBackedge { on_delivery }] =
@@ -212,7 +221,9 @@ fn installed_list_backing_on_budget_delivery() {
                 matches!(on_delivery.cleanup.as_slice(), [Obligation::EndStorage(flag)]
                 if flag.root.span.bytes() == b"again: bool")
             );
-            let across = lower_body(receipt, module, &decl("acrossCall").id, limits).unwrap();
+            let across = lower_body(receipt, module, &decl("acrossCall").id, limits)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert!(across.mir().unwrap().cancellation().is_none());
             assert!(matches!(
                 graph.roots()[root_at(&graph, "acrossCall")].enabled_frame(),
@@ -249,23 +260,24 @@ fn installed_list_backing_on_budget_delivery() {
                 )
             };
             let (exact, shorts) = caps(local.statistics());
-            let limited = |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
+            let limited_run =
+                |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
+            let limited =
+                |limits| limited_run(limits).expect_finished("the body lowering finishes");
             assert!(limited(exact).mir().unwrap().cancellation().is_some());
             for cap in shorts {
-                let short = limited(cap);
+                let short = limited_run(cap);
                 crate::limit::assert_body_limit(&short);
             }
             let (exact, shorts) = caps(graph.statistics());
-            let exact_graph = analyze_ownership(receipt, exact);
+            let exact_graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert!(matches!(
                 exact_graph.roots()[root_at(&exact_graph, "read")].enabled_frame(),
                 Delivery::Proved(_)
             ));
             for cap in shorts {
-                let short = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&short);
-                assert!(short.roots().iter().all(|root| root.mir().is_none()
-                    && matches!(root.enabled_frame(), Delivery::Unresolved)));
+                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
         },
     );
@@ -305,7 +317,11 @@ fn installed_guard_release_on_budget_delivery() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower = |name, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
+            let lower_raw =
+                |name, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let root_at = |graph: &GraphReport<'_>, name| {
                 graph
                     .roots()
@@ -344,7 +360,8 @@ fn installed_guard_release_on_budget_delivery() {
                 assert!(std::ptr::eq(*entry, &provider.entry.id));
                 assert_eq!(flag.root.span.bytes(), b"again: bool");
             };
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let local = lower("hold", AnalysisLimits::default());
             assert_eq!(local.completion(), Completion::Checked, "{local:?}");
             let root = &graph.roots()[root_at(&graph, "hold")];
@@ -443,7 +460,7 @@ fn installed_guard_release_on_budget_delivery() {
                     "{name}"
                 );
                 for cap in shorts(exact) {
-                    let short = lower(name, cap);
+                    let short = lower_raw(name, cap);
                     crate::limit::assert_body_limit(&short);
                 }
             }
@@ -451,7 +468,8 @@ fn installed_guard_release_on_budget_delivery() {
             let (work, entries, depth) = (193761, 5516, 5);
             crate::limit::assert_triple(&graph, (work, entries, depth), "");
             let exact = limits(work, entries, depth);
-            let exact_graph = analyze_ownership(receipt, exact);
+            let exact_graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             for name in ["hold", "released"] {
                 assert!(matches!(
                     exact_graph.roots()[root_at(&exact_graph, name)].enabled_frame(),
@@ -459,10 +477,7 @@ fn installed_guard_release_on_budget_delivery() {
                 ));
             }
             for cap in shorts(exact) {
-                let short = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&short);
-                assert!(short.roots().iter().all(|root| root.mir().is_none()
-                    && matches!(root.enabled_frame(), Delivery::Unresolved)));
+                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
             }
         },
     );
@@ -505,7 +520,8 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(195089, 5433, 6)));
             let graph_exact = limits(195450, 5494, 6);
-            let graph = analyze_ownership(receipt, graph_exact);
+            let graph = analyze_ownership(receipt, graph_exact)
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             for cap in shorts(graph_exact) {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
@@ -523,7 +539,9 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 let exact = limits(work, entries, depth);
-                let local = lower_body(receipt, module, &d.id, exact).unwrap();
+                let local = lower_body(receipt, module, &d.id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(local.completion(), completion, "{name}");
                 assert!(
                     local.mir().is_none_or(|mir| mir.cancellation().is_none()),
@@ -543,7 +561,9 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
                     matches!(root.enabled_frame(), Delivery::Unresolved),
                     "{name}"
                 );
-                let unconstrained = lower_body(receipt, module, &d.id, Default::default()).unwrap();
+                let unconstrained = lower_body(receipt, module, &d.id, Default::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert!(
                     unconstrained
                         .mir()
@@ -591,7 +611,8 @@ fn guard_returned_after_a_loop_keeps_its_parent_caps() {
                 max_entries: 5_001,
                 max_depth: 5,
             };
-            let graph = analyze_ownership(receipt, graph_exact);
+            let graph = analyze_ownership(receipt, graph_exact)
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
             for cap in shorts(graph_exact) {
@@ -608,7 +629,9 @@ fn guard_returned_after_a_loop_keeps_its_parent_caps() {
                 max_entries: 25,
                 max_depth: 2,
             };
-            let local = lower_body(receipt, module, &d.id, exact).unwrap();
+            let local = lower_body(receipt, module, &d.id, exact)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(local.completion(), Completion::Incomplete);
             assert_eq!(local.blocked_at().unwrap().span.bytes(), b"lock");
             assert!(local.mir().is_none() && local.findings().is_empty());
@@ -1200,9 +1223,10 @@ function callerOfNestedBody(enter: bool): void {
                         max_entries: used.entries,
                         max_depth: used.max_depth,
                     };
-                    let at = |limits| {
+                    let at_raw = |limits| {
                         lower_body(receipt, module, &declaration(module, name).id, limits).unwrap()
                     };
+                    let at = |limits| at_raw(limits).expect_finished("the body lowering finishes");
                     assert!(at(exact).mir().unwrap().cancellation().is_some());
                     for short in [
                         AnalysisLimits {
@@ -1218,7 +1242,7 @@ function callerOfNestedBody(enter: bool): void {
                             ..exact
                         },
                     ] {
-                        let report = at(short);
+                        let report = at_raw(short);
                         crate::limit::assert_body_limit(&report);
                     }
                 }
@@ -1233,7 +1257,11 @@ fn assert_forwarded_cleanup(
     test_mode: bool,
 ) {
     let outer = declaration(module, "nestedGoodWithOwner");
-    let run = |limits| lower_body(receipt, module, &outer.id, limits).unwrap();
+    let run = |limits| {
+        lower_body(receipt, module, &outer.id, limits)
+            .unwrap()
+            .expect_finished("the body lowering finishes")
+    };
     let report = run(AnalysisLimits::default());
     let mir = report.mir().unwrap();
     let proof = mir.cancellation().unwrap();
@@ -1326,7 +1354,8 @@ fn assert_forwarded_cleanup(
             Completion::SourceRejected,
         ),
     ] {
-        let run = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+        let run_raw = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+        let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
         let stats = run(AnalysisLimits::default()).statistics();
         eprintln!("targeted forwarding {completion:?}, test_mode={test_mode}: {stats:?}");
         let exact = AnalysisLimits {
@@ -1356,9 +1385,7 @@ fn assert_forwarded_cleanup(
                 ..exact
             },
         ] {
-            let exhausted = run(short);
-            crate::limit::assert_body_limit(&exhausted);
-            assert!(exhausted.rejected_forwarding_calls().is_none());
+            crate::limit::assert_body_limit(&run_raw(short));
         }
     }
 }
@@ -1393,7 +1420,8 @@ function outsideSubset(value: bool): void {
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 assert_eq!(
                     report.completion(),
                     Completion::Checked,
@@ -1406,7 +1434,9 @@ function outsideSubset(value: bool): void {
                         max_entries: 197,
                         ..AnalysisLimits::default()
                     };
-                    let at_limit = lower_body(receipt, module, &declaration.id, exact).unwrap();
+                    let at_limit = lower_body(receipt, module, &declaration.id, exact)
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                     assert_eq!(
                         at_limit.completion(),
                         Completion::Checked,
@@ -1473,7 +1503,8 @@ function repairsBeforeCallAfterReturn(slot: &mut &bool, input: &bool, enter: boo
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 assert_eq!(
                     report.completion(),
                     Completion::Checked,
@@ -1601,7 +1632,8 @@ fn aggregate_outside_cancellation_keeps_ordinary_budget() {
                 &declaration(module, "tupleOnly").id,
                 limits,
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the body lowering finishes");
             assert_eq!(report.completion(), Completion::Checked);
             assert!(report.mir().unwrap().cancellation().is_none());
         },
@@ -1655,7 +1687,8 @@ function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b
                 &declaration(module, "diamonds8").id,
                 limits,
             )
-            .unwrap();
+            .unwrap()
+            .expect_finished("the body lowering finishes");
             assert_eq!(report.completion(), Completion::Checked);
             let mir = report.mir().unwrap();
             let proof = mir.cancellation().unwrap();
@@ -1693,7 +1726,9 @@ function loops(enter: bool, again: bool): void {
         |_, module, receipt, _| {
             for name in ["diamonds8", "loops"] {
                 let id = &declaration(module, name).id;
-                let report = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+                let report = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
                 assert!(report.mir().unwrap().cancellation().is_some(), "{name}");
                 let spent = report.statistics();
@@ -1702,7 +1737,9 @@ function loops(enter: bool, again: bool): void {
                     max_entries: spent.entries,
                     max_depth: spent.max_depth,
                 };
-                let again = lower_body(receipt, module, id, exact).unwrap();
+                let again = lower_body(receipt, module, id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(again.completion(), Completion::Checked, "{name}");
                 assert_eq!(again.statistics(), spent, "{name}");
                 for short in [
@@ -1765,6 +1802,7 @@ fn query<'g>(
         AnalysisLimits::default(),
     )
     .unwrap()
+    .expect_finished("the body lowering finishes")
 }
 
 fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
@@ -1853,7 +1891,9 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                 other => panic!("unexpected checkpoint source: {other:?}"),
             };
 
-            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             let mode = request.test_mode;
             if name == "repairBefore" {
                 assert_eq!(
@@ -1870,7 +1910,9 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                     max_entries: used.entries,
                     max_depth: used.max_depth,
                 };
-                let at_limit = lower_body(receipt, module, &decl.id, exact).unwrap();
+                let at_limit = lower_body(receipt, module, &decl.id, exact)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert!(at_limit.mir().unwrap().cancellation().is_some());
                 for limit in [
                     AnalysisLimits {
@@ -1942,8 +1984,9 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                             (entry.module, entry.node, entry.span),
                             (expected.module, expected.node, expected.span)
                         );
-                        let body =
-                            lower_body(receipt, module, callee, AnalysisLimits::default()).unwrap();
+                        let body = lower_body(receipt, module, callee, AnalysisLimits::default())
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                         let proof = body.mir().unwrap().cancellation().unwrap();
                         assert_eq!(proof.entry_site.node, entry.node);
                         assert!(

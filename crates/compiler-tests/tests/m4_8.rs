@@ -23,7 +23,8 @@ fn public_payload_defaults_and_requirements_use_origin_visibility() {
          export function opaque(x: Hidden): Hidden { return x; }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let findings = report.public_interface_findings();
     assert_eq!(findings.len(), 3);
     for kind in [
@@ -62,7 +63,8 @@ fn missing_core_does_not_hide_independent_errors_inside_or_after_operations() {
          expect (false?);",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let kinds: Vec<_> = report.bodies().findings().iter().map(|f| f.kind).collect();
     assert_eq!(
         kinds
@@ -103,7 +105,8 @@ fn pending_match_input_does_not_hide_independent_arm_checks() {
     );
     for mode in [false, true] {
         let graph = fixture.load(mode);
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let findings = report.bodies().findings();
         let observed: Vec<_> = findings
             .iter()
@@ -131,7 +134,8 @@ fn pending_match_input_does_not_hide_independent_arm_checks() {
 fn pending_match_result_does_not_diagnose_unsettled_numeric_context() {
     let fixture = Fixture::new("let x = match ([true]) { _ if false => 1, _ => 2i32 };");
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(report.bodies().findings().is_empty());
     assert!(
         report
@@ -148,7 +152,8 @@ fn pending_borrowed_binder_preserves_known_siblings_and_nominal_view() {
         "type Point = { x: bool }; enum E { A { flag: i32; point: Point; ok: bool }, B } function probe(value: &E): bool { return match (value) { E.A { flag, point } if flag => value.ok, _ => true }; }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let findings = report.bodies().findings();
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].kind, ScalarFindingKind::TypeMismatch);
@@ -204,7 +209,8 @@ fn invalid_payload_does_not_hide_private_siblings_or_unrelated_bodies() {
         "type Hidden = { x: bool }; export enum E { A([Hidden,Missing]), B(Hidden), C(Missing) } function bad(): bool { function invalid(e: E): void { } return 1i32; }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let spans: Vec<_> = report
         .public_interface_findings()
         .iter()
@@ -226,7 +232,8 @@ fn blocked_destructuring_and_guard_do_not_hide_later_errors_or_prove_fallthrough
         "function halt<T>(x: T): never; function probe(): void { let [a] = [true]; let knownLater: bool = 1i32; let pending = a; guard true else { halt(1i32); } guard true else { a; } guard true else { if (false) { a; } } guard true else { let normal = true; } } let [b] = [false]; let alsoWrong: bool = 2i32; let pending = b;",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let findings = report.bodies().findings();
     assert_eq!(
         findings.iter().map(|f| f.kind).collect::<Vec<_>>(),
@@ -245,7 +252,8 @@ fn pipe_uses_callable_values_and_checks_arguments_before_propagation() {
         "type Result = { x: i32 }; function sink(x: i32): i32 { return x; } function probe(f: (i32) => i32): i32 { return 1 |> f; } function bad(): void { true |> sink?; false?; } function pending(r: Result): Result { let flag: bool = 3 |> sink?; return r; }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()
@@ -291,7 +299,8 @@ fn a_nested_named_function_shadows_an_outer_callable_value() {
         "function probe(f: (bool) => bool): i32 { { function f<T>(x: T): T { return x; } return f(1i32); } }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()
@@ -326,8 +335,8 @@ fn resource_exhaustion_publishes_no_lexical_finding() {
                 f.kind == ScalarFindingKind::MissingValue && f.site.span.bytes() == b"missing"
             })
         };
-    let full = analyze_typed(&graph, AnalysisLimits::default());
-    assert_ne!(full.completion(), TypedCompletion::ResourceLimit);
+    let full =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(finding(&full));
     let stats = full.statistics();
     let exact = AnalysisLimits {
@@ -335,7 +344,7 @@ fn resource_exhaustion_publishes_no_lexical_finding() {
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    let at = analyze_typed(&graph, exact);
+    let at = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
     assert_eq!(
         (at.completion(), at.statistics()),
         (full.completion(), stats)
@@ -391,8 +400,8 @@ fn resource_exhaustion_publishes_no_finding_list() {
     ] {
         let fixture = Fixture::new(source);
         let graph = fixture.load(false);
-        let full = analyze_typed(&graph, AnalysisLimits::default());
-        assert_ne!(full.completion(), TypedCompletion::ResourceLimit);
+        let full = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(published_findings(&full) > 0, "{source}");
         let stats = full.statistics();
         let exact = AnalysisLimits {
@@ -400,7 +409,7 @@ fn resource_exhaustion_publishes_no_finding_list() {
             max_entries: stats.entries,
             max_depth: stats.max_depth,
         };
-        let at = analyze_typed(&graph, exact);
+        let at = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
         assert_eq!(
             (at.completion(), at.statistics()),
             (full.completion(), stats)
@@ -449,7 +458,8 @@ fn nested_declarations_keep_lexical_identity_without_runtime_capture() {
          function outside(): bool { return local(); }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()
@@ -489,13 +499,15 @@ fn integrated_limits_include_visibility_and_reject_foreign_nodes() {
     let fixture =
         Fixture::new("type Hidden = { x: bool }; export enum E { Tag(Hidden) } expect true;");
     let graph = fixture.load(false);
-    let complete_work = analyze_typed(&graph, AnalysisLimits::default()).statistics();
+    let complete_work = analyze_typed(&graph, AnalysisLimits::default())
+        .expect_finished("the typed run finishes")
+        .statistics();
     let limits = AnalysisLimits {
         max_work: complete_work.work,
         max_entries: complete_work.entries,
         max_depth: complete_work.max_depth,
     };
-    let report = analyze_typed(&graph, limits);
+    let report = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
     assert!(
         report.receipt().is_none(),
         "partial facts do not issue a receipt"
@@ -516,8 +528,9 @@ fn integrated_limits_include_visibility_and_reject_foreign_nodes() {
     ] {
         let limited = analyze_typed(&graph, short);
         limit::assert_typed_limit(&limited);
-        assert!(limited.statistics().work <= short.max_work);
-        assert!(limited.statistics().entries <= short.max_entries);
+        let spent = limited.as_limited().unwrap().statistics();
+        assert!(spent.work <= short.max_work);
+        assert!(spent.entries <= short.max_entries);
     }
     let stopped = analyze_typed(
         &graph,
@@ -526,14 +539,7 @@ fn integrated_limits_include_visibility_and_reject_foreign_nodes() {
             ..limits
         },
     );
-    for stage in [
-        Stage::DeclarationTypes,
-        Stage::Bodies,
-        Stage::Startup,
-        Stage::Expectations,
-    ] {
-        assert!(stopped.not_performed().contains(&stage));
-    }
+    limit::assert_typed_limit(&stopped);
     let foreign = fixture.load(false);
     assert_eq!(
         report.bodies().node(&foreign.modules()[0], 0).unwrap_err(),
@@ -549,7 +555,8 @@ fn rejected_header_blocks_uses_but_not_an_independent_body() {
          function other(): bool { return 2i32; }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(report.bodies().annotations().findings().next().is_some());
     let mismatch = report
         .bodies()
@@ -575,7 +582,8 @@ fn pipe_insertion_types_the_original_input_and_preserves_evaluation_order() {
         "function pad(on: bool, width: i32): i32 { return width; } let a = 1 |> pad(true, _); let b = true |> pad(2);",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()
@@ -622,7 +630,8 @@ fn aggregate_noncopying_field_can_settle_borrowed_binder_and_capture_demand() {
          let owned: [string] = [\"text\"]; let callable = () => owned;",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()
@@ -670,7 +679,8 @@ fn borrowed_binders_and_captures_classify_substituted_noncopying_nominals() {
          let owned: Box<string> = Box { element: \"text\" }; let callable = () => owned;",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()
@@ -719,7 +729,8 @@ fn invalid_nominal_blocks_its_members_without_stopping_independent_source() {
     );
     fixture.write("app/helper.rill", "let wrong: bool = 2i32;");
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let findings = report.bodies().findings();
     assert_eq!(findings.len(), 2);
     assert!(
@@ -800,7 +811,8 @@ fn both_modes_keep_independent_bodies_and_findings_without_core_admission() {
     );
     for mode in [false, true] {
         let graph = fixture.load(mode);
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert_eq!(report.completion(), TypedCompletion::Incomplete);
         assert_eq!(
             report.core_blockers(),
@@ -855,7 +867,8 @@ fn tuple_selectors_preserve_the_actual_component_and_borrow_path() {
          type List = { value: i32 }; function fake(x: List): void { x[0]; }",
     );
     let graph = fixture.load(false);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let module = graph
         .modules()
         .iter()
@@ -918,7 +931,8 @@ fn guard_let_success_bindings_are_not_in_scope_in_the_failure_block() {
     );
     for mode in [false, true] {
         let graph = fixture.load(mode);
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let missing: Vec<_> = report
             .bodies()
             .findings()
@@ -945,7 +959,8 @@ fn a_nested_declaration_in_a_guard_else_block_is_not_an_executed_branch() {
     );
     for mode in [false, true] {
         let graph = fixture.load(mode);
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let findings = report.bodies().findings();
         assert_eq!(
             findings.iter().map(|f| f.kind).collect::<Vec<_>>(),

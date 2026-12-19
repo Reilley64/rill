@@ -163,9 +163,13 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name: &str, limits| lower_body(receipt, module, &decl(name).id, limits).unwrap();
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let lower = |name: &str, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let provider = typed
                 .ownership_protection()
                 .iter()
@@ -287,7 +291,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 assert_eq!(at_cap.completion(), Completion::Checked, "{name}");
                 assert!(at_cap.mir().is_some());
                 for short in shorts(exact) {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -315,7 +319,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 assert_eq!(at_cap.completion(), Completion::Incomplete, "{name}");
                 assert_eq!(at_cap.blocked_at().unwrap().span.bytes(), site, "{name}");
                 for short in shorts(exact) {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -340,7 +344,7 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
             let exact = limits(3944, 703, 4);
             assert_eq!(lower("movedLocal", exact).completion(), Completion::Checked);
             for short in shorts(exact) {
-                let limited = lower("movedLocal", short);
+                let limited = lower_raw("movedLocal", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -349,7 +353,8 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             crate::limit::assert_triple(&graph, cap, "");
             let exact = limits(cap.0, cap.1, cap.2);
-            let at_cap = analyze_ownership(receipt, exact);
+            let at_cap =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(at_cap.completion(), GraphCompletion::Incomplete);
             for name in ["forward", "forwardGrouped", "released"] {
                 assert_eq!(

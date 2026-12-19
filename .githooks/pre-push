@@ -1,3 +1,45 @@
 #!/bin/sh
-# Refuse a push that breaks a documentation link. Enabled by `mise run setup`.
-exec mise run check:docs
+refs=$(cat)
+mise run check:docs </dev/null || exit 1
+top=$(git rev-parse --show-toplevel) || exit 1
+tree=
+
+remove_tree() {
+    [ -z "$tree" ] || { git worktree remove --force "$tree" 2>/dev/null; rm -rf "$tree"; }
+    tree=
+}
+trap remove_tree EXIT
+trap 'exit 1' INT TERM
+
+build() {
+    echo "pre-push: the push carries a merge commit; building every target of $1" >&2
+    if [ "$(git rev-parse HEAD)" = "$1" ] && [ -z "$(git status --porcelain)" ]; then
+        place=$top
+    else
+        mkdir -p "$top/target" || return 1
+        tree=$(mktemp -d "$top/target/pre-push.XXXXXX") || return 1
+        git worktree add -q --detach "$tree" "$1" || return 1
+        place=$tree
+    fi
+    mkdir -p "$top/target/tmp" || return 1
+    (cd "$place" && TMPDIR=$top/target/tmp mise exec -- cargo check --locked --no-default-features --workspace --all-targets) </dev/null
+    built=$?
+    remove_tree
+    return $built
+}
+
+while read -r _ local_sha _ remote_sha; do
+    [ -n "$local_sha" ] || continue
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    case "$remote_sha" in *[!0]*) known=$remote_sha ;; *) known= ;; esac
+    if [ -n "$known" ] && git cat-file -e "$known^{commit}" 2>/dev/null; then
+        set -- "$remote_sha..$local_sha"
+    else
+        set -- "$local_sha" --not --remotes
+    fi
+    merge=$(git rev-list --merges --max-count=1 "$@") || exit 1
+    [ -z "$merge" ] || build "$local_sha" || exit 1
+done <<EOF
+$refs
+EOF
+exit 0

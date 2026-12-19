@@ -666,7 +666,8 @@ fn caller_sequence_of_a_record_retaining_call() {
                         ..request.clone()
                     };
                     let graph = loader::load_installed(request).unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().unwrap();
                     let module = super::o12::application(&graph);
                     let declaration = module
@@ -679,7 +680,8 @@ fn caller_sequence_of_a_record_retaining_call() {
                         .unwrap();
                     let report =
                         lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                            .unwrap();
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                     let mir = report.mir().expect("selected checks");
                     let ops: Vec<String> = straight_blocks(mir, mir.entry)
                         .iter()

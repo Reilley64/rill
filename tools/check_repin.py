@@ -7,6 +7,10 @@ the multiset of pin values on the removed lines differs from that on the added l
 of `repin.py` (`LITERAL_FORMS`: a tuple, the `work:`, `entries:` and `max_depth:` fields, the `max_work:` limits) in a
 `.rs` file, a numeric field of a `legacy-caps.tsv` row, or the digest of a `legacy-mir.tsv` row with the same key.
 A tuple counts wherever it sits, square brackets included (`[1, 2, 3]`), except inside a string literal.
+Limitation: the text alone does not separate a pin from another number triple, so a diagnostic span (line, column,
+width) or a three-number array that a commit changes under `crates/compiler-tests/tests` is read as a pin, so the commit is held to the re-pin rules below.
+Most pins are bare tuples in tables, with no helper or type on their line to tie them to, and `repin.py` finds a pin
+by the values of a measured report, which this check has not: it reads the commit and runs no test.
 A hunk that only adds pins, or moves or rewraps a pin with the same numbers, is not a re-pin.
 Such a commit must change no path outside `crates/*/tests/**`, any crate's, and must have a message body.
 The range is `--base`..`--head`; the head defaults to HEAD and the base to the merge base of `origin/main` and the head.
@@ -24,7 +28,11 @@ import repin
 ROOT = Path(__file__).resolve().parents[1]
 TESTS_TREE = re.compile(r"crates/[^/]+/tests/.+")
 NUMBER = re.compile(r"\d[\d_]*")
-OPAQUE = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)\'|//[^\n]*|[\[\](){}]', re.S)
+LEXEME = re.compile(
+    r"""(?P<skip>//[^\n]*|'(?:\\(?:u\{[^}]*\}|x[0-9a-fA-F]{2}|.)|[^'\\])')"""
+    r"""|(?P<block>/\*)"""
+    r"""|(?P<string>(?<!\w)[bc]?r(?P<hashes>\#*)"|")""",
+    re.S)
 HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 CAPS_TABLE = "legacy-caps.tsv"
 MIR_TABLE = "legacy-mir.tsv"
@@ -97,12 +105,45 @@ def hunks(root, commit):
     return found
 
 
+def block_comment_end(text, start):
+    """The offset after the block comment that opens at `start`; block comments nest, and an unclosed one runs to the end."""
+    depth, at = 1, start + 2
+    while depth and at < len(text):
+        if text.startswith("/*", at):
+            depth, at = depth + 1, at + 2
+        elif text.startswith("*/", at):
+            depth, at = depth - 1, at + 2
+        else:
+            at += 1
+    return at
+
+
+def string_end(text, token):
+    """The offset after the string literal whose opening is `token`, plain, byte, C or raw; an unclosed one runs to the end."""
+    if token["hashes"] is not None:
+        close = text.find('"' + token["hashes"], token.end())
+        return len(text) if close < 0 else close + 1 + len(token["hashes"])
+    at = token.end()
+    while at < len(text) and text[at] != '"':
+        at += 2 if text[at] == "\\" else 1
+    return min(at + 1, len(text))
+
+
 def outside_strings(text):
-    """`text` with every string literal blanked; offsets and line breaks stay."""
+    """`text` with every string literal blanked; offsets and line breaks stay.
+
+    The text is lexed as rustc lexes it: a line comment, a nested block comment and a character literal are skipped, so
+    a quote in one opens no string, and a raw string of any number of `#` ends at its own closing quote and hashes."""
     chars = list(text)
-    for token in OPAQUE.finditer(text):
-        if token[0][0] == '"':
-            chars[token.start():token.end()] = re.sub(r"[^\n]", " ", token[0])
+    at = 0
+    while token := LEXEME.search(text, at):
+        if token["block"]:
+            at = block_comment_end(text, token.start())
+        elif token["skip"]:
+            at = token.end()
+        else:
+            at = string_end(text, token)
+            chars[token.start():at] = re.sub(r"[^\n]", " ", text[token.start():at])
     return "".join(chars)
 
 
@@ -194,7 +235,7 @@ def check_commit(root, commit):
 
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--base", help="the commit before the range; default is the merge base of origin/main and HEAD")
+    parser.add_argument("--base", help="the commit before the range; default is the merge base of origin/main and the head")
     parser.add_argument("--head", default="HEAD", help="the last commit of the range; default is HEAD")
     options = parser.parse_args(argv)
     root = Path(root)
