@@ -222,6 +222,23 @@ fn a_typed_unsupported_line_with_no_finding_is_reported_as_r0605_at_its_site() {
     }
 }
 
+#[test]
+fn a_string_local_reassignment_is_r0605_at_its_site() {
+    let source = "let mut s = \"a\";\ns = \"b\";\n";
+    for command in COMMANDS {
+        let installation = Installation::stage(&format!("string-reassign-{command}"));
+        let output = installation.command(command, source);
+        assert_unsupported_shape(
+            &output,
+            &installation.root,
+            &identity(&installation),
+            (2, 1),
+            ("s = \"b\";", "s = \"b\";"),
+        );
+        assert_eq!(installation.files(), ["main.rill"]);
+    }
+}
+
 const STD_IMPORT: &str = "import std::{log, panic};\n";
 const USE_AFTER_MOVE: &str = "let s = \"a\";\nlog(s);\nlog(s);\n";
 const USED_AGAIN: &str = "log(s);";
@@ -1445,6 +1462,20 @@ fn a_write_to_a_read_only_place_is_r0108() {
         "read-only",
         "function f(x: i32): void { x = 2i32; }\n",
         &[("R0108", "this place is read-only", (1, 28, 9))],
+    );
+}
+
+#[test]
+fn a_write_to_an_immutable_local_is_r0108() {
+    assert_findings(
+        "immutable-local",
+        "let x = 1i32;\nx = 2i32;\n",
+        &[("R0108", "this place is read-only", (2, 1, 9))],
+    );
+    assert_findings(
+        "immutable-local-compound",
+        "let x = 1i32;\nx += 2i32;\n",
+        &[("R0108", "this place is read-only", (2, 1, 10))],
     );
 }
 

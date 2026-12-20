@@ -155,6 +155,14 @@ fn programs() -> Vec<Program> {
                 Shape::NegateI32,
             ],
         },
+        Program {
+            test: "an_installed_scalar_local_gates_a_trap_on_its_value",
+            source: "function id(x: i32): i32 { return x; }\nlet mut a = 1i32;\na = id(2);\nlet z = 1i32 / (a - 2i32);\n".to_string(),
+            status: 101,
+            stdout: "",
+            stderr: "panic: attempt to divide by zero\n",
+            covers: &[Shape::InstallScalar],
+        },
     ]
 }
 
@@ -326,6 +334,11 @@ fn a_function_returns_a_boolean() {
 #[test]
 fn an_arithmetic_chain_gates_a_trap_on_its_result() {
     lowers("an_arithmetic_chain_gates_a_trap_on_its_result");
+}
+
+#[test]
+fn an_installed_scalar_local_gates_a_trap_on_its_value() {
+    lowers("an_installed_scalar_local_gates_a_trap_on_its_value");
 }
 
 #[test]
