@@ -134,7 +134,8 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
             assert_pre_equality_graph_cap(receipt, (234_907, 13_094, 9));
             assert_old_graph_cap(receipt, (239_520, 13_999, 9));
             assert_old_graph_cap(receipt, (239_891, 14_062, 9));
-            let graph_stats = stats(242_784, 14_993, 9);
+            assert_old_graph_cap(receipt, (242_784, 14_993, 9));
+            let graph_stats = stats(242_849, 15_031, 9);
             let (exact, short) = limits(graph_stats);
             let graph =
                 analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
@@ -167,7 +168,7 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                 (
                     "constantDeadBranch",
                     Completion::Checked,
-                    stats(5_661, 1_383, 7),
+                    stats(5_726, 1_421, 7),
                 ),
                 ("onPostfix", Completion::Incomplete, stats(3_680, 562, 4)),
                 ("textLiteral", Completion::Incomplete, stats(2_540, 350, 2)),
@@ -197,11 +198,17 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                 }
                 if name == "constantDeadBranch" {
                     let old = AnalysisLimits {
+                        max_work: 5_661,
+                        max_entries: 1_383,
+                        max_depth: 7,
+                    };
+                    crate::limit::assert_body_limit(&run_raw(old));
+                    let older = AnalysisLimits {
                         max_work: 2_768,
                         max_entries: 456,
                         max_depth: 4,
                     };
-                    crate::limit::assert_body_limit(&run_raw(old));
+                    crate::limit::assert_body_limit(&run_raw(older));
                 }
                 match expected {
                     Completion::Checked => {
@@ -522,7 +529,7 @@ fn walk(mir: &Mir<'_>, choices: &[bool]) -> Vec<String> {
         }
         match block.terminator {
             Terminator::Goto(next) => pc = next,
-            Terminator::Branch { yes, no } => {
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                 let yes_taken = *choices.next().expect("a choice per branch");
                 events.push(format!("branch {}", if yes_taken { "yes" } else { "no" }));
                 pc = if yes_taken { yes } else { no };
@@ -586,6 +593,7 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
         assert_eq!(
             path(false),
             [
+                "init false",
                 "branch no",
                 "drop d: string",
                 "drop c: string",
@@ -596,7 +604,7 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
             "{name}: the branch that skips the loop"
         );
         let entered = walk(mir, &[true, false]);
-        let expected: Vec<String> = ["branch yes".to_owned()]
+        let expected: Vec<String> = ["init false".to_owned(), "branch yes".to_owned()]
             .into_iter()
             .chain(expect(exhausted_tail))
             .collect();

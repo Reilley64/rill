@@ -618,7 +618,7 @@ function localReferent(): i32 {
 }
 "#,
     typed_stats: (453262, 58846, 12),
-    graph: (GraphCompletion::SourceRejected, (209582, 8787, 6)),
+    graph: (GraphCompletion::SourceRejected, (209638, 8824, 6)),
     roots: &[
         Root {
             name: "replaceMember",
@@ -662,7 +662,7 @@ function localReferent(): i32 {
                 related: r####"&mut c"####,
             },
             graph: None,
-            stats: (3773, 870, 6),
+            stats: (3829, 907, 6),
         },
     ],
     sequences: &[
@@ -771,7 +771,7 @@ function recordUpdateOverlap(): i32 {
 }
 "#,
     typed_stats: (443181, 57156, 12),
-    graph: (GraphCompletion::Incomplete, (198057, 6173, 6)),
+    graph: (GraphCompletion::Incomplete, (198122, 6214, 6)),
     roots: &[
         Root {
             name: "exclusiveOverlap",
@@ -783,7 +783,7 @@ function recordUpdateOverlap(): i32 {
             name: "blockLocalNoUse",
             want: Want::Checked,
             graph: None,
-            stats: (3426, 660, 6),
+            stats: (3491, 701, 6),
         },
         Root {
             name: "recordUpdateOverlap",
@@ -818,6 +818,7 @@ function recordUpdateOverlap(): i32 {
                 "borrow mut a -> holder.x",
                 "borrow mut b -> holder.y",
                 "init holder",
+                "init true",
                 "branch yes",
                 "init c",
                 "borrow mut c -> &mut c",
