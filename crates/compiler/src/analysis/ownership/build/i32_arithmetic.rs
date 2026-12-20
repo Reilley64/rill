@@ -411,6 +411,122 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.expression(left, Some(current), operand_init, depth + 1)
     }
 
+    pub(super) fn compound_assignment(
+        &mut self,
+        node: NodeId,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let pending = Stop::Pending(node);
+        let syntax = &self.module.syntax.nodes;
+        let [left, right] = *syntax[node].children.as_slice() else {
+            return Err(pending);
+        };
+        if syntax[left].kind == NodeKind::Prefix("*")
+            && matches!(syntax[node].kind, NodeKind::Assignment("+="))
+        {
+            return self.add_through_exclusive_i32(node, next, depth);
+        }
+        if syntax[left].kind != NodeKind::ValueReference {
+            return Err(pending);
+        }
+        self.compound_scalar_i32(node, left, right, next, depth)
+    }
+
+    fn compound_scalar_i32(
+        &mut self,
+        node: NodeId,
+        left: NodeId,
+        right: NodeId,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let pending = Stop::Pending(node);
+        let syntax = &self.module.syntax.nodes;
+        let facts = self.value(left)?;
+        let (Some(path), TypeTerm::Primitive(target_ty)) = (facts.path.as_ref(), facts.ty.as_ref())
+        else {
+            return Err(pending);
+        };
+        if target_ty.name() != "i32"
+            || !path.projections.is_empty()
+            || facts.access != Access::Owned
+            || facts.place != TypedPlace::Writable
+        {
+            return Err(pending);
+        }
+        self.depth(depth + 1)?;
+        let (right, right_depth) = self.ungroup_expression_at(right, depth + 1)?;
+        let right_facts = self.value(right)?;
+        if !matches!(
+            right_facts.ty.as_ref(),
+            TypeTerm::Primitive(right_ty) if right_ty.name() == "i32"
+        ) {
+            return Err(pending);
+        }
+        let right_operand = self.arithmetic_operand(right, node, right_depth)?;
+        let target = self.resolve_place(left, path)?;
+        let sum = self.slot(node, &facts.ty)?;
+        let action = match syntax[node].kind {
+            NodeKind::Assignment("+=") => Action::CheckedI32Add {
+                left: target,
+                right: right_operand.slot(),
+                into: sum,
+            },
+            NodeKind::Assignment("-=") => Action::CheckedI32Sub {
+                left: target,
+                right: right_operand.slot(),
+                into: sum,
+            },
+            NodeKind::Assignment("*=") => Action::CheckedI32Mul {
+                left: target,
+                right: right_operand.slot(),
+                into: sum,
+            },
+            NodeKind::Assignment("/=") => Action::CheckedI32Div {
+                left: target,
+                right: right_operand.slot(),
+                into: sum,
+            },
+            _ => Action::CheckedI32Rem {
+                left: target,
+                right: right_operand.slot(),
+                into: sum,
+            },
+        };
+        let install = self.emit(
+            node,
+            Action::Install {
+                target,
+                incoming: sum,
+            },
+            Edges::Next(next),
+        )?;
+        let displace = self.emit(
+            node,
+            Action::Displace {
+                target,
+                incoming: sum,
+            },
+            Edges::Next(install),
+        )?;
+        let mut chain = displace;
+        if let Operand::Field(slot, site, _)
+        | Operand::Literal(slot, site, _)
+        | Operand::Value(slot, site, _) = right_operand
+        {
+            chain = self.emit(site, Action::End(slot), Edges::Next(chain))?;
+        }
+        let add = self.emit(node, action, Edges::Next(chain))?;
+        if let Operand::Field(slot, site, site_depth)
+        | Operand::Literal(slot, site, site_depth)
+        | Operand::Value(slot, site, site_depth) = right_operand
+        {
+            return self.expression(site, Some(slot), add, site_depth);
+        }
+        Ok(add)
+    }
+
     pub(super) fn i32_equality(
         &mut self,
         node: NodeId,

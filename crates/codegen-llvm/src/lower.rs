@@ -856,6 +856,25 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 }
                 self.copy_bytes(into.ptr, from.ptr, into.layout.size)?;
             }
+            Operation::Install { target, incoming } => {
+                let (target, incoming) = (
+                    self.place(frame, target, site)?,
+                    self.place(frame, incoming, site)?,
+                );
+                let value = match incoming.layout.repr {
+                    Repr::Int(bits) => {
+                        let ty = self.int(bits);
+                        built(self.builder.build_load(ty, incoming.ptr, "install"))?
+                    }
+                    _ => {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "an installation of this type",
+                        ));
+                    }
+                };
+                built(self.builder.build_store(target.ptr, value))?;
+            }
             Operation::Call {
                 callee,
                 arguments,
