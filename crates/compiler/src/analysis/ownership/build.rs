@@ -1338,6 +1338,26 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .is_some_and(|fact| flows_normally(&fact.flow))
     }
 
+    fn expression_certainly_refused(&self, node: NodeId) -> bool {
+        let mut node = node;
+        while self.module.syntax.nodes[node].kind == NodeKind::Group {
+            node = self.module.syntax.nodes[node].children[0];
+        }
+        let Some(NodeFactKind::Expression(facts)) = self.fact(&node).map(|fact| &fact.kind) else {
+            return false;
+        };
+        match &self.module.syntax.nodes[node].kind {
+            NodeKind::Binary("*" | "+" | "-" | "/" | "%") => !facts.bounded_i32_arithmetic,
+            NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=") => {
+                !(facts.i32_equality || facts.bool_equality)
+            }
+            NodeKind::Binary("&&") => !facts.i32_equality_conjunction,
+            NodeKind::Prefix("-") => !facts.bounded_i32_arithmetic,
+            NodeKind::Binary(_) | NodeKind::Prefix(_) => true,
+            _ => false,
+        }
+    }
+
     fn place(&mut self, node: NodeId) -> ResultOf<Slot> {
         let path = self.value(node)?.path.as_ref().ok_or(Stop::Pending(node))?;
         self.resolve_place(node, path)

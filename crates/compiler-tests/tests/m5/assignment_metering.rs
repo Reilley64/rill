@@ -74,6 +74,54 @@ const SIBLINGS: &[Sibling] = &[
         parent: (190_483, 4_987, 5),
         blocked: "p %= q;",
     },
+    Sibling {
+        name: "compound addition with an unsupported i32 operand",
+        source: "let mut x = 1i32;\nx += x & 3i32;",
+        parent: (190_473, 4_982, 5),
+        blocked: "x += x & 3i32;",
+    },
+    Sibling {
+        name: "compound subtraction with an unsupported i32 operand",
+        source: "let mut x = 1i32;\nx -= x & 3i32;",
+        parent: (190_473, 4_982, 5),
+        blocked: "x -= x & 3i32;",
+    },
+    Sibling {
+        name: "compound multiplication with an unsupported i32 operand",
+        source: "let mut x = 1i32;\nx *= x & 3i32;",
+        parent: (190_473, 4_982, 5),
+        blocked: "x *= x & 3i32;",
+    },
+    Sibling {
+        name: "compound division with an unsupported i32 operand",
+        source: "let mut x = 1i32;\nx /= x & 3i32;",
+        parent: (190_473, 4_982, 5),
+        blocked: "x /= x & 3i32;",
+    },
+    Sibling {
+        name: "compound remainder with an unsupported i32 operand",
+        source: "let mut x = 1i32;\nx %= x & 3i32;",
+        parent: (190_473, 4_982, 5),
+        blocked: "x %= x & 3i32;",
+    },
+    Sibling {
+        name: "grouped compound addition with an unsupported i32 operand",
+        source: "let mut x = 1i32;\nx += (x & 3i32);",
+        parent: (190_535, 4_983, 5),
+        blocked: "x += (x & 3i32);",
+    },
+    Sibling {
+        name: "scoped compound addition with an unsupported i32 operand",
+        source: "function f(): void {\n    let mut x = 1i32;\n    { x += x & 3i32; }\n}\nf();",
+        parent: (191_107, 5_026, 5),
+        blocked: "x += x & 3i32;",
+    },
+    Sibling {
+        name: "loop-wrapped compound addition with an unsupported i32 operand",
+        source: "let mut go = true;\nlet mut x = 1i32;\nwhile (go) {\n    go = false;\n    x += x & 3i32;\n}",
+        parent: (190_984, 4_996, 5),
+        blocked: "x += x & 3i32;",
+    },
 ];
 
 #[test]
