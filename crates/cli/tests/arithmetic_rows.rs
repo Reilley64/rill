@@ -1,14 +1,17 @@
 #![cfg(feature = "llvm")]
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output};
-use std::sync::OnceLock;
 
+#[expect(
+    dead_code,
+    reason = "shared by every cli test target, each of which uses a subset"
+)]
 #[path = "support/mod.rs"]
 mod support;
 
-use support::{Installation, TARGET};
+use support::{Installation, install_runtime_archive};
 
 struct Workspace {
     rill: PathBuf,
@@ -53,70 +56,6 @@ impl Workspace {
         command.env("TMPDIR", &self.temporary);
         rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
-}
-
-fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
-    static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
-    static CHECKING: OnceLock<PathBuf> = OnceLock::new();
-    static TEST: OnceLock<PathBuf> = OnceLock::new();
-    let archive = match feature {
-        None => &PRODUCT,
-        Some("checking") => &CHECKING,
-        Some(_) => &TEST,
-    };
-    archive.get_or_init(|| {
-        let executable = std::env::current_exe().expect("test executable path");
-        let profile_directory = executable
-            .parent()
-            .and_then(Path::parent)
-            .expect("profile directory above deps");
-        let mut target_directory = profile_directory
-            .parent()
-            .expect("target directory")
-            .to_path_buf();
-        let mut built = profile_directory.to_path_buf();
-        let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-        build.args(["build", "--locked", "-p", "rill-runtime"]);
-        if let Some(feature) = feature {
-            build.args(["--features", feature]);
-            target_directory.push(format!("{feature}-runtime"));
-            built = target_directory.join(profile_directory.file_name().unwrap());
-        }
-        build
-            .arg("--target-dir")
-            .arg(&target_directory)
-            .current_dir(env!("CARGO_MANIFEST_DIR"));
-        match profile_directory.file_name().and_then(|name| name.to_str()) {
-            Some("debug") => {}
-            Some(name) => {
-                build.args(["--profile", name]);
-            }
-            None => panic!("profile directory has no name"),
-        }
-        assert!(
-            build
-                .status()
-                .expect("cargo build of the runtime")
-                .success(),
-            "cargo build of the runtime failed"
-        );
-        built.join("librill_runtime.a")
-    })
-}
-
-fn install_runtime_archive(root: &Path) {
-    let directory = root.join("lib/rill/runtime").join(TARGET);
-    fs::copy(runtime_archive(None), directory.join("librill_runtime.a")).unwrap();
-    fs::copy(
-        runtime_archive(Some("checking")),
-        directory.join("librill_runtime_checking.a"),
-    )
-    .unwrap();
-    fs::copy(
-        runtime_archive(Some("test-entry")),
-        directory.join("librill_runtime_test.a"),
-    )
-    .unwrap();
 }
 
 fn stderr(output: &Output) -> String {
@@ -236,6 +175,28 @@ fn ar02_subtraction_admits_local_literal_call_and_nested_operands() {
 }
 
 #[test]
+fn ar02_subtraction_as_a_call_argument_with_an_observable_value() {
+    let workspace = Workspace::new("ar02-callarg");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        "import std::log;\nfunction f(x: i32): i32 { return x * 3i32; }\nlet n = 4i32;\nlet c = f(n - 1i32);\nlet ok = c == 9i32;\nif (ok) { log(\"computed\"); }\n",
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        "import std::log;\nfunction f(x: i32): i32 { return x * 3i32; }\nfunction g(a: i32, b: i32): i32 { return f(a - b); }\nlet r = g(10, 1);\nlet ok = r == 27i32;\nif (ok) { log(\"computed\"); }\n",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!(
+            "{ID}function f(x: i32): i32 {{ return x * 3i32; }}\nexpect f(id(5) - 1i32) == 12i32;\nexpect f(4i32 - 1i32) == 9i32;\n"
+        ),
+    );
+}
+
+#[test]
 fn ar03_multiplication_admits_any_operands() {
     let workspace = Workspace::new("ar03");
     assert_runs_clean(
@@ -266,14 +227,14 @@ fn ar04_division_truncates_toward_zero() {
         &workspace,
         "startup",
         &format!(
-            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a / b;\nlet d = -a / b;\nlet e = id(7) / id(2);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a / b;\nlet d = -a / b;\nlet e = id(7) / id(2);\nlet ok1 = c == 3i32;\nlet ok2 = d == -3i32;\nlet ok3 = e == 3i32;\nif (ok1) {{ if (ok2) {{ if (ok3) {{ log(\"computed\"); }} }} }}\n"
         ),
     );
     assert_runs_clean(
         &workspace,
         "function",
         &format!(
-            "{ID}import std::log;\nfunction half(a: i32): i32 {{ return a / id(2); }}\nlet r = half(-7);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nfunction half(a: i32): i32 {{ return a / id(2); }}\nlet r = half(-7);\nlet ok = r == -3i32;\nif (ok) {{ log(\"computed\"); }}\n"
         ),
     );
     assert_expectations_pass(
@@ -292,14 +253,14 @@ fn ar05_remainder_takes_the_dividend_sign() {
         &workspace,
         "startup",
         &format!(
-            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a % b;\nlet d = -a % b;\nlet e = a % -b;\nlet f = id(7) % id(2);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a % b;\nlet d = -a % b;\nlet e = a % -b;\nlet f = id(7) % id(2);\nlet ok1 = c == 1i32;\nlet ok2 = d == -1i32;\nlet ok3 = e == 1i32;\nlet ok4 = f == 1i32;\nif (ok1) {{ if (ok2) {{ if (ok3) {{ if (ok4) {{ log(\"computed\"); }} }} }} }}\n"
         ),
     );
     assert_runs_clean(
         &workspace,
         "function",
         &format!(
-            "{ID}import std::log;\nfunction rest(a: i32, b: i32): i32 {{ return a % id(2) % (a % b); }}\nlet r = rest(-7, 2);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nfunction rest(a: i32, b: i32): i32 {{ return a % id(2) % (a % b); }}\nlet r = rest(-7, 2);\nlet ok = r == 0i32;\nif (ok) {{ log(\"computed\"); }}\n"
         ),
     );
     assert_expectations_pass(
@@ -642,6 +603,12 @@ fn lt03_double_negation_of_the_minimum_panics_when_evaluated() {
         &format!(
             "{ID}import std::log;\nfunction flip(): i32 {{ return -(-2147483648i32); }}\nlet r = flip();\nlog(\"unreached\");\n"
         ),
+        "attempt to negate with overflow",
+    );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect -(-2147483648i32) == 0i32;\n",
         "attempt to negate with overflow",
     );
 }

@@ -243,6 +243,23 @@ fn a_string_local_reassignment_is_r0605_at_its_site() {
     }
 }
 
+#[test]
+fn a_u64_local_reassignment_is_r0605_at_its_site() {
+    let source = "let mut p = 1u64;\np = 2u64;\n";
+    for command in COMMANDS {
+        let installation = Installation::stage(&format!("u64-reassign-{command}"));
+        let output = installation.command(command, source);
+        assert_unsupported_shape(
+            &output,
+            &installation.root,
+            &identity(&installation),
+            (2, 1),
+            ("p = 2u64;", "p = 2u64;"),
+        );
+        assert_eq!(installation.files(), ["main.rill"]);
+    }
+}
+
 const STD_IMPORT: &str = "import std::{log, panic};\n";
 const USE_AFTER_MOVE: &str = "let s = \"a\";\nlog(s);\nlog(s);\n";
 const USED_AGAIN: &str = "log(s);";

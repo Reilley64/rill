@@ -3425,7 +3425,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 return self.checked_i32_arithmetic(node, facts, into, next, depth);
             }
             NodeKind::Prefix("-") if facts.bounded_i32_arithmetic => {
-                return self.negate_i32(node, facts, into, next, depth);
+                return self.negate_i32(node, into, next, depth);
             }
             NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
                 if facts.i32_equality || facts.bool_equality =>

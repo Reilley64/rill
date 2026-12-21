@@ -230,6 +230,11 @@ impl<'a, 'g> Facts<'a, 'g> {
         }
     }
 
+    fn site_is_bool(&self, body: usize, site: Site<'g>) -> bool {
+        self.expression(body, site)
+            .is_some_and(|expression| bool_primitive(&expression.ty))
+    }
+
     fn string_literal(&self, body: usize, site: Site<'g>) -> bool {
         self.expression(body, site).is_some_and(|expression| {
             matches!(expression.ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "string")
@@ -755,7 +760,10 @@ pub(super) fn first_unadmitted<'g>(
                 pending.push(no);
                 pending.push(yes);
             }
-            Terminator::BranchOn { yes, no, .. } => {
+            Terminator::BranchOn { yes, no, test } => {
+                if !plain(&test) || !facts.site_is_bool(at_body, block.site) {
+                    return Ok(Some(block.site));
+                }
                 shapes.note(Shape::Branch, budget)?;
                 budget.reserve(2)?;
                 pending.push(no);
@@ -1060,6 +1068,10 @@ impl<'m, 'g> Slots<'m, 'g> {
 
 fn plain(place: &Place<'_>) -> bool {
     place.projection.is_none()
+}
+
+fn bool_primitive(ty: &Type<'_>) -> bool {
+    matches!(ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "bool")
 }
 
 fn operation<'g>(

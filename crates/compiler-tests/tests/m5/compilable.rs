@@ -1691,3 +1691,66 @@ refused_scalar!(
     (13103, 319),
     None
 );
+
+#[test]
+fn shape_all_covers_every_variant_exactly_once() {
+    fn ordinal(shape: Shape) -> usize {
+        match shape {
+            Shape::Goto => 0,
+            Shape::Return => 1,
+            Shape::FinishStartup => 2,
+            Shape::FinishExpectation => 3,
+            Shape::Nothing => 4,
+            Shape::InitializeText => 5,
+            Shape::BorrowStaticText => 6,
+            Shape::BorrowShared => 7,
+            Shape::BorrowExclusive => 8,
+            Shape::ReborrowExclusive => 9,
+            Shape::CopyInto => 10,
+            Shape::InstallScalar => 11,
+            Shape::MoveInto => 12,
+            Shape::Observe => 13,
+            Shape::Call => 14,
+            Shape::GenericCall => 15,
+            Shape::WriteLine => 16,
+            Shape::AppendText => 17,
+            Shape::Panic => 18,
+            Shape::Cleanup => 19,
+            Shape::EndStorage => 20,
+            Shape::DropText => 21,
+            Shape::Branch => 22,
+            Shape::InitializeInteger => 23,
+            Shape::InitializeBoolean => 24,
+            Shape::CheckedAddI32 => 25,
+            Shape::CheckedMulI32 => 26,
+            Shape::CheckedSubI32 => 27,
+            Shape::CheckedDivI32 => 28,
+            Shape::CheckedRemI32 => 29,
+            Shape::NegateI32 => 30,
+            Shape::EqualI32 => 31,
+            Shape::TestVariant => 32,
+            Shape::TakePayload => 33,
+            Shape::Export => 34,
+            Shape::DisposeListText => 35,
+            Shape::DisposeListBytes => 36,
+            Shape::TextParameter => 37,
+            Shape::TextViewParameter => 38,
+            Shape::ExclusiveTextParameter => 39,
+            Shape::ReferenceParameter => 40,
+            Shape::ScalarParameter => 41,
+            Shape::AggregateResult => 42,
+            Shape::ScalarResult => 43,
+            Shape::VoidResult => 44,
+            Shape::NeverResult => 45,
+        }
+    }
+    const VARIANTS: usize = 46;
+    let listed: std::collections::BTreeSet<usize> =
+        Shape::ALL.iter().map(|shape| ordinal(*shape)).collect();
+    assert_eq!(listed.len(), Shape::ALL.len(), "a shape is listed twice");
+    assert_eq!(
+        listed,
+        (0..VARIANTS).collect::<std::collections::BTreeSet<_>>(),
+        "Shape::ALL omits a variant"
+    );
+}

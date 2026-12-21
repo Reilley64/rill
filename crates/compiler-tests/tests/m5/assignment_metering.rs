@@ -1,0 +1,231 @@
+use super::roots::assert_limits;
+use super::*;
+use compiler::analysis::ownership::{GraphCompletion, analyze_ownership, lower_root};
+use compiler::analysis::scalars::BodyOwner;
+use compiler::loader::Declaration;
+
+type Triple = (usize, usize, usize);
+
+struct Sibling {
+    name: &'static str,
+    source: &'static str,
+    parent: Triple,
+    blocked: &'static str,
+}
+
+const SIBLINGS: &[Sibling] = &[
+    Sibling {
+        name: "assignment through an exclusive deref",
+        source: "let mut x = 1i32;\nlet r = &mut x;\n*r = 2i32;",
+        parent: (190_610, 4_989, 5),
+        blocked: "*r",
+    },
+    Sibling {
+        name: "addition on a non-scalar local",
+        source: "let mut p = 1u64;\nlet q = 2u64;\np += q;",
+        parent: (190_483, 4_987, 5),
+        blocked: "p += q;",
+    },
+    Sibling {
+        name: "compound addition through an exclusive deref",
+        source: "let mut x = 1i32;\nlet r = &mut x;\n*r += 1i32;",
+        parent: (190_607, 4_989, 5),
+        blocked: "*r += 1i32;",
+    },
+    Sibling {
+        name: "compound addition on a grouped target",
+        source: "let mut x = 1i32;\n(x) += 1i32;",
+        parent: (190_411, 4_981, 5),
+        blocked: "(x) += 1i32;",
+    },
+    Sibling {
+        name: "compound addition on a non-scalar in a scope",
+        source: "function f(): void {\n    let mut p = 1u64;\n    { p += 1u64; }\n}\nf();",
+        parent: (190_983, 5_024, 5),
+        blocked: "p += 1u64;",
+    },
+    Sibling {
+        name: "compound addition on a non-scalar in a loop",
+        source: "let mut go = true;\nlet mut p = 1u64;\nwhile (go) {\n    go = false;\n    p += 1u64;\n}",
+        parent: (190_860, 4_994, 5),
+        blocked: "p += 1u64;",
+    },
+    Sibling {
+        name: "subtraction on a non-scalar local",
+        source: "let mut p = 1u64;\nlet q = 2u64;\np -= q;",
+        parent: (190_483, 4_987, 5),
+        blocked: "p -= q;",
+    },
+    Sibling {
+        name: "multiplication on a non-scalar local",
+        source: "let mut p = 1u64;\nlet q = 2u64;\np *= q;",
+        parent: (190_483, 4_987, 5),
+        blocked: "p *= q;",
+    },
+    Sibling {
+        name: "division on a non-scalar local",
+        source: "let mut p = 1u64;\nlet q = 2u64;\np /= q;",
+        parent: (190_483, 4_987, 5),
+        blocked: "p /= q;",
+    },
+    Sibling {
+        name: "remainder on a non-scalar local",
+        source: "let mut p = 1u64;\nlet q = 2u64;\np %= q;",
+        parent: (190_483, 4_987, 5),
+        blocked: "p %= q;",
+    },
+];
+
+#[test]
+fn compound_assignment_siblings_keep_their_parent_caps_and_sites() {
+    let test = "assignment_metering::compound_assignment_siblings_keep_their_parent_caps_and_sites";
+    installed(test, |request| {
+        for sibling in SIBLINGS {
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, sibling.source),
+            )
+            .unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", sibling.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: sibling.parent.0,
+                max_entries: sibling.parent.1,
+                max_depth: sibling.parent.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{} keeps its parent 2bdc7368 cap", sibling.name));
+            assert_eq!(
+                owned.completion(),
+                GraphCompletion::Incomplete,
+                "{}",
+                sibling.name
+            );
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{}", sibling.name);
+            for root in roots {
+                assert_eq!(
+                    root.ordinary_completion(),
+                    Completion::Incomplete,
+                    "{}",
+                    sibling.name
+                );
+                assert!(root.ordinary_mir().is_none(), "{}", sibling.name);
+                assert_eq!(
+                    root.blocked_at().unwrap().span.bytes(),
+                    sibling.blocked.as_bytes(),
+                    "{}",
+                    sibling.name
+                );
+            }
+        }
+    });
+}
+
+fn grouped(text: &str, layers: usize) -> String {
+    format!("{}{text}{}", "(".repeat(layers), ")".repeat(layers))
+}
+
+fn declaration<'g>(module: &'g loader::Module, name: &str) -> &'g Declaration {
+    module
+        .declarations
+        .iter()
+        .find(|d| d.name.as_deref() == Some(name))
+        .unwrap()
+}
+
+const COMPOUND_LADDER: [Triple; LAYERS] = [(2227, 188, 3), (2230, 189, 4), (2233, 190, 5)];
+
+const ASSIGNMENT_FORMS: &[(&str, &str, [Triple; LAYERS])] = &[
+    (
+        "assignment",
+        "=",
+        [(2244, 196, 3), (2249, 197, 4), (2254, 198, 5)],
+    ),
+    ("addition", "+=", COMPOUND_LADDER),
+    ("subtraction", "-=", COMPOUND_LADDER),
+    ("multiplication", "*=", COMPOUND_LADDER),
+    ("division", "/=", COMPOUND_LADDER),
+    ("remainder", "%=", COMPOUND_LADDER),
+];
+
+const LAYERS: usize = 3;
+
+#[test]
+fn grouped_assignment_values_are_deeper_than_their_bare_forms() {
+    let test = "assignment_metering::grouped_assignment_values_are_deeper_than_their_bare_forms";
+    installed(test, |request| {
+        for &(name, op, pins) in ASSIGNMENT_FORMS {
+            let mut lowered = Vec::new();
+            for (layers, pin) in pins.iter().copied().enumerate() {
+                let source = format!(
+                    "function f(): i32 {{\n    let mut x = 1i32;\n    let y = 2i32;\n    x {op} {};\n    return x;\n}}\n",
+                    grouped("y", layers)
+                );
+                fs::write(&request.entry, format!("{}\n{source}", super::IMPORTS)).unwrap();
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode: false,
+                    ..request.clone()
+                })
+                .unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed
+                    .receipt()
+                    .unwrap_or_else(|| panic!("{name} at {layers} layer(s): no typed receipt"));
+                let module = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                    .unwrap();
+                let id = &declaration(module, "f").id;
+                let owner = BodyOwner::Declaration(id);
+                let report = lower_root(&receipt, module, owner, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                assert_limits(&receipt, module, owner, &report, pin);
+                lowered.push((
+                    report.completion(),
+                    report
+                        .blocked_at()
+                        .map(|site| String::from_utf8_lossy(site.span.bytes()).into_owned()),
+                    report.statistics(),
+                ));
+            }
+            if crate::limit::reporting() {
+                continue;
+            }
+            for (layers, (completion, blocker, stats)) in lowered.iter().enumerate().skip(1) {
+                assert_eq!(*completion, lowered[0].0, "{name} at {layers} layer(s)");
+                assert_eq!(
+                    blocker.as_deref(),
+                    lowered[0].1.as_deref(),
+                    "{name} at {layers} layer(s)"
+                );
+                assert_eq!(
+                    stats.max_depth,
+                    lowered[0].2.max_depth + layers,
+                    "{name} at {layers} layer(s)"
+                );
+            }
+        }
+    });
+}
