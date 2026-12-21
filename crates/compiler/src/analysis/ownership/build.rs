@@ -347,6 +347,31 @@ fn projection<'g>(facts: &ExpressionFacts<'g>) -> Option<(NodeId, Projection<'g>
     }
 }
 
+enum LoweringForm {
+    ProjectionRead,
+    Grouped,
+    Literal,
+    Arithmetic,
+    Negate,
+    Comparison,
+    NotBool,
+    BoolLogic,
+    IndexRead,
+    Template,
+    Value,
+    Borrow,
+    DerefScalar,
+    DerefOther,
+    IfExpression,
+    MatchExpression,
+    ListLiteral,
+    TupleMembers,
+    ConstructionForm,
+    Closure,
+    CallForm,
+    PipeCall,
+}
+
 enum ProductMember<'g> {
     Field(&'g DeclarationId),
     NestedField {
@@ -1343,20 +1368,129 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         while self.module.syntax.nodes[node].kind == NodeKind::Group {
             node = self.module.syntax.nodes[node].children[0];
         }
-        let Some(NodeFactKind::Expression(facts)) = self.fact(&node).map(|fact| &fact.kind) else {
+        let Some(NodeFactKind::Expression(facts)) = self.fact(&node).map(|f| &f.kind) else {
             return false;
         };
-        match &self.module.syntax.nodes[node].kind {
-            NodeKind::Binary("*" | "+" | "-" | "/" | "%") => !facts.bounded_i32_arithmetic,
-            NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=") => {
-                !(facts.i32_equality || facts.bool_equality)
-            }
-            NodeKind::Binary("&&" | "||") => !facts.bool_logic,
-            NodeKind::Prefix("-") => !facts.bounded_i32_arithmetic,
-            NodeKind::Prefix("!") => !facts.not_bool,
-            NodeKind::Binary(_) | NodeKind::Prefix(_) => true,
-            _ => false,
+        match self.lowered_form(node) {
+            None => true,
+            Some(LoweringForm::CallForm) => self.call_arguments_certainly_refused(node),
+            Some(LoweringForm::IndexRead) => self.list_i32_read_form_refused(facts, false),
+            Some(
+                LoweringForm::ProjectionRead
+                | LoweringForm::Grouped
+                | LoweringForm::Literal
+                | LoweringForm::Arithmetic
+                | LoweringForm::Negate
+                | LoweringForm::Comparison
+                | LoweringForm::NotBool
+                | LoweringForm::BoolLogic
+                | LoweringForm::Template
+                | LoweringForm::Value
+                | LoweringForm::Borrow
+                | LoweringForm::DerefScalar
+                | LoweringForm::DerefOther
+                | LoweringForm::IfExpression
+                | LoweringForm::MatchExpression
+                | LoweringForm::ListLiteral
+                | LoweringForm::TupleMembers
+                | LoweringForm::ConstructionForm
+                | LoweringForm::Closure
+                | LoweringForm::PipeCall,
+            ) => false,
         }
+    }
+
+    fn lowered_form(&self, node: NodeId) -> Option<LoweringForm> {
+        let syntax = &self.module.syntax.nodes[node];
+        let Some(NodeFactKind::Expression(facts)) = self.fact(&node).map(|f| &f.kind) else {
+            return None;
+        };
+        if projection(facts).is_some() {
+            return Some(LoweringForm::ProjectionRead);
+        }
+        match syntax.kind {
+            NodeKind::Group => Some(LoweringForm::Grouped),
+            NodeKind::Literal => Some(LoweringForm::Literal),
+            NodeKind::Binary("*" | "+" | "-" | "/" | "%") if facts.bounded_i32_arithmetic => {
+                Some(LoweringForm::Arithmetic)
+            }
+            NodeKind::Prefix("-") if facts.bounded_i32_arithmetic => Some(LoweringForm::Negate),
+            NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
+                if facts.i32_equality || facts.bool_equality =>
+            {
+                Some(LoweringForm::Comparison)
+            }
+            NodeKind::Prefix("!") if facts.not_bool => Some(LoweringForm::NotBool),
+            NodeKind::Binary("&&" | "||") if facts.bool_logic => Some(LoweringForm::BoolLogic),
+            NodeKind::Index => Some(LoweringForm::IndexRead),
+            NodeKind::Template => Some(LoweringForm::Template),
+            NodeKind::ValueReference => Some(LoweringForm::Value),
+            NodeKind::Prefix("&" | "&mut") => Some(LoweringForm::Borrow),
+            NodeKind::Prefix("*") if matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() != "string") => {
+                Some(LoweringForm::DerefScalar)
+            }
+            NodeKind::Prefix("*") => Some(LoweringForm::DerefOther),
+            NodeKind::IfExpression => Some(LoweringForm::IfExpression),
+            NodeKind::Match => Some(LoweringForm::MatchExpression),
+            NodeKind::Bracket if matches!(facts.data, Some(DataExpression::List { .. })) => {
+                Some(LoweringForm::ListLiteral)
+            }
+            NodeKind::Bracket => Some(LoweringForm::TupleMembers),
+            NodeKind::Construction => Some(LoweringForm::ConstructionForm),
+            NodeKind::Arrow => Some(LoweringForm::Closure),
+            NodeKind::Call => Some(LoweringForm::CallForm),
+            NodeKind::Pipe
+                if self.module.syntax.nodes[syntax.children[1]].kind
+                    == (NodeKind::PipeStep { propagate: false })
+                    && facts
+                        .call
+                        .as_ref()
+                        .is_some_and(|call| call.pipe_input.is_some()) =>
+            {
+                Some(LoweringForm::PipeCall)
+            }
+            _ => None,
+        }
+    }
+
+    fn list_i32_read_form_refused(&self, facts: &ExpressionFacts<'g>, exclusive: bool) -> bool {
+        let Some(DataExpression::ListIndex {
+            declaration,
+            selector,
+            ..
+        }) = facts.data.as_ref()
+        else {
+            return true;
+        };
+        let list = self.types.typed.list_role();
+        if !list.is_some_and(|list| std::ptr::eq(*declaration, &list.declaration.id))
+            || facts.access
+                != if exclusive {
+                    Access::Writable
+                } else {
+                    Access::ReadOnly
+                }
+            || facts.place
+                != if exclusive {
+                    TypedPlace::Writable
+                } else {
+                    TypedPlace::ReadOnly
+                }
+            || scalar::scalar(&facts.ty) != Some(Primitive::I32)
+        {
+            return true;
+        }
+        let nodes = &self.module.syntax.nodes;
+        if !matches!(nodes[*selector].kind, NodeKind::Literal | NodeKind::Group) {
+            return true;
+        }
+        facts.path.as_ref().is_some_and(|p| {
+            p.root.kind == DeclarationKind::Parameter
+                && matches!(
+                    p.projections.as_slice(),
+                    [PathProjection::Dereference, PathProjection::ListElement]
+                )
+        })
     }
 
     fn call_arguments_certainly_refused(&self, node: NodeId) -> bool {
@@ -3178,39 +3312,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         exclusive: bool,
     ) -> ResultOf<ListI32Read<'a, 'g>> {
         let pending = || Stop::Pending(node);
-        let Some(DataExpression::ListIndex {
-            declaration,
-            base,
-            selector,
-        }) = facts.data.as_ref()
-        else {
+        if self.list_i32_read_form_refused(facts, exclusive) {
+            return Err(pending());
+        }
+        let Some(DataExpression::ListIndex { base, selector, .. }) = facts.data.as_ref() else {
             return Err(pending());
         };
         let list = self.types.typed.list_role().ok_or_else(pending)?;
-        let (access, place) = if exclusive {
-            (Access::Writable, TypedPlace::Writable)
-        } else {
-            (Access::ReadOnly, TypedPlace::ReadOnly)
-        };
-        if !std::ptr::eq(*declaration, &list.declaration.id)
-            || facts.access != access
-            || facts.place != place
-            || scalar::scalar(&facts.ty) != Some(Primitive::I32)
-        {
-            return Err(pending());
-        }
         let nodes = &self.module.syntax.nodes;
-        if !matches!(nodes[*selector].kind, NodeKind::Literal | NodeKind::Group)
-            || facts.path.as_ref().is_some_and(|p| {
-                p.root.kind == DeclarationKind::Parameter
-                    && matches!(
-                        p.projections.as_slice(),
-                        [PathProjection::Dereference, PathProjection::ListElement]
-                    )
-            })
-        {
-            return Err(pending());
-        }
         let (selector, _) = self.ungroup_expression_at(*selector, depth + 1)?;
         if nodes[selector].kind != NodeKind::Literal {
             return Err(pending());
@@ -3408,54 +3517,62 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let finish = self.cleanup(node, &[temp.scratch], next)?;
             return self.stage_value(node, into, finish, Some(temp), depth + 1);
         }
-        if let Some((_, projection)) = projection(facts) {
-            let action = if let Some(ExpressionProof::UnloweredRebuildRead(slot)) = proof {
-                Action::UnloweredRebuildRead(slot)
-            } else if facts.access != Access::Owned && owns_text(&facts.ty) {
-                let path = facts.path.as_ref().ok_or(Stop::Pending(node))?;
-                self.budget.step(1)?;
-                let root = *self
-                    .bindings
-                    .named
-                    .get(path.root)
-                    .ok_or(Stop::Pending(node))?;
-                Action::ForbiddenBorrowedMove(root)
-            } else if let Some(from) = self.scalar_field_through_reference(node, facts)? {
-                Action::Dereference {
-                    from,
-                    into,
-                    explicit_copy: false,
-                }
-            } else if matches!(projection, Projection::Field(_))
-                && facts.access == Access::ReadOnly
-                && shared_primitive_reference(&facts.ty)
-            {
-                let into = into.ok_or(Stop::Pending(node))?;
-                let (descriptor, projection) = self.incoming_shared_reference_field(node, facts)?;
-                Action::BindBorrowedMember {
-                    descriptor,
-                    projection,
-                    into,
-                    binding: BorrowedMemberBinding::CopyReference,
-                }
-            } else {
-                let leaf = if matches!(proof, Some(ExpressionProof::NamedNestedTupleLeaf)) {
-                    self.named_nested_tuple_leaf(node, facts)?
-                } else {
-                    None
+        let form = match self.lowered_form(node) {
+            Some(form) => form,
+            None => return Err(Stop::Pending(node)),
+        };
+        let action = match form {
+            LoweringForm::ProjectionRead => {
+                let Some((_, projection)) = projection(facts) else {
+                    return Err(Stop::Pending(node));
                 };
-                Action::Read {
-                    from: match leaf {
-                        Some(slot) => slot,
-                        None => self.read_value_place(node, facts)?,
-                    },
-                    into,
-                }
-            };
-            return self.emit(node, action, Edges::Next(next));
-        }
-        let action = match syntax.kind {
-            NodeKind::Group => {
+                let action = if let Some(ExpressionProof::UnloweredRebuildRead(slot)) = proof {
+                    Action::UnloweredRebuildRead(slot)
+                } else if facts.access != Access::Owned && owns_text(&facts.ty) {
+                    let path = facts.path.as_ref().ok_or(Stop::Pending(node))?;
+                    self.budget.step(1)?;
+                    let root = *self
+                        .bindings
+                        .named
+                        .get(path.root)
+                        .ok_or(Stop::Pending(node))?;
+                    Action::ForbiddenBorrowedMove(root)
+                } else if let Some(from) = self.scalar_field_through_reference(node, facts)? {
+                    Action::Dereference {
+                        from,
+                        into,
+                        explicit_copy: false,
+                    }
+                } else if matches!(projection, Projection::Field(_))
+                    && facts.access == Access::ReadOnly
+                    && shared_primitive_reference(&facts.ty)
+                {
+                    let into = into.ok_or(Stop::Pending(node))?;
+                    let (descriptor, projection) =
+                        self.incoming_shared_reference_field(node, facts)?;
+                    Action::BindBorrowedMember {
+                        descriptor,
+                        projection,
+                        into,
+                        binding: BorrowedMemberBinding::CopyReference,
+                    }
+                } else {
+                    let leaf = if matches!(proof, Some(ExpressionProof::NamedNestedTupleLeaf)) {
+                        self.named_nested_tuple_leaf(node, facts)?
+                    } else {
+                        None
+                    };
+                    Action::Read {
+                        from: match leaf {
+                            Some(slot) => slot,
+                            None => self.read_value_place(node, facts)?,
+                        },
+                        into,
+                    }
+                };
+                return self.emit(node, action, Edges::Next(next));
+            }
+            LoweringForm::Grouped => {
                 return self.expression_with_proof(
                     syntax.children[0],
                     into,
@@ -3464,27 +3581,27 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     proof,
                 );
             }
-            NodeKind::Literal => into.map_or(Action::None, Action::Init),
-            NodeKind::Binary("*" | "+" | "-" | "/" | "%") if facts.bounded_i32_arithmetic => {
+            LoweringForm::Literal => into.map_or(Action::None, Action::Init),
+            LoweringForm::Arithmetic => {
                 return self.checked_i32_arithmetic(node, facts, into, next, depth);
             }
-            NodeKind::Prefix("-") if facts.bounded_i32_arithmetic => {
+            LoweringForm::Negate => {
                 return self.negate_i32(node, into, next, depth);
             }
-            NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
-                if facts.i32_equality || facts.bool_equality =>
-            {
+            LoweringForm::Comparison => {
                 return self.i32_equality(node, into, next, depth);
             }
-            NodeKind::Prefix("!") if facts.not_bool => {
+            LoweringForm::NotBool => {
                 return self.not_bool(node, facts, into, next, depth);
             }
-            NodeKind::Binary("&&" | "||") if facts.bool_logic => {
+            LoweringForm::BoolLogic => {
                 return self.bool_logic(node, into, next, depth);
             }
-            NodeKind::Index => return self.read_list_i32(node, facts, into, next, depth),
-            NodeKind::Template => return self.i32_interpolation(node, facts, into, next, depth),
-            NodeKind::ValueReference => Action::Read {
+            LoweringForm::IndexRead => return self.read_list_i32(node, facts, into, next, depth),
+            LoweringForm::Template => {
+                return self.i32_interpolation(node, facts, into, next, depth);
+            }
+            LoweringForm::Value => Action::Read {
                 from: match proof {
                     Some(
                         ExpressionProof::NestedTupleSource(slot)
@@ -3494,7 +3611,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 },
                 into,
             },
-            NodeKind::Prefix("&" | "&mut") => {
+            LoweringForm::Borrow => {
                 let (operand, _) = self.ungroup_expression_at(syntax.children[0], depth + 1)?;
                 let into = into.ok_or(Stop::Pending(node))?;
                 let exclusive = syntax.kind == NodeKind::Prefix("&mut");
@@ -3603,8 +3720,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     }
                 }
             }
-            NodeKind::Prefix("*") if matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if p.name() != "string") =>
-            {
+            LoweringForm::DerefScalar => {
                 let from = self.place(syntax.children[0])?;
                 if self.program.slots[from].guard_release().is_some() {
                     return Err(Stop::Pending(node));
@@ -3615,20 +3731,30 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     explicit_copy: self.scalar_copy_read == Some(node),
                 }
             }
-            NodeKind::Prefix("*") => {
+            LoweringForm::DerefOther => {
                 let Some(path) = &facts.path else {
                     return Err(Stop::Pending(node));
                 };
                 let descriptor = self.bool_deref_descriptor_slot(node, path)?;
                 Action::CopyThrough { descriptor, into }
             }
-            NodeKind::Match => {
+            LoweringForm::IfExpression => {
+                let into = into.ok_or(Stop::Pending(node))?;
+                let (cond, yes_expr, no_expr) = match syntax.children.as_slice() {
+                    [cond, yes_expr, no_expr] => (*cond, *yes_expr, *no_expr),
+                    _ => return Err(Stop::Pending(node)),
+                };
+                let yes = self.expression(yes_expr, Some(into), next, depth + 1)?;
+                let no = self.expression(no_expr, Some(into), next, depth + 1)?;
+                return self.condition(cond, yes, no, depth + 1);
+            }
+            LoweringForm::MatchExpression => {
                 return self.match_expression(node, facts, into, next, depth + 1);
             }
-            NodeKind::Bracket if matches!(facts.data, Some(DataExpression::List { .. })) => {
+            LoweringForm::ListLiteral => {
                 return self.list_literal(node, facts, into, next, depth);
             }
-            NodeKind::Bracket => {
+            LoweringForm::TupleMembers => {
                 let into = into.ok_or(Stop::Pending(node))?;
                 let Some(DataExpression::Tuple { elements }) = &facts.data else {
                     return Err(Stop::Pending(node));
@@ -3642,7 +3768,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .map(|(i, &value)| (Projection::TupleElement(i), value));
                 return self.initialize_members(node, into, next, depth + 1, initializers, None);
             }
-            NodeKind::Construction => {
+            LoweringForm::ConstructionForm => {
                 let into = into.ok_or(Stop::Pending(node))?;
                 let Some(DataExpression::Construction(data)) = facts.data.as_ref() else {
                     return Err(Stop::Pending(node));
@@ -3668,23 +3794,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .map(|field| (Projection::Field(field.field), field.expression));
                 return self.initialize_members(node, into, next, depth + 1, initializers, proof);
             }
-            NodeKind::Arrow => {
+            LoweringForm::Closure => {
                 return self.closure(node, into.ok_or(Stop::Pending(node))?, next, depth + 1);
             }
-            NodeKind::Call => {
+            LoweringForm::CallForm => {
                 return self.call(node, facts, into, next, depth + 1, checked_carrier);
             }
-            NodeKind::Pipe
-                if self.module.syntax.nodes[syntax.children[1]].kind
-                    == (NodeKind::PipeStep { propagate: false })
-                    && facts
-                        .call
-                        .as_ref()
-                        .is_some_and(|call| call.pipe_input.is_some()) =>
-            {
+            LoweringForm::PipeCall => {
                 return self.call(node, facts, into, next, depth + 1, None);
             }
-            _ => return Err(Stop::Pending(node)),
         };
         self.emit(node, action, Edges::Next(next))
     }

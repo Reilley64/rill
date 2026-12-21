@@ -41,6 +41,7 @@ const DIVIDE_OVERFLOW_MESSAGE: &str = "attempt to divide with overflow";
 const REMAINDER_OVERFLOW_MESSAGE: &str = "attempt to calculate the remainder with overflow";
 const NEGATE_OVERFLOW_MESSAGE: &str = "attempt to negate with overflow";
 const TEST_OPERAND_I32: &str = "rill_rt_test_operand_i32";
+const TEST_OPERAND_BOOL: &str = "rill_rt_test_operand_bool";
 const LEFT_SIDE: u64 = 0;
 const RIGHT_SIDE: u64 = 1;
 
@@ -64,7 +65,7 @@ struct Frame<'ctx> {
     slot_types: BTreeMap<NodeId, Type>,
     substitution: Vec<Type>,
     expectation: bool,
-    exported: Option<NodeId>,
+    comparison: Option<NodeId>,
     result: Option<PointerValue<'ctx>>,
     result_type: Option<Type>,
 }
@@ -219,7 +220,14 @@ pub(crate) fn emit_object(
     for body in program.functions() {
         bodies.insert(body_key(body), body);
     }
-    emit(graph, typed, &bodies, &Entry::Program, object)
+    emit(
+        graph,
+        typed,
+        &bodies,
+        &BTreeMap::new(),
+        &Entry::Program,
+        object,
+    )
 }
 
 pub(crate) fn emit_test_object(
@@ -230,21 +238,33 @@ pub(crate) fn emit_test_object(
 ) -> Result<(), BackendError> {
     let mut bodies = BTreeMap::new();
     let mut order = Vec::new();
+    let mut comparisons = BTreeMap::new();
     for expectation in program.expectations() {
         let key = body_key(expectation.body());
         order.push(key.clone());
+        if let Some(comparison) = expectation.comparison() {
+            comparisons.insert(key.clone(), comparison.site());
+        }
         bodies.insert(key, expectation.body());
     }
     for body in program.functions() {
         bodies.insert(body_key(body), body);
     }
-    emit(graph, typed, &bodies, &Entry::Tests(order), object)
+    emit(
+        graph,
+        typed,
+        &bodies,
+        &comparisons,
+        &Entry::Tests(order),
+        object,
+    )
 }
 
 fn emit(
     graph: &Graph,
     typed: &TypedReport<'_>,
     bodies: &BTreeMap<Body, &CheckedBody<'_, '_>>,
+    comparisons: &BTreeMap<Body, NodeId>,
     entry: &Entry,
     object: &Path,
 ) -> Result<(), BackendError> {
@@ -293,7 +313,8 @@ fn emit(
         let body = bodies
             .get(&instance.body)
             .ok_or_else(|| BackendError::internal("an instance without a body"))?;
-        emitter.lower(instance, body)?;
+        let comparison = comparisons.get(&instance.body).copied();
+        emitter.lower(instance, body, comparison)?;
     }
     match entry {
         Entry::Program => emitter.define_startup_cleanup()?,
@@ -431,6 +452,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         &mut self,
         instance: &Instance<Body>,
         body: &CheckedBody<'_, '_>,
+        comparison: Option<NodeId>,
     ) -> Result<(), BackendError> {
         let (function, signature) = self
             .functions
@@ -441,12 +463,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         self.builder.position_at_end(entry);
         let order = reachable(body)?;
         let expectation = matches!(&instance.body, Body::Declaration(id) if id.kind == DeclarationKind::Expectation);
-        let exported = order.iter().find_map(|(_, block)| match &block.operation {
-            Operation::Export(place) if expectation && place.projection.is_none() => {
-                Some(place.root.node)
-            }
-            _ => None,
-        });
         let mut frame = Frame {
             function,
             entry,
@@ -454,7 +470,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             slot_types: slot_types(body.mir(), &instance.substitution),
             substitution: instance.substitution.clone(),
             expectation,
-            exported,
+            comparison,
             result: None,
             result_type: signature.result.clone(),
         };
@@ -1241,58 +1257,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 built(self.builder.build_store(into.ptr, byte))?;
             }
             Operation::EqualI32 { left, right, into } => {
-                let reports = frame.exported == Some(into.root.node) && into.projection.is_none();
-                let (left, right, into) = (
-                    self.place(frame, left, site)?,
-                    self.place(frame, right, site)?,
-                    self.place(frame, into, site)?,
-                );
-                let bool_operand = matches!(left.ty, Type::Primitive("bool"));
-                let (left, right) = if bool_operand {
-                    let i8 = self.context.i8_type();
-                    (
-                        built(self.builder.build_load(i8, left.ptr, "left"))?.into_int_value(),
-                        built(self.builder.build_load(i8, right.ptr, "right"))?.into_int_value(),
-                    )
-                } else {
-                    let i32 = self.context.i32_type();
-                    let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
-                    let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
-                    if reports {
-                        let side = |side: u64| self.context.i32_type().const_int(side, false);
-                        let report = self.context.void_type().fn_type(
-                            &[
-                                self.context.i32_type().into(),
-                                self.context.i32_type().into(),
-                            ],
-                            false,
-                        );
-                        self.call_runtime(
-                            TEST_OPERAND_I32,
-                            report,
-                            &[side(LEFT_SIDE).into(), left.into()],
-                        )?;
-                        self.call_runtime(
-                            TEST_OPERAND_I32,
-                            report,
-                            &[side(RIGHT_SIDE).into(), right.into()],
-                        )?;
-                    }
-                    (left.into_int_value(), right.into_int_value())
-                };
-                let equal =
-                    built(
-                        self.builder
-                            .build_int_compare(IntPredicate::EQ, left, right, "equal"),
-                    )?;
-                let byte = built(self.builder.build_int_z_extend(
-                    equal,
-                    self.context.i8_type(),
-                    "boolean",
-                ))?;
-                built(self.builder.build_store(into.ptr, byte))?;
-            }
-            Operation::NotEqualI32 { left, right, into } => {
+                let reports = frame.comparison == Some(site.node);
                 let (left, right, into) = (
                     self.place(frame, left, site)?,
                     self.place(frame, right, site)?,
@@ -1312,6 +1277,45 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         built(self.builder.build_load(i32, right.ptr, "right"))?.into_int_value(),
                     )
                 };
+                if reports {
+                    self.report_test_operands(left, right, bool_operand)?;
+                }
+                let equal =
+                    built(
+                        self.builder
+                            .build_int_compare(IntPredicate::EQ, left, right, "equal"),
+                    )?;
+                let byte = built(self.builder.build_int_z_extend(
+                    equal,
+                    self.context.i8_type(),
+                    "boolean",
+                ))?;
+                built(self.builder.build_store(into.ptr, byte))?;
+            }
+            Operation::NotEqualI32 { left, right, into } => {
+                let reports = frame.comparison == Some(site.node);
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let bool_operand = matches!(left.ty, Type::Primitive("bool"));
+                let (left, right) = if bool_operand {
+                    let i8 = self.context.i8_type();
+                    (
+                        built(self.builder.build_load(i8, left.ptr, "left"))?.into_int_value(),
+                        built(self.builder.build_load(i8, right.ptr, "right"))?.into_int_value(),
+                    )
+                } else {
+                    let i32 = self.context.i32_type();
+                    (
+                        built(self.builder.build_load(i32, left.ptr, "left"))?.into_int_value(),
+                        built(self.builder.build_load(i32, right.ptr, "right"))?.into_int_value(),
+                    )
+                };
+                if reports {
+                    self.report_test_operands(left, right, bool_operand)?;
+                }
                 let compared =
                     built(
                         self.builder
@@ -1428,6 +1432,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let i32 = self.context.i32_type();
         let left = built(self.builder.build_load(i32, left.ptr, "left"))?.into_int_value();
         let right = built(self.builder.build_load(i32, right.ptr, "right"))?.into_int_value();
+        if frame.comparison == Some(site.node) {
+            self.report_test_operands(left, right, false)?;
+        }
         let compared = built(self.builder.build_int_compare(predicate, left, right, name))?;
         let byte = built(self.builder.build_int_z_extend(
             compared,
@@ -1435,6 +1442,32 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             "boolean",
         ))?;
         built(self.builder.build_store(into.ptr, byte))?;
+        Ok(())
+    }
+
+    fn report_test_operands(
+        &self,
+        left: IntValue<'ctx>,
+        right: IntValue<'ctx>,
+        bool_operand: bool,
+    ) -> Result<(), BackendError> {
+        let value_type = if bool_operand {
+            self.context.i8_type()
+        } else {
+            self.context.i32_type()
+        };
+        let name = if bool_operand {
+            TEST_OPERAND_BOOL
+        } else {
+            TEST_OPERAND_I32
+        };
+        let report = self
+            .context
+            .void_type()
+            .fn_type(&[self.context.i32_type().into(), value_type.into()], false);
+        let side = |side: u64| self.context.i32_type().const_int(side, false);
+        self.call_runtime(name, report, &[side(LEFT_SIDE).into(), left.into()])?;
+        self.call_runtime(name, report, &[side(RIGHT_SIDE).into(), right.into()])?;
         Ok(())
     }
 

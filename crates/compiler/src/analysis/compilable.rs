@@ -17,7 +17,7 @@ use super::{
     AnalysisLimits, Declaration, Run, Statistics,
     ownership::{
         Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
-        GraphReport, LimitedGraph, Mir, RootReport, Terminator, analyze_ownership,
+        GraphReport, LimitedGraph, Mir, Operation, RootReport, Terminator, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
@@ -25,6 +25,7 @@ use super::{
 use crate::loader::{
     DeclarationId, DeclarationKind, Graph, ModuleKey, Origin, keyed, keyed::PathMap,
 };
+use crate::parser::{NodeId, NodeKind};
 use crate::source::Span;
 use capability::{
     Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance, same_declaration,
@@ -165,6 +166,7 @@ pub enum TestCompilability<'r, 'g> {
 pub struct Expectation<'r, 'g> {
     body: CheckedBody<'r, 'g>,
     expression: Site<'g>,
+    comparison: Option<Comparison<'g>>,
 }
 
 impl<'r, 'g> Expectation<'r, 'g> {
@@ -179,6 +181,50 @@ impl<'r, 'g> Expectation<'r, 'g> {
     pub fn text(&self) -> std::borrow::Cow<'g, str> {
         String::from_utf8_lossy(self.span().bytes())
     }
+    /// Whether the expectation's expression is a top-level comparison, with
+    /// the operator and both operand spans. `None` for every other
+    /// expectation. The backend and the CLI both read this one decision;
+    /// neither decides from MIR shape or syntax.
+    pub fn comparison(&self) -> Option<Comparison<'g>> {
+        self.comparison
+    }
+}
+
+/// Whether an expectation's expression is a top-level comparison, with the
+/// operator and both operand spans. One decision per expectation, published
+/// by the test rule when the program is assembled; a reader that needs to
+/// know whether the expectation reports its operands reads this.
+#[derive(Clone, Copy, Debug)]
+pub struct Comparison<'g> {
+    operator: ComparisonOperator,
+    left: &'g Span,
+    right: &'g Span,
+    site: NodeId,
+}
+
+impl<'g> Comparison<'g> {
+    pub fn operator(&self) -> ComparisonOperator {
+        self.operator
+    }
+    /// The source spans of the left and right operands, as written.
+    pub fn operand_spans(&self) -> [&'g Span; 2] {
+        [self.left, self.right]
+    }
+    /// The node of the comparison expression itself, with grouping removed.
+    pub fn site(&self) -> NodeId {
+        self.site
+    }
+}
+
+/// The six comparison operators.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComparisonOperator {
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
 }
 
 /// Every expectation of the loaded program and every body they reach.
@@ -1009,7 +1055,12 @@ fn decide_tests<'r, 'g>(
                     .find(|block| matches!(block.terminator, Terminator::FinishExpectation))
                     .expect("a checked expectation ends in FinishExpectation")
                     .site;
-                expectations.push(Expectation { body, expression })
+                let comparison = top_level_comparison(graph, body.mir(), expression);
+                expectations.push(Expectation {
+                    body,
+                    expression,
+                    comparison,
+                })
             }
             Node::Source(_) => functions.push(body),
             Node::Disposer(_) => unreachable!("a disposer is not admitted"),
@@ -1021,4 +1072,60 @@ fn decide_tests<'r, 'g>(
         shapes,
         statistics: budget.statistics,
     }))
+}
+
+fn top_level_comparison<'g>(
+    graph: &Graph,
+    mir: &Mir<'g>,
+    expression: Site<'g>,
+) -> Option<Comparison<'g>> {
+    let exported = mir.blocks.iter().find_map(|block| match &block.operation {
+        Operation::Export(place) => Some(place),
+        _ => None,
+    })?;
+    let module = graph
+        .modules()
+        .iter()
+        .find(|module| module.key == *expression.module)?;
+    let nodes = &module.syntax.nodes;
+    let mut node = expression.node;
+    while nodes[node].kind == NodeKind::Group {
+        node = *nodes[node].children.first()?;
+    }
+    for block in &mir.blocks {
+        if block.site.node != node {
+            continue;
+        }
+        let (operator, left, right, into) = match &block.operation {
+            Operation::EqualI32 { left, right, into } => {
+                (ComparisonOperator::Equal, left, right, into)
+            }
+            Operation::NotEqualI32 { left, right, into } => {
+                (ComparisonOperator::NotEqual, left, right, into)
+            }
+            Operation::LessI32 { left, right, into } => {
+                (ComparisonOperator::Less, left, right, into)
+            }
+            Operation::LessEqI32 { left, right, into } => {
+                (ComparisonOperator::LessEqual, left, right, into)
+            }
+            Operation::GreaterI32 { left, right, into } => {
+                (ComparisonOperator::Greater, left, right, into)
+            }
+            Operation::GreaterEqI32 { left, right, into } => {
+                (ComparisonOperator::GreaterEqual, left, right, into)
+            }
+            _ => continue,
+        };
+        if into.root.node != exported.root.node || into.projection.is_some() {
+            continue;
+        }
+        return Some(Comparison {
+            operator,
+            left: left.root.span,
+            right: right.root.span,
+            site: node,
+        });
+    }
+    None
 }

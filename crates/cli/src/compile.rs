@@ -10,9 +10,7 @@ use crate::sink::Sink;
 use crate::standard_streams;
 use compiler::analysis::compilable::{CompilableProgram, TestProgram};
 use compiler::analysis::typed::TypedReport;
-use compiler::loader::{DeclarationKind, Graph};
-use compiler::parser::NodeKind;
-use compiler::source::Span;
+use compiler::loader::Graph;
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fmt::Display;
@@ -174,37 +172,6 @@ fn write_refusal<'d>(
     }
 }
 
-fn located(graph: &Graph, expression: &Span) -> Located {
-    Located {
-        span: expression.clone(),
-        operands: operand_spans(graph, expression),
-    }
-}
-
-fn operand_spans(graph: &Graph, expression: &Span) -> Option<[Span; 2]> {
-    let module = graph
-        .modules()
-        .iter()
-        .find(|module| module.snapshot == *expression.snapshot())?;
-    let nodes = &module.syntax.nodes;
-    let mut node = module
-        .declarations
-        .iter()
-        .filter(|declaration| declaration.id.kind == DeclarationKind::Expectation)
-        .filter_map(|declaration| nodes[declaration.node].children.first())
-        .map(|&expression| &nodes[expression])
-        .find(|node| node.span == *expression)?;
-    while node.kind == NodeKind::Group {
-        node = &nodes[*node.children.first()?];
-    }
-    match (node.kind, &node.children[..]) {
-        (NodeKind::Binary("=="), &[left, right]) => {
-            Some([nodes[left].span.clone(), nodes[right].span.clone()])
-        }
-        _ => None,
-    }
-}
-
 fn default_output(entry: &str) -> PathBuf {
     let stem = Path::new(entry).file_stem().unwrap_or(entry.as_ref());
     Path::new(".").join(stem)
@@ -309,7 +276,12 @@ fn test_built(
     let places: Vec<Located> = program
         .expectations()
         .iter()
-        .map(|expectation| located(graph, expectation.span()))
+        .map(|expectation| Located {
+            span: expectation.span().clone(),
+            operands: expectation
+                .comparison()
+                .map(|comparison| comparison.operand_spans().map(|span| span.clone())),
+        })
         .collect();
     let scratch = Scratch::create().map_err(scratch_failure)?;
     let object = scratch.0.join("tests.o");

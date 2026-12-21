@@ -106,6 +106,8 @@ mod roots;
 mod scoped_jobs;
 #[path = "m5/scoped_join.rs"]
 mod scoped_join;
+#[path = "m5/screen_agreement.rs"]
+mod screen_agreement;
 #[path = "m5/slot_types.rs"]
 mod slot_types;
 #[path = "m5/std_boundaries.rs"]
