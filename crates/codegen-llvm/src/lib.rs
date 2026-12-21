@@ -60,13 +60,15 @@ pub fn emit_object(
 /// of that many `bool (*)(void)` functions in the order of
 /// [`TestProgram::expectations`]. Each function evaluates its expectation once,
 /// runs its cleanup and returns the Boolean. When the expectation's expression
-/// is a top-level `==` of two `i32` values, its function also calls
-/// `rill_rt_test_operand_i32(side, value)` once for the left operand and once
-/// for the right, with the values the comparison reads, before it compares:
-/// the one evaluation reports its operands, and nothing is evaluated again. The
-/// object defines no `rill_startup` and no `rill_startup_cleanup`, and needs
-/// the runtime symbols [`emit_object`] lists, and that one when an expectation
-/// is such an equality. The runtime's test archive owns `main`.
+/// is a top-level comparison, its function also reports both operands before it
+/// compares: `rill_rt_test_operand_i32(side, value)` for a comparison of two
+/// `i32` values and `rill_rt_test_operand_bool(side, value)` for `==` or `!=`
+/// on two `bool` values, once for the left operand and once for the right, with
+/// the values the comparison reads: the one evaluation reports its operands,
+/// and nothing is evaluated again. The object defines no `rill_startup` and no
+/// `rill_startup_cleanup`, and needs the runtime symbols [`emit_object`] lists,
+/// and those when an expectation is such a comparison. The runtime's test
+/// archive owns `main`.
 ///
 /// Nothing is written on an error, and an error is a backend bug, as for
 /// [`emit_object`].

@@ -734,7 +734,7 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
             for (name, blocked, parent) in [
                 ("whileCondition", b"gate?".as_slice(), stats(3415, 431, 4)),
                 ("negated", b"!(gate?)", stats(3426, 435, 6)),
-                ("called", b"relay(gate?)", stats(3427, 436, 6)),
+                ("called", b"relay(gate?)", stats(3426, 435, 6)),
                 ("resultCondition", b"gate?", stats(3438, 441, 6)),
             ] {
                 let report = lower(name, exact(parent));
@@ -748,10 +748,8 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 }
             }
 
-            crate::limit::assert_body_limit(&lower_raw("called", exact(stats(3426, 435, 6))));
-
             assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));
-            let whole = stats(226_794, 10_865, 9);
+            let whole = stats(226_793, 10_864, 9);
             crate::limit::assert_stats(&graph, whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(

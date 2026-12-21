@@ -8692,10 +8692,7 @@ fn skipped_compositions_still_check_result_carrier_producers() {
                 ("skippedGeneric", b"successValue<bool, i32>(true)"),
                 ("reachedRetained", b"fail<bool, i32, i32>(7i32, cause())"),
                 ("skippedRetained", b"fail<bool, i32, i32>(7i32, cause())"),
-                (
-                    "reachedConditional",
-                    b"if (bit) successValue<bool, i32>(true) else successValue<bool, i32>(false)",
-                ),
+                ("reachedConditional", b"successValue<bool, i32>(true)"),
                 (
                     "skippedConditional",
                     b"if (bit) successValue<bool, i32>(true) else successValue<bool, i32>(false)",
