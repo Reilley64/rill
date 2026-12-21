@@ -184,8 +184,117 @@ fn compound_assignment_siblings_keep_their_parent_caps_and_sites() {
                 );
             }
         }
+        for sibling in REFUSED_OPERANDS {
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, sibling.source),
+            )
+            .unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", sibling.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: sibling.parent.0,
+                max_entries: sibling.parent.1,
+                max_depth: sibling.parent.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{} keeps its parent 2bdc7368 cap", sibling.name));
+            assert_eq!(
+                owned.completion(),
+                GraphCompletion::Incomplete,
+                "{}",
+                sibling.name
+            );
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{}", sibling.name);
+            let refused: Vec<_> = roots
+                .iter()
+                .copied()
+                .filter(|root| root.ordinary_completion() == Completion::Incomplete)
+                .collect();
+            let [root] = refused.as_slice() else {
+                panic!("{}: expected one Incomplete application root", sibling.name)
+            };
+            assert!(root.ordinary_mir().is_none(), "{}", sibling.name);
+            assert_eq!(
+                root.blocked_at().unwrap().span.bytes(),
+                sibling.blocked.as_bytes(),
+                "{}",
+                sibling.name
+            );
+            for root in roots
+                .iter()
+                .copied()
+                .filter(|root| root.ordinary_completion() != Completion::Incomplete)
+            {
+                assert_eq!(
+                    root.ordinary_completion(),
+                    Completion::Checked,
+                    "{}",
+                    sibling.name
+                );
+                assert!(root.ordinary_mir().is_some(), "{}", sibling.name);
+            }
+        }
     });
 }
+
+struct RefusedOperand {
+    name: &'static str,
+    source: &'static str,
+    parent: Triple,
+    blocked: &'static str,
+}
+
+const REFUSED_OPERANDS: &[RefusedOperand] = &[
+    RefusedOperand {
+        name: "compound addition with a call operand whose argument is unsupported",
+        source: "function h1(a: i32): i32 { return a; }\nlet mut x = 1i32;\nx += h1(x & 3i32);",
+        parent: (191_184, 5_059, 5),
+        blocked: "x += h1(x & 3i32);",
+    },
+    RefusedOperand {
+        name: "compound addition with a negated call operand",
+        source: "function h1(a: i32): i32 { return a; }\nlet mut x = 1i32;\nx += h1(-(x & 3i32));",
+        parent: (191_308, 5_061, 5),
+        blocked: "x += h1(-(x & 3i32));",
+    },
+    RefusedOperand {
+        name: "compound subtraction with a grouped call operand",
+        source: "function h1(a: i32): i32 { return a; }\nlet mut x = 1i32;\nx -= (h1(x & 3i32));",
+        parent: (191_246, 5_060, 5),
+        blocked: "x -= (h1(x & 3i32));",
+    },
+    RefusedOperand {
+        name: "compound addition with a variable index read",
+        source: "function f(xs: &List<i32>, i: u64): i32 {\n    let mut x = 1i32;\n    x += xs[i];\n    return x;\n}",
+        parent: (191_142, 5_015, 5),
+        blocked: "x += xs[i];",
+    },
+    RefusedOperand {
+        name: "compound addition with a literal index read",
+        source: "function f(xs: &List<i32>): i32 {\n    let mut x = 1i32;\n    x += xs[0u64];\n    return x;\n}",
+        parent: (191_072, 5_010, 5),
+        blocked: "x += xs[0u64];",
+    },
+];
 
 fn grouped(text: &str, layers: usize) -> String {
     format!("{}{text}{}", "(".repeat(layers), ")".repeat(layers))
