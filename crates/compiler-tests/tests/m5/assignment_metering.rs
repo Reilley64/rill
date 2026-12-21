@@ -184,8 +184,117 @@ fn compound_assignment_siblings_keep_their_parent_caps_and_sites() {
                 );
             }
         }
+        for sibling in REFUSED_OPERANDS {
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, sibling.source),
+            )
+            .unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", sibling.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: sibling.parent.0,
+                max_entries: sibling.parent.1,
+                max_depth: sibling.parent.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{} keeps its parent 2bdc7368 cap", sibling.name));
+            assert_eq!(
+                owned.completion(),
+                GraphCompletion::Incomplete,
+                "{}",
+                sibling.name
+            );
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{}", sibling.name);
+            let refused: Vec<_> = roots
+                .iter()
+                .copied()
+                .filter(|root| root.ordinary_completion() == Completion::Incomplete)
+                .collect();
+            let [root] = refused.as_slice() else {
+                panic!("{}: expected one Incomplete application root", sibling.name)
+            };
+            assert!(root.ordinary_mir().is_none(), "{}", sibling.name);
+            assert_eq!(
+                root.blocked_at().unwrap().span.bytes(),
+                sibling.blocked.as_bytes(),
+                "{}",
+                sibling.name
+            );
+            for root in roots
+                .iter()
+                .copied()
+                .filter(|root| root.ordinary_completion() != Completion::Incomplete)
+            {
+                assert_eq!(
+                    root.ordinary_completion(),
+                    Completion::Checked,
+                    "{}",
+                    sibling.name
+                );
+                assert!(root.ordinary_mir().is_some(), "{}", sibling.name);
+            }
+        }
     });
 }
+
+struct RefusedOperand {
+    name: &'static str,
+    source: &'static str,
+    parent: Triple,
+    blocked: &'static str,
+}
+
+const REFUSED_OPERANDS: &[RefusedOperand] = &[
+    RefusedOperand {
+        name: "compound addition with a call operand whose argument is unsupported",
+        source: "function h1(a: i32): i32 { return a; }\nlet mut x = 1i32;\nx += h1(x & 3i32);",
+        parent: (191_184, 5_059, 5),
+        blocked: "x += h1(x & 3i32);",
+    },
+    RefusedOperand {
+        name: "compound addition with a negated call operand",
+        source: "function h1(a: i32): i32 { return a; }\nlet mut x = 1i32;\nx += h1(-(x & 3i32));",
+        parent: (191_308, 5_061, 5),
+        blocked: "x += h1(-(x & 3i32));",
+    },
+    RefusedOperand {
+        name: "compound subtraction with a grouped call operand",
+        source: "function h1(a: i32): i32 { return a; }\nlet mut x = 1i32;\nx -= (h1(x & 3i32));",
+        parent: (191_246, 5_060, 5),
+        blocked: "x -= (h1(x & 3i32));",
+    },
+    RefusedOperand {
+        name: "compound addition with a variable index read",
+        source: "function f(xs: &List<i32>, i: u64): i32 {\n    let mut x = 1i32;\n    x += xs[i];\n    return x;\n}",
+        parent: (191_142, 5_015, 5),
+        blocked: "x += xs[i];",
+    },
+    RefusedOperand {
+        name: "compound addition with a literal index read",
+        source: "function f(xs: &List<i32>): i32 {\n    let mut x = 1i32;\n    x += xs[0u64];\n    return x;\n}",
+        parent: (191_072, 5_010, 5),
+        blocked: "x += xs[0u64];",
+    },
+];
 
 fn grouped(text: &str, layers: usize) -> String {
     format!("{}{text}{}", "(".repeat(layers), ")".repeat(layers))
@@ -244,6 +353,150 @@ fn a_refused_call_condition_keeps_its_parent_cap_and_site() {
             b"x & 3i32",
             "{test}"
         );
+        for sibling in REFUSED_CONDITIONS {
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, sibling.source),
+            )
+            .unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", sibling.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: sibling.parent.0,
+                max_entries: sibling.parent.1,
+                max_depth: sibling.parent.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{} keeps its parent 2bdc7368 cap", sibling.name));
+            assert_eq!(
+                owned.completion(),
+                GraphCompletion::Incomplete,
+                "{}",
+                sibling.name
+            );
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| {
+                    root.site().module == &module.key
+                        && root.ordinary_completion() == Completion::Incomplete
+                })
+                .collect();
+            let [root] = roots.as_slice() else {
+                panic!("{}: expected one Incomplete application root", sibling.name)
+            };
+            assert!(root.ordinary_mir().is_none(), "{}", sibling.name);
+            assert_eq!(
+                root.blocked_at().unwrap().span.bytes(),
+                sibling.blocked.as_bytes(),
+                "{}",
+                sibling.name
+            );
+        }
+    });
+}
+
+struct RefusedCondition {
+    name: &'static str,
+    source: &'static str,
+    parent: Triple,
+    blocked: &'static str,
+}
+
+const REFUSED_CONDITIONS: &[RefusedCondition] = &[
+    RefusedCondition {
+        name: "a call condition whose argument is a nested refused call",
+        source: "function g(a: i32): bool { return true; }\nfunction h1(a: i32): i32 { return a; }\nlet x = 1i32;\nif (g(h1(x & 3i32))) { let y = 1i32; }",
+        parent: (192_051, 5_153, 8),
+        blocked: "x & 3i32",
+    },
+    RefusedCondition {
+        name: "a call condition whose argument is an index read",
+        source: "function g(a: i32): bool { return true; }\nfunction f(xs: &List<i32>, i: u64): void {\n    if (g(xs[i])) { let y = 1i32; }\n}",
+        parent: (191_735, 5_092, 6),
+        blocked: "xs[i]",
+    },
+];
+
+#[test]
+fn a_dereference_compound_operand_is_checked_again() {
+    let test = "assignment_metering::a_dereference_compound_operand_is_checked_again";
+    installed(test, |request| {
+        for (name, source, at_a23b1497) in [
+            (
+                "a shared-reference parameter deref",
+                "function f(p: &i32): i32 {\n    let mut x = 1i32;\n    x += *p;\n    return x;\n}\nlet y = 2i32;\nlet r = f(&y);",
+                (192_064, 5_319, 6),
+            ),
+            (
+                "a shared-reference local deref",
+                "let y = 2i32;\nlet p = &y;\nlet mut x = 1i32;\nx += *p;",
+                (191_173, 5_197, 5),
+            ),
+            (
+                "a grouped deref",
+                "function f(p: &i32): i32 {\n    let mut x = 1i32;\n    x *= (*p);\n    return x;\n}\nlet y = 2i32;\nlet r = f(&y);",
+                (192_127, 5_320, 6),
+            ),
+            (
+                "an exclusive-reference parameter deref",
+                "function f(p: &mut i32): i32 {\n    let mut x = 1i32;\n    x += *p;\n    return x;\n}\nlet mut y = 2i32;\nlet r = f(&mut y);",
+                (192_064, 5_319, 6),
+            ),
+            (
+                "an exclusive-reference local deref",
+                "let mut y = 2i32;\nlet p = &mut y;\nlet mut x = 1i32;\nx += *p;",
+                (191_172, 5_197, 5),
+            ),
+        ] {
+            fs::write(&request.entry, format!("{}\n{}\n", super::IMPORTS, source)).unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{name}: no typed receipt"));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: at_a23b1497.0,
+                max_entries: at_a23b1497.1,
+                max_depth: at_a23b1497.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{name} keeps its a23b1497 cap"));
+            crate::limit::assert_triple(&owned, at_a23b1497, name);
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{name}");
+            for root in roots {
+                assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
+                assert!(root.ordinary_mir().is_some(), "{name}");
+            }
+        }
     });
 }
 
