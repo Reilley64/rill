@@ -338,7 +338,7 @@ fn cm01_equality_with_arithmetic_operands_checks_true_and_false_cases() {
     );
 }
 
-fn assert_failed_expectation(workspace: &Workspace, name: &str, source: &str) {
+fn assert_failed_expectation(workspace: &Workspace, name: &str, source: &str, operands: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let identity = workspace.identity(&entry);
     let output = workspace.rill(&["test", &entry]);
@@ -356,7 +356,7 @@ fn assert_failed_expectation(workspace: &Workspace, name: &str, source: &str) {
         .trim_start_matches("expect ")
         .trim_end_matches(';');
     let report = format!(
-        "{identity}:{line}:8: fail: {expression}\nrill: 1 discovered, 1 evaluated, 0 passed, 1 failed\n"
+        "{identity}:{line}:8: fail: {expression}\n  {operands}\nrill: 1 discovered, 1 evaluated, 0 passed, 1 failed\n"
     );
     assert_eq!(stderr(&output), report, "{source}");
 }
@@ -383,7 +383,12 @@ fn cm02_i32_inequality_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(1) != 2i32;\n"),
     );
-    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(1) != 1i32;\n"));
+    assert_failed_expectation(
+        &workspace,
+        "false",
+        &format!("{ID}expect id(1) != 1i32;\n"),
+        "left 1, right 1",
+    );
 }
 
 #[test]
@@ -408,7 +413,12 @@ fn cm03_i32_less_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(1) < 2i32;\n"),
     );
-    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(2) < 1i32;\n"));
+    assert_failed_expectation(
+        &workspace,
+        "false",
+        &format!("{ID}expect id(2) < 1i32;\n"),
+        "left 2, right 1",
+    );
 }
 
 #[test]
@@ -433,7 +443,12 @@ fn cm04_i32_less_equal_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(2) <= 2i32;\n"),
     );
-    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(3) <= 2i32;\n"));
+    assert_failed_expectation(
+        &workspace,
+        "false",
+        &format!("{ID}expect id(3) <= 2i32;\n"),
+        "left 3, right 2",
+    );
 }
 
 #[test]
@@ -458,7 +473,12 @@ fn cm05_i32_greater_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(3) > 2i32;\n"),
     );
-    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(1) > 2i32;\n"));
+    assert_failed_expectation(
+        &workspace,
+        "false",
+        &format!("{ID}expect id(1) > 2i32;\n"),
+        "left 1, right 2",
+    );
 }
 
 #[test]
@@ -483,7 +503,12 @@ fn cm06_i32_greater_equal_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(3) >= 2i32;\n"),
     );
-    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(2) >= 3i32;\n"));
+    assert_failed_expectation(
+        &workspace,
+        "false",
+        &format!("{ID}expect id(2) >= 3i32;\n"),
+        "left 2, right 3",
+    );
 }
 
 #[test]
@@ -500,7 +525,12 @@ fn cm07_bool_equality_checks_true_and_false_cases() {
         "import std::log;\nfunction same(a: bool, b: bool): bool { return a == b; }\nlet ok = same(true, false);\nlog(\"computed\");\n",
     );
     assert_expectations_pass(&workspace, "expectation", "expect true == true;\n");
-    assert_failed_expectation(&workspace, "false", "expect true == false;\n");
+    assert_failed_expectation(
+        &workspace,
+        "false",
+        "expect true == false;\n",
+        "left true, right false",
+    );
 }
 
 #[test]
@@ -517,7 +547,12 @@ fn cm08_bool_inequality_checks_true_and_false_cases() {
         "import std::log;\nfunction differs(a: bool, b: bool): bool { return a != b; }\nlet ok = differs(true, false);\nlog(\"computed\");\n",
     );
     assert_expectations_pass(&workspace, "expectation", "expect true != false;\n");
-    assert_failed_expectation(&workspace, "false", "expect true != true;\n");
+    assert_failed_expectation(
+        &workspace,
+        "false",
+        "expect true != true;\n",
+        "left true, right true",
+    );
 }
 
 #[test]
