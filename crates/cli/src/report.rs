@@ -36,8 +36,8 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
             Outcome::Fail(Some(Operands { left, right })) => writeln!(
                 text,
                 "{location}: fail: {expression}\n  left {}, right {}",
-                rendered_value(&left),
-                rendered_value(&right)
+                rendered_value(left),
+                rendered_value(right)
             ),
         };
     }

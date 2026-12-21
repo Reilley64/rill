@@ -492,23 +492,15 @@ fn cm07_bool_equality_checks_true_and_false_cases() {
     assert_runs_clean(
         &workspace,
         "startup",
-        &format!(
-            "import std::log;\nlet x: bool = true;\nlet y: bool = false;\nlet eq = x == y;\nlog(\"computed\");\n"
-        ),
+        "import std::log;\nlet x: bool = true;\nlet y: bool = false;\nlet eq = x == y;\nlog(\"computed\");\n",
     );
     assert_runs_clean(
         &workspace,
         "function",
-        &format!(
-            "import std::log;\nfunction same(a: bool, b: bool): bool {{ return a == b; }}\nlet ok = same(true, false);\nlog(\"computed\");\n"
-        ),
+        "import std::log;\nfunction same(a: bool, b: bool): bool { return a == b; }\nlet ok = same(true, false);\nlog(\"computed\");\n",
     );
-    assert_expectations_pass(
-        &workspace,
-        "expectation",
-        &format!("expect true == true;\n"),
-    );
-    assert_failed_expectation(&workspace, "false", &format!("expect true == false;\n"));
+    assert_expectations_pass(&workspace, "expectation", "expect true == true;\n");
+    assert_failed_expectation(&workspace, "false", "expect true == false;\n");
 }
 
 #[test]
@@ -517,23 +509,15 @@ fn cm08_bool_inequality_checks_true_and_false_cases() {
     assert_runs_clean(
         &workspace,
         "startup",
-        &format!(
-            "import std::log;\nlet x: bool = true;\nlet y: bool = false;\nlet ne = x != y;\nlog(\"computed\");\n"
-        ),
+        "import std::log;\nlet x: bool = true;\nlet y: bool = false;\nlet ne = x != y;\nlog(\"computed\");\n",
     );
     assert_runs_clean(
         &workspace,
         "function",
-        &format!(
-            "import std::log;\nfunction differs(a: bool, b: bool): bool {{ return a != b; }}\nlet ok = differs(true, false);\nlog(\"computed\");\n"
-        ),
+        "import std::log;\nfunction differs(a: bool, b: bool): bool { return a != b; }\nlet ok = differs(true, false);\nlog(\"computed\");\n",
     );
-    assert_expectations_pass(
-        &workspace,
-        "expectation",
-        &format!("expect true != false;\n"),
-    );
-    assert_failed_expectation(&workspace, "false", &format!("expect true != true;\n"));
+    assert_expectations_pass(&workspace, "expectation", "expect true != false;\n");
+    assert_failed_expectation(&workspace, "false", "expect true != true;\n");
 }
 
 #[test]
