@@ -653,15 +653,15 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
 #[test]
 fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() {
     let workspace = Workspace::new("backend-shape");
-    let entry = workspace.entry("main.rill", "let flag = true == true;\n");
+    let entry = workspace.entry("main.rill", "let n = 3i32 & 1i32;\n");
     let identity = workspace.identity(&entry);
     let before = workspace.files();
     for command in ["check", "build", "run"] {
         workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
-            (1, 12),
-            ("let flag = true == true;", "true == true"),
+            (1, 9),
+            ("let n = 3i32 & 1i32;", "3i32 & 1i32"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -669,8 +669,8 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
     workspace.assert_unsupported_shape(
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
-        (1, 12),
-        ("let flag = true == true;", "true == true"),
+        (1, 9),
+        ("let n = 3i32 & 1i32;", "3i32 & 1i32"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
@@ -2554,30 +2554,12 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
     }
 }
 
-const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 5] = [
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 2] = [
     (
         "match-on-a-number",
         "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
         1,
         "match (a) { 1 => 2, _ => 3 }",
-    ),
-    (
-        "if-on-a-comparison",
-        "import std::log;\nfunction when(a: i32): void { if (a == 1) { log(\"x\"); } }\nwhen(1);\n",
-        2,
-        "a == 1",
-    ),
-    (
-        "equality-of-bools",
-        "let v = true == true;\n",
-        1,
-        "true == true",
-    ),
-    (
-        "equality-of-bool-results",
-        "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
-        2,
-        "yes() == yes()",
     ),
     (
         "record-construction",

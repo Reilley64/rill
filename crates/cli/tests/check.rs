@@ -446,26 +446,26 @@ fn an_unsupported_shape_exits_one_with_r0605_and_its_span() {
 #[test]
 fn a_shape_the_backend_does_not_lower_exits_one_with_r0605_and_its_exact_report() {
     let installation = Installation::stage("backend-shape");
-    let output = installation.check("let flag = true == true;\n");
+    let output = installation.check("let n = 3i32 & 1i32;\n");
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
-        (1, 12),
-        ("let flag = true == true;", "true == true"),
+        (1, 9),
+        ("let n = 3i32 & 1i32;", "3i32 & 1i32"),
     );
 }
 
 #[test]
 fn an_unsupported_expectation_exits_one_with_r0605_and_its_span() {
     let installation = Installation::stage("unsupported-expectation");
-    let output = installation.check("expect true == true;\n");
+    let output = installation.check("expect (5i32 & 3i32) == 1i32;\n");
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
         (1, 8),
-        ("expect true == true;", "true == true"),
+        ("expect (5i32 & 3i32) == 1i32;", "(5i32 & 3i32) == 1i32"),
     );
 }
 
@@ -497,7 +497,7 @@ fn a_site_both_modes_refuse_is_reported_once() {
 #[test]
 fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
     let installation = Installation::stage("sites-of-either-mode");
-    let output = installation.check("let bad = 3i32 & 1i32;\nexpect true == true;\n");
+    let output = installation.check("let bad = 3i32 & 1i32;\nexpect (5i32 & 3i32) == 1i32;\n");
     let unsupported = (
         "R0605",
         "valid source whose shape the compiler cannot compile yet",
@@ -513,8 +513,8 @@ fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
         located(
             &installation,
             unsupported,
-            (2, "expect true == true;"),
-            (8, 12)
+            (2, "expect (5i32 & 3i32) == 1i32;"),
+            (8, 21)
         ),
     );
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
