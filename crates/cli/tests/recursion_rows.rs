@@ -100,7 +100,12 @@ fn assert_expectations_pass(workspace: &Workspace, name: &str, source: &str) {
 fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let checked = workspace.rill(&["check", &entry]);
-    assert_eq!(checked.status.code(), Some(0), "{source}{}", stderr(&checked));
+    assert_eq!(
+        checked.status.code(),
+        Some(0),
+        "{source}{}",
+        stderr(&checked)
+    );
     assert!(checked.stdout.is_empty(), "{source}{checked:?}");
     let ran = workspace.rill(&["run", &entry]);
     assert!(!ran.status.success(), "{source}{ran:?}");
@@ -116,7 +121,8 @@ fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
 }
 
 const IMPORT: &str = "import std::log;\n";
-const SUM: &str = "function sum(n: i32): i32 { return match (n) { 0 => 0, _ => n + sum(n - 1) }; }\n";
+const SUM: &str =
+    "function sum(n: i32): i32 { return match (n) { 0 => 0, _ => n + sum(n - 1) }; }\n";
 const IS_EVEN: &str =
     "function is_even(n: i32): bool { return match (n) { 0 => true, _ => is_odd(n - 1) }; }\n";
 const IS_ODD: &str =
@@ -167,9 +173,7 @@ fn rc02_mutual_recursion_runs_in_startup_a_function_and_an_expectation() {
     assert_expectations_pass(
         &workspace,
         "expectation",
-        &format!(
-            "{IS_EVEN}{IS_ODD}expect is_even(4) == true;\nexpect is_odd(4) == false;\n"
-        ),
+        &format!("{IS_EVEN}{IS_ODD}expect is_even(4) == true;\nexpect is_odd(4) == false;\n"),
     );
 }
 
@@ -190,7 +194,11 @@ fn rc03_a_recursive_function_reached_from_an_expectation_runs() {
             "{IMPORT}{FIB}function outer(): i32 {{ return fib(10) - 54i32; }}\nlet r = outer();\nlet ok = r == 1i32;\nif (ok) {{ log(\"computed\"); }}\n"
         ),
     );
-    assert_expectations_pass(&workspace, "expectation", &format!("{FIB}expect fib(10) == 55;\n"));
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("{FIB}expect fib(10) == 55;\n"),
+    );
 }
 
 #[test]
