@@ -212,6 +212,16 @@ fn runaway_self_recursion_ends_by_a_signal_under_rill_run() {
 }
 
 #[test]
+fn runaway_grouped_self_recursion_ends_by_a_signal_under_rill_run() {
+    let workspace = Workspace::new("runaway-grouped");
+    assert_runaway(
+        &workspace,
+        "runaway",
+        "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n",
+    );
+}
+
+#[test]
 fn runaway_mutual_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-mutual");
     assert_runaway(

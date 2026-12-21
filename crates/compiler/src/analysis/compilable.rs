@@ -792,7 +792,7 @@ fn reach<'r, 'g>(
     let mut seen_disposers = vec![false; report.active_disposers().len()];
     budget.reserve(roots.len())?;
     let mut queue = VecDeque::new();
-    for &root in roots.iter() {
+    for &root in roots {
         seen_sources[root] = true;
         queue.push_back(Node::Source(root));
     }
