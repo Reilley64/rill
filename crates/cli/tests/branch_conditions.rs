@@ -386,3 +386,31 @@ fn a_call_condition_whose_argument_is_a_borrow_runs() {
         "function gs(s: &string): bool { return true; }\nfunction pick(): i32 {\n    let s = \"abc\";\n    if (gs(&s)) { return 1; }\n    return 2;\n}\nexpect pick() == 1;\n",
     );
 }
+
+#[test]
+fn a_negated_call_condition_and_a_negated_compound_operand_run() {
+    let test = "a_negated_call_condition_and_a_negated_compound_operand_run";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function g(a: i32): bool {{ return true; }}\nlet x = 1i32;\nif (g(-x)) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function g(a: i32): bool {{ return true; }}\nfunction mark(x: i32): void {{ if (g(-x)) {{ log(\"yes\"); }} }}\nmark(1);\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function g(a: i32): bool { return true; }\nfunction pick(x: i32): i32 { if (g(-x)) { return 1; } return 2; }\nexpect pick(3) == 1;\n",
+    );
+    assert_startup(
+        test,
+        &format!("{IMPORT}let y = 2i32;\nlet mut x = 1i32;\nx += -y;\nlog(\"done\");\n"),
+        b"done\n",
+    );
+}
