@@ -3575,6 +3575,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let descriptor = self.bool_deref_descriptor_slot(node, path)?;
                 Action::CopyThrough { descriptor, into }
             }
+            NodeKind::IfExpression => {
+                let into = into.ok_or(Stop::Pending(node))?;
+                let (cond, yes_expr, no_expr) = match syntax.children.as_slice() {
+                    [cond, yes_expr, no_expr] => (*cond, *yes_expr, *no_expr),
+                    _ => return Err(Stop::Pending(node)),
+                };
+                let yes = self.expression(yes_expr, Some(into), next, depth + 1)?;
+                let no = self.expression(no_expr, Some(into), next, depth + 1)?;
+                return self.condition(cond, yes, no, depth + 1);
+            }
             NodeKind::Match => {
                 return self.match_expression(node, facts, into, next, depth + 1);
             }

@@ -49,7 +49,7 @@ fn run_rill(test: &str, command: &str, source: &str) -> Output {
 }
 
 fn assert_startup(test: &str, source: &str, stdout: &[u8]) {
-    let output = run_rill(test, "run", source);
+    let output = run_rill(test, "run", &source);
     assert_eq!(output.stdout, stdout, "{test}: startup output");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.is_empty(), "{test}: startup stderr: {stderr}");
@@ -250,11 +250,13 @@ fn mt08_a_failed_guard_falls_to_the_next_arm() {
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);
-    let source = "{IMPORT}function pick(a: i32): void { match (a) { 1 => { log(\"first\"); }, 1 => { log(\"second\"); }, _ => { log(\"other\"); } }; }\npick(1);\n";
-    let output = installation.check(source);
+    let source = format!(
+        "{IMPORT}function pick(a: i32): void {{ match (a) {{ 1 => {{ log(\"first\"); }}, 1 => {{ log(\"second\"); }}, _ => {{ log(\"other\"); }} }}; }}\npick(1);\n"
+    );
+    let output = installation.check(&source);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(stderr(&output).is_empty(), "{}", stderr(&output));
-    let output = run_rill(test, "run", source);
+    let output = run_rill(test, "run", &source);
     assert_eq!(output.stdout, b"first\n", "{test}: startup output");
 }

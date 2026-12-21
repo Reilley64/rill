@@ -1,6 +1,6 @@
 // docs/rfcs/0003-expressions-bindings-and-control-flow.md
 use super::*;
-use crate::analysis::scalars::data::Arm;
+use crate::analysis::scalars::data::{Arm, Match};
 
 struct OptionMatch<'a, 'g> {
     scrutinee: NodeId,
@@ -100,6 +100,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
+        if let Some(DataExpression::Match(matched)) = &facts.data
+            && let Some(info) = self.admitted_scalar_match(matched)
+        {
+            return self.scalar_match(node, matched, &info, into, next, depth + 1);
+        }
         let matched = self.admitted_option_match(facts).ok_or_else(pending)?;
         let into = into.ok_or_else(pending)?;
         let role = *self.types.typed.option_role().ok_or_else(pending)?;
@@ -130,5 +135,229 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Edges::Branch { yes, no },
         )?;
         self.expression(matched.scrutinee, Some(scratch), split, depth + 1)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ScalarMatchInfo {
+    scrutinee: NodeId,
+    boolean: bool,
+}
+
+impl<'a, 'g> Build<'a, 'g, '_> {
+    fn admitted_scalar_match(&self, matched: &Match<'g>) -> Option<ScalarMatchInfo> {
+        if matched.arms.is_empty() {
+            return None;
+        }
+        let scrutinee = matched.scrutinee;
+        let ty = &self.value(scrutinee).ok()?.ty;
+        let boolean = matches!(ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool");
+        if !boolean && scalar::scalar(ty) != Some(Primitive::I32) {
+            return None;
+        }
+        for arm in &matched.arms {
+            if !arm.pattern.binders.is_empty() {
+                return None;
+            }
+            match arm.pattern.pattern.as_ref() {
+                Pattern::Wildcard => {}
+                Pattern::Constructor(Constructor::Integer { .. }, sub, Some(_))
+                    if !boolean && sub.is_empty() => {}
+                Pattern::Constructor(Constructor::Boolean(_), sub, Some(_))
+                    if boolean && sub.is_empty() => {}
+                _ => return None,
+            }
+            if let Some(guard) = arm.guard
+                && !matches!(
+                    self.value(guard).ok()?.ty.as_ref(),
+                    TypeTerm::Primitive(p) if p.name() == "bool"
+                )
+            {
+                return None;
+            }
+        }
+        Some(ScalarMatchInfo { scrutinee, boolean })
+    }
+
+    fn scalar_match(
+        &mut self,
+        node: NodeId,
+        matched: &Match<'g>,
+        info: &ScalarMatchInfo,
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let pending = || Stop::Pending(node);
+        let wildcard_at = matched
+            .arms
+            .iter()
+            .position(|arm| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard));
+        if info.boolean && wildcard_at.is_none() {
+            return self.bool_complete_match(node, matched, info, into, next, depth);
+        }
+        if wildcard_at.is_none() {
+            return Err(pending());
+        }
+        let wildcard_at = wildcard_at.ok_or_else(pending)?;
+        let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
+        let boolean_ty = if info.boolean {
+            None
+        } else {
+            let intrinsics = &self.types.typed.inventory().graph().prelude().intrinsics;
+            self.budget.step(intrinsics.len())?;
+            let intrinsic = intrinsics
+                .iter()
+                .find(|candidate| candidate.name() == "bool")
+                .ok_or_else(pending)?;
+            Some(Arc::new(TypeTerm::Primitive(intrinsic)))
+        };
+        let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
+        let mut fail_end = self.arm_body(&matched.arms[wildcard_at], into, next, depth + 1)?;
+        for arm in matched.arms[..wildcard_at].iter().rev() {
+            let body = self.arm_body(arm, into, next, depth + 1)?;
+            let entry = match arm.guard {
+                Some(guard) => self.condition(guard, body, fail_end, depth + 1)?,
+                None => body,
+            };
+            fail_end = match arm.pattern.pattern.as_ref() {
+                Pattern::Constructor(Constructor::Boolean(true), _, Some(_)) => self.emit(
+                    info.scrutinee,
+                    Action::None,
+                    Edges::BranchOn {
+                        test: scratch,
+                        yes: entry,
+                        no: fail_end,
+                    },
+                )?,
+                Pattern::Constructor(Constructor::Boolean(false), _, Some(_)) => self.emit(
+                    info.scrutinee,
+                    Action::None,
+                    Edges::BranchOn {
+                        test: scratch,
+                        yes: fail_end,
+                        no: entry,
+                    },
+                )?,
+                Pattern::Constructor(Constructor::Integer { .. }, _, Some(site)) => {
+                    let literal = self.allocate_slot(
+                        (*site, scrutinee_ty),
+                        false,
+                        StorageCleanup::Unlowered,
+                        None,
+                    )?;
+                    let operand = self.allocate_slot(
+                        (arm.site.node, scrutinee_ty),
+                        false,
+                        StorageCleanup::Unlowered,
+                        None,
+                    )?;
+                    let boolean = boolean_ty.clone().ok_or_else(pending)?;
+                    let test = self.allocate_slot(
+                        (node, &boolean),
+                        false,
+                        StorageCleanup::Unlowered,
+                        None,
+                    )?;
+                    let branch = self.emit(
+                        *site,
+                        Action::None,
+                        Edges::BranchOn {
+                            test,
+                            yes: entry,
+                            no: fail_end,
+                        },
+                    )?;
+                    let compare = self.emit(
+                        *site,
+                        Action::EqualI32 {
+                            left: operand,
+                            right: literal,
+                            into: test,
+                        },
+                        Edges::Next(branch),
+                    )?;
+                    let copy = self.emit(
+                        *site,
+                        Action::Read {
+                            from: scratch,
+                            into: Some(operand),
+                        },
+                        Edges::Next(compare),
+                    )?;
+                    self.emit(*site, Action::Init(literal), Edges::Next(copy))?
+                }
+                _ => return Err(pending()),
+            };
+        }
+        self.expression(info.scrutinee, Some(scratch), fail_end, depth + 1)
+    }
+
+    fn bool_complete_match(
+        &mut self,
+        node: NodeId,
+        matched: &Match<'g>,
+        info: &ScalarMatchInfo,
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let pending = || Stop::Pending(node);
+        let mut yes: Option<&Arm<'g>> = None;
+        let mut no: Option<&Arm<'g>> = None;
+        for arm in &matched.arms {
+            if arm.guard.is_some() {
+                return Err(pending());
+            }
+            match arm.pattern.pattern.as_ref() {
+                Pattern::Constructor(Constructor::Boolean(possible), _, Some(_)) => {
+                    if *possible {
+                        if yes.is_none() {
+                            yes = Some(arm);
+                        }
+                    } else if no.is_none() {
+                        no = Some(arm);
+                    }
+                }
+                _ => return Err(pending()),
+            }
+        }
+        let (yes, no) = (yes.ok_or_else(pending)?, no.ok_or_else(pending)?);
+        let yes_body = self.arm_body(yes, into, next, depth + 1)?;
+        let no_body = self.arm_body(no, into, next, depth + 1)?;
+        let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
+        let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
+        let split = self.emit(
+            info.scrutinee,
+            Action::None,
+            Edges::BranchOn {
+                test: scratch,
+                yes: yes_body,
+                no: no_body,
+            },
+        )?;
+        self.expression(info.scrutinee, Some(scratch), split, depth + 1)
+    }
+
+    fn arm_body(
+        &mut self,
+        arm: &Arm<'g>,
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        if self.module.syntax.nodes[arm.body].kind == NodeKind::Block {
+            self.statement(
+                arm.body,
+                next,
+                Exits {
+                    returning: None,
+                    looping: None,
+                },
+                depth,
+            )
+        } else {
+            self.expression(arm.body, into, next, depth)
+        }
     }
 }
