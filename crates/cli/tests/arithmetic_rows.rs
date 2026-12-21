@@ -231,14 +231,14 @@ fn ar04_division_truncates_toward_zero() {
         &workspace,
         "startup",
         &format!(
-            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a / b;\nlet d = -a / b;\nlet e = id(7) / id(2);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a / b;\nlet d = -a / b;\nlet e = id(7) / id(2);\nlet ok1 = c == 3i32;\nlet ok2 = d == -3i32;\nlet ok3 = e == 3i32;\nif (ok1) {{ if (ok2) {{ if (ok3) {{ log(\"computed\"); }} }} }}\n"
         ),
     );
     assert_runs_clean(
         &workspace,
         "function",
         &format!(
-            "{ID}import std::log;\nfunction half(a: i32): i32 {{ return a / id(2); }}\nlet r = half(-7);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nfunction half(a: i32): i32 {{ return a / id(2); }}\nlet r = half(-7);\nlet ok = r == -3i32;\nif (ok) {{ log(\"computed\"); }}\n"
         ),
     );
     assert_expectations_pass(
@@ -257,14 +257,14 @@ fn ar05_remainder_takes_the_dividend_sign() {
         &workspace,
         "startup",
         &format!(
-            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a % b;\nlet d = -a % b;\nlet e = a % -b;\nlet f = id(7) % id(2);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nlet a = 7i32;\nlet b = 2i32;\nlet c = a % b;\nlet d = -a % b;\nlet e = a % -b;\nlet f = id(7) % id(2);\nlet ok1 = c == 1i32;\nlet ok2 = d == -1i32;\nlet ok3 = e == 1i32;\nlet ok4 = f == 1i32;\nif (ok1) {{ if (ok2) {{ if (ok3) {{ if (ok4) {{ log(\"computed\"); }} }} }} }}\n"
         ),
     );
     assert_runs_clean(
         &workspace,
         "function",
         &format!(
-            "{ID}import std::log;\nfunction rest(a: i32, b: i32): i32 {{ return a % id(2) % (a % b); }}\nlet r = rest(-7, 2);\nlog(\"computed\");\n"
+            "{ID}import std::log;\nfunction rest(a: i32, b: i32): i32 {{ return a % id(2) % (a % b); }}\nlet r = rest(-7, 2);\nlet ok = r == 0i32;\nif (ok) {{ log(\"computed\"); }}\n"
         ),
     );
     assert_expectations_pass(
