@@ -353,6 +353,84 @@ fn a_refused_call_condition_keeps_its_parent_cap_and_site() {
             b"x & 3i32",
             "{test}"
         );
+        for sibling in REFUSED_CONDITIONS {
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, sibling.source),
+            )
+            .unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", sibling.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: sibling.parent.0,
+                max_entries: sibling.parent.1,
+                max_depth: sibling.parent.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{} keeps its parent 2bdc7368 cap", sibling.name));
+            assert_eq!(
+                owned.completion(),
+                GraphCompletion::Incomplete,
+                "{}",
+                sibling.name
+            );
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| {
+                    root.site().module == &module.key
+                        && root.ordinary_completion() == Completion::Incomplete
+                })
+                .collect();
+            let [root] = roots.as_slice() else {
+                panic!("{}: expected one Incomplete application root", sibling.name)
+            };
+            assert!(root.ordinary_mir().is_none(), "{}", sibling.name);
+            assert_eq!(
+                root.blocked_at().unwrap().span.bytes(),
+                sibling.blocked.as_bytes(),
+                "{}",
+                sibling.name
+            );
+        }
+    });
+}
+
+struct RefusedCondition {
+    name: &'static str,
+    source: &'static str,
+    parent: Triple,
+    blocked: &'static str,
+}
+
+const REFUSED_CONDITIONS: &[RefusedCondition] = &[
+    RefusedCondition {
+        name: "a call condition whose argument is a nested refused call",
+        source: "function g(a: i32): bool { return true; }\nfunction h1(a: i32): i32 { return a; }\nlet x = 1i32;\nif (g(h1(x & 3i32))) { let y = 1i32; }",
+        parent: (192_051, 5_153, 8),
+        blocked: "x & 3i32",
+    },
+    RefusedCondition {
+        name: "a call condition whose argument is an index read",
+        source: "function g(a: i32): bool { return true; }\nfunction f(xs: &List<i32>, i: u64): void {\n    if (g(xs[i])) { let y = 1i32; }\n}",
+        parent: (191_735, 5_092, 6),
+        blocked: "xs[i]",
+    },
+];
+
     });
 }
 
