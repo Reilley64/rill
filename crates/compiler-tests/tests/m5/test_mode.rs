@@ -1,7 +1,9 @@
 use super::compilable::assert_no_source_finding;
 use super::*;
 use compiler::analysis::compilable::capability::Shape;
-use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis, TestCompilability};
+use compiler::analysis::compilable::{
+    Blocker, ComparisonOperator, Compilability, ProgramAnalysis, TestCompilability,
+};
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::TypedReport;
 
@@ -378,6 +380,72 @@ fn an_expectation_computes_each_operand_once_and_ends_with_its_cleanup_then_the_
                     cleanups.is_empty(),
                     "slice 2 admits no owned temporary in an expectation, so its cleanup is empty"
                 );
+            }
+        },
+    );
+}
+
+#[test]
+fn the_published_comparison_decision_names_every_admitted_top_level_form_and_no_other() {
+    let source = concat!(
+        "function id(x: i32): i32 { return x; }\n",
+        "expect 1i32 == 2i32;\n",
+        "expect 1i32 != 2i32;\n",
+        "expect 1i32 < 2i32;\n",
+        "expect 1i32 <= 2i32;\n",
+        "expect 1i32 > 2i32;\n",
+        "expect 1i32 >= 2i32;\n",
+        "expect true == false;\n",
+        "expect true != false;\n",
+        "expect (1i32 == 2i32);\n",
+        "expect 2i32 == 1i32;\n",
+        "expect id(1) + 1i32 == 2i32;\n",
+        "expect false;\n",
+    );
+    analysed(
+        "test_mode::the_published_comparison_decision_names_every_admitted_top_level_form_and_no_other",
+        &[&[("main.rill", source)]],
+        |_, _, _, tests| {
+            let tests = testable(tests);
+            let expectations = tests.expectations();
+            let expected: &[Option<(ComparisonOperator, [&str; 2])>] = &[
+                Some((ComparisonOperator::Equal, ["1i32", "2i32"])),
+                Some((ComparisonOperator::NotEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Less, ["1i32", "2i32"])),
+                Some((ComparisonOperator::LessEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Greater, ["1i32", "2i32"])),
+                Some((ComparisonOperator::GreaterEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Equal, ["true", "false"])),
+                Some((ComparisonOperator::NotEqual, ["true", "false"])),
+                Some((ComparisonOperator::Equal, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Equal, ["2i32", "1i32"])),
+                Some((ComparisonOperator::Equal, ["id(1) + 1i32", "2i32"])),
+                None,
+            ];
+            assert_eq!(expectations.len(), expected.len());
+            for (expectation, want) in expectations.iter().zip(expected) {
+                let decision = expectation.comparison();
+                match (decision, want) {
+                    (None, None) => {}
+                    (Some(comparison), Some((operator, operands))) => {
+                        assert_eq!(comparison.operator(), *operator);
+                        let spans = comparison.operand_spans();
+                        assert_eq!(
+                            [
+                                String::from_utf8_lossy(spans[0].bytes()).into_owned(),
+                                String::from_utf8_lossy(spans[1].bytes()).into_owned(),
+                            ],
+                            operands.map(str::to_owned),
+                            "{}",
+                            expectation.text()
+                        );
+                    }
+                    (other, want) => panic!(
+                        "{}: the decision is {:?}, expected {want:?}",
+                        expectation.text(),
+                        other.is_some()
+                    ),
+                }
             }
         },
     );
