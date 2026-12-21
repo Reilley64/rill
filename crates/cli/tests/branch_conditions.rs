@@ -275,3 +275,54 @@ fn lp02_while_true_with_break() {
         "function count(): i32 { while (true) { break; } return 7; }\nexpect count() == 7;\n",
     );
 }
+
+#[test]
+fn a_call_condition_whose_argument_is_a_borrow_runs() {
+    let test = "a_call_condition_whose_argument_is_a_borrow_runs";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function gs(s: &string): bool {{ return true; }}\nlet s = \"abc\";\nif (gs(&s)) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function gs(s: &string): bool {{ return true; }}\nif (gs(&\"abc\")) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function gs(s: &string): bool {{ return false; }}\nlet s = \"abc\";\nif (gs(&s)) {{ log(\"wrong\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"no\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function gs(s: &string): bool {{ return false; }}\nlet s = \"abc\";\nwhile (gs(&s)) {{ log(\"wrong\"); }}\nlog(\"done\");\n"
+        ),
+        b"done\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function gm(s: &mut string): bool {{ return true; }}\nlet mut s = \"abc\";\nif (gm(&mut s)) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function gs(s: &string): bool {{ return true; }}\nfunction check(): void {{\n    let s = \"abc\";\n    if (gs(&s)) {{ log(\"yes\"); }}\n}}\ncheck();\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function gs(s: &string): bool { return true; }\nfunction pick(): i32 {\n    let s = \"abc\";\n    if (gs(&s)) { return 1; }\n    return 2;\n}\nexpect pick() == 1;\n",
+    );
+}
