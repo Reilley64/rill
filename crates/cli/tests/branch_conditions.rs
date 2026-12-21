@@ -414,3 +414,33 @@ fn a_negated_call_condition_and_a_negated_compound_operand_run() {
         b"done\n",
     );
 }
+
+#[test]
+fn a_bool_equality_condition_and_a_bool_inequality_loop_run() {
+    let test = "a_bool_equality_condition_and_a_bool_inequality_loop_run";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let p: bool = true;\nlet q: bool = true;\nif (p == q) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let p: bool = true;\nlet q: bool = false;\nlet mut n = 0i32;\nwhile (p != q) {{ n += 1i32; if (n == 2i32) {{ break; }} }}\nlog(\"done\");\n"
+        ),
+        b"done\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(p: bool, q: bool): void {{ if (p == q) {{ log(\"yes\"); }} }}\nmark(true, true);\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(p: bool, q: bool): i32 { if (p != q) { return 1; } return 2; }\nexpect pick(true, false) == 1;\nexpect pick(true, true) == 2;\n",
+    );
+}
