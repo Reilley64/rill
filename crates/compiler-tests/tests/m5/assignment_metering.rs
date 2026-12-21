@@ -431,6 +431,72 @@ const REFUSED_CONDITIONS: &[RefusedCondition] = &[
     },
 ];
 
+#[test]
+fn a_dereference_compound_operand_is_checked_again() {
+    let test = "assignment_metering::a_dereference_compound_operand_is_checked_again";
+    installed(test, |request| {
+        for (name, source, at_a23b1497) in [
+            (
+                "a shared-reference parameter deref",
+                "function f(p: &i32): i32 {\n    let mut x = 1i32;\n    x += *p;\n    return x;\n}\nlet y = 2i32;\nlet r = f(&y);",
+                (192_064, 5_319, 6),
+            ),
+            (
+                "a shared-reference local deref",
+                "let y = 2i32;\nlet p = &y;\nlet mut x = 1i32;\nx += *p;",
+                (191_173, 5_197, 5),
+            ),
+            (
+                "a grouped deref",
+                "function f(p: &i32): i32 {\n    let mut x = 1i32;\n    x *= (*p);\n    return x;\n}\nlet y = 2i32;\nlet r = f(&y);",
+                (192_127, 5_320, 6),
+            ),
+            (
+                "an exclusive-reference parameter deref",
+                "function f(p: &mut i32): i32 {\n    let mut x = 1i32;\n    x += *p;\n    return x;\n}\nlet mut y = 2i32;\nlet r = f(&mut y);",
+                (192_064, 5_319, 6),
+            ),
+            (
+                "an exclusive-reference local deref",
+                "let mut y = 2i32;\nlet p = &mut y;\nlet mut x = 1i32;\nx += *p;",
+                (191_172, 5_197, 5),
+            ),
+        ] {
+            fs::write(&request.entry, format!("{}\n{}\n", super::IMPORTS, source)).unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{name}: no typed receipt"));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: at_a23b1497.0,
+                max_entries: at_a23b1497.1,
+                max_depth: at_a23b1497.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{name} keeps its a23b1497 cap"));
+            crate::limit::assert_triple(&owned, at_a23b1497, name);
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{name}");
+            for root in roots {
+                assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
+                assert!(root.ordinary_mir().is_some(), "{name}");
+            }
+        }
     });
 }
 
