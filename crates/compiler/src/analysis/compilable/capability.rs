@@ -19,40 +19,47 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Work<T> = Result<T, ()>;
 
-/// A construct the backend lowers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Shape {
+macro_rules! declare_shapes {
+    ($($variant:ident $(= $doc:literal)*),* $(,)?) => {
+        /// A construct the backend lowers.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum Shape {
+            $(
+                $(#[doc = $doc])*
+                $variant,
+            )*
+        }
+
+        impl Shape {
+            /// Every shape the backend lowers. A program that uses a construct outside
+            /// this list is not compilable.
+            pub const ALL: &'static [Shape] = &[$(Shape::$variant,)*];
+        }
+    };
+}
+
+declare_shapes! {
     Goto,
     Return,
     FinishStartup,
-    /// The end of an expectation whose Boolean result was exported. The rule
-    /// admits it in test mode only.
-    FinishExpectation,
+    FinishExpectation = "The end of an expectation whose Boolean result was exported. The rule admits it in test mode only.",
     Nothing,
     InitializeText,
-    /// A shared view of a string literal's static bytes.
-    BorrowStaticText,
+    BorrowStaticText = "A shared view of a string literal's static bytes.",
     BorrowShared,
     BorrowExclusive,
     ReborrowExclusive,
     CopyInto,
-    /// Replace the contents of an i32 or bool place with an initialized value.
-    InstallScalar,
+    InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
     MoveInto,
-    /// A read of a place with no destination.
-    Observe,
+    Observe = "A read of a place with no destination.",
     Call,
-    /// A call whose callee has type parameters: the backend lowers one
-    /// instance of the callee per list of type arguments.
-    GenericCall,
+    GenericCall = "A call whose callee has type parameters: the backend lowers one instance of the callee per list of type arguments.",
     WriteLine,
-    /// Append a string view to the owned string an exclusive descriptor refers to.
-    AppendText,
-    /// End the program, reporting a string. Nothing after it is lowered.
-    Panic,
+    AppendText = "Append a string view to the owned string an exclusive descriptor refers to.",
+    Panic = "End the program, reporting a string. Nothing after it is lowered.",
     Cleanup,
-    /// A cleanup action that ends storage and does nothing else.
-    EndStorage,
+    EndStorage = "A cleanup action that ends storage and does nothing else.",
     DropText,
     Branch,
     InitializeInteger,
@@ -63,80 +70,22 @@ pub enum Shape {
     CheckedDivI32,
     CheckedRemI32,
     NegateI32,
-    /// Reverse a bool value: the result is true exactly where the operand is
-    /// false.
-    NotBool,
+    NotBool = "Reverse a bool value: the result is true exactly where the operand is false.",
     EqualI32,
     TestVariant,
-    /// Move the payload of an enum's first variant into a place.
-    TakePayload,
+    TakePayload = "Move the payload of an enum's first variant into a place.",
     Export,
     DisposeListText,
     DisposeListBytes,
     TextParameter,
     TextViewParameter,
     ExclusiveTextParameter,
-    /// A parameter that is a reference to something but a string.
-    ReferenceParameter,
+    ReferenceParameter = "A parameter that is a reference to something but a string.",
     ScalarParameter,
     AggregateResult,
     ScalarResult,
     VoidResult,
     NeverResult,
-}
-
-impl Shape {
-    /// Every shape the backend lowers. A program that uses a construct outside
-    /// this list is not compilable.
-    pub const ALL: &'static [Shape] = &[
-        Shape::Goto,
-        Shape::Return,
-        Shape::FinishStartup,
-        Shape::FinishExpectation,
-        Shape::Nothing,
-        Shape::InitializeText,
-        Shape::BorrowStaticText,
-        Shape::BorrowShared,
-        Shape::BorrowExclusive,
-        Shape::ReborrowExclusive,
-        Shape::CopyInto,
-        Shape::InstallScalar,
-        Shape::MoveInto,
-        Shape::Observe,
-        Shape::Call,
-        Shape::GenericCall,
-        Shape::WriteLine,
-        Shape::AppendText,
-        Shape::Panic,
-        Shape::Cleanup,
-        Shape::EndStorage,
-        Shape::DropText,
-        Shape::Branch,
-        Shape::InitializeInteger,
-        Shape::InitializeBoolean,
-        Shape::CheckedAddI32,
-        Shape::CheckedMulI32,
-        Shape::CheckedSubI32,
-        Shape::CheckedDivI32,
-        Shape::CheckedRemI32,
-        Shape::NegateI32,
-        Shape::NotBool,
-        Shape::EqualI32,
-        Shape::TestVariant,
-        Shape::TakePayload,
-        Shape::Export,
-        Shape::DisposeListText,
-        Shape::DisposeListBytes,
-        Shape::TextParameter,
-        Shape::TextViewParameter,
-        Shape::ExclusiveTextParameter,
-        Shape::ReferenceParameter,
-        Shape::ScalarParameter,
-        Shape::AggregateResult,
-        Shape::ScalarResult,
-        Shape::VoidResult,
-        Shape::NeverResult,
-    ];
 }
 
 pub(super) struct Facts<'a, 'g> {
