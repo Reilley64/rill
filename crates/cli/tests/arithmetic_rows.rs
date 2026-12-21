@@ -411,6 +411,12 @@ fn lt03_double_negation_of_the_minimum_panics_when_evaluated() {
         ),
         "attempt to negate with overflow",
     );
+    assert_traps_under_rill_test(
+        &workspace,
+        "expectation",
+        "expect -(-2147483648i32) == 0i32;\n",
+        "attempt to negate with overflow",
+    );
 }
 
 #[test]
