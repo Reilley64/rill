@@ -49,7 +49,7 @@ fn run_rill(test: &str, command: &str, source: &str) -> Output {
 }
 
 fn assert_startup(test: &str, source: &str, stdout: &[u8]) {
-    let output = run_rill(test, "run", &source);
+    let output = run_rill(test, "run", source);
     assert_eq!(output.stdout, stdout, "{test}: startup output");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.is_empty(), "{test}: startup stderr: {stderr}");
