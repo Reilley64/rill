@@ -206,7 +206,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     pub(super) fn negate_i32(
         &mut self,
         node: NodeId,
-        _facts: &ExpressionFacts<'g>,
         into: Option<Slot>,
         next: Pc,
         depth: usize,
