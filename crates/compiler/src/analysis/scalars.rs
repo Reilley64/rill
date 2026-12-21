@@ -146,9 +146,7 @@ pub struct ExpressionFacts<'g> {
     pub(in crate::analysis) bounded_i32_arithmetic: bool,
     pub(in crate::analysis) i32_equality: bool,
     pub(in crate::analysis) bool_equality: bool,
-    /// The node is `&&` or `||` over two operands that are each a bool slot.
     pub(in crate::analysis) bool_logic: bool,
-    /// The node is `!` over one operand that is a bool slot.
     pub(in crate::analysis) not_bool: bool,
 }
 pub use core::{

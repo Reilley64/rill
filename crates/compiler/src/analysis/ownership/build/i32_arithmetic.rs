@@ -657,10 +657,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if Self::outcomes(left_facts) == (false, false) {
             return Err(Stop::Pending(node));
         }
-        // The left operand is evaluated into the result and the branch tests
-        // it there: when the left decides, the result already holds the
-        // deciding value and the right operand is skipped; otherwise the
-        // right operand is evaluated into the result.
         let evaluated = self.expression(right, Some(into), next, depth + 1)?;
         let conjunction = self.module.syntax.nodes[node].kind == NodeKind::Binary("&&");
         let (yes, no) = if conjunction {
