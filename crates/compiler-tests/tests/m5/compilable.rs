@@ -1651,29 +1651,38 @@ fn the_rule_meters_grouped_if_on_a_named_bool_exactly() {
     );
 }
 
-refused_scalar!(
-    the_rule_blocks_equality_of_bools_at_its_site_exactly,
-    "let v = true == true;\n",
-    b"true == true",
-    (12993, 317),
-    None
-);
+#[test]
+fn the_rule_meters_a_bool_equality_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_bool_equality_program_exactly",
+        "let v = true == true;\n",
+        Verdict::Compilable,
+        (15111, 343),
+        Some((12993, 317)),
+    );
+}
 
-refused_scalar!(
-    the_rule_blocks_grouped_equality_of_bools_at_its_site_exactly,
-    "let v = (((true == true)));\n",
-    b"true == true",
-    (12993, 317),
-    None
-);
+#[test]
+fn the_rule_meters_a_grouped_bool_equality_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_grouped_bool_equality_program_exactly",
+        "let v = (((true == true)));\n",
+        Verdict::Compilable,
+        (15117, 346),
+        Some((12993, 317)),
+    );
+}
 
-refused_scalar!(
-    the_rule_blocks_equality_of_bool_results_at_its_site_exactly,
-    "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
-    b"yes() == yes()",
-    (13103, 319),
-    None
-);
+#[test]
+fn the_rule_meters_a_bool_result_equality_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_bool_result_equality_program_exactly",
+        "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
+        Verdict::Compilable,
+        (15485, 366),
+        Some((13103, 319)),
+    );
+}
 
 refused_scalar!(
     the_rule_blocks_a_bitwise_and_at_its_site_exactly,
