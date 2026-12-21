@@ -647,7 +647,7 @@ const PATHS: Form = Form {
     text: r#"
 type Own2 = { v: i32; r: &i32 };
 type Wrap = { o: Own2 };
-function take2(o: Own2): i32 { return 0i32; }
+function take2(o: Own2): i64 { return 0i64; }
 
 function moveStructField(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
@@ -695,7 +695,7 @@ function moveMatch(): i32 {
 }
 function moveMatchCall(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
-  let n = match (take2(h)) { 0i32 => 0i32, _ => 1i32 }; return n;
+  let n = match (take2(h)) { 0i64 => 0i32, _ => 1i32 }; return n;
 }
 function moveArrowCall(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
@@ -710,7 +710,7 @@ function moveMatchWrapper(): i32 {
   let n = match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }; return n;
 }
 "#,
-    typed_stats: (482305, 63152, 12),
+    typed_stats: (482308, 63152, 12),
     graph: (GraphCompletion::Incomplete, (221653, 6997, 5)),
     roots: &[
         Root {
@@ -804,7 +804,7 @@ function moveMatchWrapper(): i32 {
         Root {
             name: "moveMatchCall",
             want: Want::Incomplete {
-                blocker: r####"match (take2(h)) { 0i32 => 0i32, _ => 1i32 }"####,
+                blocker: r####"match (take2(h)) { 0i64 => 0i32, _ => 1i32 }"####,
             },
             graph: None,
             stats: (2924, 420, 3),

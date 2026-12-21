@@ -274,47 +274,61 @@ fn a_loop_on_a_constant_expression_is_a_constant_condition_that_ownership_cannot
     );
 }
 
-const CONSTANT_MATCHES: [(&str, &str, &[u8]); 3] = [
+const CONSTANT_BOOL_MATCHES: [(&str, &str); 2] = [
     (
         "a match on true",
         "match (true) { true => { log(\"a\"); }, false => { let s = \"a\"; log(s); log(s); } };\n",
-        b"match (true) { true => { log(\"a\"); }, false => { let s = \"a\"; log(s); log(s); } }",
     ),
     (
         "a match on a condition bound to true",
         "let t = true;\nmatch (t) { true => { log(\"a\"); }, false => { let s = \"a\"; log(s); log(s); } };\n",
-        b"match (t) { true => { log(\"a\"); }, false => { let s = \"a\"; log(s); log(s); } }",
-    ),
-    (
-        "a match arm whose guard is false",
-        "match (Option.Some(1i32)) { Option.Some(n) if false => { let s = \"a\"; log(s); log(s); }, _ => { log(\"x\"); } };\n",
-        b"match (Option.Some(1i32)) { Option.Some(n) if false => { let s = \"a\"; log(s); log(s); }, _ => { log(\"x\"); } }",
     ),
 ];
 
+const CONSTANT_OPTION_MATCH: (&str, &str, &[u8]) = (
+    "a match arm whose guard is false",
+    "match (Option.Some(1i32)) { Option.Some(n) if false => { let s = \"a\"; log(s); log(s); }, _ => { log(\"x\"); } };\n",
+    b"match (Option.Some(1i32)) { Option.Some(n) if false => { let s = \"a\"; log(s); log(s); }, _ => { log(\"x\"); } }",
+);
+
 #[test]
-fn constant_match_arms_stay_incomplete_at_the_match() {
-    for (name, body, blocker) in CONSTANT_MATCHES {
+fn a_match_on_a_constant_bool_lowers_and_the_dead_arm_is_analysed() {
+    for (name, body) in CONSTANT_BOOL_MATCHES {
         let source = format!("{IMPORT}{body}");
-        probe_report(
-            "constant_branches::constant_match_arms_stay_incomplete_at_the_match",
-            &source,
-            |_, _, typed| {
-                let receipt = typed.receipt().expect(name);
-                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+        programs(
+            "constant_branches::a_match_on_a_constant_bool_lowers_and_the_dead_arm_is_analysed",
+            &[source.as_str()],
+            |_, _, receipt| {
+                let report = analyze_ownership(receipt, AnalysisLimits::default())
                     .expect_finished("the ownership run finishes");
-                assert!(report.findings().is_empty(), "{name}");
-                let roots: Vec<_> = application_roots(&report)
-                    .filter(|root| root.completion() == Completion::Incomplete)
-                    .collect();
-                let [root] = roots.as_slice() else {
-                    panic!("{name}: expected one Incomplete root")
-                };
-                assert!(root.mir().is_none(), "{name}");
-                assert_eq!(root.blocked_at().unwrap().span.bytes(), blocker, "{name}");
+                assert_second_use_after_first(name, &source, &report);
             },
         );
     }
+}
+
+#[test]
+fn an_option_match_arm_with_a_false_guard_stays_incomplete_at_the_match() {
+    let (name, body, blocker) = CONSTANT_OPTION_MATCH;
+    let source = format!("{IMPORT}{body}");
+    probe_report(
+        "constant_branches::an_option_match_arm_with_a_false_guard_stays_incomplete_at_the_match",
+        &source,
+        |_, _, typed| {
+            let receipt = typed.receipt().expect(name);
+            let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            assert!(report.findings().is_empty(), "{name}");
+            let roots: Vec<_> = application_roots(&report)
+                .filter(|root| root.completion() == Completion::Incomplete)
+                .collect();
+            let [root] = roots.as_slice() else {
+                panic!("{name}: expected one Incomplete root")
+            };
+            assert!(root.mir().is_none(), "{name}");
+            assert_eq!(root.blocked_at().unwrap().span.bytes(), blocker, "{name}");
+        },
+    );
 }
 
 const RE_INITIALISED_IN_DEAD_BRANCH: [(&str, &str); 3] = [

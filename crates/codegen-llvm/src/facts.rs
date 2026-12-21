@@ -380,10 +380,11 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     pub fn integer(&self, module: &Module, node: NodeId) -> Result<Option<i128>, BackendError> {
         let node = syntax::unwrap_groups(module, node)?;
-        let Some(expression) = self.expression(module, node)? else {
-            return Ok(None);
+        let literal = match self.expression(module, node)? {
+            Some(expression) => expression.literal,
+            None => self.pattern_literal(module, node)?,
         };
-        Ok(match expression.literal {
+        Ok(match literal {
             Some(LiteralEvidence {
                 value:
                     LiteralValue::Integer {
@@ -396,6 +397,22 @@ impl<'a, 'g> Facts<'a, 'g> {
                 .map(|magnitude| if negative { -magnitude } else { magnitude }),
             _ => None,
         })
+    }
+
+    fn pattern_literal(
+        &self,
+        module: &Module,
+        node: NodeId,
+    ) -> Result<Option<LiteralEvidence<'g>>, BackendError> {
+        let facts = self
+            .typed
+            .bodies()
+            .node(module, node)
+            .map_err(|_| BackendError::internal("a node the typed report does not cover"))?;
+        Ok(facts.and_then(|facts| match &facts.kind {
+            NodeFactKind::PatternLiteral { evidence, .. } => Some(*evidence),
+            _ => None,
+        }))
     }
 
     pub fn boolean(&self, module: &Module, node: NodeId) -> Result<Option<bool>, BackendError> {
