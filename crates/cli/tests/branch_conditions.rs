@@ -388,6 +388,135 @@ fn a_call_condition_whose_argument_is_a_borrow_runs() {
 }
 
 #[test]
+fn lp01_while_on_a_comparison_with_a_mutable_counter() {
+    let test = "lp01_while_on_a_comparison_with_a_mutable_counter";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut i: i32 = 0;\nwhile (i < 3) {{ log(\"tick\"); i += 1; }}\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ntick\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function count_up(limit: i32): void {{ let mut i: i32 = 0; while (i < limit) {{ log(\"tick\"); i += 1; }} }}\ncount_up(3);\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ntick\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function count_up(limit: i32): i32 { let mut i: i32 = 0; while (i < limit) { i += 1; } return i; }\nexpect count_up(3) == 3;\nexpect count_up(0) == 0;\n",
+    );
+}
+
+#[test]
+fn lp03_break_from_a_conditional_loop() {
+    let test = "lp03_break_from_a_conditional_loop";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut i: i32 = 0;\nwhile (i < 10) {{ i += 1; if (i == 3) {{ break; }} log(\"tick\"); }}\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function up_to(limit: i32): void {{ let mut i: i32 = 0; while (i < limit) {{ i += 1; if (i == 3) {{ break; }} log(\"tick\"); }} }}\nup_to(10);\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function up_to(limit: i32): i32 { let mut i: i32 = 0; while (i < limit) { i += 1; if (i == 3) { break; } } return i; }\nexpect up_to(10) == 3;\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut go: bool = true;\nlet mut i: i32 = 0;\nwhile (go) {{ i += 1; if (i == 4) {{ break; }} log(\"tick\"); }}\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ntick\ndone\n",
+    );
+}
+
+#[test]
+fn lp04_continue() {
+    let test = "lp04_continue";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut i: i32 = 0;\nwhile (i < 5) {{ i += 1; if (i == 3) {{ continue; }} log(\"tick\"); }}\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ntick\ntick\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function skip_three(limit: i32): void {{ let mut i: i32 = 0; while (i < limit) {{ i += 1; if (i == 3) {{ continue; }} log(\"tick\"); }} }}\nskip_three(5);\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ntick\ntick\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function skip_three(limit: i32): i32 { let mut i: i32 = 0; while (i < limit) { i += 1; if (i == 3) { continue; } } return i; }\nexpect skip_three(5) == 5;\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut go: bool = true;\nlet mut i: i32 = 0;\nwhile (go) {{ i += 1; if (i == 3) {{ continue; }} if (i == 5) {{ go = false; }} log(\"tick\"); }}\nlog(\"done\");\n"
+        ),
+        b"tick\ntick\ntick\ntick\ndone\n",
+    );
+}
+
+#[test]
+fn lp05_nested_loops_break_and_continue_reach_the_inner_loop_only() {
+    let test = "lp05_nested_loops_break_and_continue_reach_the_inner_loop_only";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut outer: i32 = 0;\nwhile (outer < 3) {{ outer += 1; log(\"outer\"); let mut inner: i32 = 0; while (inner < 5) {{ inner += 1; if (inner == 2) {{ continue; }} if (inner == 4) {{ break; }} log(\"inner\"); }} }}\nlog(\"outer-done\");\n"
+        ),
+        b"outer\ninner\ninner\nouter\ninner\ninner\nouter\ninner\ninner\nouter-done\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function nested(): i32 {{ let mut outer: i32 = 0; while (outer < 3) {{ outer += 1; log(\"outer\"); let mut inner: i32 = 0; while (inner < 5) {{ inner += 1; if (inner == 2) {{ continue; }} if (inner == 4) {{ break; }} log(\"inner\"); }} }} return outer; }}\nnested();\nlog(\"done\");\n"
+        ),
+        b"outer\ninner\ninner\nouter\ninner\ninner\nouter\ninner\ninner\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function nested(): i32 { let mut outer: i32 = 0; while (outer < 3) { outer += 1; let mut inner: i32 = 0; while (inner < 5) { inner += 1; if (inner == 2) { continue; } if (inner == 4) { break; } } } return outer; }\nexpect nested() == 3;\n",
+    );
+}
+
+#[test]
+fn a_loop_that_sums_one_to_ten_with_compound_assignment_returns_fifty_five() {
+    let test = "a_loop_that_sums_one_to_ten_with_compound_assignment_returns_fifty_five";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut total: i32 = 0;\nlet mut i: i32 = 1;\nwhile (i <= 10) {{ total += i; i += 1; }}\nif (total == 55) {{ log(\"fifty-five\"); }}\n"
+        ),
+        b"fifty-five\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function sum_to(n: i32): i32 {{ let mut total: i32 = 0; let mut i: i32 = 1; while (i <= n) {{ total += i; i += 1; }} return total; }}\nlet s: i32 = sum_to(10);\nif (s == 55) {{ log(\"fifty-five\"); }}\n"
+        ),
+        b"fifty-five\n",
+    );
+    assert_expectation(
+        test,
+        "function sum_to(n: i32): i32 { let mut total: i32 = 0; let mut i: i32 = 1; while (i <= n) { total += i; i += 1; } return total; }\nexpect sum_to(10) == 55;\n",
+    );
+}
+
+#[test]
 fn a_negated_call_condition_and_a_negated_compound_operand_run() {
     let test = "a_negated_call_condition_and_a_negated_compound_operand_run";
     assert_startup(
