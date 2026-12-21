@@ -361,9 +361,9 @@ expect seven() == 7i32 && true;
                     ),
                 ],
             );
-            for (root, work, entries, depth, blocker) in [
-                ("expect wide() == 7i64;", 1989, 68, 1, "wide() == 7i64"),
-            ] {
+            for (root, work, entries, depth, blocker) in
+                [("expect wide() == 7i64;", 1989, 68, 1, "wide() == 7i64")]
+            {
                 let decl = written(module, root);
                 let query_raw = |cap| {
                     lower_root(receipt, module, BodyOwner::Declaration(&decl.id), cap).unwrap()
