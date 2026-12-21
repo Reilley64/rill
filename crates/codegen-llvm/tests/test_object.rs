@@ -356,26 +356,11 @@ const ADMITTED: [(Form, &str); 19] = [
     ),
 ];
 
-const REFUSED: [Form; 4] = [
+const REFUSED: [Form; 1] = [
     Form {
         name: "record-construction",
         helpers: "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\n",
         expression: "bump(Pair { left: 1, right: 2 }) == 2",
-    },
-    Form {
-        name: "self-recursion",
-        helpers: "function again(n: i32): i32 { return again(n); }\n",
-        expression: "again(1) == 1",
-    },
-    Form {
-        name: "self-recursion-grouped",
-        helpers: "function again(n: i32): i32 { return (((again(n)))); }\n",
-        expression: "again(1) == 1",
-    },
-    Form {
-        name: "mutual-recursion",
-        helpers: "function even(n: i32): i32 { return odd(n); }\nfunction odd(n: i32): i32 { return even(n); }\n",
-        expression: "even(1) == 1",
     },
 ];
 

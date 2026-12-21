@@ -2589,29 +2589,3 @@ fn assert_refused_everywhere(cases: &[(&str, &str, usize, &str)]) {
 fn what_the_scalar_forms_do_not_admit_is_r0605_at_its_site_from_check_build_and_run_alike() {
     assert_refused_everywhere(&STILL_UNSUPPORTED);
 }
-
-const RECURSIVE: [(&str, &str, usize, &str); 3] = [
-    (
-        "self-recursion",
-        "function again(n: i32): i32 { return again(n); }\nlet v = again(1);\n",
-        1,
-        "again(n)",
-    ),
-    (
-        "self-recursion-grouped",
-        "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n",
-        1,
-        "again(n)",
-    ),
-    (
-        "mutual-recursion",
-        "function even(n: i32): i32 { return odd(n); }\nfunction odd(n: i32): i32 { return even(n); }\nlet v = even(1);\n",
-        2,
-        "even(n)",
-    ),
-];
-
-#[test]
-fn a_call_that_closes_a_cycle_is_r0605_at_that_call_from_check_build_and_run_alike() {
-    assert_refused_everywhere(&RECURSIVE);
-}

@@ -161,7 +161,7 @@ fn rc02_mutual_recursion_runs_in_startup_a_function_and_an_expectation() {
         &workspace,
         "function",
         &format!(
-            "{IMPORT}{IS_EVEN}{IS_ODD}function outer(): bool {{ return is_even(5); }}\nlet r = outer();\nif (r) {{ log(\"computed\"); }} else {{ log(\"odd\"); }}\n"
+            "{IMPORT}{IS_EVEN}{IS_ODD}function outer(): bool {{ return is_even(4); }}\nlet r = outer();\nif (r) {{ log(\"computed\"); }} else {{ log(\"odd\"); }}\n"
         ),
     );
     assert_expectations_pass(
