@@ -823,34 +823,34 @@ fn the_rule_meters_a_bool_result_exactly() {
 }
 
 #[test]
-fn the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly() {
+fn the_rule_meters_a_self_recursive_program_exactly() {
     assert_rule_cost(
-        "compilable::the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly",
+        "compilable::the_rule_meters_a_self_recursive_program_exactly",
         AGAIN,
-        Verdict::Incomplete(b"again(n)"),
-        (15847, 538),
+        Verdict::Compilable,
+        (15497, 370),
         None,
     );
 }
 
 #[test]
-fn the_rule_meters_a_grouped_self_recursive_program_blocked_at_its_call_exactly() {
+fn the_rule_meters_a_grouped_self_recursive_program_exactly() {
     assert_rule_cost(
-        "compilable::the_rule_meters_a_grouped_self_recursive_program_blocked_at_its_call_exactly",
+        "compilable::the_rule_meters_a_grouped_self_recursive_program_exactly",
         AGAIN_GROUPED,
-        Verdict::Incomplete(b"again(n)"),
-        (15853, 541),
+        Verdict::Compilable,
+        (15503, 373),
         None,
     );
 }
 
 #[test]
-fn the_rule_meters_a_mutually_recursive_program_blocked_at_the_closing_call_exactly() {
+fn the_rule_meters_a_mutually_recursive_program_exactly() {
     assert_rule_cost(
-        "compilable::the_rule_meters_a_mutually_recursive_program_blocked_at_the_closing_call_exactly",
+        "compilable::the_rule_meters_a_mutually_recursive_program_exactly",
         EVEN_ODD,
-        Verdict::Incomplete(b"even(n)"),
-        (16261, 563),
+        Verdict::Compilable,
+        (15819, 394),
         None,
     );
 }
@@ -861,8 +861,8 @@ fn the_rule_meters_a_body_called_from_two_bodies_exactly() {
         "compilable::the_rule_meters_a_body_called_from_two_bodies_exactly",
         SHARED,
         Verdict::Compilable,
-        (16216, 545),
-        Some((15768, 373)),
+        (15768, 373),
+        None,
     );
 }
 
