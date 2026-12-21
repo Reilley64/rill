@@ -249,27 +249,15 @@ fn a_loop_on_a_constant_comparison_lowers_and_the_code_after_it_is_analysed() {
 }
 
 #[test]
-fn a_loop_on_a_constant_expression_is_a_constant_condition_that_ownership_cannot_yet_lower() {
+fn a_loop_on_a_constant_expression_lowers_and_the_code_after_it_is_analysed() {
     let source = format!("{IMPORT}while (!false) {{ log(\"x\"); }}\n{MOVED_TWICE}\n");
     programs(
-        "constant_branches::a_loop_on_a_constant_expression_is_a_constant_condition_that_ownership_cannot_yet_lower",
+        "constant_branches::a_loop_on_a_constant_expression_lowers_and_the_code_after_it_is_analysed",
         &[source.as_str()],
         |_, _, receipt| {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            assert!(report.findings().is_empty(), "while (!false)");
-            let roots: Vec<_> = application_roots(&report)
-                .filter(|root| root.completion() == Completion::Incomplete)
-                .collect();
-            let [root] = roots.as_slice() else {
-                panic!("while (!false): expected one Incomplete root")
-            };
-            assert!(root.mir().is_none(), "while (!false)");
-            assert_eq!(
-                root.blocked_at().unwrap().span.bytes(),
-                b"!false",
-                "while (!false)"
-            );
+            assert_second_use_after_first("while (!false)", &source, &report);
         },
     );
 }
