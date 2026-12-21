@@ -609,7 +609,34 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.temporary_projection(shape, true)
     }
 
-    pub(super) fn i32_equality_conjunction(
+    pub(super) fn not_bool(
+        &mut self,
+        node: NodeId,
+        facts: &ExpressionFacts<'g>,
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let into = into.ok_or(Stop::Pending(node))?;
+        let pending = Stop::Pending(node);
+        let syntax = &self.module.syntax.nodes;
+        let [operand] = *syntax[node].children.as_slice() else {
+            return Err(pending);
+        };
+        let (operand, operand_depth) = self.ungroup_expression_at(operand, depth + 1)?;
+        let slot = self.allocate_slot((node, &facts.ty), true, StorageCleanup::Unlowered, None)?;
+        let pc = self.emit(
+            node,
+            Action::NotBool {
+                operand: slot,
+                into,
+            },
+            Edges::Next(next),
+        )?;
+        self.expression(operand, Some(slot), pc, operand_depth)
+    }
+
+    pub(super) fn bool_logic(
         &mut self,
         node: NodeId,
         into: Option<Slot>,
@@ -627,15 +654,39 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(Stop::Pending(node));
         }
         let left_facts = self.normal_value(left)?;
-        if Self::outcomes(left_facts) != (true, true) {
+        if Self::outcomes(left_facts) == (false, false) {
             return Err(Stop::Pending(node));
         }
         let scratch = self.slot(left, &left_facts.ty)?;
-        let skipped = self.emit(node, Action::Init(into), Edges::Next(next))?;
-        let no = self.emit(node, Action::End(scratch), Edges::Next(skipped))?;
+        // The left operand decides: when it does, its own value is the result
+        // (false for &&, true for ||) and the right operand is skipped. The
+        // other side evaluates the right operand into the result.
+        let skip_end = self.emit(node, Action::End(scratch), Edges::Next(next))?;
+        let skip = self.emit(
+            node,
+            Action::Read {
+                from: scratch,
+                into: Some(into),
+            },
+            Edges::Next(skip_end),
+        )?;
         let evaluated = self.expression(right, Some(into), next, depth + 1)?;
-        let yes = self.emit(node, Action::End(scratch), Edges::Next(evaluated))?;
-        let branch = self.branch(left, yes, no)?;
+        let other = self.emit(node, Action::End(scratch), Edges::Next(evaluated))?;
+        let conjunction = self.module.syntax.nodes[node].kind == NodeKind::Binary("&&");
+        let (yes, no) = if conjunction {
+            (other, skip)
+        } else {
+            (skip, other)
+        };
+        let branch = self.emit(
+            node,
+            Action::None,
+            Edges::BranchOn {
+                test: scratch,
+                yes,
+                no,
+            },
+        )?;
         self.expression(left, Some(scratch), branch, depth + 1)
     }
 

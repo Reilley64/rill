@@ -3015,6 +3015,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 NodeFactKind::Expression(expr)
                     if expr.i32_equality || expr.bool_equality
             )
+        })) || (matches!(
+            self.module.syntax.nodes[shape].kind,
+            NodeKind::Prefix("!") | NodeKind::Binary("&&" | "||")
+        ) && self.fact(&shape).is_some_and(|facts| {
+            matches!(
+                &facts.kind,
+                NodeFactKind::Expression(expr) if expr.not_bool || expr.bool_logic
+            )
         })) {
             let slot =
                 self.allocate_slot((node, &facts.ty), true, StorageCleanup::Unlowered, None)?;
@@ -3432,8 +3440,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 return self.i32_equality(node, into, next, depth);
             }
-            NodeKind::Binary("&&") if facts.i32_equality_conjunction => {
-                return self.i32_equality_conjunction(node, into, next, depth);
+            NodeKind::Prefix("!") if facts.not_bool => {
+                return self.not_bool(node, facts, into, next, depth);
+            }
+            NodeKind::Binary("&&" | "||") if facts.bool_logic => {
+                return self.bool_logic(node, into, next, depth);
             }
             NodeKind::Index => return self.read_list_i32(node, facts, into, next, depth),
             NodeKind::Template => return self.i32_interpolation(node, facts, into, next, depth),

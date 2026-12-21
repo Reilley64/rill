@@ -202,7 +202,7 @@ fn bl03_and_skips_the_right_operand_when_the_left_decides() {
         &format!(
             "{IMPORT}function mark(): bool {{ log(\"right\"); return true; }}\nfunction choose(p: bool): bool {{ return p && mark(); }}\nif (choose(false)) {{ log(\"f\"); }} else {{ log(\"ff\"); }}\nif (choose(true)) {{ log(\"t\"); }}\nlog(\"done\");\n"
         ),
-        b"right\nff\nt\ndone\n",
+        b"ff\nright\nt\ndone\n",
     );
     assert_failed_expectation(
         &workspace,

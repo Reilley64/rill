@@ -1219,6 +1219,27 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 self.builder.position_at_end(fits);
                 built(self.builder.build_store(into.ptr, diff))?;
             }
+            Operation::NotBool { operand, into } => {
+                let (operand, into) = (
+                    self.place(frame, operand, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i8 = self.context.i8_type();
+                let value = built(self.builder.build_load(i8, operand.ptr, "operand"))?;
+                let zero = i8.const_int(0, false);
+                let reversed = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    value.into_int_value(),
+                    zero,
+                    "not",
+                ))?;
+                let byte = built(self.builder.build_int_z_extend(
+                    reversed,
+                    self.context.i8_type(),
+                    "boolean",
+                ))?;
+                built(self.builder.build_store(into.ptr, byte))?;
+            }
             Operation::EqualI32 { left, right, into } => {
                 let reports = frame.exported == Some(into.root.node) && into.projection.is_none();
                 let (left, right, into) = (

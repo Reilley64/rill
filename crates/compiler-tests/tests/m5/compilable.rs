@@ -1742,9 +1742,10 @@ fn shape_all_covers_every_variant_exactly_once() {
             Shape::ScalarResult => 43,
             Shape::VoidResult => 44,
             Shape::NeverResult => 45,
+            Shape::NotBool => 46,
         }
     }
-    const VARIANTS: usize = 46;
+    const VARIANTS: usize = 47;
     let listed: std::collections::BTreeSet<usize> =
         Shape::ALL.iter().map(|shape| ordinal(*shape)).collect();
     assert_eq!(listed.len(), Shape::ALL.len(), "a shape is listed twice");

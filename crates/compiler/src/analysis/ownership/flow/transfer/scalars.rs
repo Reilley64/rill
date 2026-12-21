@@ -225,6 +225,36 @@ pub(super) fn equal_i32<'a, 'g>(
     })
 }
 
+pub(super) fn not_bool<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame { module, slots, .. } = *frame;
+    let Step { node, action, .. } = step;
+    let local = |slot: Slot| slots[slot].place(module);
+    let empty = Held::default();
+    let Action::NotBool { operand, into } = action else {
+        unreachable!("dispatched on this action")
+    };
+    require_initialized(slots, state, operand, node, budget)?;
+    let writable = match state[into] {
+        State::Vacant => true,
+        State::Initialized(ref held) => held == &empty,
+        State::Moved(_) => false,
+    };
+    if !writable {
+        return Err(Stop::Pending(node));
+    }
+    state[operand] = State::Vacant;
+    state[into] = State::Initialized(empty.clone());
+    Ok(Operation::NotBool {
+        operand: local(operand),
+        into: local(into),
+    })
+}
+
 pub(super) fn format_i32_template<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
