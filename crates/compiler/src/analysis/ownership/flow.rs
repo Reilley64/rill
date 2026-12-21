@@ -254,7 +254,12 @@ fn liveness(
                 ([Some(left), Some(right)], Some(into))
             }
             Action::NegateI32 { operand, into } => use_one(Some(operand), Some(into)),
-            Action::EqualI32 { left, right, into } => ([Some(left), Some(right)], Some(into)),
+            Action::EqualI32 { left, right, into }
+            | Action::NotEqualI32 { left, right, into }
+            | Action::LessI32 { left, right, into }
+            | Action::LessEqI32 { left, right, into }
+            | Action::GreaterI32 { left, right, into }
+            | Action::GreaterEqI32 { left, right, into } => ([Some(left), Some(right)], Some(into)),
             Action::FormatI32Template { into, .. } => use_one(None, Some(into)),
             Action::Reborrow { parent, into, .. } => {
                 use_one(Some(slots[parent].carried_loan_root(parent)), Some(into))

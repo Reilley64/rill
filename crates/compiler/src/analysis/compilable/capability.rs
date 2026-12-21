@@ -1153,7 +1153,12 @@ fn operation<'g>(
             && plain(incoming)
             && facts.place_is_scalar(slots, target.root.node, budget)?)
         .then_some(Shape::InstallScalar),
-        Operation::EqualI32 { left, right, into } => {
+        Operation::EqualI32 { left, right, into }
+        | Operation::NotEqualI32 { left, right, into }
+        | Operation::LessI32 { left, right, into }
+        | Operation::LessEqI32 { left, right, into }
+        | Operation::GreaterI32 { left, right, into }
+        | Operation::GreaterEqI32 { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::EqualI32)
         }
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),

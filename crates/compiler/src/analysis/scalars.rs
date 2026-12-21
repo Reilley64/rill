@@ -145,7 +145,6 @@ pub struct ExpressionFacts<'g> {
     pub(in crate::analysis) initializer: Option<NodeId>,
     pub(in crate::analysis) bounded_i32_arithmetic: bool,
     pub(in crate::analysis) i32_equality: bool,
-    #[expect(dead_code, reason = "no dispatch arm reads it yet")]
     pub(in crate::analysis) bool_equality: bool,
     pub(in crate::analysis) i32_equality_conjunction: bool,
 }
@@ -2984,13 +2983,15 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
                 self.iteration_expression(module, node, slot, data.as_ref(), call.as_deref())?;
                 let i32_comparison = |node: NodeId| {
-                    module.syntax.nodes[node].kind == NodeKind::Binary("==")
-                        && inference
-                            .slots
-                            .get(&node)
-                            .and_then(|slot| slot.ty.as_ref())
-                            .and_then(primitive_name)
-                            == Some("bool")
+                    matches!(
+                        module.syntax.nodes[node].kind,
+                        NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
+                    ) && inference
+                        .slots
+                        .get(&node)
+                        .and_then(|slot| slot.ty.as_ref())
+                        .and_then(primitive_name)
+                        == Some("bool")
                         && module.syntax.nodes[node].children.iter().all(|&child| {
                             let mut operand = child;
                             while module.syntax.nodes[operand].kind == NodeKind::Group {

@@ -383,7 +383,11 @@ fn assert_failed_expectation(workspace: &Workspace, name: &str, source: &str) {
     let output = workspace.rill(&["test", &entry]);
     assert_eq!(output.status.code(), Some(1), "{source}{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{source}{output:?}");
-    let line = source.lines().position(|line| line.starts_with("expect ")).unwrap() + 1;
+    let line = source
+        .lines()
+        .position(|line| line.starts_with("expect "))
+        .unwrap()
+        + 1;
     let expression = source
         .lines()
         .nth(line - 1)
@@ -418,11 +422,7 @@ fn cm02_i32_inequality_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(1) != 2i32;\n"),
     );
-    assert_failed_expectation(
-        &workspace,
-        "false",
-        &format!("{ID}expect id(1) != 1i32;\n"),
-    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(1) != 1i32;\n"));
 }
 
 #[test]
@@ -447,11 +447,7 @@ fn cm03_i32_less_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(1) < 2i32;\n"),
     );
-    assert_failed_expectation(
-        &workspace,
-        "false",
-        &format!("{ID}expect id(2) < 1i32;\n"),
-    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(2) < 1i32;\n"));
 }
 
 #[test]
@@ -476,11 +472,7 @@ fn cm04_i32_less_equal_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(2) <= 2i32;\n"),
     );
-    assert_failed_expectation(
-        &workspace,
-        "false",
-        &format!("{ID}expect id(3) <= 2i32;\n"),
-    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(3) <= 2i32;\n"));
 }
 
 #[test]
@@ -505,11 +497,7 @@ fn cm05_i32_greater_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(3) > 2i32;\n"),
     );
-    assert_failed_expectation(
-        &workspace,
-        "false",
-        &format!("{ID}expect id(1) > 2i32;\n"),
-    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(1) > 2i32;\n"));
 }
 
 #[test]
@@ -534,11 +522,7 @@ fn cm06_i32_greater_equal_checks_true_and_false_cases() {
         "expectation",
         &format!("{ID}expect id(3) >= 2i32;\n"),
     );
-    assert_failed_expectation(
-        &workspace,
-        "false",
-        &format!("{ID}expect id(2) >= 3i32;\n"),
-    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(2) >= 3i32;\n"));
 }
 
 #[test]
@@ -563,11 +547,7 @@ fn cm07_bool_equality_checks_true_and_false_cases() {
         "expectation",
         &format!("expect true == true;\n"),
     );
-    assert_failed_expectation(
-        &workspace,
-        "false",
-        &format!("expect true == false;\n"),
-    );
+    assert_failed_expectation(&workspace, "false", &format!("expect true == false;\n"));
 }
 
 #[test]
@@ -592,11 +572,7 @@ fn cm08_bool_inequality_checks_true_and_false_cases() {
         "expectation",
         &format!("expect true != false;\n"),
     );
-    assert_failed_expectation(
-        &workspace,
-        "false",
-        &format!("expect true != true;\n"),
-    );
+    assert_failed_expectation(&workspace, "false", &format!("expect true != true;\n"));
 }
 
 #[test]

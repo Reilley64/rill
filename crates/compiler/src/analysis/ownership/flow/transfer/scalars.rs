@@ -169,21 +169,59 @@ pub(super) fn equal_i32<'a, 'g>(
     let Step { node, action, .. } = step;
     let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
-    let Action::EqualI32 { left, right, into } = action else {
+    let (Action::EqualI32 { left, right, into }
+    | Action::NotEqualI32 { left, right, into }
+    | Action::LessI32 { left, right, into }
+    | Action::LessEqI32 { left, right, into }
+    | Action::GreaterI32 { left, right, into }
+    | Action::GreaterEqI32 { left, right, into }) = action
+    else {
         unreachable!("dispatched on this action")
     };
     require_initialized(slots, state, left, node, budget)?;
     require_initialized(slots, state, right, node, budget)?;
-    if !matches!(state[into], State::Vacant) {
+    let writable = match state[into] {
+        State::Vacant => true,
+        State::Initialized(ref held) => held == &empty,
+        State::Moved(_) => false,
+    };
+    if !writable {
         return Err(Stop::Pending(node));
     }
     state[left] = State::Vacant;
     state[right] = State::Vacant;
     state[into] = State::Initialized(empty.clone());
-    Ok(Operation::EqualI32 {
-        left: local(left),
-        right: local(right),
-        into: local(into),
+    Ok(match action {
+        Action::NotEqualI32 { .. } => Operation::NotEqualI32 {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::LessI32 { .. } => Operation::LessI32 {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::LessEqI32 { .. } => Operation::LessEqI32 {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::GreaterI32 { .. } => Operation::GreaterI32 {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        Action::GreaterEqI32 { .. } => Operation::GreaterEqI32 {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
+        _ => Operation::EqualI32 {
+            left: local(left),
+            right: local(right),
+            into: local(into),
+        },
     })
 }
 

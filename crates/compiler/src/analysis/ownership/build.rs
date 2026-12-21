@@ -3006,7 +3006,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if matches!(
             self.module.syntax.nodes[shape].kind,
             NodeKind::Literal | NodeKind::Call
-        ) {
+        ) || (matches!(
+            self.module.syntax.nodes[shape].kind,
+            NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
+        ) && self.fact(&shape).is_some_and(|facts| {
+            matches!(
+                &facts.kind,
+                NodeFactKind::Expression(expr)
+                    if expr.i32_equality || expr.bool_equality
+            )
+        })) {
             let slot =
                 self.allocate_slot((node, &facts.ty), true, StorageCleanup::Unlowered, None)?;
             let pc = self.emit(
@@ -3418,7 +3427,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             NodeKind::Prefix("-") if facts.bounded_i32_arithmetic => {
                 return self.negate_i32(node, facts, into, next, depth);
             }
-            NodeKind::Binary("==") if facts.i32_equality => {
+            NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
+                if facts.i32_equality || facts.bool_equality =>
+            {
                 return self.i32_equality(node, into, next, depth);
             }
             NodeKind::Binary("&&") if facts.i32_equality_conjunction => {
