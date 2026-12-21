@@ -3071,9 +3071,10 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 while module.syntax.nodes[operand].kind == NodeKind::Group {
                                     operand = module.syntax.nodes[operand].children[0];
                                 }
-                                inference.slots.get(&operand).is_some_and(|slot| {
-                                    slot.ty.as_ref().and_then(primitive_name) == Some("bool")
-                                })
+                                module.syntax.nodes[operand].kind != NodeKind::Propagate
+                                    && inference.slots.get(&operand).is_some_and(|slot| {
+                                        slot.ty.as_ref().and_then(primitive_name) == Some("bool")
+                                    })
                             }),
                         not_bool: module.syntax.nodes[node].kind == NodeKind::Prefix("!")
                             && primitive_name(ty) == Some("bool")
@@ -3083,9 +3084,10 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 while module.syntax.nodes[operand].kind == NodeKind::Group {
                                     operand = module.syntax.nodes[operand].children[0];
                                 }
-                                inference.slots.get(&operand).is_some_and(|slot| {
-                                    slot.ty.as_ref().and_then(primitive_name) == Some("bool")
-                                })
+                                module.syntax.nodes[operand].kind != NodeKind::Propagate
+                                    && inference.slots.get(&operand).is_some_and(|slot| {
+                                        slot.ty.as_ref().and_then(primitive_name) == Some("bool")
+                                    })
                             },
                     }),
                 };
