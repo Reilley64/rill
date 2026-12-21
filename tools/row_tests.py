@@ -33,12 +33,6 @@ MATRICES = (
         "docs/prototypes/01-basics.md",
         "crates/cli",
         {
-            "BL1": "`!` is not yet admitted",
-            "BL2": "`&&` is not yet admitted",
-            "BL3": "`&&` is not yet admitted",
-            "BL4": "`||` is not yet admitted",
-            "BL5": "`||` is not yet admitted",
-            "TP10": "a skipped operand is not yet admitted",
             "IF6": "an `if` expression is not yet admitted",
             "IF7": "an `if` expression is not yet admitted",
             "MT1": "match on scalars is not yet admitted",
