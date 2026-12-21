@@ -1,14 +1,17 @@
 #![cfg(feature = "llvm")]
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output};
-use std::sync::OnceLock;
 
+#[expect(
+    dead_code,
+    reason = "shared by every cli test target, each of which uses a subset"
+)]
 #[path = "support/mod.rs"]
 mod support;
 
-use support::{Installation, TARGET};
+use support::{Installation, install_runtime_archive};
 
 struct Workspace {
     rill: PathBuf,
@@ -53,70 +56,6 @@ impl Workspace {
         command.env("TMPDIR", &self.temporary);
         rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
-}
-
-fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
-    static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
-    static CHECKING: OnceLock<PathBuf> = OnceLock::new();
-    static TEST: OnceLock<PathBuf> = OnceLock::new();
-    let archive = match feature {
-        None => &PRODUCT,
-        Some("checking") => &CHECKING,
-        Some(_) => &TEST,
-    };
-    archive.get_or_init(|| {
-        let executable = std::env::current_exe().expect("test executable path");
-        let profile_directory = executable
-            .parent()
-            .and_then(Path::parent)
-            .expect("profile directory above deps");
-        let mut target_directory = profile_directory
-            .parent()
-            .expect("target directory")
-            .to_path_buf();
-        let mut built = profile_directory.to_path_buf();
-        let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-        build.args(["build", "--locked", "-p", "rill-runtime"]);
-        if let Some(feature) = feature {
-            build.args(["--features", feature]);
-            target_directory.push(format!("{feature}-runtime"));
-            built = target_directory.join(profile_directory.file_name().unwrap());
-        }
-        build
-            .arg("--target-dir")
-            .arg(&target_directory)
-            .current_dir(env!("CARGO_MANIFEST_DIR"));
-        match profile_directory.file_name().and_then(|name| name.to_str()) {
-            Some("debug") => {}
-            Some(name) => {
-                build.args(["--profile", name]);
-            }
-            None => panic!("profile directory has no name"),
-        }
-        assert!(
-            build
-                .status()
-                .expect("cargo build of the runtime")
-                .success(),
-            "cargo build of the runtime failed"
-        );
-        built.join("librill_runtime.a")
-    })
-}
-
-fn install_runtime_archive(root: &Path) {
-    let directory = root.join("lib/rill/runtime").join(TARGET);
-    fs::copy(runtime_archive(None), directory.join("librill_runtime.a")).unwrap();
-    fs::copy(
-        runtime_archive(Some("checking")),
-        directory.join("librill_runtime_checking.a"),
-    )
-    .unwrap();
-    fs::copy(
-        runtime_archive(Some("test-entry")),
-        directory.join("librill_runtime_test.a"),
-    )
-    .unwrap();
 }
 
 fn stderr(output: &Output) -> String {
