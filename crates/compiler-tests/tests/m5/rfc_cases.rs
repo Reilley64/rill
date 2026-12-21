@@ -3800,7 +3800,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                     &format!("test_mode {test_mode}"),
                     &typed,
                     module,
-                    (GraphCompletion::SourceRejected, (206977, 7558, 7)),
+                    (GraphCompletion::SourceRejected, (207022, 7587, 7)),
                     &[
                         Root {
                             name: "scoped",
@@ -3810,7 +3810,7 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                                 related: r####"&source"####,
                             },
                             graph: None,
-                            stats: (3573, 596, 7),
+                            stats: (3618, 625, 7),
                         },
                         Root {
                             name: "early",

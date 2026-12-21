@@ -43,7 +43,7 @@ pub enum BodyOwner<'g> {
     Startup,
     Declaration(&'g DeclarationId),
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Site<'g> {
     pub module: &'g ModuleKey,
     pub node: NodeId,

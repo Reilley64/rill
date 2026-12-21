@@ -768,7 +768,9 @@ fn blocks(mir: &Mir<'_>) -> Vec<(String, String)> {
         .map(|step| {
             let next = match step.terminator {
                 Terminator::Goto(next) => format!("goto {next}"),
-                Terminator::Branch { yes, no } => format!("branch {yes} {no}"),
+                Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
+                    format!("branch {yes} {no}")
+                }
                 Terminator::Return => "return".to_string(),
                 other => panic!("unexpected terminator {other:?}"),
             };
@@ -780,7 +782,7 @@ fn blocks(mir: &Mir<'_>) -> Vec<(String, String)> {
         .collect()
 }
 
-fn walk(mir: &Mir<'_>, mut block: usize) -> (Vec<(String, String)>, Terminator) {
+fn walk<'a>(mir: &Mir<'a>, mut block: usize) -> (Vec<(String, String)>, Terminator<'a>) {
     let mut path = Vec::new();
     for _ in 0..=mir.blocks.len() {
         let step = &mir.blocks[block];
@@ -834,7 +836,7 @@ fn check_order_mir(mir: &Mir<'_>) {
             ("None", "pair[0] == 13i32"),
         ])
     );
-    let Terminator::Branch { yes, no } = terminator else {
+    let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) = terminator else {
         panic!("expected the short-circuit branch: {terminator:?}");
     };
     let tail = [("Export", RETURN), ("Cleanup", BODY), ("None", BODY)];

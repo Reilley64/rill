@@ -39,6 +39,8 @@ pub enum Shape {
     /// Replace the contents of an i32 or bool place with an initialized value.
     InstallScalar,
     MoveInto,
+    /// A read of a place with no destination.
+    Observe,
     Call,
     /// A call whose callee has type parameters: the backend lowers one
     /// instance of the callee per list of type arguments.
@@ -97,6 +99,7 @@ impl Shape {
         Shape::CopyInto,
         Shape::InstallScalar,
         Shape::MoveInto,
+        Shape::Observe,
         Shape::Call,
         Shape::GenericCall,
         Shape::WriteLine,
@@ -752,6 +755,12 @@ pub(super) fn first_unadmitted<'g>(
                 pending.push(no);
                 pending.push(yes);
             }
+            Terminator::BranchOn { yes, no, .. } => {
+                shapes.note(Shape::Branch, budget)?;
+                budget.reserve(2)?;
+                pending.push(no);
+                pending.push(yes);
+            }
             Terminator::FinishExpectation if mode == Mode::Tests => {
                 shapes.note(Shape::FinishExpectation, budget)?
             }
@@ -1114,6 +1123,7 @@ fn operation<'g>(
             from,
             into: Some(into),
         } => (plain(from) && plain(into)).then_some(Shape::CopyInto),
+        Operation::Copy { from, into: None } => plain(from).then_some(Shape::Observe),
         Operation::Move {
             from,
             into: Some(into),
@@ -1162,7 +1172,6 @@ fn operation<'g>(
         Operation::Reborrow {
             exclusive: false, ..
         }
-        | Operation::Copy { into: None, .. }
         | Operation::Move { into: None, .. }
         | Operation::CommitListText { .. }
         | Operation::CommitListRecordText { .. }

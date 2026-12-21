@@ -365,7 +365,7 @@ function boundLiteral(): &string { let view = &"static"; return view; }
 function literal(): &string { return &"static"; }
 "####,
             typed_stats: (462456, 58393, 14),
-            graph: (GraphCompletion::SourceRejected, (212153, 8711, 11)),
+            graph: (GraphCompletion::SourceRejected, (212183, 8732, 11)),
             roots: &[
                 Root {
                     name: "shifted",
@@ -423,7 +423,7 @@ function literal(): &string { return &"static"; }
                         related: r####"&shifted(Point { x: 1, y: 2 })"####,
                     },
                     graph: None,
-                    stats: (3342, 544, 9),
+                    stats: (3372, 565, 9),
                 },
                 Root {
                     name: "liveStore",

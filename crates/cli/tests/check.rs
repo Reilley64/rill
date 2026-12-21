@@ -6,6 +6,10 @@ use compiler::parser::ParseLimits;
 use std::fs;
 use std::process::{Command, Output};
 
+#[expect(
+    dead_code,
+    reason = "shared by every cli test target, each of which uses a subset"
+)]
 mod support;
 
 use support::{

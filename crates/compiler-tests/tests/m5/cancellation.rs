@@ -1210,7 +1210,9 @@ function callerOfNestedBody(enter: bool): void {
                         ]
                     );
                     let start = straight_blocks(body, body.entry);
-                    let Terminator::Branch { no, .. } = start.last().unwrap().terminator else {
+                    let (Terminator::Branch { no, .. } | Terminator::BranchOn { no, .. }) =
+                        start.last().unwrap().terminator
+                    else {
                         panic!("enter=false must be able to skip the loop");
                     };
                     assert!(matches!(
@@ -1952,12 +1954,17 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                         let next_test = straight_blocks(mir, next);
                         let retest = next_test.last().unwrap();
                         assert_eq!(retest.site.node, nodes[site].children[0]);
-                        assert!(matches!(retest.terminator, Terminator::Branch { .. }));
+                        assert!(matches!(
+                            retest.terminator,
+                            Terminator::Branch { .. } | Terminator::BranchOn { .. }
+                        ));
 
                         let initial_path = straight_blocks(mir, mir.entry);
                         let first_test = initial_path.last().unwrap();
                         assert_eq!(first_test.site.node, retest.site.node);
-                        let Terminator::Branch { yes, no } = first_test.terminator else {
+                        let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+                            first_test.terminator
+                        else {
                             panic!("the initial test must permit zero iterations");
                         };
                         assert!(

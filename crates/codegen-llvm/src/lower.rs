@@ -67,7 +67,6 @@ struct Frame<'ctx> {
     exported: Option<NodeId>,
     result: Option<PointerValue<'ctx>>,
     result_type: Option<Type>,
-    condition: Option<IntValue<'ctx>>,
 }
 
 enum Flow {
@@ -121,6 +120,10 @@ fn reachable<'r, 'g>(
         match block.terminator {
             Terminator::Goto(next) => pending.push(next),
             Terminator::Branch { yes, no } => {
+                pending.push(no);
+                pending.push(yes);
+            }
+            Terminator::BranchOn { yes, no, .. } => {
                 pending.push(no);
                 pending.push(yes);
             }
@@ -454,7 +457,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             exported,
             result: None,
             result_type: signature.result.clone(),
-            condition: None,
         };
         let mut raw = function.get_param_iter();
         let mut next = || {
@@ -515,7 +517,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 return Err(BackendError::internal("a block without a label"));
             };
             self.builder.position_at_end(current);
-            frame.condition = None;
             if let Flow::Diverged = self.operation(&mut frame, block)? {
                 continue;
             }
@@ -530,10 +531,50 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     built(self.builder.build_unconditional_branch(target(next)?))?;
                 }
                 Terminator::Branch { yes, no } => {
-                    let condition = frame
-                        .condition
-                        .take()
-                        .ok_or_else(|| BackendError::internal("a branch with no test"))?;
+                    let Operation::TestVariant { operand, success } = &block.operation else {
+                        return Err(BackendError::unsupported(
+                            block.site,
+                            "a branch that is not a variant test",
+                        ));
+                    };
+                    let operand = self.place(&mut frame, operand, block.site)?;
+                    let Repr::Enum { variants, .. } = &operand.layout.repr else {
+                        return Err(BackendError::unsupported(
+                            block.site,
+                            "a test of a non-enum",
+                        ));
+                    };
+                    let index = variants
+                        .iter()
+                        .position(|variant| variant.declaration == success.ordinal)
+                        .ok_or_else(|| {
+                            BackendError::internal("a variant the enum does not have")
+                        })?;
+                    let tag = self.load_tag(&operand)?;
+                    let expected = tag.get_type().const_int(index as u64, false);
+                    let condition = built(self.builder.build_int_compare(
+                        IntPredicate::EQ,
+                        tag,
+                        expected,
+                        "variant",
+                    ))?;
+                    built(self.builder.build_conditional_branch(
+                        condition,
+                        target(yes)?,
+                        target(no)?,
+                    ))?;
+                }
+                Terminator::BranchOn { test, yes, no } => {
+                    let operand = self.place(&mut frame, &test, block.site)?;
+                    let i8 = self.context.i8_type();
+                    let value = built(self.builder.build_load(i8, operand.ptr, "tested"))?;
+                    let zero = i8.const_int(0, false);
+                    let condition = built(self.builder.build_int_compare(
+                        IntPredicate::NE,
+                        value.into_int_value(),
+                        zero,
+                        "bool",
+                    ))?;
                     built(self.builder.build_conditional_branch(
                         condition,
                         target(yes)?,
@@ -800,6 +841,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 }
                 self.copy_bytes(into.ptr, from.ptr, into.layout.size)?;
             }
+            Operation::Copy { into: None, .. } => {}
             Operation::Move {
                 from,
                 into: Some(into),
@@ -1234,24 +1276,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     }
                 }
             }
-            Operation::TestVariant { operand, success } => {
-                let operand = self.place(frame, operand, site)?;
-                let Repr::Enum { variants, .. } = &operand.layout.repr else {
-                    return Err(BackendError::unsupported(site, "a test of a non-enum"));
-                };
-                let index = variants
-                    .iter()
-                    .position(|variant| variant.declaration == success.ordinal)
-                    .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
-                let tag = self.load_tag(&operand)?;
-                let expected = tag.get_type().const_int(index as u64, false);
-                frame.condition = Some(built(self.builder.build_int_compare(
-                    IntPredicate::EQ,
-                    tag,
-                    expected,
-                    "variant",
-                ))?);
-            }
+            Operation::TestVariant { .. } => {}
             Operation::TakeOptionPayload { operand, into } => {
                 self.take_payload(frame, operand, Some(into), site)?;
             }

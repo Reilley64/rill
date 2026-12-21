@@ -1067,7 +1067,9 @@ fn branch_targets(mir: &Mir<'_>) -> (usize, usize) {
     for _ in 0..mir.blocks.len() {
         match mir.blocks[block].terminator {
             Terminator::Goto(next) => block = next,
-            Terminator::Branch { yes, no } => return (yes, no),
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
+                return (yes, no);
+            }
             other => panic!("expected a branch, found {other:?}"),
         }
     }

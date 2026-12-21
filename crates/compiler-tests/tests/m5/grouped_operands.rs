@@ -233,7 +233,7 @@ fn a_grouped_propagated_operand_is_deeper_than_its_bare_form_and_adds_no_uses() 
             body: "function f(gate: Option<bool>): Option<bool> { if (true) { let bit = {op}?; } return Option.Some(true); }",
             operand: "gate",
             root: "f",
-            pins: Some([(3613, 567, 5), (3617, 568, 6), (3621, 569, 7)]),
+            pins: Some([(3672, 603, 5), (3676, 604, 6), (3680, 605, 7)]),
         }],
     );
 }

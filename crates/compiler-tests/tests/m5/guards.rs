@@ -135,7 +135,7 @@ pub(super) fn trace(report: &GraphReport<'_>, mir: &Mir<'_>) -> Vec<String> {
                 ));
                 match block.terminator {
                     Terminator::Goto(next) => pc = next,
-                    Terminator::Branch { yes, no } => {
+                    Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                         self.lines.push("yes:".to_owned());
                         self.walk(yes);
                         self.lines.push("no:".to_owned());
