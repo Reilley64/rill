@@ -318,6 +318,19 @@ fn a_typed_error_that_no_edge_reaches_is_still_reported() {
     });
 }
 
+#[test]
+fn bool_ordering_is_a_typed_finding_alone() {
+    let source = "let ok = true < false;\n";
+    assert_reports("bool-ordering", source, |installation| {
+        diagnostic(
+            installation,
+            ("R0100", TYPE_MISMATCH),
+            (1, "let ok = true < false;"),
+            (10, 12),
+        )
+    });
+}
+
 fn a_declaration_finding_is_reported_in_every_command(
     test: &str,
     line: &str,

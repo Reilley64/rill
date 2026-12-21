@@ -33,13 +33,6 @@ MATRICES = (
         "docs/prototypes/01-basics.md",
         "crates/cli",
         {
-            "CM2": "i32 `!=` is not yet admitted",
-            "CM3": "i32 `<` is not yet admitted",
-            "CM4": "i32 `<=` is not yet admitted",
-            "CM5": "i32 `>` is not yet admitted",
-            "CM6": "i32 `>=` is not yet admitted",
-            "CM7": "bool `==` is not yet admitted",
-            "CM8": "bool `!=` is not yet admitted",
             "BL1": "`!` is not yet admitted",
             "BL2": "`&&` is not yet admitted",
             "BL3": "`&&` is not yet admitted",

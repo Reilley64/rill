@@ -221,6 +221,43 @@ fn if08_bool_local_and_call_conditions() {
 }
 
 #[test]
+fn if08_comparison_conditions() {
+    let test = "if08_comparison_conditions";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let a = 7i32;\nif (a == 7) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let a = 8i32;\nif (a == 7) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"no\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let mut i: i32 = 0;\nlet n: i32 = 3;\nwhile (i < n) {{ i += 1; }}\nlog(\"done\");\n"
+        ),
+        b"done\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(a: i32): void {{ if (a == 7) {{ log(\"yes\"); }} }}\nmark(7);\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(a: i32): i32 { if (a == 7) { return 1; } else if (a < 0) { return 2; } return 3; }\nexpect pick(7) == 1;\nexpect pick(-1) == 3;\n",
+    );
+}
+
+#[test]
 fn lp02_while_true_with_break() {
     let test = "lp02_while_true_with_break";
     assert_startup(
