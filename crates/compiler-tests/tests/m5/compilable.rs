@@ -1621,13 +1621,16 @@ fn the_rule_meters_a_negation_program_exactly() {
     );
 }
 
-refused_scalar!(
-    the_rule_blocks_match_on_a_number_at_its_site_exactly,
-    "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
-    b"match (a) { 1 => 2, _ => 3 }",
-    (13103, 319),
-    None
-);
+#[test]
+fn the_rule_meters_a_match_on_a_number_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_match_on_a_number_program_exactly",
+        "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
+        Verdict::Compilable,
+        (15439, 385),
+        Some((13103, 319)),
+    );
+}
 
 #[test]
 fn the_rule_meters_if_on_a_named_bool_exactly() {

@@ -356,12 +356,7 @@ const ADMITTED: [(Form, &str); 19] = [
     ),
 ];
 
-const REFUSED: [Form; 5] = [
-    Form {
-        name: "match-on-a-number",
-        helpers: "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\n",
-        expression: "pick(1) == 2",
-    },
+const REFUSED: [Form; 4] = [
     Form {
         name: "record-construction",
         helpers: "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\n",
