@@ -191,6 +191,60 @@ fn grouped(text: &str, layers: usize) -> String {
     format!("{}{text}{}", "(".repeat(layers), ")".repeat(layers))
 }
 
+#[test]
+fn a_refused_call_condition_keeps_its_parent_cap_and_site() {
+    let test = "assignment_metering::a_refused_call_condition_keeps_its_parent_cap_and_site";
+    installed(test, |request| {
+        fs::write(
+            &request.entry,
+            format!(
+                "{}\n{}\n",
+                super::IMPORTS,
+                "function g(a: i32): bool { return true; }\nlet x = 1i32;\nif (g(x & 3i32)) { let y = 1i32; }"
+            ),
+        )
+        .unwrap();
+        let graph = loader::load_installed(InstalledRequest {
+            test_mode: false,
+            ..request.clone()
+        })
+        .unwrap();
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
+        let receipt = typed.receipt().unwrap_or_else(|| panic!("{test}: no typed receipt"));
+        let module = graph
+            .modules()
+            .iter()
+            .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+            .unwrap();
+        let caps = AnalysisLimits {
+            max_work: 191_332,
+            max_entries: 5_072,
+            max_depth: 6,
+        };
+        let owned = analyze_ownership(&receipt, caps)
+            .expect_finished("the refused call condition keeps its parent 2bdc7368 cap");
+        assert_eq!(owned.completion(), GraphCompletion::Incomplete, "{test}");
+        let roots: Vec<_> = owned
+            .roots()
+            .iter()
+            .filter(|root| {
+                root.site().module == &module.key
+                    && root.ordinary_completion() == Completion::Incomplete
+            })
+            .collect();
+        let [root] = roots.as_slice() else {
+            panic!("{test}: expected one Incomplete application root")
+        };
+        assert!(root.ordinary_mir().is_none(), "{test}");
+        assert_eq!(
+            root.blocked_at().unwrap().span.bytes(),
+            b"x & 3i32",
+            "{test}"
+        );
+    });
+}
+
 fn declaration<'g>(module: &'g loader::Module, name: &str) -> &'g Declaration {
     module
         .declarations

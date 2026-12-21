@@ -1358,6 +1358,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
     }
 
+    fn call_arguments_certainly_refused(&self, node: NodeId) -> bool {
+        self.value(node).is_ok_and(|facts| {
+            facts
+                .call
+                .as_ref()
+                .is_some_and(|call| {
+                    call.arguments
+                        .iter()
+                        .any(|&argument| self.expression_certainly_refused(argument))
+                })
+        })
+    }
+
     fn place(&mut self, node: NodeId) -> ResultOf<Slot> {
         let path = self.value(node)?.path.as_ref().ok_or(Stop::Pending(node))?;
         self.resolve_place(node, path)
@@ -3023,19 +3036,23 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             return Err(Stop::Pending(node));
         }
-        if matches!(
+        let refused_call_argument = self.module.syntax.nodes[shape].kind == NodeKind::Call
+            && self.call_arguments_certainly_refused(shape);
+        if (matches!(
             self.module.syntax.nodes[shape].kind,
             NodeKind::Literal | NodeKind::Call
-        ) || (matches!(
-            self.module.syntax.nodes[shape].kind,
-            NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
-        ) && self.fact(&shape).is_some_and(|facts| {
-            matches!(
-                &facts.kind,
-                NodeFactKind::Expression(expr)
-                    if expr.i32_equality || expr.bool_equality
-            )
-        })) {
+        ) && !refused_call_argument)
+            || (matches!(
+                self.module.syntax.nodes[shape].kind,
+                NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
+            ) && self.fact(&shape).is_some_and(|facts| {
+                matches!(
+                    &facts.kind,
+                    NodeFactKind::Expression(expr)
+                        if expr.i32_equality || expr.bool_equality
+                )
+            }))
+        {
             let slot =
                 self.allocate_slot((node, &facts.ty), true, StorageCleanup::Unlowered, None)?;
             let pc = self.emit(
