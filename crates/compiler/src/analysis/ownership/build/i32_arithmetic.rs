@@ -454,6 +454,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return Err(pending);
         }
+        if self.expression_certainly_refused(right) {
+            return Err(pending);
+        }
         self.depth(depth + 1)?;
         let (right, right_depth) = self.ungroup_expression_at(right, depth + 1)?;
         let right_facts = self.value(right)?;
