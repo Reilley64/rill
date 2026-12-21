@@ -145,6 +145,8 @@ pub struct ExpressionFacts<'g> {
     pub(in crate::analysis) initializer: Option<NodeId>,
     pub(in crate::analysis) bounded_i32_arithmetic: bool,
     pub(in crate::analysis) i32_equality: bool,
+    #[expect(dead_code, reason = "no dispatch arm reads it yet")]
+    pub(in crate::analysis) bool_equality: bool,
     pub(in crate::analysis) i32_equality_conjunction: bool,
 }
 pub use core::{
@@ -3005,6 +3007,26 @@ impl<'r, 'g> Checker<'r, 'g> {
                             })
                         })
                 };
+                let bool_comparison = |node: NodeId| {
+                    matches!(
+                        module.syntax.nodes[node].kind,
+                        NodeKind::Binary("==") | NodeKind::Binary("!=")
+                    ) && inference
+                        .slots
+                        .get(&node)
+                        .and_then(|slot| slot.ty.as_ref())
+                        .and_then(primitive_name)
+                        == Some("bool")
+                        && module.syntax.nodes[node].children.iter().all(|&child| {
+                            let mut operand = child;
+                            while module.syntax.nodes[operand].kind == NodeKind::Group {
+                                operand = module.syntax.nodes[operand].children[0];
+                            }
+                            inference.slots.get(&operand).is_some_and(|slot| {
+                                slot.ty.as_ref().and_then(primitive_name) == Some("bool")
+                            })
+                        })
+                };
                 let facts = NodeFacts {
                     site: Self::site(module, node),
                     flow: slot.flow.clone(),
@@ -3035,6 +3057,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 | I32Operand::Negation
                         ),
                         i32_equality: i32_comparison(node),
+                        bool_equality: bool_comparison(node),
                         i32_equality_conjunction: module.syntax.nodes[node].kind
                             == NodeKind::Binary("&&")
                             && primitive_name(ty) == Some("bool")
