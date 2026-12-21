@@ -175,6 +175,32 @@ fn ar02_subtraction_admits_local_literal_call_and_nested_operands() {
 }
 
 #[test]
+fn ar02_subtraction_as_a_call_argument_with_an_observable_value() {
+    let workspace = Workspace::new("ar02-callarg");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "import std::log;\nfunction f(x: i32): i32 {{ return x * 3i32; }}\nlet n = 4i32;\nlet c = f(n - 1i32);\nlet ok = c == 9i32;\nif (ok) {{ log(\"computed\"); }}\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "import std::log;\nfunction f(x: i32): i32 {{ return x * 3i32; }}\nfunction g(a: i32, b: i32): i32 {{ return f(a - b); }}\nlet r = g(10, 1);\nlet ok = r == 27i32;\nif (ok) {{ log(\"computed\"); }}\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!(
+            "{ID}function f(x: i32): i32 {{ return x * 3i32; }}\nexpect f(id(5) - 1i32) == 12i32;\nexpect f(4i32 - 1i32) == 9i32;\n"
+        ),
+    );
+}
+
+#[test]
 fn ar03_multiplication_admits_any_operands() {
     let workspace = Workspace::new("ar03");
     assert_runs_clean(
