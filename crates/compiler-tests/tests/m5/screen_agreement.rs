@@ -86,6 +86,21 @@ const AGREEMENTS: &[Agreement] = &[
         pinned_at: Some((191_702, 5_542, 7)),
     },
     Agreement {
+        name: "a negation compound-assignment operand",
+        source: "let b: bool = true;\nlet mut x = 1i32;\nx += !b;",
+        pinned_at: None,
+    },
+    Agreement {
+        name: "a conjunction compound-assignment operand",
+        source: "let a: bool = true;\nlet b: bool = true;\nlet mut x = 1i32;\nx += a && b;",
+        pinned_at: None,
+    },
+    Agreement {
+        name: "a disjunction compound-assignment operand",
+        source: "let a: bool = true;\nlet b: bool = true;\nlet mut x = 1i32;\nx += a || b;",
+        pinned_at: None,
+    },
+    Agreement {
         name: "a literal call-condition argument",
         source: "function g(a: i32): bool { return true; }\nif (g(1i32)) { let y = 1i32; }",
         pinned_at: Some((191_286, 5_148, 6)),
@@ -159,6 +174,21 @@ const AGREEMENTS: &[Agreement] = &[
         name: "a match with guard call-condition argument",
         source: "function g(a: i32): bool { return true; }\nif (g(match (5i32) { 5 if true => 10i32, _ => 20i32 })) { let y = 1i32; }",
         pinned_at: Some((192_359, 5_554, 10)),
+    },
+    Agreement {
+        name: "a negation call-condition argument",
+        source: "function gb(a: bool): bool { return a; }\nlet b: bool = true;\nif (gb(!b)) { let y = 1i32; }",
+        pinned_at: Some((191_722, 5_246, 7)),
+    },
+    Agreement {
+        name: "a conjunction call-condition argument",
+        source: "function gb(a: bool): bool { return a; }\nlet a: bool = true;\nlet b: bool = true;\nif (gb(a && b)) { let y = 1i32; }",
+        pinned_at: Some((192_091, 5_304, 7)),
+    },
+    Agreement {
+        name: "a disjunction call-condition argument",
+        source: "function gb(a: bool): bool { return a; }\nlet a: bool = true;\nlet b: bool = true;\nif (gb(a || b)) { let y = 1i32; }",
+        pinned_at: Some((192_091, 5_304, 7)),
     },
 ];
 
