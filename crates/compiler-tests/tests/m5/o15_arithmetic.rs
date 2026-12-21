@@ -297,7 +297,11 @@ expect seven() == 7i32 && true;
                 receipt,
                 caps(statistics(195660, 5234, 5)).0,
             ));
-            let graph_stats = statistics(196656, 5679, 5);
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(196656, 5679, 5)).0,
+            ));
+            let graph_stats = statistics(197449, 5995, 5);
             let (exact, short) = caps(graph_stats);
             let graph =
                 analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
@@ -326,14 +330,30 @@ expect seven() == 7i32 && true;
                         statistics(1992, 68, 1),
                         statistics(4350, 326, 5),
                     ),
+                    (
+                        "function different(",
+                        statistics(2003, 80, 3),
+                        statistics(2244, 201, 4),
+                    ),
+                    (
+                        "expect seven() != 7i32;",
+                        statistics(1987, 68, 1),
+                        statistics(4155, 229, 3),
+                    ),
+                    (
+                        "expect ready() == true;",
+                        statistics(1988, 68, 1),
+                        statistics(4156, 229, 3),
+                    ),
+                    (
+                        "expect seven() < 8i32;",
+                        statistics(1990, 68, 1),
+                        statistics(4158, 229, 3),
+                    ),
                 ],
             );
             for (root, work, entries, depth, blocker) in [
-                ("function different(", 2003, 80, 3, "left != right"),
-                ("expect seven() != 7i32;", 1987, 68, 1, "seven() != 7i32"),
-                ("expect ready() == true;", 1988, 68, 1, "ready() == true"),
                 ("expect wide() == 7i64;", 1989, 68, 1, "wide() == 7i64"),
-                ("expect seven() < 8i32;", 1990, 68, 1, "seven() < 8i32"),
                 (
                     "expect seven() == 7i32 && true;",
                     1993,

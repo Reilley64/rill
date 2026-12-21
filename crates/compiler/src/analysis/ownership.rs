@@ -775,6 +775,31 @@ pub enum Operation<'g> {
         right: Place<'g>,
         into: Place<'g>,
     },
+    NotEqualI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    LessI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    LessEqI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    GreaterI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    GreaterEqI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
     /// Format the initialized i32 scratch values of a template's holes in
     /// written order through the selected primitive Show, ending each
     /// scratch and initializing the owned string result. Text pieces are
@@ -2785,6 +2810,31 @@ enum Action<'g> {
         into: Slot,
     },
     EqualI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    NotEqualI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    LessI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    LessEqI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    GreaterI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    GreaterEqI32 {
         left: Slot,
         right: Slot,
         into: Slot,

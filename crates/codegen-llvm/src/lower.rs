@@ -1226,41 +1226,94 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     self.place(frame, right, site)?,
                     self.place(frame, into, site)?,
                 );
-                let i32 = self.context.i32_type();
-                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
-                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
-                if reports {
-                    let side = |side: u64| self.context.i32_type().const_int(side, false);
-                    let report = self.context.void_type().fn_type(
-                        &[
-                            self.context.i32_type().into(),
-                            self.context.i32_type().into(),
-                        ],
-                        false,
-                    );
-                    self.call_runtime(
-                        TEST_OPERAND_I32,
-                        report,
-                        &[side(LEFT_SIDE).into(), left.into()],
+                let bool_operand = matches!(left.ty, Type::Primitive("bool"));
+                let (left, right) = if bool_operand {
+                    let i8 = self.context.i8_type();
+                    (
+                        built(self.builder.build_load(i8, left.ptr, "left"))?.into_int_value(),
+                        built(self.builder.build_load(i8, right.ptr, "right"))?.into_int_value(),
+                    )
+                } else {
+                    let i32 = self.context.i32_type();
+                    let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                    let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                    if reports {
+                        let side = |side: u64| self.context.i32_type().const_int(side, false);
+                        let report = self.context.void_type().fn_type(
+                            &[
+                                self.context.i32_type().into(),
+                                self.context.i32_type().into(),
+                            ],
+                            false,
+                        );
+                        self.call_runtime(
+                            TEST_OPERAND_I32,
+                            report,
+                            &[side(LEFT_SIDE).into(), left.into()],
+                        )?;
+                        self.call_runtime(
+                            TEST_OPERAND_I32,
+                            report,
+                            &[side(RIGHT_SIDE).into(), right.into()],
+                        )?;
+                    }
+                    (left.into_int_value(), right.into_int_value())
+                };
+                let equal =
+                    built(
+                        self.builder
+                            .build_int_compare(IntPredicate::EQ, left, right, "equal"),
                     )?;
-                    self.call_runtime(
-                        TEST_OPERAND_I32,
-                        report,
-                        &[side(RIGHT_SIDE).into(), right.into()],
-                    )?;
-                }
-                let equal = built(self.builder.build_int_compare(
-                    IntPredicate::EQ,
-                    left.into_int_value(),
-                    right.into_int_value(),
-                    "equal",
-                ))?;
                 let byte = built(self.builder.build_int_z_extend(
                     equal,
                     self.context.i8_type(),
                     "boolean",
                 ))?;
                 built(self.builder.build_store(into.ptr, byte))?;
+            }
+            Operation::NotEqualI32 { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let bool_operand = matches!(left.ty, Type::Primitive("bool"));
+                let (left, right) = if bool_operand {
+                    let i8 = self.context.i8_type();
+                    (
+                        built(self.builder.build_load(i8, left.ptr, "left"))?.into_int_value(),
+                        built(self.builder.build_load(i8, right.ptr, "right"))?.into_int_value(),
+                    )
+                } else {
+                    let i32 = self.context.i32_type();
+                    (
+                        built(self.builder.build_load(i32, left.ptr, "left"))?.into_int_value(),
+                        built(self.builder.build_load(i32, right.ptr, "right"))?.into_int_value(),
+                    )
+                };
+                let compared =
+                    built(
+                        self.builder
+                            .build_int_compare(IntPredicate::NE, left, right, "ne"),
+                    )?;
+                let byte = built(self.builder.build_int_z_extend(
+                    compared,
+                    self.context.i8_type(),
+                    "boolean",
+                ))?;
+                built(self.builder.build_store(into.ptr, byte))?;
+            }
+            Operation::LessI32 { left, right, into } => {
+                self.compare_i32_order(frame, site, left, right, into, (IntPredicate::SLT, "lt"))?;
+            }
+            Operation::LessEqI32 { left, right, into } => {
+                self.compare_i32_order(frame, site, left, right, into, (IntPredicate::SLE, "le"))?;
+            }
+            Operation::GreaterI32 { left, right, into } => {
+                self.compare_i32_order(frame, site, left, right, into, (IntPredicate::SGT, "gt"))?;
+            }
+            Operation::GreaterEqI32 { left, right, into } => {
+                self.compare_i32_order(frame, site, left, right, into, (IntPredicate::SGE, "ge"))?;
             }
             Operation::Drop(place) => self.drop_place(frame, place, site)?,
             Operation::Cleanup(actions) => {
@@ -1335,6 +1388,33 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let pointer = self.literal(bytes);
         let length = self.word.const_int(bytes.len() as u64, false);
         self.panic_with(pointer, length)
+    }
+
+    fn compare_i32_order(
+        &self,
+        frame: &mut Frame<'ctx>,
+        site: Site<'_>,
+        left: &Place<'_>,
+        right: &Place<'_>,
+        into: &Place<'_>,
+        (predicate, name): (IntPredicate, &'static str),
+    ) -> Result<(), BackendError> {
+        let (left, right, into) = (
+            self.place(frame, left, site)?,
+            self.place(frame, right, site)?,
+            self.place(frame, into, site)?,
+        );
+        let i32 = self.context.i32_type();
+        let left = built(self.builder.build_load(i32, left.ptr, "left"))?.into_int_value();
+        let right = built(self.builder.build_load(i32, right.ptr, "right"))?.into_int_value();
+        let compared = built(self.builder.build_int_compare(predicate, left, right, name))?;
+        let byte = built(self.builder.build_int_z_extend(
+            compared,
+            self.context.i8_type(),
+            "boolean",
+        ))?;
+        built(self.builder.build_store(into.ptr, byte))?;
+        Ok(())
     }
 
     fn take_payload(

@@ -67,12 +67,12 @@ fn unsupported_program_site<'g>(result: Compilability<'_, 'g>) -> Site<'g> {
 
 #[test]
 fn the_first_unsupported_expectation_in_test_order_blocks_in_both_import_orders() {
-    let alpha = "export function one(): void {}\nexpect true == true;\nexpect false == false;\n";
-    let beta = "export function two(): void {}\nexpect true == false;\n";
+    let alpha = "export function one(): void {}\nexpect (3i32 & 1i32) == 1i32;\nexpect (5i32 & 3i32) == 1i32;\n";
+    let beta = "export function two(): void {}\nexpect (7i32 & 1i32) == 1i32;\n";
     let alpha_first =
-        "import alpha::one;\nimport beta::two;\nexpect false == true;\none();\ntwo();\n";
+        "import alpha::one;\nimport beta::two;\nexpect (2i32 & 3i32) == 2i32;\none();\ntwo();\n";
     let beta_first =
-        "import beta::two;\nimport alpha::one;\nexpect false == true;\ntwo();\none();\n";
+        "import beta::two;\nimport alpha::one;\nexpect (2i32 & 3i32) == 2i32;\ntwo();\none();\n";
     analysed(
         "test_mode::the_first_unsupported_expectation_in_test_order_blocks_in_both_import_orders",
         &[
@@ -90,14 +90,14 @@ fn the_first_unsupported_expectation_in_test_order_blocks_in_both_import_orders(
         |graph, typed, _, tests| {
             let site = unsupported_test_site(graph, typed, tests);
             assert_eq!(site.module.path, "alpha.rill");
-            assert_eq!(site.span.bytes(), b"true == true");
+            assert_eq!(site.span.bytes(), b"(3i32 & 1i32) == 1i32");
         },
     );
 }
 
 #[test]
 fn an_unsupported_startup_is_not_a_root_of_test_mode() {
-    let program = "let bad = 3i32 & 1i32;\nexpect true == true;\n";
+    let program = "let bad = 3i32 & 1i32;\nexpect (5i32 & 3i32) == 1i32;\n";
     analysed(
         "test_mode::an_unsupported_startup_is_not_a_root_of_test_mode",
         &[&[("main.rill", program)]],
@@ -107,7 +107,7 @@ fn an_unsupported_startup_is_not_a_root_of_test_mode() {
                 b"3i32 & 1i32"
             );
             let site = unsupported_test_site(graph, typed, tests);
-            assert_eq!(site.span.bytes(), b"true == true");
+            assert_eq!(site.span.bytes(), b"(5i32 & 3i32) == 1i32");
         },
     );
 }

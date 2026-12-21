@@ -551,12 +551,40 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .map(|temp| temp.scratch)
             .collect();
         let next = self.cleanup(node, &scratch, next)?;
+        let kind = self.module.syntax.nodes[node].kind;
         let compare = self.emit(
             node,
-            Action::EqualI32 {
-                left: left_slot,
-                right: right_slot,
-                into,
+            match kind {
+                NodeKind::Binary("!=") => Action::NotEqualI32 {
+                    left: left_slot,
+                    right: right_slot,
+                    into,
+                },
+                NodeKind::Binary("<") => Action::LessI32 {
+                    left: left_slot,
+                    right: right_slot,
+                    into,
+                },
+                NodeKind::Binary("<=") => Action::LessEqI32 {
+                    left: left_slot,
+                    right: right_slot,
+                    into,
+                },
+                NodeKind::Binary(">") => Action::GreaterI32 {
+                    left: left_slot,
+                    right: right_slot,
+                    into,
+                },
+                NodeKind::Binary(">=") => Action::GreaterEqI32 {
+                    left: left_slot,
+                    right: right_slot,
+                    into,
+                },
+                _ => Action::EqualI32 {
+                    left: left_slot,
+                    right: right_slot,
+                    into,
+                },
             },
             Edges::Next(next),
         )?;

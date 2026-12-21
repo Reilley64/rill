@@ -356,26 +356,11 @@ const ADMITTED: [(Form, &str); 19] = [
     ),
 ];
 
-const REFUSED: [Form; 8] = [
+const REFUSED: [Form; 5] = [
     Form {
         name: "match-on-a-number",
         helpers: "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\n",
         expression: "pick(1) == 2",
-    },
-    Form {
-        name: "if-on-a-comparison",
-        helpers: "function when(a: i32): bool { if (a == 1) { return true; } return false; }\n",
-        expression: "when(1)",
-    },
-    Form {
-        name: "equality-of-bools",
-        helpers: "",
-        expression: "true == true",
-    },
-    Form {
-        name: "equality-of-bool-results",
-        helpers: "function yes(): bool { return true; }\n",
-        expression: "yes() == yes()",
     },
     Form {
         name: "record-construction",

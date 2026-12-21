@@ -62,13 +62,6 @@ const SIBLINGS: &[Sibling] = &[
         graph: (230025, 26027, 10),
     },
     Sibling {
-        label: "not-equal",
-        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] != 13i32; }"####,
-        blocker: r####"pair[0] != 13i32"####,
-        targeted: (2406, 132, 3),
-        graph: (229901, 26025, 10),
-    },
-    Sibling {
         label: "chain",
         source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32; }"####,
         blocker: r####"pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32"####,
@@ -671,6 +664,32 @@ const ADMITTED: &[Admitted] = &[
         graph: (229993, 26152, 10),
         sequence: &[],
     },
+    Admitted {
+        label: "not-equal",
+        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] != 13i32; }"####,
+        completion: "Checked",
+        targeted: (35538, 21371, 10),
+        graph: (230632, 26371, 10),
+        sequence: &[
+            ("Initialize goto 1", "13i32"),
+            ("Initialize goto 2", "29i32"),
+            ("CommitListI32 goto 3", "[13i32, 29i32]"),
+            ("Move goto 4", "input"),
+            ("Call goto 5", "joined(input)"),
+            ("Copy goto 6", "pair[0]"),
+            ("Initialize goto 7", "13i32"),
+            ("NotEqualI32 goto 8", "pair[0] != 13i32"),
+            ("Export goto 9", "return pair[0] != 13i32;"),
+            (
+                "Cleanup goto 10",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] != 13i32; }",
+            ),
+            (
+                "None return",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] != 13i32; }",
+            ),
+        ],
+    },
 ];
 
 fn stats((work, entries, max_depth): (usize, usize, usize)) -> Statistics {
@@ -965,6 +984,39 @@ fn joined_order_and_its_expectation_check_with_ordered_mir() {
             );
             crate::limit::assert_stats(&whole, stats((231836, 26739, 10)), context);
             assert_eq!(whole.completion(), GraphCompletion::Incomplete);
+        },
+    );
+}
+
+#[test]
+fn old_not_equal_caps_give_resource_limit() {
+    let source = format!(
+        "{JOINED}function f(): bool {{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] != 13i32; }}"
+    );
+    each(
+        "o16_join_order::old_not_equal_caps_give_resource_limit",
+        &[("not-equal", source)],
+        |_, module, receipt| {
+            let old_target = root_query_raw(
+                receipt,
+                module,
+                "f",
+                AnalysisLimits {
+                    max_work: 2406,
+                    max_entries: 132,
+                    max_depth: 3,
+                },
+            );
+            crate::limit::assert_body_limit(&old_target);
+            let old_graph = analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 229901,
+                    max_entries: 26025,
+                    max_depth: 10,
+                },
+            );
+            crate::limit::assert_graph_limit(&old_graph);
         },
     );
 }

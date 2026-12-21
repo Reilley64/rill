@@ -338,6 +338,204 @@ fn cm01_equality_with_arithmetic_operands_checks_true_and_false_cases() {
     );
 }
 
+fn assert_failed_expectation(workspace: &Workspace, name: &str, source: &str) {
+    let entry = workspace.entry(&format!("{name}.rill"), source);
+    let identity = workspace.identity(&entry);
+    let output = workspace.rill(&["test", &entry]);
+    assert_eq!(output.status.code(), Some(1), "{source}{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{source}{output:?}");
+    let line = source
+        .lines()
+        .position(|line| line.starts_with("expect "))
+        .unwrap()
+        + 1;
+    let expression = source
+        .lines()
+        .nth(line - 1)
+        .unwrap()
+        .trim_start_matches("expect ")
+        .trim_end_matches(';');
+    let report = format!(
+        "{identity}:{line}:8: fail: {expression}\nrill: 1 discovered, 1 evaluated, 0 passed, 1 failed\n"
+    );
+    assert_eq!(stderr(&output), report, "{source}");
+}
+
+#[test]
+fn cm02_i32_inequality_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm02");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "{ID}import std::log;\nlet a = 1i32;\nlet b = 2i32;\nlet ne = a != b;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "{ID}import std::log;\nfunction neq(left: i32, right: i32): bool {{ return left != right; }}\nlet ok = neq(id(1), 2i32);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("{ID}expect id(1) != 2i32;\n"),
+    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(1) != 1i32;\n"));
+}
+
+#[test]
+fn cm03_i32_less_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm03");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "{ID}import std::log;\nlet a = 1i32;\nlet b = 2i32;\nlet lt = a < b;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "{ID}import std::log;\nfunction less(left: i32, right: i32): bool {{ return left < right; }}\nlet ok = less(id(1), 2i32);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("{ID}expect id(1) < 2i32;\n"),
+    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(2) < 1i32;\n"));
+}
+
+#[test]
+fn cm04_i32_less_equal_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm04");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "{ID}import std::log;\nlet a = 2i32;\nlet b = 2i32;\nlet le = a <= b;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "{ID}import std::log;\nfunction not_less(left: i32, right: i32): bool {{ return left <= right; }}\nlet ok = not_less(id(1), 2i32);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("{ID}expect id(2) <= 2i32;\n"),
+    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(3) <= 2i32;\n"));
+}
+
+#[test]
+fn cm05_i32_greater_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm05");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "{ID}import std::log;\nlet a = 3i32;\nlet b = 2i32;\nlet gt = a > b;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "{ID}import std::log;\nfunction more(left: i32, right: i32): bool {{ return left > right; }}\nlet ok = more(id(3), 2i32);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("{ID}expect id(3) > 2i32;\n"),
+    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(1) > 2i32;\n"));
+}
+
+#[test]
+fn cm06_i32_greater_equal_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm06");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "{ID}import std::log;\nlet a = 3i32;\nlet b = 3i32;\nlet ge = a >= b;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "{ID}import std::log;\nfunction at_least(left: i32, right: i32): bool {{ return left >= right; }}\nlet ok = at_least(id(3), 2i32);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("{ID}expect id(3) >= 2i32;\n"),
+    );
+    assert_failed_expectation(&workspace, "false", &format!("{ID}expect id(2) >= 3i32;\n"));
+}
+
+#[test]
+fn cm07_bool_equality_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm07");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "import std::log;\nlet x: bool = true;\nlet y: bool = false;\nlet eq = x == y;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "import std::log;\nfunction same(a: bool, b: bool): bool {{ return a == b; }}\nlet ok = same(true, false);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("expect true == true;\n"),
+    );
+    assert_failed_expectation(&workspace, "false", &format!("expect true == false;\n"));
+}
+
+#[test]
+fn cm08_bool_inequality_checks_true_and_false_cases() {
+    let workspace = Workspace::new("cm08");
+    assert_runs_clean(
+        &workspace,
+        "startup",
+        &format!(
+            "import std::log;\nlet x: bool = true;\nlet y: bool = false;\nlet ne = x != y;\nlog(\"computed\");\n"
+        ),
+    );
+    assert_runs_clean(
+        &workspace,
+        "function",
+        &format!(
+            "import std::log;\nfunction differs(a: bool, b: bool): bool {{ return a != b; }}\nlet ok = differs(true, false);\nlog(\"computed\");\n"
+        ),
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!("expect true != false;\n"),
+    );
+    assert_failed_expectation(&workspace, "false", &format!("expect true != true;\n"));
+}
+
 #[test]
 fn lt01_negated_literal_as_value_and_argument() {
     let workspace = Workspace::new("lt01");
