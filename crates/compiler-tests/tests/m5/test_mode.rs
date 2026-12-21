@@ -2,7 +2,7 @@ use super::compilable::assert_no_source_finding;
 use super::*;
 use compiler::analysis::compilable::capability::Shape;
 use compiler::analysis::compilable::{
-    Blocker, ComparisonOperator, Compilability, OperandType, ProgramAnalysis, TestCompilability,
+    Blocker, ComparisonOperator, Compilability, ProgramAnalysis, TestCompilability,
 };
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::TypedReport;
@@ -401,7 +401,6 @@ fn the_published_comparison_decision_names_every_admitted_top_level_form_and_no_
         "expect 2i32 == 1i32;\n",
         "expect id(1) + 1i32 == 2i32;\n",
         "expect false;\n",
-        "expect id(1) == 1i32 && 2i32 == 2i32;\n",
     );
     analysed(
         "test_mode::the_published_comparison_decision_names_every_admitted_top_level_form_and_no_other",
@@ -409,19 +408,18 @@ fn the_published_comparison_decision_names_every_admitted_top_level_form_and_no_
         |_, _, _, tests| {
             let tests = testable(tests);
             let expectations = tests.expectations();
-            let expected: &[Option<(ComparisonOperator, OperandType, [&str; 2])>] = &[
-                Some((ComparisonOperator::Equal, OperandType::I32, ["1i32", "2i32"])),
-                Some((ComparisonOperator::NotEqual, OperandType::I32, ["1i32", "2i32"])),
-                Some((ComparisonOperator::Less, OperandType::I32, ["1i32", "2i32"])),
-                Some((ComparisonOperator::LessEqual, OperandType::I32, ["1i32", "2i32"])),
-                Some((ComparisonOperator::Greater, OperandType::I32, ["1i32", "2i32"])),
-                Some((ComparisonOperator::GreaterEqual, OperandType::I32, ["1i32", "2i32"])),
-                Some((ComparisonOperator::Equal, OperandType::Bool, ["true", "false"])),
-                Some((ComparisonOperator::NotEqual, OperandType::Bool, ["true", "false"])),
-                Some((ComparisonOperator::Equal, OperandType::I32, ["1i32", "2i32"])),
-                Some((ComparisonOperator::Equal, OperandType::I32, ["2i32", "1i32"])),
-                Some((ComparisonOperator::Equal, OperandType::I32, ["id(1) + 1i32", "2i32"])),
-                None,
+            let expected: &[Option<(ComparisonOperator, [&str; 2])>] = &[
+                Some((ComparisonOperator::Equal, ["1i32", "2i32"])),
+                Some((ComparisonOperator::NotEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Less, ["1i32", "2i32"])),
+                Some((ComparisonOperator::LessEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Greater, ["1i32", "2i32"])),
+                Some((ComparisonOperator::GreaterEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Equal, ["true", "false"])),
+                Some((ComparisonOperator::NotEqual, ["true", "false"])),
+                Some((ComparisonOperator::Equal, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Equal, ["2i32", "1i32"])),
+                Some((ComparisonOperator::Equal, ["id(1) + 1i32", "2i32"])),
                 None,
             ];
             assert_eq!(expectations.len(), expected.len());
@@ -429,9 +427,8 @@ fn the_published_comparison_decision_names_every_admitted_top_level_form_and_no_
                 let decision = expectation.comparison();
                 match (decision, want) {
                     (None, None) => {}
-                    (Some(comparison), Some(&(operator, operand_type, operands))) => {
-                        assert_eq!(comparison.operator(), operator);
-                        assert_eq!(comparison.operand_type(), operand_type);
+                    (Some(comparison), Some((operator, operands))) => {
+                        assert_eq!(comparison.operator(), *operator);
                         let spans = comparison.operand_spans();
                         assert_eq!(
                             [

@@ -9,6 +9,13 @@ pub struct Located {
     pub operands: Option<[Span; 2]>,
 }
 
+fn rendered_value(value: &Value) -> String {
+    match value {
+        Value::I32(value) => value.to_string(),
+        Value::Bool(value) => value.to_string(),
+    }
+}
+
 pub fn render(expectations: &[Expectation], report: &Report) -> String {
     let mut text = String::new();
     if let Ending::Impossible(reason) = report.ending {
@@ -26,13 +33,12 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
         let _ = match outcome {
             Outcome::Pass => writeln!(text, "{location}: pass"),
             Outcome::Fail(None) => writeln!(text, "{location}: fail: {expression}"),
-            Outcome::Fail(Some(Operands { left, right })) => {
-                let (Value::I32(left), Value::I32(right)) = (left, right);
-                writeln!(
-                    text,
-                    "{location}: fail: {expression}\n  left {left}, right {right}"
-                )
-            }
+            Outcome::Fail(Some(Operands { left, right })) => writeln!(
+                text,
+                "{location}: fail: {expression}\n  left {}, right {}",
+                rendered_value(&left),
+                rendered_value(&right)
+            ),
         };
     }
     let passed = report
@@ -306,7 +312,10 @@ impl Records {
     }
 
     fn observation(&mut self, role: &str, value: &Value, span: Option<&Span>) -> String {
-        let Value::I32(value) = value;
+        let (word, rendered) = match value {
+            Value::I32(value) => ("i32", value.to_string()),
+            Value::Bool(value) => ("bool", value.to_string()),
+        };
         let (expression, location) = match span {
             Some(span) => (
                 String::from_utf8_lossy(span.bytes()).into_owned(),
@@ -315,7 +324,7 @@ impl Records {
             None => (String::new(), String::new()),
         };
         format!(
-            "{{\"expression\":{},\"role\":\"{role}\",\"status\":\"captured\"{location},\"type\":\"i32\",\"rendered\":\"{value}\"}}",
+            "{{\"expression\":{},\"role\":\"{role}\",\"status\":\"captured\"{location},\"type\":\"{word}\",\"rendered\":\"{rendered}\"}}",
             quoted(&expression)
         )
     }
@@ -463,6 +472,21 @@ mod tests {
         assert_eq!(
             render(&expectations(), &report),
             "a.rill:1:8: fail: e1\n  left -2147483648, right 7\na.rill:2:8: fail: e2\nrill: 3 discovered, 2 evaluated, 0 passed, 2 failed\n"
+        );
+    }
+
+    #[test]
+    fn a_failure_with_bool_operands_renders_them_true_and_false() {
+        let report = report(
+            &[Outcome::Fail(Some(Operands {
+                left: Value::Bool(true),
+                right: Value::Bool(false),
+            }))],
+            Ending::Complete,
+        );
+        assert_eq!(
+            render(&expectations(), &report),
+            "a.rill:1:8: fail: e1\n  left true, right false\nrill: 3 discovered, 1 evaluated, 0 passed, 1 failed\n"
         );
     }
 
@@ -630,6 +654,34 @@ mod tests {
             records[1].contains(r#""outcome":"failed""#),
             "{}",
             records[1]
+        );
+    }
+
+    #[test]
+    fn a_failed_expectation_with_bool_operands_reports_them_as_bool() {
+        let mut places = located();
+        let snapshot = source();
+        places[0].operands = Some([snapshot.span(7, 8).unwrap(), snapshot.span(12, 13).unwrap()]);
+        let report = report(
+            &[Outcome::Fail(Some(Operands {
+                left: Value::Bool(true),
+                right: Value::Bool(false),
+            }))],
+            Ending::Complete,
+        );
+        let text = jsonl_run("r".to_owned(), &expectations()[..1], &places[..1], &report);
+        let records = lines(&text);
+        assert_eq!(records.len(), 2);
+        assert!(
+            records[0]
+                .contains(r#""type":"bool","rendered":"true"},{"expression":"2","role":"right""#),
+            "{}",
+            records[0]
+        );
+        assert!(
+            records[0].contains(r#""type":"bool","rendered":"false"}],"previewBudget""#),
+            "{}",
+            records[0]
         );
     }
 

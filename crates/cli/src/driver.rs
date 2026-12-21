@@ -12,6 +12,7 @@ pub struct Expectation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Value {
     I32(i32),
+    Bool(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,10 +200,12 @@ impl Read {
 
 fn operands(fields: &[&str]) -> Result<Operands, Impossible> {
     match fields {
-        ["left", left_type, left, "right", right_type, right] => Ok(Operands {
-            left: value(left_type, left)?,
-            right: value(right_type, right)?,
-        }),
+        ["left", left_type, left, "right", right_type, right] if left_type == right_type => {
+            Ok(Operands {
+                left: value(left_type, left)?,
+                right: value(right_type, right)?,
+            })
+        }
         _ => Err(Impossible::Malformed),
     }
 }
@@ -215,6 +218,11 @@ fn value(kind: &str, field: &str) -> Result<Value, Impossible> {
             .filter(|value| value.to_string() == field)
             .map(Value::I32)
             .ok_or(Impossible::Malformed),
+        "bool" => match field {
+            "true" => Ok(Value::Bool(true)),
+            "false" => Ok(Value::Bool(false)),
+            _ => Err(Impossible::Malformed),
+        },
         _ => Err(Impossible::Malformed),
     }
 }
@@ -471,6 +479,30 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_result_carries_its_bool_operands_into_the_report() {
+        let script = records(&[
+            "result 0 fail left bool true right bool false",
+            "result 1 fail left bool false right bool false",
+            "summary 2",
+        ]);
+        let Run { report, status } = run(&script, 2);
+        assert_eq!(
+            report.results,
+            [
+                Fail(Some(Operands {
+                    left: Value::Bool(true),
+                    right: Value::Bool(false)
+                })),
+                Fail(Some(Operands {
+                    left: Value::Bool(false),
+                    right: Value::Bool(false)
+                }))
+            ]
+        );
+        assert_eq!((report.ending, status), (Ending::Complete, 1));
+    }
+
+    #[test]
     fn a_failed_result_carries_its_i32_operands_into_the_report() {
         let script = records(&[
             "result 0 fail left i32 -2147483648 right i32 2147483647",
@@ -504,9 +536,10 @@ mod tests {
     #[test]
     fn exit_3_for_a_suffix_that_is_not_two_labelled_i32_values() {
         for suffix in [
-            "left bool true right bool false",
             "left i32 1 right bool true",
-            "left i64 1 right i64 2",
+            "left bool true right i32 1",
+            "left bool 1 right bool 0",
+            "i64 1 i64 2",
             "left i32 1",
             "left i32 1 right i32",
             "right i32 2 left i32 1",
