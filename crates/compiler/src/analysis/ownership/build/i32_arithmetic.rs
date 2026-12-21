@@ -657,37 +657,27 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if Self::outcomes(left_facts) == (false, false) {
             return Err(Stop::Pending(node));
         }
-        let scratch = self.slot(left, &left_facts.ty)?;
-        // The left operand decides: when it does, its own value is the result
-        // (false for &&, true for ||) and the right operand is skipped. The
-        // other side evaluates the right operand into the result.
-        let skip_end = self.emit(node, Action::End(scratch), Edges::Next(next))?;
-        let skip = self.emit(
-            node,
-            Action::Read {
-                from: scratch,
-                into: Some(into),
-            },
-            Edges::Next(skip_end),
-        )?;
+        // The left operand is evaluated into the result and the branch tests
+        // it there: when the left decides, the result already holds the
+        // deciding value and the right operand is skipped; otherwise the
+        // right operand is evaluated into the result.
         let evaluated = self.expression(right, Some(into), next, depth + 1)?;
-        let other = self.emit(node, Action::End(scratch), Edges::Next(evaluated))?;
         let conjunction = self.module.syntax.nodes[node].kind == NodeKind::Binary("&&");
         let (yes, no) = if conjunction {
-            (other, skip)
+            (evaluated, next)
         } else {
-            (skip, other)
+            (next, evaluated)
         };
         let branch = self.emit(
             node,
             Action::None,
             Edges::BranchOn {
-                test: scratch,
+                test: into,
                 yes,
                 no,
             },
         )?;
-        self.expression(left, Some(scratch), branch, depth + 1)
+        self.expression(left, Some(into), branch, depth + 1)
     }
 
     fn arithmetic_literal(&self, node: NodeId, facts: &ExpressionFacts<'g>) -> Option<i32> {
