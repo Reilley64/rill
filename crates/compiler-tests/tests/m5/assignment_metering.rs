@@ -211,7 +211,9 @@ fn a_refused_call_condition_keeps_its_parent_cap_and_site() {
         .unwrap();
         let typed = analyze_typed(&graph, AnalysisLimits::default())
             .expect_finished("the typed run finishes");
-        let receipt = typed.receipt().unwrap_or_else(|| panic!("{test}: no typed receipt"));
+        let receipt = typed
+            .receipt()
+            .unwrap_or_else(|| panic!("{test}: no typed receipt"));
         let module = graph
             .modules()
             .iter()

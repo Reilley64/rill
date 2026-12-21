@@ -1360,14 +1360,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
     fn call_arguments_certainly_refused(&self, node: NodeId) -> bool {
         self.value(node).is_ok_and(|facts| {
-            facts
-                .call
-                .as_ref()
-                .is_some_and(|call| {
-                    call.arguments
-                        .iter()
-                        .any(|&argument| self.expression_certainly_refused(argument))
-                })
+            facts.call.as_ref().is_some_and(|call| {
+                call.arguments
+                    .iter()
+                    .any(|&argument| self.expression_certainly_refused(argument))
+            })
         })
     }
 
