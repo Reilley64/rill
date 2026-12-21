@@ -589,7 +589,7 @@ fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
 }
 
 const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 3] = [
-    ("01-basics.rill", "10:10"),
+    ("01-basics.rill", "13:10"),
     ("21-diagnostics/expect-failures.rill", "15:8"),
     ("21-diagnostics/locations.rill", "3:9"),
 ];

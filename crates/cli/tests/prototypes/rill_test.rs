@@ -127,24 +127,24 @@ fn t10_an_expectation_calling_a_function_with_a_bitwise_and_is_r0605_at_its_site
 }
 
 #[test]
-fn t10_an_expectation_calling_a_function_with_a_match_is_r0605_at_the_match_and_nothing_runs() {
-    let workspace = Workspace::new("test-unsupported-match");
+fn t10_an_expectation_calling_a_function_with_a_match_passes_under_rill_test() {
+    let workspace = Workspace::new("test-match-expectation");
     let source = format!(
         "{LOG}log(\"startup\");\nfunction pick(n: i32): i32 {{\n  return match (n) {{\n    0 => 1,\n    _ => 2,\n  }};\n}}\nexpect pick(0) == 1;\n"
     );
     let entry = workspace.entry("main.rill", &source);
     let before = workspace.files();
     let identity = workspace.identity(&entry);
-    let line = source.lines().nth(3).unwrap();
-    let column = line.find("match").unwrap() + 1;
-    workspace.assert_unsupported_shape(
-        &workspace.rill(&["test", &entry]),
-        &identity,
-        (4, column),
-        (line, "match (n) {"),
+    let output = workspace.rill(&["test", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let report = stderr(&output);
+    assert!(
+        report.contains(&format!("{identity}:9:8: pass")),
+        "{report}"
     );
-    assert_eq!(workspace.files(), before);
     workspace.assert_no_scratch();
+    assert_eq!(workspace.files(), before);
 }
 
 #[test]

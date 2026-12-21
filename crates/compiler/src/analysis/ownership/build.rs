@@ -361,6 +361,7 @@ enum LoweringForm {
     Borrow,
     DerefScalar,
     DerefOther,
+    IfExpression,
     MatchExpression,
     ListLiteral,
     TupleMembers,
@@ -1386,6 +1387,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 | LoweringForm::Borrow
                 | LoweringForm::DerefScalar
                 | LoweringForm::DerefOther
+                | LoweringForm::IfExpression
                 | LoweringForm::MatchExpression
                 | LoweringForm::ListLiteral
                 | LoweringForm::TupleMembers
@@ -1427,6 +1429,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 Some(LoweringForm::DerefScalar)
             }
             NodeKind::Prefix("*") => Some(LoweringForm::DerefOther),
+            NodeKind::IfExpression => Some(LoweringForm::IfExpression),
             NodeKind::Match => Some(LoweringForm::MatchExpression),
             NodeKind::Bracket if matches!(facts.data, Some(DataExpression::List { .. })) => {
                 Some(LoweringForm::ListLiteral)
@@ -3721,6 +3724,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 };
                 let descriptor = self.bool_deref_descriptor_slot(node, path)?;
                 Action::CopyThrough { descriptor, into }
+            }
+            LoweringForm::IfExpression => {
+                let into = into.ok_or(Stop::Pending(node))?;
+                let (cond, yes_expr, no_expr) = match syntax.children.as_slice() {
+                    [cond, yes_expr, no_expr] => (*cond, *yes_expr, *no_expr),
+                    _ => return Err(Stop::Pending(node)),
+                };
+                let yes = self.expression(yes_expr, Some(into), next, depth + 1)?;
+                let no = self.expression(no_expr, Some(into), next, depth + 1)?;
+                return self.condition(cond, yes, no, depth + 1);
             }
             LoweringForm::MatchExpression => {
                 return self.match_expression(node, facts, into, next, depth + 1);

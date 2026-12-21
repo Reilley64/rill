@@ -186,6 +186,66 @@ fn if05_literal_false_condition() {
 }
 
 #[test]
+fn if06_if_expression_as_a_value() {
+    let test = "if06_if_expression_as_a_value";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let flag: bool = true;\nlet v = if (flag) 1i32 else 2i32;\nif (v == 1) {{ log(\"one\"); }} else {{ log(\"two\"); }}\nlog(\"done\");\n"
+        ),
+        b"one\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let flag: bool = false;\nlet v = if (flag) 1i32 else 2i32;\nif (v == 1) {{ log(\"one\"); }} else {{ log(\"two\"); }}\nlog(\"done\");\n"
+        ),
+        b"two\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function pick(flag: bool): i32 {{ return if (flag) 1 else 2; }}\nlet v = pick(false);\nif (v == 1) {{ log(\"one\"); }} else {{ log(\"two\"); }}\nlog(\"done\");\n"
+        ),
+        b"two\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(flag: bool): i32 { return if (flag) 1 else 2; }\nexpect pick(true) == 1;\nexpect pick(false) == 2;\n",
+    );
+}
+
+#[test]
+fn if07_if_expression_on_a_literal_condition() {
+    let test = "if07_if_expression_on_a_literal_condition";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let v = if (true) 7i32 else 8i32;\nif (v == 7) {{ log(\"seven\"); }} else {{ log(\"eight\"); }}\nlog(\"done\");\n"
+        ),
+        b"seven\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let v = if (false) 7i32 else 8i32;\nif (v == 7) {{ log(\"seven\"); }} else {{ log(\"eight\"); }}\nlog(\"done\");\n"
+        ),
+        b"eight\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function pick(): i32 {{ return if (true) 7 else 8; }}\nlet v = pick();\nif (v == 7) {{ log(\"seven\"); }} else {{ log(\"eight\"); }}\nlog(\"done\");\n"
+        ),
+        b"seven\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function seven(): i32 { return if (true) 7 else 8; }\nfunction eight(): i32 { return if (false) 7 else 8; }\nexpect seven() == 7;\nexpect eight() == 8;\n",
+    );
+}
+
+#[test]
 fn if08_bool_local_and_call_conditions() {
     let test = "if08_bool_local_and_call_conditions";
     assert_startup(
