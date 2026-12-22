@@ -515,3 +515,95 @@ fn a_loop_that_sums_one_to_ten_with_compound_assignment_returns_fifty_five() {
         "function sum_to(n: i32): i32 { let mut total: i32 = 0; let mut i: i32 = 1; while (i <= n) { total += i; i += 1; } return total; }\nexpect sum_to(10) == 55;\n",
     );
 }
+
+#[test]
+fn a_negated_call_condition_runs() {
+    let test = "a_negated_call_condition_runs";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function g(a: i32): bool {{ return true; }}\nlet x = 1i32;\nif (g(-x)) {{ log(\"yes\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function g(a: i32): bool {{ return true; }}\nfunction mark(x: i32): void {{ if (g(-x)) {{ log(\"yes\"); }} }}\nmark(1);\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function g(a: i32): bool { return true; }\nfunction pick(x: i32): i32 { if (g(-x)) { return 1; } return 2; }\nexpect pick(3) == 1;\n",
+    );
+}
+
+#[test]
+fn a_negated_compound_operand_runs() {
+    let test = "a_negated_compound_operand_runs";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let y = 2i32;\nlet mut x = 1i32;\nx += -y;\nif (x == -1) {{ log(\"neg\"); }}\nlog(\"done\");\n"
+        ),
+        b"neg\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function add_neg(y: i32): i32 {{ let mut x = 1i32; x += -y; return x; }}\nif (add_neg(2) == -1) {{ log(\"neg\"); }}\nlog(\"done\");\n"
+        ),
+        b"neg\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function add_neg(y: i32): i32 { let mut x = 1i32; x += -y; return x; }\nexpect add_neg(2) == -1;\n",
+    );
+}
+
+#[test]
+fn a_bool_equality_condition_runs() {
+    let test = "a_bool_equality_condition_runs";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let p: bool = true;\nlet q: bool = true;\nif (p == q) {{ log(\"yes\"); }} else {{ log(\"no\"); }}\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function mark(): void {{ let p: bool = true; let q: bool = true; if (p == q) {{ log(\"yes\"); }} }}\nmark();\nlog(\"done\");\n"
+        ),
+        b"yes\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(): i32 { let p: bool = true; let q: bool = false; if (p == q) { return 1; } return 2; }\nexpect pick() == 2;\n",
+    );
+}
+
+#[test]
+fn a_bool_inequality_loop_runs() {
+    let test = "a_bool_inequality_loop_runs";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let p: bool = true;\nlet q: bool = false;\nlet mut n = 0i32;\nwhile (p != q) {{ n += 1i32; if (n == 3i32) {{ break; }} }}\nif (n == 3i32) {{ log(\"three\"); }}\nlog(\"done\");\n"
+        ),
+        b"three\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function count(): i32 {{ let p: bool = true; let q: bool = false; let mut n = 0i32; while (p != q) {{ n += 1i32; if (n == 3i32) {{ break; }} }} return n; }}\nif (count() == 3) {{ log(\"three\"); }}\nlog(\"done\");\n"
+        ),
+        b"three\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function count(): i32 { let p: bool = true; let q: bool = false; let mut n = 0i32; while (p != q) { n += 1i32; if (n == 3i32) { break; } } return n; }\nexpect count() == 3;\n",
+    );
+}
