@@ -185,6 +185,7 @@ pub(super) fn transfer<'a, 'g>(
             scalars::checked_i32_arithmetic(frame, step, state, budget)?
         }
         Action::NegateI32 { .. } => scalars::negate_i32(frame, step, state, budget)?,
+        Action::NotBool { .. } => scalars::not_bool(frame, step, state, budget)?,
         Action::EqualI32 { .. }
         | Action::NotEqualI32 { .. }
         | Action::LessI32 { .. }

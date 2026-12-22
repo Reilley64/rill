@@ -254,6 +254,7 @@ fn liveness(
                 ([Some(left), Some(right)], Some(into))
             }
             Action::NegateI32 { operand, into } => use_one(Some(operand), Some(into)),
+            Action::NotBool { operand, into } => use_one(Some(operand), Some(into)),
             Action::EqualI32 { left, right, into }
             | Action::NotEqualI32 { left, right, into }
             | Action::LessI32 { left, right, into }

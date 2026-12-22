@@ -70,6 +70,7 @@ declare_shapes! {
     CheckedDivI32,
     CheckedRemI32,
     NegateI32,
+    NotBool = "Reverse a bool value: the result is true exactly where the operand is false.",
     EqualI32,
     TestVariant,
     TakePayload = "Move the payload of an enum's first variant into a place.",
@@ -1128,6 +1129,9 @@ fn operation<'g>(
         }
         Operation::NegateI32 { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NegateI32)
+        }
+        Operation::NotBool { operand, into } => {
+            (plain(operand) && plain(into)).then_some(Shape::NotBool)
         }
         Operation::Install { target, incoming } => (plain(target)
             && plain(incoming)

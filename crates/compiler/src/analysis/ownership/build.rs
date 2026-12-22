@@ -354,7 +354,8 @@ enum LoweringForm {
     Arithmetic,
     Negate,
     Comparison,
-    Conjunction,
+    NotBool,
+    BoolLogic,
     IndexRead,
     Template,
     Value,
@@ -1381,7 +1382,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 | LoweringForm::Arithmetic
                 | LoweringForm::Negate
                 | LoweringForm::Comparison
-                | LoweringForm::Conjunction
+                | LoweringForm::NotBool
+                | LoweringForm::BoolLogic
                 | LoweringForm::Template
                 | LoweringForm::Value
                 | LoweringForm::Borrow
@@ -1418,9 +1420,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 Some(LoweringForm::Comparison)
             }
-            NodeKind::Binary("&&") if facts.i32_equality_conjunction => {
-                Some(LoweringForm::Conjunction)
-            }
+            NodeKind::Prefix("!") if facts.not_bool => Some(LoweringForm::NotBool),
+            NodeKind::Binary("&&" | "||") if facts.bool_logic => Some(LoweringForm::BoolLogic),
             NodeKind::Index => Some(LoweringForm::IndexRead),
             NodeKind::Template => Some(LoweringForm::Template),
             NodeKind::ValueReference => Some(LoweringForm::Value),
@@ -3168,14 +3169,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(node));
         }
         let named_slot = match self.lowered_form(shape) {
-            Some(LoweringForm::Literal) | Some(LoweringForm::Comparison) => true,
+            Some(
+                LoweringForm::Literal
+                | LoweringForm::Comparison
+                | LoweringForm::NotBool
+                | LoweringForm::BoolLogic,
+            ) => true,
             Some(LoweringForm::CallForm) => !self.call_arguments_certainly_refused(shape),
             Some(
                 LoweringForm::ProjectionRead
                 | LoweringForm::Grouped
                 | LoweringForm::Arithmetic
                 | LoweringForm::Negate
-                | LoweringForm::Conjunction
                 | LoweringForm::IndexRead
                 | LoweringForm::Template
                 | LoweringForm::Value
@@ -3590,8 +3595,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             LoweringForm::Comparison => {
                 return self.i32_equality(node, into, next, depth);
             }
-            LoweringForm::Conjunction => {
-                return self.i32_equality_conjunction(node, into, next, depth);
+            LoweringForm::NotBool => {
+                return self.not_bool(node, facts, into, next, depth);
+            }
+            LoweringForm::BoolLogic => {
+                return self.bool_logic(node, into, next, depth);
             }
             LoweringForm::IndexRead => return self.read_list_i32(node, facts, into, next, depth),
             LoweringForm::Template => {

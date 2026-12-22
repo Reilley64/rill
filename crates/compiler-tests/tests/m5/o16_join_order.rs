@@ -193,21 +193,18 @@ const ADMITTED: &[Admitted] = &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
             ("EqualI32 goto 3", "pair[0] == 13i32"),
-            ("None branch 4 5", "pair[0] == 13i32"),
-            ("None goto 6", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("None goto 7", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("Copy goto 8", "pair[1]"),
-            ("Initialize goto 9", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("Initialize goto 10", "29i32"),
+            ("None branch 4 5", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Copy goto 6", "pair[1]"),
             (
-                "Cleanup goto 11",
+                "Cleanup goto 7",
                 "{ let ok = pair[0] == 13i32 && pair[1] == 29i32; }",
             ),
-            ("EqualI32 goto 9", "pair[1] == 29i32"),
-            ("Initialize goto 12", "true"),
-            ("Export goto 13", "return true;"),
+            ("Initialize goto 8", "29i32"),
+            ("Initialize goto 9", "true"),
+            ("EqualI32 goto 5", "pair[1] == 29i32"),
+            ("Export goto 10", "return true;"),
             (
-                "Cleanup goto 14",
+                "Cleanup goto 11",
                 "{ { let ok = pair[0] == 13i32 && pair[1] == 29i32; } return true; }",
             ),
             (
@@ -226,21 +223,18 @@ const ADMITTED: &[Admitted] = &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
             ("EqualI32 goto 3", "pair[0] == 13i32"),
-            ("None branch 4 5", "pair[0] == 13i32"),
-            ("None goto 6", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("None goto 7", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("Copy goto 8", "pair[1]"),
-            ("Initialize goto 9", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("Initialize goto 10", "29i32"),
-            ("Copy goto 11", "ok"),
-            ("EqualI32 goto 9", "pair[1] == 29i32"),
-            ("Export goto 12", "return ok;"),
+            ("None branch 4 5", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Copy goto 6", "pair[1]"),
+            ("Copy goto 7", "ok"),
+            ("Initialize goto 8", "29i32"),
+            ("Export goto 9", "return ok;"),
+            ("EqualI32 goto 5", "pair[1] == 29i32"),
             (
-                "Cleanup goto 13",
+                "Cleanup goto 10",
                 "{ let ok = pair[0] == 13i32 && pair[1] == 29i32; return ok; }",
             ),
             (
-                "Cleanup goto 14",
+                "Cleanup goto 11",
                 "{ let ok = pair[0] == 13i32 && pair[1] == 29i32; return ok; }",
             ),
             (
@@ -259,21 +253,18 @@ const ADMITTED: &[Admitted] = &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
             ("EqualI32 goto 3", "pair[0] == 13i32"),
-            ("None branch 4 5", "pair[0] == 13i32"),
-            ("None goto 6", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("None goto 7", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("Copy goto 8", "pair[1]"),
-            ("Initialize goto 9", "pair[0] == 13i32 && pair[1] == 29i32"),
-            ("Initialize goto 10", "29i32"),
+            ("None branch 4 5", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Copy goto 6", "pair[1]"),
             (
-                "Export goto 11",
+                "Export goto 7",
                 "return pair[0] == 13i32 && pair[1] == 29i32;",
             ),
-            ("EqualI32 goto 9", "pair[1] == 29i32"),
+            ("Initialize goto 8", "29i32"),
             (
-                "Cleanup goto 12",
+                "Cleanup goto 9",
                 "{ return pair[0] == 13i32 && pair[1] == 29i32; }",
             ),
+            ("EqualI32 goto 5", "pair[1] == 29i32"),
             (
                 "None return",
                 "{ return pair[0] == 13i32 && pair[1] == 29i32; }",
@@ -305,21 +296,18 @@ const ADMITTED: &[Admitted] = &[
             ("Initialize goto 1", "13i32"),
             ("Copy goto 2", "pair[0]"),
             ("EqualI32 goto 3", "13i32 == pair[0]"),
-            ("None branch 4 5", "13i32 == pair[0]"),
-            ("None goto 6", "13i32 == pair[0] && 29i32 == pair[1]"),
-            ("None goto 7", "13i32 == pair[0] && 29i32 == pair[1]"),
-            ("Initialize goto 8", "29i32"),
-            ("Initialize goto 9", "13i32 == pair[0] && 29i32 == pair[1]"),
-            ("Copy goto 10", "pair[1]"),
+            ("None branch 4 5", "13i32 == pair[0] && 29i32 == pair[1]"),
+            ("Initialize goto 6", "29i32"),
             (
-                "Export goto 11",
+                "Export goto 7",
                 "return 13i32 == pair[0] && 29i32 == pair[1];",
             ),
-            ("EqualI32 goto 9", "29i32 == pair[1]"),
+            ("Copy goto 8", "pair[1]"),
             (
-                "Cleanup goto 12",
+                "Cleanup goto 9",
                 "{ return 13i32 == pair[0] && 29i32 == pair[1]; }",
             ),
+            ("EqualI32 goto 5", "29i32 == pair[1]"),
             (
                 "None return",
                 "{ return 13i32 == pair[0] && 29i32 == pair[1]; }",
@@ -336,30 +324,21 @@ const ADMITTED: &[Admitted] = &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
             ("EqualI32 goto 3", "pair[0] == 13i32"),
-            ("None branch 4 5", "((pair[0] == 13i32))"),
             (
-                "None goto 6",
+                "None branch 4 5",
                 "((pair[0] == 13i32)) && ((pair[1] == 29i32))",
             ),
+            ("Copy goto 6", "pair[1]"),
             (
-                "None goto 7",
-                "((pair[0] == 13i32)) && ((pair[1] == 29i32))",
-            ),
-            ("Copy goto 8", "pair[1]"),
-            (
-                "Initialize goto 9",
-                "((pair[0] == 13i32)) && ((pair[1] == 29i32))",
-            ),
-            ("Initialize goto 10", "29i32"),
-            (
-                "Export goto 11",
+                "Export goto 7",
                 "return ((pair[0] == 13i32)) && ((pair[1] == 29i32));",
             ),
-            ("EqualI32 goto 9", "pair[1] == 29i32"),
+            ("Initialize goto 8", "29i32"),
             (
-                "Cleanup goto 12",
+                "Cleanup goto 9",
                 "{ return ((pair[0] == 13i32)) && ((pair[1] == 29i32)); }",
             ),
+            ("EqualI32 goto 5", "pair[1] == 29i32"),
             (
                 "None return",
                 "{ return ((pair[0] == 13i32)) && ((pair[1] == 29i32)); }",
@@ -376,30 +355,21 @@ const ADMITTED: &[Admitted] = &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
             ("EqualI32 goto 3", "(pair[0]) == (13i32)"),
-            ("None branch 4 5", "(pair[0]) == (13i32)"),
             (
-                "None goto 6",
+                "None branch 4 5",
                 "(pair[0]) == (13i32) && (pair[1]) == (29i32)",
             ),
+            ("Copy goto 6", "pair[1]"),
             (
-                "None goto 7",
-                "(pair[0]) == (13i32) && (pair[1]) == (29i32)",
-            ),
-            ("Copy goto 8", "pair[1]"),
-            (
-                "Initialize goto 9",
-                "(pair[0]) == (13i32) && (pair[1]) == (29i32)",
-            ),
-            ("Initialize goto 10", "29i32"),
-            (
-                "Export goto 11",
+                "Export goto 7",
                 "return (pair[0]) == (13i32) && (pair[1]) == (29i32);",
             ),
-            ("EqualI32 goto 9", "(pair[1]) == (29i32)"),
+            ("Initialize goto 8", "29i32"),
             (
-                "Cleanup goto 12",
+                "Cleanup goto 9",
                 "{ return (pair[0]) == (13i32) && (pair[1]) == (29i32); }",
             ),
+            ("EqualI32 goto 5", "(pair[1]) == (29i32)"),
             (
                 "None return",
                 "{ return (pair[0]) == (13i32) && (pair[1]) == (29i32); }",
@@ -443,18 +413,15 @@ const ADMITTED: &[Admitted] = &[
             ("CheckedI32Add goto 1", "a + b"),
             ("Initialize goto 2", "13i32"),
             ("EqualI32 goto 3", "a + b == 13i32"),
-            ("None branch 4 5", "a + b == 13i32"),
-            ("None goto 6", "a + b == 13i32 && a * 2i32 == b"),
-            ("None goto 7", "a + b == 13i32 && a * 2i32 == b"),
-            ("CheckedI32Multiply goto 8", "a * 2i32"),
-            ("Initialize goto 9", "a + b == 13i32 && a * 2i32 == b"),
-            ("Copy goto 10", "b"),
-            ("Export goto 11", "return a + b == 13i32 && a * 2i32 == b;"),
-            ("EqualI32 goto 9", "a * 2i32 == b"),
+            ("None branch 4 5", "a + b == 13i32 && a * 2i32 == b"),
+            ("CheckedI32Multiply goto 6", "a * 2i32"),
+            ("Export goto 7", "return a + b == 13i32 && a * 2i32 == b;"),
+            ("Copy goto 8", "b"),
             (
-                "Cleanup goto 12",
+                "Cleanup goto 9",
                 "{ return a + b == 13i32 && a * 2i32 == b; }",
             ),
+            ("EqualI32 goto 5", "a * 2i32 == b"),
             ("None return", "{ return a + b == 13i32 && a * 2i32 == b; }"),
         ],
     },
@@ -468,21 +435,18 @@ const ADMITTED: &[Admitted] = &[
             ("Call goto 1", "seven()"),
             ("Initialize goto 2", "7i32"),
             ("EqualI32 goto 3", "seven() == 7i32"),
-            ("None branch 4 5", "seven() == 7i32"),
-            ("None goto 6", "seven() == 7i32 && seven() == 8i32"),
-            ("None goto 7", "seven() == 7i32 && seven() == 8i32"),
-            ("Call goto 8", "seven()"),
-            ("Initialize goto 9", "seven() == 7i32 && seven() == 8i32"),
-            ("Initialize goto 10", "8i32"),
+            ("None branch 4 5", "seven() == 7i32 && seven() == 8i32"),
+            ("Call goto 6", "seven()"),
             (
-                "Export goto 11",
+                "Export goto 7",
                 "return seven() == 7i32 && seven() == 8i32;",
             ),
-            ("EqualI32 goto 9", "seven() == 8i32"),
+            ("Initialize goto 8", "8i32"),
             (
                 "None return",
                 "{ return seven() == 7i32 && seven() == 8i32; }",
             ),
+            ("EqualI32 goto 5", "seven() == 8i32"),
         ],
     },
     Admitted {
@@ -852,7 +816,7 @@ fn check_order_mir(mir: &Mir<'_>) {
             ("Copy", "pair[0]"),
             ("Initialize", "13i32"),
             ("EqualI32", "pair[0] == 13i32"),
-            ("None", "pair[0] == 13i32"),
+            ("None", WHOLE),
         ])
     );
     let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) = terminator else {
@@ -866,7 +830,6 @@ fn check_order_mir(mir: &Mir<'_>) {
         pairs(
             &[
                 &[
-                    ("None", WHOLE),
                     ("Copy", "pair[1]"),
                     ("Initialize", "29i32"),
                     ("EqualI32", "pair[1] == 29i32"),
@@ -878,10 +841,7 @@ fn check_order_mir(mir: &Mir<'_>) {
     );
     let (skipped, end) = walk(mir, no);
     assert!(matches!(end, Terminator::Return));
-    assert_eq!(
-        squash(skipped),
-        pairs(&[&[("None", WHOLE), ("Initialize", WHOLE)][..], &tail].concat())
-    );
+    assert_eq!(squash(skipped), pairs(&tail));
 }
 
 fn each(
@@ -1222,14 +1182,11 @@ fn grouped_operands_add_depth_not_operations() {
                     "Initialize",
                     "EqualI32",
                     "None",
-                    "None",
-                    "None",
                     "Copy",
-                    "Initialize",
-                    "Initialize",
                     "Export",
-                    "EqualI32",
+                    "Initialize",
                     "Cleanup",
+                    "EqualI32",
                     "None"
                 ]
                 .iter()

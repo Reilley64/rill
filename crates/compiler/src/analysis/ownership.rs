@@ -770,6 +770,10 @@ pub enum Operation<'g> {
         operand: Place<'g>,
         into: Place<'g>,
     },
+    NotBool {
+        operand: Place<'g>,
+        into: Place<'g>,
+    },
     EqualI32 {
         left: Place<'g>,
         right: Place<'g>,
@@ -2806,6 +2810,10 @@ enum Action<'g> {
         into: Slot,
     },
     NegateI32 {
+        operand: Slot,
+        into: Slot,
+    },
+    NotBool {
         operand: Slot,
         into: Slot,
     },
