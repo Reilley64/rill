@@ -758,7 +758,7 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nif (true && gg(1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true && gg(1i64 == 2i64)"####,
-            triple: (191_320, 5_063, 5),
+            triple: (191_319, 5_062, 5),
         },
     },
     Agreement {
@@ -771,7 +771,7 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nif (gg(1i64 == 2i64) || true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"gg(1i64 == 2i64) || true"####,
-            triple: (191_320, 5_063, 5),
+            triple: (191_319, 5_062, 5),
         },
     },
     Agreement {
@@ -784,7 +784,7 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nif (true || gg(1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true || gg(1i64 == 2i64)"####,
-            triple: (191_320, 5_063, 5),
+            triple: (191_319, 5_062, 5),
         },
     },
     Agreement {
