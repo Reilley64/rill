@@ -39,11 +39,6 @@ MATRICES = (
             "BL4": "`||` is not yet admitted",
             "BL5": "`||` is not yet admitted",
             "TP10": "a skipped operand is not yet admitted",
-            "PL1": "the slice's forms are not yet all admitted",
-            "PL2": "the slice's forms are not yet all admitted",
-            "PL3": "the slice's forms are not yet all admitted",
-            "PR1": "the run case already works, but no test named after the row is written yet",
-            "PR2": "the slice's scope is not yet admitted",
         },
     ),
 )

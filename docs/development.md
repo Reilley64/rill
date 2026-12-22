@@ -43,7 +43,7 @@ The root Cargo workspace is private. Its crates are implementation boundaries, n
 
 The CLI's default `llvm` feature selects `codegen-llvm`, which depends on inkwell and links the static LLVM prefix that `setup:llvm` installs. Fast checks and `build:scaffold` disable that feature, so the compiler and every LLVM-free check stay outside that dependency graph.
 
-The first scaffold checks manifest dependency direction; the names alone do not prove semantic reuse. The compiler, IDE and LSP currently provide boundaries and analysis, not implemented product behavior. The backend lowers the programs the compilable-program rule admits, which is M6 slice 1's constructs only, and `rill build` and `rill run` link them with the host `cc`. Language algorithms, runtime mechanisms and production ABI work remain behind their existing gates. There are no placeholder Rill implementations in `stdlib/`.
+The first scaffold checks manifest dependency direction; the names alone do not prove semantic reuse. The compiler, IDE and LSP currently provide boundaries and analysis, not implemented product behavior. The backend lowers the programs the compilable-program rule admits; the admitted constructs grow with the M6 slices and each slice's acceptance-program case document (`docs/prototypes/`) inventories them, `rill build` and `rill run` link them with the host `cc`. Language algorithms, runtime mechanisms and production ABI work remain behind their existing gates. There are no placeholder Rill implementations in `stdlib/`.
 
 ## Task profiles and current status
 

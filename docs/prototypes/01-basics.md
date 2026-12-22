@@ -1,6 +1,6 @@
 # 01-basics case inventory
 
-Read the source in [`prototypes/01-basics.rill`](../../prototypes/01-basics.rill). It is the acceptance program of M6 slice 3 (ri-qlh.156), which the slice is to make pass: `rill run` prints `hello world` and exits 0, and `rill test` reports six passes. The program is Hello world, pure functions, recursion and top-level expectations; its source comments include expectation failures and rejections. The six expectations are `add(2, 3) == 5`, `add(-1, 1) == 0`, `add(0, 0) == 0`, `fib(0) == 0`, `fib(1) == 1` and `fib(10) == 55`; `add(-1, 1)` needs a negated literal and `fib` needs `match`, subtraction, a recursive call and an arithmetic call argument, so the program reaches the whole of the slice's scope.
+Read the source in [`prototypes/01-basics.rill`](../../prototypes/01-basics.rill). It is the acceptance program of M6 slice 3 (ri-qlh.156), which the slice makes pass: `rill run` prints `hello world` and exits 0, and `rill test` reports six passes. The program is Hello world, pure functions, recursion and top-level expectations; its source comments include expectation failures and rejections. The six expectations are `add(2, 3) == 5`, `add(-1, 1) == 0`, `add(0, 0) == 0`, `fib(0) == 0`, `fib(1) == 1` and `fib(10) == 55`; `add(-1, 1)` needs a negated literal and `fib` needs `match`, subtraction, a recursive call and an arithmetic call argument, so the program reaches the whole of the slice's scope.
 
 ## Cases
 
