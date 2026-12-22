@@ -539,6 +539,42 @@ fn a_generic_function_call_exits_one_with_r0605_and_its_span() {
 }
 
 #[test]
+fn a_propagate_operand_of_boolean_and_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("propagate-and-refusal");
+    let output = installation.check(
+        "import std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let x = true; let v = b()? && x; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlet v = drive();\n",
+    );
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (3, 52),
+        (
+            "function f(): Option<bool> { let x = true; let v = b()? && x; return Option.Some(v); }",
+            "b()? && x",
+        ),
+    );
+}
+
+#[test]
+fn a_propagate_operand_of_boolean_not_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("propagate-not-refusal");
+    let output = installation.check(
+        "import std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let v = !(b()?); return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlet v = drive();\n",
+    );
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (3, 38),
+        (
+            "function f(): Option<bool> { let v = !(b()?); return Option.Some(v); }",
+            "!(b()?)",
+        ),
+    );
+}
+
+#[test]
 fn a_supported_expectation_exits_zero_with_no_report() {
     let installation = Installation::stage("supported-expectation");
     let output =

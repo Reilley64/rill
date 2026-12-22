@@ -2575,7 +2575,7 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
     }
 }
 
-const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 5] = [
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 7] = [
     (
         "record-construction",
         "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
@@ -2606,6 +2606,18 @@ const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 5] = [
         3,
         "f(1i32)",
     ),
+    (
+        "propagate-and",
+        "import std::log;\nimport std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let x = true; let v = b()? && x; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
+        4,
+        "b()? && x",
+    ),
+    (
+        "propagate-not",
+        "import std::log;\nimport std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let v = !(b()?); return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
+        4,
+        "!(b()?)",
+    ),
 ];
 
 fn assert_refused_everywhere(cases: &[(&str, &str, usize, &str)]) {
@@ -2635,4 +2647,15 @@ fn assert_refused_everywhere(cases: &[(&str, &str, usize, &str)]) {
 #[test]
 fn what_the_scalar_forms_do_not_admit_is_r0605_at_its_site_from_check_build_and_run_alike() {
     assert_refused_everywhere(&STILL_UNSUPPORTED);
+}
+
+#[test]
+fn a_call_of_an_option_returning_function_is_refused_so_an_i32_propagation_in_its_body_is_not_judged()
+ {
+    assert_refused_everywhere(&[(
+        "option-call-edge",
+        "import std::log;\nimport std::option::Option;\nfunction g(): Option<i32> { return Option.Some(7i32); }\nfunction f(): Option<i32> { let x = 1i32; let v = x + g()?; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
+        5,
+        "f()",
+    )]);
 }
