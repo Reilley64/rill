@@ -13,6 +13,10 @@ enum Position {
         operator: LogicOperator,
     },
     NotOperand,
+    NestedOperand {
+        inner: NestedForm,
+        outer: NestedSlot,
+    },
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -25,6 +29,22 @@ enum LogicSide {
 enum LogicOperator {
     And,
     Or,
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum NestedForm {
+    Not,
+    And,
+    Or,
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum NestedSlot {
+    Logic {
+        side: LogicSide,
+        operator: LogicOperator,
+    },
+    Not,
 }
 
 enum Outcome {
@@ -1663,6 +1683,423 @@ const AGREEMENTS: &[Agreement] = &[
             reason: "a closure is not a bool operand",
         },
     },
+    Agreement {
+        name: "a nested negation left conjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let b: bool = true;\nif ((!b) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_123, 5_165, 7)),
+    },
+    Agreement {
+        name: "a nested negation right conjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let b: bool = true;\nif (true && (!b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_133, 5_169, 7)),
+    },
+    Agreement {
+        name: "a nested negation left disjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let b: bool = true;\nif ((!b) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_123, 5_165, 7)),
+    },
+    Agreement {
+        name: "a nested negation right disjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let b: bool = true;\nif (true || (!b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_133, 5_169, 7)),
+    },
+    Agreement {
+        name: "a nested negation negation operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Not,
+        },
+        source: "let b: bool = true;\nlet v: bool = !(!b);",
+        outcome: Outcome::Checked((190_820, 5_093, 6)),
+    },
+    Agreement {
+        name: "a nested conjunction left conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif ((a && b) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_475, 5_216, 7)),
+    },
+    Agreement {
+        name: "a nested conjunction right conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif (true && (a && b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_491, 5_222, 7)),
+    },
+    Agreement {
+        name: "a nested conjunction left disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif ((a && b) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_475, 5_216, 7)),
+    },
+    Agreement {
+        name: "a nested conjunction right disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif (true || (a && b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_491, 5_222, 7)),
+    },
+    Agreement {
+        name: "a nested conjunction negation operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Not,
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nlet v: bool = !(a && b);",
+        outcome: Outcome::Checked((191_181, 5_146, 6)),
+    },
+    Agreement {
+        name: "a nested disjunction left conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif ((a || b) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_475, 5_216, 7)),
+    },
+    Agreement {
+        name: "a nested disjunction right conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif (true && (a || b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_491, 5_222, 7)),
+    },
+    Agreement {
+        name: "a nested disjunction left disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif ((a || b) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_475, 5_216, 7)),
+    },
+    Agreement {
+        name: "a nested disjunction right disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nif (true || (a || b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_491, 5_222, 7)),
+    },
+    Agreement {
+        name: "a nested disjunction negation operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Not,
+        },
+        source: "let a: bool = true;\nlet b: bool = true;\nlet v: bool = !(a || b);",
+        outcome: Outcome::Checked((191_181, 5_146, 6)),
+    },
+    Agreement {
+        name: "a refused nested negation left conjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "if (!(1i64 == 2i64) && true) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"!(1i64 == 2i64) && true"####,
+            triple: (190_732, 4_987, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested negation right conjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "if (true && !(1i64 == 2i64)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true && !(1i64 == 2i64)"####,
+            triple: (190_732, 4_987, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested negation left disjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "if (!(1i64 == 2i64) || true) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"!(1i64 == 2i64) || true"####,
+            triple: (190_732, 4_987, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested negation right disjunction operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "if (true || !(1i64 == 2i64)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true || !(1i64 == 2i64)"####,
+            triple: (190_732, 4_987, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested negation negation operand",
+        form: "NotBool",
+        position: Position::NestedOperand {
+            inner: NestedForm::Not,
+            outer: NestedSlot::Not,
+        },
+        source: "let v: bool = !(!(1i64 == 2i64));",
+        outcome: Outcome::Incomplete {
+            blocked: r####"!(!(1i64 == 2i64))"####,
+            triple: (190_601, 4_983, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested conjunction left conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let b: bool = true;\nif ((b && 1i64 == 2i64) && true) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"(b && 1i64 == 2i64) && true"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested conjunction right conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let b: bool = true;\nif (true && (b && 1i64 == 2i64)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true && (b && 1i64 == 2i64)"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested conjunction left disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let b: bool = true;\nif ((b && 1i64 == 2i64) || true) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"(b && 1i64 == 2i64) || true"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested conjunction right disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let b: bool = true;\nif (true || (b && 1i64 == 2i64)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true || (b && 1i64 == 2i64)"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested conjunction negation operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::And,
+            outer: NestedSlot::Not,
+        },
+        source: "let b: bool = true;\nlet v: bool = !(b && 1i64 == 2i64);",
+        outcome: Outcome::Incomplete {
+            blocked: r####"!(b && 1i64 == 2i64)"####,
+            triple: (190_797, 4_991, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested disjunction left conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let b: bool = true;\nif ((1i64 == 2i64 || b) && true) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"(1i64 == 2i64 || b) && true"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested disjunction right conjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::And,
+            },
+        },
+        source: "let b: bool = true;\nif (true && (1i64 == 2i64 || b)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true && (1i64 == 2i64 || b)"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested disjunction left disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let b: bool = true;\nif ((1i64 == 2i64 || b) || true) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"(1i64 == 2i64 || b) || true"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested disjunction right disjunction operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::Or,
+            },
+        },
+        source: "let b: bool = true;\nif (true || (1i64 == 2i64 || b)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true || (1i64 == 2i64 || b)"####,
+            triple: (190_992, 4_998, 5),
+        },
+    },
+    Agreement {
+        name: "a refused nested disjunction negation operand",
+        form: "BoolLogic",
+        position: Position::NestedOperand {
+            inner: NestedForm::Or,
+            outer: NestedSlot::Not,
+        },
+        source: "let b: bool = true;\nlet v: bool = !(1i64 == 2i64 || b);",
+        outcome: Outcome::Incomplete {
+            blocked: r####"!(1i64 == 2i64 || b)"####,
+            triple: (190_797, 4_991, 5),
+        },
+    },
 ];
 
 fn lowering_form_variants() -> BTreeSet<String> {
@@ -1776,6 +2213,62 @@ fn the_agreement_table_holds_one_entry_per_lowering_form_variant() {
                     "{form}: a checked operand of one slot obliges a checked operand of every slot"
                 );
             }
+        }
+    }
+    let nested_inners = [
+        ("negation", NestedForm::Not),
+        ("conjunction", NestedForm::And),
+        ("disjunction", NestedForm::Or),
+    ];
+    let nested_slots = [
+        (
+            "left && operand",
+            NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::And,
+            },
+        ),
+        (
+            "right && operand",
+            NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::And,
+            },
+        ),
+        (
+            "left || operand",
+            NestedSlot::Logic {
+                side: LogicSide::Left,
+                operator: LogicOperator::Or,
+            },
+        ),
+        (
+            "right || operand",
+            NestedSlot::Logic {
+                side: LogicSide::Right,
+                operator: LogicOperator::Or,
+            },
+        ),
+        ("negation operand", NestedSlot::Not),
+    ];
+    for (inner_name, inner) in nested_inners {
+        for (outer_name, outer) in nested_slots {
+            let at = |outcome_holds: fn(&Outcome) -> bool| {
+                AGREEMENTS.iter().any(|entry| {
+                    matches!(
+                        &entry.position,
+                        Position::NestedOperand { inner: i, outer: o } if *i == inner && *o == outer
+                    ) && outcome_holds(&entry.outcome)
+                })
+            };
+            assert!(
+                at(|outcome| matches!(outcome, Outcome::Checked(_))),
+                "the table must hold an admitted nested {inner_name} as the {outer_name}"
+            );
+            assert!(
+                at(|outcome| matches!(outcome, Outcome::Incomplete { .. })),
+                "the table must hold a blocked nested {inner_name} as the {outer_name}"
+            );
         }
     }
 }
