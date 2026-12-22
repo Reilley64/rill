@@ -1362,8 +1362,8 @@ fn refused_negations_keep_their_parent_caps_and_blockers() {
         (
             "not-i64-eq-grouped",
             "!((1i64 == 2i64))",
-            (1871, 12, 3),
-            (190_676, 4_988, 5),
+            (1873, 13, 3),
+            (190_738, 4_989, 5),
         ),
         (
             "not-index-eq",
@@ -1422,7 +1422,14 @@ fn a_refused_negation_at_startup_keeps_its_parent_cap_and_blocker() {
                 stats((190_673, 4_989, 5)),
                 format!("{context}: graph"),
             );
-            let (_exact, short) = limits(whole.statistics());
+            let (exact, short) = limits(whole.statistics());
+            assert_eq!(
+                analyze_ownership(receipt, exact)
+                    .expect_finished("the ownership run finishes")
+                    .statistics(),
+                whole.statistics(),
+                "{context}"
+            );
             for short in short {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
             }
@@ -1451,44 +1458,76 @@ fn a_refused_negation_at_startup_keeps_its_parent_cap_and_blocker() {
 
 #[test]
 fn negation_grouped_variants_add_depth_not_operations() {
-    let source = "function bare(b: bool): bool { return !b; }\nfunction grouped(b: bool): bool { return !((b)); }";
+    let admitted = "function bare(b: bool): bool { return !b; }\nfunction grouped(b: bool): bool { return !((b)); }";
+    let refused = "function bare(): bool { return !(1i64 == 2i64); }\nfunction grouped(): bool { return !((1i64 == 2i64)); }";
     each(
         "o16_join_order::negation_grouped_variants_add_depth_not_operations",
-        &[("negation-grouped", source.to_string())],
+        &[
+            ("refused", refused.to_string()),
+            ("admitted", admitted.to_string()),
+        ],
         |context, module, receipt| {
+            if context.starts_with("admitted") {
+                let bare = root_query(receipt, module, "bare", AnalysisLimits::default());
+                let grouped = root_query(receipt, module, "grouped", AnalysisLimits::default());
+                assert_eq!(bare.completion(), Completion::Checked, "{context}");
+                assert_eq!(grouped.completion(), Completion::Checked, "{context}");
+                let names = |report: &Report<'_>| {
+                    report
+                        .mir()
+                        .unwrap()
+                        .blocks
+                        .iter()
+                        .map(|step| kind(&step.operation))
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(names(&bare), names(&grouped), "{context}");
+                assert!(
+                    grouped.statistics().max_depth > bare.statistics().max_depth,
+                    "{context}"
+                );
+                replay_caps(
+                    context,
+                    receipt,
+                    module,
+                    "bare",
+                    (2032, 97, 4),
+                    (191_499, 5_160, 6),
+                );
+                replay_caps(
+                    context,
+                    receipt,
+                    module,
+                    "grouped",
+                    (2034, 97, 6),
+                    (191_499, 5_160, 6),
+                );
+                return;
+            }
             let bare = root_query(receipt, module, "bare", AnalysisLimits::default());
             let grouped = root_query(receipt, module, "grouped", AnalysisLimits::default());
-            assert_eq!(bare.completion(), Completion::Checked, "{context}");
-            assert_eq!(grouped.completion(), Completion::Checked, "{context}");
-            let names = |report: &Report<'_>| {
-                report
-                    .mir()
-                    .unwrap()
-                    .blocks
-                    .iter()
-                    .map(|step| kind(&step.operation))
-                    .collect::<Vec<_>>()
-            };
-            assert_eq!(names(&bare), names(&grouped), "{context}");
-            assert!(
-                grouped.statistics().max_depth > bare.statistics().max_depth,
+            for (target, blocked) in [(&bare, "!(1i64 == 2i64)"), (&grouped, "!((1i64 == 2i64))")] {
+                assert_eq!(target.completion(), Completion::Incomplete, "{context}");
+                assert!(target.mir().is_none(), "{context}");
+                assert_eq!(
+                    target.blocked_at().unwrap().span.bytes(),
+                    blocked.as_bytes(),
+                    "{context}"
+                );
+            }
+            assert_eq!(
+                bare.statistics().max_depth,
+                grouped.statistics().max_depth,
                 "{context}"
             );
-            replay_caps(
-                context,
-                receipt,
-                module,
-                "bare",
-                (2032, 97, 4),
-                (191_499, 5_160, 6),
-            );
+            replay_caps(context, receipt, module, "bare", (1889, 21, 3), (191_383, 5_005, 5));
             replay_caps(
                 context,
                 receipt,
                 module,
                 "grouped",
-                (2034, 97, 6),
-                (191_499, 5_160, 6),
+                (1889, 21, 3),
+                (191_383, 5_005, 5),
             );
         },
     );
