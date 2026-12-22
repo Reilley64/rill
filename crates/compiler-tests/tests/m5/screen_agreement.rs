@@ -241,6 +241,16 @@ const AGREEMENTS: &[Agreement] = &[
         pinned_at: Some((191_542, 5_238, 9)),
     },
     Agreement {
+        name: "a dereference conjunction operand",
+        source: "let b: bool = true;\nlet p = &b;\nif (*p && true) { let y = 1i32; }",
+        pinned_at: Some((191_290, 5_176, 5)),
+    },
+    Agreement {
+        name: "a match with guard conjunction operand",
+        source: "if ((match (5i32) { 5 if true => true, _ => false }) && true) { let y = 1i32; }",
+        pinned_at: Some((191_711, 5_477, 10)),
+    },
+    Agreement {
         name: "a local right conjunction operand",
         source: "let b: bool = true;\nif (true && b) { let y = 1i32; }",
         pinned_at: Some((190_938, 5_128, 5)),
