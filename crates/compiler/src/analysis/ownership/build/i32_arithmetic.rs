@@ -626,6 +626,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let [operand] = *syntax[node].children.as_slice() else {
             return Err(pending);
         };
+        if self.expression_certainly_refused(operand) {
+            return Err(pending);
+        }
         let (operand, operand_depth) = self.ungroup_expression_at(operand, depth + 1)?;
         let slot = self.allocate_slot((node, &facts.ty), true, StorageCleanup::Unlowered, None)?;
         let pc = self.emit(

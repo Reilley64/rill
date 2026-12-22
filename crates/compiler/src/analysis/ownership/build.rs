@@ -3169,12 +3169,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(node));
         }
         let named_slot = match self.lowered_form(shape) {
-            Some(
-                LoweringForm::Literal
-                | LoweringForm::Comparison
-                | LoweringForm::NotBool
-                | LoweringForm::BoolLogic,
-            ) => true,
+            Some(LoweringForm::Literal | LoweringForm::Comparison | LoweringForm::BoolLogic) => {
+                true
+            }
+            Some(LoweringForm::NotBool) => self.module.syntax.nodes[shape]
+                .children
+                .first()
+                .is_some_and(|operand| !self.expression_certainly_refused(*operand)),
             Some(LoweringForm::CallForm) => !self.call_arguments_certainly_refused(shape),
             Some(
                 LoweringForm::ProjectionRead
