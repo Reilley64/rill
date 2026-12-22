@@ -2602,8 +2602,8 @@ const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 7] = [
     ),
     (
         "generic-call",
-        "import std::log;\nfunction f<T>(x: T): T { return x; }\nlet v = f(1i32);\n",
-        3,
+        "import std::log;\nfunction f<T>(x: T): T { return x; }\nlog(\"ran\");\nlet v = f(1i32);\n",
+        4,
         "f(1i32)",
     ),
     (
