@@ -54,8 +54,8 @@ prototypes/20-stacks-recursion.rill	run	SourceRejected:R0400:import has no publi
 prototypes/20-stacks-recursion.rill	test	SourceRejected:R0400:import has no public target:spawnWithStack	-	-	-	-	-	-	7
 prototypes/21-diagnostics/empty.rill	run	ok	Checked	2	0	0	0	ok	A
 prototypes/21-diagnostics/empty.rill	test	ok	Checked	2	0	0	0	ok	A
-prototypes/21-diagnostics/expect-failures.rill	run	ok	Checked	3	3	0	0	-	B
-prototypes/21-diagnostics/expect-failures.rill	test	ok	Checked	3	3	0	0	-	B
+prototypes/21-diagnostics/expect-failures.rill	run	ok	Checked	4	2	0	0	-	B
+prototypes/21-diagnostics/expect-failures.rill	test	ok	Checked	4	2	0	0	-	B
 prototypes/21-diagnostics/locations.rill	run	ok	Checked	2	1	0	0	-	A
 prototypes/21-diagnostics/locations.rill	test	ok	Checked	2	1	0	0	-	A
 prototypes/21-diagnostics/valid.rill	run	ok	Incomplete	-	-	-	-	-	A

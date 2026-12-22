@@ -8,6 +8,7 @@ type Triple = (usize, usize, usize);
 enum Position {
     Operand,
     Argument,
+    LogicOperand,
 }
 
 enum Outcome {
@@ -83,7 +84,7 @@ const AGREEMENTS: &[Agreement] = &[
     },
     Agreement {
         name: "a conjunction operand",
-        form: "Conjunction",
+        form: "BoolLogic",
         position: Position::Operand,
         source: "let x = 1i32;\nlet mut y = 1i32;\ny += x == 1i32 && x == 2i32;",
         outcome: Outcome::NoReceipt {
@@ -226,6 +227,33 @@ const AGREEMENTS: &[Agreement] = &[
         outcome: Outcome::Checked((191_448, 5_217, 5)),
     },
     Agreement {
+        name: "a negation compound-assignment operand",
+        form: "NotBool",
+        position: Position::Operand,
+        source: "let b: bool = true;\nlet mut x = 1i32;\nx += !b;",
+        outcome: Outcome::NoReceipt {
+            reason: "a bool is not an i32 additive operand",
+        },
+    },
+    Agreement {
+        name: "a conjunction compound-assignment operand",
+        form: "BoolLogic",
+        position: Position::Operand,
+        source: "let a: bool = true;\nlet b: bool = true;\nlet mut x = 1i32;\nx += a && b;",
+        outcome: Outcome::NoReceipt {
+            reason: "a bool is not an i32 additive operand",
+        },
+    },
+    Agreement {
+        name: "a disjunction compound-assignment operand",
+        form: "BoolLogic",
+        position: Position::Operand,
+        source: "let a: bool = true;\nlet b: bool = true;\nlet mut x = 1i32;\nx += a || b;",
+        outcome: Outcome::NoReceipt {
+            reason: "a bool is not an i32 additive operand",
+        },
+    },
+    Agreement {
         name: "a literal call-condition argument",
         form: "Literal",
         position: Position::Argument,
@@ -275,11 +303,11 @@ const AGREEMENTS: &[Agreement] = &[
         outcome: Outcome::Checked((191_798, 5_289, 7)),
     },
     Agreement {
-        name: "a conjunction call-condition argument",
-        form: "Conjunction",
+        name: "an equality conjunction call-condition argument",
+        form: "BoolLogic",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet x = 1i32;\nlet y = 2i32;\nif (gb(x == 1i32 && y == 2i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_784, 5_638, 8)),
+        outcome: Outcome::Checked((192_587, 5_522, 8)),
     },
     Agreement {
         name: "an index read call-condition argument",
@@ -415,6 +443,125 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function g(a: i32): bool { return true; }\nfunction h(a: i32): i32 { return a; }\nlet x = 1i32;\nif (g(x |> h)) { let y = 1i32; }",
         outcome: Outcome::Checked((192_375, 5_324, 8)),
     },
+    Agreement {
+        name: "a negation call-condition argument",
+        form: "NotBool",
+        position: Position::Argument,
+        source: "function gb(a: bool): bool { return a; }\nlet b: bool = true;\nif (gb(!b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_722, 5_246, 7)),
+    },
+    Agreement {
+        name: "a conjunction call-condition argument",
+        form: "BoolLogic",
+        position: Position::Argument,
+        source: "function gb(a: bool): bool { return a; }\nlet a: bool = true;\nlet b: bool = true;\nif (gb(a && b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((192_091, 5_304, 7)),
+    },
+    Agreement {
+        name: "a disjunction call-condition argument",
+        form: "BoolLogic",
+        position: Position::Argument,
+        source: "function gb(a: bool): bool { return a; }\nlet a: bool = true;\nlet b: bool = true;\nif (gb(a || b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((192_091, 5_304, 7)),
+    },
+    Agreement {
+        name: "a literal conjunction operand",
+        form: "Literal",
+        position: Position::LogicOperand,
+        source: "if (true && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_631, 5_067, 5)),
+    },
+    Agreement {
+        name: "a local conjunction operand",
+        form: "Value",
+        position: Position::LogicOperand,
+        source: "let b: bool = true;\nif (b && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_928, 5_124, 5)),
+    },
+    Agreement {
+        name: "a projection conjunction operand",
+        form: "ProjectionRead",
+        position: Position::LogicOperand,
+        source: "type P = { f: bool };\nlet p = P { f: true };\nif (p.f && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_485, 5_223, 5)),
+    },
+    Agreement {
+        name: "a call conjunction operand",
+        form: "CallForm",
+        position: Position::LogicOperand,
+        source: "function gb(a: bool): bool { return a; }\nif (gb(true) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_470, 5_181, 7)),
+    },
+    Agreement {
+        name: "a comparison conjunction operand",
+        form: "Comparison",
+        position: Position::LogicOperand,
+        source: "let mut x = 1i32;\nif (x == 1i32 && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_136, 5_208, 6)),
+    },
+    Agreement {
+        name: "a negation conjunction operand",
+        form: "NotBool",
+        position: Position::LogicOperand,
+        source: "let b: bool = true;\nif (!b && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_059, 5_164, 6)),
+    },
+    Agreement {
+        name: "a nested conjunction operand",
+        form: "BoolLogic",
+        position: Position::LogicOperand,
+        source: "let a: bool = true;\nlet b: bool = true;\nif (a && b && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_411, 5_215, 6)),
+    },
+    Agreement {
+        name: "a grouped conjunction operand",
+        form: "Grouped",
+        position: Position::LogicOperand,
+        source: "let b: bool = true;\nif ((b) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_992, 5_125, 6)),
+    },
+    Agreement {
+        name: "an if expression conjunction operand",
+        form: "IfExpression",
+        position: Position::LogicOperand,
+        source: "let flag: bool = true;\nif ((if (flag) true else false) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_252, 5_171, 8)),
+    },
+    Agreement {
+        name: "a match on bool conjunction operand",
+        form: "MatchExpression",
+        position: Position::LogicOperand,
+        source: "let flag: bool = true;\nif ((match (flag) { true => true, false => false, _ => false }) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_542, 5_238, 9)),
+    },
+    Agreement {
+        name: "a dereference conjunction operand",
+        form: "DerefScalar",
+        position: Position::LogicOperand,
+        source: "let b: bool = true;\nlet p = &b;\nif (*p && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_290, 5_176, 5)),
+    },
+    Agreement {
+        name: "a match with guard conjunction operand",
+        form: "MatchExpression",
+        position: Position::LogicOperand,
+        source: "if ((match (5i32) { 5 if true => true, _ => false }) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_711, 5_477, 10)),
+    },
+    Agreement {
+        name: "a local right conjunction operand",
+        form: "Value",
+        position: Position::LogicOperand,
+        source: "let b: bool = true;\nif (true && b) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_938, 5_128, 5)),
+    },
+    Agreement {
+        name: "a local disjunction operand",
+        form: "Value",
+        position: Position::LogicOperand,
+        source: "let b: bool = true;\nif (b || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_928, 5_124, 5)),
+    },
 ];
 
 fn lowering_form_variants() -> BTreeSet<String> {
@@ -522,6 +669,35 @@ fn the_screens_agree_with_the_lowering_on_every_admitted_first_level_form() {
             let owned = analyze_ownership(&receipt, caps)
                 .expect_finished(&format!("{} keeps its 9067a293 cap", entry.name));
             crate::limit::assert_triple(&owned, triple, entry.name);
+            let measured = owned.statistics();
+            let exact = AnalysisLimits {
+                max_work: measured.work,
+                max_entries: measured.entries,
+                max_depth: measured.max_depth,
+            };
+            for short in [
+                exact.max_work.checked_sub(1).map(|work| AnalysisLimits {
+                    max_work: work,
+                    ..exact
+                }),
+                exact
+                    .max_entries
+                    .checked_sub(1)
+                    .map(|entries| AnalysisLimits {
+                        max_entries: entries,
+                        ..exact
+                    }),
+                exact.max_depth.checked_sub(1).map(|depth| AnalysisLimits {
+                    max_depth: depth,
+                    ..exact
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let limited = analyze_ownership(&receipt, short);
+                crate::limit::assert_graph_limit(&limited);
+            }
             let module = graph
                 .modules()
                 .iter()

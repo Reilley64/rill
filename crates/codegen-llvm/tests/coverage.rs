@@ -173,6 +173,16 @@ fn programs() -> Vec<Program> {
             stderr: "panic: attempt to divide by zero\n",
             covers: &[Shape::InstallScalar],
         },
+        Program {
+            test: "a_negated_bool_gates_a_trap_on_its_result",
+            source: format!(
+                "{LOG}log(\"before\");\nlet no = !false;\nif (no) {{ let z = 1i32 / 0i32; }}\nlog(\"after\");\n"
+            ),
+            status: 101,
+            stdout: "before\n",
+            stderr: "panic: attempt to divide by zero\n",
+            covers: &[Shape::NotBool],
+        },
     ]
 }
 
@@ -314,6 +324,11 @@ fn a_generic_function_is_lowered_once_per_type_argument() {
     };
     assert_eq!(symbols(b".function<string>"), 2, "keep and relay at string");
     assert_eq!(symbols(b".function<&string>"), 1, "keep at a view");
+}
+
+#[test]
+fn a_negated_bool_gates_a_trap_on_its_result() {
+    lowers("a_negated_bool_gates_a_trap_on_its_result");
 }
 
 #[test]

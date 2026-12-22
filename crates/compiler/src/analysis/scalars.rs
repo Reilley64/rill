@@ -146,7 +146,8 @@ pub struct ExpressionFacts<'g> {
     pub(in crate::analysis) bounded_i32_arithmetic: bool,
     pub(in crate::analysis) i32_equality: bool,
     pub(in crate::analysis) bool_equality: bool,
-    pub(in crate::analysis) i32_equality_conjunction: bool,
+    pub(in crate::analysis) bool_logic: bool,
+    pub(in crate::analysis) not_bool: bool,
 }
 pub use core::{
     ErrorConstruction, Propagation, PropagationError, PropagationTarget, RetainedError, Wrapping,
@@ -3059,8 +3060,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                         ),
                         i32_equality: i32_comparison(node),
                         bool_equality: bool_comparison(node),
-                        i32_equality_conjunction: module.syntax.nodes[node].kind
-                            == NodeKind::Binary("&&")
+                        bool_logic: (module.syntax.nodes[node].kind == NodeKind::Binary("&&")
+                            || module.syntax.nodes[node].kind == NodeKind::Binary("||"))
                             && primitive_name(ty) == Some("bool")
                             && module.syntax.nodes[node].children.len() == 2
                             && module.syntax.nodes[node].children.iter().all(|&child| {
@@ -3068,10 +3069,24 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 while module.syntax.nodes[operand].kind == NodeKind::Group {
                                     operand = module.syntax.nodes[operand].children[0];
                                 }
-                                inference.slots.get(&operand).is_some_and(|slot| {
-                                    slot.ty.as_ref().and_then(primitive_name) == Some("bool")
-                                }) && i32_comparison(operand)
+                                module.syntax.nodes[operand].kind != NodeKind::Propagate
+                                    && inference.slots.get(&operand).is_some_and(|slot| {
+                                        slot.ty.as_ref().and_then(primitive_name) == Some("bool")
+                                    })
                             }),
+                        not_bool: module.syntax.nodes[node].kind == NodeKind::Prefix("!")
+                            && primitive_name(ty) == Some("bool")
+                            && module.syntax.nodes[node].children.len() == 1
+                            && {
+                                let mut operand = module.syntax.nodes[node].children[0];
+                                while module.syntax.nodes[operand].kind == NodeKind::Group {
+                                    operand = module.syntax.nodes[operand].children[0];
+                                }
+                                module.syntax.nodes[operand].kind != NodeKind::Propagate
+                                    && inference.slots.get(&operand).is_some_and(|slot| {
+                                        slot.ty.as_ref().and_then(primitive_name) == Some("bool")
+                                    })
+                            },
                     }),
                 };
                 if premise.is_some_and(|p| p.has_conversion()) {

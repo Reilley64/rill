@@ -736,8 +736,8 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                 crate::limit::assert_graph_limit(&analyze_ownership(&receipt, before_o16));
                 assert_old_graph_cap(&receipt, (223_111, 7_811, 10));
                 let graph_cost = Statistics {
-                    work: 223_474,
-                    entries: 7_872,
+                    work: 223_246,
+                    entries: 7_739,
                     max_depth: 10,
                 };
                 let (limit, short) = budget_caps(graph_cost);

@@ -11,7 +11,7 @@ alias	normal	main.rill#Expectation@2303	cb5f17a2c030e80b
 alias	normal	main.rill#Function:convertAndShow	b43bef2b271c9980
 alias	normal	main.rill#Function:inspectMapped	9a7639a3a27fddfc
 alias	normal	main.rill#Function:joined	71af0b64f6b756dd
-alias	normal	main.rill#Function:joinedOrder	0e96080eb8a9df16
+alias	normal	main.rill#Function:joinedOrder	165c5b7cd610ccd7
 alias	normal	main.rill#Function:listLifecycle	1bfca46da86210da
 alias	normal	main.rill#Function:mapSuccess	1d8ac3633d07335b
 alias	normal	main.rill#Function:parse	5135b0a27032022d
@@ -35,7 +35,7 @@ alias	test	main.rill#Expectation@2303	cb5f17a2c030e80b
 alias	test	main.rill#Function:convertAndShow	b43bef2b271c9980
 alias	test	main.rill#Function:inspectMapped	9a7639a3a27fddfc
 alias	test	main.rill#Function:joined	71af0b64f6b756dd
-alias	test	main.rill#Function:joinedOrder	0e96080eb8a9df16
+alias	test	main.rill#Function:joinedOrder	165c5b7cd610ccd7
 alias	test	main.rill#Function:listLifecycle	1bfca46da86210da
 alias	test	main.rill#Function:mapSuccess	1d8ac3633d07335b
 alias	test	main.rill#Function:parse	5135b0a27032022d
@@ -683,7 +683,7 @@ retaining-rc	normal	main.rill#Function:badCall	8d7d1652530de28d
 retaining-rc	normal	main.rill#Function:badLoop	b47942ceabb0dee9
 retaining-rc	normal	main.rill#Function:breakOnly	9c481a5894deaa75
 retaining-rc	normal	main.rill#Function:callerOfNestedBody	f5ae9b0c357e6e9b
-retaining-rc	normal	main.rill#Function:computedOuter	92a28447fe030b42
+retaining-rc	normal	main.rill#Function:computedOuter	a6d716a02b1827d1
 retaining-rc	normal	main.rill#Function:constantCaller	9107a4a8c43244b4
 retaining-rc	normal	main.rill#Function:constantOuter	4185c3d26053b1f8
 retaining-rc	normal	main.rill#Function:deeper	9dd1ea88383aac53
@@ -720,7 +720,7 @@ retaining-rc	test	main.rill#Function:badCall	8d7d1652530de28d
 retaining-rc	test	main.rill#Function:badLoop	b47942ceabb0dee9
 retaining-rc	test	main.rill#Function:breakOnly	9c481a5894deaa75
 retaining-rc	test	main.rill#Function:callerOfNestedBody	f5ae9b0c357e6e9b
-retaining-rc	test	main.rill#Function:computedOuter	92a28447fe030b42
+retaining-rc	test	main.rill#Function:computedOuter	a6d716a02b1827d1
 retaining-rc	test	main.rill#Function:constantCaller	9107a4a8c43244b4
 retaining-rc	test	main.rill#Function:constantOuter	4185c3d26053b1f8
 retaining-rc	test	main.rill#Function:deeper	9dd1ea88383aac53
@@ -775,7 +775,7 @@ shared	normal	main.rill#Expectation@2279	b0657b666d008cf4
 shared	normal	main.rill#Function:convertAndShow	b43bef2b271c9980
 shared	normal	main.rill#Function:inspectMapped	9a7639a3a27fddfc
 shared	normal	main.rill#Function:joined	9a35ef50b33c178f
-shared	normal	main.rill#Function:joinedOrder	c9a3999c4ec34f23
+shared	normal	main.rill#Function:joinedOrder	24fcc40f17ad6bc3
 shared	normal	main.rill#Function:listLifecycle	1bfca46da86210da
 shared	normal	main.rill#Function:mapSuccess	1d8ac3633d07335b
 shared	normal	main.rill#Function:parse	5135b0a27032022d
@@ -799,7 +799,7 @@ shared	test	main.rill#Expectation@2279	b0657b666d008cf4
 shared	test	main.rill#Function:convertAndShow	b43bef2b271c9980
 shared	test	main.rill#Function:inspectMapped	9a7639a3a27fddfc
 shared	test	main.rill#Function:joined	9a35ef50b33c178f
-shared	test	main.rill#Function:joinedOrder	c9a3999c4ec34f23
+shared	test	main.rill#Function:joinedOrder	24fcc40f17ad6bc3
 shared	test	main.rill#Function:listLifecycle	1bfca46da86210da
 shared	test	main.rill#Function:mapSuccess	1d8ac3633d07335b
 shared	test	main.rill#Function:parse	5135b0a27032022d
