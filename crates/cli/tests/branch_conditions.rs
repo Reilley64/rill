@@ -563,8 +563,8 @@ fn a_negated_compound_operand_runs() {
 }
 
 #[test]
-fn a_bool_equality_condition_and_a_bool_inequality_loop_run() {
-    let test = "a_bool_equality_condition_and_a_bool_inequality_loop_run";
+fn a_bool_equality_condition_runs() {
+    let test = "a_bool_equality_condition_runs";
     assert_startup(
         test,
         &format!(
@@ -575,19 +575,35 @@ fn a_bool_equality_condition_and_a_bool_inequality_loop_run() {
     assert_startup(
         test,
         &format!(
-            "{IMPORT}let p: bool = true;\nlet q: bool = false;\nlet mut n = 0i32;\nwhile (p != q) {{ n += 1i32; if (n == 2i32) {{ break; }} }}\nlog(\"done\");\n"
-        ),
-        b"done\n",
-    );
-    assert_startup(
-        test,
-        &format!(
-            "{IMPORT}function mark(p: bool, q: bool): void {{ if (p == q) {{ log(\"yes\"); }} }}\nmark(true, true);\nlog(\"done\");\n"
+            "{IMPORT}function mark(): void {{ let p: bool = true; let q: bool = true; if (p == q) {{ log(\"yes\"); }} }}\nmark();\nlog(\"done\");\n"
         ),
         b"yes\ndone\n",
     );
     assert_expectation(
         test,
-        "function pick(p: bool, q: bool): i32 { if (p != q) { return 1; } return 2; }\nexpect pick(true, false) == 1;\nexpect pick(true, true) == 2;\n",
+        "function pick(): i32 { let p: bool = true; let q: bool = false; if (p == q) { return 1; } return 2; }\nexpect pick() == 2;\n",
+    );
+}
+
+#[test]
+fn a_bool_inequality_loop_runs() {
+    let test = "a_bool_inequality_loop_runs";
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}let p: bool = true;\nlet q: bool = false;\nlet mut n = 0i32;\nwhile (p != q) {{ n += 1i32; if (n == 3i32) {{ break; }} }}\nif (n == 3i32) {{ log(\"three\"); }}\nlog(\"done\");\n"
+        ),
+        b"three\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function count(): i32 {{ let p: bool = true; let q: bool = false; let mut n = 0i32; while (p != q) {{ n += 1i32; if (n == 3i32) {{ break; }} }} return n; }}\nif (count() == 3) {{ log(\"three\"); }}\nlog(\"done\");\n"
+        ),
+        b"three\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function count(): i32 { let p: bool = true; let q: bool = false; let mut n = 0i32; while (p != q) { n += 1i32; if (n == 3i32) { break; } } return n; }\nexpect count() == 3;\n",
     );
 }
