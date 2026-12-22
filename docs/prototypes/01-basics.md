@@ -6,7 +6,7 @@ Read the source in [`prototypes/01-basics.rill`](../../prototypes/01-basics.rill
 
 The table is the slice's case inventory: one row per operator, trap and control form, the families of section 9 of the fact sheet (`~/.t3/evidence/rill/ci-87i44/slice3-facts.md`, probed on main `5631532d`). It is registered in `MATRICES` of `tools/row_tests.py` with the tests directory `crates/cli`, so every row's test is a `crates/cli` test that runs the real `rill` binary, named after the row (planner decision D1, comment on ri-qlh.156). A row is pending until the ticket that owns it removes the pending mark in the commit that adds its test.
 
-A ? operand is outside slice 3, and no program in this slice can run a ?. A bool-payload ? is refused at its own site in !, &&, ||, bool comparisons and conditions. An i32-payload ? is not refused at the operator: the program is refused at the call of the Option-returning function, and the body beyond that call is not judged in this slice. The slice that admits Option-returning calls from scalar code is ri-qlh.167.
+A `?` operand is outside slice 3, and no program in this slice can run a `?`. A bool-payload `?` is refused at its own site in `!`, `&&`, `||`, bool comparisons and conditions. An i32-payload `?` is not refused at the operator: the program is refused at the call of the Option-returning function, and the body beyond that call is not judged in this slice. Slice 5 takes up `?` in scalar operands (ri-qlh.167).
 
 | Row | What it shows | Ticket |
 | --- | --- | --- |
