@@ -614,7 +614,11 @@ fn bool_logic_refused_callers_are_measured_at_their_new_figures() {
     let test = "assignment_metering::bool_logic_refused_callers_are_measured_at_their_new_figures";
     installed(test, |request| {
         for caller in BOOL_LOGIC_REFUSED_CALLERS {
-            fs::write(&request.entry, format!("{}\n{}\n", super::IMPORTS, caller.source)).unwrap();
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, caller.source),
+            )
+            .unwrap();
             let graph = loader::load_installed(InstalledRequest {
                 test_mode: false,
                 ..request.clone()
@@ -640,10 +644,15 @@ fn bool_logic_refused_callers_are_measured_at_their_new_figures() {
                 .collect();
             assert!(!roots.is_empty(), "{}", caller.name);
             // Check that at least one root is Incomplete with the expected blocker
-            let incomplete_roots: Vec<_> = roots.iter()
+            let incomplete_roots: Vec<_> = roots
+                .iter()
                 .filter(|root| root.ordinary_completion() == Completion::Incomplete)
                 .collect();
-            assert!(!incomplete_roots.is_empty(), "{}: no Incomplete roots", caller.name);
+            assert!(
+                !incomplete_roots.is_empty(),
+                "{}: no Incomplete roots",
+                caller.name
+            );
             for root in incomplete_roots {
                 assert_eq!(
                     root.blocked_at().unwrap().span.bytes(),
@@ -663,21 +672,23 @@ struct CallFormRefusedCaller {
     blocked: &'static str,
 }
 
-const CALL_FORM_REFUSED_CALLERS: &[CallFormRefusedCaller] = &[
-    CallFormRefusedCaller {
-        name: "if condition with a refused not-argument call",
-        source: "function gb(b: bool): bool { return b; }\nfunction f(a: u64): bool { if (gb(!(a == 2u64))) { return true; } return false; }",
-        figure: (191_790, 5_086, 6),
-        blocked: "!(a == 2u64)",
-    },
-];
+const CALL_FORM_REFUSED_CALLERS: &[CallFormRefusedCaller] = &[CallFormRefusedCaller {
+    name: "if condition with a refused not-argument call",
+    source: "function gb(b: bool): bool { return b; }\nfunction f(a: u64): bool { if (gb(!(a == 2u64))) { return true; } return false; }",
+    figure: (191_790, 5_086, 6),
+    blocked: "!(a == 2u64)",
+}];
 
 #[test]
 fn call_form_refused_caller_is_measured_at_its_new_figure() {
     let test = "assignment_metering::call_form_refused_caller_is_measured_at_its_new_figure";
     installed(test, |request| {
         for caller in CALL_FORM_REFUSED_CALLERS {
-            fs::write(&request.entry, format!("{}\n{}\n", super::IMPORTS, caller.source)).unwrap();
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, caller.source),
+            )
+            .unwrap();
             let graph = loader::load_installed(InstalledRequest {
                 test_mode: false,
                 ..request.clone()
@@ -702,16 +713,162 @@ fn call_form_refused_caller_is_measured_at_its_new_figure() {
                 .filter(|root| root.site().module == &module.key)
                 .collect();
             assert!(!roots.is_empty(), "{}", caller.name);
-            let incomplete_roots: Vec<_> = roots.iter()
+            let incomplete_roots: Vec<_> = roots
+                .iter()
                 .filter(|root| root.ordinary_completion() == Completion::Incomplete)
                 .collect();
-            assert!(!incomplete_roots.is_empty(), "{}: no Incomplete roots", caller.name);
+            assert!(
+                !incomplete_roots.is_empty(),
+                "{}: no Incomplete roots",
+                caller.name
+            );
             for root in incomplete_roots {
                 assert_eq!(
                     root.blocked_at().unwrap().span.bytes(),
                     caller.blocked.as_bytes(),
                     "{}",
                     caller.name
+                );
+            }
+        }
+    });
+}
+
+struct BoolLogicControlFlow {
+    name: &'static str,
+    source: &'static str,
+    parent: Triple,
+    blocked: &'static str,
+}
+
+const BOOL_LOGIC_CONTROL_FLOWS: &[BoolLogicControlFlow] = &[
+    BoolLogicControlFlow {
+        name: "if condition with refused conjunction",
+        source: "function f(input: List<i32>): bool { if ((&input)[0u64] == 13i32 && true) { return true; } return false; }",
+        parent: (191_400, 5_010, 5),
+        blocked: "(&input)[0u64] == 13i32 && true",
+    },
+    BoolLogicControlFlow {
+        name: "if condition with refused disjunction",
+        source: "function f(input: List<i32>): bool { if ((&input)[0u64] == 13i32 || true) { return true; } return false; }",
+        parent: (191_404, 5_011, 5),
+        blocked: "(&input)[0u64] == 13i32 || true",
+    },
+    BoolLogicControlFlow {
+        name: "while condition with refused conjunction",
+        source: "function f(input: List<i32>): bool { let mut go = true; while ((&input)[0u64] == 13i32 && true) { go = false; } return go; }",
+        parent: (191_604, 5_024, 5),
+        blocked: "(&input)[0u64] == 13i32 && true",
+    },
+    BoolLogicControlFlow {
+        name: "nested not with refused inner",
+        source: "function f(): bool { return !(!(1i64 == 2i64)); }",
+        parent: (190_800, 4_990, 5),
+        blocked: "!(!(1i64 == 2i64))",
+    },
+    BoolLogicControlFlow {
+        name: "not with refused conjunction",
+        source: "function f(input: List<i32>): bool { return !((&input)[0u64] == 13i32 && true); }",
+        parent: (191_199, 5_002, 5),
+        blocked: "!((&input)[0u64] == 13i32 && true)",
+    },
+    BoolLogicControlFlow {
+        name: "conjunction over call with refused not-argument",
+        source: "function gb(b: bool): bool { return b; }\nfunction f(a: u64): bool { return gb(!(a == 2u64)) && true; }",
+        parent: (191_581, 5_074, 5),
+        blocked: "gb(!(a == 2u64)) && true",
+    },
+];
+
+#[test]
+fn bool_logic_control_flows_are_measured_at_their_parent_figures() {
+    let test = "assignment_metering::bool_logic_control_flows_are_measured_at_their_parent_figures";
+    installed(test, |request| {
+        for flow in BOOL_LOGIC_CONTROL_FLOWS {
+            fs::write(
+                &request.entry,
+                format!("{}\n{}\n", super::IMPORTS, flow.source),
+            )
+            .unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", flow.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let caps = AnalysisLimits {
+                max_work: flow.parent.0,
+                max_entries: flow.parent.1,
+                max_depth: flow.parent.2,
+            };
+            let owned = analyze_ownership(&receipt, caps)
+                .expect_finished(&format!("{} keeps its parent cap", flow.name));
+            crate::limit::assert_triple(&owned, flow.parent, flow.name);
+            let measured = owned.statistics();
+            let exact = AnalysisLimits {
+                max_work: measured.work,
+                max_entries: measured.entries,
+                max_depth: measured.max_depth,
+            };
+            for short in [
+                exact.max_work.checked_sub(1).map(|work| AnalysisLimits {
+                    max_work: work,
+                    ..exact
+                }),
+                exact
+                    .max_entries
+                    .checked_sub(1)
+                    .map(|entries| AnalysisLimits {
+                        max_entries: entries,
+                        ..exact
+                    }),
+                exact.max_depth.checked_sub(1).map(|depth| AnalysisLimits {
+                    max_depth: depth,
+                    ..exact
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let limited = analyze_ownership(&receipt, short);
+                crate::limit::assert_graph_limit(&limited);
+            }
+            assert_eq!(
+                owned.completion(),
+                GraphCompletion::Incomplete,
+                "{}",
+                flow.name
+            );
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{}", flow.name);
+            let incomplete_roots: Vec<_> = roots
+                .iter()
+                .filter(|root| root.ordinary_completion() == Completion::Incomplete)
+                .collect();
+            assert!(
+                !incomplete_roots.is_empty(),
+                "{}: no Incomplete roots",
+                flow.name
+            );
+            for root in incomplete_roots {
+                assert_eq!(
+                    root.blocked_at().unwrap().span.bytes(),
+                    flow.blocked.as_bytes(),
+                    "{}",
+                    flow.name
                 );
             }
         }
