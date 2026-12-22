@@ -487,6 +487,58 @@ fn an_unsupported_expectation_exits_one_with_r0605_and_its_span() {
 }
 
 #[test]
+fn a_shift_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("shift-refusal");
+    let output = installation.check("let n = 3i32 << 1;\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, 9),
+        ("let n = 3i32 << 1;", "3i32 << 1"),
+    );
+}
+
+#[test]
+fn a_u64_equality_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("u64-equality-refusal");
+    let output = installation.check("expect 1u64 == 1u64;\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, 8),
+        ("expect 1u64 == 1u64;", "1u64 == 1u64"),
+    );
+}
+
+#[test]
+fn a_string_equality_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("string-equality-refusal");
+    let output = installation.check("expect \"a\" == \"a\";\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, 8),
+        ("expect \"a\" == \"a\";", "\"a\" == \"a\""),
+    );
+}
+
+#[test]
+fn a_generic_function_call_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("generic-refusal");
+    let output = installation.check("function f<T>(x: T): T { return x; }\nlet v = f(1i32);\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (2, 9),
+        ("let v = f(1i32);", "f(1i32)"),
+    );
+}
+
+#[test]
 fn a_supported_expectation_exits_zero_with_no_report() {
     let installation = Installation::stage("supported-expectation");
     let output =

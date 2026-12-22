@@ -10,7 +10,7 @@ string-append-growth	run	ok	Checked	1	0	0	0	ok	1
 string-append-growth	test	ok	Checked	1	0	0	0	ok	1
 prototypes/00-hello.rill	run	ok	Checked	1	0	0	0	ok	1
 prototypes/00-hello.rill	test	ok	Checked	1	0	0	0	ok	1
-prototypes/01-basics.rill	run	ok	Checked	9	0	0	0	-	B
+prototypes/01-basics.rill	run	ok	Checked	9	0	0	0	ok	B
 prototypes/01-basics.rill	test	ok	Checked	9	0	0	0	ok	B
 prototypes/02-caused-by-errors.rill	run	ok	Incomplete	-	-	-	-	-	5
 prototypes/02-caused-by-errors.rill	test	ok	Incomplete	-	-	-	-	-	5
@@ -52,7 +52,7 @@ prototypes/19-clocks-cancellation.rill	run	SourceRejected:R0400:import has no pu
 prototypes/19-clocks-cancellation.rill	test	SourceRejected:R0400:import has no public target:SignedDuration	-	-	-	-	-	-	D: needs an OS source
 prototypes/20-stacks-recursion.rill	run	SourceRejected:R0400:import has no public target:spawnWithStack	-	-	-	-	-	-	7
 prototypes/20-stacks-recursion.rill	test	SourceRejected:R0400:import has no public target:spawnWithStack	-	-	-	-	-	-	7
-prototypes/21-diagnostics/empty.rill	run	ok	Checked	2	0	0	0	-	A
+prototypes/21-diagnostics/empty.rill	run	ok	Checked	2	0	0	0	ok	A
 prototypes/21-diagnostics/empty.rill	test	ok	Checked	2	0	0	0	ok	A
 prototypes/21-diagnostics/expect-failures.rill	run	ok	Checked	4	2	0	0	-	B
 prototypes/21-diagnostics/expect-failures.rill	test	ok	Checked	4	2	0	0	-	B
@@ -60,7 +60,7 @@ prototypes/21-diagnostics/locations.rill	run	ok	Checked	2	1	0	0	-	A
 prototypes/21-diagnostics/locations.rill	test	ok	Checked	2	1	0	0	-	A
 prototypes/21-diagnostics/valid.rill	run	ok	Incomplete	-	-	-	-	-	A
 prototypes/21-diagnostics/valid.rill	test	ok	Incomplete	-	-	-	-	-	A
-prototypes/21-diagnostics/warning.rill	run	ok	Checked	2	0	0	0	-	A
+prototypes/21-diagnostics/warning.rill	run	ok	Checked	2	0	0	0	ok	A
 prototypes/21-diagnostics/warning.rill	test	ok	Checked	2	0	0	0	ok	A
 prototypes/22-networking.rill	run	SourceRejected:R0400:import has no public target:import std::hash::hash;	-	-	-	-	-	-	E: touches a gated bridge
 prototypes/22-networking.rill	test	SourceRejected:R0400:import has no public target:import std::hash::hash;	-	-	-	-	-	-	E: touches a gated bridge
