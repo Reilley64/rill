@@ -57,9 +57,9 @@ const SIBLINGS: &[Sibling] = &[
     Sibling {
         label: "list-index-and",
         source: r####"function f(input: List<i32>): bool { return (&input)[0u64] == 13i32 && (&input)[1u64] == 29i32; }"####,
-        blocker: r####"(&input)[1u64] == 29i32"####,
-        targeted: (2039, 63, 4),
-        graph: (229713, 25956, 10),
+        blocker: r####"(&input)[0u64] == 13i32 && (&input)[1u64] == 29i32"####,
+        targeted: (2036, 63, 3),
+        graph: (229710, 25956, 10),
     },
     Sibling {
         label: "ref-pair",
@@ -1133,10 +1133,6 @@ fn old_bool_logic_sibling_caps_give_resource_limit() {
             "if",
             r####"function f(pair: [i32, i32]): bool { if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }"####,
         ),
-        (
-            "list-index-and",
-            r####"function f(input: List<i32>): bool { return (&input)[0u64] == 13i32 && (&input)[1u64] == 29i32; }"####,
-        ),
     ]
     .iter()
     .map(|(label, source)| (*label, format!("{JOINED}{source}")))
@@ -1147,7 +1143,6 @@ fn old_bool_logic_sibling_caps_give_resource_limit() {
         ("chain", (2426, 142, 3), (230521, 26035, 10)),
         ("while", (2388, 128, 4), (229942, 26021, 10)),
         ("if", (2399, 132, 5), (230073, 26025, 10)),
-        ("list-index-and", (2036, 63, 3), (229710, 25956, 10)),
     ];
     each(
         "o16_join_order::old_bool_logic_sibling_caps_give_resource_limit",
