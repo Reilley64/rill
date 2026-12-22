@@ -259,7 +259,12 @@ const PASSING: [(&str, &str, &str, &[u8]); 7] = [
         ACCEPTANCE_01_BASICS,
         b"hello world\n",
     ),
-    ("prototypes/21-diagnostics/empty.rill", "empty.rill", ACCEPTANCE_EMPTY, b""),
+    (
+        "prototypes/21-diagnostics/empty.rill",
+        "empty.rill",
+        ACCEPTANCE_EMPTY,
+        b"",
+    ),
     (
         "prototypes/21-diagnostics/warning.rill",
         "warning.rill",
