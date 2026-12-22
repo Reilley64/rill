@@ -1520,7 +1520,14 @@ fn negation_grouped_variants_add_depth_not_operations() {
                 grouped.statistics().max_depth,
                 "{context}"
             );
-            replay_caps(context, receipt, module, "bare", (1889, 21, 3), (191_383, 5_005, 5));
+            replay_caps(
+                context,
+                receipt,
+                module,
+                "bare",
+                (1889, 21, 3),
+                (191_383, 5_005, 5),
+            );
             replay_caps(
                 context,
                 receipt,
