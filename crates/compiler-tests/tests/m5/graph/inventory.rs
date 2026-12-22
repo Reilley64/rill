@@ -180,7 +180,7 @@ fn capture_cases() -> [Capture; 2] {
             main: format!("{BASELINE_MAIN}{JOIN}"),
             standard_modules: 18,
             typed: [515_387, 65_940, 12],
-            graph: [249_833, 27_653, 10],
+            graph: [249_605, 27_520, 10],
             pre_equality_graph: [243_206, 25_960, 10],
             before_o16_graph: Some([243_522, 26_094, 10]),
             app_roots: APP_SHARED,

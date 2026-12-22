@@ -1961,7 +1961,7 @@ expect joinedOrder();
 "#,
     outcome: Outcome::Receipt {
         typed_stats: (452546, 58617, 12),
-        graph: (GraphCompletion::Incomplete, (231836, 26739, 10)),
+        graph: (GraphCompletion::Incomplete, (231608, 26606, 10)),
         old_graph: Some((225238, 25046, 10)),
         roots: &[
             Root {
@@ -1974,13 +1974,13 @@ expect joinedOrder();
                 name: "joinedOrder",
                 want: Want::Checked,
                 graph: None,
-                stats: (36148, 21717, 10),
+                stats: (35920, 21584, 10),
             },
             Root {
                 name: "expect",
                 want: Want::Checked,
                 graph: None,
-                stats: (38213, 21797, 10),
+                stats: (37985, 21664, 10),
             },
         ],
     },
