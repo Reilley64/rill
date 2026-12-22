@@ -288,14 +288,21 @@ fn finish_expectation_is_admitted_in_test_mode_only() {
 }
 
 #[test]
-fn a_call_that_closes_a_cycle_below_an_expectation_blocks_at_the_call() {
+fn a_recursive_call_below_an_expectation_is_admitted() {
     let program = "function loop(n: i32): i32 { return loop(n); }\nexpect loop(1i32) == 1i32;\n";
     analysed(
-        "test_mode::a_call_that_closes_a_cycle_below_an_expectation_blocks_at_the_call",
+        "test_mode::a_recursive_call_below_an_expectation_is_admitted",
         &[&[("main.rill", program)]],
-        |graph, typed, _, tests| {
-            let site = unsupported_test_site(graph, typed, tests);
-            assert_eq!(site.span.bytes(), b"loop(n)");
+        |graph, typed, program_result, tests| {
+            assert_no_source_finding(graph, typed);
+            let Compilability::Compilable(_) = program_result else {
+                panic!("a recursive program is compilable: {program_result:?}")
+            };
+            let tests = testable(tests);
+            let [expectation] = tests.expectations() else {
+                panic!("one expectation")
+            };
+            assert_eq!(expectation.text(), "loop(1i32) == 1i32");
         },
     );
 }

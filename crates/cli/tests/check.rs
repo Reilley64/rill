@@ -540,35 +540,16 @@ fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
 }
 
 #[test]
-fn one_call_cycle_the_two_modes_enter_from_different_bodies_is_reported_at_both_sites() {
+fn mutual_recursion_from_startup_and_an_expectation_reports_nothing() {
     const EVEN: &str = "function even(n: i32): i32 { return odd(n); }";
     const ODD: &str = "function odd(n: i32): i32 { return even(n); }";
-    let installation = Installation::stage("cycle-entered-by-both-modes");
+    let installation = Installation::stage("mutual-recursion-entered-from-two-bodies");
     let output = installation.check(&format!(
         "{EVEN}\n{ODD}\nlet v = even(1);\nexpect odd(1) == 1;\n"
     ));
-    let unsupported = (
-        "R0605",
-        "valid source whose shape the compiler cannot compile yet",
-    );
-    let wanted = format!(
-        "{}{}",
-        located(
-            &installation,
-            unsupported,
-            (1, EVEN),
-            (EVEN.find("odd(n)").unwrap() + 1, 6)
-        ),
-        located(
-            &installation,
-            unsupported,
-            (2, ODD),
-            (ODD.find("even(n)").unwrap() + 1, 7)
-        ),
-    );
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(stderr(&output), wanted);
+    assert!(output.stderr.is_empty(), "{output:?}");
 }
 
 #[test]
@@ -588,8 +569,7 @@ fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
     );
 }
 
-const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 3] = [
-    ("01-basics.rill", "13:10"),
+const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 2] = [
     ("21-diagnostics/expect-failures.rill", "15:8"),
     ("21-diagnostics/locations.rill", "3:9"),
 ];
