@@ -60,12 +60,6 @@ impl Workspace {
 const MATRIX: &str = include_str!("../../../docs/prototypes/01-basics.md");
 
 const EXCLUDED: &[(&str, &str)] = &[
-    ("BL1", "`!` is not yet admitted"),
-    ("BL2", "`&&` is not yet admitted"),
-    ("BL3", "`&&` is not yet admitted"),
-    ("BL4", "`||` is not yet admitted"),
-    ("BL5", "`||` is not yet admitted"),
-    ("TP10", "a skipped operand is not yet admitted"),
     ("PL1", "the startup place is this table's own row"),
     ("PL2", "the function place is this table's own row"),
     ("PL3", "the expectation place is this table's own row"),
@@ -734,6 +728,179 @@ log("done");
         ),
         expectation: Place::Pass(
             r#"expect (true != false);
+"#,
+        ),
+    },
+    Form {
+        row: "BL1",
+        startup: Place::Run(
+            r#"import std::log;
+function truth(): bool { return true; }
+let p: bool = false;
+let n1: bool = !p;
+let n2: bool = !truth();
+let n3: bool = !(1i32 == 2i32);
+if (n1) { log("n1"); }
+if (n2) { log("n2"); }
+if (n3) { log("n3"); }
+log("done");
+"#,
+            b"n1\nn3\ndone\n",
+        ),
+        function: Place::Run(
+            r#"import std::log;
+function truth(): bool { return true; }
+function checks(): void {
+    let p: bool = false;
+    let n1: bool = !p;
+    let n2: bool = !truth();
+    let n3: bool = !(1i32 == 2i32);
+    if (n1) { log("n1"); }
+    if (n2) { log("n2"); }
+    if (n3) { log("n3"); }
+}
+checks();
+log("done");
+"#,
+            b"n1\nn3\ndone\n",
+        ),
+        expectation: Place::Pass(
+            r#"function flag(): bool { let b: bool = false; return !b; }
+expect flag();
+function falsey(): bool { return false; }
+expect !falsey();
+expect !(1i32 == 2i32);
+"#,
+        ),
+    },
+    Form {
+        row: "BL2",
+        startup: Place::Run(
+            r#"import std::log;
+let t: bool = true && true;
+let f: bool = true && false;
+if (t) { log("and-t"); }
+if (f) { log("and-f"); } else { log("not-and-f"); }
+log("done");
+"#,
+            b"and-t\nnot-and-f\ndone\n",
+        ),
+        function: Place::Run(
+            r#"import std::log;
+function conj(a: bool, b: bool): bool { return a && b; }
+function checks(): void {
+    if (conj(true, true)) { log("tt"); }
+    if (conj(true, false)) { log("tf"); } else { log("tff"); }
+}
+checks();
+log("done");
+"#,
+            b"tt\ntff\ndone\n",
+        ),
+        expectation: Place::Pass(
+            r#"function conj(a: bool, b: bool): bool { return a && b; }
+expect conj(true, true);
+expect !conj(true, false);
+"#,
+        ),
+    },
+    Form {
+        row: "BL3",
+        startup: Place::Run(
+            r#"import std::log;
+function mark(): bool { log("right"); return true; }
+let p: bool = false;
+if (p && mark()) { log("taken"); }
+let q: bool = true;
+if (q && mark()) { log("taken2"); }
+log("done");
+"#,
+            b"right\ntaken2\ndone\n",
+        ),
+        function: Place::Run(
+            r#"import std::log;
+function mark(): bool { log("right"); return true; }
+function choose(p: bool): bool { return p && mark(); }
+function checks(): void {
+    if (choose(false)) { log("f"); } else { log("ff"); }
+    if (choose(true)) { log("t"); }
+}
+checks();
+log("done");
+"#,
+            b"ff\nright\nt\ndone\n",
+        ),
+        expectation: Place::Pass(
+            r#"function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function mark(): bool { return true; }
+expect (false && trapped()) == false;
+expect (true && mark());
+"#,
+        ),
+    },
+    Form {
+        row: "BL4",
+        startup: Place::Run(
+            r#"import std::log;
+let t: bool = false || true;
+let f: bool = false || false;
+if (t) { log("or-t"); }
+if (f) { log("or-f"); } else { log("not-or-f"); }
+log("done");
+"#,
+            b"or-t\nnot-or-f\ndone\n",
+        ),
+        function: Place::Run(
+            r#"import std::log;
+function disj(a: bool, b: bool): bool { return a || b; }
+function checks(): void {
+    if (disj(false, true)) { log("ft"); }
+    if (disj(false, false)) { log("ff"); } else { log("fff"); }
+}
+checks();
+log("done");
+"#,
+            b"ft\nfff\ndone\n",
+        ),
+        expectation: Place::Pass(
+            r#"function disj(a: bool, b: bool): bool { return a || b; }
+expect disj(false, true);
+expect !disj(false, false);
+"#,
+        ),
+    },
+    Form {
+        row: "BL5",
+        startup: Place::Run(
+            r#"import std::log;
+function mark_false(): bool { log("right-f"); return false; }
+function mark_true(): bool { log("right-t"); return true; }
+let p: bool = true;
+if (p || mark_false()) { log("taken"); }
+let q: bool = false;
+if (q || mark_true()) { log("taken2"); }
+log("done");
+"#,
+            b"taken\nright-t\ntaken2\ndone\n",
+        ),
+        function: Place::Run(
+            r#"import std::log;
+function mark(): bool { log("right"); return false; }
+function choose(p: bool): bool { return p || mark(); }
+function checks(): void {
+    if (choose(true)) { log("t"); }
+    if (choose(false)) { log("f"); } else { log("ff"); }
+}
+checks();
+log("done");
+"#,
+            b"t\nright\nff\ndone\n",
+        ),
+        expectation: Place::Pass(
+            r#"function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function mark(): bool { return true; }
+expect true || trapped();
+expect (false || mark());
 "#,
         ),
     },
@@ -1700,6 +1867,48 @@ let r = over();
 expect over() == 0;
 "#,
             "attempt to add with overflow",
+        ),
+    },
+    Form {
+        row: "TP10",
+        startup: Place::Run(
+            r#"import std::log;
+function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function boom(): void { let v = 1i32 / 0i32; }
+let p: bool = false;
+if (p && trapped()) { log("and-skipped"); }
+if (true || trapped()) { log("or-skipped"); }
+if (false) { boom(); }
+log("done");
+"#,
+            b"or-skipped\ndone\n",
+        ),
+        function: Place::Run(
+            r#"import std::log;
+function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function boom(): void { let v = 1i32 / 0i32; }
+function guarded(p: bool): void { if (p && trapped()) { boom(); } }
+function checks(): void {
+    guarded(false);
+    if (true || trapped()) { log("or-skipped"); }
+    if (false) { boom(); }
+}
+checks();
+log("done");
+"#,
+            b"or-skipped\ndone\n",
+        ),
+        expectation: Place::Pass(
+            r#"function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function boom(): void { let v = 1i32 / 0i32; }
+function guarded(p: bool): bool {
+    if (p) { boom(); }
+    return !p;
+}
+expect guarded(false);
+expect (false && trapped()) == false;
+expect true || trapped();
+"#,
         ),
     },
     Form {
