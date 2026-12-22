@@ -1375,6 +1375,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             None => true,
             Some(LoweringForm::CallForm) => self.call_arguments_certainly_refused(node),
             Some(LoweringForm::IndexRead) => self.list_i32_read_form_refused(facts, false),
+            Some(LoweringForm::NotBool | LoweringForm::BoolLogic) => self.module.syntax.nodes[node]
+                .children
+                .iter()
+                .any(|&child| self.expression_certainly_refused(child)),
             Some(
                 LoweringForm::ProjectionRead
                 | LoweringForm::Grouped
@@ -1382,8 +1386,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 | LoweringForm::Arithmetic
                 | LoweringForm::Negate
                 | LoweringForm::Comparison
-                | LoweringForm::NotBool
-                | LoweringForm::BoolLogic
                 | LoweringForm::Template
                 | LoweringForm::Value
                 | LoweringForm::Borrow
@@ -3169,13 +3171,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(node));
         }
         let named_slot = match self.lowered_form(shape) {
-            Some(LoweringForm::Literal | LoweringForm::Comparison | LoweringForm::BoolLogic) => {
-                true
+            Some(LoweringForm::Literal | LoweringForm::Comparison) => true,
+            Some(LoweringForm::NotBool | LoweringForm::BoolLogic) => {
+                !self.expression_certainly_refused(shape)
             }
-            Some(LoweringForm::NotBool) => self.module.syntax.nodes[shape]
-                .children
-                .first()
-                .is_some_and(|operand| !self.expression_certainly_refused(*operand)),
             Some(LoweringForm::CallForm) => !self.call_arguments_certainly_refused(shape),
             Some(
                 LoweringForm::ProjectionRead
