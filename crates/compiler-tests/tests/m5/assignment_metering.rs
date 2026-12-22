@@ -586,3 +586,72 @@ fn grouped_assignment_values_are_deeper_than_their_bare_forms() {
         }
     });
 }
+
+struct BoolLogicRefusedCaller {
+    name: &'static str,
+    source: &'static str,
+    figure: Triple,
+    blocked: &'static str,
+}
+
+const BOOL_LOGIC_REFUSED_CALLERS: &[BoolLogicRefusedCaller] = &[
+    BoolLogicRefusedCaller {
+        name: "compound addition with a refused not-argument call",
+        source: "function h(b: bool): i32 { return 2i32; }\nfunction f(a: u64): i32 { let mut x = 1i32; x += h(!(a == 2u64)); return x; }",
+        figure: (191_776, 5_086, 5),
+        blocked: "x += h(!(a == 2u64));",
+    },
+    BoolLogicRefusedCaller {
+        name: "compound addition with a refused and-argument call",
+        source: "function h(b: bool): i32 { return 2i32; }\nfunction f(a: u64): i32 { let mut x = 1i32; x += h(a == 2u64 && true); return x; }",
+        figure: (191_776, 5_086, 5),
+        blocked: "x += h(a == 2u64 && true);",
+    },
+];
+
+#[test]
+fn bool_logic_refused_callers_are_measured_at_their_new_figures() {
+    let test = "assignment_metering::bool_logic_refused_callers_are_measured_at_their_new_figures";
+    installed(test, |request| {
+        for caller in BOOL_LOGIC_REFUSED_CALLERS {
+            fs::write(&request.entry, format!("{}\n{}\n", super::IMPORTS, caller.source)).unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", caller.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let owned = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            crate::limit::assert_triple(&owned, caller.figure, caller.name);
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{}", caller.name);
+            // Check that at least one root is Incomplete with the expected blocker
+            let incomplete_roots: Vec<_> = roots.iter()
+                .filter(|root| root.ordinary_completion() == Completion::Incomplete)
+                .collect();
+            assert!(!incomplete_roots.is_empty(), "{}: no Incomplete roots", caller.name);
+            for root in incomplete_roots {
+                assert_eq!(
+                    root.blocked_at().unwrap().span.bytes(),
+                    caller.blocked.as_bytes(),
+                    "{}",
+                    caller.name
+                );
+            }
+        }
+    });
+}
