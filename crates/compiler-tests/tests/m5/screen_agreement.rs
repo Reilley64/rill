@@ -307,7 +307,7 @@ const AGREEMENTS: &[Agreement] = &[
         form: "BoolLogic",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet x = 1i32;\nlet y = 2i32;\nif (gb(x == 1i32 && y == 2i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_784, 5_638, 8)),
+        outcome: Outcome::Checked((192_587, 5_522, 8)),
     },
     Agreement {
         name: "an index read call-condition argument",
@@ -669,6 +669,35 @@ fn the_screens_agree_with_the_lowering_on_every_admitted_first_level_form() {
             let owned = analyze_ownership(&receipt, caps)
                 .expect_finished(&format!("{} keeps its 9067a293 cap", entry.name));
             crate::limit::assert_triple(&owned, triple, entry.name);
+            let measured = owned.statistics();
+            let exact = AnalysisLimits {
+                max_work: measured.work,
+                max_entries: measured.entries,
+                max_depth: measured.max_depth,
+            };
+            for short in [
+                exact.max_work.checked_sub(1).map(|work| AnalysisLimits {
+                    max_work: work,
+                    ..exact
+                }),
+                exact
+                    .max_entries
+                    .checked_sub(1)
+                    .map(|entries| AnalysisLimits {
+                        max_entries: entries,
+                        ..exact
+                    }),
+                exact.max_depth.checked_sub(1).map(|depth| AnalysisLimits {
+                    max_depth: depth,
+                    ..exact
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let limited = analyze_ownership(&receipt, short);
+                crate::limit::assert_graph_limit(&limited);
+            }
             let module = graph
                 .modules()
                 .iter()
