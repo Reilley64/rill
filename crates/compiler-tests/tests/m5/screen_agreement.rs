@@ -8,7 +8,23 @@ type Triple = (usize, usize, usize);
 enum Position {
     Operand,
     Argument,
-    LogicOperand,
+    LogicOperand {
+        side: LogicSide,
+        operator: LogicOperator,
+    },
+    NotOperand,
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum LogicSide {
+    Left,
+    Right,
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum LogicOperator {
+    And,
+    Or,
 }
 
 enum Outcome {
@@ -467,100 +483,1185 @@ const AGREEMENTS: &[Agreement] = &[
     Agreement {
         name: "a literal conjunction operand",
         form: "Literal",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "if (true && true) { let y = 1i32; }",
         outcome: Outcome::Checked((190_631, 5_067, 5)),
     },
     Agreement {
         name: "a local conjunction operand",
         form: "Value",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let b: bool = true;\nif (b && true) { let y = 1i32; }",
         outcome: Outcome::Checked((190_928, 5_124, 5)),
     },
     Agreement {
         name: "a projection conjunction operand",
         form: "ProjectionRead",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "type P = { f: bool };\nlet p = P { f: true };\nif (p.f && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_485, 5_223, 5)),
     },
     Agreement {
         name: "a call conjunction operand",
         form: "CallForm",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "function gb(a: bool): bool { return a; }\nif (gb(true) && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_470, 5_181, 7)),
     },
     Agreement {
         name: "a comparison conjunction operand",
         form: "Comparison",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let mut x = 1i32;\nif (x == 1i32 && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_136, 5_208, 6)),
     },
     Agreement {
         name: "a negation conjunction operand",
         form: "NotBool",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let b: bool = true;\nif (!b && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_059, 5_164, 6)),
     },
     Agreement {
         name: "a nested conjunction operand",
         form: "BoolLogic",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let a: bool = true;\nlet b: bool = true;\nif (a && b && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_411, 5_215, 6)),
     },
     Agreement {
         name: "a grouped conjunction operand",
         form: "Grouped",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let b: bool = true;\nif ((b) && true) { let y = 1i32; }",
         outcome: Outcome::Checked((190_992, 5_125, 6)),
     },
     Agreement {
         name: "an if expression conjunction operand",
         form: "IfExpression",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let flag: bool = true;\nif ((if (flag) true else false) && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_252, 5_171, 8)),
     },
     Agreement {
         name: "a match on bool conjunction operand",
         form: "MatchExpression",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let flag: bool = true;\nif ((match (flag) { true => true, false => false, _ => false }) && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_542, 5_238, 9)),
     },
     Agreement {
         name: "a dereference conjunction operand",
         form: "DerefScalar",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "let b: bool = true;\nlet p = &b;\nif (*p && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_290, 5_176, 5)),
     },
     Agreement {
         name: "a match with guard conjunction operand",
         form: "MatchExpression",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
         source: "if ((match (5i32) { 5 if true => true, _ => false }) && true) { let y = 1i32; }",
         outcome: Outcome::Checked((191_711, 5_477, 10)),
     },
     Agreement {
         name: "a local right conjunction operand",
         form: "Value",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
         source: "let b: bool = true;\nif (true && b) { let y = 1i32; }",
         outcome: Outcome::Checked((190_938, 5_128, 5)),
     },
     Agreement {
         name: "a local disjunction operand",
         form: "Value",
-        position: Position::LogicOperand,
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
         source: "let b: bool = true;\nif (b || true) { let y = 1i32; }",
         outcome: Outcome::Checked((190_928, 5_124, 5)),
+    },
+    Agreement {
+        name: "a literal right conjunction operand",
+        form: "Literal",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "if (true && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_631, 5_067, 5)),
+    },
+    Agreement {
+        name: "a literal disjunction operand",
+        form: "Literal",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "if (true || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_631, 5_067, 5)),
+    },
+    Agreement {
+        name: "a literal right disjunction operand",
+        form: "Literal",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "if (true || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_631, 5_067, 5)),
+    },
+    Agreement {
+        name: "a literal negation operand",
+        form: "Literal",
+        position: Position::NotOperand,
+        source: "let v: bool = !true;",
+        outcome: Outcome::Checked((190_382, 5_027, 5)),
+    },
+    Agreement {
+        name: "a local right disjunction operand",
+        form: "Value",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nif (true || b) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_938, 5_128, 5)),
+    },
+    Agreement {
+        name: "a local negation operand",
+        form: "Value",
+        position: Position::NotOperand,
+        source: "let b: bool = true;\nlet v: bool = !b;",
+        outcome: Outcome::Checked((190_643, 5_062, 5)),
+    },
+    Agreement {
+        name: "a projection right conjunction operand",
+        form: "ProjectionRead",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "type P = { f: bool };\nlet p = P { f: true };\nif (true && p.f) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_495, 5_227, 5)),
+    },
+    Agreement {
+        name: "a projection disjunction operand",
+        form: "ProjectionRead",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "type P = { f: bool };\nlet p = P { f: true };\nif (p.f || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_485, 5_223, 5)),
+    },
+    Agreement {
+        name: "a projection right disjunction operand",
+        form: "ProjectionRead",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "type P = { f: bool };\nlet p = P { f: true };\nif (true || p.f) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_495, 5_227, 5)),
+    },
+    Agreement {
+        name: "a projection negation operand",
+        form: "ProjectionRead",
+        position: Position::NotOperand,
+        source: "type P = { f: bool };\nlet p = P { f: true };\nlet v: bool = !p.f;",
+        outcome: Outcome::Checked((191_183, 5_151, 5)),
+    },
+    Agreement {
+        name: "a call right conjunction operand",
+        form: "CallForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "function gb(c: bool): bool { return c; }\nif (true && gb(true)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_470, 5_181, 7)),
+    },
+    Agreement {
+        name: "a call disjunction operand",
+        form: "CallForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "function gb(c: bool): bool { return c; }\nif (gb(true) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_470, 5_181, 7)),
+    },
+    Agreement {
+        name: "a call right disjunction operand",
+        form: "CallForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "function gb(c: bool): bool { return c; }\nif (true || gb(true)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_470, 5_181, 7)),
+    },
+    Agreement {
+        name: "a call negation operand",
+        form: "CallForm",
+        position: Position::NotOperand,
+        source: "function gb(c: bool): bool { return c; }\nlet v: bool = !gb(true);",
+        outcome: Outcome::Checked((191_209, 5_133, 6)),
+    },
+    Agreement {
+        name: "a refused-argument call right conjunction operand",
+        form: "CallForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "function gg(c: bool): bool { return c; }\nif (true && gg(1i64 == 2i64)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true && gg(1i64 == 2i64)"####,
+            triple: (191_320, 5_063, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call disjunction operand",
+        form: "CallForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "function gg(c: bool): bool { return c; }\nif (gg(1i64 == 2i64) || true) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"gg(1i64 == 2i64) || true"####,
+            triple: (191_320, 5_063, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call right disjunction operand",
+        form: "CallForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "function gg(c: bool): bool { return c; }\nif (true || gg(1i64 == 2i64)) { let y = 1i32; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true || gg(1i64 == 2i64)"####,
+            triple: (191_320, 5_063, 5),
+        },
+    },
+    Agreement {
+        name: "a comparison right conjunction operand",
+        form: "Comparison",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let x = 1i32;\nif (true && x == 1i32) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_146, 5_212, 6)),
+    },
+    Agreement {
+        name: "a comparison disjunction operand",
+        form: "Comparison",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (x == 1i32 || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_136, 5_208, 6)),
+    },
+    Agreement {
+        name: "a comparison right disjunction operand",
+        form: "Comparison",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (true || x == 1i32) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_146, 5_212, 6)),
+    },
+    Agreement {
+        name: "a comparison negation operand",
+        form: "Comparison",
+        position: Position::NotOperand,
+        source: "let x = 1i32;\nlet v: bool = !(x == 1i32);",
+        outcome: Outcome::Checked((190_881, 5_127, 6)),
+    },
+    Agreement {
+        name: "a negation right conjunction operand",
+        form: "NotBool",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let b: bool = true;\nif (true && !b) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_069, 5_168, 6)),
+    },
+    Agreement {
+        name: "a negation disjunction operand",
+        form: "NotBool",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nif (!b || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_059, 5_164, 6)),
+    },
+    Agreement {
+        name: "a negation right disjunction operand",
+        form: "NotBool",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nif (true || !b) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_069, 5_168, 6)),
+    },
+    Agreement {
+        name: "a negation negation operand",
+        form: "NotBool",
+        position: Position::NotOperand,
+        source: "let b: bool = true;\nlet v: bool = !!b;",
+        outcome: Outcome::Checked((190_757, 5_092, 5)),
+    },
+    Agreement {
+        name: "a nested logic right conjunction operand",
+        form: "BoolLogic",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let a: bool = true;\nlet b: bool = false;\nif (true && (a && b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_491, 5_222, 7)),
+    },
+    Agreement {
+        name: "a nested logic disjunction operand",
+        form: "BoolLogic",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let a: bool = true;\nlet b: bool = false;\nif (a && b || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_411, 5_215, 6)),
+    },
+    Agreement {
+        name: "a nested logic right disjunction operand",
+        form: "BoolLogic",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let a: bool = true;\nlet b: bool = false;\nif (true || (a && b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_491, 5_222, 7)),
+    },
+    Agreement {
+        name: "a nested logic negation operand",
+        form: "BoolLogic",
+        position: Position::NotOperand,
+        source: "let a: bool = true;\nlet b: bool = false;\nlet v: bool = !(a && b);",
+        outcome: Outcome::Checked((191_181, 5_146, 6)),
+    },
+    Agreement {
+        name: "a grouped right conjunction operand",
+        form: "Grouped",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let b: bool = true;\nif (true && (b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_002, 5_129, 6)),
+    },
+    Agreement {
+        name: "a grouped disjunction operand",
+        form: "Grouped",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nif ((b) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((190_992, 5_125, 6)),
+    },
+    Agreement {
+        name: "a grouped right disjunction operand",
+        form: "Grouped",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nif (true || (b)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_002, 5_129, 6)),
+    },
+    Agreement {
+        name: "a grouped negation operand",
+        form: "Grouped",
+        position: Position::NotOperand,
+        source: "let b: bool = true;\nlet v: bool = !((b));",
+        outcome: Outcome::Checked((190_769, 5_064, 6)),
+    },
+    Agreement {
+        name: "an if expression right conjunction operand",
+        form: "IfExpression",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let flag: bool = true;\nif (true && (if (flag) true else false)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_262, 5_175, 8)),
+    },
+    Agreement {
+        name: "an if expression disjunction operand",
+        form: "IfExpression",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let flag: bool = true;\nif ((if (flag) true else false) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_252, 5_171, 8)),
+    },
+    Agreement {
+        name: "an if expression right disjunction operand",
+        form: "IfExpression",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let flag: bool = true;\nif (true || (if (flag) true else false)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_262, 5_175, 8)),
+    },
+    Agreement {
+        name: "an if expression negation operand",
+        form: "IfExpression",
+        position: Position::NotOperand,
+        source: "let flag: bool = true;\nlet v: bool = !(if (flag) true else false);",
+        outcome: Outcome::Checked((190_969, 5_110, 7)),
+    },
+    Agreement {
+        name: "a match on bool right conjunction operand",
+        form: "MatchExpression",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let flag: bool = true;\nif (true && (match (flag) { true => true, false => false, _ => false })) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_661, 5_297, 9)),
+    },
+    Agreement {
+        name: "a match on bool disjunction operand",
+        form: "MatchExpression",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let flag: bool = true;\nif ((match (flag) { true => true, false => false, _ => false }) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_542, 5_238, 9)),
+    },
+    Agreement {
+        name: "a match on bool right disjunction operand",
+        form: "MatchExpression",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let flag: bool = true;\nif (true || (match (flag) { true => true, false => false, _ => false })) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_661, 5_297, 9)),
+    },
+    Agreement {
+        name: "a match on bool negation operand",
+        form: "MatchExpression",
+        position: Position::NotOperand,
+        source: "let flag: bool = true;\nlet v: bool = !(match (flag) { true => true, false => false, _ => false });",
+        outcome: Outcome::Checked((191_246, 5_168, 8)),
+    },
+    Agreement {
+        name: "a dereference right conjunction operand",
+        form: "DerefScalar",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let b: bool = true;\nlet p = &b;\nif (true && *p) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_300, 5_180, 5)),
+    },
+    Agreement {
+        name: "a dereference disjunction operand",
+        form: "DerefScalar",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nlet p = &b;\nif (*p || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_290, 5_176, 5)),
+    },
+    Agreement {
+        name: "a dereference right disjunction operand",
+        form: "DerefScalar",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nlet p = &b;\nif (true || *p) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_300, 5_180, 5)),
+    },
+    Agreement {
+        name: "a dereference negation operand",
+        form: "DerefScalar",
+        position: Position::NotOperand,
+        source: "let b: bool = true;\nlet p = &b;\nlet v: bool = !*p;",
+        outcome: Outcome::Checked((190_981, 5_104, 5)),
+    },
+    Agreement {
+        name: "a pipe conjunction operand",
+        form: "PipeCall",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif ((b |> gb) && true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_845, 5_245, 8)),
+    },
+    Agreement {
+        name: "a pipe right conjunction operand",
+        form: "PipeCall",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif (true && (b |> gb)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_855, 5_249, 8)),
+    },
+    Agreement {
+        name: "a pipe disjunction operand",
+        form: "PipeCall",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif ((b |> gb) || true) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_845, 5_245, 8)),
+    },
+    Agreement {
+        name: "a pipe right disjunction operand",
+        form: "PipeCall",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif (true || (b |> gb)) { let y = 1i32; }",
+        outcome: Outcome::Checked((191_855, 5_249, 8)),
+    },
+    Agreement {
+        name: "a pipe negation operand",
+        form: "PipeCall",
+        position: Position::NotOperand,
+        source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nlet v: bool = !(b |> gb);",
+        outcome: Outcome::Checked((191_542, 5_173, 7)),
+    },
+    Agreement {
+        name: "an arithmetic conjunction operand",
+        form: "Arithmetic",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "let x = 1i32;\nif (x + 1i32 && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 sum is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an arithmetic right conjunction operand",
+        form: "Arithmetic",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let x = 1i32;\nif (true && x + 1i32) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 sum is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an arithmetic disjunction operand",
+        form: "Arithmetic",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (x + 1i32 || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 sum is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an arithmetic right disjunction operand",
+        form: "Arithmetic",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (true || x + 1i32) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 sum is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an arithmetic negation operand",
+        form: "Arithmetic",
+        position: Position::NotOperand,
+        source: "let x = 1i32;\nlet v: bool = !(x + 1i32);",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 sum is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a negated conjunction operand",
+        form: "Negate",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "let x = 1i32;\nif (-x && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a negated i32 is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a negated right conjunction operand",
+        form: "Negate",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let x = 1i32;\nif (true && -x) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a negated i32 is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a negated disjunction operand",
+        form: "Negate",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (-x || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a negated i32 is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a negated right disjunction operand",
+        form: "Negate",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (true || -x) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a negated i32 is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a negated negation operand",
+        form: "Negate",
+        position: Position::NotOperand,
+        source: "let x = 1i32;\nlet v: bool = !-x;",
+        outcome: Outcome::NoReceipt {
+            reason: "a negated i32 is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an index read conjunction operand",
+        form: "IndexRead",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "function f(input: List<i32>): bool {\n    if ((&input)[0u64] && true) { return true; }\n    return false;\n}",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 list read is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an index read right conjunction operand",
+        form: "IndexRead",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "function f(input: List<i32>): bool {\n    if (true && (&input)[0u64]) { return true; }\n    return false;\n}",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 list read is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an index read disjunction operand",
+        form: "IndexRead",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "function f(input: List<i32>): bool {\n    if ((&input)[0u64] || true) { return true; }\n    return false;\n}",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 list read is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an index read right disjunction operand",
+        form: "IndexRead",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "function f(input: List<i32>): bool {\n    if (true || (&input)[0u64]) { return true; }\n    return false;\n}",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 list read is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "an index read negation operand",
+        form: "IndexRead",
+        position: Position::NotOperand,
+        source: "function f(input: List<i32>): bool {\n    let v: bool = !(&input)[0u64];\n    return v;\n}",
+        outcome: Outcome::NoReceipt {
+            reason: "an i32 list read is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a template conjunction operand",
+        form: "Template",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "let x = 1i32;\nif (`a${x}` && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a template is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a template right conjunction operand",
+        form: "Template",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let x = 1i32;\nif (true && `a${x}`) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a template is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a template disjunction operand",
+        form: "Template",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (`a${x}` || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a template is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a template right disjunction operand",
+        form: "Template",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let x = 1i32;\nif (true || `a${x}`) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a template is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a template negation operand",
+        form: "Template",
+        position: Position::NotOperand,
+        source: "let x = 1i32;\nlet v: bool = !`a${x}`;",
+        outcome: Outcome::NoReceipt {
+            reason: "a template is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a shared borrow conjunction operand",
+        form: "Borrow",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "let b: bool = true;\nif (&b && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a reference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a shared borrow right conjunction operand",
+        form: "Borrow",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "let b: bool = true;\nif (true && &b) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a reference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a shared borrow disjunction operand",
+        form: "Borrow",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nif (&b || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a reference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a shared borrow right disjunction operand",
+        form: "Borrow",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "let b: bool = true;\nif (true || &b) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a reference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a shared borrow negation operand",
+        form: "Borrow",
+        position: Position::NotOperand,
+        source: "let b: bool = true;\nlet v: bool = !&b;",
+        outcome: Outcome::NoReceipt {
+            reason: "a reference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record dereference conjunction operand",
+        form: "DerefOther",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "type P = { v: i32 };\nlet p = P { v: 2 };\nlet q = &p;\nif (*q && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record dereference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record dereference right conjunction operand",
+        form: "DerefOther",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "type P = { v: i32 };\nlet p = P { v: 2 };\nlet q = &p;\nif (true && *q) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record dereference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record dereference disjunction operand",
+        form: "DerefOther",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "type P = { v: i32 };\nlet p = P { v: 2 };\nlet q = &p;\nif (*q || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record dereference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record dereference right disjunction operand",
+        form: "DerefOther",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "type P = { v: i32 };\nlet p = P { v: 2 };\nlet q = &p;\nif (true || *q) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record dereference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record dereference negation operand",
+        form: "DerefOther",
+        position: Position::NotOperand,
+        source: "type P = { v: i32 };\nlet p = P { v: 2 };\nlet q = &p;\nlet v: bool = !*q;",
+        outcome: Outcome::NoReceipt {
+            reason: "a record dereference is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a list literal conjunction operand",
+        form: "ListLiteral",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "if ([1i32, 2i32] && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a list is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a list literal right conjunction operand",
+        form: "ListLiteral",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "if (true && [1i32, 2i32]) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a list is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a list literal disjunction operand",
+        form: "ListLiteral",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "if ([1i32, 2i32] || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a list is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a list literal right disjunction operand",
+        form: "ListLiteral",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "if (true || [1i32, 2i32]) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a list is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a list literal negation operand",
+        form: "ListLiteral",
+        position: Position::NotOperand,
+        source: "let v: bool = ![1i32, 2i32];",
+        outcome: Outcome::NoReceipt {
+            reason: "a list is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a tuple conjunction operand",
+        form: "TupleMembers",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "if ([1i32, 2i32] && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a tuple is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a tuple right conjunction operand",
+        form: "TupleMembers",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "if (true && [1i32, 23i32]) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a tuple is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a tuple disjunction operand",
+        form: "TupleMembers",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "if ([1i32, 2i32] || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a tuple is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a tuple right disjunction operand",
+        form: "TupleMembers",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "if (true || [1i32, 2i32]) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a tuple is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a tuple negation operand",
+        form: "TupleMembers",
+        position: Position::NotOperand,
+        source: "let v: bool = ![1i32, 2i32];",
+        outcome: Outcome::NoReceipt {
+            reason: "a tuple is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record construction conjunction operand",
+        form: "ConstructionForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "type P = { v: bool };\nif (P { v: true } && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record construction is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record construction right conjunction operand",
+        form: "ConstructionForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "type P = { v: bool };\nif (true && P { v: true }) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record construction is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record construction disjunction operand",
+        form: "ConstructionForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "type P = { v: bool };\nif (P { v: true } || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record construction is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record construction right disjunction operand",
+        form: "ConstructionForm",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "type P = { v: bool };\nif (true || P { v: true }) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a record construction is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a record construction negation operand",
+        form: "ConstructionForm",
+        position: Position::NotOperand,
+        source: "type P = { v: bool };\nlet v: bool = !P { v: true };",
+        outcome: Outcome::NoReceipt {
+            reason: "a record construction is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a closure conjunction operand",
+        form: "Closure",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+        },
+        source: "if (() => 1i32 && true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a closure is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a closure right conjunction operand",
+        form: "Closure",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+        },
+        source: "if (true && (() => 1i32)) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a closure is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a closure disjunction operand",
+        form: "Closure",
+        position: Position::LogicOperand {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+        },
+        source: "if (() => 1i32 || true) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a closure is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a closure right disjunction operand",
+        form: "Closure",
+        position: Position::LogicOperand {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+        },
+        source: "if (true || (() => 1i32)) { let y = 1i32; }",
+        outcome: Outcome::NoReceipt {
+            reason: "a closure is not a bool operand",
+        },
+    },
+    Agreement {
+        name: "a closure negation operand",
+        form: "Closure",
+        position: Position::NotOperand,
+        source: "let v: bool = !(() => 1i32);",
+        outcome: Outcome::NoReceipt {
+            reason: "a closure is not a bool operand",
+        },
     },
 ];
 
@@ -625,6 +1726,57 @@ fn the_agreement_table_holds_one_entry_per_lowering_form_variant() {
             receipt,
             "{form}: the table must hold one receipt-bearing entry"
         );
+        for (side_name, side) in [("left", LogicSide::Left), ("right", LogicSide::Right)] {
+            for (operator_name, operator) in [("&&", LogicOperator::And), ("||", LogicOperator::Or)]
+            {
+                let present = AGREEMENTS.iter().any(|entry| {
+                    entry.form == form
+                        && matches!(
+                            &entry.position,
+                            Position::LogicOperand { side: s, operator: o }
+                                if *s == side && *o == operator
+                        )
+                });
+                assert!(
+                    present,
+                    "{form}: the table must hold a {side_name} operand of {operator_name}"
+                );
+            }
+        }
+        assert!(
+            AGREEMENTS
+                .iter()
+                .any(|entry| entry.form == form && matches!(&entry.position, Position::NotOperand)),
+            "{form}: the table must hold a negation operand"
+        );
+        let checked = |side: LogicSide, operator: LogicOperator| {
+            AGREEMENTS.iter().any(|entry| {
+                entry.form == form
+                    && matches!(
+                        &entry.position,
+                        Position::LogicOperand { side: s, operator: o }
+                            if *s == side && *o == operator
+                    )
+                    && matches!(entry.outcome, Outcome::Checked(_))
+            })
+        };
+        let slots = [
+            (LogicSide::Left, LogicOperator::And),
+            (LogicSide::Right, LogicOperator::And),
+            (LogicSide::Left, LogicOperator::Or),
+            (LogicSide::Right, LogicOperator::Or),
+        ];
+        if slots
+            .iter()
+            .any(|(side, operator)| checked(*side, *operator))
+        {
+            for (side, operator) in slots {
+                assert!(
+                    checked(side, operator),
+                    "{form}: a checked operand of one slot obliges a checked operand of every slot"
+                );
+            }
+        }
     }
 }
 
