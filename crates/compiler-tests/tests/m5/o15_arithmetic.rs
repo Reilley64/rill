@@ -301,7 +301,11 @@ expect seven() == 7i32 && true;
                 receipt,
                 caps(statistics(196656, 5679, 5)).0,
             ));
-            let graph_stats = statistics(197449, 5995, 5);
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(197449, 5995, 5)).0,
+            ));
+            let graph_stats = statistics(197695, 6093, 5);
             let (exact, short) = caps(graph_stats);
             let graph =
                 analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
@@ -350,18 +354,16 @@ expect seven() == 7i32 && true;
                         statistics(1990, 68, 1),
                         statistics(4158, 229, 3),
                     ),
+                    (
+                        "expect seven() == 7i32 && true;",
+                        statistics(1993, 68, 1),
+                        statistics(4223, 262, 3),
+                    ),
                 ],
             );
-            for (root, work, entries, depth, blocker) in [
-                ("expect wide() == 7i64;", 1989, 68, 1, "wide() == 7i64"),
-                (
-                    "expect seven() == 7i32 && true;",
-                    1993,
-                    68,
-                    1,
-                    "seven() == 7i32 && true",
-                ),
-            ] {
+            for (root, work, entries, depth, blocker) in
+                [("expect wide() == 7i64;", 1989, 68, 1, "wide() == 7i64")]
+            {
                 let decl = written(module, root);
                 let query_raw = |cap| {
                     lower_root(receipt, module, BodyOwner::Declaration(&decl.id), cap).unwrap()

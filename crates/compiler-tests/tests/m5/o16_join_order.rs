@@ -48,27 +48,6 @@ struct Admitted {
 
 const SIBLINGS: &[Sibling] = &[
     Sibling {
-        label: "or",
-        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 || pair[1] == 29i32; }"####,
-        blocker: r####"pair[0] == 13i32 || pair[1] == 29i32"####,
-        targeted: (2416, 137, 3),
-        graph: (230211, 26030, 10),
-    },
-    Sibling {
-        label: "and-true",
-        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && true; }"####,
-        blocker: r####"pair[0] == 13i32 && true"####,
-        targeted: (2410, 134, 3),
-        graph: (230025, 26027, 10),
-    },
-    Sibling {
-        label: "chain",
-        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32; }"####,
-        blocker: r####"pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32"####,
-        targeted: (2426, 142, 3),
-        graph: (230521, 26035, 10),
-    },
-    Sibling {
         label: "list-index",
         source: r####"function f(input: List<i32>): bool { return (&input)[0u64] == 13i32; }"####,
         blocker: r####"(&input)[0u64] == 13i32"####,
@@ -81,20 +60,6 @@ const SIBLINGS: &[Sibling] = &[
         blocker: r####"(&input)[0u64] == 13i32 && (&input)[1u64] == 29i32"####,
         targeted: (2036, 63, 3),
         graph: (229710, 25956, 10),
-    },
-    Sibling {
-        label: "while",
-        source: r####"function f(pair: [i32, i32]): bool { while (pair[0] == 13i32 && pair[1] == 29i32) { } return true; }"####,
-        blocker: r####"pair[0] == 13i32 && pair[1] == 29i32"####,
-        targeted: (2388, 128, 4),
-        graph: (229942, 26021, 10),
-    },
-    Sibling {
-        label: "if",
-        source: r####"function f(pair: [i32, i32]): bool { if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }"####,
-        blocker: r####"pair[0] == 13i32 && pair[1] == 29i32"####,
-        targeted: (2399, 132, 5),
-        graph: (230073, 26025, 10),
     },
     Sibling {
         label: "ref-pair",
@@ -654,6 +619,170 @@ const ADMITTED: &[Admitted] = &[
             ),
         ],
     },
+    Admitted {
+        label: "or",
+        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 || pair[1] == 29i32; }"####,
+        completion: "Checked",
+        targeted: (35912, 21580, 10),
+        graph: (231296, 26575, 10),
+        sequence: &[
+            ("Initialize goto 1", "13i32"),
+            ("Initialize goto 2", "29i32"),
+            ("CommitListI32 goto 3", "[13i32, 29i32]"),
+            ("Move goto 4", "input"),
+            ("Call goto 5", "joined(input)"),
+            ("Copy goto 6", "pair[0]"),
+            ("Initialize goto 7", "13i32"),
+            ("EqualI32 goto 8", "pair[0] == 13i32"),
+            ("None branch 9 10", "pair[0] == 13i32 || pair[1] == 29i32"),
+            (
+                "Export goto 11",
+                "return pair[0] == 13i32 || pair[1] == 29i32;",
+            ),
+            ("Copy goto 12", "pair[1]"),
+            (
+                "Cleanup goto 13",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 || pair[1] == 29i32; }",
+            ),
+            ("Initialize goto 14", "29i32"),
+            (
+                "None return",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 || pair[1] == 29i32; }",
+            ),
+            ("EqualI32 goto 9", "pair[1] == 29i32"),
+        ],
+    },
+    Admitted {
+        label: "and-true",
+        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && true; }"####,
+        completion: "Checked",
+        targeted: (35664, 21443, 10),
+        graph: (230874, 26441, 10),
+        sequence: &[
+            ("Initialize goto 1", "13i32"),
+            ("Initialize goto 2", "29i32"),
+            ("CommitListI32 goto 3", "[13i32, 29i32]"),
+            ("Move goto 4", "input"),
+            ("Call goto 5", "joined(input)"),
+            ("Copy goto 6", "pair[0]"),
+            ("Initialize goto 7", "13i32"),
+            ("EqualI32 goto 8", "pair[0] == 13i32"),
+            ("None branch 9 10", "pair[0] == 13i32 && true"),
+            ("Initialize goto 10", "true"),
+            ("Export goto 11", "return pair[0] == 13i32 && true;"),
+            (
+                "Cleanup goto 12",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && true; }",
+            ),
+            (
+                "None return",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && true; }",
+            ),
+        ],
+    },
+    Admitted {
+        label: "chain",
+        source: r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32; }"####,
+        completion: "Checked",
+        targeted: (36355, 21828, 10),
+        graph: (232029, 26818, 10),
+        sequence: &[
+            ("Initialize goto 1", "13i32"),
+            ("Initialize goto 2", "29i32"),
+            ("CommitListI32 goto 3", "[13i32, 29i32]"),
+            ("Move goto 4", "input"),
+            ("Call goto 5", "joined(input)"),
+            ("Copy goto 6", "pair[0]"),
+            ("Initialize goto 7", "13i32"),
+            ("EqualI32 goto 8", "pair[0] == 13i32"),
+            ("None branch 9 10", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Copy goto 11", "pair[1]"),
+            (
+                "None branch 12 13",
+                "pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32",
+            ),
+            ("Initialize goto 14", "29i32"),
+            ("Copy goto 15", "pair[0]"),
+            (
+                "Export goto 16",
+                "return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32;",
+            ),
+            ("EqualI32 goto 10", "pair[1] == 29i32"),
+            ("Initialize goto 17", "1i32"),
+            (
+                "Cleanup goto 18",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32; }",
+            ),
+            ("EqualI32 goto 13", "pair[0] == 1i32"),
+            (
+                "None return",
+                "{ let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32; }",
+            ),
+        ],
+    },
+    Admitted {
+        label: "while",
+        source: r####"function f(pair: [i32, i32]): bool { while (pair[0] == 13i32 && pair[1] == 29i32) { } return true; }"####,
+        completion: "Checked",
+        targeted: (3223, 584, 6),
+        graph: (230777, 26477, 10),
+        sequence: &[
+            ("Copy goto 1", "pair[0]"),
+            ("Initialize goto 2", "13i32"),
+            ("EqualI32 goto 3", "pair[0] == 13i32"),
+            ("None branch 4 5", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Copy goto 6", "pair[1]"),
+            ("None branch 7 8", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Initialize goto 9", "29i32"),
+            (
+                "None goto 10",
+                "while (pair[0] == 13i32 && pair[1] == 29i32) { }",
+            ),
+            ("Initialize goto 11", "true"),
+            ("EqualI32 goto 5", "pair[1] == 29i32"),
+            ("Copy goto 12", "pair[0]"),
+            ("Export goto 13", "return true;"),
+            ("Initialize goto 14", "13i32"),
+            (
+                "Cleanup goto 15",
+                "{ while (pair[0] == 13i32 && pair[1] == 29i32) { } return true; }",
+            ),
+            ("EqualI32 goto 3", "pair[0] == 13i32"),
+            (
+                "None return",
+                "{ while (pair[0] == 13i32 && pair[1] == 29i32) { } return true; }",
+            ),
+        ],
+    },
+    Admitted {
+        label: "if",
+        source: r####"function f(pair: [i32, i32]): bool { if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }"####,
+        completion: "Checked",
+        targeted: (3164, 566, 6),
+        graph: (230838, 26459, 10),
+        sequence: &[
+            ("Copy goto 1", "pair[0]"),
+            ("Initialize goto 2", "13i32"),
+            ("EqualI32 goto 3", "pair[0] == 13i32"),
+            ("None branch 4 5", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Copy goto 6", "pair[1]"),
+            ("None branch 7 8", "pair[0] == 13i32 && pair[1] == 29i32"),
+            ("Initialize goto 9", "29i32"),
+            ("Initialize goto 10", "true"),
+            ("Initialize goto 11", "false"),
+            ("EqualI32 goto 5", "pair[1] == 29i32"),
+            ("Export goto 12", "return true;"),
+            ("Export goto 12", "return false;"),
+            (
+                "Cleanup goto 13",
+                "{ if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }",
+            ),
+            (
+                "None return",
+                "{ if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }",
+            ),
+        ],
+    },
 ];
 
 fn stats((work, entries, max_depth): (usize, usize, usize)) -> Statistics {
@@ -974,6 +1103,71 @@ fn old_not_equal_caps_give_resource_limit() {
                     max_work: 229901,
                     max_entries: 26025,
                     max_depth: 10,
+                },
+            );
+            crate::limit::assert_graph_limit(&old_graph);
+        },
+    );
+}
+
+#[test]
+fn old_bool_logic_sibling_caps_give_resource_limit() {
+    let sources: Vec<_> = [
+        (
+            "or",
+            r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 || pair[1] == 29i32; }"####,
+        ),
+        (
+            "and-true",
+            r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && true; }"####,
+        ),
+        (
+            "chain",
+            r####"function f(): bool { let input: List<i32> = [13i32, 29i32]; let pair = joined(input); return pair[0] == 13i32 && pair[1] == 29i32 && pair[0] == 1i32; }"####,
+        ),
+        (
+            "while",
+            r####"function f(pair: [i32, i32]): bool { while (pair[0] == 13i32 && pair[1] == 29i32) { } return true; }"####,
+        ),
+        (
+            "if",
+            r####"function f(pair: [i32, i32]): bool { if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }"####,
+        ),
+    ]
+    .iter()
+    .map(|(label, source)| (*label, format!("{JOINED}{source}")))
+    .collect();
+    let old_caps = [
+        ("or", (2416, 137, 3), (230211, 26030, 10)),
+        ("and-true", (2410, 134, 3), (230025, 26027, 10)),
+        ("chain", (2426, 142, 3), (230521, 26035, 10)),
+        ("while", (2388, 128, 4), (229942, 26021, 10)),
+        ("if", (2399, 132, 5), (230073, 26025, 10)),
+    ];
+    each(
+        "o16_join_order::old_bool_logic_sibling_caps_give_resource_limit",
+        &sources,
+        |context, module, receipt| {
+            let label = context.split(',').next().unwrap();
+            let (_, (t_work, t_entries, t_depth), (g_work, g_entries, g_depth)) =
+                *old_caps.iter().find(|(l, ..)| *l == label).unwrap();
+            let old_target = root_query_raw(
+                receipt,
+                module,
+                "f",
+                AnalysisLimits {
+                    max_work: t_work,
+                    max_entries: t_entries,
+                    max_depth: t_depth,
+                },
+            );
+            crate::limit::assert_body_limit(&old_target);
+            let old_graph = analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: g_work,
+                    max_entries: g_entries,
+                    max_depth: g_depth,
                 },
             );
             crate::limit::assert_graph_limit(&old_graph);
