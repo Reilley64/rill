@@ -23,6 +23,8 @@ const APPEND_GROWTH: &str = include_str!("../../../tests/prototypes/string-appen
 const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
 const ACCEPTANCE: &str = include_str!("../../../prototypes/00-hello.rill");
 const ACCEPTANCE_01_BASICS: &str = include_str!("../../../prototypes/01-basics.rill");
+const ACCEPTANCE_EMPTY: &str = include_str!("../../../prototypes/21-diagnostics/empty.rill");
+const ACCEPTANCE_WARNING: &str = include_str!("../../../prototypes/21-diagnostics/warning.rill");
 const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
 const TEMPLATE_VIEW: &str = "function ready(text: &string): void {}\nready(&`x`);\n";
 const GROUPED_TEMPLATE_VIEWS: [&str; 3] = [
@@ -244,7 +246,7 @@ fn assert_appended(output: &Output, expected: &[u8], checked: bool) {
     assert_eq!(stderr(output), report);
 }
 
-const PASSING: [(&str, &str, &str, &[u8]); 5] = [
+const PASSING: [(&str, &str, &str, &[u8]); 7] = [
     (
         "prototypes/00-hello.rill",
         "00-hello.rill",
@@ -256,6 +258,13 @@ const PASSING: [(&str, &str, &str, &[u8]); 5] = [
         "01-basics.rill",
         ACCEPTANCE_01_BASICS,
         b"hello world\n",
+    ),
+    ("prototypes/21-diagnostics/empty.rill", "empty.rill", ACCEPTANCE_EMPTY, b""),
+    (
+        "prototypes/21-diagnostics/warning.rill",
+        "warning.rill",
+        ACCEPTANCE_WARNING,
+        b"",
     ),
     ("hello-world", "hello-world.rill", HELLO, HELLO_OUTPUT),
     ("string-append", "string-append.rill", APPEND, APPEND_OUTPUT),
