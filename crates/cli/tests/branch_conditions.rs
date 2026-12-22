@@ -517,8 +517,8 @@ fn a_loop_that_sums_one_to_ten_with_compound_assignment_returns_fifty_five() {
 }
 
 #[test]
-fn a_negated_call_condition_and_a_negated_compound_operand_run() {
-    let test = "a_negated_call_condition_and_a_negated_compound_operand_run";
+fn a_negated_call_condition_runs() {
+    let test = "a_negated_call_condition_runs";
     assert_startup(
         test,
         &format!(
@@ -537,10 +537,28 @@ fn a_negated_call_condition_and_a_negated_compound_operand_run() {
         test,
         "function g(a: i32): bool { return true; }\nfunction pick(x: i32): i32 { if (g(-x)) { return 1; } return 2; }\nexpect pick(3) == 1;\n",
     );
+}
+
+#[test]
+fn a_negated_compound_operand_runs() {
+    let test = "a_negated_compound_operand_runs";
     assert_startup(
         test,
-        &format!("{IMPORT}let y = 2i32;\nlet mut x = 1i32;\nx += -y;\nlog(\"done\");\n"),
-        b"done\n",
+        &format!(
+            "{IMPORT}let y = 2i32;\nlet mut x = 1i32;\nx += -y;\nif (x == -1) {{ log(\"neg\"); }}\nlog(\"done\");\n"
+        ),
+        b"neg\ndone\n",
+    );
+    assert_startup(
+        test,
+        &format!(
+            "{IMPORT}function add_neg(y: i32): i32 {{ let mut x = 1i32; x += -y; return x; }}\nif (add_neg(2) == -1) {{ log(\"neg\"); }}\nlog(\"done\");\n"
+        ),
+        b"neg\ndone\n",
+    );
+    assert_expectation(
+        test,
+        "function add_neg(y: i32): i32 { let mut x = 1i32; x += -y; return x; }\nexpect add_neg(2) == -1;\n",
     );
 }
 
