@@ -72,9 +72,12 @@ fn pr01_01_basics_runs_and_prints_hello_world() {
     let workspace = Workspace::new("pr01");
     let entry = workspace.entry(ACCEPTANCE_SOURCE);
     let output = workspace.rill(&["run", &entry]);
-    
+
     assert_eq!(output.status.code(), Some(0), "rill run should exit 0");
-    assert_eq!(output.stdout, b"hello world\n", "stdout should be 'hello world\\n'");
+    assert_eq!(
+        output.stdout, b"hello world\n",
+        "stdout should be 'hello world\\n'"
+    );
     assert!(output.stderr.is_empty(), "stderr should be empty");
 }
 
@@ -102,8 +105,6 @@ fn pr02_01_basics_check_exits_zero() {
     assert_eq!(output.status.code(), Some(0), "rill check should exit 0");
 }
 
-/// The report the test run of `source` writes to standard error: one pass
-/// line per expectation, then the summary the acceptance program earns.
 fn acceptance_report(identity: &str, source: &str) -> String {
     let mut report = String::new();
     let mut passes = 0;
