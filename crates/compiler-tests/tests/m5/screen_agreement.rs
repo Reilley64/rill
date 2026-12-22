@@ -190,6 +190,66 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gb(a: bool): bool { return a; }\nlet a: bool = true;\nlet b: bool = true;\nif (gb(a || b)) { let y = 1i32; }",
         pinned_at: Some((192_091, 5_304, 7)),
     },
+    Agreement {
+        name: "a literal conjunction operand",
+        source: "if (true && true) { let y = 1i32; }",
+        pinned_at: Some((190_631, 5_067, 5)),
+    },
+    Agreement {
+        name: "a local conjunction operand",
+        source: "let b: bool = true;\nif (b && true) { let y = 1i32; }",
+        pinned_at: Some((190_928, 5_124, 5)),
+    },
+    Agreement {
+        name: "a projection conjunction operand",
+        source: "type P = { f: bool };\nlet p = P { f: true };\nif (p.f && true) { let y = 1i32; }",
+        pinned_at: Some((191_485, 5_223, 5)),
+    },
+    Agreement {
+        name: "a call conjunction operand",
+        source: "function gb(a: bool): bool { return a; }\nif (gb(true) && true) { let y = 1i32; }",
+        pinned_at: Some((191_470, 5_181, 7)),
+    },
+    Agreement {
+        name: "a comparison conjunction operand",
+        source: "let mut x = 1i32;\nif (x == 1i32 && true) { let y = 1i32; }",
+        pinned_at: Some((191_136, 5_208, 6)),
+    },
+    Agreement {
+        name: "a negation conjunction operand",
+        source: "let b: bool = true;\nif (!b && true) { let y = 1i32; }",
+        pinned_at: Some((191_059, 5_164, 6)),
+    },
+    Agreement {
+        name: "a nested conjunction operand",
+        source: "let a: bool = true;\nlet b: bool = true;\nif (a && b && true) { let y = 1i32; }",
+        pinned_at: Some((191_411, 5_215, 6)),
+    },
+    Agreement {
+        name: "a grouped conjunction operand",
+        source: "let b: bool = true;\nif ((b) && true) { let y = 1i32; }",
+        pinned_at: Some((190_992, 5_125, 6)),
+    },
+    Agreement {
+        name: "an if expression conjunction operand",
+        source: "let flag: bool = true;\nif ((if (flag) true else false) && true) { let y = 1i32; }",
+        pinned_at: Some((191_252, 5_171, 8)),
+    },
+    Agreement {
+        name: "a match on bool conjunction operand",
+        source: "let flag: bool = true;\nif ((match (flag) { true => true, false => false, _ => false }) && true) { let y = 1i32; }",
+        pinned_at: Some((191_542, 5_238, 9)),
+    },
+    Agreement {
+        name: "a local right conjunction operand",
+        source: "let b: bool = true;\nif (true && b) { let y = 1i32; }",
+        pinned_at: Some((190_938, 5_128, 5)),
+    },
+    Agreement {
+        name: "a local disjunction operand",
+        source: "let b: bool = true;\nif (b || true) { let y = 1i32; }",
+        pinned_at: Some((190_928, 5_124, 5)),
+    },
 ];
 
 #[test]
