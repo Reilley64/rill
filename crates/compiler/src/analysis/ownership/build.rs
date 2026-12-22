@@ -3167,23 +3167,32 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             return Err(Stop::Pending(node));
         }
-        let refused_call_argument = self.module.syntax.nodes[shape].kind == NodeKind::Call
-            && self.call_arguments_certainly_refused(shape);
-        if (matches!(
-            self.module.syntax.nodes[shape].kind,
-            NodeKind::Literal | NodeKind::Call
-        ) && !refused_call_argument)
-            || (matches!(
-                self.module.syntax.nodes[shape].kind,
-                NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
-            ) && self.fact(&shape).is_some_and(|facts| {
-                matches!(
-                    &facts.kind,
-                    NodeFactKind::Expression(expr)
-                        if expr.i32_equality || expr.bool_equality
-                )
-            }))
-        {
+        let named_slot = match self.lowered_form(shape) {
+            Some(LoweringForm::Literal) | Some(LoweringForm::Comparison) => true,
+            Some(LoweringForm::CallForm) => !self.call_arguments_certainly_refused(shape),
+            Some(
+                LoweringForm::ProjectionRead
+                | LoweringForm::Grouped
+                | LoweringForm::Arithmetic
+                | LoweringForm::Negate
+                | LoweringForm::Conjunction
+                | LoweringForm::IndexRead
+                | LoweringForm::Template
+                | LoweringForm::Value
+                | LoweringForm::Borrow
+                | LoweringForm::DerefScalar
+                | LoweringForm::DerefOther
+                | LoweringForm::IfExpression
+                | LoweringForm::MatchExpression
+                | LoweringForm::ListLiteral
+                | LoweringForm::TupleMembers
+                | LoweringForm::ConstructionForm
+                | LoweringForm::Closure
+                | LoweringForm::PipeCall,
+            )
+            | None => false,
+        };
+        if named_slot {
             let slot =
                 self.allocate_slot((node, &facts.ty), true, StorageCleanup::Unlowered, None)?;
             let pc = self.emit(
