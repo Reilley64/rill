@@ -46,11 +46,9 @@ impl Workspace {
     }
 
     fn rill(&self, args: &[&str]) -> Output {
-        Command::new(&self.rill)
-            .args(args)
-            .current_dir(&self.work)
-            .output()
-            .expect("failed to execute rill")
+        let mut command = Command::new(&self.rill);
+        command.args(args).current_dir(&self.work);
+        rill_test_support::run_staged(&mut command).expect("run a staged executable")
     }
 
     fn entry(&self, source: &str) -> String {

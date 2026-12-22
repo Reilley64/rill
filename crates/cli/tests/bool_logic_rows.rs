@@ -175,6 +175,18 @@ fn bl02_and_of_bool_operands_is_a_value() {
             "{IMPORT}function conj(a: bool, b: bool): bool {{ return a && b; }}\nexpect conj(true, true);\nexpect !(conj(true, false));\n"
         ),
     );
+    assert_expectations_pass(
+        &workspace,
+        "expectation-direct",
+        &format!(
+            "{IMPORT}expect true && true;\nexpect (true && false) == false;\nexpect (false && true) == false;\nexpect (false && false) == false;\n"
+        ),
+    );
+    assert_failed_expectation(
+        &workspace,
+        "expectation-false",
+        &format!("{IMPORT}expect true && false;\n"),
+    );
 }
 
 #[test]
@@ -239,6 +251,18 @@ fn bl04_or_of_bool_operands_is_a_value() {
             "{IMPORT}function disj(a: bool, b: bool): bool {{ return a || b; }}\nexpect disj(false, true);\nexpect !(disj(false, false));\n"
         ),
     );
+    assert_expectations_pass(
+        &workspace,
+        "expectation-direct",
+        &format!(
+            "{IMPORT}expect true || true;\nexpect (true || false) == true;\nexpect (false || true) == true;\nexpect (false || false) == false;\n"
+        ),
+    );
+    assert_failed_expectation(
+        &workspace,
+        "expectation-false",
+        &format!("{IMPORT}expect false || false;\n"),
+    );
 }
 
 #[test]
@@ -267,6 +291,13 @@ fn bl05_or_skips_the_right_operand_when_the_left_decides() {
             "{IMPORT}function mark(): bool {{ log(\"right\"); return false; }}\nfunction choose(p: bool): bool {{ return p || mark(); }}\nif (choose(true)) {{ log(\"t\"); }}\nif (choose(false)) {{ log(\"f\"); }} else {{ log(\"ff\"); }}\nlog(\"done\");\n"
         ),
         b"t\nright\nff\ndone\n",
+    );
+    assert_expectations_pass(
+        &workspace,
+        "expectation",
+        &format!(
+            "{IMPORT}function trapped(): bool {{ return 1i32 / 0i32 == 0i32; }}\nexpect true || trapped();\n"
+        ),
     );
 }
 

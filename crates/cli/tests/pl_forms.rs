@@ -801,6 +801,10 @@ log("done");
             r#"function conj(a: bool, b: bool): bool { return a && b; }
 expect conj(true, true);
 expect !conj(true, false);
+expect true && true;
+expect (true && false) == false;
+expect (false && true) == false;
+expect (false && false) == false;
 "#,
         ),
     },
@@ -866,6 +870,10 @@ log("done");
             r#"function disj(a: bool, b: bool): bool { return a || b; }
 expect disj(false, true);
 expect !disj(false, false);
+expect true || true;
+expect (true || false) == true;
+expect (false || true) == true;
+expect (false || false) == false;
 "#,
         ),
     },
