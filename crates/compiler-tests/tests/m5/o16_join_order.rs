@@ -152,8 +152,8 @@ const ADMITTED: &[Admitted] = &[
         label: "scoped",
         source: r####"function f(pair: [i32, i32]): bool { { let ok = pair[0] == 13i32 && pair[1] == 29i32; } return true; }"####,
         completion: "Checked",
-        targeted: (3233, 594, 6),
-        graph: (230788, 26487, 10),
+        targeted: (3042, 484, 6),
+        graph: (230597, 26377, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -182,8 +182,8 @@ const ADMITTED: &[Admitted] = &[
         label: "let-and",
         source: r####"function f(pair: [i32, i32]): bool { let ok = pair[0] == 13i32 && pair[1] == 29i32; return ok; }"####,
         completion: "Checked",
-        targeted: (3246, 596, 5),
-        graph: (230741, 26489, 10),
+        targeted: (3060, 487, 5),
+        graph: (230555, 26380, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -212,8 +212,8 @@ const ADMITTED: &[Admitted] = &[
         label: "param-pair",
         source: r####"function f(pair: [i32, i32]): bool { return pair[0] == 13i32 && pair[1] == 29i32; }"####,
         completion: "Checked",
-        targeted: (3058, 495, 5),
-        graph: (230432, 26388, 10),
+        targeted: (2890, 396, 5),
+        graph: (230264, 26289, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -255,8 +255,8 @@ const ADMITTED: &[Admitted] = &[
         label: "reversed",
         source: r####"function f(pair: [i32, i32]): bool { return 13i32 == pair[0] && 29i32 == pair[1]; }"####,
         completion: "Checked",
-        targeted: (3066, 497, 5),
-        graph: (230440, 26390, 10),
+        targeted: (2898, 398, 5),
+        graph: (230272, 26291, 10),
         sequence: &[
             ("Initialize goto 1", "13i32"),
             ("Copy goto 2", "pair[0]"),
@@ -283,8 +283,8 @@ const ADMITTED: &[Admitted] = &[
         label: "grouped",
         source: r####"function f(pair: [i32, i32]): bool { return ((pair[0] == 13i32)) && ((pair[1] == 29i32)); }"####,
         completion: "Checked",
-        targeted: (3074, 499, 7),
-        graph: (230688, 26392, 10),
+        targeted: (2906, 400, 7),
+        graph: (230520, 26293, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -314,8 +314,8 @@ const ADMITTED: &[Admitted] = &[
         label: "grouped-op",
         source: r####"function f(pair: [i32, i32]): bool { return (pair[0]) == (13i32) && (pair[1]) == (29i32); }"####,
         completion: "Checked",
-        targeted: (3074, 499, 6),
-        graph: (230688, 26392, 10),
+        targeted: (2906, 400, 6),
+        graph: (230520, 26293, 10),
         sequence: &[
             ("Copy goto 1", "pair[0]"),
             ("Initialize goto 2", "13i32"),
@@ -372,8 +372,8 @@ const ADMITTED: &[Admitted] = &[
         label: "sum-and",
         source: r####"function f(a: i32, b: i32): bool { return a + b == 13i32 && a * 2i32 == b; }"####,
         completion: "Checked",
-        targeted: (2692, 415, 6),
-        graph: (230127, 26308, 10),
+        targeted: (2532, 321, 6),
+        graph: (229967, 26214, 10),
         sequence: &[
             ("CheckedI32Add goto 1", "a + b"),
             ("Initialize goto 2", "13i32"),
@@ -394,8 +394,8 @@ const ADMITTED: &[Admitted] = &[
         label: "calls-and",
         source: r####"function seven(): i32 { return 7i32; } function f(): bool { return seven() == 7i32 && seven() == 8i32; }"####,
         completion: "Checked",
-        targeted: (4568, 392, 5),
-        graph: (230225, 26247, 10),
+        targeted: (4445, 316, 5),
+        graph: (230102, 26171, 10),
         sequence: &[
             ("Call goto 1", "seven()"),
             ("Initialize goto 2", "7i32"),
@@ -1071,7 +1071,7 @@ fn joined_order_and_its_expectation_check_with_ordered_mir() {
                 ["joinedOrder()"],
                 "{context}"
             );
-            crate::limit::assert_stats(&whole, stats((231836, 26739, 10)), context);
+            crate::limit::assert_stats(&whole, stats((231608, 26606, 10)), context);
             assert_eq!(whole.completion(), GraphCompletion::Incomplete);
         },
     );
@@ -1211,9 +1211,9 @@ fn old_fixture_graph_caps_give_resource_limit() {
             let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
             let app = request.entry.parent().unwrap();
             for (fixture, (max_work, max_entries, max_depth), new) in [
-                ("shared", (243522, 26094, 10), (249833, 27653, 10)),
-                ("alias", (243522, 26094, 10), (249833, 27653, 10)),
-                ("competing", (214539, 5705, 10), (220850, 7264, 10)),
+                ("shared", (243522, 26094, 10), (249605, 27520, 10)),
+                ("alias", (243522, 26094, 10), (249605, 27520, 10)),
+                ("competing", (214539, 5705, 10), (220622, 7131, 10)),
             ] {
                 for stale in fs::read_dir(app).unwrap() {
                     fs::remove_file(stale.unwrap().path()).unwrap();
@@ -1389,9 +1389,9 @@ fn grouped_operands_add_depth_not_operations() {
                 "{context}"
             );
             let (targeted, graph) = if depth == 5 {
-                ((3058, 495, 5), (230432, 26388, 10))
+                ((2890, 396, 5), (230264, 26289, 10))
             } else {
-                ((3074, 499, 7), (230688, 26392, 10))
+                ((2906, 400, 7), (230520, 26293, 10))
             };
             replay_caps(context, receipt, module, "f", targeted, graph);
         },

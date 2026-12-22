@@ -51,32 +51,32 @@ job-erased	-	standard-modules	test	17	-	-	-
 job-erased	-	typed	test	Incomplete	495300	62354	12
 shared	-	standard-modules	normal	18	-	-	-
 shared	-	typed	normal	Checked	515387	65940	12
-shared	-	graph	normal	Incomplete	249833	27653	10
+shared	-	graph	normal	Incomplete	249605	27520	10
 shared	main.rill#Function:joined	body	normal	Checked	32814	21079	10
 shared	main.rill#Function:joined	graph-root	normal	Checked/Checked	-	-	-
 shared	-	standard-modules	test	18	-	-	-
 shared	-	typed	test	Checked	515387	65940	12
-shared	-	graph	test	Incomplete	249833	27653	10
+shared	-	graph	test	Incomplete	249605	27520	10
 shared	main.rill#Function:joined	body	test	Checked	32814	21079	10
 shared	main.rill#Function:joined	graph-root	test	Checked/Checked	-	-	-
 alias	-	standard-modules	normal	18	-	-	-
 alias	-	typed	normal	Checked	515391	65941	12
-alias	-	graph	normal	Incomplete	249833	27653	10
+alias	-	graph	normal	Incomplete	249605	27520	10
 alias	main.rill#Function:joined	body	normal	Checked	32814	21079	10
 alias	main.rill#Function:joined	graph-root	normal	Checked/Checked	-	-	-
 alias	-	standard-modules	test	18	-	-	-
 alias	-	typed	test	Checked	515391	65941	12
-alias	-	graph	test	Incomplete	249833	27653	10
+alias	-	graph	test	Incomplete	249605	27520	10
 alias	main.rill#Function:joined	body	test	Checked	32814	21079	10
 alias	main.rill#Function:joined	graph-root	test	Checked/Checked	-	-	-
 competing	-	standard-modules	normal	18	-	-	-
 competing	-	typed	normal	Checked	515464	65951	12
-competing	-	graph	normal	SourceRejected	220850	7264	10
+competing	-	graph	normal	SourceRejected	220622	7131	10
 competing	main.rill#Function:joined	body	normal	SourceRejected	3832	692	10
 competing	main.rill#Function:joined	graph-root	normal	SourceRejected/SourceRejected	-	-	-
 competing	-	standard-modules	test	18	-	-	-
 competing	-	typed	test	Checked	515464	65951	12
-competing	-	graph	test	SourceRejected	220850	7264	10
+competing	-	graph	test	SourceRejected	220622	7131	10
 competing	main.rill#Function:joined	body	test	SourceRejected	3832	692	10
 competing	main.rill#Function:joined	graph-root	test	SourceRejected/SourceRejected	-	-	-
 escape	-	standard-modules	normal	18	-	-	-
@@ -389,8 +389,8 @@ retaining-rc	main.rill#Function:repairInElse	root	normal	SourceRejected	4264	115
 retaining-rc	main.rill#Function:repairInElse	graph-root	normal	SourceRejected/Checked	-	-	-
 retaining-rc	main.rill#Function:breakOnly	root	normal	Checked	7002	1599	5
 retaining-rc	main.rill#Function:breakOnly	graph-root	normal	Checked/Checked	-	-	-
-retaining-rc	main.rill#Function:computedOuter	root	normal	Incomplete	2947	549	5
-retaining-rc	main.rill#Function:computedOuter	graph-root	normal	Incomplete/Incomplete	-	-	-
+retaining-rc	main.rill#Function:computedOuter	root	normal	Checked	10567	2426	6
+retaining-rc	main.rill#Function:computedOuter	graph-root	normal	Checked/Checked	-	-	-
 retaining-rc	main.rill#Function:backedgeOuter	root	normal	Checked	10613	2447	6
 retaining-rc	main.rill#Function:backedgeOuter	graph-root	normal	Checked/Checked	-	-	-
 retaining-rc	-	standard-modules	test	17	-	-	-
@@ -455,8 +455,8 @@ retaining-rc	main.rill#Function:repairInElse	root	test	SourceRejected	4264	1159	
 retaining-rc	main.rill#Function:repairInElse	graph-root	test	SourceRejected/Checked	-	-	-
 retaining-rc	main.rill#Function:breakOnly	root	test	Checked	7002	1599	5
 retaining-rc	main.rill#Function:breakOnly	graph-root	test	Checked/Checked	-	-	-
-retaining-rc	main.rill#Function:computedOuter	root	test	Incomplete	2947	549	5
-retaining-rc	main.rill#Function:computedOuter	graph-root	test	Incomplete/Incomplete	-	-	-
+retaining-rc	main.rill#Function:computedOuter	root	test	Checked	10567	2426	6
+retaining-rc	main.rill#Function:computedOuter	graph-root	test	Checked/Checked	-	-	-
 retaining-rc	main.rill#Function:backedgeOuter	root	test	Checked	10613	2447	6
 retaining-rc	main.rill#Function:backedgeOuter	graph-root	test	Checked/Checked	-	-	-
 safe-rc	-	standard-modules	normal	17	-	-	-
@@ -565,7 +565,7 @@ d1-mixed-wrapper	main.rill#Function:guardBesideView	graph-root	test	Checked/Chec
 # values are the intended cost of the forwarding proof and are pinned here; m5::legacy_caps::base_matrix_caps_give_resource_limit holds
 # the 68f3788 caps; infeasibleOuter reproduces its 68f3788 cap. nestedCaller and foreign-rc rejected flip Checked -> SourceRejected with R0202 at `*slot = &flag;` (RFC 0007,
 # cancellation exits).
-retaining-rc	-	graph	normal	SourceRejected	252189	15757	11
+retaining-rc	-	graph	normal	SourceRejected	252439	15857	11
 retaining-rc	main.rill#Function:nestedGoodWithOwner	root	normal	Checked	13016	3591	6
 retaining-rc	main.rill#Function:nestedCaller	root	normal	SourceRejected	10641	2446	6
 retaining-rc	main.rill#Function:nestedCaller	graph-root	normal	SourceRejected/Checked	-	-	-
@@ -575,7 +575,7 @@ safe-rc	main.rill#Function:nestedGoodWithOwner	root	normal	Checked	10544	2355	6
 foreign-rc	-	graph	normal	SourceRejected	198553	6214	6
 foreign-rc	main.rill#Function:rejected	root	normal	SourceRejected	7756	944	6
 foreign-rc	main.rill#Function:rejected	graph-root	normal	SourceRejected/Checked	-	-	-
-retaining-rc	-	graph	test	SourceRejected	252189	15757	11
+retaining-rc	-	graph	test	SourceRejected	252439	15857	11
 retaining-rc	main.rill#Function:nestedGoodWithOwner	root	test	Checked	13016	3591	6
 retaining-rc	main.rill#Function:nestedCaller	root	test	SourceRejected	10641	2446	6
 retaining-rc	main.rill#Function:nestedCaller	graph-root	test	SourceRejected/Checked	-	-	-

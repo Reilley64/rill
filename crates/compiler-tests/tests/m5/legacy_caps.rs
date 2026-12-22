@@ -275,6 +275,19 @@ fn caps_before_constant_branches_became_feasible_give_resource_limit() {
     );
 }
 
+const PRE_BOOL_LOGIC: [BaseMatrixCap; 2] = [
+    ("retaining-rc", None, (252189, 15757, 11)),
+    ("retaining-rc", Some("computedOuter"), (2947, 549, 5)),
+];
+
+#[test]
+fn caps_before_bool_logic_give_resource_limit() {
+    matrix_caps_give_resource_limit(
+        "legacy_caps::caps_before_bool_logic_give_resource_limit",
+        &PRE_BOOL_LOGIC,
+    );
+}
+
 fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
     installed(test, |request| {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
