@@ -637,13 +637,41 @@ fn bool_logic_refused_callers_are_measured_at_their_new_figures() {
             let owned = analyze_ownership(&receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             crate::limit::assert_triple(&owned, caller.figure, caller.name);
+            let measured = owned.statistics();
+            let exact = AnalysisLimits {
+                max_work: measured.work,
+                max_entries: measured.entries,
+                max_depth: measured.max_depth,
+            };
+            for short in [
+                exact.max_work.checked_sub(1).map(|work| AnalysisLimits {
+                    max_work: work,
+                    ..exact
+                }),
+                exact
+                    .max_entries
+                    .checked_sub(1)
+                    .map(|entries| AnalysisLimits {
+                        max_entries: entries,
+                        ..exact
+                    }),
+                exact.max_depth.checked_sub(1).map(|depth| AnalysisLimits {
+                    max_depth: depth,
+                    ..exact
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let limited = analyze_ownership(&receipt, short);
+                crate::limit::assert_graph_limit(&limited);
+            }
             let roots: Vec<_> = owned
                 .roots()
                 .iter()
                 .filter(|root| root.site().module == &module.key)
                 .collect();
             assert!(!roots.is_empty(), "{}", caller.name);
-            // Check that at least one root is Incomplete with the expected blocker
             let incomplete_roots: Vec<_> = roots
                 .iter()
                 .filter(|root| root.ordinary_completion() == Completion::Incomplete)
@@ -707,6 +735,35 @@ fn call_form_refused_caller_is_measured_at_its_new_figure() {
             let owned = analyze_ownership(&receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             crate::limit::assert_triple(&owned, caller.figure, caller.name);
+            let measured = owned.statistics();
+            let exact = AnalysisLimits {
+                max_work: measured.work,
+                max_entries: measured.entries,
+                max_depth: measured.max_depth,
+            };
+            for short in [
+                exact.max_work.checked_sub(1).map(|work| AnalysisLimits {
+                    max_work: work,
+                    ..exact
+                }),
+                exact
+                    .max_entries
+                    .checked_sub(1)
+                    .map(|entries| AnalysisLimits {
+                        max_entries: entries,
+                        ..exact
+                    }),
+                exact.max_depth.checked_sub(1).map(|depth| AnalysisLimits {
+                    max_depth: depth,
+                    ..exact
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let limited = analyze_ownership(&receipt, short);
+                crate::limit::assert_graph_limit(&limited);
+            }
             let roots: Vec<_> = owned
                 .roots()
                 .iter()
