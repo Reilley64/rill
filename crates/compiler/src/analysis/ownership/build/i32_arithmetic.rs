@@ -650,6 +650,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let [left, right] = *self.module.syntax.nodes[node].children.as_slice() else {
             return Err(Stop::Pending(node));
         };
+        if self.expression_certainly_refused(left) || self.expression_certainly_refused(right) {
+            return Err(Stop::Pending(node));
+        }
         if ![left, right]
             .into_iter()
             .all(|operand| self.flows_normally(operand))
