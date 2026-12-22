@@ -655,3 +655,65 @@ fn bool_logic_refused_callers_are_measured_at_their_new_figures() {
         }
     });
 }
+
+struct CallFormRefusedCaller {
+    name: &'static str,
+    source: &'static str,
+    figure: Triple,
+    blocked: &'static str,
+}
+
+const CALL_FORM_REFUSED_CALLERS: &[CallFormRefusedCaller] = &[
+    CallFormRefusedCaller {
+        name: "if condition with a refused not-argument call",
+        source: "function gb(b: bool): bool { return b; }\nfunction f(a: u64): bool { if (gb(!(a == 2u64))) { return true; } return false; }",
+        figure: (191_790, 5_086, 6),
+        blocked: "!(a == 2u64)",
+    },
+];
+
+#[test]
+fn call_form_refused_caller_is_measured_at_its_new_figure() {
+    let test = "assignment_metering::call_form_refused_caller_is_measured_at_its_new_figure";
+    installed(test, |request| {
+        for caller in CALL_FORM_REFUSED_CALLERS {
+            fs::write(&request.entry, format!("{}\n{}\n", super::IMPORTS, caller.source)).unwrap();
+            let graph = loader::load_installed(InstalledRequest {
+                test_mode: false,
+                ..request.clone()
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed
+                .receipt()
+                .unwrap_or_else(|| panic!("{}: no typed receipt", caller.name));
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let owned = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            crate::limit::assert_triple(&owned, caller.figure, caller.name);
+            let roots: Vec<_> = owned
+                .roots()
+                .iter()
+                .filter(|root| root.site().module == &module.key)
+                .collect();
+            assert!(!roots.is_empty(), "{}", caller.name);
+            let incomplete_roots: Vec<_> = roots.iter()
+                .filter(|root| root.ordinary_completion() == Completion::Incomplete)
+                .collect();
+            assert!(!incomplete_roots.is_empty(), "{}: no Incomplete roots", caller.name);
+            for root in incomplete_roots {
+                assert_eq!(
+                    root.blocked_at().unwrap().span.bytes(),
+                    caller.blocked.as_bytes(),
+                    "{}",
+                    caller.name
+                );
+            }
+        }
+    });
+}
