@@ -12,6 +12,11 @@ enum Position {
         side: LogicSide,
         operator: LogicOperator,
     },
+    LogicValue {
+        side: LogicSide,
+        operator: LogicOperator,
+        slot: ValueSlot,
+    },
     NotOperand,
     NestedOperand {
         inner: NestedForm,
@@ -29,6 +34,12 @@ enum LogicSide {
 enum LogicOperator {
     And,
     Or,
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum ValueSlot {
+    Let,
+    Return,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -805,6 +816,118 @@ const AGREEMENTS: &[Agreement] = &[
         outcome: Outcome::Incomplete {
             blocked: r####"true || gg(1i64 == 2i64)"####,
             triple: (191_319, 5_062, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call conjunction let value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+            slot: ValueSlot::Let,
+        },
+        source: "function gg(c: bool): bool { return c; }\nlet v: bool = gg(1i64 == 2i64) && true;",
+        outcome: Outcome::Incomplete {
+            blocked: r####"gg(1i64 == 2i64) && true"####,
+            triple: (191_188, 5_058, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call right conjunction let value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+            slot: ValueSlot::Let,
+        },
+        source: "function gg(c: bool): bool { return c; }\nlet v: bool = true && gg(1i64 == 2i64);",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true && gg(1i64 == 2i64)"####,
+            triple: (191_188, 5_058, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call conjunction return value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Left,
+            operator: LogicOperator::And,
+            slot: ValueSlot::Return,
+        },
+        source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return gg(1i64 == 2i64) && true; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"gg(1i64 == 2i64) && true"####,
+            triple: (191_387, 5_065, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call right conjunction return value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Right,
+            operator: LogicOperator::And,
+            slot: ValueSlot::Return,
+        },
+        source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return true && gg(1i64 == 2i64); }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true && gg(1i64 == 2i64)"####,
+            triple: (191_387, 5_065, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call disjunction let value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+            slot: ValueSlot::Let,
+        },
+        source: "function gg(c: bool): bool { return c; }\nlet v: bool = gg(1i64 == 2i64) || true;",
+        outcome: Outcome::Incomplete {
+            blocked: r####"gg(1i64 == 2i64) || true"####,
+            triple: (191_188, 5_058, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call right disjunction let value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+            slot: ValueSlot::Let,
+        },
+        source: "function gg(c: bool): bool { return c; }\nlet v: bool = true || gg(1i64 == 2i64);",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true || gg(1i64 == 2i64)"####,
+            triple: (191_188, 5_058, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call disjunction return value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Left,
+            operator: LogicOperator::Or,
+            slot: ValueSlot::Return,
+        },
+        source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return gg(1i64 == 2i64) || true; }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"gg(1i64 == 2i64) || true"####,
+            triple: (191_387, 5_065, 5),
+        },
+    },
+    Agreement {
+        name: "a refused-argument call right disjunction return value",
+        form: "CallForm",
+        position: Position::LogicValue {
+            side: LogicSide::Right,
+            operator: LogicOperator::Or,
+            slot: ValueSlot::Return,
+        },
+        source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return true || gg(1i64 == 2i64); }",
+        outcome: Outcome::Incomplete {
+            blocked: r####"true || gg(1i64 == 2i64)"####,
+            triple: (191_387, 5_065, 5),
         },
     },
     Agreement {
@@ -2269,6 +2392,22 @@ fn the_agreement_table_holds_one_entry_per_lowering_form_variant() {
                 at(|outcome| matches!(outcome, Outcome::Incomplete { .. })),
                 "the table must hold a blocked nested {inner_name} as the {outer_name}"
             );
+        }
+    }
+    for (side_name, side) in [("left", LogicSide::Left), ("right", LogicSide::Right)] {
+        for (operator_name, operator) in [("&&", LogicOperator::And), ("||", LogicOperator::Or)] {
+            for (slot_name, slot) in [("let", ValueSlot::Let), ("return", ValueSlot::Return)] {
+                assert!(
+                    AGREEMENTS.iter().any(|entry| {
+                        matches!(
+                            &entry.position,
+                            Position::LogicValue { side: s, operator: o, slot: v }
+                                if *s == side && *o == operator && *v == slot
+                        ) && matches!(entry.outcome, Outcome::Incomplete { .. })
+                    }),
+                    "the table must hold a blocked non-condition {side_name} {operator_name} operand in a {slot_name} value"
+                );
+            }
         }
     }
 }
