@@ -1819,7 +1819,7 @@ fn the_screens_agree_with_the_lowering_on_every_admitted_first_level_form() {
                 max_depth: triple.2,
             };
             let owned = analyze_ownership(&receipt, caps)
-                .expect_finished(&format!("{} keeps its 9067a293 cap", entry.name));
+                .expect_finished(&format!("{} finishes at its pinned cap", entry.name));
             crate::limit::assert_triple(&owned, triple, entry.name);
             let measured = owned.statistics();
             let exact = AnalysisLimits {
