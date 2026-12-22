@@ -2,8 +2,9 @@
 
 mod support;
 
+use std::fs;
 use std::process::{Command, Output};
-use support::{Installation, TARGET};
+use support::Installation;
 
 const PREFIX_VARIABLE: &str = "RILL_PROTOTYPES_PREFIX";
 const ACCEPTANCE_SOURCE: &str = include_str!("../../../prototypes/01-basics.rill");
@@ -57,6 +58,13 @@ impl Workspace {
         std::fs::write(&path, source).unwrap();
         path.display().to_string()
     }
+
+    fn identity(&self) -> String {
+        fs::canonicalize(self.work.join("01-basics.rill"))
+            .unwrap()
+            .display()
+            .to_string()
+    }
 }
 
 #[test]
@@ -75,12 +83,15 @@ fn pr02_01_basics_tests_pass_under_rill_test() {
     let workspace = Workspace::new("pr02");
     let entry = workspace.entry(ACCEPTANCE_SOURCE);
     let output = workspace.rill(&["test", &entry]);
-    
-    // This test may fail if recursion (.156.9) has not landed yet
     assert_eq!(output.status.code(), Some(0), "rill test should exit 0");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("6 passed"), "should report 6 passes, got: {}", stdout);
-    assert!(output.stderr.is_empty(), "stderr should be empty");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let identity = workspace.identity();
+    let expected = acceptance_report(&identity, ACCEPTANCE_SOURCE);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        expected,
+        "the test run reports each expectation and the summary"
+    );
 }
 
 #[test]
@@ -88,7 +99,23 @@ fn pr02_01_basics_check_exits_zero() {
     let workspace = Workspace::new("pr02_check");
     let entry = workspace.entry(ACCEPTANCE_SOURCE);
     let output = workspace.rill(&["check", &entry]);
-    
-    // This test may fail if recursion (.156.9) has not landed yet
     assert_eq!(output.status.code(), Some(0), "rill check should exit 0");
+}
+
+/// The report the test run of `source` writes to standard error: one pass
+/// line per expectation, then the summary the acceptance program earns.
+fn acceptance_report(identity: &str, source: &str) -> String {
+    let mut report = String::new();
+    let mut passes = 0;
+    for (number, line) in source.lines().enumerate() {
+        if line.starts_with("expect ") {
+            passes += 1;
+            report.push_str(&format!("{identity}:{}:8: pass\n", number + 1));
+        }
+    }
+    report.push_str(&format!(
+        "rill: {passes} discovered, {passes} evaluated, {passes} passed, 0 failed\n"
+    ));
+    assert_eq!(passes, 6, "the acceptance program holds six expectations");
+    report
 }
