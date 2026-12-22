@@ -408,6 +408,8 @@ fn the_published_comparison_decision_names_every_admitted_top_level_form_and_no_
         "expect 2i32 == 1i32;\n",
         "expect id(1) + 1i32 == 2i32;\n",
         "expect false;\n",
+        "expect (if (true) 1i32 == 2i32 else 3i32 == 4i32);\n",
+        "expect (match (1i32) { 1 => 1i32 == 2i32, _ => 3i32 == 4i32 });\n",
     );
     analysed(
         "test_mode::the_published_comparison_decision_names_every_admitted_top_level_form_and_no_other",
@@ -427,6 +429,8 @@ fn the_published_comparison_decision_names_every_admitted_top_level_form_and_no_
                 Some((ComparisonOperator::Equal, ["1i32", "2i32"])),
                 Some((ComparisonOperator::Equal, ["2i32", "1i32"])),
                 Some((ComparisonOperator::Equal, ["id(1) + 1i32", "2i32"])),
+                None,
+                None,
                 None,
             ];
             assert_eq!(expectations.len(), expected.len());
