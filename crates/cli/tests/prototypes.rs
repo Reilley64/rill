@@ -2575,12 +2575,38 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
     }
 }
 
-const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 1] = [(
-    "record-construction",
-    "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
-    3,
-    "1",
-)];
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 5] = [
+    (
+        "record-construction",
+        "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
+        3,
+        "1",
+    ),
+    (
+        "shift",
+        "import std::log;\nlog(\"ran\");\nlet n = 3i32 << 1;\n",
+        3,
+        "3i32 << 1",
+    ),
+    (
+        "u64-equality",
+        "import std::log;\nlog(\"ran\");\nlet e = 1u64 == 1u64;\n",
+        3,
+        "1u64 == 1u64",
+    ),
+    (
+        "string-equality",
+        "import std::log;\nlog(\"ran\");\nlet e = \"a\" == \"a\";\n",
+        3,
+        "\"a\" == \"a\"",
+    ),
+    (
+        "generic-call",
+        "import std::log;\nfunction f<T>(x: T): T { return x; }\nlet v = f(1i32);\n",
+        3,
+        "f(1i32)",
+    ),
+];
 
 fn assert_refused_everywhere(cases: &[(&str, &str, usize, &str)]) {
     for &(name, source, line, marked) in cases {
