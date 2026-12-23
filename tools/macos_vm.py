@@ -11,10 +11,18 @@ The boundaries are injected for tests: `deps.github` is the GitHub API,
 The credential is read from a host path named below, never from the
 repository, never passed into the guest and never printed.
 """
+import argparse
+import json
 import os
 from pathlib import Path
+import re
+import signal
+import subprocess
 import sys
 import time
+import types
+import urllib.error
+import urllib.request
 import uuid
 
 REPO = "Reilley64/rill"
@@ -294,3 +302,125 @@ def run_arm64_job(run_id, job_id, deps):
         _cleanup(deps, name, processes, runner_id)
         if lock is not None and lock.exists():
             lock.unlink()
+
+class SamplingError(Exception):
+    pass
+
+
+def memory_free_pct_from(output):
+    match = re.search(r"free percentage: (\d+)%", output)
+    if not match:
+        raise SamplingError(f"no memory percentage in: {output.strip()[:80]!r}")
+    return int(match.group(1))
+
+
+class RealHost:
+    """The machine itself, sampled the way the ci-6lqa4 prototype did."""
+
+    def load1(self):
+        return os.getloadavg()[0]
+
+    def memory_free_pct(self):
+        result = subprocess.run(["memory_pressure"], capture_output=True, text=True)
+        return memory_free_pct_from(result.stdout)
+
+    def disk_free_gb(self):
+        stats = os.statvfs("/System/Volumes/Data")
+        return stats.f_bavail * stats.f_frsize / 1e9
+
+    def other_vm_running(self):
+        found = subprocess.run(["pgrep", "-f", "com.apple.Virtualization.VirtualMachine"],
+                               capture_output=True, text=True)
+        return bool(found.stdout.strip())
+
+
+class RealGithub:
+    """The GitHub REST API, authenticated with the host credential file."""
+
+    API = "https://api.github.com"
+    VERSION = "2026-03-10"
+
+    def __init__(self, credential_path):
+        self.credential_path = Path(credential_path).expanduser()
+        self._token = None
+
+    def _auth(self):
+        if self._token is None:
+            self._token = self.credential_path.read_text().strip()
+        return self._token
+
+    def request(self, method, path, body=None, token=None):
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self.API + path, data=data, method=method)
+        request.add_header("Authorization", "Bearer " + self._auth())
+        request.add_header("Accept", "application/vnd.github+json")
+        request.add_header("X-GitHub-Api-Version", self.VERSION)
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                payload = response.read()
+                return response.status, json.loads(payload) if payload else None
+        except urllib.error.HTTPError as error:
+            return error.code, None
+
+
+class RealProcess:
+    def __init__(self, popen, input_text=None):
+        self._popen = popen
+        self.pid = popen.pid
+        self.killed = []
+        if input_text is not None:
+            popen.stdin.write(input_text.encode())
+            popen.stdin.close()
+
+    def poll(self):
+        return self._popen.poll()
+
+    def wait(self, timeout=None):
+        return self._popen.wait(timeout=timeout)
+
+    def kill_group(self):
+        self.killed.append("group")
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(self._popen.pid, sig)
+            except ProcessLookupError:
+                return
+            try:
+                self._popen.wait(timeout=15)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+
+
+class RealShell:
+    """The tart command line. Started commands own their process group."""
+
+    @staticmethod
+    def _expand(argv):
+        return [os.path.expanduser(argv[0]), *argv[1:]]
+
+    def run(self, argv, input=None, timeout=None):
+        done = subprocess.run(self._expand(argv), input=input.encode() if input is not None else None,
+                              capture_output=True, text=True, timeout=timeout)
+        return CommandResult(done.returncode, done.stdout, done.stderr)
+
+    def start(self, argv, input=None):
+        popen = subprocess.Popen(self._expand(argv), stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return RealProcess(popen, input)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Run one queued arm64 CI job in a throwaway macOS VM.")
+    parser.add_argument("--run", type=int, required=True, help="the GitHub Actions run id")
+    parser.add_argument("--job", type=int, required=True, help="the job id inside that run")
+    parser.add_argument("--credential", default=CREDENTIAL_PATH, help="the admin credential file (default: the named path)")
+    parser.add_argument("--lock", default=LOCK_PATH, help="the one-VM-at-a-time lock file")
+    args = parser.parse_args(argv)
+    deps = types.SimpleNamespace(host=RealHost(), github=RealGithub(args.credential), shell=RealShell(),
+                                 credential=args.credential, lock=args.lock, clock=None)
+    return run_arm64_job(args.run, args.job, deps)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

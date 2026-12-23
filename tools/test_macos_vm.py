@@ -484,5 +484,15 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertIn("empty", err)
 
 
+class HostSamplingTests(unittest.TestCase):
+    def test_the_memory_pressure_output_yields_the_free_percentage(self):
+        sample = ("Pageouts: 28222\n\nSystem-wide memory free percentage: 70%\n")
+        self.assertEqual(macos_vm.memory_free_pct_from(sample), 70)
+
+    def test_a_sample_without_the_percentage_is_refused(self):
+        with self.assertRaises(macos_vm.SamplingError):
+            macos_vm.memory_free_pct_from("nothing here")
+
+
 if __name__ == "__main__":
     unittest.main()
