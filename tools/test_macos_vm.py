@@ -68,6 +68,8 @@ class FakeGithub:
         if key not in self.responses:
             return (404, None)
         status, body = self.responses[key]
+        if callable(body):
+            body = body()
         if isinstance(body, Sequence):
             index = min(self.seen.get(key, 0), len(body.bodies) - 1)
             self.seen[key] = index + 1
@@ -112,6 +114,7 @@ class FakeShell:
         self.started = []
         self.runs = []
         self.inputs = []
+        self.logs = []
         self.processes = []
         self.start_returns = []
         self.fail_run = None
@@ -123,9 +126,10 @@ class FakeShell:
             return macos_vm.CommandResult(1, "", "probe failed")
         return macos_vm.CommandResult(0, "", "")
 
-    def start(self, argv, input=None):
+    def start(self, argv, input=None, log=None):
         self.started.append(argv)
         self.inputs.append(input)
+        self.logs.append(log)
         if self.start_returns:
             process = self.start_returns.pop(0)
         else:
@@ -351,18 +355,26 @@ class VmLifecycleTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(self.clones(first)[0][-1], self.clones(second)[0][-1])
 
     def test_a_held_lock_refuses_a_second_concurrent_run(self):
+        import fcntl
         deps = self.happy_deps()
-        Path(deps.lock).write_text(str(os.getpid()))
-        code, err, _ = run_job(deps)
+        handle = open(deps.lock, "a+")
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            code, err, _ = run_job(deps)
+        finally:
+            handle.close()
         self.assertNotEqual(code, 0)
         self.assertIn("lock", err.lower())
         self.assertEqual(deps.shell.started, [])
         self.assertEqual(self.clones(deps), [])
 
     def test_a_finished_run_releases_the_lock(self):
+        import fcntl
         deps = self.happy_deps()
         run_job(deps)
-        self.assertFalse(os.path.exists(deps.lock))
+        handle = open(deps.lock, "a+")
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        handle.close()
 
 
 class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
@@ -384,6 +396,8 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         self.assertIn("ENCRYPTED-CONFIG\n", deps.shell.inputs)
         self.assertFalse(any("ENCRYPTED-CONFIG" in part for argv in deps.shell.runs + deps.shell.started for part in argv))
         self.assertTrue(any("run.sh" in " ".join(argv) for argv in deps.shell.runs + deps.shell.started))
+        name = self.vm_name(deps)
+        self.assertTrue(all(log and name in log for log in deps.shell.logs), deps.shell.logs)
 
     def test_the_guest_snippet_passes_the_blob_to_run_sh(self):
         import subprocess
@@ -618,6 +632,94 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
             code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("empty", err)
+
+    def test_a_cleanup_step_failing_does_not_skip_the_rest(self):
+        class RaisingProcess(FakeProcess):
+            def kill_group(self):
+                raise OSError("boom")
+
+        deps = self.stuck_deps()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "completed", "conclusion": "failure",
+                                 "runner_id": 99})
+        deps.shell.start_returns = [RaisingProcess(), RaisingProcess()]
+        code, _, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_failure_after_clone_still_deletes_the_vm(self):
+        deps = self.happy_deps()
+        deps.shell.fail_run = lambda argv: "set" in argv
+        code, _, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_lost_mint_response_is_resolved_by_name(self):
+        deps = self.happy_deps()
+        deps.github.answer("POST", self.MINT, status=500, body=None)
+        cloned = []
+        original_run = deps.shell.run
+
+        def remember(argv, input=None, timeout=None):
+            if "clone" in argv:
+                cloned.append(argv[-1])
+            return original_run(argv, input=input, timeout=timeout)
+
+        deps.shell.run = remember
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners?per_page=100&page=1",
+                           body=lambda: {"runners": [{"id": 77, "name": cloned[-1] if cloned else ""}]})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("500", err)
+        self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/77"), deps.github.calls)
+
+    def test_a_runner_that_will_not_delete_is_reported(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("DELETE", "/repos/Reilley64/rill/actions/runners/99", status=409, body=None)
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertIn("99", err)
+        self.assertIn("may still be registered", err)
+
+    def test_the_token_never_leaves_the_credential(self):
+        import json as json_module
+        from unittest.mock import patch
+        deps = self.happy_deps()
+        table = deps.github
+        recorded = []
+
+        def fake_urlopen(request, timeout=None):
+            import urllib.error as urlerror
+            path = request.full_url[len(macos_vm.RealGithub.API):]
+            recorded.append(dict(request.headers))
+            status, body = table.request(request.get_method(), path,
+                                         json_module.loads(request.data) if request.data else None)
+            if status >= 400:
+                raise urlerror.HTTPError(request.full_url, status, "", {}, None)
+            payload = io.BytesIO(b"" if body is None else json_module.dumps(body).encode())
+            payload.status = status
+
+            class Context(io.BytesIO):
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    return False
+
+            response = Context(payload.getvalue())
+            response.status = status
+            return response
+
+        deps.github = macos_vm.RealGithub(deps.credential)
+        with patch.object(macos_vm.urllib.request, "urlopen", fake_urlopen):
+            code, err, out = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertTrue(any(headers.get("Authorization") == "Bearer SECRET-TOKEN-VALUE"
+                            for headers in recorded), recorded)
+        argv_text = " ".join(part for argv in deps.shell.runs + deps.shell.started for part in argv)
+        self.assertNotIn("SECRET-TOKEN-VALUE", argv_text + "".join(str(i) for i in deps.shell.inputs)
+                         + err + out)
 
 
 class HostSamplingTests(unittest.TestCase):

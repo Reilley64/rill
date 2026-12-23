@@ -78,17 +78,19 @@ python3 tools/macos_vm.py --run <run-id> --job <job-id>
 ```
 
 The script refuses to start unless the queued job's head repository is this
-one, host load is at most 6, free memory is at least 25% and no other VM is
-running; it clones the `rill-macos-base` image, mints a just-in-time runner
-named after the VM, passes the job's configuration to the guest on stdin and
-deletes the VM and the registration afterwards whatever the outcome. It
-reads the admin credential from `~/.config/rill/macos-vm-fallback.token`
-(chmod 600; never inside the repository, never passed into the guest and
-never printed).
+one, host load is at most 6, free memory is at least 25%, free disk is at
+least 37 GB and no other VM is running; it clones the `rill-macos-base` image,
+mints a just-in-time runner named after the VM, passes the job's configuration
+to the guest on stdin and deletes the VM and the registration afterwards
+whatever the outcome. It reads the admin credential from
+`~/.config/rill/macos-vm-fallback.token` (chmod 600; never inside the
+repository, never passed into the guest and never printed).
 
 The pull request records which runner produced each arm64 result: the
 `ci:macos-local` run lists `rill-vm-arm64` for both jobs and the `ci:macos`
-run lists `macos-15`, on the run page and in each check's details.
+run lists `macos-15`, on the run page and in each check's details; the
+maintainer also writes it into the pull request description. `ci:macos-local`
+covers the arm64 rows only — the Intel job still needs `ci:macos`.
 
 Cost per use, measured by the ci-6lqa4 prototype for both jobs one after
 the other on a 4-core, 8 GB Mac: about 7.5 minutes of wall time, 8 GiB of

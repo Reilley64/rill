@@ -12,6 +12,7 @@ The credential is read from a host path named below, never from the
 repository, never passed into the guest and never printed.
 """
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,7 @@ RUNNER_LABEL = "rill-vm-arm64"
 # file; no agent does.
 CREDENTIAL_PATH = "~/.config/rill/macos-vm-fallback.token"
 LOCK_PATH = "~/.config/rill/macos-vm-fallback.lock"
+LOG_DIR = "~/.cache/rill-macos-vm-fallback"
 
 # Host limits, from the ci-6lqa4 prototype brief.
 START_MAX_LOAD1 = 6.0
@@ -139,24 +141,20 @@ def _verify_job(deps, run_id, job_id):
 
 
 def _acquire_lock(deps):
-    """One VM at a time: a lock file holding the live pid of the running job."""
+    """One VM at a time: an exclusive flock on the lock file, held for the run."""
     path = Path(deps.lock or LOCK_PATH).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        try:
-            holder = int(path.read_text().strip())
-        except ValueError:
-            holder = None
-        if holder is not None:
-            try:
-                os.kill(holder, 0)
-                alive = True
-            except (ProcessLookupError, PermissionError):
-                alive = False
-            if alive:
-                return None, f"another fallback run holds the lock {path} (pid {holder})"
-    path.write_text(str(os.getpid()))
-    return path, None
+    handle = open(path, "a+")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None, f"another fallback run holds the lock {path}"
+    handle.seek(0)
+    handle.truncate()
+    handle.write(str(os.getpid()))
+    handle.flush()
+    return handle, None
 
 
 def _wait_agent(deps, name, process):
@@ -164,7 +162,7 @@ def _wait_agent(deps, name, process):
     clock = _clock(deps)
     deadline = clock.monotonic() + AGENT_WAIT_S
     while True:
-        probe = deps.shell.run([TART_BIN, "exec", name, "true"])
+        probe = deps.shell.run([TART_BIN, "exec", name, "true"], timeout=20)
         if probe.returncode == 0:
             return None
         if process.poll() is not None:
@@ -313,18 +311,49 @@ def _watch_job(deps, job_ids, runner_id, process):
         clock.sleep(5)
 
 
-def _cleanup(deps, name, processes, runner_id):
-    """Leave nothing behind: kill the groups, stop and delete the VM, drop the runner."""
-    if processes:
-        deps.shell.run([TART_BIN, "stop", name])
-        for process in processes:
-            process.kill_group()
-        deps.shell.run([TART_BIN, "delete", name])
+def _cleanup(deps, name, processes, runner_id, vm_cloned, mint_attempted):
+    """Leave nothing behind: kill the groups, stop and delete the VM, drop the
+    runner. Every step runs even when an earlier one fails."""
+    if vm_cloned:
+        for step in ([lambda: deps.shell.run([TART_BIN, "stop", name], timeout=120)]
+                     + [lambda process=process: process.kill_group() for process in processes]
+                     + [lambda: deps.shell.run([TART_BIN, "delete", name], timeout=300)]):
+            try:
+                step()
+            except Exception as error:  # cleanup must not be skipped by one failing step
+                print(f"cleanup warning: {error}", file=sys.stderr)
     if runner_id is not None:
-        for _ in range(3):
-            status, _body = deps.github.request("DELETE", f"/repos/{REPO}/actions/runners/{runner_id}")
-            if status in (204, 404):
-                break
+        _deregister(deps, name, runner_id)
+    elif mint_attempted:
+        for candidate in _runners_named(deps, name):
+            _deregister(deps, name, candidate)
+
+
+def _deregister(deps, name, runner_id):
+    clock = _clock(deps)
+    for _ in range(3):
+        status, _body = deps.github.request("DELETE", f"/repos/{REPO}/actions/runners/{runner_id}")
+        if status in (204, 404):
+            return
+        clock.sleep(2)
+    print(f"cleanup warning: runner {name} (id {runner_id}) may still be registered; "
+          "remove it under the repository's Actions settings", file=sys.stderr)
+
+
+def _runners_named(deps, name):
+    """Find runners by name, for a mint whose response was lost."""
+    page = 1
+    while True:
+        status, listing = deps.github.request("GET", f"/repos/{REPO}/actions/runners?per_page=100&page={page}")
+        if status != 200 or not isinstance(listing, dict):
+            return
+        runners = listing.get("runners", [])
+        for runner in runners:
+            if runner.get("name") == name and runner.get("id"):
+                yield runner["id"]
+        if len(runners) < 100:
+            return
+        page += 1
 
 
 def run_arm64_job(run_id, job_id, deps):
@@ -346,13 +375,21 @@ def run_arm64_job(run_id, job_id, deps):
     name = f"rill-ci-{run_id}-{uuid.uuid4().hex[:8]}"
     processes = []
     runner_id = None
+    mint_attempted = False
+    vm_cloned = False
+    log_path = str(Path(LOG_DIR).expanduser() / f"{name}.log")
     try:
-        clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name])
+        clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name], timeout=300)
         if clone.returncode != 0:
             print(f"failed: cloning {BASE_IMAGE} failed: {clone.stderr.strip()}", file=sys.stderr)
             return 3
-        deps.shell.run([TART_BIN, "set", name, "--cpu", "4", "--memory", "8192"])
-        boot = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name])
+        vm_cloned = True
+        sized = deps.shell.run([TART_BIN, "set", name, "--cpu", "4", "--memory", "8192"], timeout=60)
+        if sized.returncode != 0:
+            print(f"failed: sizing {name} failed: {sized.stderr.strip()}", file=sys.stderr)
+            return 3
+        boot = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name],
+                                log=log_path)
         processes.append(boot)
         problem = _wait_agent(deps, name, boot)
         job_ids = [job_id]
@@ -363,20 +400,23 @@ def run_arm64_job(run_id, job_id, deps):
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
             return 3
+        mint_attempted = True
         runner_id, blob = _mint_runner(deps, name)
         if runner_id is None:
             print(f"failed: {blob}", file=sys.stderr)
             return 3
-        watch = deps.shell.start(_run_command(deps, name, blob), input=blob + "\n")
+        watch = deps.shell.start(_run_command(deps, name, blob), input=blob + "\n", log=log_path)
         processes.append(watch)
         code, problem = _watch_job(deps, job_ids, runner_id, watch)
         if problem:
             print(f"{'failed' if code else 'done'}: {problem}", file=sys.stderr if code else sys.stdout)
         return code
     finally:
-        _cleanup(deps, name, processes, runner_id)
-        if lock is not None and lock.exists():
-            lock.unlink()
+        try:
+            _cleanup(deps, name, processes, runner_id, vm_cloned, mint_attempted)
+        finally:
+            if lock is not None:
+                lock.close()
 
 class SamplingError(Exception):
     pass
@@ -410,7 +450,10 @@ class RealHost:
 
 
 class RealGithub:
-    """The GitHub REST API, authenticated with the host credential file."""
+    """The GitHub REST API, authenticated with the host credential file.
+
+    A network failure answers status 0, so a blip fails one check instead of
+    aborting the run or the cleanup with an exception."""
 
     API = "https://api.github.com"
     VERSION = "2026-03-10"
@@ -436,6 +479,8 @@ class RealGithub:
                 return response.status, json.loads(payload) if payload else None
         except urllib.error.HTTPError as error:
             return error.code, None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return 0, None
 
 
 class RealProcess:
@@ -470,22 +515,36 @@ class RealProcess:
 class RealShell:
     """The tart command line. Started commands own their process group."""
 
+    ENV = {**os.environ, "TART_NO_AUTO_PRUNE": "1"}
+
     @staticmethod
     def _expand(argv):
         return [os.path.expanduser(argv[0]), *argv[1:]]
 
-    def run(self, argv, input=None, timeout=None):
-        done = subprocess.run(self._expand(argv), input=input.encode() if input is not None else None,
-                              capture_output=True, text=True, timeout=timeout)
+    def run(self, argv, timeout=None):
+        try:
+            done = subprocess.run(self._expand(argv), capture_output=True, text=True,
+                                  timeout=timeout, env=self.ENV)
+        except subprocess.TimeoutExpired:
+            return CommandResult(124, "", f"timed out after {timeout} s")
         return CommandResult(done.returncode, done.stdout, done.stderr)
 
-    def start(self, argv, input=None):
+    def start(self, argv, input=None, log=None):
+        sink = open(log, "ab") if log else subprocess.DEVNULL
         popen = subprocess.Popen(self._expand(argv), stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                                 stdout=sink, stderr=sink, start_new_session=True, env=self.ENV)
+        if sink is not subprocess.DEVNULL:
+            sink.close()
         return RealProcess(popen, input)
 
 
+def _on_signal(signum, _frame):
+    raise KeyboardInterrupt(f"signal {signum}")
+
+
 def main(argv=None):
+    signal.signal(signal.SIGTERM, _on_signal)
+    signal.signal(signal.SIGHUP, _on_signal)
     parser = argparse.ArgumentParser(description="Run one queued arm64 CI job in a throwaway macOS VM.")
     parser.add_argument("--run", type=int, required=True, help="the GitHub Actions run id")
     parser.add_argument("--job", type=int, required=True, help="the job id inside that run")
