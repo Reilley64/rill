@@ -501,7 +501,7 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
                            body={"id": 99, "status": "online", "busy": False})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
-        self.assertIn("deadline", err)
+        self.assertIn("took no job", err)
         self.assertNotIn("another runner", err)
 
     def test_a_job_that_left_the_queue_after_boot_refuses_before_minting(self):
@@ -1119,13 +1119,49 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
                            body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
         return deps
 
-    def test_an_online_idle_runner_is_not_killed_at_the_startup_grace(self):
+    def test_an_online_runner_given_no_job_ends_at_the_idle_bound(self):
+        # The reviewer's probe: the runner is online and idle and never takes
+        # anything; past a stated bound the attempt ends instead of idling to
+        # the deadline as an open receiver.
         deps = self.queued_deps()
         deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "online", "busy": False})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
-        self.assertIn("deadline", err)
-        self.assertGreaterEqual(deps.clock.t, macos_vm.RUNNER_STARTUP_GRACE_S)
+        self.assertIn("took no job", err)
+        self.assertGreaterEqual(deps.clock.t, macos_vm.RUNNER_IDLE_S)
+        self.assertLess(deps.clock.t, macos_vm.OVERALL_DEADLINE_S)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_job_cancelled_before_pickup_ends_the_attempt_at_once(self):
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "name": "n", "runner_id": 0,
+                                 "status": "completed", "conclusion": "cancelled"})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("cancelled", err)
+        self.assertLess(deps.clock.t, 60)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_sibling_still_queued_keeps_the_attempt_alive(self):
+        # A job that concluded without a runner ends the attempt only when
+        # every watched job is in that state; a queued sibling can still take
+        # the runner.
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.RUN + "/jobs?per_page=100&page=1", body={"jobs": [
+            {"id": 456, "name": "scaffold", "status": "queued", "labels": ["rill-vm-arm64"]},
+            {"id": 457, "name": "native", "status": "queued", "labels": ["rill-vm-arm64"]}]})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/456",
+                           body={"id": 456, "status": "completed", "conclusion": "cancelled", "runner_id": 0})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/457",
+                           body=Sequence([{"id": 457, "status": "queued", "labels": ["rill-vm-arm64"]},
+                                          {"id": 457, "status": "in_progress", "runner_id": 99},
+                                          {"id": 457, "status": "completed", "conclusion": "success",
+                                           "runner_id": 99}]))
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "online", "busy": False})
+        code, err, _ = run_job(deps, job_id=456)
+        self.assertEqual(code, 0, err)
 
     def test_an_offline_runner_with_an_unanswered_read_keeps_watching(self):
         deps = self.happy_deps()

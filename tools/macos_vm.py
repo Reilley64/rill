@@ -44,6 +44,9 @@ REQUEST_TIMEOUT_S = 10
 # A JIT runner is offline until the guest connects; past this bound with no
 # job of the run taken, the attempt ends instead of waiting out the deadline.
 RUNNER_STARTUP_GRACE_S = 120
+# A runner that is online and idle, given no job of the run for this long,
+# ends the attempt instead of holding the VM as an open receiver.
+RUNNER_IDLE_S = 120
 # Every run status that is not completed can hold, or later produce, a job.
 SCAN_STATUSES = ("queued", "in_progress", "pending", "requested", "waiting")
 # The strictest fork approval policy: a fork's workflow needs an approval.
@@ -327,28 +330,36 @@ def _launch_runner(deps, name, blob):
 
 
 def _poll_run_jobs(deps, job_ids, runner_id):
-    """Split the run's jobs into the one ours took and one another runner took.
+    """Split the run's jobs into the one ours took, one another runner took,
+    and the jobs that concluded without any runner.
 
     A runner_id of 0 or null means the job was not acquired, as GitHub
-    reports for an unacquired job."""
+    reports for an unacquired job; a job that concluded with no runner was
+    cancelled or finished before any runner took it."""
     taken = foreign = None
     answered = True
+    unclaimed = []
+    read = 0
     for job_id in job_ids:
         status, job = deps.github.request("GET", f"/repos/{REPO}/actions/jobs/{job_id}")
         if status != 200 or not isinstance(job, dict):
             answered = False
             continue
+        read += 1
         runner = job.get("runner_id")
         if runner in (None, 0):
+            if job.get("status") == "completed":
+                unclaimed.append(job)
             continue
         if runner == runner_id:
             taken = job
         elif foreign is None:
             foreign = job
-    return taken, foreign, answered
+    ended = unclaimed if answered and unclaimed and len(unclaimed) == read else None
+    return taken, foreign, ended, answered
 
 
-def _judge_taken(taken, foreign):
+def _judge_taken(taken, foreign, ended):
     if taken is not None:
         if taken.get("status") == "completed":
             if taken.get("conclusion") != "success":
@@ -358,6 +369,10 @@ def _judge_taken(taken, foreign):
     if foreign is not None:
         return 4, (f"a job of the run was taken by another runner "
                    f"({foreign.get('runner_name') or foreign.get('runner_id')}), not ours")
+    if ended:
+        first = ended[0]
+        return 4, (f"job {first.get('id')} ({first.get('name')}) concluded "
+                   f"{first.get('conclusion')} before any runner took it; the attempt ends")
     return None
 
 
@@ -405,10 +420,10 @@ def _runner_gone_verdict(deps, job_ids, runner_id, reason, outcome):
     """Re-read the run's jobs once, to cover a completion race. A job ours
     took that has not concluded means the runner is not gone after all, and
     an unanswered read means nothing is known: both keep watching."""
-    taken, foreign, answered = _poll_run_jobs(deps, job_ids, runner_id)
+    taken, foreign, ended, answered = _poll_run_jobs(deps, job_ids, runner_id)
     if not answered:
         return None
-    verdict = _judge_taken(taken, foreign)
+    verdict = _judge_taken(taken, foreign, ended)
     if verdict:
         if foreign is not None:
             outcome["foreign"] = True
@@ -423,17 +438,18 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
     startup_deadline = clock.monotonic() + RUNNER_STARTUP_GRACE_S
     busy_since = None
+    online_since = None
     ours = False
     last_known = clock.monotonic()
     seen_online = False
     while True:
         now = clock.monotonic()
-        taken, foreign, answered = _poll_run_jobs(deps, job_ids, runner_id)
+        taken, foreign, ended, answered = _poll_run_jobs(deps, job_ids, runner_id)
         if taken is not None:
             ours = True
             busy_since = None
             last_known = now
-        verdict = _judge_taken(taken, foreign)
+        verdict = _judge_taken(taken, foreign, ended)
         if verdict:
             if foreign is not None:
                 outcome["foreign"] = True
@@ -455,6 +471,7 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
                 if online:
                     seen_online = True
                 if runner.get("busy"):
+                    online_since = None
                     if not ours:
                         if busy_since is None:
                             busy_since = now
@@ -466,6 +483,7 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
                 else:
                     busy_since = None
                     if answered and not online:
+                        online_since = None
                         if seen_online:
                             verdict = _runner_gone_verdict(deps, job_ids, runner_id,
                                                            "the runner went offline and no job of the run was taken by it",
@@ -475,6 +493,18 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
                         elif clock.monotonic() >= startup_deadline:
                             return 4, (f"the runner never came online within {RUNNER_STARTUP_GRACE_S} s "
                                        "and no job of the run was taken by it")
+                    elif online and not ours:
+                        if online_since is None:
+                            online_since = now
+                        elif now - online_since >= RUNNER_IDLE_S:
+                            # One re-read covers a pickup that raced this bound.
+                            verdict = _runner_gone_verdict(
+                                deps, job_ids, runner_id,
+                                f"the runner was online and idle but took no job of the run "
+                                f"within {RUNNER_IDLE_S} s",
+                                outcome)
+                            if verdict:
+                                return verdict
             elif status == 404:
                 verdict = _runner_gone_verdict(deps, job_ids, runner_id,
                                                "the runner's record is gone and no job of the run was taken by it",
