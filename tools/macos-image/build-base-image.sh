@@ -79,10 +79,14 @@ fi
 say "building rill-macos-base (this installs macOS into a VM; it takes a while)"
 status=0
 watch_pid=""
+stopping=0
 forward_signal() {
   # Bash defers traps while a foreground child runs, so the watcher is a
   # background job: wait returns when a signal arrives and the trap forwards
-  # it, so a kill of this shell alone still stops the watcher and Packer.
+  # it, so a kill of this shell alone still stops the watcher and Packer. A
+  # signal landing before the watcher is started is recorded here and
+  # forwarded once watch_pid exists.
+  stopping=1
   if [ -n "$watch_pid" ]; then
     kill -TERM "$watch_pid" 2>/dev/null || true
   fi
@@ -95,6 +99,9 @@ python3 "$here/watch-run.py" --timeout "$BUILD_TIMEOUT" --log "$CACHE/build.log"
   -var "runner_tarball=$ARTIFACTS/actions-runner-osx-arm64-2.339.1.tar.gz" \
   "$here/base.pkr.hcl" &
 watch_pid=$!
+if [ "$stopping" = 1 ]; then
+  kill -TERM "$watch_pid" 2>/dev/null || true
+fi
 while :; do
   status=0
   wait "$watch_pid" || status=$?
