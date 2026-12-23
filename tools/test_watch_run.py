@@ -59,6 +59,25 @@ class WatchRunTests(unittest.TestCase):
                                 "/bin/sh", "-c", UNYIELDING.format(pidfile=Path(directory) / "pid")])
             self.assertEqual(code, 70)
 
+    def test_a_child_that_ignores_term_is_killed_after_the_leader_dies(self):
+        module = load_watch_run()
+        with tempfile.TemporaryDirectory() as directory:
+            pidfile = Path(directory) / "pid"
+            script = Path(directory) / "group.sh"
+            # The watched shell exits on TERM; its child ignores it and lives
+            # unless the kill reaches the whole group after the leader is gone.
+            script.write_text(
+                "#!/bin/sh\n"
+                f"/bin/sh -c \"trap '' TERM; echo \\$\\$ > {pidfile}; "
+                "while :; do sleep 0.2; done\" &\n"
+                "wait\n"
+            )
+            code = module.main(["--timeout", "1", "--term-grace-s", "1", "--",
+                                "/bin/sh", str(script)])
+            self.assertEqual(code, 70)
+            self.assertTrue(pid_is_gone(int(pidfile.read_text())),
+                            "the group member survived its leader")
+
     def test_a_signal_to_the_watcher_stops_the_group(self):
         with tempfile.TemporaryDirectory() as directory:
             pidfile = Path(directory) / "pid"

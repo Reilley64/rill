@@ -39,22 +39,6 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*"; }
 
-# Host limits, the same as the fallback script's start checks. The free-disk
-# floor covers what this build adds: the IPSW when it must be downloaded and
-# the image when it does not exist yet (an existing image is replaced first,
-# so its space comes back).
-load=$(sysctl -n vm.loadavg | awk '{print $2}')
-awk "BEGIN {exit !($load <= 6)}" || { echo "refusing: host load $load is above 6" >&2; exit 2; }
-free_pct=$(memory_pressure | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')
-awk "BEGIN {exit !(${free_pct:-0} >= 25)}" || { echo "refusing: host free memory ${free_pct:-0}% is under 25%" >&2; exit 2; }
-min_free_gb=37
-[ -f "$IPSW" ] || min_free_gb=$((min_free_gb + 17))
-tart_vms=$("$TART" list 2>/dev/null || true)
-awk '$1 == "rill-macos-base" {found=1} END {exit !found}' <<< "$tart_vms" || min_free_gb=$((min_free_gb + 25))
-free_gb=$(python3 -c "import os; s=os.statvfs('/System/Volumes/Data'); print(s.f_bavail*s.f_frsize/1e9)")
-awk "BEGIN {exit !($free_gb >= $min_free_gb)}" || { echo "refusing: $free_gb GB free is under the ${min_free_gb} GB this build needs" >&2; exit 2; }
-pgrep -f com.apple.Virtualization.VirtualMachine >/dev/null && { echo "refusing: another macOS VM is running" >&2; exit 2; }
-
 mkdir -p "$ARTIFACTS" "$CACHE/bin" "$PACKER_PLUGINS"
 
 verify() { # path expected-sha
@@ -70,20 +54,39 @@ fetch() { # url path sha
   verify "$2" "$3" || { echo "checksum mismatch: $2" >&2; exit 3; }
 }
 
-# The tools and the Tart plugin: verified archives stay in the cache, so a
-# cached tool is re-verified on every run and a corrupt one is downloaded
-# again; extraction happens only when the tool or plugin is missing. The Tart
+# The tools and the Tart plugin: verified archives stay in the cache and are
+# verified on every run, a corrupt one is downloaded again, and both tools are
+# always re-extracted from the verified archive before anything uses them. The
 # plugin is installed from the verified binary on every run, so no registry
 # install is involved.
 fetch "$PACKER_URL" "$CACHE/bin/packer.zip" "$PACKER_SHA256"
-[ -x "$PACKER" ] || unzip -o -q "$CACHE/bin/packer.zip" -d "$CACHE/bin"
+unzip -o -q "$CACHE/bin/packer.zip" -d "$CACHE/bin"
 fetch "$TART_URL" "$CACHE/tart.tar.gz" "$TART_SHA256"
-[ -x "$TART" ] || tar xzf "$CACHE/tart.tar.gz" -C "$CACHE"
+tar xzf "$CACHE/tart.tar.gz" -C "$CACHE"
 fetch "$PACKER_PLUGIN_URL" "$CACHE/bin/packer-plugin.zip" "$PACKER_PLUGIN_SHA256"
 unzip -o -q "$CACHE/bin/packer-plugin.zip" -d "$PACKER_PLUGINS"
 "$PACKER" plugins install --path \
   "$PACKER_PLUGINS/packer-plugin-tart_v1.21.0_x5.0_darwin_arm64" github.com/cirruslabs/tart \
   || { echo "installing the verified Tart packer plugin failed" >&2; exit 4; }
+
+# Host limits, the same as the fallback script's start checks. The free-disk
+# floor covers what this build adds: the IPSW when it must be downloaded and
+# the image when it does not exist yet (an existing image is replaced first,
+# so its space comes back).
+BASE_FREE_GB=37
+IPSW_FREE_GB=17
+IMAGE_FREE_GB=25
+load=$(sysctl -n vm.loadavg | awk '{print $2}')
+awk "BEGIN {exit !($load <= 6)}" || { echo "refusing: host load $load is above 6" >&2; exit 2; }
+free_pct=$(memory_pressure | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')
+awk "BEGIN {exit !(${free_pct:-0} >= 25)}" || { echo "refusing: host free memory ${free_pct:-0}% is under 25%" >&2; exit 2; }
+min_free_gb=$BASE_FREE_GB
+[ -f "$IPSW" ] || min_free_gb=$((min_free_gb + IPSW_FREE_GB))
+tart_vms=$("$TART" list --quiet 2>/dev/null || true)
+awk '$0 == "rill-macos-base" {found=1} END {exit !found}' <<< "$tart_vms" || min_free_gb=$((min_free_gb + IMAGE_FREE_GB))
+free_gb=$(python3 -c "import os; s=os.statvfs('/System/Volumes/Data'); print(s.f_bavail*s.f_frsize/1e9)")
+awk "BEGIN {exit !($free_gb >= $min_free_gb)}" || { echo "refusing: $free_gb GB free is under the ${min_free_gb} GB this build needs" >&2; exit 2; }
+pgrep -f com.apple.Virtualization.VirtualMachine >/dev/null && { echo "refusing: another macOS VM is running" >&2; exit 2; }
 
 fetch "$IPSW_URL" "$IPSW" "$IPSW_SHA256"
 fetch "$AGENT_URL" "$ARTIFACTS/tart-guest-agent-darwin-all.tar.gz" "$AGENT_SHA256"
@@ -92,16 +95,16 @@ fetch "$RUNNER_URL" "$ARTIFACTS/actions-runner-osx-arm64-2.339.1.tar.gz" "$RUNNE
 export PATH="$CACHE/tart.app/Contents/MacOS:$PATH"
 
 # A rebuild replaces the existing image; the Tart plugin does not overwrite.
-if awk '$1 == "rill-macos-base" {found=1} END {exit !found}' <<< "$("$TART" list 2>/dev/null || true)"; then
+if awk '$0 == "rill-macos-base" {found=1} END {exit !found}' <<< "$("$TART" list --quiet 2>/dev/null || true)"; then
   say "replacing the existing rill-macos-base image"
   "$TART" delete rill-macos-base || { echo "deleting the old image failed" >&2; exit 4; }
 fi
 
 say "building rill-macos-base (this installs macOS into a VM; it takes a while)"
 status=0
-# Packer resolves relative file sources against the working directory, and
-# cleans the VM up on failure (its default), so a failed build leaves nothing.
-cd "$here"
+# Packer cleans the VM up on failure (its default), so a failed build leaves
+# nothing but the log; the template's file sources resolve against its own
+# directory, so no working-directory change is involved.
 python3 "$here/watch-run.py" --timeout "$BUILD_TIMEOUT" --log "$CACHE/build.log" -- \
   "$PACKER" build -force -var "ipsw=$IPSW" \
   -var "guest_agent_tarball=$ARTIFACTS/tart-guest-agent-darwin-all.tar.gz" \

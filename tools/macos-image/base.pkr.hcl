@@ -114,7 +114,8 @@ build {
       "softwareupdate --install \"$label\"",
       "rm /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress",
       "clang --version | head -1",
-      "clang --version | head -1 | grep -Eq 'Apple clang version 17[.]0'",
+      "pkgutil --pkg-info com.apple.pkg.CLTools_Executables",
+      "pkgutil --pkg-info com.apple.pkg.CLTools_Executables | grep -q 'version: 16.4'",
     ]
   }
 
@@ -127,12 +128,12 @@ build {
   }
 
   provisioner "file" {
-    source      = "data/tart-guest-daemon.plist"
+    source      = "${path.root}/data/tart-guest-daemon.plist"
     destination = "~/tart-guest-daemon.plist"
   }
 
   provisioner "file" {
-    source      = "data/tart-guest-agent.plist"
+    source      = "${path.root}/data/tart-guest-agent.plist"
     destination = "~/tart-guest-agent.plist"
   }
 

@@ -37,7 +37,7 @@ def stop_group(process, grace):
     """TERM the group and wait for it to empty; KILL whatever is left."""
     try:
         os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
     else:
         deadline = time.monotonic() + grace
@@ -46,7 +46,7 @@ def stop_group(process, grace):
         if not group_is_empty(process.pid):
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline and not group_is_empty(process.pid):
@@ -75,16 +75,15 @@ def main(argv=None):
         parser.error("no command given")
 
     log = open(args.log, "ab") if args.log else subprocess.DEVNULL
-    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
-                               stdin=subprocess.DEVNULL, start_new_session=True)
     signalled = {"hit": False}
 
     def on_signal(_signum, _frame):
         signalled["hit"] = True
 
-    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, on_signal)
-
+    saved_handlers = {sig: signal.signal(sig, on_signal)
+                      for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                               stdin=subprocess.DEVNULL, start_new_session=True)
     begin = time.monotonic()
     next_sample = begin
     last_progress = begin
@@ -118,11 +117,14 @@ def main(argv=None):
                     stopped = f"the command produced no output for {args.max_stall_s:g} s"
                     break
             time.sleep(1)
+    finally:
+        # An exception while watching must not orphan the group either.
         if stopped or process.poll() is None:
             stop_group(process, args.term_grace_s)
-    finally:
         if log is not subprocess.DEVNULL:
             log.close()
+        for sig, handler in saved_handlers.items():
+            signal.signal(sig, handler)
 
     if stopped:
         print(f"stopped: {stopped}", file=sys.stderr)
