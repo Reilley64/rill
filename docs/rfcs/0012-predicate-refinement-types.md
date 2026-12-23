@@ -131,7 +131,7 @@ refinement_declaration = "type", identifier, "=", named_type,
 
 The underlying base of a refinement is the integer primitive at the end of its `Base` chain. `type PrivilegedPort = Port where self < 1024;` has the underlying base `u16`.
 
-A refinement has the size, alignment and bit pattern of its underlying base. A program cannot observe a representation difference. Inline-layout checking and implicit-copy classification treat a refinement as its underlying base.
+A refinement has the size, alignment and bit pattern of its underlying base. A program cannot observe a representation difference. Inline-layout checking and implicit-copy classification treat a refinement as its underlying base. The `noBorrow`, `sendable` and `shareable` predicates do the same.
 
 ### Predicate fragment
 
@@ -149,7 +149,7 @@ compare_op  = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 bound       = [ "-" ], integer_literal ;
 ```
 
-Each `bound` is a literal of the underlying base. [RFC 0006](0006-numbers-strings-and-primitive-operations.md#numeric-literal-spelling) owns its spelling and range check. A bound outside the base range is a compile error.
+Each `bound` is a literal of the underlying base. [RFC 0006](0006-numbers-strings-and-primitive-operations.md#numeric-literal-spelling) owns its spelling and range check. A bound outside the base range is a compile error. A bound can carry the suffix of the underlying base and no other suffix.
 
 The fragment has no function calls, arithmetic, field access, other bindings or named constants.
 
@@ -202,7 +202,7 @@ Two refinements with equal value sets admit each other. They keep separate names
 
 A primitive operator applied to a refinement operand uses the underlying base. Its result has the base type. [RFC 0006](0006-numbers-strings-and-primitive-operations.md#integer-operations-and-traps) continues to own overflow and division traps for these operations.
 
-A `match` treats a scrutinee of refinement type as its underlying base. Literal patterns use the base type under the [pattern rules of RFC 0005](0005-types-records-enums-and-inference.md#pattern-typing-scopes-and-explicit-narrowing). Coverage does not read the value set. A `match` on a `Percentage` therefore needs a wildcard arm, as a `match` on an `i32` does. A literal pattern outside the value set is valid, and its arm never runs. A name pattern binds the scrutinee with its refinement type.
+A `match` treats a scrutinee of refinement type as its underlying base. Literal patterns use the base type under the [pattern rules of RFC 0005](0005-types-records-enums-and-inference.md#pattern-typing-scopes-and-explicit-narrowing). Coverage does not read the value set. Coverage uses the domain of the base under the [literal coverage rule of RFC 0005](0005-types-records-enums-and-inference.md#finite-constructor-coverage). A `match` on a `Percentage` that lists only 0 through 100 is therefore incomplete. A literal pattern outside the value set is valid, and its arm never runs. A name pattern binds the scrutinee with its refinement type.
 
 The join of two branch types is the shared type when both are identical. If they differ and have the same underlying base, the join is that base. A refinement and its own base also join at the base. An immediate expected type checks each branch by admission instead. These rules follow the [enum join rules of RFC 0005](0005-types-records-enums-and-inference.md#permitted-type-relationships-and-joins).
 
@@ -258,6 +258,8 @@ This RFC changes the filter for a refinement. Two rules apply:
 
 Selection among the implementations that pass the filter uses the unchanged ranking. A requirement and a direct call therefore select the same implementation.
 
+Both rules also apply to the conversion families. The source argument of `into` and `tryInto` is a declared input position, so rule 1 applies to it. The destination stays exact. The comparison of two conversion pairs under [RFC 0009](0009-user-implementable-conversions.md#pair-relations-and-source-context) adds no refinement alternative.
+
 | Use | Implementation selected | Outcome |
 | --- | --- | --- |
 | Requirement `show(Positive)` for `show<T>(value: &T): string` | `show(value: &i32)` | Holds. Rule 1 admits the implementation. The result is `string` in both. |
@@ -286,6 +288,8 @@ The compiler types a literal with an expected refinement type `R` at the underly
 A declared slot gives a literal an expected refinement type. The declared slots are an annotation, a parameter, a field, a return type, an assignment destination and an element type of a fresh container. A type parameter that an earlier argument fixed to a refinement is also a declared slot.
 
 A sibling branch or an operand of refinement type gives a literal the underlying base only. `if (c) p else 0` with `p: Positive` has type `i32`. `p + 1` and `p == 0` type their literals as `i32`. RFC 0003 lets a sibling supply context to an unresolved literal. This rule limits that context to the base.
+
+A suffixed literal keeps its suffix type under RFC 0006. With an expected refinement type, that suffix must name the underlying base. `let p: Port = 80u16;` is valid. `let p: Port = 80i32;` is a type mismatch.
 
 The literal can be a directly negated literal under the [RFC 0006 rule](0006-numbers-strings-and-primitive-operations.md#numeric-literal-spelling). The compiler evaluates no other expression. It rejects `let p: Port = 80 + 1;`, because the addition has type `u16`.
 
@@ -583,7 +587,7 @@ This draft makes no commitment to a milestone.
 
 ## Open/deferred questions
 
-**In-scope semantic blockers.** The owner resolved findings F1 through F6 of the [readiness record](#readiness-record). The drafting agent knows of no other unanswered in-scope choice. It did not read the dependency RFCs in full. The reading record lists the gaps.
+**In-scope semantic blockers.** The owner resolved findings F1 through F6 of the [readiness record](#readiness-record). The drafting agent knows of no other unanswered in-scope choice. The reading record lists what it read. Note F7 offers one choice for review.
 
 **Acceptance steps.** Nobody has applied the [amendments on acceptance](#amendments-on-acceptance). The readiness record names the joint review set.
 
@@ -615,7 +619,7 @@ The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewrea
 | Source reconciliation and coverage | Pass | The interview table maps each direction to a section. The coverage map has one row. The interview has no ticket or comment record. The owner accepted that limit in direction 42. |
 | Understandable proposal | Pass | Motivation, guide, cases and non-goals form one unit. |
 | Complete proposed semantics | Pass | Findings F1 through F6 are resolved. The checker knows of no unanswered in-scope choice. The reading record limits that statement. |
-| Dependencies and annexes | Partial | The joint review set is named above. The dependencies are Draft. The read of the dependencies was not complete. See the reading record below. |
+| Dependencies and annexes | Partial | The joint review set is named above. The checker read the reference rules of each dependency, with the gaps in the reading record. The dependencies are Draft, so their rules can change. |
 | Cases and diagnostics | Pass | 40 cases have context, outcome, rule and label. Each rejection maps to a code. All cases are NotChecked. |
 | Compatibility and risk | Pass | Source, ABI, predicate-change and resource effects are stated. No soundness claim is made. |
 | Implementation and evidence honesty | Pass | No implementation exists and the text says so. Evidence rows are HandChecked or NotChecked. |
@@ -635,15 +639,22 @@ The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewrea
 - F5. Direction 39 was incomplete in two ways. First, RFC 0004 compares patterns by their matching sets. A refinement relation in those sets would make `(i32, i32)` and `(T, T)` incomparable in each program that declares a refinement. Second, RFC 0004 filters a requirement such as `show(Positive)` by exact equality. That filter excludes the `i32` implementation. The text now states a [specificity rule](#overload-and-conversion-identity) and a [filter rule](#family-use-at-a-refinement-type). Both keep each outcome that the owner confirmed. Direction 45 confirms the two rules.
 - F6. The RFC does not state which contexts give a literal an expected refinement type. RFC 0003 lets an established sibling branch or operand supply context to an unresolved literal. Direction 46 states the rule.
 
-**Reading record.** The checker read these parts on 2026-12-23:
+**Reading record.** The checker read these parts of the reference rules by 2026-12-23:
 
-- RFC 0003: the reference rules from expressions through result-use checking. Not read: lexical tokens and trivia.
-- RFC 0004: the complete reference rules.
-- RFC 0005: the reference rules through pattern typing. Not read: finite constructor coverage and the M4.5, M4.6 and M4.8 procedures.
-- RFC 0006: integer operations, literal and primitive checking and protected numeric conversions. Not read: literal scanning, text operations and interpolation.
-- RFC 0007: copies, borrow acquisition and capture formation. Not read: the other reference rules.
-- RFC 0009: declarations through selected-error evidence. Not read: the M4.7 procedure and function values.
-- RFC 0008: not read.
+- RFC 0003: all rules from expressions through result-use checking. Of lexical tokens, only the keyword and identifier rules.
+- RFC 0004: all reference rules.
+- RFC 0005: all reference rules.
+- RFC 0006: types, literal spelling, integer operations, literal and primitive checking, numeric conversions and the core conversion interface. Not read: the parser grammar, text rules, literal scanning and interpolation.
+- RFC 0007: all reference rules.
+- RFC 0008: public shapes through infix wrapping. The rest was searched by keyword only.
+- RFC 0009: all reference rules.
+
+The checker did not read the example, interaction and rationale parts of those RFCs.
+
+**Notes from the wider read.** The owner has not reviewed these.
+
+- F7. Direction 44 rests on a statement that a `match` on an integer always needs a wildcard arm. That statement is wrong. RFC 0005 permits exact literal coverage of a finite integer domain. Direction 44 is still a complete rule: coverage uses the base domain. Coverage by the value set would also fit the RFC 0005 procedure. The owner can revisit the choice.
+- The wider read added four statements with no new decision. They cover the conversion scope of the filter rule and the suffix rule for literals and bounds. They also cover the property predicates and the base-domain wording for `match`.
 
 **Style record.** A script checked sentence length and dash use. The checker read the complete text once against the listed rules of the [writing style](README.md#writing-style). The checker rewrote the passive sentences that it found in prose and split one long list block. These gaps remain:
 
@@ -718,3 +729,4 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 2026-12-23, drafting agent | Recorded direction 44. Added the match rule and case P39. Closed finding F4 in the readiness record. | Working-tree draft, no commit. | The owner confirmed direction 44. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Read more of RFCs 0003 through 0009. Corrected the matching and family-use rules under finding F5. Added tuple, fresh-literal, layout and copy-classification statements. Rewrote passive prose. Named the joint review set. Ran the readiness checklist a third time. | The commit that first contains this row, on branch `docs/rfc-0012-refinement-types`. | The owner requested the read, the style pass and the commit. Findings F5 and F6 await the owner. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Recorded directions 45 and 46. Added the literal context rule and case P40. Closed findings F5 and F6 in the readiness record. | The commit that first contains this row. | The owner confirmed directions 45 and 46. The RFC stays Draft. |
+| 2026-12-23, drafting agent | Read the remaining reference rules of RFCs 0003 through 0009, with the gaps in the reading record. Added four clarifying statements. Recorded note F7 on the premise of direction 44. | The commit that first contains this row. | The owner requested the read. The RFC stays Draft. |
