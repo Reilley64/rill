@@ -737,6 +737,17 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertIn("99", err)
         self.assertIn("may still be registered", err)
 
+    def test_a_credential_refusal_never_prints_the_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "token"
+            path.write_text("SECRET-TOKEN-VALUE\n")
+            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP)
+            deps = Deps(credential=str(path))
+            code, err, out = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("readable", err)
+        self.assertNotIn("SECRET-TOKEN-VALUE", err + out)
+
     def test_the_token_never_leaves_the_credential(self):
         import json as json_module
         from unittest.mock import patch
@@ -1057,6 +1068,17 @@ class ForkPolicyAndScanTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("rill-vm-arm64", err)
 
+    def test_a_policy_that_weakened_after_boot_stops_before_minting(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", self.POLICY, body=Sequence([
+            {"approval_policy": "all_external_contributors"},
+            {"approval_policy": "first_time_contributors"}]))
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("first_time_contributors", err)
+        self.assertNotIn(("POST", "/repos/Reilley64/rill/actions/runners/generate-jitconfig"),
+                         deps.github.calls)
+
     def test_a_foreign_run_whose_jobs_cannot_be_read_refuses(self):
         deps = self.happy_deps()
         foreign = {"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]}
@@ -1100,6 +1122,24 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("deadline", err)
         self.assertGreaterEqual(deps.clock.t, macos_vm.RUNNER_STARTUP_GRACE_S)
+
+    def test_an_offline_runner_with_an_unanswered_read_keeps_watching(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "offline", "busy": False})
+        reads = {"n": 0}
+        original = deps.github.request
+
+        def unanswered_then_done(method, path, body=None, token=None):
+            if path.endswith("/actions/jobs/456"):
+                reads["n"] += 1
+                if reads["n"] <= 30:
+                    return (500, None)
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = unanswered_then_done
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
 
     def test_a_gone_runner_with_an_unanswered_job_read_keeps_watching(self):
         deps = self.happy_deps()
@@ -1394,6 +1434,17 @@ class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
         result = self.run_snippet("BLOBVAL\n")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(counter.exists(), "a claim with no pid must not spawn")
+
+    def test_the_snippet_never_starts_a_runner_that_exited(self):
+        import time
+        runner = self.guest_dirs()
+        counter = self.counting_runner(runner, body="sleep 3")
+        first = self.run_snippet("BLOBVAL\n")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        time.sleep(4)
+        second = self.run_snippet("BLOBVAL\n")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(counter.read_text().count("x"), 1)
 
     def test_the_snippet_starts_the_runner_once_across_repeated_execs(self):
         runner = self.guest_dirs()

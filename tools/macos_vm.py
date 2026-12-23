@@ -464,7 +464,7 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
                         elif clock.monotonic() >= startup_deadline:
                             return 4, (f"the runner never came online within {RUNNER_STARTUP_GRACE_S} s "
                                        "and no job of the run was taken by it")
-            elif status == 404 and answered:
+            elif status == 404:
                 verdict = _runner_gone_verdict(deps, job_ids, runner_id,
                                                "the runner's record is gone and no job of the run was taken by it",
                                                outcome)
