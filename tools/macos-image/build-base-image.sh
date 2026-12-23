@@ -35,8 +35,11 @@ say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*"; }
 # Host limits, the same as the fallback script's start checks.
 load=$(sysctl -n vm.loadavg | awk '{print $2}')
 awk "BEGIN {exit !($load <= 6)}" || { echo "refusing: host load $load is above 6" >&2; exit 2; }
+free_pct=$(memory_pressure | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')
+awk "BEGIN {exit !(${free_pct:-0} >= 25)}" || { echo "refusing: host free memory ${free_pct:-0}% is under 25%" >&2; exit 2; }
 free_gb=$(python3 -c "import os; s=os.statvfs('/System/Volumes/Data'); print(s.f_bavail*s.f_frsize/1e9)")
 awk "BEGIN {exit !($free_gb >= 60)}" || { echo "refusing: $free_gb GB free is under the 60 GB the build needs" >&2; exit 2; }
+pgrep -f com.apple.Virtualization.VirtualMachine >/dev/null && { echo "refusing: another macOS VM is running" >&2; exit 2; }
 
 mkdir -p "$ARTIFACTS"
 
@@ -73,6 +76,9 @@ export PATH="$CACHE/tart.app/Contents/MacOS:$PATH"
 
 say "building rill-macos-base (this installs macOS into a VM; it takes a while)"
 status=0
+# Packer resolves relative file sources against the working directory, and
+# cleans the VM up on failure (its default), so a failed build leaves nothing.
+cd "$here"
 python3 "$here/watch-run.py" --timeout "$BUILD_TIMEOUT" --log "$CACHE/build.log" -- \
   "$PACKER" build -force -var "ipsw=$IPSW" \
   -var "guest_agent_tarball=$ARTIFACTS/tart-guest-agent-darwin-all.tar.gz" \

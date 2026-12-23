@@ -38,11 +38,11 @@ source "tart-cli" "base" {
   disk_size_gb = 50
   ssh_password = "admin"
   ssh_username = "admin"
-  ssh_timeout  = "180s"
+  ssh_timeout  = "300s"
 
-  # The same Setup Assistant automation the upstream template uses, down to
-  # its keystroke timing; it is fragile by nature — a build that fails at the
-  # same screen twice needs a human, not another retry.
+  # Copied verbatim from vanilla-sequoia.pkr.hcl at the pinned commit,
+  # through the Sharing section's "Quit System Settings"; the upstream
+  # Gatekeeper steps after it are omitted and SIP stays on.
   boot_command = [
     "<wait60s><spacebar>",
     "<wait30s>italiano<esc>english<enter>",
@@ -58,10 +58,13 @@ source "tart-cli" "base" {
     "<wait10s><leftShiftOn><tab><leftShiftOff><spacebar>",
     "<wait10s><tab><spacebar>",
     "<wait10s><leftShiftOn><tab><leftShiftOff><spacebar>",
+    "<wait10s><tab><spacebar>",
     "<wait10s><tab><tab>UTC<enter><leftShiftOn><tab><tab><leftShiftOff><spacebar>",
+    "<wait10s><leftShiftOn><tab><leftShiftOff><spacebar>",
     "<wait10s><tab><spacebar>",
     "<wait10s><tab><spacebar><leftShiftOn><tab><leftShiftOff><spacebar>",
     "<wait10s><leftShiftOn><tab><leftShiftOff><spacebar>",
+    "<wait10s><tab><spacebar>",
     "<wait10s><spacebar>",
     "<leftAltOn><f5><leftAltOff>",
     "<wait10s><leftAltOn><spacebar><leftAltOff>Terminal<enter>",
