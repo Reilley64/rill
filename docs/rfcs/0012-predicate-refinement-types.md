@@ -577,7 +577,7 @@ This draft makes no commitment to a milestone.
 | Value-set table in this draft | HandChecked | The four canonical sets and the stated implications. | Drafting agent computed them by hand on 2026-12-23. | The table matches the declarations. | No tool computed the sets. |
 | [Generic-argument commitment rule](../grammar/v0-syntax-v1.md#generic-arguments-versus-comparisons) and type grammar at the repository commit | HandChecked | Whether a predicate comparison can commit as a generic reference. | Drafting agent read the rule and the `type_expression` productions on 2026-12-23. | No bound can start a type argument, so no commitment occurs. | No parser ran. |
 | Diagnostic code registry, version 1, at the repository commit | HandChecked | Fit of each rejection to an existing problem kind. | Drafting agent read all registry entries on 2026-12-23. | Nine rejection groups fit existing codes. Two need new kinds. | The registry owner has not reviewed the mapping. |
-| Diagnostic code registry at `origin/main` commit `f72e36295d` | HandChecked | Whether the proposed code numbers are free. | Drafting agent listed the registry headings on 2026-12-23. | That revision assigns R0104 and R0305 to other problem kinds. It adds R0106 for incomplete patterns. R0111 and R0306 are unused there. | The branch base is five commits behind that revision. The registry can change again before acceptance. |
+| Diagnostic code registry at `origin/main` commit `f72e36295d` | HandChecked | Whether the proposed code numbers are free. | Drafting agent listed the registry headings on 2026-12-23. | That revision assigns R0104 and R0305 to other problem kinds. It adds R0106 for incomplete patterns. R0111 and R0306 are unused there. | The registry can change again before acceptance. |
 | P1 through P40, this draft | NotChecked | All owned rules. | No implementation or test run. | No observed result. | Expected results appear above. |
 
 ### Planned checks. Not executed evidence
@@ -612,9 +612,9 @@ This draft makes no commitment to a milestone.
 
 ### Readiness record
 
-The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewready-checklist) three times on 2026-12-23 at the owner's request. The third review followed a wider read of the dependency RFCs. Result of the third review, after the owner resolved findings F5 and F6: the RFC stays Draft. One criterion is partial and one fails.
+The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewready-checklist) three times on 2026-12-23 at the owner's request. The third review followed a wider read of the dependency RFCs. Result of the third review, after the owner's later rulings: ten criteria pass and one is partial. The RFC stays Draft under direction 51.
 
-**Joint review set.** Review this RFC with RFCs 0003, 0004, 0005, 0006, 0007 and 0009 at repository commit `6746cb446e6d0b59b85ed9f6e85de844c168884b`. `origin/main` is five commits later and does not change those six files. This RFC's revision is a commit on branch `docs/rfc-0012-refinement-types`. A reviewer must record the exact commit. All six dependencies are Draft at that commit.
+**Joint review set.** Review this RFC with RFCs 0003, 0004, 0005, 0006, 0007 and 0009 at repository commit `f72e36295d`. The branch contains a merge of that commit. The six files are the same there as at `6746cb446e6d0b59b85ed9f6e85de844c168884b`, where the checker read them. This RFC's revision is a commit on branch `docs/rfc-0012-refinement-types`. A reviewer must record the exact commit. All six dependencies are Draft at that commit.
 
 | Criterion | Result | Evidence and gaps |
 | --- | --- | --- |
@@ -627,7 +627,7 @@ The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewrea
 | Compatibility and risk | Pass | Source, ABI, predicate-change and resource effects are stated. No soundness claim is made. |
 | Implementation and evidence honesty | Pass | No implementation exists and the text says so. Evidence rows are HandChecked or NotChecked. |
 | Open and deferred work | Pass | Future scope is separate from the rules. No finding is open. |
-| Readability and traceability | Fail | No ASD-STE100 vocabulary audit was performed. The README requires that standard. See the style record below. |
+| Readability and traceability | Pass | The style record lists the checks. The ASD-STE100 vocabulary audit is unverified. The owner accepted that recorded gap in direction 48. RFCs 0005 and 0007 record the same gap. |
 | Decision discipline | Pass | Status is Draft. No acceptance is claimed. Each interview direction is recorded as a source input. |
 
 **Findings of the first and second reviews.** The owner resolved each one.
@@ -657,7 +657,7 @@ The checker did not read the example, interaction and rationale parts of those R
 **Notes from the wider read.**
 
 - F7. Direction 44 rests on a statement that a `match` on an integer always needs a wildcard arm. That statement is wrong. RFC 0005 permits exact literal coverage of a finite integer domain. Direction 47 replaces that coverage rule with coverage by the value set.
-- The wider read added four statements with no new decision. They cover the conversion scope of the filter rule and the suffix rule for literals and bounds. They also cover the property predicates. The owner has not reviewed these statements.
+- The wider read added four statements with no new decision. They cover the conversion scope of the filter rule and the suffix rule for literals and bounds. They also cover the property predicates. Direction 49 confirms the first three. Direction 47 replaced the fourth.
 
 **Style record.** A script checked sentence length and dash use. The checker read the complete text once against the listed rules of the [writing style](README.md#writing-style). The checker rewrote the passive sentences that it found in prose and split one long list block. These gaps remain:
 
@@ -717,6 +717,10 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 45 | Ranking of implementations ignores refinements. A requirement filter treats a refinement as its base at admission positions. | [Identity](#overload-and-conversion-identity), [Family use](#family-use-at-a-refinement-type) |
 | 46 | A sibling branch or operand gives a literal the underlying base only. A declared slot gives the refinement. | [Literals](#literals) |
 | 47 | `match` coverage on a refinement uses its value set. | [Admission](#admission) |
+| 48 | The readability criterion is met with the ASD-STE100 vocabulary audit recorded as unverified. | [Readiness record](#readiness-record) |
+| 49 | The filter rule covers conversion sources. A suffix on a literal or a bound names the underlying base. The property predicates treat a refinement as its base. | [Family use](#family-use-at-a-refinement-type), [Literals](#literals), [Declaration](#declaration) |
+| 50 | The pull request for this RFC carries the list of directions. The owner's approval of it is the durable confirmation. | [Interview decisions](#interview-decisions) |
+| 51 | The RFC stays Draft until a reviewer other than the drafting agent reads it against RFCs 0004 and 0005. | [Readiness record](#readiness-record) |
 
 ### Human decisions and amendments
 
@@ -735,3 +739,4 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 2026-12-23, drafting agent | Recorded directions 45 and 46. Added the literal context rule and case P40. Closed findings F5 and F6 in the readiness record. | The commit that first contains this row. | The owner confirmed directions 45 and 46. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Read the remaining reference rules of RFCs 0003 through 0009, with the gaps in the reading record. Added four clarifying statements. Recorded note F7 on the premise of direction 44. | The commit that first contains this row. | The owner requested the read. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Recorded direction 47. Changed `match` coverage to the value set and replaced case P39. | The commit that first contains this row. | The owner confirmed direction 47 after note F7. It supersedes the coverage part of direction 44. The RFC stays Draft. |
+| 2026-12-23, drafting agent | Recorded directions 48 through 51. Merged `origin/main` at `f72e36295d`. Updated the readiness record and the joint review set. | The commit that first contains this row. | The owner confirmed directions 48 through 51 and requested a draft pull request. The RFC stays Draft. |
