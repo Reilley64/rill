@@ -111,31 +111,35 @@ makes a fork's jobs wait for approval, it does not bind the runner to the
 verified job; and after SIGKILL or a host crash no cleanup runs at all: the
 VM and the registration survive, and a stale clone stays on disk until it is
 deleted by hand. While a busy runner holds work it does not attribute, an
-unattributed job may run in the VM for up to the 30 s grace; the grace runs
-on the clock, so a GitHub that stops answering cannot hold the VM past it:
-when GitHub answers nothing about the run or the runner for 60 s, the
-attempt ends and the VM is deleted. The watch loop reads the run's jobs and
-the runner every 5 s, and a verdict is followed by a stop and delete whose
-time the VM decides, up to their timeouts. A job concluded before any
-runner took it — cancelled, say — ends the attempt at once, and a runner
-online and idle past 120 s without taking anything of the run ends it too.
+unattributed job may run in the VM for the 30 s grace plus one 5 s poll and
+any requests in flight; each request gives up after the 10 s socket timeout,
+which bounds what is in flight, not a request's total, and the stop and
+delete that follow a verdict take as long as the VM answers, up to their
+timeouts. The grace runs on the clock, so a GitHub that stops answering
+cannot hold the VM past it. Separately, when GitHub answers nothing about
+the run or the runner for 60 s, the attempt ends and the VM is deleted. The
+watch loop reads the run's jobs and the runner every 5 s. A job concluded
+before any runner took it — cancelled, say — ends the attempt at once, and
+a runner online and idle past 120 s without taking anything of the run ends
+it too.
 
 A registration GitHub refuses to drop outlives the script: on a deadline
 stop, a limit stop or an interrupt the busy-runner report leaves it behind.
 The owner then waits for the runner's job to end, checks whether the runner
 is still listed — `gh api repos/Reilley64/rill/actions/runners` — and
 removes it with the `gh api -X DELETE repos/Reilley64/rill/actions/runners/<id>`
-command the script printed. GitHub's documentation says a just-in-time
-runner is single-use: it may run one job and is then automatically removed
-from the repository (the June 2023 changelog,
-https://github.blog/changelog/2023-06-02-github-actions-just-in-time-self-hosted-runners;
-the self-hosted runner reference likewise says the service de-registers an
-ephemeral runner after it has processed one job,
-https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
-Whether a runner whose VM was deleted mid-job is removed by itself is not
-established: the DELETE of a busy runner answering 422 is consistent with
-the registration living until its job ends, but no labelled run has
-exercised it.
+command the script printed. GitHub also removes such runners by itself, per
+its documentation: a just-in-time runner is single-use — it may run one job
+and is then automatically removed from the repository, and one that never
+runs a job is automatically removed
+(https://github.blog/changelog/2023-06-02-github-actions-just-in-time-self-hosted-runners,
+https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners);
+a runner that has connected is removed after 14 days without connecting
+again, an ephemeral one after 1 day (the same page). A runner whose VM was
+deleted therefore does not stay registered for good — but the exact point
+at which GitHub removes one whose job was cut short is not spelled out,
+and the 422 answering a DELETE of a busy runner has only been seen against
+faked GitHub, not observed on a real run.
 
 Cost per use, measured by the prototype that decided this fallback, for both
 jobs one after the other inside a Tart VM capped at 4 cores and 8 GB on the
@@ -173,9 +177,13 @@ deletes the half-built VM, so a failure leaves no image and the next run
 rebuilds from scratch. A signal to the build script (INT, TERM or HUP) is
 forwarded to the watcher and ends Packer and the half-built VM with it;
 `kill -9` cannot be trapped and leaves the watcher, Packer and any
-half-built VM running: stop them with `pkill -f watch-run.py`, then
-`~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart stop
-rill-macos-base` and the same command with `delete`.
+half-built VM running — that path is untested. Remove what it leaves:
+
+```sh
+pkill -f watch-run.py
+~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart stop rill-macos-base
+~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart delete rill-macos-base
+```
 
 ## Comment check
 
