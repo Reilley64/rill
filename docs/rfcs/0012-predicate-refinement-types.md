@@ -283,6 +283,10 @@ Monomorphization can share one instance between a refinement instantiation and i
 
 The compiler types a literal with an expected refinement type `R` at the underlying base of `R`. It then checks membership in `D(R)`. A literal outside the set is a compile error.
 
+A declared slot gives a literal an expected refinement type. The declared slots are an annotation, a parameter, a field, a return type, an assignment destination and an element type of a fresh container. A type parameter that an earlier argument fixed to a refinement is also a declared slot.
+
+A sibling branch or an operand of refinement type gives a literal the underlying base only. `if (c) p else 0` with `p: Positive` has type `i32`. `p + 1` and `p == 0` type their literals as `i32`. RFC 0003 lets a sibling supply context to an unresolved literal. This rule limits that context to the base.
+
 The literal can be a directly negated literal under the [RFC 0006 rule](0006-numbers-strings-and-primitive-operations.md#numeric-literal-spelling). The compiler evaluates no other expression. It rejects `let p: Port = 80 + 1;`, because the addition has type `u16`.
 
 ### Narrowing
@@ -430,12 +434,13 @@ These are proposed cases. They are not compiler results. Each case is an excerpt
 | P37 | `b: i32` parameter, `guard b != 0 else { return 0; }` then the arrow `(a: i32) => divide(a, b)` | Accepted. The fact holds for the captured value. | [Narrowing](#narrowing) | NotChecked |
 | P38 | `p: Positive`, `let s = add(p, p);` with only `add(a: i32, b: i32): i32` | Accepted. `s` has type `i32`. | [Identity](#overload-and-conversion-identity) | NotChecked |
 | P39 | `pct: Percentage`, `match (pct) { 0 => a, 100 => b }` with no wildcard arm. Separately, the same match with a final `_ => c` arm. | The first is rejected for incomplete coverage. The second is accepted. | [Admission](#admission) | NotChecked |
+| P40 | `p: Positive`, `let x = if (c) p else 0;`. Separately, `let y: Positive = if (c) p else 0;`. | The first is accepted and `x` has type `i32`. The second is rejected, because the annotation gives `0` the expected type `Positive`. | [Literals](#literals) | NotChecked |
 
 Each rejection uses an existing code from the [diagnostic code registry](../diagnostic-codes.md) where its problem kind fits. This RFC proposes two new problem kinds. The registry does not contain them until acceptance. The code numbers follow the registry at `origin/main` on 2026-12-23.
 
 | Rejection | Cases | Code |
 | --- | --- | --- |
-| A literal outside the value set, or a bound outside the base range | P2 | R0002 |
+| A literal outside the value set, or a bound outside the base range | P2, P40 | R0002 |
 | A value that is not admitted to the expected type | P3, P5, P7, P8, P9, P14, P15, P17 | R0100 |
 | No pattern matches the refinement argument | P28 | R0300 |
 | Conflicting inferred type arguments | P31 | R0301 |
@@ -566,19 +571,19 @@ This draft makes no commitment to a milestone.
 | [Generic-argument commitment rule](../grammar/v0-syntax-v1.md#generic-arguments-versus-comparisons) and type grammar at the repository commit | HandChecked | Whether a predicate comparison can commit as a generic reference. | Drafting agent read the rule and the `type_expression` productions on 2026-12-23. | No bound can start a type argument, so no commitment occurs. | No parser ran. |
 | Diagnostic code registry, version 1, at the repository commit | HandChecked | Fit of each rejection to an existing problem kind. | Drafting agent read all registry entries on 2026-12-23. | Nine rejection groups fit existing codes. Two need new kinds. | The registry owner has not reviewed the mapping. |
 | Diagnostic code registry at `origin/main` commit `f72e36295d` | HandChecked | Whether the proposed code numbers are free. | Drafting agent listed the registry headings on 2026-12-23. | That revision assigns R0104 and R0305 to other problem kinds. It adds R0106 for incomplete patterns. R0111 and R0306 are unused there. | The branch base is five commits behind that revision. The registry can change again before acceptance. |
-| P1 through P39, this draft | NotChecked | All owned rules. | No implementation or test run. | No observed result. | Expected results appear above. |
+| P1 through P40, this draft | NotChecked | All owned rules. | No implementation or test run. | No observed result. | Expected results appear above. |
 
 ### Planned checks. Not executed evidence
 
 - Compare the canonical-form procedure with direct enumeration for each predicate over a small base such as `i8`.
 - Check implication against enumeration for each pair of those predicates.
-- Check P1 through P39 in the compiler when the parser, checker and conversion collection exist.
+- Check P1 through P40 in the compiler when the parser, checker and conversion collection exist.
 - Check P18 and P21 at run time on each supported target.
 - Search for an admission path that puts a value outside the set into a refinement place. Include exclusive borrows, generic containers, closures and native bindings.
 
 ## Open/deferred questions
 
-**In-scope semantic blockers.** The [readiness record](#readiness-record) lists two open findings. F5 needs owner confirmation of the specificity rule and the filter rule. F6 needs a rule for literal context from a sibling branch or operand.
+**In-scope semantic blockers.** The owner resolved findings F1 through F6 of the [readiness record](#readiness-record). The drafting agent knows of no other unanswered in-scope choice. It did not read the dependency RFCs in full. The reading record lists the gaps.
 
 **Acceptance steps.** Nobody has applied the [amendments on acceptance](#amendments-on-acceptance). The readiness record names the joint review set.
 
@@ -600,21 +605,21 @@ This draft makes no commitment to a milestone.
 
 ### Readiness record
 
-The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewready-checklist) three times on 2026-12-23 at the owner's request. The third review followed a wider read of the dependency RFCs. Result of the third review: the RFC stays Draft. Two criteria are partial and one fails.
+The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewready-checklist) three times on 2026-12-23 at the owner's request. The third review followed a wider read of the dependency RFCs. Result of the third review, after the owner resolved findings F5 and F6: the RFC stays Draft. One criterion is partial and one fails.
 
-**Joint review set.** Review this RFC with RFCs 0003, 0004, 0005, 0006, 0007 and 0009 at repository commit `6746cb446e6d0b59b85ed9f6e85de844c168884b`. `origin/main` is five commits later and does not change those six files. This RFC's revision is the commit that first contains this record, on branch `docs/rfc-0012-refinement-types`. All six dependencies are Draft at that commit.
+**Joint review set.** Review this RFC with RFCs 0003, 0004, 0005, 0006, 0007 and 0009 at repository commit `6746cb446e6d0b59b85ed9f6e85de844c168884b`. `origin/main` is five commits later and does not change those six files. This RFC's revision is a commit on branch `docs/rfc-0012-refinement-types`. A reviewer must record the exact commit. All six dependencies are Draft at that commit.
 
 | Criterion | Result | Evidence and gaps |
 | --- | --- | --- |
 | Identity and responsibility | Pass | ID, filename, register row and metadata agree. The scope and owner are stated. No placeholder remains. |
 | Source reconciliation and coverage | Pass | The interview table maps each direction to a section. The coverage map has one row. The interview has no ticket or comment record. The owner accepted that limit in direction 42. |
 | Understandable proposal | Pass | Motivation, guide, cases and non-goals form one unit. |
-| Complete proposed semantics | Partial | Finding F5 is corrected in the text and needs owner confirmation. Finding F6 is open. |
+| Complete proposed semantics | Pass | Findings F1 through F6 are resolved. The checker knows of no unanswered in-scope choice. The reading record limits that statement. |
 | Dependencies and annexes | Partial | The joint review set is named above. The dependencies are Draft. The read of the dependencies was not complete. See the reading record below. |
-| Cases and diagnostics | Pass | 39 cases have context, outcome, rule and label. Each rejection maps to a code or a named existing diagnostic. All cases are NotChecked. |
+| Cases and diagnostics | Pass | 40 cases have context, outcome, rule and label. Each rejection maps to a code. All cases are NotChecked. |
 | Compatibility and risk | Pass | Source, ABI, predicate-change and resource effects are stated. No soundness claim is made. |
 | Implementation and evidence honesty | Pass | No implementation exists and the text says so. Evidence rows are HandChecked or NotChecked. |
-| Open and deferred work | Pass | Future scope is separate from the rules. The blocker list names F5 and F6. |
+| Open and deferred work | Pass | Future scope is separate from the rules. No finding is open. |
 | Readability and traceability | Fail | No ASD-STE100 vocabulary audit was performed. The README requires that standard. See the style record below. |
 | Decision discipline | Pass | Status is Draft. No acceptance is claimed. Each interview direction is recorded as a source input. |
 
@@ -627,8 +632,8 @@ The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewrea
 
 **Findings of the third review.**
 
-- F5. Direction 39 was incomplete in two ways. First, RFC 0004 compares patterns by their matching sets. A refinement relation in those sets would make `(i32, i32)` and `(T, T)` incomparable in each program that declares a refinement. Second, RFC 0004 filters a requirement such as `show(Positive)` by exact equality. That filter excludes the `i32` implementation. The text now states a [specificity rule](#overload-and-conversion-identity) and a [filter rule](#family-use-at-a-refinement-type). Both keep each outcome that the owner confirmed. The owner has not confirmed the two rules.
-- F6. The RFC does not state which contexts give a literal an expected refinement type. RFC 0003 lets an established sibling branch or operand supply context to an unresolved literal. The RFC must state whether `if (c) p else 0` with `p: Positive` checks `0` against `Positive` or types it as `i32`.
+- F5. Direction 39 was incomplete in two ways. First, RFC 0004 compares patterns by their matching sets. A refinement relation in those sets would make `(i32, i32)` and `(T, T)` incomparable in each program that declares a refinement. Second, RFC 0004 filters a requirement such as `show(Positive)` by exact equality. That filter excludes the `i32` implementation. The text now states a [specificity rule](#overload-and-conversion-identity) and a [filter rule](#family-use-at-a-refinement-type). Both keep each outcome that the owner confirmed. Direction 45 confirms the two rules.
+- F6. The RFC does not state which contexts give a literal an expected refinement type. RFC 0003 lets an established sibling branch or operand supply context to an unresolved literal. Direction 46 states the rule.
 
 **Reading record.** The checker read these parts on 2026-12-23:
 
@@ -695,6 +700,8 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 42 | The interview table is the source record. The coverage map has one row for it. | [Interview decisions](#interview-decisions) |
 | 43 | The style criterion uses scripted checks and a manual read. The ASD-STE100 vocabulary audit is recorded as not performed. | [Readiness record](#readiness-record) |
 | 44 | A `match` treats a refinement scrutinee as its base. Coverage does not read the value set. | [Admission](#admission) |
+| 45 | Ranking of implementations ignores refinements. A requirement filter treats a refinement as its base at admission positions. | [Identity](#overload-and-conversion-identity), [Family use](#family-use-at-a-refinement-type) |
+| 46 | A sibling branch or operand gives a literal the underlying base only. A declared slot gives the refinement. | [Literals](#literals) |
 
 ### Human decisions and amendments
 
@@ -710,3 +717,4 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 2026-12-23, drafting agent | Recorded directions 39 through 43. Replaced the erased-key rule with the matching relation of RFC 0004. Added arrow-function facts and cases P37 and P38. Ran the readiness checklist again and recorded finding F4. | Working-tree draft, no commit. | The owner confirmed directions 39 through 43. Direction 39 supersedes direction 27. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Recorded direction 44. Added the match rule and case P39. Closed finding F4 in the readiness record. | Working-tree draft, no commit. | The owner confirmed direction 44. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Read more of RFCs 0003 through 0009. Corrected the matching and family-use rules under finding F5. Added tuple, fresh-literal, layout and copy-classification statements. Rewrote passive prose. Named the joint review set. Ran the readiness checklist a third time. | The commit that first contains this row, on branch `docs/rfc-0012-refinement-types`. | The owner requested the read, the style pass and the commit. Findings F5 and F6 await the owner. The RFC stays Draft. |
+| 2026-12-23, drafting agent | Recorded directions 45 and 46. Added the literal context rule and case P40. Closed findings F5 and F6 in the readiness record. | The commit that first contains this row. | The owner confirmed directions 45 and 46. The RFC stays Draft. |
