@@ -9,7 +9,9 @@ from contextlib import redirect_stderr, redirect_stdout
 import os
 from pathlib import Path
 import shutil
+import signal
 import stat
+import sys
 import tempfile
 import unittest
 
@@ -812,6 +814,177 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
 
 
+class CleanupGuaranteeTests(_ProvisionedDeps, unittest.TestCase):
+    """Cleanup always runs: a failing step is reported, and nothing — an
+    exception in the log copy, a second signal — skips the remaining steps."""
+
+    RUNNER_DELETE = "/repos/Reilley64/rill/actions/runners/99"
+
+    def read_only(self, path):
+        os.chmod(path, 0o500)
+        self.addCleanup(lambda: (os.chmod(path, 0o700), shutil.rmtree(path, ignore_errors=True)))
+
+    def test_a_log_copy_that_raises_does_not_skip_cleanup(self):
+        deps = self.happy_deps()
+        locked = Path(tempfile.mkdtemp(prefix="rill-ro-logs-"))
+        self.read_only(locked)
+        deps.log_dir = str(locked)
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn("runner log", err)
+
+    def test_a_run_from_an_unwritable_working_directory_still_completes(self):
+        deps = self.happy_deps()
+        locked = Path(tempfile.mkdtemp(prefix="rill-ro-cwd-"))
+        self.read_only(locked)
+        previous = os.getcwd()
+        os.chdir(locked)
+        self.addCleanup(os.chdir, previous)
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_cleanup_stops_the_vm_then_deletes_it(self):
+        deps = self.happy_deps()
+        run_job(deps)
+        commands = [argv for argv in deps.shell.runs]
+        stop = next(i for i, argv in enumerate(commands) if "stop" in argv)
+        delete = next(i for i, argv in enumerate(commands) if "delete" in argv)
+        self.assertLess(stop, delete)
+
+    def test_a_failed_tart_stop_is_reported_and_makes_the_run_fail(self):
+        deps = self.happy_deps()
+        deps.shell.fail_run = lambda argv: "stop" in argv
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("stop", err)
+
+    def test_a_failed_tart_delete_is_reported_and_makes_the_run_fail(self):
+        deps = self.happy_deps()
+        deps.shell.fail_run = lambda argv: "delete" in argv
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("delete", err)
+
+    def test_a_runner_deletion_answered_404_is_silent_success(self):
+        deps = self.happy_deps()
+        deps.github.answer("DELETE", self.RUNNER_DELETE, status=404, body=None)
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertNotIn("may still be registered", err)
+
+    def test_a_busy_runner_refusal_is_reported_with_the_id_and_the_removal_command(self):
+        deps = self.happy_deps()
+        deps.github.answer("DELETE", self.RUNNER_DELETE, status=422, body=None)
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertIn("99", err)
+        self.assertIn("gh api -X DELETE repos/Reilley64/rill/actions/runners/99", err)
+        deletes = [call for call in deps.github.calls if call == ("DELETE", self.RUNNER_DELETE)]
+        self.assertEqual(len(deletes), 3)
+
+
+class SignalHandlingTests(unittest.TestCase):
+    """The real handlers, in a child process that receives real signals: the
+    first ends the attempt, later ones during cleanup are only recorded."""
+
+    CHILD = """
+import os, signal, sys, tempfile, shutil
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import macos_vm
+from test_macos_vm import Deps, FakeClock, FakeGithub, FakeShell
+signal.alarm(60)
+
+RUN = "/repos/Reilley64/rill/actions/runs/123"
+MINT = "/repos/Reilley64/rill/actions/runners/generate-jitconfig"
+JOB = "/repos/Reilley64/rill/actions/jobs/456"
+
+tmp = Path(tempfile.mkdtemp(prefix="rill-signal-"))
+try:
+    token = tmp / "token"
+    token.write_text("SECRET")
+    os.chmod(token, 0o600)
+
+    class Github(FakeGithub):
+        def request(self, method, path, body=None, token=None):
+            if path.startswith("/repos/Reilley64/rill/actions/runs?status="):
+                self.calls.append((method, path))
+                return (200, {"workflow_runs": []})
+            if method == "DELETE":
+                print("deregistered", flush=True)
+            return super().request(method, path, body=body, token=token)
+
+    class Shell(FakeShell):
+        def run(self, argv, input=None, timeout=None):
+            result = super().run(argv, input=input, timeout=timeout)
+            if "delete" in argv:
+                print("deleting", flush=True)
+                sys.stdin.readline()
+            return result
+
+    deps = Deps(github=Github(), shell=Shell(), clock=FakeClock(),
+                credential=str(token), lock=str(tmp / "lock"), log_dir=str(tmp))
+    deps.github.answer("GET", RUN, body={
+        "status": "queued", "event": "pull_request", "path": ".github/workflows/macos.yml",
+        "head_repository": {"full_name": "Reilley64/rill"}, "pull_requests": [{"number": 7}]})
+    deps.github.answer("GET", RUN + "/jobs", body={"jobs": [
+        {"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued",
+         "labels": ["rill-vm-arm64"]}]})
+    deps.github.answer("GET", "/repos/Reilley64/rill/issues/7/labels", body=[{"name": "ci:macos-local"}])
+    deps.github.answer("POST", MINT, status=201, body={"runner": {"id": 99},
+                                                       "encoded_jit_config": "BLOB"})
+    deps.github.answer("GET", JOB, body={"id": 456, "status": "in_progress", "runner_id": 99})
+
+    polls = {"n": 0}
+
+    def load1():
+        polls["n"] += 1
+        if polls["n"] == 2:
+            print("watching", flush=True)
+            sys.stdin.readline()
+        return 3.0
+
+    deps.host.load1 = load1
+    macos_vm._install_signal_handlers()
+    try:
+        macos_vm.run_arm64_job(123, 456, deps)
+    except KeyboardInterrupt:
+        print("interrupted", flush=True)
+    print("cleanup-complete", flush=True)
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+"""
+
+    def test_signals_during_and_after_the_attempt_never_skip_cleanup(self):
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "child.py"
+            script.write_text(self.CHILD)
+            child = subprocess.Popen([sys.executable, "-B", str(script), str(Path(__file__).parent)],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(child.stdout.readline().strip(), "watching")
+                os.kill(child.pid, signal.SIGTERM)
+                self.assertEqual(child.stdout.readline().strip(), "deleting")
+                os.kill(child.pid, signal.SIGTERM)
+                os.kill(child.pid, signal.SIGHUP)
+                child.stdin.write("\n")
+                child.stdin.flush()
+                out = child.stdout.read()
+                child.wait(timeout=30)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=10)
+        self.assertEqual(child.returncode, 0)
+        order = ["watching", "deleting"] + [line for line in out.splitlines() if line.strip()]
+        self.assertEqual(order, ["watching", "deleting", "deregistered", "interrupted", "cleanup-complete"],
+                         out)
+
+
 class RealProcessTests(unittest.TestCase):
     def test_killing_a_live_subprocess_group_works(self):
         import subprocess
@@ -846,6 +1019,13 @@ class RealProcessTests(unittest.TestCase):
         result = macos_vm.RealShell().run(["/bin/cat"], input="BLOBVAL\n", timeout=10)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "BLOBVAL\n")
+
+    def test_a_started_command_owns_its_own_process_group(self):
+        process = macos_vm.RealShell().start(["/bin/sh", "-c", "exit 0"])
+        try:
+            self.assertEqual(os.getpgid(process.pid), process.pid)
+        finally:
+            process.wait(timeout=10)
 
     def test_the_runner_command_carries_an_sbin_aware_path(self):
         command = macos_vm._launch_command("vm")

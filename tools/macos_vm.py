@@ -13,6 +13,7 @@ repository, never passed into the guest and never printed.
 """
 import argparse
 import fcntl
+import http.client
 import json
 import os
 from pathlib import Path
@@ -349,22 +350,46 @@ def _watch_job(deps, job_ids, runner_id):
         clock.sleep(5)
 
 
-def _cleanup(deps, name, processes, runner_id, vm_cloned, mint_attempted):
-    """Leave nothing behind: kill the groups, stop and delete the VM, drop the
-    runner. Every step runs even when an earlier one fails."""
-    if vm_cloned:
-        for step in ([lambda: deps.shell.run([TART_BIN, "stop", name], timeout=120)]
-                     + [lambda process=process: process.kill_group() for process in processes]
-                     + [lambda: deps.shell.run([TART_BIN, "delete", name], timeout=300)]):
-            try:
-                step()
-            except Exception as error:  # cleanup must not be skipped by one failing step
-                print(f"cleanup warning: {error}", file=sys.stderr)
+def _best_effort(label, step):
+    """Run one cleanup step: report any failure — an exception or a non-zero
+    command — count it, and never raise, so the next step still runs."""
+    try:
+        result = step()
+    except BaseException as error:
+        print(f"cleanup warning: {label} failed: {error}", file=sys.stderr)
+        return 1
+    if isinstance(result, CommandResult) and result.returncode != 0:
+        detail = result.stderr.strip()[:120] or f"exit {result.returncode}"
+        print(f"cleanup warning: {label} failed: {detail}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cleanup(deps, name, processes, runner_id, vm_may_exist, mint_attempted,
+             launch_attempted, booted):
+    """Leave nothing behind: copy the log, kill the groups, stop and delete the
+    VM, drop the runner. Every step runs even when an earlier one fails; the
+    return counts the failures, so a successful job can still fail."""
+    problems = 0
+    if launch_attempted:
+        try:
+            log_problem = _copy_runner_log(deps, name)
+            if log_problem:
+                print(f"warning: {log_problem}", file=sys.stderr)
+        except BaseException as error:
+            print(f"warning: the runner log could not be copied out of the guest ({error})", file=sys.stderr)
+    if vm_may_exist:
+        if booted:
+            problems += _best_effort("tart stop", lambda: deps.shell.run([TART_BIN, "stop", name], timeout=120))
+            for process in processes:
+                problems += _best_effort("kill the VM's process group", process.kill_group)
+        problems += _best_effort("tart delete", lambda: deps.shell.run([TART_BIN, "delete", name], timeout=300))
     if runner_id is not None:
         _deregister(deps, name, runner_id)
     elif mint_attempted:
         for candidate in _runners_named(deps, name):
             _deregister(deps, name, candidate)
+    return problems
 
 
 def _deregister(deps, name, runner_id):
@@ -375,7 +400,7 @@ def _deregister(deps, name, runner_id):
             return
         clock.sleep(2)
     print(f"cleanup warning: runner {name} (id {runner_id}) may still be registered; "
-          "remove it under the repository's Actions settings", file=sys.stderr)
+          f"remove it with: gh api -X DELETE repos/{REPO}/actions/runners/{runner_id}", file=sys.stderr)
 
 
 def _runners_named(deps, name):
@@ -384,6 +409,8 @@ def _runners_named(deps, name):
     while True:
         status, listing = deps.github.request("GET", f"/repos/{REPO}/actions/runners?per_page=100&page={page}")
         if status != 200 or not isinstance(listing, dict):
+            print(f"cleanup warning: the runner listing failed (HTTP {status}); "
+                  f"a runner named {name} may still be registered", file=sys.stderr)
             return
         runners = listing.get("runners", [])
         for runner in runners:
@@ -395,6 +422,7 @@ def _runners_named(deps, name):
 
 
 def run_arm64_job(run_id, job_id, deps):
+    _INTERRUPTS.begin()
     for check in (_check_host, _check_credential):
         problem = check(deps)
         if problem:
@@ -414,12 +442,16 @@ def run_arm64_job(run_id, job_id, deps):
     processes = []
     runner_id = None
     mint_attempted = False
-    vm_cloned = False
+    vm_may_exist = False
+    launch_attempted = False
+    booted = False
     log_path = str(_log_dir(deps) / f"{name}.log")
-    try:
+
+    def attempt():
+        nonlocal runner_id, mint_attempted, vm_may_exist, launch_attempted, booted
         # The clone may have created the VM before failing, so cleanup treats it
         # as possibly existing from here on; deleting a missing VM is harmless.
-        vm_cloned = True
+        vm_may_exist = True
         clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name], timeout=300)
         if clone.returncode != 0:
             print(f"failed: cloning {BASE_IMAGE} failed: {clone.stderr.strip()}", file=sys.stderr)
@@ -431,6 +463,7 @@ def run_arm64_job(run_id, job_id, deps):
         boot = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name],
                                 log=log_path)
         processes.append(boot)
+        booted = True
         problem = _wait_agent(deps, name, boot)
         job_ids = [job_id]
         if problem is None:
@@ -445,6 +478,7 @@ def run_arm64_job(run_id, job_id, deps):
         if runner_id is None:
             print(f"failed: {blob}", file=sys.stderr)
             return 3
+        launch_attempted = True
         problem = _launch_runner(deps, name, blob)
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
@@ -453,15 +487,23 @@ def run_arm64_job(run_id, job_id, deps):
         if problem:
             print(f"{'failed' if code else 'done'}: {problem}", file=sys.stderr if code else sys.stdout)
         return code
-    finally:
-        log_problem = _copy_runner_log(deps, name)
-        if log_problem:
-            print(f"warning: {log_problem}", file=sys.stderr)
+
+    code = 2
+    try:
         try:
-            _cleanup(deps, name, processes, runner_id, vm_cloned, mint_attempted)
+            code = attempt()
         finally:
-            if lock is not None:
-                lock.close()
+            # From here on signals are only recorded, so cleanup always runs.
+            _INTERRUPTS.latch()
+    finally:
+        problems = _cleanup(deps, name, processes, runner_id, vm_may_exist,
+                            mint_attempted, launch_attempted, booted)
+        if lock is not None:
+            lock.close()
+    if code == 0 and problems:
+        print(f"failed: {problems} cleanup step(s) did not succeed", file=sys.stderr)
+        return 6
+    return code
 
 class SamplingError(Exception):
     pass
@@ -524,7 +566,7 @@ class RealGithub:
                 return response.status, json.loads(payload) if payload else None
         except urllib.error.HTTPError as error:
             return error.code, None
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException, ValueError):
             return 0, None
 
 
@@ -572,7 +614,8 @@ class RealShell:
         try:
             done = subprocess.run(self._expand(argv),
                                   input=input.encode() if input is not None else None,
-                                  capture_output=True, timeout=timeout, env=self.ENV)
+                                  capture_output=True, timeout=timeout, env=self.ENV,
+                                  start_new_session=True)
         except subprocess.TimeoutExpired:
             return CommandResult(124, "", f"timed out after {timeout} s")
         return CommandResult(done.returncode, done.stdout.decode("utf-8", "replace"),
@@ -587,13 +630,39 @@ class RealShell:
         return RealProcess(popen, input)
 
 
-def _on_signal(signum, _frame):
-    raise KeyboardInterrupt(f"signal {signum}")
+class _Interrupts:
+    """One raise per run: the first signal ends the attempt, and later ones
+    are only recorded, so a second signal during cleanup cannot stop it."""
+
+    def __init__(self):
+        self.latched = False
+        self.signaled = []
+
+    def begin(self):
+        self.latched = False
+        self.signaled = []
+
+    def handler(self, signum, _frame):
+        if self.latched:
+            self.signaled.append(signum)
+            return
+        self.latched = True
+        raise KeyboardInterrupt(f"signal {signum}")
+
+    def latch(self):
+        self.latched = True
+
+
+_INTERRUPTS = _Interrupts()
+
+
+def _install_signal_handlers():
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _INTERRUPTS.handler)
 
 
 def main(argv=None):
-    signal.signal(signal.SIGTERM, _on_signal)
-    signal.signal(signal.SIGHUP, _on_signal)
+    _install_signal_handlers()
     parser = argparse.ArgumentParser(description="Run one queued arm64 CI job in a throwaway macOS VM.")
     parser.add_argument("--run", type=int, required=True, help="the GitHub Actions run id")
     parser.add_argument("--job", type=int, required=True, help="the job id inside that run")
