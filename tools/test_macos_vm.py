@@ -219,6 +219,13 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(deps.shell.started, [])
         self.assertIn("pull_request", err)
 
+    def test_a_run_that_names_no_pull_request_refuses(self):
+        deps = self.queued_deps(run_body=self.run_body(pull_requests=[]))
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(deps.shell.started, [])
+        self.assertIn("no pull request", err)
+
     def test_a_run_of_another_workflow_file_refuses(self):
         deps = self.queued_deps(run_body=self.run_body(path=".github/workflows/native.yml"))
         code, err, _ = run_job(deps)
@@ -506,6 +513,38 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         self.assertIn("deadline", err)
         self.assertNotIn("another runner", err)
 
+    def test_a_job_that_left_the_queue_after_boot_refuses_before_minting(self):
+        deps = self.happy_deps()
+        queued = {"jobs": [{"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued",
+                            "labels": ["rill-vm-arm64"]}]}
+        started = {"jobs": [{"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "in_progress",
+                             "labels": ["rill-vm-arm64"]}]}
+        deps.github.answer("GET", self.RUN + "/jobs?per_page=100&page=1", body=Sequence([queued, started]))
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("queued", err)
+        self.assertNotIn(("POST", self.MINT), deps.github.calls)
+
+    def test_a_job_that_lost_the_runner_label_after_boot_refuses_before_minting(self):
+        deps = self.happy_deps()
+        labelled = {"jobs": [{"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued",
+                              "labels": ["rill-vm-arm64"]}]}
+        unlabeled = {"jobs": [{"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued",
+                               "labels": ["macos-15"]}]}
+        deps.github.answer("GET", self.RUN + "/jobs?per_page=100&page=1", body=Sequence([labelled, unlabeled]))
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("rill-vm-arm64", err)
+        self.assertNotIn(("POST", self.MINT), deps.github.calls)
+
+    def test_a_job_that_concluded_failure_fails_the_run(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "completed", "conclusion": "failure", "runner_id": 99})
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 4)
+        self.assertIn("failure", err)
+
     def test_the_token_is_never_printed(self):
         deps = self.happy_deps()
         code, err, out = run_job(deps)
@@ -601,6 +640,24 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
             code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("empty", err)
+
+    def test_the_lock_file_is_closed_after_the_run(self):
+        import builtins
+        from unittest.mock import patch
+        deps = self.happy_deps()
+        real_open = builtins.open
+        opened = []
+
+        def tracking_open(file, *args, **kwargs):
+            handle = real_open(file, *args, **kwargs)
+            opened.append(handle)
+            return handle
+
+        with patch("builtins.open", side_effect=tracking_open):
+            run_job(deps)
+        lock_handles = [handle for handle in opened if str(getattr(handle, "name", "")).endswith("lock")]
+        self.assertTrue(lock_handles)
+        self.assertTrue(all(handle.closed for handle in lock_handles))
 
     def test_a_cleanup_step_failing_does_not_skip_the_rest(self):
         class RaisingProcess(FakeProcess):
@@ -970,6 +1027,18 @@ class ForkPolicyAndScanTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("rill-vm-arm64", err)
 
+    def test_a_foreign_run_whose_jobs_cannot_be_read_refuses(self):
+        deps = self.happy_deps()
+        foreign = {"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]}
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
+                           body=foreign)
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
+                           status=500, body=None)
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("500", err)
+        self.assertEqual(deps.shell.started, [])
+
     def test_the_verified_run_itself_is_not_scanned_against(self):
         deps = self.happy_deps()
         self_run = {"workflow_runs": [{"id": 123, "head_repository": {"full_name": "Reilley64/rill"}}]}
@@ -1098,25 +1167,34 @@ try:
     deps.github.answer("GET", "/repos/Reilley64/rill/issues/7/labels", body=[{"name": "ci:macos-local"}])
     deps.github.answer("POST", MINT, status=201, body={"runner": {"id": 99},
                                                        "encoded_jit_config": "BLOB"})
-    deps.github.answer("GET", JOB, body={"id": 456, "status": "in_progress", "runner_id": 99})
+    mode = sys.argv[2] if len(sys.argv) > 2 else "interrupt"
+    if mode == "interrupt":
+        deps.github.answer("GET", JOB, body={"id": 456, "status": "in_progress", "runner_id": 99})
+    else:
+        deps.github.answer("GET", JOB, body={"id": 456, "status": "completed", "conclusion": "success",
+                                             "runner_id": 99})
     deps.github.answer("GET", "/repos/Reilley64/rill/actions/permissions/fork-pr-contributor-approval",
                        body={"approval_policy": "all_external_contributors"})
 
-    polls = {"n": 0}
+    if mode == "interrupt":
+        polls = {"n": 0}
 
-    def load1():
-        polls["n"] += 1
-        if polls["n"] == 2:
-            print("watching", flush=True)
-            sys.stdin.readline()
-        return 3.0
+        def load1():
+            polls["n"] += 1
+            if polls["n"] == 2:
+                print("watching", flush=True)
+                sys.stdin.readline()
+            return 3.0
 
-    deps.host.load1 = load1
+        deps.host.load1 = load1
     macos_vm._install_signal_handlers()
+    code = None
     try:
-        macos_vm.run_arm64_job(123, 456, deps)
+        code = macos_vm.run_arm64_job(123, 456, deps)
     except KeyboardInterrupt:
         print("interrupted", flush=True)
+    if mode == "clean":
+        print(f"result {code}", flush=True)
     print("cleanup-complete", flush=True)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
@@ -1148,6 +1226,33 @@ finally:
         order = ["watching", "deleting"] + [line for line in out.splitlines() if line.strip()]
         self.assertEqual(order, ["watching", "deleting", "deregistered", "interrupted", "cleanup-complete"],
                          out)
+
+    def test_a_single_signal_during_cleanup_does_not_change_the_result(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "child.py"
+            script.write_text(self.CHILD)
+            child = subprocess.Popen([sys.executable, "-B", str(script), str(Path(__file__).parent), "clean"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            try:
+                while True:
+                    line = child.stdout.readline()
+                    if not line:
+                        self.fail("child died before the cleanup reached its delete step")
+                    if line.strip() == "deleting":
+                        break
+                os.kill(child.pid, signal.SIGTERM)
+                child.stdin.write("\n")
+                child.stdin.flush()
+                out = child.stdout.read()
+                child.wait(timeout=30)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=10)
+        self.assertEqual(child.returncode, 0)
+        self.assertEqual([line for line in out.splitlines() if line.strip()],
+                         ["deregistered", "result 0", "cleanup-complete"], out)
 
 
 class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
@@ -1195,6 +1300,13 @@ class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
         for stdin in ("", "\n"):
             result = self.run_snippet(stdin)
             self.assertNotEqual(result.returncode, 0, repr(stdin))
+
+    def test_the_snippet_reports_failure_when_the_runner_does_not_stay_up(self):
+        runner = self.guest_dirs()
+        counter = self.counting_runner(runner, body="exit 0")
+        result = self.run_snippet("BLOBVAL\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(counter.read_text().count("x"), 1)
 
     def test_the_snippet_starts_the_runner_once_across_repeated_execs(self):
         runner = self.guest_dirs()
