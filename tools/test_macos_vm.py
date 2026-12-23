@@ -1362,6 +1362,27 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
         self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
 
+    def test_the_silence_bound_is_measured_after_the_reads_that_block(self):
+        # Every request takes 10 s and the runner read never answers, so
+        # knowledge freezes at the watch start. The silence bound must fire
+        # on a clock read after the blocking reads: three 25 s polls put it
+        # at 60 s, while a clock taken before the job reads returns only
+        # one poll later, at 85 s.
+        deps = self.queued_deps()
+        original = deps.github.request
+
+        def slow(method, path, body=None, token=None):
+            deps.clock.t += 10
+            if method == "GET" and "/actions/runners/" in path:
+                return (macos_vm.NETWORK_FAILURE, None)
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = slow
+        code, problem = macos_vm._watch_job(deps, [456], 99, 123, {"foreign": False})
+        self.assertEqual(code, 5)
+        self.assertIn("answered nothing", problem)
+        self.assertLess(deps.clock.t, 68)
+
     def test_a_transient_github_failure_does_not_end_a_healthy_run(self):
         deps = self.happy_deps()
         deps.clock = FakeClock()

@@ -454,12 +454,15 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
     last_known = clock.monotonic()
     seen_online = False
     while True:
-        now = clock.monotonic()
+        started = clock.monotonic()
         taken, foreign, ended, answered = _poll_run_jobs(deps, job_ids, runner_id)
         if taken is not None:
             ours = True
             busy_since = None
-            last_known = now
+            last_known = started
+        # The job reads may have blocked: the timers judge on a fresh clock,
+        # while busy_since and last_known keep the earlier value.
+        now = clock.monotonic()
         verdict = _judge_taken(taken, foreign, ended)
         if verdict:
             if foreign is not None:
@@ -477,7 +480,7 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
             status, runner = deps.github.request("GET", f"/repos/{REPO}/actions/runners/{runner_id}")
             if status == 200 and isinstance(runner, dict):
                 if answered or (ours and bool(runner.get("busy"))):
-                    last_known = now
+                    last_known = started
                 online = bool(runner.get("busy")) or runner.get("status") == "online"
                 if online:
                     seen_online = True
@@ -485,7 +488,7 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
                     online_since = None
                     if not ours:
                         if busy_since is None:
-                            busy_since = now
+                            busy_since = started
                         foreign_run = _find_foreign_job_of_runner(deps, runner_id, verified_run_id,
                                                                   until=busy_since + BUSY_GRACE_S)
                         if foreign_run is not None:
