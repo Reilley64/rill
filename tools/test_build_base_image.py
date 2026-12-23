@@ -26,7 +26,7 @@ def make_stub(directory, name, body):
 
 
 class BuildScriptTests(unittest.TestCase):
-    def run_script(self, sha_fails=False, image_present=True):
+    def run_script(self, sha_fails=False, image_present=True, plant=None, packer_fails=False):
         root = Path(tempfile.mkdtemp(prefix="rill-build-"))
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         home = root / "home"
@@ -34,6 +34,10 @@ class BuildScriptTests(unittest.TestCase):
         home.mkdir()
         stubs.mkdir()
         calls = root / "calls.log"
+        for relative, content in (plant or {}).items():
+            planted = home / ".cache" / "rill-macos-vm-fallback" / relative
+            planted.parent.mkdir(parents=True, exist_ok=True)
+            planted.write_text(content)
 
         make_stub(stubs, "sysctl", "echo '6.0 3.0 2.0'")
         make_stub(stubs, "memory_pressure", "echo 'System-wide memory free percentage: 90%'")
@@ -52,15 +56,25 @@ dest="$4"
 mkdir -p "$dest/tart.app/Contents/MacOS"
 cp "{stubs / 'stub-tart'}" "$dest/tart.app/Contents/MacOS/tart"
 exit 0''')
-        make_stub(stubs, "curl", '''# curl ... -o OUT URL
+        make_stub(stubs, "curl", f'''# curl ... -o OUT URL
 out=""
 prev=""
 for arg in "$@"; do
   [ "$prev" = "-o" ] && out="$arg"
   prev="$arg"
 done
-echo stub > "$out"''')
-        make_stub(stubs, "shasum", "exit 1" if sha_fails else "exit 0")
+echo stub > "$out"
+echo "curl -o $out" >> "{calls}"''')
+        if sha_fails:
+            make_stub(stubs, "shasum", "exit 1")
+        else:
+            # Content-based verification: a planted corrupt archive fails,
+            # anything else passes, so re-downloads succeed.
+            make_stub(stubs, "shasum", '''# shasum -a 256 -c -: read "hash  path" from stdin
+read -r _hash _path
+[ -f "$_path" ] || exit 1
+[ "$(cat "$_path")" = "corrupt" ] && exit 1
+exit 0''')
         # The disk sample answers a fixed figure; the watcher still gets real python.
         make_stub(stubs, "python3", '''# python3 -c answers the disk sample; the watcher is skipped and the command
 # after "--" runs directly, so the test needs neither tart nor host stats.
@@ -70,7 +84,10 @@ while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
 exec "$@"''')
 
         make_stub(stubs, "stub-packer", f'''echo "packer $*" >> "{calls}"
-exit 0''')
+case "$1" in
+  build) {"exit 1" if packer_fails else "exit 0"} ;;
+  *) exit 0 ;;
+esac''')
         quiet = "echo rill-macos-base" if image_present else "true"
         make_stub(stubs, "stub-tart", f'''echo "tart $*" >> "{calls}"
 if [ "$1" = "list" ]; then
@@ -104,6 +121,23 @@ exit 0''')
         result, recorded = self.run_script(image_present=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("tart delete", recorded)
+
+    def test_the_plugin_archive_is_verified_and_a_corrupt_one_is_re_downloaded(self):
+        result, recorded = self.run_script(plant={"bin/packer-plugin.zip": "corrupt"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("packer-plugin.zip", recorded)
+        self.assertIn("plugins install", recorded)
+
+    def test_a_corrupt_cached_archive_is_re_downloaded(self):
+        result, recorded = self.run_script(plant={"tart.tar.gz": "corrupt"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("tart.tar.gz", recorded)
+
+    def test_a_failed_build_removes_the_half_built_vm(self):
+        result, recorded = self.run_script(image_present=False, packer_fails=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("tart stop rill-macos-base", recorded)
+        self.assertIn("tart delete rill-macos-base", recorded)
 
 
 if __name__ == "__main__":

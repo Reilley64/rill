@@ -64,6 +64,8 @@ RUNNER_HOME = "/Users/admin/actions-runner"
 # group in GitHub's own example. A 422 here means the group is wrong for this
 # repository, and the owner must name it.
 RUNNER_GROUP_ID = 1
+# How long a killed process group gets to answer SIGTERM before SIGKILL.
+KILL_WAIT_S = 15
 
 
 class CommandResult:
@@ -780,7 +782,7 @@ class RealProcess:
             except (ProcessLookupError, PermissionError):
                 return
             try:
-                self._popen.wait(timeout=15)
+                self._popen.wait(timeout=KILL_WAIT_S)
                 return
             except subprocess.TimeoutExpired:
                 pass

@@ -862,6 +862,22 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         copied = [p for p in Path(directory).glob("*.runner.log")]
         self.assertEqual(len(copied), 1)
 
+    def test_the_runner_log_is_copied_before_the_vm_is_stopped(self):
+        deps = self.happy_deps()
+        run_job(deps)
+        commands = list(deps.shell.runs)
+        cat = next(i for i, argv in enumerate(commands) if "cat" in argv)
+        stop = next(i for i, argv in enumerate(commands) if "stop" in argv)
+        self.assertLess(cat, stop)
+
+    def test_a_run_that_never_launched_a_runner_copies_no_log(self):
+        deps = self.happy_deps()
+        deps.github.answer("POST", "/repos/Reilley64/rill/actions/runners/generate-jitconfig",
+                           status=500, body=None)
+        code, _, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertEqual([argv for argv in deps.shell.runs if "cat" in argv], [])
+
     def test_a_runner_log_that_will_not_copy_changes_nothing(self):
         deps = self.happy_deps()
         directory = tempfile.mkdtemp(prefix="rill-logs-")
@@ -1103,6 +1119,32 @@ class ForkPolicyAndScanTests(_ProvisionedDeps, unittest.TestCase):
         code, _, _ = run_job(deps)
         self.assertEqual(code, 0)
 
+    def test_a_foreign_run_under_each_single_scanned_status_refuses(self):
+        # One status at a time, with literal names: dropping any single
+        # status from the scan must turn its case red.
+        for state in ("queued", "in_progress", "pending", "requested", "waiting"):
+            with self.subTest(state=state):
+                deps = self.happy_deps()
+                foreign = {"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]}
+                deps.github.answer(
+                    "GET", f"/repos/Reilley64/rill/actions/runs?status={state}&per_page=100&page=1",
+                    body=foreign)
+                deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
+                                   body={"jobs": [{"id": 1, "labels": ["rill-vm-arm64"]}]})
+                code, err, _ = run_job(deps)
+                self.assertNotEqual(code, 0)
+                self.assertIn("someone/rill", err)
+                self.assertEqual(deps.shell.started, [])
+
+    def test_a_policy_answer_without_an_approval_policy_refuses(self):
+        for body in ({}, {"approval_policy": None}):
+            with self.subTest(body=body):
+                deps = self.happy_deps()
+                deps.github.answer("GET", self.POLICY, body=body)
+                code, err, _ = run_job(deps)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(deps.shell.started, [])
+
 
 class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
     """A runner gone or offline with no job of the verified run taken, or
@@ -1262,6 +1304,11 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         self.assertGreaterEqual(deps.clock.t, macos_vm.BUSY_GRACE_S)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
         self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
+    def test_the_busy_grace_bound_is_exactly_the_documented_value(self):
+        # The bound is part of the ruling; a silent change to it must not
+        # pass every test that only compares against the constant itself.
+        self.assertEqual(macos_vm.BUSY_GRACE_S, 30)
 
     def test_a_runner_busy_while_github_goes_silent_ends_at_the_grace(self):
         # The reviewer's probe: the runner is busy with unattributed work and
@@ -1477,6 +1524,7 @@ finally:
                 self.assertEqual(child.stdout.readline().strip(), "deleting")
                 os.kill(child.pid, signal.SIGTERM)
                 os.kill(child.pid, signal.SIGHUP)
+                os.kill(child.pid, signal.SIGINT)
                 child.stdin.write("\n")
                 child.stdin.flush()
                 out = child.stdout.read()
@@ -1516,6 +1564,29 @@ finally:
         self.assertEqual(child.returncode, 0)
         self.assertEqual([line for line in out.splitlines() if line.strip()],
                          ["deregistered", "result 0", "cleanup-complete"], out)
+
+    def test_main_installs_the_latching_handlers_for_all_three_signals(self):
+        # Python's default SIGINT already raises KeyboardInterrupt, so one
+        # signal proves nothing: the installed handlers must be compared.
+        import signal as sig_module
+        from unittest.mock import patch
+        watched = (sig_module.SIGINT, sig_module.SIGTERM, sig_module.SIGHUP)
+        before = {sig: sig_module.getsignal(sig) for sig in watched}
+
+        def restore():
+            for sig, handler in before.items():
+                sig_module.signal(sig, handler)
+
+        self.addCleanup(restore)
+        deps = Deps(host=FakeHost(load1=macos_vm.START_MAX_LOAD1 + 5))
+        with patch.object(macos_vm, "RealHost", lambda: deps.host), \
+             patch.object(macos_vm, "RealGithub", lambda path: deps.github), \
+             patch.object(macos_vm, "RealShell", lambda: deps.shell):
+            code = macos_vm.main(["--run", "123", "--job", "456",
+                                  "--credential", deps.credential, "--lock", deps.lock])
+        self.assertNotEqual(code, 0)
+        for sig in watched:
+            self.assertEqual(sig_module.getsignal(sig), macos_vm._INTERRUPTS.handler)
 
 
 class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
@@ -1617,6 +1688,20 @@ class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
         state = Path(macos_vm.LAUNCH_STATE_GUEST)
         state.mkdir(parents=True, exist_ok=True)
         (state / "pid").write_text("999999\n")
+        result = self.run_snippet("BLOBVAL\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(counter.read_text().count("x"), 1)
+
+    def test_the_snippet_relaunches_when_a_dead_pid_holds_a_claim(self):
+        import subprocess
+        runner = self.guest_dirs()
+        counter = self.counting_runner(runner)
+        dead = subprocess.Popen(["/bin/sleep", "0.1"])
+        dead.wait()  # a reaped pid: certainly dead, and not an invented number
+        state = Path(macos_vm.LAUNCH_STATE_GUEST)
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "pid").write_text(f"{dead.pid}\n")
+        (state / "claim").mkdir()
         result = self.run_snippet("BLOBVAL\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(counter.read_text().count("x"), 1)
@@ -1827,6 +1912,32 @@ class RealProcessTests(unittest.TestCase):
         self.assertIn("/sbin", command[-1])
         self.assertIn("/usr/sbin", command[-1])
 
+    def test_a_run_command_owns_its_own_session(self):
+        # Without its own session a terminal Ctrl-C reaches the tart
+        # commands RealShell.run starts.
+        result = macos_vm.RealShell().run(
+            [sys.executable, "-c", "import os, sys; sys.exit(0 if os.getsid(0) == os.getpid() else 1)"],
+            timeout=30)
+        self.assertEqual(result.returncode, 0)
+
+    def test_kill_group_escalates_to_sigkill_when_term_is_ignored(self):
+        import subprocess
+        import time
+        popen = subprocess.Popen(["/bin/sh", "-c", "trap '' TERM; while :; do sleep 0.2; done"],
+                                 start_new_session=True)
+        time.sleep(0.3)  # let the child install its TERM trap first
+        process = macos_vm.RealProcess(popen)
+        original = macos_vm.KILL_WAIT_S
+        macos_vm.KILL_WAIT_S = 1
+        self.addCleanup(setattr, macos_vm, "KILL_WAIT_S", original)
+        try:
+            process.kill_group()
+            self.assertIsNotNone(popen.poll(), "the TERM-proof process survived the KILL escalation")
+        finally:
+            if popen.poll() is None:
+                popen.kill()
+                popen.wait()
+
 
 class HostSamplingTests(unittest.TestCase):
     def test_the_memory_pressure_output_yields_the_free_percentage(self):
@@ -1836,6 +1947,85 @@ class HostSamplingTests(unittest.TestCase):
     def test_a_sample_without_the_percentage_is_refused(self):
         with self.assertRaises(macos_vm.SamplingError):
             macos_vm.memory_free_pct_from("nothing here")
+
+
+class GithubAdapterTests(unittest.TestCase):
+    """The adapter never lets an error escape: every failure comes back as
+    the network-failure status the watch loop and the scan understand."""
+
+    def github_with(self, urlopen):
+        from unittest.mock import patch
+        directory = tempfile.mkdtemp(prefix="rill-gh-")
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        path = Path(directory) / "token"
+        path.write_text("SECRET")
+        os.chmod(path, 0o600)
+        github = macos_vm.RealGithub(str(path))
+        return patch.object(macos_vm.urllib.request, "urlopen", urlopen), github
+
+    def test_a_truncated_response_is_a_network_failure(self):
+        import http.client
+
+        def truncated(request, timeout=None):
+            raise http.client.IncompleteRead(b"partial")
+
+        patcher, github = self.github_with(truncated)
+        with patcher:
+            self.assertEqual(github.request("GET", "/repos/Reilley64/rill"),
+                             (macos_vm.NETWORK_FAILURE, None))
+
+    def test_an_invalid_json_body_is_a_network_failure(self):
+        def garbage(request, timeout=None):
+            payload = io.BytesIO(b"not json")
+
+            class Context(io.BytesIO):
+                status = 200
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    return False
+
+            return Context(payload.getvalue())
+
+        patcher, github = self.github_with(garbage)
+        with patcher:
+            self.assertEqual(github.request("GET", "/repos/Reilley64/rill"),
+                             (macos_vm.NETWORK_FAILURE, None))
+
+
+class ProductionPathTests(_ProvisionedDeps, unittest.TestCase):
+    """main()'s own wiring: the log directory expands under the real HOME,
+    so nothing is written into the working directory or into the repository."""
+
+    def test_main_expands_the_log_directory_under_home(self):
+        from unittest.mock import patch
+        home = Path(tempfile.mkdtemp(prefix="rill-home-"))
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        cwd = Path(tempfile.mkdtemp(prefix="rill-cwd-"))
+        self.addCleanup(shutil.rmtree, cwd, ignore_errors=True)
+        deps = self.happy_deps()
+        previous_home = os.environ.get("HOME")
+        previous_cwd = os.getcwd()
+        os.environ["HOME"] = str(home)
+        os.chdir(cwd)
+        try:
+            with patch.object(macos_vm, "RealHost", lambda: deps.host), \
+                 patch.object(macos_vm, "RealGithub", lambda path: deps.github), \
+                 patch.object(macos_vm, "RealShell", lambda: deps.shell):
+                code = macos_vm.main(["--run", "123", "--job", "456",
+                                      "--credential", deps.credential, "--lock", deps.lock])
+        finally:
+            os.chdir(previous_cwd)
+            if previous_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = previous_home
+        self.assertEqual(code, 0)
+        logs = list((home / ".cache" / "rill-macos-vm-fallback").glob("*.runner.log"))
+        self.assertEqual(len(logs), 1, f"expected the runner log under {home}")
+        self.assertEqual(list(cwd.iterdir()), [], "the working directory must stay empty")
 
 
 if __name__ == "__main__":

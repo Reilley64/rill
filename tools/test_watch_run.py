@@ -2,6 +2,8 @@
 group, and every stop path — timeout, host limit, signal to the watcher or a
 silent stall — ends the whole group and leaves no member alive. The runs use
 a temp disk path and non-binding limits, so they pass off macOS too."""
+import io
+from contextlib import redirect_stderr
 import importlib.util
 import os
 from pathlib import Path
@@ -68,10 +70,36 @@ class WatchRunTests(unittest.TestCase):
         module = load_watch_run()
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "build.log"
-            code = module.main(["--timeout", "60", "--max-stall-s", "1", "--term-grace-s", "1"] +
-                               self.portable(directory) + ["--log", str(log), "--",
-                               "/bin/sh", "-c", UNYIELDING.format(pidfile=Path(directory) / "pid")])
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = module.main(["--timeout", "30", "--max-stall-s", "1", "--term-grace-s", "1"] +
+                                   self.portable(directory) + ["--log", str(log), "--",
+                                   "/bin/sh", "-c", UNYIELDING.format(pidfile=Path(directory) / "pid")])
             self.assertEqual(code, 70)
+            # Every stop path exits 70, so the reason is what pins the bound.
+            self.assertIn("no output", err.getvalue())
+
+    def test_a_host_load_stop_reports_its_reason(self):
+        module = load_watch_run()
+        with tempfile.TemporaryDirectory() as directory:
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = module.main(["--timeout", "30", "--term-grace-s", "1", "--disk-path", directory,
+                                    "--max-load", "-1", "--min-disk-gb", "0"] +
+                                   ["--", "/bin/sh", "-c", UNYIELDING.format(pidfile=Path(directory) / "pid")])
+            self.assertEqual(code, 70)
+            self.assertIn("host load", err.getvalue())
+
+    def test_a_low_disk_stop_reports_its_reason(self):
+        module = load_watch_run()
+        with tempfile.TemporaryDirectory() as directory:
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = module.main(["--timeout", "30", "--term-grace-s", "1", "--max-load", "100",
+                                    "--min-disk-gb", "100000", "--disk-path", directory] +
+                                   ["--", "/bin/sh", "-c", UNYIELDING.format(pidfile=Path(directory) / "pid")])
+            self.assertEqual(code, 70)
+            self.assertIn("disk", err.getvalue())
 
     def test_a_child_that_ignores_term_is_killed_after_the_leader_dies(self):
         module = load_watch_run()
