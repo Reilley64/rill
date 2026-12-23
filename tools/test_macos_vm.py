@@ -1475,6 +1475,135 @@ class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
         self.assertEqual(attempts["n"], 3)
 
 
+class DeadStreamTests(unittest.TestCase):
+    """N1: a report that cannot be written — stderr or stdout really closed,
+    as when the terminal is gone or tee died with Ctrl-C — never skips a
+    cleanup step and never changes the exit status. The reviewer's probes,
+    as child processes with closed pipes."""
+
+    CHILD = """
+import os, sys, tempfile, shutil
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import macos_vm
+from test_macos_vm import Deps, FakeClock, FakeGithub, FakeShell
+
+report = Path(sys.argv[2])
+mode = sys.argv[3]
+
+tmp = Path(tempfile.mkdtemp(prefix="rill-n1-"))
+try:
+    token = tmp / "token"
+    token.write_text("SECRET")
+    os.chmod(token, 0o600)
+    calls = []
+
+    class Shell(FakeShell):
+        def run(self, argv, input=None, timeout=None):
+            calls.append(argv[1] if len(argv) > 1 else "")
+            joined = " ".join(argv)
+            if mode in ("logcopy", "launch") and "cat" in argv:
+                return macos_vm.CommandResult(1, "", "agent channel degraded")
+            if mode == "launch" and "run.sh" in joined:
+                raise KeyboardInterrupt("signal 1")
+            if mode == "stop" and "stop" in argv:
+                return macos_vm.CommandResult(1, "", "VM is running")
+            return super().run(argv, input=input, timeout=timeout)
+
+    deps = Deps(shell=Shell(), clock=FakeClock(), credential=str(token),
+                lock=str(tmp / "lock"), log_dir=str(tmp))
+    deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/123", body={
+        "status": "queued", "event": "pull_request", "path": ".github/workflows/macos.yml",
+        "head_repository": {"full_name": "Reilley64/rill"}, "pull_requests": [{"number": 7}]})
+    deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/123/jobs?per_page=100&page=1",
+                       body={"jobs": [{"id": 456, "name": "Test: Scaffold checks (macos-15)",
+                                       "status": "queued", "labels": ["rill-vm-arm64"]}]})
+    deps.github.answer("GET", "/repos/Reilley64/rill/issues/7/labels", body=[{"name": "ci:macos-local"}])
+    for state in macos_vm.SCAN_STATUSES:
+        deps.github.answer("GET", f"/repos/Reilley64/rill/actions/runs?status={state}&per_page=100&page=1",
+                           body={"workflow_runs": []})
+    deps.github.answer("GET", "/repos/Reilley64/rill/actions/permissions/fork-pr-contributor-approval",
+                       body={"approval_policy": "all_external_contributors"})
+    deps.github.answer("POST", "/repos/Reilley64/rill/actions/runners/generate-jitconfig", status=201,
+                       body={"runner": {"id": 99}, "encoded_jit_config": "BLOB"})
+    deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/456",
+                       body={"id": 456, "name": "Test: Scaffold checks (macos-15)",
+                             "status": "completed", "conclusion": "success", "runner_id": 99})
+    code = None
+    raised = None
+    try:
+        code = macos_vm.run_arm64_job(123, 456, deps)
+    except BaseException as error:
+        raised = type(error).__name__
+    report.write_text("code=%s raised=%s calls=%s deleted=%s deregistered=%s killed=%s" % (
+        code, raised, sorted(set(calls)),
+        any("delete" in argv for argv in deps.shell.runs),
+        ("DELETE", "/repos/Reilley64/rill/actions/runners/99") in deps.github.calls,
+        any(process.killed for process in deps.shell.processes)))
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+"""
+
+    def run_child(self, mode, dead_stdout=False):
+        import subprocess
+        err_read, err_write = os.pipe()
+        os.close(err_read)  # the read end is gone before the child writes a word
+        out_read = out_write = None
+        if dead_stdout:
+            out_read, out_write = os.pipe()
+            os.close(out_read)
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "child.py"
+            script.write_text(self.CHILD)
+            report = Path(directory) / "report"
+            child = subprocess.Popen(
+                [sys.executable, "-B", str(script), str(Path(__file__).parent), str(report), mode],
+                stdout=out_write if dead_stdout else subprocess.PIPE,
+                stderr=err_write, stdin=subprocess.DEVNULL)
+            os.close(err_write)
+            if out_write is not None:
+                os.close(out_write)
+            try:
+                child.communicate(timeout=120)
+                status = child.wait(timeout=30)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=10)
+            self.assertEqual(status, 0, "the child process itself must not die on the closed pipes")
+            self.assertTrue(report.exists(), "the child never wrote its report")
+            return report.read_text()
+
+    def assert_full_cleanup(self, report):
+        self.assertIn("deleted=True", report)
+        self.assertIn("deregistered=True", report)
+        self.assertIn("killed=True", report)
+        self.assertRegex(report, r"calls=\[[^\]]*'stop'")
+
+    def test_a_closed_stderr_with_a_failing_log_copy_still_cleans_up_everything(self):
+        # The reviewer's probe: a real closed pipe on stderr, the job
+        # succeeded, and the documented agent-channel fault fails the copy.
+        report = self.run_child("logcopy")
+        self.assertIn("code=0", report)
+        self.assert_full_cleanup(report)
+
+    def test_an_interrupt_during_launch_with_a_failing_log_copy_still_cleans_up(self):
+        report = self.run_child("launch")
+        self.assertIn("raised=KeyboardInterrupt", report)
+        self.assert_full_cleanup(report)
+
+    def test_a_failing_tart_stop_with_a_closed_stderr_keeps_the_right_status(self):
+        report = self.run_child("stop")
+        self.assertIn("code=6", report)
+        self.assertRegex(report, r"calls=\[[^\]]*'delete'")
+        self.assertIn("deregistered=True", report)
+
+    def test_closed_stdout_and_stderr_together_leave_the_status_intact(self):
+        report = self.run_child("logcopy", dead_stdout=True)
+        self.assertIn("code=0", report)
+        self.assert_full_cleanup(report)
+
+
 class RealProcessTests(unittest.TestCase):
     def test_killing_a_live_subprocess_group_works(self):
         import subprocess

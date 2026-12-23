@@ -64,6 +64,21 @@ class CommandResult:
         self.stderr = stderr
 
 
+def _say(message, stream):
+    """One report line. A stream that is gone — a closed pipe, a dead
+    terminal — never raises into the caller, and is muted so that neither a
+    later write nor the interpreter's final flush can change the exit status."""
+    try:
+        print(message, file=stream, flush=True)
+    except BaseException:
+        try:
+            null = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(null, stream.fileno())
+            os.close(null)
+        except (OSError, ValueError):
+            pass
+
+
 def _check_host(deps):
     host = deps.host
     load = host.load1()
@@ -450,11 +465,11 @@ def _best_effort(label, step):
     try:
         result = step()
     except BaseException as error:
-        print(f"cleanup warning: {label} failed: {error}", file=sys.stderr)
+        _say(f"cleanup warning: {label} failed: {error}", sys.stderr)
         return 1
     if isinstance(result, CommandResult) and result.returncode != 0:
         detail = result.stderr.strip()[:120] or f"exit {result.returncode}"
-        print(f"cleanup warning: {label} failed: {detail}", file=sys.stderr)
+        _say(f"cleanup warning: {label} failed: {detail}", sys.stderr)
         return 1
     return 0
 
@@ -466,9 +481,9 @@ def _cleanup(deps, name, processes, runner_id, vm_may_exist, mint_attempted,
         try:
             log_problem = _copy_runner_log(deps, name)
             if log_problem:
-                print(f"warning: {log_problem}", file=sys.stderr)
+                _say(f"warning: {log_problem}", sys.stderr)
         except BaseException as error:
-            print(f"warning: the runner log could not be copied out of the guest ({error})", file=sys.stderr)
+            _say(f"warning: the runner log could not be copied out of the guest ({error})", sys.stderr)
     if vm_may_exist:
         if booted:
             problems += _best_effort("tart stop", lambda: deps.shell.run([TART_BIN, "stop", name], timeout=120))
@@ -481,7 +496,7 @@ def _cleanup(deps, name, processes, runner_id, vm_may_exist, mint_attempted,
         try:
             named = list(_runners_named(deps, name))
         except BaseException as error:
-            print(f"cleanup warning: looking up runners named {name} failed: {error}", file=sys.stderr)
+            _say(f"cleanup warning: looking up runners named {name} failed: {error}", sys.stderr)
             named = []
         for candidate in named:
             problems += _best_effort("deregister the runner",
@@ -499,18 +514,18 @@ def _deregister(deps, name, runner_id):
         clock.sleep(2)
     removal = f"gh api -X DELETE repos/{REPO}/actions/runners/{runner_id}"
     if status == 422:
-        print(f"cleanup warning: runner {name} (id {runner_id}) is busy; "
-              f"remove it once its job ends with: {removal}", file=sys.stderr)
+        _say(f"cleanup warning: runner {name} (id {runner_id}) is busy; "
+             f"remove it once its job ends with: {removal}", sys.stderr)
     else:
-        print(f"cleanup warning: runner {name} (id {runner_id}) may still be registered; "
-              f"remove it with: {removal}", file=sys.stderr)
+        _say(f"cleanup warning: runner {name} (id {runner_id}) may still be registered; "
+             f"remove it with: {removal}", sys.stderr)
 
 
 def _runners_named(deps, name):
     runners, status = _list_all(deps, f"/repos/{REPO}/actions/runners", "runners")
     if status != 200:
-        print(f"cleanup warning: the runner listing failed (HTTP {status}); "
-              f"a runner named {name} may still be registered", file=sys.stderr)
+        _say(f"cleanup warning: the runner listing failed (HTTP {status}); "
+             f"a runner named {name} may still be registered", sys.stderr)
         return
     for runner in runners:
         if runner.get("name") == name and runner.get("id"):
@@ -522,7 +537,7 @@ def run_arm64_job(run_id, job_id, deps):
     for check in (_check_host, _check_credential):
         problem = check(deps)
         if problem:
-            print(f"refusing to start: {problem}", file=sys.stderr)
+            _say(f"refusing to start: {problem}", sys.stderr)
             return 2
     problem = _verify_job(deps, run_id, job_id)
     if problem is None:
@@ -530,11 +545,11 @@ def run_arm64_job(run_id, job_id, deps):
     if problem is None:
         problem = _scan_for_foreign_jobs(deps, run_id)
     if problem:
-        print(f"refusing to start: {problem}", file=sys.stderr)
+        _say(f"refusing to start: {problem}", sys.stderr)
         return 2
     lock, problem = _acquire_lock(deps)
     if problem:
-        print(f"refusing to start: {problem}", file=sys.stderr)
+        _say(f"refusing to start: {problem}", sys.stderr)
         return 2
     name = f"rill-ci-{run_id}-{uuid.uuid4().hex[:8]}"
     processes = []
@@ -551,11 +566,11 @@ def run_arm64_job(run_id, job_id, deps):
         vm_may_exist = True
         clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name], timeout=300)
         if clone.returncode != 0:
-            print(f"failed: cloning {BASE_IMAGE} failed: {clone.stderr.strip()}", file=sys.stderr)
+            _say(f"failed: cloning {BASE_IMAGE} failed: {clone.stderr.strip()}", sys.stderr)
             return 3
         sized = deps.shell.run([TART_BIN, "set", name, "--cpu", "4", "--memory", "8192"], timeout=60)
         if sized.returncode != 0:
-            print(f"failed: sizing {name} failed: {sized.stderr.strip()}", file=sys.stderr)
+            _say(f"failed: sizing {name} failed: {sized.stderr.strip()}", sys.stderr)
             return 3
         booted = True
         boot = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name],
@@ -570,21 +585,21 @@ def run_arm64_job(run_id, job_id, deps):
         if problem is None:
             problem = _scan_for_foreign_jobs(deps, run_id)
         if problem:
-            print(f"failed: {problem}", file=sys.stderr)
+            _say(f"failed: {problem}", sys.stderr)
             return 3
         mint_attempted = True
         runner_id, blob = _mint_runner(deps, name)
         if runner_id is None:
-            print(f"failed: {blob}", file=sys.stderr)
+            _say(f"failed: {blob}", sys.stderr)
             return 3
         launch_attempted = True
         problem = _launch_runner(deps, name, blob)
         if problem:
-            print(f"failed: {problem}", file=sys.stderr)
+            _say(f"failed: {problem}", sys.stderr)
             return 3
         code, problem = _watch_job(deps, job_ids, runner_id, run_id, outcome)
         if problem:
-            print(f"{'failed' if code else 'done'}: {problem}", file=sys.stderr if code else sys.stdout)
+            _say(f"{'failed' if code else 'done'}: {problem}", sys.stderr if code else sys.stdout)
         return code
 
     code = 2
@@ -602,7 +617,7 @@ def run_arm64_job(run_id, job_id, deps):
             if lock is not None:
                 lock.close()
     if code == 0 and problems:
-        print(f"failed: {problems} cleanup step(s) did not succeed", file=sys.stderr)
+        _say(f"failed: {problems} cleanup step(s) did not succeed", sys.stderr)
         return 6
     return code
 
