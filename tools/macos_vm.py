@@ -51,6 +51,13 @@ OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
 # GitHub can mark a runner busy before the job shows its runner_id; only a
 # mismatch that persists this long means the runner took foreign work.
 BUSY_GRACE_S = 30
+# A JIT runner is offline until the guest connects; past this bound with no
+# job of the run taken, the attempt ends instead of waiting out the deadline.
+RUNNER_STARTUP_GRACE_S = 120
+# Every run status that is not completed can hold, or later produce, a job.
+SCAN_STATUSES = ("queued", "in_progress", "pending", "requested", "waiting")
+# The strictest fork approval policy: a fork's workflow needs an approval.
+FORK_APPROVAL_STRICTEST = "all_external_contributors"
 # The launch is one short exec; the channel is allowed to be flaky between tries.
 LAUNCH_ATTEMPTS = 5
 LAUNCH_TIMEOUT_S = 30
@@ -115,6 +122,23 @@ def _clock(deps):
     return getattr(deps, "clock", None) or _RealClock()
 
 
+def _list_all(deps, path, key, params=""):
+    """Every page of a GitHub listing endpoint. Fails closed: the status of
+    the first page that does not answer comes back with what was gathered."""
+    items = []
+    page = 1
+    while True:
+        query = "&".join(part for part in (params, "per_page=100", f"page={page}") if part)
+        status, listing = deps.github.request("GET", f"{path}?{query}")
+        if status != 200 or not isinstance(listing, dict):
+            return items, status
+        page_items = listing.get(key) or []
+        items.extend(page_items)
+        if len(page_items) < 100:
+            return items, 200
+        page += 1
+
+
 def _verify_job(deps, run_id, job_id):
     """Refuse unless the queued job is this repository's arm64 macOS job."""
     github = deps.github
@@ -131,10 +155,10 @@ def _verify_job(deps, run_id, job_id):
     numbers = [pr.get("number") for pr in run.get("pull_requests") or []]
     if not numbers:
         return f"run {run_id} names no pull request"
-    status, jobs = github.request("GET", f"/repos/{REPO}/actions/runs/{run_id}/jobs")
-    if status != 200 or not isinstance(jobs, dict):
+    listed, status = _list_all(deps, f"/repos/{REPO}/actions/runs/{run_id}/jobs", "jobs")
+    if status != 200:
         return f"the jobs of run {run_id} were not found (HTTP {status})"
-    wanted = next((job for job in jobs.get("jobs", []) if job.get("id") == job_id), None)
+    wanted = next((job for job in listed if job.get("id") == job_id), None)
     if wanted is None:
         return f"job {job_id} is not in run {run_id}"
     if wanted.get("status") != "queued":
@@ -186,10 +210,9 @@ def _recheck_queued(deps, run_id, job_id):
 
     Returns the problem and the ids of every arm64 job of the run: the runner
     may take any of them, and the fallback accepts whichever it takes."""
-    status, jobs = deps.github.request("GET", f"/repos/{REPO}/actions/runs/{run_id}/jobs")
-    if status != 200 or not isinstance(jobs, dict):
+    listed, status = _list_all(deps, f"/repos/{REPO}/actions/runs/{run_id}/jobs", "jobs")
+    if status != 200:
         return f"the jobs of run {run_id} were not found (HTTP {status})", []
-    listed = jobs.get("jobs", [])
     wanted = next((job for job in listed if job.get("id") == job_id), None)
     if wanted is None:
         return f"job {job_id} is not in run {run_id}", []
@@ -204,30 +227,41 @@ def _recheck_queued(deps, run_id, job_id):
     return None, arm64 or [job_id]
 
 
-def _scan_for_foreign_jobs(deps):
+def _check_fork_approval(deps):
+    """A fork can edit a workflow onto the runner label; the repository's
+    approval policy is what keeps an unapproved fork's job off the runner."""
+    status, body = deps.github.request(
+        "GET", f"/repos/{REPO}/actions/permissions/fork-pr-contributor-approval")
+    if status != 200 or not isinstance(body, dict):
+        return f"the repository's fork approval policy could not be read (HTTP {status})"
+    policy = body.get("approval_policy")
+    if policy != FORK_APPROVAL_STRICTEST:
+        return (f"the repository's fork approval policy is {policy}, not "
+                f"{FORK_APPROVAL_STRICTEST}: a fork's job could reach the runner without approval")
+    return None
+
+
+def _scan_for_foreign_jobs(deps, verified_run_id):
     """The JIT runner takes any queued job asking for its label, from any
-    workflow file; refuse while another repository's such job is live. Fails
-    closed: an unanswered scan is a refusal, not a pass."""
-    for state in ("queued", "in_progress"):
-        page = 1
-        while True:
-            status, listing = deps.github.request(
-                "GET", f"/repos/{REPO}/actions/runs?status={state}&per_page=100&page={page}")
-            if status != 200 or not isinstance(listing, dict):
-                return f"cannot confirm that no foreign {state} job exists (HTTP {status})"
-            runs = listing.get("workflow_runs", [])
-            for run in runs:
-                head = (run.get("head_repository") or {}).get("full_name")
-                if head == REPO:
-                    continue
-                jstatus, jobs = deps.github.request("GET", f"/repos/{REPO}/actions/runs/{run.get('id')}/jobs")
-                if jstatus != 200 or not isinstance(jobs, dict):
-                    return f"cannot confirm the jobs of foreign run {run.get('id')} (HTTP {jstatus})"
-                if any(RUNNER_LABEL in (job.get("labels") or []) for job in jobs.get("jobs", [])):
-                    return f"live {state} work of {head} asks for the {RUNNER_LABEL} runner"
-            if len(runs) < 100:
-                break
-            page += 1
+    workflow file and any repository; refuse while another live run has such
+    a job. Only the verified run is excluded, so a second labelled run of
+    this repository refuses too. Fails closed: an unanswered scan, or a run
+    whose jobs are not listed yet, is a refusal, not a pass."""
+    for state in SCAN_STATUSES:
+        runs, status = _list_all(deps, f"/repos/{REPO}/actions/runs", "workflow_runs", f"status={state}")
+        if status != 200:
+            return f"cannot confirm that no {state} job exists (HTTP {status})"
+        for run in runs:
+            if run.get("id") == verified_run_id:
+                continue
+            head = (run.get("head_repository") or {}).get("full_name")
+            jobs, jstatus = _list_all(deps, f"/repos/{REPO}/actions/runs/{run.get('id')}/jobs", "jobs")
+            if jstatus != 200:
+                return f"cannot confirm the jobs of run {run.get('id')} (HTTP {jstatus})"
+            if not jobs:
+                return f"run {run.get('id')} of {head} lists no jobs yet; it cannot be cleared"
+            if any(RUNNER_LABEL in (job.get("labels") or []) for job in jobs):
+                return f"live {state} work of {head} asks for the {RUNNER_LABEL} runner"
     return None
 
 
@@ -315,16 +349,46 @@ def _copy_runner_log(deps, name):
     return None
 
 
-def _watch_job(deps, job_ids, runner_id):
+def _find_foreign_job_of_runner(deps, runner_id, verified_run_id):
+    """The id of a live run whose jobs our runner holds, or None: the runner
+    API does not say which job a busy runner holds; the jobs do. A query that
+    does not answer yields None, and the busy grace still ends the attempt."""
+    for state in SCAN_STATUSES:
+        runs, status = _list_all(deps, f"/repos/{REPO}/actions/runs", "workflow_runs", f"status={state}")
+        if status != 200:
+            continue
+        for run in runs:
+            if run.get("id") == verified_run_id:
+                continue
+            jobs, jstatus = _list_all(deps, f"/repos/{REPO}/actions/runs/{run.get('id')}/jobs", "jobs")
+            if jstatus != 200:
+                return None
+            if any(job.get("runner_id") == runner_id for job in jobs):
+                return run.get("id")
+    return None
+
+
+def _runner_gone_verdict(deps, job_ids, runner_id, reason):
+    """Re-read the run's jobs once, to cover a completion race, then end."""
+    taken, foreign = _poll_run_jobs(deps, job_ids, runner_id)
+    verdict = _judge_taken(taken, foreign)
+    return verdict if verdict else (4, reason)
+
+
+def _watch_job(deps, job_ids, runner_id, verified_run_id):
     """Watch the one job: its result is the truth; host limits and the deadline stop it.
 
     The runner was launched detached inside the guest, so the job's terminus on
-    GitHub is the only signal; host limits and the overall deadline stop the wait.
-    A runner busy with no job of the run took foreign work, but only after the
-    mismatch persists: GitHub can mark it busy before the job shows its runner_id."""
+    GitHub is the only signal. A runner gone or offline with no job of the run
+    taken, one that took work of another run, and one that never comes online
+    are terminal at once: the attempt ends and the VM is deleted, rather than
+    waiting out the deadline. An unanswered runner read is unknown, never gone.
+    """
     clock = _clock(deps)
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
+    startup_deadline = clock.monotonic() + RUNNER_STARTUP_GRACE_S
     busy_since = None
+    seen_online = False
     while True:
         taken, foreign = _poll_run_jobs(deps, job_ids, runner_id)
         verdict = _judge_taken(taken, foreign)
@@ -332,13 +396,29 @@ def _watch_job(deps, job_ids, runner_id):
             return verdict
         if taken is None and foreign is None:
             status, runner = deps.github.request("GET", f"/repos/{REPO}/actions/runners/{runner_id}")
-            if status == 200 and isinstance(runner, dict) and runner.get("busy"):
-                now = clock.monotonic()
-                busy_since = now if busy_since is None else busy_since
-                if now - busy_since >= BUSY_GRACE_S:
-                    return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
-            else:
-                busy_since = None
+            if status == 200 and isinstance(runner, dict):
+                online = bool(runner.get("busy")) or runner.get("status") == "active"
+                if online:
+                    seen_online = True
+                if runner.get("busy"):
+                    now = clock.monotonic()
+                    busy_since = now if busy_since is None else busy_since
+                    foreign_run = _find_foreign_job_of_runner(deps, runner_id, verified_run_id)
+                    if foreign_run is not None:
+                        return 4, f"the runner took work from run {foreign_run}, not of the verified run"
+                    if now - busy_since >= BUSY_GRACE_S:
+                        return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
+                else:
+                    busy_since = None
+                    if not online and seen_online:
+                        return _runner_gone_verdict(deps, job_ids, runner_id,
+                                                    "the runner went offline and no job of the run was taken by it")
+                    if not online and clock.monotonic() >= startup_deadline:
+                        return 4, (f"the runner never came online within {RUNNER_STARTUP_GRACE_S} s "
+                                   "and no job of the run was taken by it")
+            elif status == 404:
+                return _runner_gone_verdict(deps, job_ids, runner_id,
+                                            "the runner's record is gone and no job of the run was taken by it")
         if clock.monotonic() >= deadline:
             return 5, f"the fallback deadline of {OVERALL_DEADLINE_S} s passed"
         load = deps.host.load1()
@@ -405,20 +485,14 @@ def _deregister(deps, name, runner_id):
 
 def _runners_named(deps, name):
     """Find runners by name, for a mint whose response was lost."""
-    page = 1
-    while True:
-        status, listing = deps.github.request("GET", f"/repos/{REPO}/actions/runners?per_page=100&page={page}")
-        if status != 200 or not isinstance(listing, dict):
-            print(f"cleanup warning: the runner listing failed (HTTP {status}); "
-                  f"a runner named {name} may still be registered", file=sys.stderr)
-            return
-        runners = listing.get("runners", [])
-        for runner in runners:
-            if runner.get("name") == name and runner.get("id"):
-                yield runner["id"]
-        if len(runners) < 100:
-            return
-        page += 1
+    runners, status = _list_all(deps, f"/repos/{REPO}/actions/runners", "runners")
+    if status != 200:
+        print(f"cleanup warning: the runner listing failed (HTTP {status}); "
+              f"a runner named {name} may still be registered", file=sys.stderr)
+        return
+    for runner in runners:
+        if runner.get("name") == name and runner.get("id"):
+            yield runner["id"]
 
 
 def run_arm64_job(run_id, job_id, deps):
@@ -430,7 +504,9 @@ def run_arm64_job(run_id, job_id, deps):
             return 2
     problem = _verify_job(deps, run_id, job_id)
     if problem is None:
-        problem = _scan_for_foreign_jobs(deps)
+        problem = _check_fork_approval(deps)
+    if problem is None:
+        problem = _scan_for_foreign_jobs(deps, run_id)
     if problem:
         print(f"refusing to start: {problem}", file=sys.stderr)
         return 2
@@ -469,7 +545,9 @@ def run_arm64_job(run_id, job_id, deps):
         if problem is None:
             problem, job_ids = _recheck_queued(deps, run_id, job_id)
         if problem is None:
-            problem = _scan_for_foreign_jobs(deps)
+            problem = _check_fork_approval(deps)
+        if problem is None:
+            problem = _scan_for_foreign_jobs(deps, run_id)
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
             return 3
@@ -483,7 +561,7 @@ def run_arm64_job(run_id, job_id, deps):
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
             return 3
-        code, problem = _watch_job(deps, job_ids, runner_id)
+        code, problem = _watch_job(deps, job_ids, runner_id, run_id)
         if problem:
             print(f"{'failed' if code else 'done'}: {problem}", file=sys.stderr if code else sys.stdout)
         return code

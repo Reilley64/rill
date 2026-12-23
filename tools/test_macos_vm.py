@@ -192,7 +192,7 @@ class RefusalTests(unittest.TestCase):
         self.addCleanup(discard)
         deps.credential = str(token)
         deps.github.answer("GET", self.RUN, body=run_body if run_body is not None else self.run_body())
-        deps.github.answer("GET", self.RUN + "/jobs", body=job_body if job_body is not None else self.job_body())
+        deps.github.answer("GET", self.RUN + "/jobs?per_page=100&page=1", body=job_body if job_body is not None else self.job_body())
         deps.github.answer("GET", "/repos/Reilley64/rill/issues/7/labels",
                            body=[{"name": "ci:macos-local"}] if labels is None else labels)
         return deps
@@ -315,13 +315,15 @@ class _ProvisionedDeps:
         deps.github.answer("GET", self.RUN, body={
             "status": "queued", "event": "pull_request", "path": ".github/workflows/macos.yml",
             "head_repository": {"full_name": "Reilley64/rill"}, "pull_requests": [{"number": 7}]})
-        deps.github.answer("GET", self.RUN + "/jobs",
+        deps.github.answer("GET", self.RUN + "/jobs?per_page=100&page=1",
                            body={"jobs": [{"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued",
                                            "labels": ["rill-vm-arm64"]}]})
         deps.github.answer("GET", "/repos/Reilley64/rill/issues/7/labels", body=[{"name": "ci:macos-local"}])
-        for state in ("queued", "in_progress"):
+        for state in macos_vm.SCAN_STATUSES:
             deps.github.answer("GET", f"/repos/Reilley64/rill/actions/runs?status={state}&per_page=100&page=1",
                                body={"workflow_runs": []})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/permissions/fork-pr-contributor-approval",
+                           body={"approval_policy": macos_vm.FORK_APPROVAL_STRICTEST})
         deps.github.answer("POST", "/repos/Reilley64/rill/actions/runners/generate-jitconfig", status=201,
                            body={"runner": {"id": 99, "name": "minted", "status": "offline"},
                                  "encoded_jit_config": "ENCRYPTED-CONFIG"})
@@ -411,7 +413,7 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
                                       "status": "queued"}]}
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
                            body=foreign)
-        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs",
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
                            body={"jobs": [{"id": 1, "labels": ["rill-vm-arm64"]}]})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
@@ -427,7 +429,7 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
                                       "status": "queued"}]}
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
                            body=foreign)
-        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs",
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
                            body={"jobs": [{"id": 1, "labels": ["ubuntu-24.04"]}]})
         code, _, _ = run_job(deps)
         self.assertEqual(code, 0)
@@ -448,7 +450,7 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
                                       "status": "queued"}]}
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
                            body=Sequence([{"workflow_runs": []}, foreign]))
-        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs",
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
                            body={"jobs": [{"id": 1, "labels": ["rill-vm-arm64"]}]})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
@@ -470,7 +472,7 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
     def test_either_arm64_job_of_the_run_may_take_the_runner(self):
         deps = self.happy_deps()
         deps.clock = FakeClock()
-        deps.github.answer("GET", self.RUN + "/jobs", body={"jobs": [
+        deps.github.answer("GET", self.RUN + "/jobs?per_page=100&page=1", body={"jobs": [
             {"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued", "labels": ["rill-vm-arm64"]},
             {"id": 457, "name": "Test: Native acceptance (macos-15)", "status": "queued", "labels": ["rill-vm-arm64"]}]})
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/456",
@@ -497,6 +499,8 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         deps.clock = FakeClock()
         deps.github.answer("GET", self.JOB,
                            body={"id": 456, "status": "in_progress", "runner_id": 0})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
+                           body={"id": 99, "status": "active", "busy": False})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("deadline", err)
@@ -791,7 +795,7 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
     def test_a_sibling_that_finished_earlier_does_not_block_the_next_job(self):
         deps = self.happy_deps()
         deps.clock = FakeClock()
-        deps.github.answer("GET", self.RUN + "/jobs", body={"jobs": [
+        deps.github.answer("GET", self.RUN + "/jobs?per_page=100&page=1", body={"jobs": [
             {"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "completed",
              "conclusion": "success", "runner_id": 98, "labels": ["rill-vm-arm64"]},
             {"id": 457, "name": "Test: Native acceptance (macos-15)", "status": "queued",
@@ -885,6 +889,163 @@ class CleanupGuaranteeTests(_ProvisionedDeps, unittest.TestCase):
         self.assertEqual(len(deletes), 3)
 
 
+class ForkPolicyAndScanTests(_ProvisionedDeps, unittest.TestCase):
+    """H3: the scan covers every non-completed status, paginates, and excludes
+    only the verified run; the repository's fork approval policy must be the
+    strictest or the script refuses to start, and says so."""
+
+    POLICY = "/repos/Reilley64/rill/actions/permissions/fork-pr-contributor-approval"
+
+    def test_a_fork_approval_policy_that_is_not_the_strictest_refuses(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", self.POLICY, body={"approval_policy": "first_time_contributors"})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("first_time_contributors", err)
+        self.assertIn("all_external_contributors", err)
+        self.assertEqual(deps.shell.started, [])
+
+    def test_an_unreadable_fork_approval_policy_refuses(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", self.POLICY, status=500, body=None)
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("500", err)
+        self.assertEqual(deps.shell.started, [])
+
+    def test_the_strictest_policy_is_accepted(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", self.POLICY, body={"approval_policy": "all_external_contributors"})
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+
+    def test_a_foreign_run_in_a_status_beyond_queued_and_in_progress_refuses(self):
+        deps = self.happy_deps()
+        for state in ("pending", "requested", "waiting"):
+            deps.github.answer(
+                "GET", f"/repos/Reilley64/rill/actions/runs?status={state}&per_page=100&page=1",
+                body={"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]})
+            deps.github.answer("GET", f"/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
+                               body={"jobs": [{"id": 1, "labels": ["rill-vm-arm64"]}]})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("someone/rill", err)
+        self.assertEqual(deps.shell.started, [])
+
+    def test_a_foreign_run_whose_jobs_span_pages_still_refuses(self):
+        deps = self.happy_deps()
+        foreign = {"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]}
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
+                           body=foreign)
+        first_page = {"jobs": [{"id": i, "labels": ["macos-15"]} for i in range(100)]}
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
+                           body=first_page)
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=2",
+                           body={"jobs": [{"id": 9990, "labels": ["rill-vm-arm64"]}]})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("asks for the rill-vm-arm64 runner", err)
+
+    def test_a_live_run_that_lists_no_jobs_refuses(self):
+        deps = self.happy_deps()
+        foreign = {"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]}
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
+                           body=foreign)
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
+                           body={"jobs": []})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("no jobs", err)
+
+    def test_another_live_run_of_this_repository_asking_for_the_runner_refuses(self):
+        deps = self.happy_deps()
+        own = {"workflow_runs": [{"id": 998, "head_repository": {"full_name": "Reilley64/rill"}}]}
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
+                           body=own)
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/998/jobs?per_page=100&page=1",
+                           body={"jobs": [{"id": 2, "labels": ["rill-vm-arm64"]}]})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("rill-vm-arm64", err)
+
+    def test_the_verified_run_itself_is_not_scanned_against(self):
+        deps = self.happy_deps()
+        self_run = {"workflow_runs": [{"id": 123, "head_repository": {"full_name": "Reilley64/rill"}}]}
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued&per_page=100&page=1",
+                           body=self_run)
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+
+
+class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
+    """H3: a runner gone or offline with no job of the verified run taken, or
+    one that took work of another run, ends the attempt at once instead of
+    waiting out the deadline."""
+
+    RUNNER = "/repos/Reilley64/rill/actions/runners/99"
+    JOB = "/repos/Reilley64/rill/actions/jobs/456"
+
+    def queued_deps(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
+        return deps
+
+    def test_a_runner_record_that_is_gone_ends_the_attempt_at_once(self):
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER, status=404, body=None)
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("gone", err)
+        self.assertLess(deps.clock.t, macos_vm.OVERALL_DEADLINE_S // 2)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_runner_offline_after_being_online_ends_the_attempt(self):
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER,
+                           body=Sequence([{"id": 99, "status": "active", "busy": False},
+                                          {"id": 99, "status": "offline", "busy": False}]))
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("offline", err)
+        self.assertLess(deps.clock.t, macos_vm.OVERALL_DEADLINE_S // 2)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_runner_that_never_comes_online_ends_after_the_startup_grace(self):
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "offline", "busy": False})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("never came online", err)
+        self.assertGreaterEqual(deps.clock.t, macos_vm.RUNNER_STARTUP_GRACE_S)
+        self.assertLess(deps.clock.t, macos_vm.OVERALL_DEADLINE_S)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_busy_runner_holding_a_job_of_another_run_ends_the_attempt_at_once(self):
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "active", "busy": True})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=in_progress&per_page=100&page=1",
+                           body={"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
+                           body={"jobs": [{"id": 5, "status": "in_progress", "runner_id": 99}]})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("999", err)
+        self.assertLess(deps.clock.t, macos_vm.BUSY_GRACE_S)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_unattributed_busy_past_the_grace_deletes_the_vm(self):
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "active", "busy": True})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("busy", err)
+        self.assertGreaterEqual(deps.clock.t, macos_vm.BUSY_GRACE_S)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
+
 class SignalHandlingTests(unittest.TestCase):
     """The real handlers, in a child process that receives real signals: the
     first ends the attempt, later ones during cleanup are only recorded."""
@@ -929,13 +1090,15 @@ try:
     deps.github.answer("GET", RUN, body={
         "status": "queued", "event": "pull_request", "path": ".github/workflows/macos.yml",
         "head_repository": {"full_name": "Reilley64/rill"}, "pull_requests": [{"number": 7}]})
-    deps.github.answer("GET", RUN + "/jobs", body={"jobs": [
+    deps.github.answer("GET", RUN + "/jobs?per_page=100&page=1", body={"jobs": [
         {"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued",
          "labels": ["rill-vm-arm64"]}]})
     deps.github.answer("GET", "/repos/Reilley64/rill/issues/7/labels", body=[{"name": "ci:macos-local"}])
     deps.github.answer("POST", MINT, status=201, body={"runner": {"id": 99},
                                                        "encoded_jit_config": "BLOB"})
     deps.github.answer("GET", JOB, body={"id": 456, "status": "in_progress", "runner_id": 99})
+    deps.github.answer("GET", "/repos/Reilley64/rill/actions/permissions/fork-pr-contributor-approval",
+                       body={"approval_policy": "all_external_contributors"})
 
     polls = {"n": 0}
 
