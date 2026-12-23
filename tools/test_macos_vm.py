@@ -722,10 +722,12 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
             home = Path(directory) / "runner"
             home.mkdir()
             stub = home / "run.sh"
-            stub.write_text("#!/bin/sh\necho \"$@\" > args.txt\n")
+            stub.write_text("#!/bin/sh\necho \"$@\" > args.txt\nsleep 3\n")
             stub.chmod(0o755)
-            original = macos_vm.RUNNER_HOME
+            original = (macos_vm.RUNNER_HOME, macos_vm.LAUNCH_STATE_GUEST, macos_vm.RUNNER_LOG_GUEST)
             macos_vm.RUNNER_HOME = str(home)
+            macos_vm.LAUNCH_STATE_GUEST = str(Path(directory) / "state")
+            macos_vm.RUNNER_LOG_GUEST = str(Path(directory) / "runner.log")
             try:
                 command = macos_vm._launch_command("vm")
                 # The detached launch backgrounds run.sh; the stub's output lands
@@ -741,7 +743,7 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
                 time.sleep(0.5)
                 self.assertFalse((home / "args.txt").exists(), "read without a newline must not start run.sh")
             finally:
-                macos_vm.RUNNER_HOME = original
+                (macos_vm.RUNNER_HOME, macos_vm.LAUNCH_STATE_GUEST, macos_vm.RUNNER_LOG_GUEST) = original
 
     def test_five_detached_launches_complete_and_retrieve_their_result(self):
         # The chief's validation: a detached command of at least 6 minutes in the
@@ -1146,6 +1148,100 @@ finally:
         order = ["watching", "deleting"] + [line for line in out.splitlines() if line.strip()]
         self.assertEqual(order, ["watching", "deleting", "deregistered", "interrupted", "cleanup-complete"],
                          out)
+
+
+class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
+    """M1: the launch snippet itself, under /bin/sh: its exit status says
+    whether a runner process started, and a retry never starts a second one."""
+
+    def patch_constant(self, name, value):
+        original = getattr(macos_vm, name)
+        setattr(macos_vm, name, str(value))
+        self.addCleanup(setattr, macos_vm, name, original)
+
+    def guest_dirs(self):
+        directory = Path(tempfile.mkdtemp(prefix="rill-guest-"))
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        runner = directory / "runner"
+        runner.mkdir()
+        self.patch_constant("RUNNER_HOME", runner)
+        self.patch_constant("LAUNCH_STATE_GUEST", directory / "state")
+        self.patch_constant("RUNNER_LOG_GUEST", directory / "runner.log")
+        return runner
+
+    def run_snippet(self, stdin):
+        import subprocess
+        command = macos_vm._launch_command("vm")
+        return subprocess.run(command[4:], input=stdin, capture_output=True, text=True, timeout=30)
+
+    def counting_runner(self, runner, body="sleep 3"):
+        counter = runner.parent / "count"
+        stub = runner / "run.sh"
+        stub.write_text(f'#!/bin/sh\necho x >> {counter}\n{body}\n')
+        stub.chmod(0o755)
+        return counter
+
+    def test_the_snippet_reports_failure_when_the_runner_directory_is_missing(self):
+        directory = Path(tempfile.mkdtemp(prefix="rill-guest-"))
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        self.patch_constant("RUNNER_HOME", directory / "absent")
+        self.patch_constant("LAUNCH_STATE_GUEST", directory / "state")
+        self.patch_constant("RUNNER_LOG_GUEST", directory / "runner.log")
+        result = self.run_snippet("BLOBVAL\n")
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_the_snippet_refuses_an_empty_config(self):
+        self.guest_dirs()
+        for stdin in ("", "\n"):
+            result = self.run_snippet(stdin)
+            self.assertNotEqual(result.returncode, 0, repr(stdin))
+
+    def test_the_snippet_starts_the_runner_once_across_repeated_execs(self):
+        runner = self.guest_dirs()
+        counter = self.counting_runner(runner)
+        first = self.run_snippet("BLOBVAL\n")
+        second = self.run_snippet("BLOBVAL\n")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(counter.read_text().count("x"), 1)
+
+    def test_the_snippet_relaunches_when_the_recorded_pid_is_dead(self):
+        runner = self.guest_dirs()
+        counter = self.counting_runner(runner)
+        state = Path(macos_vm.LAUNCH_STATE_GUEST)
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "pid").write_text("999999\n")
+        result = self.run_snippet("BLOBVAL\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(counter.read_text().count("x"), 1)
+
+    def test_the_snippet_does_not_relaunch_when_the_recorded_pid_is_alive(self):
+        runner = self.guest_dirs()
+        counter = self.counting_runner(runner, body="sleep 3")
+        first = self.run_snippet("BLOBVAL\n")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        second = self.run_snippet("BLOBVAL\n")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(counter.read_text().count("x"), 1)
+
+    def test_a_launch_that_fails_then_succeeds_retries_and_completes(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        attempts = {"n": 0}
+        original_run = deps.shell.run
+
+        def flaky(argv, input=None, timeout=None):
+            result = original_run(argv, input=input, timeout=timeout)
+            if "run.sh" in " ".join(argv):
+                attempts["n"] += 1
+                if attempts["n"] <= 2:
+                    return macos_vm.CommandResult(1, "", "guest-side failure")
+            return result
+
+        deps.shell.run = flaky
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertEqual(attempts["n"], 3)
 
 
 class RealProcessTests(unittest.TestCase):

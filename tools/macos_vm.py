@@ -63,6 +63,9 @@ LAUNCH_ATTEMPTS = 5
 LAUNCH_TIMEOUT_S = 30
 LAUNCH_RETRY_S = 5
 RUNNER_LOG_GUEST = "/tmp/rill-runner.log"
+# The guest-side state that makes a retry idempotent: the runner's pid and a
+# started marker, so a second exec never starts a second runner.
+LAUNCH_STATE_GUEST = "/tmp/rill-runner-launch"
 
 # The base VM the fallback clones per job; built once from Apple's restore
 # file by the documented command in docs/agents/development.md.
@@ -279,12 +282,30 @@ def _mint_runner(deps, name):
 
 
 def _launch_command(name):
-    """One short exec that starts the runner detached inside the guest."""
+    """One short exec that starts the runner detached inside the guest. The
+    exit status says whether a runner process is up, and repeated execs find
+    the first one's state instead of starting a second runner."""
     return [TART_BIN, "exec", "-i", name, "/bin/sh", "-c",
-            'export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" && '
-            'IFS= read -r JIT_BLOB && cd %s && '
-            '{ nohup ./run.sh --jitconfig "$JIT_BLOB" > %s 2>&1 & }; echo launched'
-            % (RUNNER_HOME, RUNNER_LOG_GUEST)]
+            'export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"; '
+            'STATE=%s; LOG=%s; RUNNER=%s; '
+            'mkdir -p "$STATE" 2>/dev/null; '
+            'IFS= read -r JIT_BLOB || { echo "no complete config line on stdin" >&2; exit 2; }; '
+            '[ -n "$JIT_BLOB" ] || { echo "empty config on stdin" >&2; exit 2; }; '
+            'cd "$RUNNER" || { echo "no runner at $RUNNER" >&2; exit 3; }; '
+            '[ -e "$STATE/started" ] && { echo launched; exit 0; }; '
+            'OLD=$(cat "$STATE/pid" 2>/dev/null); '
+            'if [ -n "$OLD" ] && kill -0 "$OLD" 2>/dev/null; then echo launched; exit 0; fi; '
+            'if ! mkdir "$STATE/claim" 2>/dev/null; then rm -rf "$STATE/claim"; '
+            'mkdir "$STATE/claim" 2>/dev/null || { echo "launch state busy" >&2; exit 4; }; fi; '
+            '( cd "$RUNNER" && nohup ./run.sh --jitconfig "$JIT_BLOB" >"$LOG" 2>&1 & '
+            'echo $! >"$STATE/pid" ); '
+            'sleep 2; '
+            'PID=$(cat "$STATE/pid" 2>/dev/null); '
+            'if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then '
+            'touch "$STATE/started"; rmdir "$STATE/claim" 2>/dev/null; echo launched; exit 0; fi; '
+            'rm -f "$STATE/pid"; rmdir "$STATE/claim" 2>/dev/null; '
+            'echo "the runner did not stay up" >&2; exit 5'
+            % (LAUNCH_STATE_GUEST, RUNNER_LOG_GUEST, RUNNER_HOME)]
 
 
 def _launch_runner(deps, name, blob):
