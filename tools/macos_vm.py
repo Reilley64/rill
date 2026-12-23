@@ -459,17 +459,26 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
         clock.sleep(5)
 
 
+def _problem(result):
+    """One cleanup step's result as a problem string, or None: a CommandResult
+    with a non-zero status is its own detail, a returned string is the step's
+    own report, and anything else is success."""
+    if result is None or isinstance(result, str):
+        return result
+    if isinstance(result, CommandResult) and result.returncode != 0:
+        return result.stderr.strip()[:120] or f"exit {result.returncode}"
+    return None
+
+
 def _best_effort(label, step):
     """Run one cleanup step: report any failure — an exception or a non-zero
     command — count it, and never raise, so the next step still runs."""
     try:
-        result = step()
+        problem = _problem(step())
     except BaseException as error:
-        _say(f"cleanup warning: {label} failed: {error}", sys.stderr)
-        return 1
-    if isinstance(result, CommandResult) and result.returncode != 0:
-        detail = result.stderr.strip()[:120] or f"exit {result.returncode}"
-        _say(f"cleanup warning: {label} failed: {detail}", sys.stderr)
+        problem = str(error)
+    if problem:
+        _say(f"cleanup warning: {label} failed: {problem}", sys.stderr)
         return 1
     return 0
 
@@ -505,20 +514,25 @@ def _cleanup(deps, name, processes, runner_id, vm_may_exist, mint_attempted,
 
 
 def _deregister(deps, name, runner_id):
+    """Delete the registration; return None once it is gone (204 or already
+    404) or the report naming the runner id and the removal command, which
+    the caller counts as a failed cleanup step."""
     clock = _clock(deps)
     status = None
-    for _ in range(3):
-        status, _body = deps.github.request("DELETE", f"/repos/{REPO}/actions/runners/{runner_id}")
-        if status in (204, 404):
-            return
-        clock.sleep(2)
     removal = f"gh api -X DELETE repos/{REPO}/actions/runners/{runner_id}"
+    for _ in range(3):
+        try:
+            status, _body = deps.github.request("DELETE", f"/repos/{REPO}/actions/runners/{runner_id}")
+        except Exception:
+            status = NETWORK_FAILURE
+        if status in (204, 404):
+            return None
+        clock.sleep(2)
     if status == 422:
-        _say(f"cleanup warning: runner {name} (id {runner_id}) is busy; "
-             f"remove it once its job ends with: {removal}", sys.stderr)
-    else:
-        _say(f"cleanup warning: runner {name} (id {runner_id}) may still be registered; "
-             f"remove it with: {removal}", sys.stderr)
+        return (f"runner {name} (id {runner_id}) is busy; "
+                f"remove it once its job ends with: {removal}")
+    return (f"runner {name} (id {runner_id}) may still be registered; "
+            f"remove it with: {removal}")
 
 
 def _runners_named(deps, name):

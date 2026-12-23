@@ -718,7 +718,7 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         deps.clock = FakeClock()
         deps.github.answer("DELETE", "/repos/Reilley64/rill/actions/runners/99", status=409, body=None)
         code, err, _ = run_job(deps)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 6)
         self.assertIn("99", err)
         self.assertIn("may still be registered", err)
 
@@ -962,12 +962,35 @@ class CleanupGuaranteeTests(_ProvisionedDeps, unittest.TestCase):
         deps = self.happy_deps()
         deps.github.answer("DELETE", self.RUNNER_DELETE, status=422, body=None)
         code, err, _ = run_job(deps)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 6)
         self.assertIn("99", err)
         self.assertIn("busy", err)
         self.assertIn("gh api -X DELETE repos/Reilley64/rill/actions/runners/99", err)
         deletes = [call for call in deps.github.calls if call == ("DELETE", self.RUNNER_DELETE)]
         self.assertEqual(len(deletes), 3)
+
+    def test_a_deregistration_that_fails_makes_the_run_fail(self):
+        deps = self.happy_deps()
+        deps.github.answer("DELETE", self.RUNNER_DELETE, status=500, body=None)
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 6)
+        self.assertIn("99", err)
+        self.assertIn("gh api -X DELETE repos/Reilley64/rill/actions/runners/99", err)
+
+    def test_a_deregistration_that_raises_is_reported_with_the_id_and_the_command(self):
+        deps = self.happy_deps()
+        original = deps.github.request
+
+        def raising(method, path, body=None, token=None):
+            if method == "DELETE":
+                raise OSError("connection reset")
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = raising
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 6)
+        self.assertIn("99", err)
+        self.assertIn("gh api -X DELETE repos/Reilley64/rill/actions/runners/99", err)
 
 
 class ForkPolicyAndScanTests(_ProvisionedDeps, unittest.TestCase):
