@@ -188,7 +188,10 @@ def _recheck_queued(deps, run_id, job_id):
         return f"job {job_id} is {wanted.get('status')}, not queued", []
     if RUNNER_LABEL not in (wanted.get("labels") or []):
         return f"job {job_id} does not ask for the {RUNNER_LABEL} runner", []
-    arm64 = [job.get("id") for job in listed if RUNNER_LABEL in (job.get("labels") or [])]
+    # Only jobs still queued: a sibling that finished on an earlier VM's runner
+    # must not be watched, nor judged as foreign work.
+    arm64 = [job.get("id") for job in listed
+             if RUNNER_LABEL in (job.get("labels") or []) and job.get("status") == "queued"]
     return None, arm64 or [job_id]
 
 
@@ -379,11 +382,13 @@ def run_arm64_job(run_id, job_id, deps):
     vm_cloned = False
     log_path = str(Path(LOG_DIR).expanduser() / f"{name}.log")
     try:
+        # The clone may have created the VM before failing, so cleanup treats it
+        # as possibly existing from here on; deleting a missing VM is harmless.
+        vm_cloned = True
         clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name], timeout=300)
         if clone.returncode != 0:
             print(f"failed: cloning {BASE_IMAGE} failed: {clone.stderr.strip()}", file=sys.stderr)
             return 3
-        vm_cloned = True
         sized = deps.shell.run([TART_BIN, "set", name, "--cpu", "4", "--memory", "8192"], timeout=60)
         if sized.returncode != 0:
             print(f"failed: sizing {name} failed: {sized.stderr.strip()}", file=sys.stderr)

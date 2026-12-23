@@ -721,6 +721,31 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotIn("SECRET-TOKEN-VALUE", argv_text + "".join(str(i) for i in deps.shell.inputs)
                          + err + out)
 
+    def test_a_sibling_that_finished_earlier_does_not_block_the_next_job(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.RUN + "/jobs", body={"jobs": [
+            {"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "completed",
+             "conclusion": "success", "runner_id": 98, "labels": ["rill-vm-arm64"]},
+            {"id": 457, "name": "Test: Native acceptance (macos-15)", "status": "queued",
+             "labels": ["rill-vm-arm64"]}]})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/456",
+                           body={"id": 456, "status": "completed", "conclusion": "success", "runner_id": 98})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/457",
+                           body=Sequence([{"id": 457, "status": "queued", "labels": ["rill-vm-arm64"]},
+                                          {"id": 457, "status": "completed", "conclusion": "success",
+                                           "runner_id": 99}]))
+        code, _, out = run_job(deps, job_id=457)
+        self.assertEqual(code, 0)
+        self.assertIn("457", out)
+
+    def test_a_clone_that_never_finishes_still_cleans_up_the_vm(self):
+        deps = self.happy_deps()
+        deps.shell.fail_run = lambda argv: "clone" in argv
+        code, _, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
 
 class HostSamplingTests(unittest.TestCase):
     def test_the_memory_pressure_output_yields_the_free_percentage(self):
