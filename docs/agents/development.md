@@ -95,10 +95,10 @@ covers the arm64 rows only — the Intel job still needs `ci:macos`.
 Cost per use, measured by the ci-6lqa4 prototype for both jobs one after
 the other on a 4-core, 8 GB Mac: about 7.5 minutes of wall time, 8 GiB of
 host memory held from boot to shutdown, 1-minute load rising from about 3
-to 4–8.5 and swap unchanged, plus about 33 GB of disk for the base image
-once. The guest runs `cargo fetch --locked` before the checks until ri-n6hy2
-is fixed, because a cold check fails when cargo downloads crates in the same
-run.
+to 4–8.5 and swap unchanged, plus the base image's disk once — about
+25 GB as built here. The guest runs `cargo fetch --locked` before the
+checks until ri-n6hy2 is fixed, because a cold check fails when cargo
+downloads crates in the same run.
 
 The base image is built once on the owner's Mac from Apple's own restore
 file, by a documented command:
@@ -111,7 +111,9 @@ It verifies the pinned UniversalMac_15.6.1 restore IPSW (sha256 recorded in
 the script), then builds `rill-macos-base` with Packer and the Tart plugin:
 macOS 15.6.1, the Command Line Tools 16.4 line hosted macOS carries (clang
 17.0.0), the Tart guest agent v0.16.0 and the GitHub Actions runner
-v2.339.1, with SIP on and nothing registered at build time. The script
+v2.339.1, with SIP on and nothing registered at build time. The hosted
+runner measured by the prototype ran 15.8.3; the guest is a point release
+behind it. The script
 refuses to start above host load 6, under 25% free memory or 60 GB free
 disk, or with another VM running, and stops the build at load 12 or 37 GB
 free. It deletes the IPSW when the build succeeds and verifies any

@@ -88,7 +88,9 @@ source "tart-cli" "base" {
 build {
   sources = ["source.tart-cli.base"]
 
-  # Base setup: passwordless sudo, auto-login, no screensaver, no sleep.
+  # Base setup: passwordless sudo, auto-login, no screensaver, no sleep, no
+  # screen lock: the guest agent runs in the user session, and a locked or
+  # sleeping screen suspends it (the upstream template carries the same lines).
   provisioner "shell" {
     inline = [
       "echo admin | sudo -S sh -c \"mkdir -p /etc/sudoers.d/; echo 'admin ALL=(ALL) NOPASSWD: ALL' | EDITOR=tee visudo /etc/sudoers.d/admin-nopasswd\"",
@@ -96,7 +98,9 @@ build {
       "sudo defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser admin",
       "sudo defaults write /Library/Preferences/com.apple.screensaver loginWindowIdleTime 0",
       "defaults -currentHost write com.apple.screensaver idleTime 0",
+      "sysadminctl -screenLock off -password admin",
       "sudo systemsetup -setsleep Off 2>/dev/null",
+      "sudo systemsetup -setdisplaysleep Off 2>/dev/null",
     ]
   }
 
