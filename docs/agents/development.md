@@ -85,9 +85,11 @@ collaborators — the strictest setting, which makes a fork's jobs wait for a
 maintainer's approval before they run. It clones the `rill-macos-base`
 image, mints a just-in-time runner named after the VM and passes the job's
 configuration to the guest on stdin. Afterwards it cleans up whatever the
-outcome: a failed stop or delete is reported and makes the exit status
-nonzero, and a registration GitHub refuses to drop (a busy runner) is
-reported with the runner id and the command that removes it. The runner
+outcome: no report can skip a step — a closed terminal mutes the warnings
+and the exit status stays the one the outcome earned — and a failed stop,
+delete or deregistration is reported with its detail and makes the run
+fail; the deregistration report names the runner id and the command that
+removes it. The runner
 decodes the configuration and writes its entries — the credential included —
 into its directory in the guest; they last until the VM is deleted. It reads
 the admin credential from `~/.config/rill/macos-vm-fallback.token` (chmod
@@ -95,10 +97,12 @@ the admin credential from `~/.config/rill/macos-vm-fallback.token` (chmod
 printed).
 
 The pull request records which runner produced each arm64 result: the
-`ci:macos-local` run lists `rill-vm-arm64` for both jobs and the `ci:macos`
-run lists `macos-15`, on the run page; the maintainer also writes it into the
-pull request description. `ci:macos-local` covers the arm64 rows only — the
-Intel job still needs `ci:macos`.
+`ci:macos-local` run is expected to list `rill-vm-arm64` for both jobs and
+the `ci:macos` run `macos-15`, on the run page — predicted from the
+workflow's own expressions, which their tests cover; no labelled run has
+happened yet, so neither listing has been observed. The maintainer also
+writes it into the pull request description. `ci:macos-local` covers the
+arm64 rows only — the Intel job still needs `ci:macos`.
 
 What the script cannot prevent: a job queued after its last scan can still
 reach the runner; jobs behind `needs` that are not listed yet cannot be
@@ -107,8 +111,31 @@ makes a fork's jobs wait for approval, it does not bind the runner to the
 verified job; and after SIGKILL or a host crash no cleanup runs at all: the
 VM and the registration survive, and a stale clone stays on disk until it is
 deleted by hand. While a busy runner holds work it does not attribute, an
-unattributed job may run in the VM for up to the 30 s grace; past it the
-attempt ends and the VM is deleted.
+unattributed job may run in the VM for up to the 30 s grace; the grace runs
+on the clock, so a GitHub that stops answering cannot hold the VM past it:
+when GitHub answers nothing about the run or the runner for 60 s, the
+attempt ends and the VM is deleted. The watch loop reads the run's jobs and
+the runner every 5 s, and a verdict is followed by a stop and delete whose
+time the VM decides, up to their timeouts. A job concluded before any
+runner took it — cancelled, say — ends the attempt at once, and a runner
+online and idle past 120 s without taking anything of the run ends it too.
+
+A registration GitHub refuses to drop outlives the script: on a deadline
+stop, a limit stop or an interrupt the busy-runner report leaves it behind.
+The owner then waits for the runner's job to end, checks whether the runner
+is still listed — `gh api repos/Reilley64/rill/actions/runners` — and
+removes it with the `gh api -X DELETE repos/Reilley64/rill/actions/runners/<id>`
+command the script printed. GitHub's documentation says a just-in-time
+runner is single-use: it may run one job and is then automatically removed
+from the repository (the June 2023 changelog,
+https://github.blog/changelog/2023-06-02-github-actions-just-in-time-self-hosted-runners;
+the self-hosted runner reference likewise says the service de-registers an
+ephemeral runner after it has processed one job,
+https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
+Whether a runner whose VM was deleted mid-job is removed by itself is not
+established: the DELETE of a busy runner answering 422 is consistent with
+the registration living until its job ends, but no labelled run has
+exercised it.
 
 Cost per use, measured by the prototype that decided this fallback, for both
 jobs one after the other inside a Tart VM capped at 4 cores and 8 GB on the
@@ -138,11 +165,17 @@ measured ran 15.8.3; the guest is 15.6.1. The script refuses to start above
 host load 6, under 25% free memory, or under the free disk this build adds
 (37 GB, plus 17 when the IPSW must be downloaded and 25 when the image is
 absent — 79 GB for a first build on a fresh host), or with another VM
-running, and stops the build at load 12 or 37 GB free. It deletes the IPSW
+running, and the watcher stops the build at load 12, 37 GB free, no output
+for 20 minutes, or the 240-minute `BUILD_TIMEOUT`. It deletes the IPSW
 when the build succeeds and verifies any re-download against the recorded
 sha256. Running it again replaces the image; a failed or stopped build
 deletes the half-built VM, so a failure leaves no image and the next run
-rebuilds from scratch.
+rebuilds from scratch. A signal to the build script (INT, TERM or HUP) is
+forwarded to the watcher and ends Packer and the half-built VM with it;
+`kill -9` cannot be trapped and leaves the watcher, Packer and any
+half-built VM running: stop them with `pkill -f watch-run.py`, then
+`~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart stop
+rill-macos-base` and the same command with `delete`.
 
 ## Comment check
 
