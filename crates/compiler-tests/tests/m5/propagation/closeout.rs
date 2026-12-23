@@ -32,7 +32,8 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
         "propagation::closeout::wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_edge",
         SOURCE,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root_of = |name: &str| {
                 let decl = module
                     .declarations
@@ -53,22 +54,20 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
             };
 
             let (decl, root) = root_of("wrapsAfterRhs");
-            let targeted =
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let targeted = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(targeted.completion(), Completion::Checked);
             assert!(targeted.mir().is_some());
             let stats = targeted.statistics();
-            crate::limit::assert_triple(
-                (stats.work, stats.entries, stats.max_depth),
-                (11_830, 2_019, 6),
-                "",
-            );
+            crate::limit::assert_triple(&targeted, (11_830, 2_019, 6), "");
             let exact = AnalysisLimits {
                 max_work: stats.work,
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            let at = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+            let at_raw = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
+            let at = |limits| at_raw(limits).expect_finished("the body lowering finishes");
             assert!(at(exact).mir().is_some());
             for short in [
                 AnalysisLimits {
@@ -84,7 +83,7 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                     ..exact
                 },
             ] {
-                let limited = at(short);
+                let limited = at_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
             assert_eq!(root.ordinary_completion(), Completion::Incomplete);
@@ -109,8 +108,9 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                 max_depth: s.max_depth,
             };
             assert_pre_equality_graph_cap(receipt, (203_035, 7_345, 6));
-            crate::limit::assert_triple((s.work, s.entries, s.max_depth), (208_307, 8_360, 6), "");
-            let again = analyze_ownership(receipt, exact);
+            crate::limit::assert_triple(&graph, (208_307, 8_360, 6), "");
+            let again =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(again.completion(), GraphCompletion::Incomplete);
             for short in [
                 AnalysisLimits {

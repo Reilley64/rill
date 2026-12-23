@@ -732,11 +732,11 @@ fn resource_limit_publishes_no_result_discard() {
         }
         ",
         |graph| {
-            let full = analyze_typed(graph, AnalysisLimits::default());
+            let full = analyze_typed(graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let discards = |report: &compiler::analysis::typed::TypedReport<'_>| {
                 report.result_use().map_or(0, |uses| uses.discards().len())
             };
-            assert_ne!(full.completion(), TypedCompletion::ResourceLimit);
             let published = discards(&full);
             assert!(published > 0);
             let stats = full.statistics();
@@ -745,7 +745,7 @@ fn resource_limit_publishes_no_result_discard() {
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            let at = analyze_typed(graph, exact);
+            let at = analyze_typed(graph, exact).expect_finished("the typed run finishes");
             assert_eq!(
                 (at.completion(), at.statistics()),
                 (full.completion(), stats)
@@ -900,7 +900,8 @@ fn installed_with(
     verify: impl Fn(&compiler::analysis::typed::TypedReport<'_>),
 ) {
     installed_graphs(test, source, |graph| {
-        let report = analyze_typed(graph, AnalysisLimits::default());
+        let report = analyze_typed(graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(report.result_role().is_some());
         let uses = report.result_use().unwrap();
         let mut actual: Vec<_> = uses
@@ -999,7 +1000,8 @@ fn a_list_loop_whose_body_always_returns_can_still_end_without_a_yield() {
         ",
         |graph| {
             use compiler::analysis::scalars::BodyOwner;
-            let report = analyze_typed(graph, AnalysisLimits::default());
+            let report = analyze_typed(graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let module = graph
                 .modules()
                 .iter()
@@ -1066,7 +1068,8 @@ fn a_back_call_that_swaps_its_binders_reports_the_result_the_unrolled_form_repor
         "a_back_call_that_swaps_its_binders_reports_the_result_the_unrolled_form_reports",
         &[&swap_hole(), &swap_unrolled()],
         |index, graph| {
-            let report = analyze_typed(graph, AnalysisLimits::default());
+            let report = analyze_typed(graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let uses = report.result_use().unwrap();
             let rendered: Vec<_> = uses
                 .discards()
@@ -1103,7 +1106,8 @@ fn a_call_that_reaches_the_generic_body_directly_reports_the_result() {
             "{SWAP_HEAD}{SWAP_K}function start(): void {{ k(1i32, make(), false); }}"
         )],
         |_, graph| {
-            let report = analyze_typed(graph, AnalysisLimits::default());
+            let report = analyze_typed(graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let (completion, instances, pending) = discards_and_completion(&report);
             assert_eq!(completion, TypedCompletion::SourceRejected);
             assert_eq!(pending, Vec::<String>::new());
@@ -1126,7 +1130,7 @@ fn a_back_call_that_swaps_its_binders_and_acknowledges_both_is_checked() {
             function start(): void {{ f(make(), 1i32, true); }}"
         )],
         |_, graph| {
-            let report = analyze_typed(graph, AnalysisLimits::default());
+            let report = analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
             let (completion, instances, pending) = discards_and_completion(&report);
             assert_eq!(completion, TypedCompletion::Checked);
             assert_eq!(instances, Vec::<String>::new());
@@ -1145,7 +1149,6 @@ fn a_back_call_that_grows_the_type_ends_in_resource_limit() {
         function start(): void { f(1i32, true); }",
         |graph| {
             let report = analyze_typed(graph, AnalysisLimits::default());
-            assert_eq!(report.completion(), TypedCompletion::ResourceLimit);
             limit::assert_typed_limit(&report);
         },
     );
@@ -1158,7 +1161,6 @@ fn an_unrolled_swap_with_its_own_back_call_is_rejected_only_with_raised_limits()
         &swap_unrolled_with_back_call(),
         |graph| {
             let default = analyze_typed(graph, AnalysisLimits::default());
-            assert_eq!(default.completion(), TypedCompletion::ResourceLimit);
             limit::assert_typed_limit(&default);
             let raised = analyze_typed(
                 graph,
@@ -1167,20 +1169,23 @@ fn an_unrolled_swap_with_its_own_back_call_is_rejected_only_with_raised_limits()
                     max_entries: 400_000,
                     max_depth: 64,
                 },
-            );
+            )
+            .expect_finished("the typed run finishes");
             let cost = Statistics {
                 work: 2_128_366,
                 entries: 330_944,
                 max_depth: 51,
             };
-            limit::assert_stats(raised.statistics(), cost, "");
+            limit::assert_stats(&raised, cost, "");
             let exact = AnalysisLimits {
                 max_work: cost.work,
                 max_entries: cost.entries,
                 max_depth: cost.max_depth,
             };
             assert_eq!(
-                analyze_typed(graph, exact).completion(),
+                analyze_typed(graph, exact)
+                    .expect_finished("the typed run finishes")
+                    .completion(),
                 TypedCompletion::SourceRejected
             );
             for short in [

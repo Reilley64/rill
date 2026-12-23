@@ -46,7 +46,8 @@ fn is_string(mir: &Mir<'_>, place: &Place<'_>) -> bool {
 fn check(test: &str, source: &str, verify: impl Fn(&Mir<'_>)) {
     let source = format!("{}\n{source}", super::IMPORTS);
     programs(test, &[&source], |_, _, receipt| {
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         let root = startup(&report);
         assert_eq!(root.completion(), Completion::Checked);
         let mir = root.mir().unwrap();
@@ -207,7 +208,8 @@ fn every_slot_ownership_creates_records_a_type() {
         "slot_types::every_slot_ownership_creates_records_a_type",
         &[&source],
         |_, _, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let body = |name: &str| {
                 report
                     .roots()
@@ -297,7 +299,8 @@ fn a_node_with_several_slots_reads_the_root_type_and_each_member_its_own() {
         "slot_types::a_node_with_several_slots_reads_the_root_type_and_each_member_its_own",
         &[&source],
         |_, _, receipt| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = report
                 .roots()
                 .iter()

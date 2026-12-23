@@ -278,6 +278,7 @@ impl<K: Ord, V> ModuleTables<K, V> {
         self.0.iter().flat_map(BTreeMap::values)
     }
 
+    #[cfg(test)]
     pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
         self.0.iter_mut().flat_map(BTreeMap::values_mut)
     }

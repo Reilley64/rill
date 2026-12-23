@@ -92,12 +92,13 @@ fn installed_fresh_result_residences() {
         }
     "#,
         |_, module, receipt, typed| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let (cap, shorts) = caps(report.statistics());
-            let exact = analyze_ownership(receipt, cap);
+            let exact =
+                analyze_ownership(receipt, cap).expect_finished("the ownership run finishes");
             assert_eq!(exact.statistics(), report.statistics());
             assert_eq!(exact.completion(), GraphCompletion::Incomplete);
-            assert!(exact.inventory_complete());
             for short in shorts {
                 let exhausted = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&exhausted);
@@ -114,7 +115,8 @@ fn installed_fresh_result_residences() {
                 ("retireRetained", Incomplete, Incomplete),
             ] {
                 let id = function(module, name);
-                let lower = |cap| lower_body(receipt, module, id, cap).unwrap();
+                let lower_raw = |cap| lower_body(receipt, module, id, cap).unwrap();
+                let lower = |cap| lower_raw(cap).expect_finished("the body lowering finishes");
                 let stats = match name {
                     "exportErr" => Statistics {
                         work: 3426,
@@ -145,7 +147,7 @@ fn installed_fresh_result_residences() {
                 };
                 let (cap, shorts) = caps(stats);
                 let target = lower(cap);
-                crate::limit::assert_stats(target.statistics(), stats, "");
+                crate::limit::assert_stats(&target, stats, "");
                 let body = root(&exact, id);
                 assert_eq!(
                     (target.completion(), body.completion()),
@@ -155,7 +157,7 @@ fn installed_fresh_result_residences() {
                 assert_eq!(target.mir().is_some(), target_expected == Checked);
                 assert_eq!(body.mir().is_some(), root_expected == Checked);
                 for short in shorts {
-                    let exhausted = lower(short);
+                    let exhausted = lower_raw(short);
                     crate::limit::assert_body_limit(&exhausted);
                 }
                 match name {
@@ -436,36 +438,34 @@ fn installed_fresh_result_is_retired_at_an_existing_checkpoint() {
         }
     "#,
         |_, module, receipt, typed| {
-            let measured = analyze_ownership(receipt, AnalysisLimits::default());
+            let measured = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let (cap, shorts) = caps(measured.statistics());
-            let graph = analyze_ownership(receipt, cap);
+            let graph =
+                analyze_ownership(receipt, cap).expect_finished("the ownership run finishes");
             assert_eq!(graph.statistics(), measured.statistics());
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            assert!(graph.inventory_complete());
             assert!(
                 graph
                     .open_obligations()
                     .contains(&GraphObligation::IntrinsicCancellation)
             );
             for short in shorts {
-                let exhausted = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&exhausted);
-                assert!(exhausted.roots().iter().all(
-                    |r| r.mir().is_none() && !matches!(r.enabled_frame(), Delivery::Proved(_))
-                ));
+                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
             }
             let role = typed.result_role().unwrap();
             let checkpoint = function(module, "checkpoint");
             for (name, err) in [("deliverErr", true), ("deliverOk", false)] {
                 let id = function(module, name);
-                let lower = |cap| lower_body(receipt, module, id, cap).unwrap();
+                let lower_raw = |cap| lower_body(receipt, module, id, cap).unwrap();
+                let lower = |cap| lower_raw(cap).expect_finished("the body lowering finishes");
                 let stats = lower(AnalysisLimits::default()).statistics();
                 let (cap, shorts) = caps(stats);
                 let target = lower(cap);
-                crate::limit::assert_stats(target.statistics(), stats, "");
+                crate::limit::assert_stats(&target, stats, "");
                 assert_eq!(target.completion(), Completion::Checked);
                 for short in shorts {
-                    let exhausted = lower(short);
+                    let exhausted = lower_raw(short);
                     crate::limit::assert_body_limit(&exhausted);
                 }
                 let mir = target.mir().unwrap();
@@ -565,8 +565,11 @@ fn installed_foreign_result_does_not_inherit_cleanup() {
                 .receipt()
                 .expect("foreign enum types still check in M4");
             let id = function(module, "retire");
-            let target = lower_body(&receipt, module, id, AnalysisLimits::default()).unwrap();
-            let graph = analyze_ownership(&receipt, AnalysisLimits::default());
+            let target = lower_body(&receipt, module, id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
+            let graph = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let body = root(&graph, id);
             assert_eq!(
                 (target.completion(), body.completion()),
@@ -664,7 +667,9 @@ fn a_result_from_an_unchecked_source_gets_no_local_retirement_in_ownership() {
                 );
                 let receipt = typed.receipt().expect("an acknowledged Result checks");
                 let id = function(module, name);
-                let target = lower_body(&receipt, module, id, AnalysisLimits::default()).unwrap();
+                let target = lower_body(&receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(target.completion(), Completion::Incomplete, "{source}");
                 assert!(target.mir().is_none(), "{source}");
                 assert_eq!(
@@ -672,7 +677,8 @@ fn a_result_from_an_unchecked_source_gets_no_local_retirement_in_ownership() {
                     blocked.as_bytes(),
                     "{source}"
                 );
-                let graph = analyze_ownership(&receipt, AnalysisLimits::default());
+                let graph = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let body = root(&graph, id);
                 assert_eq!(body.completion(), Completion::Incomplete, "{source}");
                 assert!(body.mir().is_none() && body.dependencies().is_empty());

@@ -91,7 +91,8 @@ fn run_with(test: &str, sources: &[Source], extra: impl Fn(usize, &loader::Graph
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let module = graph
                     .modules()
                     .iter()
@@ -119,11 +120,7 @@ fn run_with(test: &str, sources: &[Source], extra: impl Fn(usize, &loader::Graph
                         roots,
                     } => {
                         assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
-                        crate::limit::assert_stats(
-                            typed.statistics(),
-                            statistics(*typed_stats),
-                            &context,
-                        );
+                        crate::limit::assert_stats(&typed, statistics(*typed_stats), &context);
                         check_receipt(&context, &typed, module, *whole, roots);
                         let receipt = typed.receipt().unwrap();
                         if let Some(old_graph) = old_graph {
@@ -182,10 +179,9 @@ fn signals(typed: &TypedReport<'_>, module: &loader::Module) -> Vec<String> {
     let mut found = Vec::new();
     for finding in typed.bodies().findings() {
         if finding.site.module == &module.key {
-            let code = finding.kind.code().map(str::to_string);
             found.push(format!(
                 "finding {} @ {}",
-                code.unwrap_or_else(|| format!("{:?}", finding.kind)),
+                finding.kind.code(),
                 text(&finding.site)
             ));
         }
@@ -251,15 +247,14 @@ fn check_typed(
     assert_eq!(typed.completion(), completion, "{context}");
     assert!(typed.receipt().is_none(), "{context}");
     assert_eq!(signals(typed, module), expected, "{context}");
-    crate::limit::assert_stats(typed.statistics(), statistics(stats), context);
+    crate::limit::assert_stats(typed, statistics(stats), context);
     let (exact, short) = limits(typed.statistics());
-    let replay = analyze_typed(graph, exact);
+    let replay = analyze_typed(graph, exact).expect_finished("the typed run finishes");
     assert_eq!(replay.completion(), completion, "{context}");
     assert_eq!(replay.statistics(), typed.statistics(), "{context}");
     for short in short {
         let limited = analyze_typed(graph, short);
         crate::limit::assert_typed_limit(&limited);
-        assert!(limited.receipt().is_none(), "{context}");
     }
 }
 
@@ -316,12 +311,12 @@ fn check_receipt<'g>(
         };
     }
     macro_rules! check_stats {
-        ($measured:expr, $pinned:expr, $($message:tt)+) => {
+        ($report:expr, $pinned:expr, $($message:tt)+) => {
             let pinned = $pinned;
             if crate::limit::reporting() && pinned.work != 0 {
-                crate::limit::assert_stats($measured, pinned, format!($($message)+));
+                crate::limit::assert_stats(&$report, pinned, format!($($message)+));
             } else {
-                check_eq!($measured, pinned, $($message)+);
+                check_eq!($report.statistics(), pinned, $($message)+);
             }
         };
     }
@@ -341,11 +336,12 @@ fn check_receipt<'g>(
         };
     }
     let receipt = typed.receipt().unwrap();
-    let ownership = analyze_ownership(&receipt, AnalysisLimits::default());
+    let ownership = analyze_ownership(&receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes");
     check_eq!(ownership.completion(), whole, "{context}");
-    check_stats!(ownership.statistics(), statistics(whole_stats), "{context}");
+    check_stats!(ownership, statistics(whole_stats), "{context}");
     let (exact, short) = limits(ownership.statistics());
-    let replay = analyze_ownership(&receipt, exact);
+    let replay = analyze_ownership(&receipt, exact).expect_finished("the ownership run finishes");
     check_eq!(replay.completion(), whole, "{context}");
     check_eq!(replay.statistics(), ownership.statistics(), "{context}");
     for short in short {
@@ -377,7 +373,7 @@ fn check_receipt<'g>(
                 name => d.id.kind == DeclarationKind::Function && d.name.as_deref() == Some(name),
             })
             .unwrap();
-        let query = |limits| {
+        let query_raw = |limits| {
             if root.name == "expect" {
                 lower_root(
                     &receipt,
@@ -390,8 +386,9 @@ fn check_receipt<'g>(
             }
             .unwrap()
         };
+        let query = |limits| query_raw(limits).expect_finished("the body lowering finishes");
         let target = query(AnalysisLimits::default());
-        check_stats!(target.statistics(), statistics(root.stats), "{context}");
+        check_stats!(target, statistics(root.stats), "{context}");
         let findings: Vec<_> = target
             .findings()
             .iter()
@@ -443,7 +440,7 @@ fn check_receipt<'g>(
         check_eq!(replay.completion(), target.completion(), "{context}");
         check_eq!(replay.statistics(), target.statistics(), "{context}");
         for short in short {
-            let limited = query(short);
+            let limited = query_raw(short);
             check_limit!(context, crate::limit::assert_body_limit(&limited));
         }
         if !crate::limit::reporting()
@@ -452,7 +449,7 @@ fn check_receipt<'g>(
                 .find(|(name, new, _)| *name == root.name && *new == root.stats)
         {
             let (old, _) = limits(statistics(*old));
-            check_limit!(context, crate::limit::assert_body_limit(&query(old)));
+            check_limit!(context, crate::limit::assert_body_limit(&query_raw(old)));
         }
 
         let graph_root = ownership
@@ -2385,7 +2382,7 @@ function bump(value: &i32): void { *value += 1i32; }
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[
-                r####"finding ReadOnly @ *value += 1i32;"####,
+                r####"finding R0108 @ *value += 1i32;"####,
                 r####"pending Storage @ *value += 1i32;"####,
             ],
             stats: (431029, 54924, 12),
@@ -2622,7 +2619,6 @@ fn old_typed_caps(test: &str, sources: &[Source], old: Triple) {
                 let (parent, _) = limits(statistics(old));
                 let typed = analyze_typed(&graph, parent);
                 crate::limit::assert_typed_limit(&typed);
-                assert!(typed.receipt().is_none(), "test_mode {test_mode}");
             }
         }
     });
@@ -2691,7 +2687,8 @@ fn o03_old_targeted_root_caps_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -2815,7 +2812,8 @@ fn o07_pre_admission_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -2990,7 +2988,8 @@ fn o10_pre_slot_lookup_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3035,7 +3034,8 @@ fn o11_pre_family_call_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3240,7 +3240,8 @@ fn o13_pre_retained_string_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3320,7 +3321,8 @@ fn o14_pre_field_edge_graph_cap_now_gives_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let (old, _) = limits(statistics((192578, 5361, 5)));
                 let limited = analyze_ownership(&receipt, old);
@@ -3347,7 +3349,8 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3367,15 +3370,7 @@ fn o15_pre_charge_counter_caps_now_give_resource_limit() {
                 let limited = lower_body(&receipt, module, &counter.id, old).unwrap();
                 crate::limit::assert_body_limit(&limited);
                 let (old, _) = limits(statistics((187485, 4297, 6)));
-                let report = analyze_ownership(&receipt, old);
-                crate::limit::assert_graph_limit(&report);
-                assert!(report.findings().is_empty());
-                assert!(
-                    report
-                        .roots()
-                        .iter()
-                        .all(|root| root.mir().is_none() && root.ordinary_mir().is_none())
-                );
+                crate::limit::assert_graph_limit(&analyze_ownership(&receipt, old));
             }
         },
     );
@@ -3398,7 +3393,8 @@ fn equality_expectations_exceed_their_incomplete_caps() {
                         ..request.clone()
                     };
                     let graph = loader::load_installed(request).unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().unwrap();
                     let module = graph
                         .modules()
@@ -3431,7 +3427,8 @@ fn o05_old_caps_give_resource_limit() {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let receipt = typed.receipt().unwrap();
             let module = graph
                 .modules()
@@ -3597,7 +3594,8 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -3615,15 +3613,17 @@ fn o19_cleanup_sequence_disposes_the_holder_before_drop_source() {
                 };
                 let ordered = find(DeclarationKind::Function, Some("ordered"));
                 let release = find(DeclarationKind::Implementation, None);
-                let targeted =
-                    lower_body(&receipt, module, &ordered.id, AnalysisLimits::default()).unwrap();
+                let targeted = lower_body(&receipt, module, &ordered.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked);
                 let mir = targeted.mir().unwrap();
                 assert_eq!(o19_sequence(mir), expected, "test_mode {test_mode}");
                 let disposer = mir.disposer(&release.id).unwrap();
                 assert_eq!(o19_sequence(disposer), active, "test_mode {test_mode}");
 
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = report
                     .roots()
                     .iter()
@@ -3662,7 +3662,8 @@ fn o19_pre_admission_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -3697,7 +3698,7 @@ fn o21_guard_release_replacement_reports_r0500() {
     run_with(
         "rfc_cases::o21_guard_release_replacement_reports_r0500",
         O21,
-        |index, graph, context| {
+        |index, graph, _context| {
             if index == 3 {
                 return;
             }
@@ -3705,15 +3706,11 @@ fn o21_guard_release_replacement_reports_r0500() {
                 let (parent, _) = limits(statistics(O21_SIBLINGS_PARENT[index - 1]));
                 let sibling = analyze_typed(graph, parent);
                 crate::limit::assert_typed_limit(&sibling);
-                assert!(sibling.receipt().is_none(), "{context}");
-                assert!(sibling.bodies().findings().is_empty(), "{context}");
                 return;
             }
             let (old, _) = limits(statistics(O21_PRE_REJECTION));
             let limited = analyze_typed(graph, old);
             crate::limit::assert_typed_limit(&limited);
-            assert!(limited.receipt().is_none(), "{context}");
-            assert!(limited.bodies().findings().is_empty(), "{context}");
         },
     );
 }
@@ -3791,7 +3788,8 @@ fn o19_neighbours_reject_an_earlier_ending_source() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let module = graph
                     .modules()
@@ -3888,7 +3886,9 @@ fn o19_displacing_a_holder_with_a_disposer_reads_its_old_view() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             assert_eq!(lower("displacedPlain").completion(), Completion::Checked);
             let report = lower("displaced");
@@ -4051,7 +4051,8 @@ fn check_receipt_collects_every_mismatch_before_it_fails() {
             )
             .unwrap();
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let module = graph
                 .modules()
                 .iter()
@@ -4068,7 +4069,7 @@ fn check_receipt_collects_every_mismatch_before_it_fails() {
                     "whole",
                     &typed,
                     module,
-                    (GraphCompletion::ResourceLimit, (0, 0, 0)),
+                    (GraphCompletion::SourceRejected, (0, 0, 0)),
                     &roots,
                 );
             }))
@@ -4100,7 +4101,9 @@ function eq(): bool { return make().x == make().y; }
                 .iter()
                 .find(|d| d.name.as_deref() == Some("eq"))
                 .unwrap();
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             let path = outline(target.mir().unwrap());
             assert_eq!(

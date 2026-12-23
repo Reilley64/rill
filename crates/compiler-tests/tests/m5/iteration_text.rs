@@ -77,7 +77,7 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
         function grouped(xs: List<string>): void { for (let (item) of ((xs))) { dispose(item); break; } }
     "#,
         |_, module, receipt| {
-            let run = |name: &str, cap| {
+            let run_raw = |name: &str, cap| {
                 let d = module
                     .declarations
                     .iter()
@@ -85,6 +85,8 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
                     .unwrap();
                 lower_body(receipt, module, &d.id, cap).unwrap()
             };
+            let run =
+                |name: &str, cap| run_raw(name, cap).expect_finished("the body lowering finishes");
             for (name, work, entries) in [
                 ("unused", 1989, 73),
                 ("wildcard", 1989, 73),
@@ -96,7 +98,7 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
                     max_depth: 0,
                 };
                 let report = run(name, limits(stats).0);
-                crate::limit::assert_stats(report.statistics(), stats, "");
+                crate::limit::assert_stats(&report, stats, "");
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none());
                 assert_eq!(
@@ -113,7 +115,7 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
             let grouped = run("grouped", AnalysisLimits::default());
             let exact = limits(grouped.statistics()).0;
             assert!(run("grouped", exact).mir().is_some());
-            let short = run(
+            let short = run_raw(
                 "grouped",
                 AnalysisLimits {
                     max_depth: exact.max_depth - 1,
@@ -121,9 +123,10 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
                 },
             );
             crate::limit::assert_body_limit(&short);
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let cap = limits(graph.statistics()).0;
-            let at = analyze_ownership(receipt, cap);
+            let at = analyze_ownership(receipt, cap).expect_finished("the ownership run finishes");
             let d = module
                 .declarations
                 .iter()
@@ -159,7 +162,8 @@ fn a_dead_loop_does_not_admit_a_text_parameter() {
         function both(xs: List<string>, ys: List<string>): void { for (let x of xs) { break; } for (let y of ys) { break; } }
     "#,
         |_, module, receipt| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             for (name, expected) in [
                 ("dead", Completion::Incomplete),
                 ("pruned", Completion::Incomplete),
@@ -170,7 +174,9 @@ fn a_dead_loop_does_not_admit_a_text_parameter() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap();
+                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 let root = graph
                     .roots()
                     .iter()
@@ -205,7 +211,8 @@ fn explicit_disposal_in_an_owning_text_loop_has_a_checked_element_edge() {
         }
     "#,
         |_, module, receipt, typed| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let role = typed
                 .primitive_providers()
                 .iter()
@@ -217,8 +224,9 @@ fn explicit_disposal_in_an_owning_text_loop_has_a_checked_element_edge() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("early"))
                 .unwrap();
-            let early_body =
-                lower_body(receipt, module, &early.id, AnalysisLimits::default()).unwrap();
+            let early_body = lower_body(receipt, module, &early.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             let early_root = report
                 .roots()
                 .iter()
@@ -246,7 +254,9 @@ fn explicit_disposal_in_an_owning_text_loop_has_a_checked_element_edge() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap();
+                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 let root = report
                     .roots()
                     .iter()
@@ -303,7 +313,7 @@ fn installed_consuming_string_iteration() {
         |request, module, receipt, typed| {
             let capture = loader::load_installed(request.clone()).unwrap();
             let (exact, short) = limits(receipt.statistics());
-            let at = analyze_typed(&capture, exact);
+            let at = analyze_typed(&capture, exact).expect_finished("the typed run finishes");
             assert_eq!(at.receipt().unwrap().statistics(), receipt.statistics());
             assert_eq!(at.not_performed(), &[Stage::Ownership, Stage::Execution]);
             for cap in short {
@@ -311,12 +321,13 @@ fn installed_consuming_string_iteration() {
                 crate::limit::assert_typed_limit(&limited);
             }
 
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
-            assert!(graph.inventory_complete());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.test_mode(), request.test_mode);
             assert_eq!(graph.context(), receipt.context());
             let (exact, short) = limits(graph.statistics());
-            let at = analyze_ownership(receipt, exact);
+            let at =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(at.statistics(), graph.statistics());
             assert_eq!(at.completion(), GraphCompletion::SourceRejected);
             for cap in short {
@@ -340,7 +351,8 @@ fn installed_consuming_string_iteration() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let run = |caps| lower_body(receipt, module, &function.id, caps).unwrap();
+                let run_raw = |caps| lower_body(receipt, module, &function.id, caps).unwrap();
+                let run = |caps| run_raw(caps).expect_finished("the body lowering finishes");
                 let root = at
                     .roots()
                     .iter()
@@ -364,7 +376,7 @@ fn installed_consuming_string_iteration() {
                     Delivery::Unresolved
                 ));
                 for cap in short {
-                    let limited = run(cap);
+                    let limited = run_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
                 if expected == Completion::Checked {
@@ -780,7 +792,9 @@ function wildText(xs: List<string>): void { for (let _ of xs) { break; } }
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             for (name, blocked) in [
                 (

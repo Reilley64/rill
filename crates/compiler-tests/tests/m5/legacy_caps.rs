@@ -2,7 +2,7 @@ use super::*;
 use compiler::analysis::ownership::{analyze_ownership, lower_body, lower_root};
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::TypedCompletion;
-use compiler::analysis::{AnalysisLimits, Statistics};
+use compiler::analysis::{AnalysisLimits, Run, Statistics};
 use std::collections::BTreeMap;
 
 const MANIFEST: &str = include_str!("legacy-caps.tsv");
@@ -101,7 +101,8 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
                 let found: Vec<_> = typed
                     .bodies()
@@ -110,7 +111,7 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
                     .filter(|finding| finding.site.module.origin == Origin::Application)
                     .map(|finding| (finding.kind.code(), finding.site.span.bytes()))
                     .collect();
-                assert_eq!(found, [(Some("R0100"), b"7i32".as_slice())]);
+                assert_eq!(found, [("R0100", b"7i32".as_slice())]);
                 let old = AnalysisLimits {
                     max_work: 495417,
                     max_entries: 62320,
@@ -213,18 +214,17 @@ fn graph_caps_give_resource_limit(test: &str, caps: &[(&str, (usize, usize, usiz
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let old = AnalysisLimits {
                     max_work,
                     max_entries,
                     max_depth,
                 };
-                let report = analyze_ownership(&receipt, old);
-                let flaws = crate::limit::graph_limit_flaws(&report);
-                if !flaws.is_empty() {
+                if analyze_ownership(&receipt, old).as_limited().is_none() {
                     failures.push(format!(
-                        "{fixture} test_mode={test_mode}: {flaws:?} at {old:?}"
+                        "{fixture} test_mode={test_mode}: the run finished at {old:?}"
                     ));
                 }
             }
@@ -294,7 +294,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let old = AnalysisLimits {
                     max_work,
@@ -303,10 +304,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                 };
                 let at = format!("{fixture} {subject:?} test_mode={test_mode} at {old:?}");
                 let Some(name) = subject else {
-                    let report = analyze_ownership(&receipt, old);
-                    let flaws = crate::limit::graph_limit_flaws(&report);
-                    if !flaws.is_empty() {
-                        failures.push(format!("{at}: {flaws:?}"));
+                    if analyze_ownership(&receipt, old).as_limited().is_none() {
+                        failures.push(format!("{at}: the run finished"));
                     }
                     continue;
                 };
@@ -322,9 +321,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                     .unwrap()
                     .id;
                 let report = lower_root(&receipt, module, BodyOwner::Declaration(id), old).unwrap();
-                let flaws = crate::limit::body_limit_flaws(&report);
-                if !flaws.is_empty() {
-                    failures.push(format!("{at}: {flaws:?}"));
+                if report.as_limited().is_none() {
+                    failures.push(format!("{at}: the run finished"));
                 }
                 if matches!(name, "nestedCaller" | "rejected") {
                     let now = lower_root(
@@ -333,7 +331,8 @@ fn matrix_caps_give_resource_limit(test: &str, caps: &[BaseMatrixCap]) {
                         BodyOwner::Declaration(id),
                         AnalysisLimits::default(),
                     )
-                    .unwrap();
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                     let found = now
                         .findings()
                         .iter()
@@ -418,6 +417,22 @@ fn replay(
         row.subject, row.query, row.line
     );
     let observed = query(exact);
+    if crate::limit::reporting() {
+        crate::limit::record(
+            "legacy-caps",
+            &at,
+            Some((caps.work, caps.entries, caps.max_depth)),
+            (
+                observed.statistics.work,
+                observed.statistics.entries,
+                observed.statistics.max_depth,
+            ),
+            &observed.outcome,
+        );
+        if observed.outcome == row.outcome {
+            return;
+        }
+    }
     if (observed.outcome.as_str(), observed.statistics) != (row.outcome, caps) {
         let unlimited = query(AnalysisLimits::default());
         failures.push(format!(
@@ -473,6 +488,7 @@ fn replay_fixture(
     failures: &mut Vec<String>,
 ) {
     let graph = loader::load_installed(request).unwrap_or_else(|e| {
+        let e = e.expect_finished("the installed load finishes within its budget");
         panic!("{label}: {:?} {:?} {}", e.kind, e.path, e.message);
     });
     let only = |query: &str| {
@@ -500,14 +516,21 @@ fn replay_fixture(
 
     let typed_row = only("typed");
     replay(label, typed_row, failures, |limits| {
-        let typed = analyze_typed(&graph, limits);
-        Observed {
-            outcome: format!("{:?}", typed.completion()),
-            statistics: typed.statistics(),
-            published: typed.receipt().is_some(),
+        match analyze_typed(&graph, limits) {
+            Run::Finished(typed) => Observed {
+                outcome: format!("{:?}", typed.completion()),
+                statistics: typed.statistics(),
+                published: typed.receipt().is_some(),
+            },
+            Run::ResourceLimit(limited) => Observed {
+                outcome: "ResourceLimit".to_owned(),
+                statistics: limited.statistics(),
+                published: false,
+            },
         }
     });
-    let typed = analyze_typed(&graph, AnalysisLimits::default());
+    let typed =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     if rows
         .iter()
         .all(|row| matches!(row.query, "standard-modules" | "typed"))
@@ -519,15 +542,22 @@ fn replay_fixture(
         .unwrap_or_else(|| panic!("{label}: rows past the typed query need a receipt"));
     for row in rows.iter().filter(|row| row.query == "graph") {
         replay(label, row, failures, |limits| {
-            let report = analyze_ownership(&receipt, limits);
-            Observed {
-                outcome: format!("{:?}", report.completion()),
-                statistics: report.statistics(),
-                published: false,
+            match analyze_ownership(&receipt, limits) {
+                Run::Finished(report) => Observed {
+                    outcome: format!("{:?}", report.completion()),
+                    statistics: report.statistics(),
+                    published: false,
+                },
+                Run::ResourceLimit(limited) => Observed {
+                    outcome: "ResourceLimit".to_owned(),
+                    statistics: limited.statistics(),
+                    published: false,
+                },
             }
         });
     }
-    let ownership = analyze_ownership(&receipt, AnalysisLimits::default());
+    let ownership = analyze_ownership(&receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes");
 
     let mut roots = BTreeMap::new();
     for root in ownership.roots() {
@@ -572,22 +602,34 @@ fn replay_fixture(
                 }
             }
             "root" => replay(label, row, failures, |limits| {
-                let report = lower_root(&receipt, module, root.owner(), limits).unwrap();
-                Observed {
-                    outcome: format!("{:?}", report.completion()),
-                    statistics: report.statistics(),
-                    published: report.mir().is_some(),
+                match lower_root(&receipt, module, root.owner(), limits).unwrap() {
+                    Run::Finished(report) => Observed {
+                        outcome: format!("{:?}", report.completion()),
+                        statistics: report.statistics(),
+                        published: report.mir().is_some(),
+                    },
+                    Run::ResourceLimit(limited) => Observed {
+                        outcome: "ResourceLimit".to_owned(),
+                        statistics: limited.statistics(),
+                        published: false,
+                    },
                 }
             }),
             "body" => replay(label, row, failures, |limits| {
                 let BodyOwner::Declaration(id) = root.owner() else {
                     panic!("{label}: {} is not a function", row.subject);
                 };
-                let report = lower_body(&receipt, module, id, limits).unwrap();
-                Observed {
-                    outcome: format!("{:?}", report.completion()),
-                    statistics: report.statistics(),
-                    published: report.mir().is_some(),
+                match lower_body(&receipt, module, id, limits).unwrap() {
+                    Run::Finished(report) => Observed {
+                        outcome: format!("{:?}", report.completion()),
+                        statistics: report.statistics(),
+                        published: report.mir().is_some(),
+                    },
+                    Run::ResourceLimit(limited) => Observed {
+                        outcome: "ResourceLimit".to_owned(),
+                        statistics: limited.statistics(),
+                        published: false,
+                    },
                 }
             }),
             other => panic!(

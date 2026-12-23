@@ -112,34 +112,7 @@ pub(super) struct Report<'g> {
     loaded_owners: usize,
 }
 
-impl OwnershipProtection<'_> {
-    fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            coverage,
-            owner: _owner,
-            family: _family,
-            rule: _rule,
-            provider: _provider,
-        } = self;
-        *coverage != OwnershipCoverage::Overlap
-    }
-}
-
 impl Report<'_> {
-    pub(super) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            protection,
-            overlaps,
-            representations: _representations,
-            validated_owners: _validated_owners,
-            loaded_owners: _loaded_owners,
-        } = self;
-        overlaps.is_empty()
-            && protection
-                .iter()
-                .all(OwnershipProtection::publishes_nothing_at_limit)
-    }
-
     pub(super) fn roles_complete(&self) -> bool {
         self.validated_owners == self.loaded_owners
     }

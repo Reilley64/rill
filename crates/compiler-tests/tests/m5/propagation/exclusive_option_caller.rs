@@ -92,7 +92,9 @@ fn exclusive_relay_caller(
     probe(test, &source, |_, module, receipt| {
         let function = declaration(module, name);
         let (stats, exact, short) = pinned(target);
-        let report = lower_body(receipt, module, &function.id, exact).unwrap();
+        let report = lower_body(receipt, module, &function.id, exact)
+            .unwrap()
+            .expect_finished("the body lowering finishes");
         assert_eq!(
             (report.completion(), report.statistics()),
             (expected, stats),
@@ -138,7 +140,8 @@ fn exclusive_relay_caller(
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
         crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(pre_equality).1));
         let (stats, exact, short) = pinned(graph);
-        let report = analyze_ownership(receipt, exact);
+        let report =
+            analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
         assert_eq!(
             (report.completion(), report.statistics()),
             (graph_completion, stats),
@@ -212,8 +215,9 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
             let caller = declaration(module, "callerPostfix");
             let forward = declaration(module, "forward");
             let option = typed.option_role().unwrap();
-            let report =
-                lower_body(receipt, module, &caller.id, AnalysisLimits::default()).unwrap();
+            let report = lower_body(receipt, module, &caller.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             let mir = report.mir().unwrap_or_else(|| {
                 panic!(
                     "blocked at {:?}",
@@ -490,15 +494,11 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
             let (stats, exact, short) = pinned((438_549, 56_009, 12));
-            let typed = crate::limit::measured(
-                "analyze_typed",
-                "typed",
-                exact,
-                |l| analyze_typed(&graph, l),
-                |r| r.statistics(),
-            );
+            let typed = crate::limit::measured("analyze_typed", "typed", exact, |l| {
+                analyze_typed(&graph, l).expect_finished("the typed run finishes")
+            });
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
-            crate::limit::assert_stats(typed.statistics(), stats, "");
+            crate::limit::assert_stats(&typed, stats, "");
             assert!(typed.receipt().is_none());
             let pending: Vec<_> = typed
                 .result_use()

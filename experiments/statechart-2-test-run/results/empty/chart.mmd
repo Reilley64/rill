@@ -1,0 +1,43 @@
+---
+title: "One rill test run, as the user sees it"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: before the run
+    lg1: running
+    lg2: success
+    lg3: refused
+    lg4: failure
+  }
+  class lg0 tan
+  class lg1 blue
+  class lg2 teal
+  class lg3 orange
+  class lg4 pink
+  s0: Checking and building
+  s1: Exit 2: invalid arguments, nothing checked
+  s2: Exit 1: source finding, nothing ran
+  s3: Exit 1: unsupported construct (R0605), nothing ran
+  s4: Exit 1: the build failed, nothing ran
+  s5: Running: no expectation to evaluate
+  s6: A signal ended the program
+  s7: Exit 1: the run ended early, by a signal
+  s8: Exit 0: zero tests
+  [*] --> s0
+  s0 --> s1: the arguments are invalid
+  s0 --> s2: the source has a finding
+  s0 --> s3: an expectation reaches a construct the compiler cannot compile yet
+  s0 --> s4: the build fails
+  s0 --> s5: the test program starts, startup is skipped
+  s5 --> s6: a signal ends the program
+  s6 --> s7: the driver writes the summary
+  s5 --> s8: the driver writes the summary
+  class s0 tan
+  class s1 orange
+  class s2 orange
+  class s3 orange
+  class s4 orange
+  class s5 blue
+  class s6 blue
+  class s7 pink
+  class s8 teal

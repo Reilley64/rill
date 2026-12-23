@@ -5,14 +5,31 @@ such as `O1`, `K3` or `C12`. A test belongs to a row when its fn name, or a dire
 on its path under the tests directory, is the row's prefix (`o01`, `k03`, `c12`) or starts with the
 prefix and an underscore (`o01_shifted_point_checks`, `c12_pre.rs`). The prefix is the id in lower
 case with its number padded to two digits. A test with `#[ignore]` does not count.
+
+A row id counts once, where its first cell is the id alone: a later table that repeats the id, a cell
+that names several ids (`T16, T17`) and a table whose first cell is not an id add no row.
+
+A row that cannot yet have an honest test is marked pending, with its reason, in `MATRICES`. `check`
+passes a pending row that has no test and fails one that has a test, so the mark goes when a test comes.
+`check` also fails when `MATRICES` is empty.
 """
 from pathlib import Path
 import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-# (matrix, tests directory) pairs that `check` runs in CI. A milestone adds its matrix here.
-MATRICES = ()
+# (matrix, tests directory, pending rows) triples that `check` runs in CI. A milestone adds its matrix here.
+# The pending rows map a row id to the reason it has no test yet.
+MATRICES = (
+    (
+        "experiments/statechart-2-test-run/README.md",
+        "crates/cli",
+        {
+            "T5": "every admitted value has an empty cleanup, so no run can show that a panic leaves temporaries live",
+            "T6": "every admitted value has an empty cleanup, so no run can show cleanup finishing before the result is sent",
+        },
+    ),
+)
 
 ROW = re.compile(r"^\|\s*`?([A-Z]{1,2})(\d{1,3})`?\s*\|")
 TEST = re.compile(r"((?:[ \t]*#\[[^\]\n]*\][ \t]*\n)+)[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
@@ -63,10 +80,11 @@ def missing_rows(rows, mapping):
     return [(row, prefix) for row, prefix in rows.items() if not mapping[row]]
 
 
-def render(mapping):
+def render(mapping, pending):
     lines = ["| Row | Tests |", "| --- | --- |"]
     for row, found in mapping.items():
-        lines.append(f"| {row} | {', '.join(f'`{test}`' for test in found) or 'none'} |")
+        shown = ", ".join(f"`{test}`" for test in found) or (f"pending: {pending[row]}" if row in pending else "none")
+        lines.append(f"| {row} | {shown} |")
     return "\n".join(lines)
 
 
@@ -74,18 +92,35 @@ def main(argv):
     command = argv[0] if argv else ""
     if command not in {"check", "map"} or len(argv) not in {1, 3}:
         raise SystemExit("usage: row_tests.py check|map [MATRIX TESTS_DIR]")
-    pairs = [tuple(argv[1:])] if len(argv) == 3 else [(ROOT / m, ROOT / t) for m, t in MATRICES]
+    if len(argv) == 3:
+        triples = [(argv[1], argv[2], {})]
+    elif MATRICES:
+        triples = [(ROOT / m, ROOT / t, pending) for m, t, pending in MATRICES]
+    else:
+        print("no matrix is registered in MATRICES: register the milestone's matrix", file=sys.stderr)
+        return 1
     failed = False
-    for matrix, tests_dir in pairs:
+    for matrix, tests_dir, pending in triples:
         rows = matrix_rows(Path(matrix).read_text())
         if not rows:
             raise SystemExit(f"{matrix}: no matrix row found (a table row whose first cell is an id such as O1)")
         mapping = row_tests(rows, source_tests(tests_dir))
         if command == "map":
-            print(render(mapping))
-        for row, prefix in missing_rows(rows, mapping) if command == "check" else []:
-            print(f"{matrix}: row {row} has no test: name one `{prefix}_...`", file=sys.stderr)
-            failed = True
+            print(render(mapping, pending))
+        if command == "map":
+            continue
+        for row in pending:
+            if row not in rows:
+                print(f"{matrix}: pending row {row} is not a row of the matrix", file=sys.stderr)
+                failed = True
+        for row in pending:
+            if mapping.get(row):
+                print(f"{matrix}: row {row} is marked pending but has a test: remove the mark", file=sys.stderr)
+                failed = True
+        for row, prefix in missing_rows(rows, mapping):
+            if row not in pending:
+                print(f"{matrix}: row {row} has no test: name one `{prefix}_...`", file=sys.stderr)
+                failed = True
     return 1 if failed else 0
 
 

@@ -2,11 +2,17 @@
 
 `repin.py report` builds the compiler-tests binaries once, runs each test alone with `RILL_REPIN_REPORT` set
 (`crates/compiler-tests/tests/support/limit.rs` then records pins instead of asserting them) and writes
-`target/repin/report.json`: every moved pin (test, site, family, old and new triple) and every failure that is
-not a pin (an outcome, blocker or digest assertion, a signal or a timeout), separately. `count` runs the same pass
-and prints counts per family only. `apply` rewrites the numeric literals of the moved pins in the sources, from the
-report, and leaves the tree uncommitted for review. It refuses a pin of a test that also failed on something else,
-a literal named as an old cap, a literal it cannot find uniquely and a source that changed since the report.
+`target/repin/report.json`: every moved pin (test, key, site, family, old and new triple), every pin whose run
+stopped at ResourceLimit (`cap_now_short`, and `old_caps_giving_resource_limit` for an old or parent cap that still gives it) with no new value, every
+pin whose completion is not a variant name of the completion enums (`unknown_completion`, apart from the moved pins), every failure
+that is not a pin (an outcome, blocker or digest assertion, a signal or a timeout, an old or parent cap that is
+below the measured cost on some axis), every old or parent cap passed to an analysis that is at or above the measured cost on all three axes
+without giving ResourceLimit (`old_caps_above_cost`: information, not a failure, printed with its test and key), and a cluster table of the moved pins by their (new - old) triple. A test that failed after recording a pin is marked
+`more_pins_may_follow`. `count` runs the same pass, writes the same report and prints the counts. `apply` rewrites
+the numeric literals of the moved pins that `--cluster dw,de,dd` or `--residual <bin>::<test>#<ordinal>` name, from
+the report, and leaves the tree uncommitted for review; with neither it applies nothing and prints the cluster
+table. It refuses a pin of a test that also failed on something else, a cap now short, a pin of unknown completion,
+a literal named as an old cap, a `legacy-caps.tsv` row, a literal it cannot find uniquely and a source that changed since the report.
 """
 import argparse
 import collections
@@ -27,7 +33,12 @@ PACKAGE = "compiler-tests"
 CHILD_TIMEOUT = 900
 SIGNAL_RETRIES = 2
 PROGRESS_EVERY = 50
-FAMILIES = ("typed", "graph", "body", "root", "limit", "unknown")
+FAMILIES = ("typed", "graph", "body", "root", "limit", "legacy-caps", "unknown")
+RESOURCE_LIMIT = "ResourceLimit"
+KNOWN_COMPLETIONS = ("Checked", "SourceRejected", "Incomplete", RESOURCE_LIMIT)
+CAPPED_KINDS = ("analyze_typed",)
+OLD_CAP_MOVED = "old-cap-moved"
+OLD_CAP_REFUSAL = "the literal is named as an old cap"
 NUMBER = r"\d[\d_]*"
 OLD_CAP = re.compile(r"(?i)(?<![a-z0-9])(?:old|parent|pre_equality_graph)(?![a-z0-9])")
 STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -104,10 +115,17 @@ def tests_of(executable, cwd, env):
     return sorted(listed(executable, cwd, env) - listed(executable, cwd, env, "--ignored"))
 
 
+def known_completion(outcome):
+    return isinstance(outcome, str) and outcome in KNOWN_COMPLETIONS
+
+
 def parse_records(text):
+    """The records of a test's report; a line without the outcome column (seven fields) has outcome None."""
     records = []
     for line in text.splitlines():
         fields = line.split("\t")
+        if len(fields) == 7:
+            fields.append(None)
         if len(fields) != 8:
             continue
         _thread, ordinal, site, kind, context, pinned, measured, outcome = fields
@@ -220,15 +238,17 @@ def call_text(lines, site_line):
 
 
 def family_of(record, source):
-    """typed, graph, body, root or limit; `unknown` when the source at the site does not say."""
+    """typed, graph, body, root, limit or legacy-caps; `unknown` when the source at the site does not say."""
     kind = record["kind"]
     if kind.endswith("-limit"):
         return "limit"
+    if kind == "legacy-caps" or Path(site_file(record["site"])).name == "legacy_caps.rs":
+        return "legacy-caps"
     for family, words in (("typed", ("typed",)), ("graph", ("graph", "ownership")), ("root", ("root",)), ("body", ("body", "lower_body"))):
         if any(word in kind for word in words):
             return family
     lines = source.splitlines()
-    path, _, line = record["site"].rpartition(":")
+    line = record["site"].rpartition(":")[2]
     first, last = call_text(lines, int(line))
     window = "\n".join(lines[first - 1:last])
     before = "\n".join(lines[max(0, first - 13):first - 1])
@@ -252,28 +272,84 @@ def family_of(record, source):
     return max(latest, key=latest.get) if latest else "unknown"
 
 
+def site_file(site):
+    return site.rpartition(":")[0]
+
+
+def delta_of(pin):
+    return tuple(new - old for new, old in zip(pin["new"], pin["old"]))
+
+
+def pin_key(bin_name, test, ordinal):
+    return f"{bin_name}::{test}#{ordinal}"
+
+
 def classify(results, root):
-    """Split run results into moved pins, failures that are not pins and counts. Reads sources only for the family."""
+    """Split run results into moved pins, failures that are not pins and counts. Reads sources only for the family.
+
+    A moved pin whose run stopped at ResourceLimit has no usable new value: it is `cap now short`, or, when its
+    nearest literal is an old or parent cap, an `old cap that still gives ResourceLimit`. A pin whose completion is not a variant name
+    of the completion enums is `unknown completion`. An old or parent cap that is below the measured cost on some axis is a failure.
+    None of these is a moved pin."""
     sources = {}
+    tests_tree = {}
 
     def source(site):
-        path = site.rpartition(":")[0]
+        path = site_file(site)
         if path not in sources:
             sources[path] = (root / path).read_text() if (root / path).is_file() else ""
         return sources[path]
 
-    moved, failures, pins, unchanged = [], [], 0, set()
+    def old_cap_reason(entry, measured):
+        directory = site_file(entry["site"]).split("/tests/")[0] + "/tests"
+        if directory not in tests_tree:
+            tests_tree[directory] = {str(path.relative_to(root)): path.read_text() for path in (root / directory).glob("**/*.rs")}
+        texts = tests_tree[directory]
+        if site_file(entry["site"]) not in texts:
+            return None
+        _found, reason = nearest_in_file(texts, {**entry, "new": list(measured)})
+        return reason if reason and reason.startswith(OLD_CAP_REFUSAL) else None
+
+    def entry_of(result, record):
+        return {
+            "bin": result["bin"], "test": result["test"], "ordinal": record["ordinal"],
+            "key": pin_key(result["bin"], result["test"], record["ordinal"]), "site": record["site"],
+            "family": family_of(record, source(record["site"])), "kind": record["kind"], "context": record["context"],
+            "old": list(record["pinned"]), "outcome": record["outcome"],
+        }
+
+    moved, cap_now_short, old_caps_giving_resource_limit, unknown_completion, failures, pins, unchanged = [], [], [], [], [], 0, set()
+    old_caps_above_cost = []
     for result in results:
         pinned = [record for record in result["records"] if record["pinned"] is not None]
         pins += len(pinned)
         changes = [record for record in pinned if record["pinned"] != record["measured"]]
         unchanged |= {record["pinned"] for record in pinned if record["pinned"] == record["measured"]}
-        for record in changes:
-            moved.append({
-                "bin": result["bin"], "test": result["test"], "ordinal": record["ordinal"], "site": record["site"],
-                "family": family_of(record, source(record["site"])), "kind": record["kind"], "context": record["context"],
-                "old": list(record["pinned"]), "new": list(record["measured"]), "outcome": record["outcome"],
-            })
+        for record in pinned:
+            capped = record["kind"] in CAPPED_KINDS
+            holding = known_completion(record["outcome"]) and record["outcome"] != RESOURCE_LIMIT
+            if record["pinned"] == record["measured"]:
+                if not known_completion(record["outcome"]):
+                    unknown_completion.append({**entry_of(result, record), "measured": list(record["measured"])})
+                elif capped and holding and old_cap_reason({"site": record["site"], "old": list(record["pinned"])}, record["measured"]):
+                    old_caps_above_cost.append({**entry_of(result, record), "measured": list(record["measured"])})
+                continue
+            entry = entry_of(result, record)
+            if not known_completion(record["outcome"]):
+                unknown_completion.append({**entry, "measured": list(record["measured"])})
+                continue
+            old_cap = old_cap_reason(entry, record["measured"])
+            if record["outcome"] == RESOURCE_LIMIT:
+                (old_caps_giving_resource_limit if old_cap else cap_now_short).append(entry)
+            elif capped and old_cap and all(cap >= cost for cap, cost in zip(record["pinned"], record["measured"])):
+                old_caps_above_cost.append({**entry, "measured": list(record["measured"])})
+            elif old_cap:
+                failures.append({
+                    **entry, "new": list(record["measured"]), "status": OLD_CAP_MOVED, "signal": None, "exit_code": None,
+                    "elapsed_s": result["elapsed_s"], "message": old_cap_moved_message(record, old_cap), "left": None, "right": None,
+                    "moved_pins": 0, "tail": "", "attempts": [], "follows_pin": True, "more_pins_may_follow": False})
+            else:
+                moved.append({**entry, "new": list(record["measured"])})
         if result["status"] != "ok":
             failures.append({
                 "bin": result["bin"], "test": result["test"], "status": result["status"], "signal": result["signal"],
@@ -281,9 +357,29 @@ def classify(results, root):
                 "message": result["message"], "left": result["left"], "right": result["right"],
                 "moved_pins": len(changes), "tail": result["tail"], "attempts": result["attempts"],
                 "follows_pin": bool(changes) and result["status"] == "failed" and bool(FOLLOWS_PIN.search(result["message"])),
+                "more_pins_may_follow": bool(pinned),
             })
     steady = sorted(unchanged & {tuple(pin["old"]) for pin in moved})
-    return moved, failures, pins, steady
+    return moved, failures, pins, steady, cap_now_short, old_caps_giving_resource_limit, unknown_completion, old_caps_above_cost
+
+
+def old_cap_moved_message(record, old_cap):
+    measured, outcome = tuple(record["measured"]), record["outcome"]
+    if any(cap < cost for cap, cost in zip(record["pinned"], record["measured"])):
+        return f"the old cap is below the measured cost on some axis, so it gives {RESOURCE_LIMIT}: the run measures {measured} and ends at {outcome}: {old_cap}"
+    return f"the old pin {tuple(record['pinned'])} differs from the measured cost {measured} at {outcome}: {old_cap}"
+
+
+def clusters_of(moved):
+    """One row per distinct (new - old) triple of the moved pins: {"rows": n, "delta": [work, entries, depth]}, most rows first."""
+    deltas = collections.Counter(delta_of(pin) for pin in moved)
+    ordered = sorted(deltas.items(), key=lambda item: (-item[1], tuple(-part for part in item[0])))
+    return [{"rows": rows, "delta": list(delta)} for delta, rows in ordered]
+
+
+def format_clusters(clusters):
+    return "\n".join(
+        f"{cluster['rows']} rows moved by exactly ({', '.join(f'{part:+}' for part in cluster['delta'])})" for cluster in clusters)
 
 
 def statistics_of(moved):
@@ -304,13 +400,24 @@ def statistics_of(moved):
     return rows
 
 
-def format_counts(moved, failures, tests, pins):
+def format_counts(moved, failures, tests, pins, report=None):
     lines = [f"{tests} tests run, {pins} pins checked, {len(moved)} moved, {len(failures)} failures that are not pins"]
     for family, row in statistics_of(moved).items():
         lines.append(
             f"  {family}: moved {row['moved']}, rising {row['rising']}, falling {row['falling']}, "
             f"work change {row['min_work_change']:+} to {row['max_work_change']:+}, "
             f"entries changes {row['entries_changes']}, depth changes {row['depth_changes']}")
+    if report:
+        for label, key in (("cap now short", "cap_now_short"), ("old caps that still give ResourceLimit", "old_caps_giving_resource_limit"),
+                           ("unknown completion", "unknown_completion"),
+                           ("old caps above the new cost that still hold", "old_caps_above_cost")):
+            if report.get(key):
+                lines.append(f"{label}: {len(report[key])}")
+        stopped = sum(failure["more_pins_may_follow"] for failure in failures)
+        if stopped:
+            lines.append(f"{stopped} tests stopped early: more pins may follow")
+        if report["clusters"]:
+            lines.append(format_clusters(report["clusters"]))
     return "\n".join(lines)
 
 
@@ -321,18 +428,27 @@ def head(root):
 
 def test_sources(root, moved):
     """Every Rust file under the `tests` directories that hold the moved pins, as paths below `root`."""
-    directories = {pin["site"].rpartition(":")[0].split("/tests/")[0] + "/tests" for pin in moved}
+    directories = {site_file(pin["site"]).split("/tests/")[0] + "/tests" for pin in moved}
     return sorted(str(path.relative_to(root)) for directory in directories for path in (root / directory).glob("**/*.rs"))
 
 
 def make_report(root, results, started, jobs):
-    moved, failures, pins, steady = classify(results, root)
+    moved, failures, pins, steady, cap_now_short, old_caps_giving_resource_limit, unknown_completion, old_caps_above_cost = classify(results, root)
+    stopped = {(failure["bin"], failure["test"]) for failure in failures if failure["more_pins_may_follow"]}
     return {
         "version": 1, "head": head(root), "jobs": jobs, "elapsed_s": round(time.monotonic() - started, 1),
         "tests": len(results), "pins": pins,
-        "counts": statistics_of(moved), "moved": moved, "failures": failures, "steady": steady,
-        "sources": {path: sha256(root / path) for path in test_sources(root, moved)},
-        "runs": [{k: result[k] for k in ("bin", "test", "status", "exit_code", "signal", "elapsed_s", "attempts")} for result in results],
+        "counts": statistics_of(moved), "clusters": clusters_of(moved), "moved": moved,
+        "cap_now_short": cap_now_short, "old_caps_giving_resource_limit": old_caps_giving_resource_limit, "unknown_completion": unknown_completion,
+        "old_caps_above_cost": old_caps_above_cost, "failures": failures, "steady": steady,
+        "sources": {path: sha256(root / path) for path in test_sources(root, moved + cap_now_short + old_caps_giving_resource_limit + unknown_completion + old_caps_above_cost)},
+        "runs": [{
+            **{k: result[k] for k in ("bin", "test", "status", "exit_code", "signal", "elapsed_s", "attempts")},
+            "more_pins_may_follow": (result["bin"], result["test"]) in stopped,
+            "pins": [{k: record[k] for k in ("ordinal", "site", "kind", "outcome")} | {
+                "old": list(record["pinned"]), "measured": list(record["measured"])}
+                for record in result["records"] if record["pinned"] is not None],
+        } for result in results],
     }
 
 
@@ -394,17 +510,16 @@ def enclosing_function(lines, line):
     return None
 
 
-def locate(texts, pin, steady=()):
-    """Where the literal of `pin` is: (candidates as (path, span), None) or (None, the reason it cannot be found).
+def nearest_in_file(texts, pin, steady=()):
+    """The literal of `pin` in the file of its site: (candidates as (path, span), None), (None, the reason it cannot
+    be used), or (None, None) when the file holds no literal of the pin that is not named as an old cap.
 
-    The literal nearest the site wins: in the assertion call, then in its function, then the only one in its
-    file, then the only one in the tests tree (tables are read by a helper far from the site). A literal named as
-    an old cap is never a candidate; one that is the nearest match refuses the pin."""
-    path, _, line = pin["site"].rpartition(":")
-    line = int(line)
+    The literal nearest the site wins: in the assertion call, then in its function, then the only one in its file.
+    A literal named as an old cap is never a candidate; one that is the nearest match refuses the pin."""
+    path = site_file(pin["site"])
+    line = int(pin["site"].rpartition(":")[2])
     text = texts[path]
     lines = text.splitlines()
-    pairs = pin["old"][2] == pin["new"][2] and pin["old"][0] >= 1000
     spans = [(path, span) for span in occurrences(text, pin["old"])]
     first, last = call_text(lines, line)
     function = enclosing_function(lines, line)
@@ -421,7 +536,19 @@ def locate(texts, pin, steady=()):
         if usable:
             return None, f"{len(usable)} literals {pin['old']} in {path}; none is next to the assertion, and a pin that holds the same triple stays"
         if olds:
-            return None, f"the literal is named as an old cap ({olds[0]}); old caps stay"
+            return None, f"{OLD_CAP_REFUSAL} ({olds[0]}); old caps stay"
+    return None, None
+
+
+def locate(texts, pin, steady=()):
+    """Where the literal of `pin` is: (candidates as (path, span), None) or (None, the reason it cannot be found).
+
+    The literal nearest the site in its file wins (`nearest_in_file`); failing that, the only one in the tests tree
+    (tables are read by a helper far from the site). A literal named as an old cap is never a candidate."""
+    found, reason = nearest_in_file(texts, pin, steady)
+    if found or reason:
+        return found, reason
+    pairs = pin["old"][2] == pin["new"][2] and pin["old"][0] >= 1000
     for with_pairs in (False, True):
         if with_pairs and not pairs:
             break
@@ -436,13 +563,29 @@ def locate(texts, pin, steady=()):
     return None, f"no unique literal for {pin['old']} at {pin['site']}, in its function, its file or the tests tree"
 
 
-def apply_report(root, report):
-    """Rewrite the pins of `report` in the sources. Returns (changed, refused); nothing is committed."""
+def apply_report(root, report, clusters, residual):
+    """Rewrite the pins of `report` in the sources. Returns (changed, refused); nothing is committed.
+
+    A moved pin is a candidate only when its (new - old) triple is one of `clusters` or its key is in `residual`."""
     changed, refused = [], []
+    named = {tuple(cluster) for cluster in clusters}
+    residual = set(residual)
     unsettled = {(failure["bin"], failure["test"]) for failure in report["failures"] if not failure.get("follows_pin")}
 
     def refuse(pin, reason):
-        refused.append({"test": pin["test"], "site": pin["site"], "old": pin["old"], "new": pin["new"], "reason": reason})
+        refused.append({"test": pin["test"], "site": pin["site"], "old": pin["old"], "new": pin.get("new"), "reason": reason})
+
+    for pin in report.get("cap_now_short", []):
+        refuse(pin, "cap now short: the run stopped at ResourceLimit, so no new value was measured; raise the cap by hand")
+    for pin in report.get("old_caps_giving_resource_limit", []):
+        refuse(pin, "old cap that still gives ResourceLimit: it is not a pin, and old caps stay")
+    for pin in report.get("old_caps_above_cost", []):
+        refuse(pin, "old cap above the new cost that still holds: it is not a pin, and old caps stay")
+    for pin in report.get("unknown_completion", []):
+        refuse(pin, f"{pin['key']} is a pin of unknown completion: the run does not say how it stopped, so it is not a measurement; record its completion first")
+    for failure in report["failures"]:
+        if failure["status"] == OLD_CAP_MOVED:
+            refuse(failure, f"{failure['key']} is an old cap that moved: old caps stay, and it is a failure to look at by hand")
 
     texts = {}
     stale = set()
@@ -454,8 +597,17 @@ def apply_report(root, report):
     edits = collections.defaultdict(set)
     owners = collections.defaultdict(list)
     for pin in report["moved"]:
-        path = pin["site"].rpartition(":")[0]
-        if pin["old"][0] == 0:
+        path = site_file(pin["site"])
+        delta = delta_of(pin)
+        if pin.get("outcome") == RESOURCE_LIMIT:
+            refuse(pin, f"{pin['key']} has completion {RESOURCE_LIMIT}: the run stopped at its cap, so no new value was measured; raise the cap by hand")
+        elif not known_completion(pin.get("outcome")):
+            refuse(pin, f"{pin['key']} has unknown completion: the run does not say how it stopped, so it is not a measurement")
+        elif delta not in named and pin["key"] not in residual:
+            refuse(pin, f"{pin['key']} is in no named cluster and not residual (it moved by exactly {delta})")
+        elif pin["family"] == "legacy-caps":
+            refuse(pin, "a legacy-caps.tsv row is edited by hand in the manifest; apply does not rewrite it")
+        elif pin["old"][0] == 0:
             refuse(pin, "a pin of zero work is a fixture that feeds the check a wrong pin on purpose, not a measurement")
         elif (pin["bin"], pin["test"]) in unsettled:
             refuse(pin, "the test also failed on something that is not a pin (outcome, blocker, digest, signal or timeout); fix that first")
@@ -498,7 +650,7 @@ def apply_report(root, report):
 def format_apply(changed, refused):
     lines = [f"changed {len(changed)} literals, refused {len(refused)} pins"]
     lines += [f"  changed {item['site']}: {item['old']} -> {item['new']} ({item['test']})" for item in changed]
-    lines += [f"  refused {item['site']}: {item['old']} -> {item['new']} ({item['test']}): {item['reason']}" for item in refused]
+    lines += [f"  refused {item['site']}: {item['old']} -> {item['new'] or 'no new value'} ({item['test']}): {item['reason']}" for item in refused]
     return "\n".join(lines)
 
 
@@ -510,6 +662,12 @@ def format_failures(failures):
         lines.append(f"  {failure['bin']}::{failure['test']}: {why} after {failure['elapsed_s']}s at {failure['site']}: "
                      f"{failure['message'].splitlines()[0] if failure['message'] else ''}{sides}")
     return "\n".join(lines)
+
+
+def format_old_caps_above_cost(entries):
+    return "\n".join(
+        f"  {pin['bin']}::{pin['test']}: cap {tuple(pin['old'])} above the measured {tuple(pin['measured'])} at {pin['outcome']}, "
+        f"at {pin['site']} (key {pin['key']})" for pin in entries)
 
 
 def environment():
@@ -545,30 +703,46 @@ def main(argv=None, root=ROOT):
     parser.add_argument("--timeout", type=int, default=CHILD_TIMEOUT, help="seconds a test may run before it is killed")
     parser.add_argument("--out", help="directory for the report (default target/repin)")
     parser.add_argument("--report", help="apply: the report to apply (default target/repin/report.json)")
+    parser.add_argument("--cluster", action="append", default=[], metavar="DW,DE,DD",
+                        help="apply: apply the moved pins that moved by exactly this (work, entries, depth); repeatable; write a negative triple as --cluster=-8,-4,0")
+    parser.add_argument("--residual", action="append", default=[], metavar="BIN::TEST#ORDINAL",
+                        help="apply: apply this moved pin, named as the report lists it; repeatable")
     args = parser.parse_args(argv)
     try:
         if args.mode == "apply":
             path = Path(args.report or (Path(os.environ.get("CARGO_TARGET_DIR", root / "target")) / "repin/report.json"))
             if not path.is_file():
                 raise Failure(f"{path} does not exist; run `mise run repin:report` first")
-            changed, refused = apply_report(root, json.loads(path.read_text()))
+            report = json.loads(path.read_text())
+            clusters = []
+            for text in args.cluster:
+                try:
+                    cluster = triple(text)
+                except ValueError:
+                    cluster = ()
+                if len(cluster) != 3:
+                    raise Failure(f"--cluster takes work,entries,depth as three integers, not {text!r}")
+                clusters.append(cluster)
+            if not clusters and not args.residual:
+                print(format_clusters(clusters_of(report["moved"])))
+                print("applied nothing: name a cluster (--cluster=<work>,<entries>,<depth>) or a pin (--residual <bin>::<test>#<ordinal>) to apply")
+                return 0
+            changed, refused = apply_report(root, report, clusters, args.residual)
             print(format_apply(changed, refused))
+            print(format_clusters(clusters_of(report["moved"])))
             return 0
         out_dir, report = run_pass(args, root)
-        header = format_counts(report["moved"], report["failures"], report["tests"], report["pins"])
-        if args.mode == "count":
-            print(header)
-            print(f"wall time {report['elapsed_s']}s at {args.jobs} jobs")
-            if report["failures"]:
-                print(format_failures(report["failures"]))
-            return 0
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "report.json").write_text(json.dumps(report, indent=1) + "\n")
-        print(header)
+        print(format_counts(report["moved"], report["failures"], report["tests"], report["pins"], report))
         print(f"wall time {report['elapsed_s']}s at {args.jobs} jobs; report in {out_dir / 'report.json'}")
         if report["failures"]:
-            print("failures that are not pins (apply never touches the pins of these tests):")
+            if args.mode == "report":
+                print("failures that are not pins (apply never touches the pins of these tests):")
             print(format_failures(report["failures"]))
+        if report["old_caps_above_cost"]:
+            print("old caps above the new cost that still hold (information, not failures; apply never touches them):")
+            print(format_old_caps_above_cost(report["old_caps_above_cost"]))
         return 0
     except Failure as failure:
         print(f"repin: {failure}", file=sys.stderr)

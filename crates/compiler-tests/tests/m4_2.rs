@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::declarations::{
     Check, Contract, PreludeContracts, Schema, check_declarations,
 };
@@ -134,15 +137,16 @@ fn unsupported_annotation_inputs_never_supply_a_declaration_check_receipt() {
     ] {
         let f = Fixture::new(source);
         let graph = f.load();
-        let failure = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
+        let failure = analyze_declaration_types(&graph, AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the declaration-type analysis finishes within its budget");
         assert_eq!(failure.kind, compiler::analysis::FailureKind::Incomplete);
         assert!(failure.partial.obligations().next().is_some());
     }
 }
 
 #[test]
-fn controlled_limits_are_inclusive_and_exhaustion_preserves_known_errors() {
-    use compiler::analysis::declarations::{CheckFailureKind, CheckFinding};
+fn controlled_limits_are_inclusive_and_exhaustion_is_the_limited_variant() {
     let f = Fixture::new("type A<T> = { value: [T, &T] }; type B = { value: A<i32> };");
     let graph = f.load();
     let types = types(&graph);
@@ -185,11 +189,15 @@ fn controlled_limits_are_inclusive_and_exhaustion_preserves_known_errors() {
             ..exact
         },
     ] {
-        let first = check_declarations(&types, contracts(&graph), limit).unwrap_err();
-        let second = check_declarations(&types, contracts(&graph), limit).unwrap_err();
-        assert_eq!(first.kind, CheckFailureKind::ResourceLimit);
-        assert_eq!(first.statistics, second.statistics);
-        assert!(!first.complete_diagnostics);
+        let (first, second) = (
+            check_declarations(&types, contracts(&graph), limit),
+            check_declarations(&types, contracts(&graph), limit),
+        );
+        let (first, second) = (
+            limit::assert_failure_limit(&first),
+            limit::assert_failure_limit(&second),
+        );
+        assert_eq!(first.statistics(), second.statistics());
     }
     let unlimited = AnalysisLimits {
         max_work: usize::MAX,
@@ -208,7 +216,9 @@ fn controlled_limits_are_inclusive_and_exhaustion_preserves_known_errors() {
     );
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    let rejected = check_declarations(&types, contracts(&graph), unlimited).unwrap_err();
+    let rejected = check_declarations(&types, contracts(&graph), unlimited)
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     let partial = check_declarations(
         &types,
         contracts(&graph),
@@ -216,22 +226,17 @@ fn controlled_limits_are_inclusive_and_exhaustion_preserves_known_errors() {
             max_work: rejected.statistics.work - 1,
             ..unlimited
         },
-    )
-    .unwrap_err();
-    assert_eq!(partial.kind, CheckFailureKind::ResourceLimit);
-    assert!(
-        partial
-            .partial
-            .findings()
-            .any(|f| matches!(f, CheckFinding::DuplicateMembers { .. }))
     );
+    limit::assert_failure_limit(&partial);
     f.write(
         "app/main.rill",
         "type A = { next: A }; type B = { next: B };",
     );
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    let rejected = check_declarations(&types, contracts(&graph), unlimited).unwrap_err();
+    let rejected = check_declarations(&types, contracts(&graph), unlimited)
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     let partial = check_declarations(
         &types,
         contracts(&graph),
@@ -239,15 +244,8 @@ fn controlled_limits_are_inclusive_and_exhaustion_preserves_known_errors() {
             max_work: rejected.statistics.work - 1,
             ..unlimited
         },
-    )
-    .unwrap_err();
-    assert_eq!(partial.kind, CheckFailureKind::ResourceLimit);
-    assert!(
-        partial
-            .partial
-            .findings()
-            .any(|f| f.code() == Some("R0406"))
     );
+    limit::assert_failure_limit(&partial);
 }
 
 #[test]
@@ -270,7 +268,9 @@ fn all_two_vertex_graphs_match_the_independent_reference_cycle_cases() {
         let result = check_declarations(&types, contracts(&graph), AnalysisLimits::default());
         let expected_cycle = mask & 1 != 0 || mask & 8 != 0 || mask & 6 == 6;
         if expected_cycle {
-            let failure = result.unwrap_err();
+            let failure = result
+                .unwrap_err()
+                .expect_finished("the declaration check finishes within its budget");
             assert_eq!(
                 failure.kind,
                 compiler::analysis::declarations::CheckFailureKind::SourceRejected
@@ -284,7 +284,10 @@ fn all_two_vertex_graphs_match_the_independent_reference_cycle_cases() {
                 failure
                     .partial
                     .findings()
-                    .filter(|f| f.code() == Some("R0406"))
+                    .filter(|f| matches!(
+                        f,
+                        compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+                    ))
                     .count(),
                 expected_components
             );
@@ -302,8 +305,9 @@ fn summary_provenance_and_cycle_forwarding_retain_import_routes_after_live_edits
     let types = types(&graph);
     f.write("app/main.rill", "invalid live source");
     f.write("app/model.rill", "also changed");
-    let failure =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+    let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     let steps = failure
         .partial
         .findings()
@@ -417,8 +421,9 @@ fn long_graphs_and_cycles_use_iterative_containment_checking() {
     f.write("app/main.rill", &chain(true));
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    let failure =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+    let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     let steps = failure
         .partial
         .findings()
@@ -428,19 +433,14 @@ fn long_graphs_and_cycles_use_iterative_containment_checking() {
         })
         .unwrap();
     assert_eq!(steps.len(), length);
-    assert_eq!(
-        check_declarations(
-            &types,
-            contracts(&graph),
-            AnalysisLimits {
-                max_work: 50,
-                ..AnalysisLimits::default()
-            }
-        )
-        .unwrap_err()
-        .kind,
-        compiler::analysis::declarations::CheckFailureKind::ResourceLimit
-    );
+    limit::assert_failure_limit(&check_declarations(
+        &types,
+        contracts(&graph),
+        AnalysisLimits {
+            max_work: 50,
+            ..AnalysisLimits::default()
+        },
+    ));
 }
 
 #[test]
@@ -455,8 +455,9 @@ fn duplicate_members_and_parameters_reject_even_when_unused() {
         let f = Fixture::new(source);
         let graph = f.load();
         let types = types(&graph);
-        let failure =
-            check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+        let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the declaration check finishes within its budget");
         assert_eq!(failure.kind, CheckFailureKind::SourceRejected, "{source}");
         let members = failure
             .partial
@@ -501,8 +502,9 @@ fn mismatched_prelude_signatures_reject_and_contract_data_cannot_change_the_poli
         f.write("std/core.rill", &core);
         let graph = f.load();
         let types = types(&graph);
-        let failure =
-            check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+        let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the declaration check finishes within its budget");
         assert_eq!(failure.kind, CheckFailureKind::SourceRejected, "{core}");
         assert!(failure.partial.findings().any(|f| matches!(f, CheckFinding::PreludeSignature { actual, .. } if actual.declaration.span.snapshot().id() == graph.modules().iter().find(|m| m.key.path == "core.rill").unwrap().snapshot.id())));
     }
@@ -551,7 +553,8 @@ fn mismatched_prelude_signatures_reject_and_contract_data_cannot_change_the_poli
                 max_depth: 0,
             },
         )
-        .unwrap_err();
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
         assert_eq!(failure.kind, CheckFailureKind::InvalidRequest);
         assert_eq!(failure.statistics.work, 0);
         assert!(failure.partial.findings().next().is_none());
@@ -589,9 +592,13 @@ fn approved_void_never_positions_do_not_supply_inhabitation_or_hide_cycles() {
     assert!(
         check_declarations(&types, contracts(&graph), AnalysisLimits::default())
             .unwrap_err()
+            .expect_finished("the declaration check finishes within its budget")
             .partial
             .findings()
-            .any(|f| f.code() == Some("R0406"))
+            .any(|f| matches!(
+                f,
+                compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+            ))
     );
 }
 
@@ -607,8 +614,9 @@ fn callable_storage_is_incomplete_but_references_and_unused_arguments_stop_it() 
     f.write("app/main.rill", "type Box<T> = { value: T }; type Capture<T> = { work: (T) => T }; type Host = { inner: Capture<i32> }; type Applied = { work: Box<() => bool> }; type Cycle = { next: Cycle };");
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    let failure =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+    let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     assert_eq!(failure.kind, CheckFailureKind::Incomplete);
     for name in ["Capture", "Host", "Applied"] {
         let layout = failure
@@ -630,12 +638,10 @@ fn callable_storage_is_incomplete_but_references_and_unused_arguments_stop_it() 
         .find(|l| l.declaration.name.as_deref() == Some("Capture"))
         .unwrap();
     assert!(capture.inline_parameters.is_empty());
-    assert!(
-        failure
-            .partial
-            .findings()
-            .any(|f| f.code() == Some("R0406"))
-    );
+    assert!(failure.partial.findings().any(|f| matches!(
+        f,
+        compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+    )));
 }
 
 #[test]
@@ -645,8 +651,9 @@ fn stored_variants_use_parent_summaries_without_erasing_variant_identity() {
         Fixture::new("enum Choice<T> { Empty, Value(T) } type Node = { tag: Choice<Node>.Empty };");
     let graph = f.load();
     let types = types(&graph);
-    let failure =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+    let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     assert_eq!(failure.kind, CheckFailureKind::SourceRejected);
     let node = failure
         .partial
@@ -687,9 +694,13 @@ fn growing_mutual_and_fake_indirect_source_types_reject_even_when_unused() {
         assert!(
             check_declarations(&types, contracts(&graph), AnalysisLimits::default())
                 .unwrap_err()
+                .expect_finished("the declaration check finishes within its budget")
                 .partial
                 .findings()
-                .any(|f| f.code() == Some("R0406")),
+                .any(|f| matches!(
+                    f,
+                    compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+                )),
             "{source}"
         );
     }
@@ -700,8 +711,9 @@ fn growing_mutual_and_fake_indirect_source_types_reject_even_when_unused() {
     );
     let graph = f.load();
     let types = types(&graph);
-    let failure =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+    let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     let layout = failure
         .partial
         .layouts()
@@ -711,12 +723,10 @@ fn growing_mutual_and_fake_indirect_source_types_reject_even_when_unused() {
         layout.declaration.id.module.origin,
         compiler::loader::Origin::Standard
     );
-    assert!(
-        failure
-            .partial
-            .findings()
-            .any(|f| f.code() == Some("R0406"))
-    );
+    assert!(failure.partial.findings().any(|f| matches!(
+        f,
+        compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+    )));
 }
 
 #[test]
@@ -724,12 +734,18 @@ fn cycles_have_r0406_and_original_unicode_crlf_storage_witnesses() {
     let f = Fixture::new("type Café = {\r\n private next: Café\r\n};");
     let graph = f.load();
     let types = types(&graph);
-    let failure =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+    let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     let finding = failure
         .partial
         .findings()
-        .find(|f| f.code() == Some("R0406"))
+        .find(|f| {
+            matches!(
+                f,
+                compiler::analysis::declarations::CheckFinding::InlineCycle { .. }
+            )
+        })
         .unwrap();
     let compiler::analysis::declarations::CheckFinding::InlineCycle { steps } = finding else {
         panic!()
@@ -805,7 +821,8 @@ fn layout_summaries_forward_parameters_without_expanding_finite_wrappers() {
     let cyclic = f.load();
     let cyclic_types = analyze_declaration_types(&cyclic, AnalysisLimits::default()).unwrap();
     let failure = check_declarations(&cyclic_types, contracts(&cyclic), AnalysisLimits::default())
-        .unwrap_err();
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     assert_eq!(
         failure.kind,
         compiler::analysis::declarations::CheckFailureKind::SourceRejected
@@ -846,8 +863,9 @@ fn each_required_prelude_contract_is_checked_even_when_selectors_share_a_family(
     })
     .unwrap();
     let types = types(&graph);
-    let failure =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap_err();
+    let failure = check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
     assert_eq!(
         failure.kind,
         compiler::analysis::declarations::CheckFailureKind::SourceRejected

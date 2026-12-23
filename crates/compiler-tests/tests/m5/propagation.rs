@@ -44,13 +44,16 @@ fn owned_option_postfix_preserves_shared_text_backing() {
         "#,
         |request, module, receipt, typed| {
             use compiler::analysis::ownership::Place;
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let function = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &function.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let option = typed.option_role().unwrap();
@@ -224,7 +227,7 @@ fn owned_option_postfix_preserves_shared_text_backing() {
                         ..exact
                     },
                 ] {
-                    let limited = check(name, short);
+                    let limited = check_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -254,7 +257,8 @@ fn exclusive_option_postfix_moves_the_carrier_and_descriptor() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("forward"))
                 .unwrap();
-            let check = |limits| lower_body(receipt, module, &function.id, limits).unwrap();
+            let check_raw = |limits| lower_body(receipt, module, &function.id, limits).unwrap();
+            let check = |limits| check_raw(limits).expect_finished("the body lowering finishes");
             let report = check(AnalysisLimits::default());
             assert_eq!(
                 report.completion(),
@@ -348,7 +352,7 @@ fn exclusive_option_postfix_moves_the_carrier_and_descriptor() {
                     ..exact
                 },
             ] {
-                let limited = check(short);
+                let limited = check_raw(short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -374,7 +378,9 @@ fn known_some_postfix_moves_the_exclusive_carrier_without_a_tag_test() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let present = lower("present");
             let mir = present
@@ -464,7 +470,9 @@ fn exclusive_option_postfix_checks_reached_moves_and_loans() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &function.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &function.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let at = |span: &'static [u8]| span;
             for (name, code, site, related) in [
@@ -609,7 +617,9 @@ fn reborrowing_an_extracted_exclusive_descriptor_preserves_its_restriction() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             for (name, code, site, related) in [
                 (
@@ -686,8 +696,9 @@ fn exclusive_option_postfix_does_not_prove_call_or_slot_contracts() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report =
-                    lower_body(receipt, module, &function.id, AnalysisLimits::default()).unwrap();
+                let report = lower_body(receipt, module, &function.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), blocked, "{name}");
@@ -732,7 +743,7 @@ fn exclusive_option_does_not_copy_or_propagate_through_a_borrowed_whole() {
             assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none());
             assert!(typed.bodies().findings().iter().any(|finding| {
-                finding.kind == ScalarFindingKind::InvalidTarget
+                finding.kind == ScalarFindingKind::PropagationOperand
                     && finding.site.module == &module.key
                     && finding.site.span.bytes() == b"input?"
             }));
@@ -781,13 +792,16 @@ fn shared_option_copies_keep_the_named_carrier_and_its_backing() {
         }
     "#,
         |_, module, receipt| {
-            let run = |name: &str, limits| {
+            let run_raw = |name: &str, limits| {
                 let d = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &d.id, limits).unwrap()
+            };
+            let run = |name: &str, limits| {
+                run_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let limit = AnalysisLimits {
@@ -812,7 +826,7 @@ fn shared_option_copies_keep_the_named_carrier_and_its_backing() {
                 max_depth: run("reuse", default).statistics().max_depth,
                 ..default
             };
-            let short = run("grouped", limit);
+            let short = run_raw("grouped", limit);
             crate::limit::assert_body_limit(&short);
             for name in ["live", "beforeTake"] {
                 let report = run(name, default);
@@ -850,7 +864,9 @@ fn shared_option_postfix_uses_the_static_variant_edges() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &d.id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let parent = check("widened");
             assert_eq!(parent.completion(), Completion::SourceRejected);
@@ -895,7 +911,7 @@ fn borrowing_the_whole_shared_text_option_is_not_a_postfix_target() {
         |_, module, typed| {
             assert!(typed.receipt().is_none());
             assert!(typed.bodies().findings().iter().any(|finding| {
-                finding.kind == ScalarFindingKind::InvalidTarget
+                finding.kind == ScalarFindingKind::PropagationOperand
                     && finding.site.module == &module.key
                     && finding.site.span.bytes() == b"input?"
             }));
@@ -949,13 +965,16 @@ fn option_postfix_returns_through_initialized_cleanup() {
             }
         "#,
         |_, module, receipt, typed| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = typed.option_role().expect("admitted Option role");
@@ -1019,7 +1038,7 @@ fn option_postfix_returns_through_initialized_cleanup() {
                     ..limits
                 },
             ] {
-                let limited = check("paths", short);
+                let limited = check_raw("paths", short);
                 crate::limit::assert_body_limit(&limited);
             }
 
@@ -1143,8 +1162,11 @@ fn option_pipe_propagates_the_staged_call_output_once() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let role = typed.option_role().unwrap();
             let report = check("paths");
@@ -1258,7 +1280,7 @@ fn option_pipe_propagates_the_staged_call_output_once() {
                     ..limits
                 },
             ] {
-                let limited = lower("paths", short);
+                let limited = lower_raw("paths", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -1327,8 +1349,11 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = typed.result_role().unwrap();
             let projected = lower("projected");
@@ -1573,7 +1598,7 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
                     ..limits
                 },
             ] {
-                let short = check("paths", short);
+                let short = check_raw("paths", short);
                 crate::limit::assert_body_limit(&short);
             }
             for (name, site, related) in [
@@ -1655,13 +1680,16 @@ fn wrapping_rhs_keeps_ordinary_and_unadmitted_budgets() {
         }
     "#,
         |_, module, receipt| {
-            let run = |name: &str, limit| {
+            let run_raw = |name: &str, limit| {
                 let d = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &d.id, limit).unwrap()
+            };
+            let run = |name: &str, limit| {
+                run_raw(name, limit).expect_finished("the body lowering finishes")
             };
             for (name, work, entries, depth, expected) in [
                 ("wrapCall", 6174, 900, 6, Completion::Checked),
@@ -1687,14 +1715,14 @@ fn wrapping_rhs_keeps_ordinary_and_unadmitted_budgets() {
                         ..limit
                     },
                 ] {
-                    let exhausted = run(name, short);
+                    let exhausted = run_raw(name, short);
                     crate::limit::assert_body_limit(&exhausted);
                 }
             }
             let direct = run("direct", AnalysisLimits::default());
             assert!(direct.mir().is_some());
             assert!(run("grouped", AnalysisLimits::default()).mir().is_some());
-            let short = run(
+            let short = run_raw(
                 "grouped",
                 AnalysisLimits {
                     max_depth: direct.statistics().max_depth,
@@ -1778,7 +1806,10 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                     .unwrap()
                     .id
             };
-            let check = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let check_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = typed.result_role().unwrap();
             let pin = role.representation.unwrap().storage_source;
@@ -2014,11 +2045,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
 
                 let stats = report.statistics();
                 if name == "wrapsAfterRhs" {
-                    crate::limit::assert_triple(
-                        (stats.work, stats.entries, stats.max_depth),
-                        (12_738, 2_472, 6),
-                        "",
-                    );
+                    crate::limit::assert_triple(&report, (12_738, 2_472, 6), "");
                 }
                 let limits = AnalysisLimits {
                     max_work: stats.work,
@@ -2043,7 +2070,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                         ..limits
                     },
                 ] {
-                    let limited = check(name, short);
+                    let limited = check_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -2169,8 +2196,11 @@ fn fresh_scalar_error_keeps_constructor_origin_through_postfix() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let check =
+            let check_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = typed.result_role().expect("canonical Result");
             for (name, written_call) in [
@@ -2315,7 +2345,7 @@ fn fresh_scalar_error_keeps_constructor_origin_through_postfix() {
                         ..limits
                     },
                 ] {
-                    let limited = check(name, short);
+                    let limited = check_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -2389,13 +2419,16 @@ fn result_postfix_forwards_existing_failure_before_cleanup() {
             }
         "#,
         |_, module, receipt, typed| {
-            let check = |name, limits| {
+            let check_raw = |name, limits| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
                 lower_body(receipt, module, &decl.id, limits).unwrap()
+            };
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = typed.result_role().expect("admitted Result role");
@@ -2520,7 +2553,7 @@ fn result_postfix_forwards_existing_failure_before_cleanup() {
                     ..limits
                 },
             ] {
-                let limited = check("paths", short);
+                let limited = check_raw("paths", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -2579,6 +2612,7 @@ fn result_pipe_forwards_the_existing_wrapper_after_a_single_call() {
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             let role = typed.result_role().unwrap();
             let report = check("paths");
@@ -2741,8 +2775,11 @@ fn fresh_error_pipe_keeps_the_written_constructor_anchor() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let report = check("failed");
             let mir = report
@@ -2879,7 +2916,7 @@ fn fresh_error_pipe_keeps_the_written_constructor_anchor() {
                     ..limits
                 },
             ] {
-                let limited = lower("failed", short);
+                let limited = lower_raw("failed", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -2927,8 +2964,11 @@ fn propagation_statements_discard_only_the_feasible_success_payload() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let option = typed.option_role().unwrap();
             let result = typed.result_role().unwrap();
@@ -3032,7 +3072,7 @@ fn propagation_statements_discard_only_the_feasible_success_payload() {
                     ..limits
                 },
             ] {
-                let limited = lower("wrap", short);
+                let limited = lower_raw("wrap", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -3135,8 +3175,11 @@ fn an_early_call_argument_exit_cleans_only_the_staged_prefix() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let option = typed.option_role().unwrap();
             let result = typed.result_role().unwrap();
@@ -3272,7 +3315,7 @@ fn an_early_call_argument_exit_cleans_only_the_staged_prefix() {
                     ..limits
                 },
             ] {
-                let limited = lower("option", short);
+                let limited = lower_raw("option", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -3327,8 +3370,11 @@ fn wrapping_and_pipe_arguments_use_the_same_early_exit_cleanup() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let result = typed.result_role().unwrap();
             let option = typed.option_role().unwrap();
@@ -3519,7 +3565,7 @@ fn wrapping_and_pipe_arguments_use_the_same_early_exit_cleanup() {
                     ..limits
                 },
             ] {
-                let limited = lower("piped", short);
+                let limited = lower_raw("piped", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -3608,8 +3654,11 @@ fn single_edge_arguments_do_not_lower_an_unreachable_call_path() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let option = typed.option_role().unwrap();
             let result = typed.result_role().unwrap();
@@ -3812,7 +3861,7 @@ fn single_edge_arguments_do_not_lower_an_unreachable_call_path() {
                     ..limits
                 },
             ] {
-                let limited = lower("failure", short);
+                let limited = lower_raw("failure", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -3859,8 +3908,11 @@ fn two_propagating_arguments_clean_their_own_staged_prefixes() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let option = typed.option_role().unwrap();
             let result = typed.result_role().unwrap();
@@ -4018,7 +4070,7 @@ fn two_propagating_arguments_clean_their_own_staged_prefixes() {
                     ..limits
                 },
             ] {
-                let limited = lower("options", short);
+                let limited = lower_raw("options", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -4081,8 +4133,11 @@ fn paired_arguments_use_only_their_feasible_edges() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
             };
-            let lower =
+            let lower_raw =
                 |name, limits| lower_body(receipt, module, &declaration(name).id, limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let check = |name| lower(name, AnalysisLimits::default());
             let option = typed.option_role().unwrap();
             let result = typed.result_role().unwrap();
@@ -4218,7 +4273,7 @@ fn paired_arguments_use_only_their_feasible_edges() {
                     ..limits
                 },
             ] {
-                let limited = lower("secondStops", short);
+                let limited = lower_raw("secondStops", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -4271,7 +4326,10 @@ fn wider_propagating_calls_keep_each_reached_prefix() {
                     .unwrap()
                     .id
             };
-            let check = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let check_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let check = |name, limits| {
+                check_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let three = check("three", default);
@@ -4363,7 +4421,7 @@ fn wider_propagating_calls_keep_each_reached_prefix() {
                     ..exact
                 },
             ] {
-                let limited = check("three", short);
+                let limited = check_raw("three", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -4411,7 +4469,10 @@ fn outer_pipes_stage_the_input_before_propagating_written_arguments() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let check = |name| lower(name, default);
             let option = typed.option_role().unwrap();
@@ -4494,7 +4555,7 @@ fn outer_pipes_stage_the_input_before_propagating_written_arguments() {
                     ..exact
                 },
             ] {
-                let limited = lower("pipe", short);
+                let limited = lower_raw("pipe", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -4550,7 +4611,10 @@ fn propagating_pipe_input_runs_before_written_arguments() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let report = lower("pipe", default);
@@ -4655,7 +4719,7 @@ fn propagating_pipe_input_runs_before_written_arguments() {
                     ..exact
                 },
             ] {
-                let limited = lower("pipe", short);
+                let limited = lower_raw("pipe", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -4730,9 +4794,12 @@ fn propagating_pipe_step_runs_only_after_all_arguments_continue() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| {
+            let lower_raw = |name, limits| {
                 lower_body(receipt, module, id(name), limits)
                     .unwrap_or_else(|error| panic!("{name}: {error:?}"))
+            };
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
             };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
@@ -4875,7 +4942,7 @@ fn propagating_pipe_step_runs_only_after_all_arguments_continue() {
                     ..exact
                 },
             ] {
-                let limited = lower("pipe", short);
+                let limited = lower_raw("pipe", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -4921,7 +4988,10 @@ fn composed_pipe_statements_discard_only_the_success_payload() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let options = lower("options", default);
@@ -5017,7 +5087,7 @@ fn composed_pipe_statements_discard_only_the_success_payload() {
                     ..exact
                 },
             ] {
-                let limited = lower("results", short);
+                let limited = lower_raw("results", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -5078,7 +5148,10 @@ fn scalar_call_statements_preserve_propagating_argument_exits() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let direct = lower("direct", default);
@@ -5199,7 +5272,7 @@ fn scalar_call_statements_preserve_propagating_argument_exits() {
                     ..exact
                 },
             ] {
-                let limited = lower("pipe", short);
+                let limited = lower_raw("pipe", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -5261,7 +5334,10 @@ fn propagating_calls_create_owning_results_only_on_success() {
                     .id
             };
             let default = AnalysisLimits::default();
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let option = typed.option_role().unwrap();
             let named = lower("named", default);
             let mir = named
@@ -5388,7 +5464,7 @@ fn propagating_calls_create_owning_results_only_on_success() {
                     ..exact
                 },
             ] {
-                let limited = lower("pipe", short);
+                let limited = lower_raw("pipe", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -5423,8 +5499,11 @@ fn discarded_string_result_is_distinct_from_the_staged_option_payload() {
                     .unwrap()
                     .id
             };
-            let lower =
-                |name| lower_body(receipt, module, id(name), AnalysisLimits::default()).unwrap();
+            let lower = |name| {
+                lower_body(receipt, module, id(name), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
+            };
             let option = typed.option_role().unwrap();
             let complete = lower("complete");
             let mir = complete
@@ -5589,7 +5668,10 @@ fn option_text_propagation_moves_or_drops_the_owned_payload() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let named = lower(
@@ -5754,7 +5836,7 @@ fn option_text_propagation_moves_or_drops_the_owned_payload() {
                     ..exact
                 },
             ] {
-                let limited = lower("discarded", short);
+                let limited = lower_raw("discarded", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -5806,7 +5888,10 @@ fn live_option_text_cleanup_drops_only_the_initialized_carrier_payload() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let normal = lower("normal", default);
             let mir = normal
@@ -5951,7 +6036,7 @@ fn live_option_text_cleanup_drops_only_the_initialized_carrier_payload() {
                         ..exact
                     },
                 ] {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -6035,7 +6120,10 @@ fn fresh_option_text_propagation_stages_the_constructor_once() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let named = lower("named", default);
@@ -6150,7 +6238,7 @@ fn fresh_option_text_propagation_stages_the_constructor_once() {
                     ..exact
                 },
             ] {
-                let limited = lower("named", short);
+                let limited = lower_raw("named", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -6220,7 +6308,10 @@ fn option_text_factory_propagation_checks_the_reached_call_once() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let named = lower("named", default);
@@ -6343,7 +6434,7 @@ fn option_text_factory_propagation_checks_the_reached_call_once() {
                 ..default
             };
             assert!(lower("flat", depth).mir().is_some());
-            let grouped = lower("named", depth);
+            let grouped = lower_raw("named", depth);
             crate::limit::assert_body_limit(&grouped);
             let exact = AnalysisLimits {
                 max_work: named.statistics().work,
@@ -6361,7 +6452,7 @@ fn option_text_factory_propagation_checks_the_reached_call_once() {
                     ..exact
                 },
             ] {
-                let limited = lower("named", short);
+                let limited = lower_raw("named", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -6442,7 +6533,10 @@ fn option_text_pipe_propagation_stages_input_and_transfers_the_returned_owner() 
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let named = lower("named", default);
@@ -6620,7 +6714,7 @@ fn option_text_pipe_propagation_stages_input_and_transfers_the_returned_owner() 
                 ..default
             };
             assert!(lower("named", depth).mir().is_some());
-            let exhausted = lower("grouped", depth);
+            let exhausted = lower_raw("grouped", depth);
             crate::limit::assert_body_limit(&exhausted);
             let exact = AnalysisLimits {
                 max_work: named.statistics().work,
@@ -6638,7 +6732,7 @@ fn option_text_pipe_propagation_stages_input_and_transfers_the_returned_owner() 
                     ..exact
                 },
             ] {
-                let limited = lower("named", short);
+                let limited = lower_raw("named", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -6700,7 +6794,10 @@ fn owning_option_argument_propagation_cleans_only_reached_stages() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let paired = lower("paired", default);
@@ -6859,7 +6956,7 @@ fn owning_option_argument_propagation_cleans_only_reached_stages() {
                     ..exact
                 },
             ] {
-                let limited = lower("paired", short);
+                let limited = lower_raw("paired", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -6928,7 +7025,10 @@ fn owning_option_arguments_before_propagating_steps_have_distinct_exits() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let composed = lower("composed", default);
@@ -7106,7 +7206,7 @@ fn owning_option_arguments_before_propagating_steps_have_distinct_exits() {
                     ..exact
                 },
             ] {
-                let limited = lower("composed", short);
+                let limited = lower_raw("composed", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -7217,7 +7317,10 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let nested = lower("nested", default);
@@ -7389,7 +7492,7 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
                 ..default
             };
             assert!(lower("skipped", cap).mir().is_some());
-            let grouped = lower("skipGrouped", cap);
+            let grouped = lower_raw("skipGrouped", cap);
             crate::limit::assert_body_limit(&grouped);
             let direct = lower("deepDirect", default);
             let mir = direct
@@ -7464,7 +7567,7 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
                         ..exact
                     },
                 ] {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -7528,7 +7631,10 @@ fn sibling_composed_arguments_keep_their_own_cleanup_prefixes() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let siblings = lower("siblings", default);
@@ -7692,7 +7798,7 @@ fn sibling_composed_arguments_keep_their_own_cleanup_prefixes() {
                     ..exact
                 },
             ] {
-                let limited = lower("siblings", short);
+                let limited = lower_raw("siblings", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -7752,7 +7858,10 @@ fn composed_arguments_of_ordinary_pipes_keep_evaluation_order_and_cleanup() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let written = lower("written", default);
@@ -7949,7 +8058,7 @@ fn composed_arguments_of_ordinary_pipes_keep_evaluation_order_and_cleanup() {
                     ..exact
                 },
             ] {
-                let limited = lower("written", short);
+                let limited = lower_raw("written", short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -8035,7 +8144,10 @@ fn composed_arguments_before_a_propagating_outer_step_keep_all_exit_prefixes() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let written = lower("written", default);
@@ -8272,10 +8384,10 @@ fn composed_arguments_before_a_propagating_outer_step_keep_all_exit_prefixes() {
                     ..exact
                 },
             ] {
-                let limited = lower("written", short);
+                let limited = lower_raw("written", short);
                 crate::limit::assert_body_limit(&limited);
             }
-            let too_shallow = lower(
+            let too_shallow = lower_raw(
                 "written",
                 AnalysisLimits {
                     max_depth: exact.max_depth - 1,
@@ -8334,7 +8446,10 @@ fn recursive_pipe_operands_have_separate_failure_prefixes() {
                     .unwrap()
                     .id
             };
-            let lower = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower_raw = |name, limits| lower_body(receipt, module, id(name), limits).unwrap();
+            let lower = |name, limits| {
+                lower_raw(name, limits).expect_finished("the body lowering finishes")
+            };
             let default = AnalysisLimits::default();
             let option = typed.option_role().unwrap();
             let deep = lower("deep", default);
@@ -8461,7 +8576,7 @@ fn recursive_pipe_operands_have_separate_failure_prefixes() {
                         ..limits
                     },
                 ] {
-                    let limited = lower(name, short);
+                    let limited = lower_raw(name, short);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -8525,8 +8640,11 @@ fn skipped_compositions_still_check_result_carrier_producers() {
                     .unwrap()
                     .id
             };
-            let lower =
-                |name| lower_body(receipt, module, id(name), AnalysisLimits::default()).unwrap();
+            let lower = |name| {
+                lower_body(receipt, module, id(name), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
+            };
             let role = typed.result_role().unwrap();
             let deep = lower("deep");
             let mir = deep
@@ -8653,8 +8771,11 @@ fn discarded_compound_call_cleans_only_the_materialized_success_result() {
             assert!(matches!(&argument.kind, NodeFactKind::Expression(facts)
                 if matches!(&facts.data, Some(DataExpression::Propagation(branch))
                     if branch.can_continue && branch.can_return)));
-            let lower =
-                |name| lower_body(receipt, module, id(name), AnalysisLimits::default()).unwrap();
+            let lower = |name| {
+                lower_body(receipt, module, id(name), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
+            };
             let producer = lower("compound");
             assert!(
                 producer.mir().is_some(),
@@ -8751,7 +8872,10 @@ fn discarded_compound_call_cleans_only_the_materialized_success_result() {
                 max_entries: report.statistics().entries,
                 max_depth: report.statistics().max_depth,
             };
-            let bounded = |limits| lower_body(receipt, module, id("discardPair"), limits).unwrap();
+            let bounded_run =
+                |limits| lower_body(receipt, module, id("discardPair"), limits).unwrap();
+            let bounded =
+                |limits| bounded_run(limits).expect_finished("the body lowering finishes");
             assert!(bounded(exact).mir().is_some());
             assert!(lower("groupedPair").mir().is_some());
             let depth = AnalysisLimits {
@@ -8774,7 +8898,7 @@ fn discarded_compound_call_cleans_only_the_materialized_success_result() {
                     ..exact
                 },
             ] {
-                let limited = bounded(short);
+                let limited = bounded_run(short);
                 crate::limit::assert_body_limit(&limited);
             }
         },
@@ -8797,7 +8921,9 @@ fn nonpropagating_named_text_pair_keeps_the_ordinary_work_limit() {
                 max_entries: 394,
                 ..Default::default()
             };
-            let result = lower_body(receipt, module, &decl.id, exact).unwrap();
+            let result = lower_body(receipt, module, &decl.id, exact)
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(result.completion(), Completion::Checked);
             assert!(result.mir().is_some());
         },
@@ -8845,8 +8971,11 @@ fn named_compound_call_keeps_the_result_until_lexical_exit() {
                     .unwrap()
                     .id
             };
-            let lower =
-                |name| lower_body(receipt, module, id(name), AnalysisLimits::default()).unwrap();
+            let lower = |name| {
+                lower_body(receipt, module, id(name), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
+            };
             let producer = lower("compound");
             assert_eq!(producer.completion(), Completion::Checked);
             assert!(producer.mir().is_some(), "the tuple constructor must lower");
@@ -8947,7 +9076,10 @@ fn named_compound_call_keeps_the_result_until_lexical_exit() {
                     max_entries: named.statistics().entries,
                     max_depth: named.statistics().max_depth,
                 };
-                let bounded = |limits| lower_body(receipt, module, id("named"), limits).unwrap();
+                let bounded_run =
+                    |limits| lower_body(receipt, module, id("named"), limits).unwrap();
+                let bounded =
+                    |limits| bounded_run(limits).expect_finished("the body lowering finishes");
                 assert!(bounded(exact).mir().is_some());
                 for short in [
                     AnalysisLimits {
@@ -8963,7 +9095,7 @@ fn named_compound_call_keeps_the_result_until_lexical_exit() {
                         ..exact
                     },
                 ] {
-                    let limited = bounded(short);
+                    let limited = bounded_run(short);
                     crate::limit::assert_body_limit(&limited);
                 }
             } else {
@@ -9056,8 +9188,11 @@ fn named_compound_call_checks_only_reached_ownership() {
                     .unwrap()
                     .id
             };
-            let lower =
-                |name| lower_body(receipt, module, id(name), AnalysisLimits::default()).unwrap();
+            let lower = |name| {
+                lower_body(receipt, module, id(name), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
+            };
             let option = typed.option_role().unwrap();
             let transferred = lower("transferred");
             let mir = transferred
@@ -9183,8 +9318,11 @@ fn discarded_compound_call_checks_only_reached_ownership() {
                     .unwrap()
                     .id
             };
-            let lower =
-                |name| lower_body(receipt, module, id(name), AnalysisLimits::default()).unwrap();
+            let lower = |name| {
+                lower_body(receipt, module, id(name), AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
+            };
             let stopped = lower("stopped");
             let mir = stopped
                 .mir()
@@ -9341,7 +9479,8 @@ fn compound_propagating_results_stay_outside_other_call_routes() {
                     .unwrap();
                 let report =
                     lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                        .unwrap();
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site, "{name}");

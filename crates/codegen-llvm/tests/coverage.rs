@@ -111,7 +111,87 @@ fn programs() -> Vec<Program> {
             stderr: "panic: x\n",
             covers: &[Shape::Panic, Shape::NeverResult],
         },
+        Program {
+            test: "a_boolean_literal_is_initialized",
+            source: format!("{LOG}let yes = true;\nlet no = (((false)));\nlog(\"computed\");\n"),
+            status: 0,
+            stdout: "computed\n",
+            stderr: "",
+            covers: &[Shape::InitializeBoolean],
+        },
+        Program {
+            test: "an_i32_sum_is_checked_and_compared",
+            source: format!(
+                "{LOG}function add(a: i32, b: i32): i32 {{ return a + b; }}\nlet ok = add(2, 3) == 5;\nlog(\"computed\");\n"
+            ),
+            status: 0,
+            stdout: "computed\n",
+            stderr: "",
+            covers: &[Shape::CheckedAddI32, Shape::EqualI32, Shape::ScalarResult],
+        },
+        Program {
+            test: "a_function_returns_a_boolean",
+            source: format!(
+                "{LOG}function same(a: i32, b: i32): bool {{ return a == b; }}\nlet ok = same(2, 2);\nlet no = same(2, 3);\nlog(\"computed\");\n"
+            ),
+            status: 0,
+            stdout: "computed\n",
+            stderr: "",
+            covers: &[Shape::EqualI32, Shape::ScalarResult],
+        },
     ]
+}
+
+struct TestProgram {
+    test: &'static str,
+    source: &'static str,
+    results: &'static [&'static str],
+    covers: &'static [Shape],
+}
+
+fn test_programs() -> Vec<TestProgram> {
+    vec![TestProgram {
+        test: "an_expectation_is_lowered_and_finished",
+        source: "function add(a: i32, b: i32): i32 { return a + b; }\nexpect add(2, 3) == 5;\nexpect false;\n",
+        results: &["pass", "fail"],
+        covers: &[
+            Shape::FinishExpectation,
+            Shape::CheckedAddI32,
+            Shape::EqualI32,
+            Shape::ScalarResult,
+            Shape::ScalarParameter,
+            Shape::InitializeBoolean,
+            Shape::Export,
+        ],
+    }]
+}
+
+fn lowers_tests(test: &str) {
+    let program = test_programs()
+        .into_iter()
+        .find(|program| program.test == test)
+        .expect("a test-mode program for this test");
+    let Some(built) = support::emit_cases(test, &[("main", program.source)]) else {
+        return;
+    };
+    let case = &built.cases[0];
+    assert_eq!(case.tests.error, None);
+    assert!(case.tests.object().exists());
+    let run = case.run_tests();
+    assert_eq!(run.status, Some(0), "{run:?}");
+    let mut records = String::from("rill-test 1\n");
+    for (index, result) in program.results.iter().enumerate() {
+        records.push_str(&format!("result {index} {result}\n"));
+    }
+    records.push_str(&format!("summary {}\n", program.results.len()));
+    assert_eq!(run.records, records.into_bytes(), "{run:?}");
+    let found: BTreeSet<_> = case.tests.shapes.iter().map(String::as_str).collect();
+    for shape in program.covers {
+        assert!(
+            found.contains(format!("{shape:?}").as_str()),
+            "{shape:?} is not in {found:?}"
+        );
+    }
 }
 
 fn lowers(test: &str) {
@@ -189,12 +269,59 @@ fn a_panic_ends_the_program_with_status_101() {
 }
 
 #[test]
+fn a_boolean_literal_is_initialized() {
+    lowers("a_boolean_literal_is_initialized");
+}
+
+#[test]
+fn an_i32_sum_is_checked_and_compared() {
+    lowers("an_i32_sum_is_checked_and_compared");
+}
+
+#[test]
+fn a_function_returns_a_boolean() {
+    lowers("a_function_returns_a_boolean");
+}
+
+#[test]
+fn an_i32_sum_that_overflows_panics_through_the_runtime() {
+    let test = "an_i32_sum_that_overflows_panics_through_the_runtime";
+    let source = format!(
+        "{LOG}function add(a: i32, b: i32): i32 {{ return a + b; }}\nlet ok = add(2147483647i32, 1) == 0;\nlog(\"unreached\");\n"
+    );
+    let Some(built) = support::emit(test, &source) else {
+        return;
+    };
+    assert_eq!(built.error, None);
+    let output = built.run();
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        output.stderr, b"panic: attempt to add with overflow\n",
+        "{output:?}"
+    );
+}
+
+#[test]
+fn an_expectation_is_lowered_and_finished() {
+    lowers_tests("an_expectation_is_lowered_and_finished");
+}
+
+#[test]
 fn every_shape_the_rule_admits_has_a_program() {
     let covered: BTreeSet<Shape> = programs()
         .iter()
         .flat_map(|program| program.covers.iter().copied())
+        .chain(
+            test_programs()
+                .iter()
+                .flat_map(|program| program.covers.iter().copied()),
+        )
         .collect();
-    let admitted: BTreeSet<Shape> = Shape::ALL.iter().copied().collect();
-    assert_eq!(covered, admitted);
-    assert_eq!(Shape::ALL.len(), admitted.len(), "a shape is listed twice");
+    let listed: BTreeSet<Shape> = Shape::ALL.iter().copied().collect();
+    assert_eq!(Shape::ALL.len(), listed.len(), "a shape is listed twice");
+    assert_eq!(
+        covered, listed,
+        "a shape the rule admits has no program, in program mode or in test mode"
+    );
 }

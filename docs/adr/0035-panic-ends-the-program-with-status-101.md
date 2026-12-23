@@ -39,3 +39,7 @@ The owner did not decide these. Nothing above decides them.
 - What a spawned child process inherits of the ignored `SIGPIPE` disposition. The slice that adds process spawning decides it.
 - What a panic message may contain: multiple lines, bytes that are not UTF-8, or a length limit.
 - Which statuses other than 0 and 101 a program can return once a later slice adds a way to set one.
+
+## Note (2026-12-15): the overflow text of checked `i32` addition
+
+An `i32` overflow in `+` writes exactly `panic: attempt to add with overflow` and a newline to standard error and ends the program with status 101. The chief of staff decided the text under the owner's delegation (comment on ri-qlh, 2026-12-15 04:36Z). Other operators get their text in the slice that adds them.

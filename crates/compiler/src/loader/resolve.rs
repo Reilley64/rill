@@ -98,6 +98,7 @@ pub(super) fn load(
             ownership_archive,
             collection_links: executable.map(installed::CollectionLinks::capture),
         }),
+        Err(error) if error.kind == FaultKind::Limit => Err(error),
         Err(mut error) => {
             error.findings.append(&mut engine.findings);
             error.findings.sort_by(|a, b| {
@@ -111,7 +112,7 @@ pub(super) fn load(
                         (module, span.start())
                     })
                 };
-                key(a).order(&key(b), Seal).then(a.code.cmp(&b.code))
+                key(a).order(&key(b), Seal).then(a.code.cmp(b.code))
             });
             error.partial.modules = engine.modules.into_values().collect();
             error.partial.imports = engine.outcomes;
@@ -353,7 +354,7 @@ impl Engine {
                 > 1
             {
                 findings.push(Finding {
-                    code: Some("R0403"),
+                    code: "R0403",
                     span: Some(binding.span.clone()),
                     message: "same-scope binding collision".into(),
                     candidates: Vec::new(),
@@ -481,7 +482,7 @@ impl Engine {
             && Some(bytes.as_slice()) != self.installed.map(|profile| profile.error_storage().1)
         {
             let mut error = failure(
-                FailureKind::InvalidRequest,
+                FailureKind::InstallationUnavailable,
                 "installed error storage differs from toolchain pin",
             );
             error.path = Some(path.clone());
@@ -490,7 +491,7 @@ impl Engine {
         let ownership_archive = if let Some((path, bytes)) = archive {
             if Some(bytes.as_slice()) != installed::OWNERSHIP_ARCHIVE {
                 let mut error = failure(
-                    FailureKind::InvalidRequest,
+                    FailureKind::InstallationUnavailable,
                     "installed ownership archive differs from toolchain pin",
                 );
                 error.path = Some(path);
@@ -535,7 +536,7 @@ impl Engine {
         Ok(())
     }
 
-    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Failure {
+    fn pin_mismatch(&self, path: PathBuf, bytes: &[u8]) -> Fault {
         if let Err(changed) = self.host.replay(
             self.request.limits,
             self.modules
@@ -547,7 +548,7 @@ impl Engine {
             return changed;
         }
         let mut error = failure(
-            FailureKind::InvalidRequest,
+            FailureKind::InstallationUnavailable,
             "installed source differs from toolchain pin",
         );
         error.path = Some(path);
@@ -620,7 +621,7 @@ impl Engine {
                             self.host.charge(1)?;
                             inaccessible = true;
                             findings.push(Finding {
-                                code: Some("R0401"),
+                                code: "R0401",
                                 span: Some(declaration.span.clone()),
                                 message: "private implementation target".into(),
                                 candidates: Vec::new(),
@@ -666,14 +667,14 @@ impl Engine {
                         })
                     }
                     Some(_) => findings.push(Finding {
-                        code: None,
+                        code: "R0408",
                         span: Some(declaration.span.clone()),
                         message: "implementation target is not a body-less family".into(),
                         candidates: Vec::new(),
                         witnesses: Vec::new(),
                     }),
                     None => findings.push(Finding {
-                        code: Some("R0400"),
+                        code: "R0400",
                         span: Some(declaration.span.clone()),
                         message: "implementation family target is unavailable".into(),
                         candidates: Vec::new(),
@@ -904,9 +905,9 @@ impl Engine {
                     .diagnostics
                     .iter()
                     .map(|d| Finding {
-                        code: Some(d.kind.code()),
+                        code: d.kind.code(),
                         span: Some(d.span.clone()),
-                        message: format!("{:?}", d.kind),
+                        message: d.kind.message().into(),
                         candidates: Vec::new(),
                         witnesses: Vec::new(),
                     })
@@ -919,16 +920,15 @@ impl Engine {
             .min(self.request.limits.max_work - self.host.work);
         let syntax =
             parse(&snapshot, &lexical, EntryPoint::Module, parser_limits).map_err(|e| {
-                if e.kind == crate::parser::FailureKind::ResourceLimit {
-                    filesystem::resource()
-                } else {
-                    rejected(vec![Finding {
-                        code: None,
+                match e.kind.code() {
+                    None => filesystem::resource(),
+                    Some(code) => rejected(vec![Finding {
+                        code,
                         span: Some(e.span),
-                        message: format!("{:?}", e.kind),
+                        message: e.kind.message(),
                         candidates: Vec::new(),
                         witnesses: Vec::new(),
-                    }])
+                    }]),
                 }
             })?;
         self.host.charge(syntax.work)?;
@@ -1418,7 +1418,7 @@ fn finding(
             .ok_or_else(filesystem::resource)?,
     )?;
     Ok(Finding {
-        code: Some(code),
+        code,
         span: Some(span.clone()),
         message: message.into(),
         candidates: resolution.candidates(host)?,
@@ -1426,13 +1426,13 @@ fn finding(
     })
 }
 
-fn rejected(mut findings: Vec<Finding>) -> Failure {
+fn rejected(mut findings: Vec<Finding>) -> Fault {
     fn location(f: &Finding) -> Option<(&str, usize)> {
         f.span
             .as_ref()
             .map(|s| (s.snapshot().identity(), s.start()))
     }
-    findings.sort_by(|a, b| location(a).cmp(&location(b)).then(a.code.cmp(&b.code)));
+    findings.sort_by(|a, b| location(a).cmp(&location(b)).then(a.code.cmp(b.code)));
     let mut error = failure(
         FailureKind::SourceRejected,
         "captured source rejected by M3 or its source/syntax prerequisites",

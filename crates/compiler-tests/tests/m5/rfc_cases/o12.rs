@@ -21,10 +21,11 @@ pub(super) fn check_cases(request: &InstalledRequest, cases: &[Case]) {
                 ..request.clone()
             };
             let graph = loader::load_installed(request).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let context = format!("case {index}, test_mode {test_mode}");
             assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
-            crate::limit::assert_stats(typed.statistics(), statistics(case.typed_stats), &context);
+            crate::limit::assert_stats(&typed, statistics(case.typed_stats), &context);
             check_receipt(
                 &context,
                 &typed,
@@ -192,10 +193,12 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
-                let whole = analyze_ownership(&receipt, AnalysisLimits::default());
+                let whole = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 for (name, expected) in &borrowed {
                     let declaration = module
                         .declarations
@@ -207,7 +210,8 @@ fn borrowed_temporary_ends_with_its_statement_and_static_view_has_no_owner() {
                         .unwrap();
                     let targeted =
                         lower_body(&receipt, module, &declaration.id, AnalysisLimits::default())
-                            .unwrap();
+                            .unwrap()
+                            .expect_finished("the body lowering finishes");
                     assert_eq!(targeted.completion(), Completion::Checked, "{name}");
                     assert!(targeted.findings().is_empty(), "{name}");
                     assert_eq!(&sequence(targeted.mir().unwrap()), expected, "{name}");
@@ -238,7 +242,8 @@ fn incomplete_borrowed_temporary_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 for (name, old) in [
@@ -317,7 +322,8 @@ function viewField(): i32 { let view = &shifted(Point { x: 1, y: 2 }); return vi
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 let declaration = module

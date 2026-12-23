@@ -2,8 +2,7 @@ use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
 use super::ordinary::{OrdinaryAnalysis, analyze_typed_inventory};
-use super::scalars::ScalarFailureKind;
-use super::{AnalysisLimits, Graph, Stage, Statistics};
+use super::{AnalysisLimits, Graph, Run, Stage, Statistics};
 
 mod collections;
 mod completion;
@@ -74,6 +73,53 @@ pub struct TypedReport<'g> {
     statistics: Statistics,
     not_performed: Vec<Stage>,
     result_use: Option<ResultUseReport<'g>>,
+}
+
+/// A typed run that ran out of budget. It keeps statistics and the facts of the inventory it
+/// read, and no finding, receipt or verdict.
+pub struct LimitedTyped<'g> {
+    inventory: OrdinaryAnalysis<'g>,
+    statistics: Statistics,
+}
+
+impl std::fmt::Debug for LimitedTyped<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LimitedTyped")
+            .field("statistics", &self.statistics)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'g> LimitedTyped<'g> {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+
+    pub fn known_declaration(
+        &self,
+        id: &crate::loader::DeclarationId,
+    ) -> Option<&super::DeclarationFacts<'g>> {
+        self.inventory.known_declaration(id)
+    }
+
+    pub fn known_header(
+        &self,
+        id: &crate::loader::DeclarationId,
+    ) -> Option<super::ordinary::KnownHeader<'_, 'g>> {
+        self.inventory.known_header(id)
+    }
+
+    pub fn known_family(
+        &self,
+        id: &crate::loader::DeclarationId,
+    ) -> Option<&super::ordinary::FamilyFacts<'g>> {
+        self.inventory.known_family(id)
+    }
+
+    #[cfg(test)]
+    fn into_inventory(self) -> OrdinaryAnalysis<'g> {
+        self.inventory
+    }
 }
 
 #[derive(Debug)]
@@ -372,17 +418,23 @@ impl<'g> TypedReport<'g> {
     }
 }
 
-pub fn analyze_typed(graph: &Graph, limits: AnalysisLimits) -> TypedReport<'_> {
+pub fn analyze_typed(
+    graph: &Graph,
+    limits: AnalysisLimits,
+) -> Run<TypedReport<'_>, LimitedTyped<'_>> {
     typed_over(analyze_typed_inventory(graph, limits), limits)
 }
 
-fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -> TypedReport<'g> {
+fn typed_over<'g>(
+    mut inventory: OrdinaryAnalysis<'g>,
+    limits: AnalysisLimits,
+) -> Run<TypedReport<'g>, LimitedTyped<'g>> {
     let graph = inventory.graph();
     let mut budget = Budget {
         limits,
         statistics: inventory.statistics(),
     };
-    let roles = if inventory.completion() == super::ordinary::Completion::ResourceLimit {
+    let roles = if inventory.limited() {
         Err(())
     } else {
         core::check_roles(&inventory, &mut budget)
@@ -470,33 +522,29 @@ fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -
         limits,
         statistics: bodies.statistics(),
     };
-    let mut completion = bodies.completion();
-    if completion != ScalarFailureKind::ResourceLimit
+    let mut exhausted = bodies.exhausted();
+    if !exhausted
         && inventory
             .mark_text_iteration_sources(bodies.take_text_iteration_sources(), &mut budget)
             .is_err()
     {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
-    if completion != ScalarFailureKind::ResourceLimit
-        && core::check_providers(&inventory, &bodies, &mut budget, &mut core).is_err()
-    {
-        completion = ScalarFailureKind::ResourceLimit;
+    if !exhausted && core::check_providers(&inventory, &bodies, &mut budget, &mut core).is_err() {
+        exhausted = true;
     }
     let mut public_interface_findings = Vec::new();
-    if completion != ScalarFailureKind::ResourceLimit
+    if !exhausted
         && interfaces::check(&inventory, &mut budget, &mut public_interface_findings).is_err()
     {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
     let present = core::Present::of(graph, &mut budget).unwrap_or_else(|()| {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
         core::Present::default()
     });
     let installed = graph.installed_source_keys().is_some();
-    let result_use = if completion != ScalarFailureKind::ResourceLimit
-        && (core.result.is_some() || installed && !present.result)
-    {
+    let result_use = if !exhausted && (core.result.is_some() || installed && !present.result) {
         let mut report = ResultUseReport::default();
         if result_use::check(
             &inventory,
@@ -534,9 +582,7 @@ fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -
         })
         .is_err()
         {
-            completion = ScalarFailureKind::ResourceLimit;
-        } else if !report.pending().is_empty() {
-            completion = ScalarFailureKind::Incomplete;
+            exhausted = true;
         }
         Some(report)
     } else {
@@ -546,17 +592,17 @@ fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -
         .as_ref()
         .is_some_and(ResultUseReport::routine_bound);
     let routine_protection = match routine {
-        Some(role) if completion != ScalarFailureKind::ResourceLimit => {
+        Some(role) if !exhausted => {
             super::ordinary::source::admitted_family(&inventory, &role.family.id, &mut budget)
                 .map(|family| family.is_ok())
         }
         _ => Ok(routine_source.is_none()),
     };
     if routine_protection.is_err() {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
     let mut core_inventories = core::InventoryCompleteness::default();
-    if completion != ScalarFailureKind::ResourceLimit
+    if !exhausted
         && core::check_inventories(
             &inventory,
             &core,
@@ -568,7 +614,7 @@ fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -
         )
         .is_err()
     {
-        completion = ScalarFailureKind::ResourceLimit;
+        exhausted = true;
     }
     let representation_complete = installed
         && (!present.result || core.result.is_some_and(|r| r.representation.is_some()))
@@ -632,25 +678,31 @@ fn typed_over<'g>(mut inventory: OrdinaryAnalysis<'g>, limits: AnalysisLimits) -
         ownership,
         collections,
         collection_overlaps,
-        completion: TypedCompletion::ResourceLimit,
+        completion: TypedCompletion::Incomplete,
         protected_violation: core_inventories.protected_violation,
         core_blockers,
         statistics: budget.statistics,
         not_performed,
         result_use,
     };
-    if completion != ScalarFailureKind::ResourceLimit {
-        report.completion =
-            completion::finish(&report, &mut budget).unwrap_or(TypedCompletion::ResourceLimit);
+    let finished = if exhausted {
+        None
+    } else {
+        let finished = completion::finish(&report, &mut budget).ok();
         report.statistics = budget.statistics;
-        if report.completion == TypedCompletion::Checked {
-            report.not_performed = vec![Stage::Ownership, Stage::Execution];
-        }
+        finished
+    };
+    let Some(finished) = finished else {
+        return Run::ResourceLimit(LimitedTyped {
+            inventory: report.inventory,
+            statistics: report.statistics,
+        });
+    };
+    report.completion = finished;
+    if finished == TypedCompletion::Checked {
+        report.not_performed = vec![Stage::Ownership, Stage::Execution];
     }
-    if report.completion == TypedCompletion::ResourceLimit {
-        report.withhold_findings();
-    }
-    report
+    Run::Finished(report)
 }
 
 pub(in crate::analysis) struct RejectionLists<'a, 'g> {
@@ -702,67 +754,6 @@ impl<'g> TypedReport<'g> {
                 .as_ref()
                 .filter(|role| !role.constructor_protected)
                 .and_then(|role| role.constructor),
-        }
-    }
-}
-
-impl TypedReport<'_> {
-    #[doc(hidden)]
-    pub fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            inventory,
-            bodies,
-            public_interface_findings,
-            core,
-            ownership,
-            collections,
-            collection_overlaps,
-            result_use,
-            routine: _routine,
-            completion: _completion,
-            protected_violation: _protected_violation,
-            core_blockers: _core_blockers,
-            statistics: _statistics,
-            not_performed: _not_performed,
-        } = self;
-        inventory.publishes_nothing_at_limit()
-            && bodies.publishes_nothing_at_limit()
-            && public_interface_findings.is_empty()
-            && core.publishes_nothing_at_limit()
-            && ownership.publishes_nothing_at_limit()
-            && collections.publishes_nothing_at_limit()
-            && collection_overlaps.is_empty()
-            && result_use
-                .as_ref()
-                .is_none_or(ResultUseReport::publishes_nothing_at_limit)
-    }
-
-    fn withhold_findings(&mut self) {
-        self.inventory.withhold_findings();
-        self.bodies.withhold_findings();
-        self.public_interface_findings.clear();
-        self.collection_overlaps.clear();
-        self.ownership.overlaps.clear();
-        self.core.conversions.withhold_findings();
-        if let Some(uses) = &mut self.result_use {
-            uses.withhold_findings();
-        }
-        let pending = |coverage: &mut OwnershipCoverage| {
-            if *coverage == OwnershipCoverage::Overlap {
-                *coverage = OwnershipCoverage::Pending;
-            }
-        };
-        for scope in &mut self.ownership.protection {
-            pending(&mut scope.coverage);
-        }
-        for scope in self.collections.protection.iter_mut().flatten() {
-            pending(&mut scope.coverage);
-        }
-        for scope in &mut self.core.primitives.protection {
-            scope.overlaps.clear();
-            if scope.coverage == PrimitiveCoverage::Overlap {
-                scope.coverage = PrimitiveCoverage::Pending;
-            }
         }
     }
 }

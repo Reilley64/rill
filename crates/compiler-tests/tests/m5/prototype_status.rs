@@ -1,4 +1,4 @@
-use crate::pipeline::{self, ModeSummary, Outcome};
+use crate::pipeline::{self, ModeSummary, Outcome, RootCompletion};
 use compiler::analysis::AnalysisLimits;
 use compiler::analysis::ownership::Completion;
 use compiler::analysis::typed::analyze_typed;
@@ -120,11 +120,11 @@ fn row(program: &str, summary: &ModeSummary) -> String {
             None,
         ),
         Outcome::Panicked(_) => ("panic".to_owned(), "-".to_owned(), None),
-        Outcome::Analysed { typed, graph } => (
+        Outcome::Analysed { typed, graph, .. } => (
             "ok".to_owned(),
             typed.clone(),
             graph.as_ref().map(|graph| {
-                let count = |completion: Completion| {
+                let count = |completion: RootCompletion| {
                     graph
                         .roots
                         .iter()
@@ -135,11 +135,14 @@ fn row(program: &str, summary: &ModeSummary) -> String {
                     graph
                         .roots
                         .iter()
-                        .filter(|root| root.completion == Completion::Checked && root.has_mir)
+                        .filter(|root| {
+                            root.completion == RootCompletion::Reached(Completion::Checked)
+                                && root.has_mir
+                        })
                         .count(),
-                    count(Completion::Incomplete),
-                    count(Completion::SourceRejected),
-                    count(Completion::ResourceLimit),
+                    count(RootCompletion::Reached(Completion::Incomplete)),
+                    count(RootCompletion::Reached(Completion::SourceRejected)),
+                    count(RootCompletion::ResourceLimit),
                 ]
             }),
         ),
@@ -306,7 +309,8 @@ fn protected_overlap_rejection_reports_r0500() {
             .unwrap();
             pipeline::replace_with_source(&app, "main.rill", &source);
             let graph = loader::load_installed(request).expect("the rejection source loads");
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let codes: Vec<String> = typed
                 .ownership_overlaps()
                 .iter()

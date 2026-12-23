@@ -22,28 +22,6 @@ pub(in crate::analysis) struct ConversionCore<'g> {
 }
 
 impl<'g> ConversionCore<'g> {
-    pub(super) fn withhold_findings(&mut self) {
-        for family in self.families.values_mut() {
-            family.issues.clear();
-        }
-    }
-
-    pub(super) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            families,
-            into: _into,
-            try_into: _try_into,
-            numeric_error: _numeric_error,
-            registered: _registered,
-            bridges: _bridges,
-            bytes: _bytes,
-            list: _list,
-        } = self;
-        families
-            .values()
-            .all(ConversionFamily::publishes_nothing_at_limit)
-    }
-
     pub(in crate::analysis) fn bytes_representation(&self) -> Option<&'g Declaration> {
         self.bytes
     }

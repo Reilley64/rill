@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::{AnalysisLimits, Stage, TypeTerm, analyze_declaration_types};
 use compiler::loader::{
     Declaration, DeclarationKind, Graph, Limits, Module, Prelude, Request, Selector, load,
@@ -171,7 +174,9 @@ fn private_intermediate_modules_and_unimported_metadata_do_not_supply_type_names
     );
     f.write("app/model.rill", "export type T = {};");
     let graph = f.load();
-    let error = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
+    let error = analyze_declaration_types(&graph, AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration-type analysis finishes within its budget");
     let private = error
         .partial
         .findings()
@@ -230,9 +235,8 @@ fn long_explicit_annotation_inputs_are_bounded_without_expanding_definitions() {
             max_work: 500,
             ..AnalysisLimits::default()
         },
-    )
-    .unwrap_err();
-    assert_eq!(limited.kind, compiler::analysis::FailureKind::ResourceLimit);
+    );
+    limit::assert_failure_limit(&limited);
 }
 
 #[test]
@@ -242,7 +246,9 @@ fn malformed_nominal_applications_keep_the_resolved_declaration_and_import_route
     );
     f.write("app/model.rill", "export type Box<T> = { value: T };");
     let graph = f.load();
-    let error = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
+    let error = analyze_declaration_types(&graph, AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration-type analysis finishes within its budget");
     let finding = error
         .partial
         .findings()
@@ -396,7 +402,7 @@ fn retained_unicode_crlf_routes_and_capture_identity_survive_live_changes() {
 }
 
 #[test]
-fn annotation_limits_are_inclusive_deterministic_and_preserve_known_findings() {
+fn annotation_limits_are_inclusive_deterministic_and_keep_known_type_uses() {
     use compiler::analysis::FailureKind;
     let f = Fixture::new(
         "type Box<T> = { value: T }; function use(value: &mut Box<[i32, bool]>): (i32) => bool {}",
@@ -441,15 +447,19 @@ fn annotation_limits_are_inclusive_deterministic_and_preserve_known_findings() {
             ..exact
         },
     ] {
-        let first = analyze_declaration_types(&graph, limits).unwrap_err();
-        let second = analyze_declaration_types(&graph, limits).unwrap_err();
-        assert_eq!(first.kind, FailureKind::ResourceLimit);
-        assert_eq!(first.statistics, second.statistics);
-        assert_eq!(
-            first.partial.type_uses().count(),
-            second.partial.type_uses().count()
+        let (first, second) = (
+            analyze_declaration_types(&graph, limits),
+            analyze_declaration_types(&graph, limits),
         );
-        assert!(!first.complete_diagnostics);
+        let (first, second) = (
+            limit::assert_failure_limit(&first),
+            limit::assert_failure_limit(&second),
+        );
+        assert_eq!(first.statistics(), second.statistics());
+        assert_eq!(
+            first.known_type_uses().map(Iterator::count),
+            second.known_type_uses().map(Iterator::count)
+        );
     }
     let unlimited = AnalysisLimits {
         max_work: usize::MAX,
@@ -464,7 +474,9 @@ fn annotation_limits_are_inclusive_deterministic_and_preserve_known_findings() {
     );
     f.write("app/main.rill", "function bad(value: Missing): void {}");
     let rejected = f.load();
-    let full_error = analyze_declaration_types(&rejected, AnalysisLimits::default()).unwrap_err();
+    let full_error = analyze_declaration_types(&rejected, AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration-type analysis finishes within its budget");
     assert_eq!(full_error.kind, FailureKind::TypeRejected);
     let partial = analyze_declaration_types(
         &rejected,
@@ -472,15 +484,8 @@ fn annotation_limits_are_inclusive_deterministic_and_preserve_known_findings() {
             max_work: full_error.statistics.work - 1,
             ..unlimited
         },
-    )
-    .unwrap_err();
-    assert_eq!(partial.kind, FailureKind::ResourceLimit);
-    assert!(
-        partial
-            .partial
-            .findings()
-            .any(|f| f.span.bytes() == b"Missing")
     );
+    limit::assert_failure_limit(&partial);
 }
 
 #[test]
@@ -525,9 +530,11 @@ fn ambiguous_m3_inputs_never_supply_a_graph_to_typed_analysis() {
     let f = Fixture::new("import route::T; function use(value: T): void {}");
     f.write("app/route.rill", "export type T = {};");
     f.write("app/route/T.rill", "");
-    let error = load(f.request()).unwrap_err();
+    let error = load(f.request())
+        .unwrap_err()
+        .expect_finished("the load finishes within its budget");
     assert_eq!(error.kind, compiler::loader::FailureKind::SourceRejected);
-    assert!(error.findings.iter().any(|f| f.code == Some("R0402")));
+    assert!(error.findings.iter().any(|f| f.code == "R0402"));
 }
 
 #[test]
@@ -579,7 +586,9 @@ fn unsupported_headers_and_recursive_goals_are_incomplete_not_evidence() {
     ] {
         let f = Fixture::new(source);
         let graph = f.load();
-        let error = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
+        let error = analyze_declaration_types(&graph, AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the declaration-type analysis finishes within its budget");
         assert_eq!(error.kind, FailureKind::Incomplete, "{source}");
         assert!(error.partial.obligations().any(|o| o.reason == reason
             && o.span.snapshot().id() == module(&graph, "main.rill").snapshot.id()));
@@ -637,7 +646,9 @@ fn invalid_annotation_names_targets_arities_and_binders_reject_without_placehold
         f.write("app/model.rill", "export type Visible = {};");
         f.write("app/model/Child.rill", "export type Child = {};");
         let graph = f.load();
-        let error = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
+        let error = analyze_declaration_types(&graph, AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the declaration-type analysis finishes within its budget");
         assert_eq!(error.kind, FailureKind::TypeRejected, "{source}");
         assert!(
             error.partial.findings().any(|f| f.kind == expected),
@@ -779,7 +790,9 @@ fn private_qualified_types_retain_the_blocked_binding_without_granting_access() 
     let f = Fixture::new("import model; function use(value: model::Hidden): void {}");
     f.write("app/model.rill", "type Hidden = { value: i32 }; export function make(): Hidden { return Hidden { value: 0 }; }");
     let graph = f.load();
-    let error = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap_err();
+    let error = analyze_declaration_types(&graph, AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration-type analysis finishes within its budget");
     assert_eq!(error.kind, compiler::analysis::FailureKind::TypeRejected);
     let finding = error
         .partial
@@ -912,7 +925,9 @@ fn variants_keep_parent_arguments_payload_shapes_and_ambiguous_candidates() {
         "enum E { A, A } function use(value: E.A): void {}",
     );
     let duplicate = f.load();
-    let error = analyze_declaration_types(&duplicate, AnalysisLimits::default()).unwrap_err();
+    let error = analyze_declaration_types(&duplicate, AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration-type analysis finishes within its budget");
     assert_eq!(error.kind, compiler::analysis::FailureKind::TypeRejected);
     let finding = error
         .partial

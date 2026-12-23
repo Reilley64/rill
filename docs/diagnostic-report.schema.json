@@ -225,7 +225,16 @@
                 "reportComplete": { "type": "boolean" },
                 "countsExact": { "type": "boolean" },
                 "counts": { "$ref": "#/$defs/counts" },
-                "reason": { "type": "string" }
+                "reason": { "type": "string" },
+                "firstUnrecorded": {
+                  "type": "object",
+                  "required": ["id", "location", "expression"],
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "location": { "$ref": "#/$defs/location" },
+                    "expression": { "type": "string" }
+                  }
+                }
               },
               "allOf": [
                 {

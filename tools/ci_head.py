@@ -1,7 +1,7 @@
-"""Print one line per job of both CI workflows for a commit, then one verdict line.
+"""Print one line per job of both CI suites for a commit, then one verdict line.
 
 `ci_head.py [sha]` reads the newest run of `Test: Scaffold checks` and of `Test: Native acceptance` for the commit
-(default: the head of the current branch on origin) through `gh`. Each job of the run's latest attempt gets a line:
+(default: the head of the current branch on origin) and the optional macOS verification run through `gh`. Each job of the run's latest attempt gets a line:
 workflow, platform, run, the attempt it ran in, conclusion, duration, steps run, and what its log says (tests passed,
 FAILED and panicked counts, the named checks). A job that ran no step is `not acquired`, not red. A job of an earlier
 attempt that no later attempt replaced and did not succeed is listed as superseded. Completed job logs are fetched once
@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "target" / "ci-head"
 SCAFFOLD = "Test: Scaffold checks"
 NATIVE = "Test: Native acceptance"
+MACOS = "Test: macOS verification"
 LABELS = {SCAFFOLD: "scaffold", NATIVE: "native"}
 SECTIONS = (("codegen-llvm", "mise run test:codegen-llvm"), ("prototypes", "mise run test:prototypes"))
 DIGEST_TEST = "legacy_mir::emitted_mir_matches_published_digests"
@@ -186,6 +187,8 @@ def describe(job, workflow, run_id, attempt, now):
         duration = format_duration((end - start).total_seconds()) if start and end else "-"
         result = state if state in ("not acquired", "skipped") else job["conclusion"]
     match = PLATFORM.search(job["name"])
+    if workflow == MACOS:
+        workflow = job["name"].rsplit(" (", 1)[0]
     return {
         "workflow": workflow,
         "platform": match.group(1),
@@ -207,7 +210,7 @@ def latest_runs(runs):
     newest = {}
     for run in runs:
         name = run["workflowName"]
-        if name in LABELS and (name not in newest or (run["createdAt"], run["databaseId"]) > (newest[name]["createdAt"], newest[name]["databaseId"])):
+        if (name in LABELS or name == MACOS) and (name not in newest or (run["createdAt"], run["databaseId"]) > (newest[name]["createdAt"], newest[name]["databaseId"])):
             newest[name] = run
     return newest
 
@@ -256,9 +259,10 @@ def attach_logs(sha, jobs):
 def collect(sha, now):
     runs = latest_runs(fetch_runs(sha))
     jobs = []
-    for workflow in LABELS:
-        if workflow in runs:
-            jobs.extend(collect_run(runs[workflow], now))
+    for run in runs.values():
+        for job in collect_run(run, now):
+            if job["workflow"] in LABELS and job["platform"] != "unrelated label":
+                jobs.append(job)
     jobs.sort(key=lambda job: (list(LABELS).index(job["workflow"]), job["platform"], job["attempt"]))
     attach_logs(sha, jobs)
     return jobs, [workflow for workflow in LABELS if workflow not in runs]

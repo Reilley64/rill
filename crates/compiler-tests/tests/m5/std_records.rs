@@ -1,6 +1,6 @@
 use super::guards::{Triple, assert_graph_caps, assert_targeted_caps, programs, root, trace};
 use super::*;
-use compiler::analysis::ownership::{GraphCompletion, analyze_ownership, lower_root};
+use compiler::analysis::ownership::{analyze_ownership, lower_root};
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::TypedCompletion;
 
@@ -29,7 +29,8 @@ fn check(rows: &'static [Row], test: &str) {
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(test, &sources, |index, graph, receipt| {
         let row = &rows[index];
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         let root = root(graph, &report, row.root);
         assert_eq!(root.completion(), Completion::Checked, "{}", row.name);
         assert_eq!(
@@ -437,7 +438,9 @@ fn a_moved_owner_is_unavailable_to_a_second_use() {
                 .find(|d| d.name.as_deref() == Some("g"))
                 .unwrap()
                 .id;
-            let report = lower_body(receipt, module, id, AnalysisLimits::default()).unwrap();
+            let report = lower_body(receipt, module, id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(
                 report.completion(),
                 Completion::SourceRejected,
@@ -556,7 +559,8 @@ fn unsupported_siblings_keep_their_parent_caps() {
         &sources,
         |index, graph, receipt| {
             let row = &SIBLINGS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let root = root(graph, &report, "g");
             assert_eq!(root.completion(), Completion::Incomplete, "{}", row.name);
             assert!(root.mir().is_none(), "{}", row.name);
@@ -576,12 +580,6 @@ fn unsupported_siblings_keep_their_parent_caps() {
                     max_depth: depth,
                 },
             );
-            assert_eq!(
-                parent.completion(),
-                GraphCompletion::ResourceLimit,
-                "{}",
-                row.name
-            );
             crate::limit::assert_graph_limit(&parent);
         },
     );
@@ -600,7 +598,8 @@ fn a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership() {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Incomplete);
                 assert!(typed.receipt().is_none());
             }
@@ -620,7 +619,8 @@ fn the_standard_error_root_pins_its_blocker_and_its_targeted_triple() {
                     ..request.clone()
                 })
                 .unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = graph
                     .modules()
@@ -633,8 +633,9 @@ fn the_standard_error_root_pins_its_blocker_and_its_targeted_triple() {
                     .find(|d| d.name.as_deref() == Some("error"))
                     .unwrap();
                 let owner = BodyOwner::Declaration(&declaration.id);
-                let report =
-                    lower_root(&receipt, module, owner, AnalysisLimits::default()).unwrap();
+                let report = lower_root(&receipt, module, owner, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete);
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), b"message");
                 super::roots::assert_limits(&receipt, module, owner, &report, (2431, 279, 4));

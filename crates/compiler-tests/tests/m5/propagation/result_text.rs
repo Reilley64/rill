@@ -83,8 +83,9 @@ fn owning_text_result_postfix_moves_ok_and_forwards_err_before_cleanup() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report =
-                    lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+                let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(
                     report.completion(),
                     Completion::Checked,
@@ -429,21 +430,23 @@ fn owning_text_result_cases_keep_their_outcomes_at_exact_caps() {
                     Outcome::Rejected(..) => Completion::SourceRejected,
                     Outcome::Blocked(_) => Completion::Incomplete,
                 };
-                let run = |cap| lower_body(receipt, module, &f.id, cap).unwrap();
+                let run_raw = |cap| lower_body(receipt, module, &f.id, cap).unwrap();
+                let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
                 let (exact, short) = limits(targeted);
                 let target = run(exact);
                 assert_eq!(target.completion(), expected, "{source}");
-                crate::limit::assert_stats(target.statistics(), targeted, source);
+                crate::limit::assert_stats(&target, targeted, source);
                 assert_eq!(target.mir().is_some(), expected == Completion::Checked);
                 for cap in short {
-                    let limited = run(cap);
+                    let limited = run_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
                 assert_pre_equality_graph_cap(receipt, pre_equality);
                 assert_old_graph_cap(receipt, old);
                 let (exact, short) = limits(whole);
-                let graph = analyze_ownership(receipt, exact);
-                crate::limit::assert_stats(graph.statistics(), whole, source);
+                let graph =
+                    analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
+                crate::limit::assert_stats(&graph, whole, source);
                 let root = graph
                     .roots()
                     .iter()

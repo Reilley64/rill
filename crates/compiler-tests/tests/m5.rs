@@ -24,6 +24,8 @@ mod constant_branches;
 mod dead_regions;
 #[path = "m5/declaration_ordinal.rs"]
 mod declaration_ordinal;
+#[path = "m5/diagnostic_codes.rs"]
+mod diagnostic_codes;
 #[path = "m5/disposers.rs"]
 mod disposers;
 #[path = "m5/env.rs"]
@@ -56,6 +58,8 @@ mod legacy_caps;
 mod legacy_mir;
 #[path = "support/limit.rs"]
 mod limit;
+#[path = "m5/limit_sweep.rs"]
+mod limit_sweep;
 #[path = "m5/load_on_use.rs"]
 mod load_on_use;
 #[path = "m5/o05_field_arithmetic.rs"]
@@ -107,6 +111,8 @@ mod std_boundaries;
 #[path = "m5/std_records.rs"]
 mod std_records;
 mod support;
+#[path = "m5/test_mode.rs"]
+mod test_mode;
 #[path = "m5/tuples.rs"]
 mod tuples;
 #[path = "m5/typed_receipt.rs"]
@@ -279,7 +285,9 @@ fn ownership_from_installed_source() {
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap()
                     .id;
-                lower_body(receipt, module, id, AnalysisLimits::default()).unwrap()
+                lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
             let split = lower("split");
             let id = &module
@@ -295,6 +303,7 @@ fn ownership_from_installed_source() {
             assert!(
                 lower_body(receipt, module, id, limits)
                     .unwrap()
+                    .expect_finished("the body lowering finishes")
                     .mir()
                     .is_some()
             );
@@ -321,6 +330,7 @@ fn ownership_from_installed_source() {
                     }
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
                 .mir()
                 .is_some()
             );
@@ -562,6 +572,7 @@ fn installed_multi_module_borrow_join_and_early_exit() {
                     AnalysisLimits::default(),
                 )
                 .unwrap()
+                .expect_finished("the body lowering finishes")
             };
             let accepted = lower("accepted");
             let mir = accepted.mir().unwrap_or_else(|| {
@@ -751,7 +762,11 @@ fn typed_each<T: Copy>(
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                verify(tag, &analyze_typed(&graph, AnalysisLimits::default()));
+                verify(
+                    tag,
+                    &analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes"),
+                );
             }
         }
     });
@@ -814,7 +829,8 @@ fn probe_report_with_modules(
                 ..request.clone()
             };
             let graph = loader::load_installed(request.clone()).unwrap();
-            let typed = analyze_typed(&graph, AnalysisLimits::default());
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let module = graph
                 .modules()
                 .iter()
@@ -885,7 +901,9 @@ fn assert_whole_cleanup(
         max_entries: entries,
         max_depth: depth,
     };
-    let report = lower_body(receipt, module, id, exact).unwrap();
+    let report = lower_body(receipt, module, id, exact)
+        .unwrap()
+        .expect_finished("the body lowering finishes");
     assert_eq!(
         report.completion(),
         Completion::Checked,

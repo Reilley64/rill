@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::data::{DataExpression, check_data};
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::scalars::NodeFactKind;
@@ -79,7 +82,7 @@ fn inspect(
         &Graph,
         Result<
             compiler::analysis::data::DataReceipt<'_, '_>,
-            compiler::analysis::scalars::ScalarFailure<'_>,
+            compiler::analysis::scalars::FinishedScalarFailure<'_>,
         >,
     ),
 ) {
@@ -88,7 +91,12 @@ fn inspect(
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
     let declarations =
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-    check(&graph, check_data(&declarations, AnalysisLimits::default()));
+    check(
+        &graph,
+        check_data(&declarations, AnalysisLimits::default()).map_err(|failure| {
+            failure.expect_finished("the scalar check finishes within its budget")
+        }),
+    );
 }
 
 #[test]
@@ -830,10 +838,7 @@ fn data_receipts_validate_queries_and_limits_are_inclusive() {
             ..exact
         },
     ] {
-        assert_eq!(
-            check_data(&declarations, short).unwrap_err().kind,
-            compiler::analysis::scalars::ScalarFailureKind::ResourceLimit
-        );
+        limit::assert_failure_limit(&check_data(&declarations, short));
     }
     let other = fixture.load();
     assert!(receipt.node(&other.modules()[0], 0).is_err());

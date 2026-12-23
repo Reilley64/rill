@@ -30,64 +30,6 @@ pub struct ConversionUse<'g> {
 }
 
 impl<'g> ConversionUse<'g> {
-    pub(in crate::analysis) fn discloses_finding(&self) -> bool {
-        self.premise.is_none()
-            && (matches!(
-                self.outcome,
-                Some(PairOutcome::NoMatch | PairOutcome::NumericGap | PairOutcome::Ambiguous)
-            ) || matches!(self.error_agreement, ErrorAgreement::Disagrees { .. })
-                || self.result_agreement == Some(false)
-                || self.descriptor_agreement == Some(false)
-                || self.blockers.contains(&PairBlocker::Registration))
-    }
-
-    pub(in crate::analysis) fn withhold_findings(&mut self) {
-        if self.premise.is_some() {
-            return;
-        }
-        if matches!(
-            self.outcome,
-            Some(PairOutcome::NoMatch | PairOutcome::NumericGap | PairOutcome::Ambiguous)
-        ) {
-            self.outcome = None;
-        }
-        if matches!(self.error_agreement, ErrorAgreement::Disagrees { .. }) {
-            self.error_agreement = ErrorAgreement::NotDetermined;
-        }
-        if self.result_agreement == Some(false) {
-            self.result_agreement = None;
-        }
-        if self.descriptor_agreement == Some(false) {
-            self.descriptor_agreement = None;
-        }
-        self.blockers.retain(|b| *b != PairBlocker::Registration);
-    }
-
-    pub(in crate::analysis) fn publishes_nothing_at_limit(&self) -> bool {
-        let Self {
-            premise: _premise,
-            outcome: _outcome,
-            blockers: _blockers,
-            error_agreement: _error_agreement,
-            result_agreement: _result_agreement,
-            descriptor_agreement: _descriptor_agreement,
-            site: _site,
-            family: _family,
-            role: _role,
-            provider: _provider,
-            protection: _protection,
-            routes: _routes,
-            destination: _destination,
-            actual_source: _actual_source,
-            source_filter: _source_filter,
-            goal: _goal,
-            selected_parameter: _selected_parameter,
-            selected_result: _selected_result,
-            descriptor: _descriptor,
-        } = self;
-        !self.discloses_finding()
-    }
-
     fn record_operation(&self, inference: &mut Inference<'g>, node: NodeId) {
         use crate::analysis::typed::ConversionProvider;
         inference.slots.get_mut(&node).unwrap().installed_operation =

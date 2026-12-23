@@ -30,15 +30,24 @@ def runtime_archive(records: list) -> Path:
     return archive
 
 
-def checking_runtime_archive() -> Path:
-    """The runtime archive built with the `checking` feature, which only `rill build --check-allocations` links."""
-    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "checking-runtime"
+def feature_runtime_archive(feature: str, directory: str) -> Path:
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / directory
     cargo = subprocess.run(
-        ["cargo", "build", "--locked", "--target", host_profile(), "-p", "rill-runtime", "--features", "checking",
+        ["cargo", "build", "--locked", "--target", host_profile(), "-p", "rill-runtime", "--features", feature,
          "--target-dir", str(target), "--message-format=json-render-diagnostics"],
         cwd=ROOT, check=True, capture_output=True, text=True,
     )
     return runtime_archive([json.loads(line) for line in cargo.stdout.splitlines()])
+
+
+def checking_runtime_archive() -> Path:
+    """The runtime archive built with the `checking` feature, which only `rill build --check-allocations` links."""
+    return feature_runtime_archive("checking", "checking-runtime")
+
+
+def test_entry_runtime_archive() -> Path:
+    """The runtime archive built with the `test-entry` feature, which only `rill test` links."""
+    return feature_runtime_archive("test-entry", "test-runtime")
 
 
 def stage(prefix: Path, llvm: bool = False) -> None:
@@ -68,6 +77,7 @@ def stage(prefix: Path, llvm: bool = False) -> None:
     inputs = {
         "bin/rill": executables["rill"],
         f"{runtime}/librill_runtime.a": runtime_archive(records),
+        f"{runtime}/librill_runtime_test.a": test_entry_runtime_archive(),
         f"{runtime}/librill_ownership.rlib": build / "librill_ownership.rlib",
         f"{runtime}/error.rs": ROOT / "runtime/error/src/lib.rs",
     }

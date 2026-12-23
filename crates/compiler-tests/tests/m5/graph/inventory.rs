@@ -220,11 +220,11 @@ fn installed_captures_state_the_graph_root_inventory() {
                         ..request.clone()
                     };
                     let graph = loader::load_installed(request).unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().expect("installed M4 receipt");
-                    let used = typed.statistics();
                     crate::limit::assert_triple(
-                        (used.work, used.entries, used.max_depth),
+                        &typed,
                         (case.typed[0], case.typed[1], case.typed[2]),
                         format!("{}: M4 caps", case.name),
                     );
@@ -236,10 +236,10 @@ fn installed_captures_state_the_graph_root_inventory() {
                             .count(),
                         case.standard_modules
                     );
-                    let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                    let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                        .expect_finished("the ownership run finishes");
                     assert_eq!(report.test_mode(), test_mode);
                     assert_eq!(report.completion(), GraphCompletion::Incomplete);
-                    assert!(report.inventory_complete());
                     assert!(report.findings().is_empty());
                     assert!(report.active_disposers().is_empty());
                     assert_eq!(
@@ -322,7 +322,7 @@ fn installed_captures_state_the_graph_root_inventory() {
 
                     let used = report.statistics();
                     crate::limit::assert_triple(
-                        (used.work, used.entries, used.max_depth),
+                        &report,
                         (case.graph[0], case.graph[1], case.graph[2]),
                         format!("{}: graph meter", case.name),
                     );
@@ -331,9 +331,10 @@ fn installed_captures_state_the_graph_root_inventory() {
                         max_entries: used.entries,
                         max_depth: used.max_depth,
                     };
-                    let again = analyze_ownership(&receipt, exact);
+                    let again = analyze_ownership(&receipt, exact)
+                        .expect_finished("the ownership run finishes");
                     assert_eq!(again.completion(), GraphCompletion::Incomplete);
-                    crate::limit::assert_stats(again.statistics(), used, "");
+                    crate::limit::assert_stats(&again, used, "");
                     let [max_work, max_entries, max_depth] = case.pre_equality_graph;
                     let before_o16 =
                         case.before_o16_graph
@@ -361,9 +362,7 @@ fn installed_captures_state_the_graph_root_inventory() {
                             ..exact
                         },
                     ]) {
-                        let limited = analyze_ownership(&receipt, short);
-                        crate::limit::assert_graph_limit(&limited);
-                        assert!(limited.inventory_complete());
+                        crate::limit::assert_graph_limit(&analyze_ownership(&receipt, short));
                     }
                     modes.push((app.len(), standard.len()));
                 }

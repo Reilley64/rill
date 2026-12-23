@@ -37,9 +37,11 @@ fn consuming_list_transfers_the_actual_option_tag() {
         "iteration::option_text::consuming_list_transfers_the_actual_option_tag",
         SOURCE,
         |_, module, receipt, typed| {
-            let graph = analyze_ownership(receipt, AnalysisLimits::default());
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let (exact, short) = limits(graph.statistics());
-            let replay = analyze_ownership(receipt, exact);
+            let replay =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(replay.completion(), GraphCompletion::Incomplete);
             assert_eq!(replay.statistics(), graph.statistics());
             assert!(replay.findings().is_empty());
@@ -79,12 +81,11 @@ fn consuming_list_transfers_the_actual_option_tag() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+                let run_raw = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+                let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
                 let (exact, short) = limits(run(AnalysisLimits::default()).statistics());
                 for cap in short {
-                    let limited = run(cap);
-                    crate::limit::assert_body_limit(&limited);
-                    assert!(limited.findings().is_empty() && limited.mir().is_none());
+                    crate::limit::assert_body_limit(&run_raw(cap));
                 }
                 let report = run(exact);
                 assert_eq!(
@@ -194,14 +195,17 @@ fn unsupported_carrier_borrow_and_unopened_sibling_keep_the_source_pending() {
                     max_entries: entries,
                     max_depth: 0,
                 };
-                let target = lower_body(receipt, module, &f.id, old).unwrap();
+                let target = lower_body(receipt, module, &f.id, old)
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(target.completion(), Completion::Incomplete);
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
                     b"xs: List<Option<string>>"
                 );
                 assert!(target.mir().is_none() && target.findings().is_empty());
-                let graph = analyze_ownership(receipt, AnalysisLimits::default());
+                let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = graph
                     .roots()
                     .iter()
@@ -236,8 +240,11 @@ fn an_ordinary_option_loop_keeps_the_reached_move_finding() {
                     .iter()
                     .find(|d| d.name.as_deref() == Some("probe"))
                     .unwrap();
-                let local = lower_body(receipt, module, &f.id, AnalysisLimits::default()).unwrap();
-                let graph = analyze_ownership(receipt, AnalysisLimits::default());
+                let local = lower_body(receipt, module, &f.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
+                let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = graph
                     .roots()
                     .iter()
@@ -299,9 +306,13 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 entries: 57_331,
                 max_depth: 12,
             };
-            crate::limit::assert_stats(typed.statistics(), pinned, "");
+            crate::limit::assert_stats(typed, pinned, "");
             let (exact, short) = limits(pinned);
-            crate::limit::assert_stats(analyze_typed(&capture, exact).statistics(), pinned, "");
+            crate::limit::assert_stats(
+                &analyze_typed(&capture, exact).expect_finished("the typed run finishes"),
+                pinned,
+                "",
+            );
             for cap in short {
                 crate::limit::assert_typed_limit(&analyze_typed(&capture, cap));
             }
@@ -313,9 +324,10 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 max_depth: 5,
             };
             let (exact, short) = limits(stats);
-            let graph = analyze_ownership(receipt, exact);
+            let graph =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            crate::limit::assert_stats(graph.statistics(), stats, "");
+            crate::limit::assert_stats(&graph, stats, "");
             assert!(graph.findings().is_empty());
             for cap in short {
                 let limited = analyze_ownership(receipt, cap);
@@ -338,10 +350,11 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                     max_depth: 0,
                 };
                 let (exact, short) = limits(stats);
-                let run = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+                let run_raw = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
+                let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
                 let report = run(exact);
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
-                crate::limit::assert_stats(report.statistics(), stats, "");
+                crate::limit::assert_stats(&report, stats, "");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 let blocker = report.blocked_at().unwrap();
                 assert_eq!(blocker.span.bytes(), b"xs: List<Option<string>>");
@@ -354,7 +367,7 @@ fn unrelated_and_unadmitted_option_lists_keep_the_first_blocker() {
                 assert_eq!(root.blocked_at().unwrap().node, blocker.node);
                 assert!(root.dependencies().is_empty() && root.ordinary_mir().is_none());
                 for cap in short {
-                    let limited = run(cap);
+                    let limited = run_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
             }
@@ -380,9 +393,13 @@ function dead(xs: List<Option<string>>): Option<bool> {
                 entries: 55_242,
                 max_depth: 12,
             };
-            crate::limit::assert_stats(typed.statistics(), pinned, "");
+            crate::limit::assert_stats(typed, pinned, "");
             let (exact, short) = limits(pinned);
-            crate::limit::assert_stats(analyze_typed(&capture, exact).statistics(), pinned, "");
+            crate::limit::assert_stats(
+                &analyze_typed(&capture, exact).expect_finished("the typed run finishes"),
+                pinned,
+                "",
+            );
             for cap in short {
                 crate::limit::assert_typed_limit(&analyze_typed(&capture, cap));
             }
@@ -507,20 +524,22 @@ fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
                     Completion::Incomplete
                 };
                 let (exact, short) = limits(targeted);
-                let run = |cap| lower_body(receipt, module, &f.id, cap).unwrap();
+                let run_raw = |cap| lower_body(receipt, module, &f.id, cap).unwrap();
+                let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
                 let target = run(exact);
                 assert_eq!(target.completion(), expected, "{source}");
-                crate::limit::assert_stats(target.statistics(), targeted, source);
+                crate::limit::assert_stats(&target, targeted, source);
                 assert!(target.mir().is_none());
                 for cap in short {
-                    let limited = run(cap);
+                    let limited = run_raw(cap);
                     crate::limit::assert_body_limit(&limited);
                 }
                 assert_pre_equality_graph_cap(receipt, pre_equality);
                 assert_old_graph_cap(receipt, old);
                 let (exact, short) = limits(whole);
-                let graph = analyze_ownership(receipt, exact);
-                crate::limit::assert_stats(graph.statistics(), whole, source);
+                let graph =
+                    analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
+                crate::limit::assert_stats(&graph, whole, source);
                 let root = graph
                     .roots()
                     .iter()
@@ -529,18 +548,7 @@ fn review_counterexamples_keep_their_outcomes_at_exact_caps() {
                 assert_eq!(root.ordinary_completion(), expected, "{source}");
                 assert!(root.ordinary_mir().is_none());
                 for cap in short {
-                    let limited = analyze_ownership(receipt, cap);
-                    crate::limit::assert_graph_limit(&limited);
-                    let key = |f: &compiler::analysis::ownership::Finding<'_>| {
-                        (f.code(), f.site.node, f.related.node)
-                    };
-                    assert!(
-                        limited
-                            .findings()
-                            .iter()
-                            .all(|f| graph.findings().iter().any(|g| key(g) == key(f)))
-                    );
-                    assert!(limited.roots().iter().all(|r| r.ordinary_mir().is_none()));
+                    crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
                 }
                 let Some(second_read) = second_read else {
                     assert_eq!(graph.completion(), GraphCompletion::Incomplete);

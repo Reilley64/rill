@@ -239,10 +239,19 @@ g_case!(
     g40_expectation_nested_callable,
     (Module, "expect (() => { return true; })();", Some(Expect))
 );
-g_case!(
-    g41_no_nested_expectation,
-    (Module, "function f(): void { expect true; }", None)
-);
+#[test]
+fn g41_no_nested_expectation() {
+    let text = "function f(): void { expect true; }";
+    let source = Snapshot::capture("synthetic://G", text.as_bytes()).unwrap();
+    let error = parse(
+        &source,
+        &lex(&source),
+        EntryPoint::Module,
+        ParseLimits::default(),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind, FailureKind::MisplacedExpectation, "{text}");
+}
 g_case!(
     g42_closed_helpers_are_ordinary_call_shapes,
     (Expression, "Ok()", Some(Call)),

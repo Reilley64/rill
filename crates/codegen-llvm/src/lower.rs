@@ -3,18 +3,19 @@ use crate::facts::{Bridge, Facts, Signature};
 use crate::mono::{self, Instance};
 use crate::syntax;
 use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
-use compiler::analysis::compilable::{CheckedBody, CompilableProgram};
+use compiler::analysis::compilable::{CheckedBody, CompilableProgram, TestProgram};
 use compiler::analysis::ownership::{
     Block, Cleanup, Mir, Operation, Place, Projection, Terminator,
 };
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::TypedReport;
-use compiler::loader::{DeclarationId, Graph};
+use compiler::loader::{DeclarationId, DeclarationKind, Graph};
 use compiler::parser::NodeId;
 use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
 use inkwell::builder::{Builder, BuilderError};
 use inkwell::context::Context;
+use inkwell::intrinsics::Intrinsic;
 use inkwell::module::{Linkage, Module as LlvmModule};
 use inkwell::targets::{
     CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine,
@@ -31,6 +32,10 @@ use std::path::Path;
 
 const STARTUP: &str = "rill_startup";
 const STARTUP_CLEANUP: &str = "rill_startup_cleanup";
+const OVERFLOW_MESSAGE: &str = "attempt to add with overflow";
+const TEST_OPERAND_I32: &str = "rill_rt_test_operand_i32";
+const LEFT_SIDE: u64 = 0;
+const RIGHT_SIDE: u64 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Body {
@@ -51,6 +56,8 @@ struct Frame<'ctx> {
     slots: BTreeMap<NodeId, Slot<'ctx>>,
     slot_types: BTreeMap<NodeId, Type>,
     substitution: Vec<Type>,
+    expectation: bool,
+    exported: Option<NodeId>,
     result: Option<PointerValue<'ctx>>,
     result_type: Option<Type>,
     condition: Option<IntValue<'ctx>>,
@@ -110,10 +117,7 @@ fn reachable<'r, 'g>(
                 pending.push(no);
                 pending.push(yes);
             }
-            Terminator::Return | Terminator::FinishStartup => {}
-            Terminator::FinishExpectation => {
-                return Err(BackendError::unsupported(block.site, "an expectation"));
-            }
+            Terminator::Return | Terminator::FinishStartup | Terminator::FinishExpectation => {}
         }
     }
     Ok(order)
@@ -189,6 +193,11 @@ fn symbol(id: &DeclarationId, substitution: &[Type]) -> String {
     )
 }
 
+enum Entry {
+    Program,
+    Tests(Vec<Body>),
+}
+
 pub(crate) fn emit_object(
     graph: &Graph,
     typed: &TypedReport<'_>,
@@ -200,10 +209,41 @@ pub(crate) fn emit_object(
     for body in program.functions() {
         bodies.insert(body_key(body), body);
     }
+    emit(graph, typed, &bodies, &Entry::Program, object)
+}
+
+pub(crate) fn emit_test_object(
+    graph: &Graph,
+    typed: &TypedReport<'_>,
+    program: &TestProgram<'_, '_>,
+    object: &Path,
+) -> Result<(), BackendError> {
+    let mut bodies = BTreeMap::new();
+    let mut order = Vec::new();
+    for expectation in program.expectations() {
+        let key = body_key(expectation.body());
+        order.push(key.clone());
+        bodies.insert(key, expectation.body());
+    }
+    for body in program.functions() {
+        bodies.insert(body_key(body), body);
+    }
+    emit(graph, typed, &bodies, &Entry::Tests(order), object)
+}
+
+fn emit(
+    graph: &Graph,
+    typed: &TypedReport<'_>,
+    bodies: &BTreeMap<Body, &CheckedBody<'_, '_>>,
+    entry: &Entry,
+    object: &Path,
+) -> Result<(), BackendError> {
     let facts = Facts::new(graph, typed);
-    let instances = mono::collect(Body::Startup, |instance| {
-        callees(graph, &facts, &bodies, instance)
-    })?;
+    let roots = match entry {
+        Entry::Program => vec![Body::Startup],
+        Entry::Tests(order) => order.clone(),
+    };
+    let instances = mono::collect(roots, |instance| callees(graph, &facts, bodies, instance))?;
 
     Target::initialize_native(&InitializationConfig::default()).map_err(BackendError::Target)?;
     let triple = TargetMachine::get_default_triple();
@@ -245,7 +285,10 @@ pub(crate) fn emit_object(
             .ok_or_else(|| BackendError::internal("an instance without a body"))?;
         emitter.lower(instance, body)?;
     }
-    emitter.define_startup_cleanup()?;
+    match entry {
+        Entry::Program => emitter.define_startup_cleanup()?,
+        Entry::Tests(order) => emitter.define_test_table(order)?,
+    }
 
     emitter
         .module
@@ -277,6 +320,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 Signature {
                     parameters: Vec::new(),
                     result: None,
+                    never: false,
+                },
+            ),
+            Body::Declaration(id) if id.kind == DeclarationKind::Expectation => (
+                symbol(id, &instance.substitution),
+                Some(Linkage::Internal),
+                Signature {
+                    parameters: Vec::new(),
+                    result: Some(Type::Primitive("bool")),
                     never: false,
                 },
             ),
@@ -377,12 +429,22 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .ok_or_else(|| BackendError::internal("an instance that was never declared"))?;
         let entry = self.context.append_basic_block(function, "entry");
         self.builder.position_at_end(entry);
+        let order = reachable(body)?;
+        let expectation = matches!(&instance.body, Body::Declaration(id) if id.kind == DeclarationKind::Expectation);
+        let exported = order.iter().find_map(|(_, block)| match &block.operation {
+            Operation::Export(place) if expectation && place.projection.is_none() => {
+                Some(place.root.node)
+            }
+            _ => None,
+        });
         let mut frame = Frame {
             function,
             entry,
             slots: BTreeMap::new(),
             slot_types: slot_types(body.mir(), &instance.substitution),
             substitution: instance.substitution.clone(),
+            expectation,
+            exported,
             result: None,
             result_type: signature.result.clone(),
             condition: None,
@@ -427,7 +489,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 },
             );
         }
-        let order = reachable(body)?;
         let blocks: BTreeMap<usize, BasicBlock<'ctx>> = order
             .iter()
             .map(|(at, _)| {
@@ -475,6 +536,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 Terminator::Return | Terminator::FinishStartup => {
                     built(self.builder.build_return(None))?;
                 }
+                Terminator::FinishExpectation if frame.expectation => {
+                    built(self.builder.build_return(None))?;
+                }
                 Terminator::FinishExpectation => {
                     return Err(BackendError::unsupported(block.site, "an expectation"));
                 }
@@ -494,6 +558,58 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         self.builder
             .position_at_end(self.context.append_basic_block(function, "entry"));
         built(self.builder.build_return(None))?;
+        Ok(())
+    }
+
+    fn define_test_table(&self, order: &[Body]) -> Result<(), BackendError> {
+        let i8 = self.context.i8_type();
+        let wrapper_type = self.context.bool_type().fn_type(&[], false);
+        let mut entries = Vec::with_capacity(order.len());
+        for (index, body) in order.iter().enumerate() {
+            let (expectation, _) = self
+                .functions
+                .get(&Instance::plain(body.clone()))
+                .cloned()
+                .ok_or_else(|| BackendError::internal("an expectation that was never declared"))?;
+            let wrapper = self.module.add_function(
+                &format!("rill.test.{index}"),
+                wrapper_type,
+                Some(Linkage::Internal),
+            );
+            wrapper.add_attribute(
+                AttributeLoc::Return,
+                self.context
+                    .create_enum_attribute(Attribute::get_named_enum_kind_id("zeroext"), 0),
+            );
+            self.builder
+                .position_at_end(self.context.append_basic_block(wrapper, "entry"));
+            let result = built(self.builder.build_alloca(i8, "result"))?;
+            built(self.builder.build_call(expectation, &[result.into()], ""))?;
+            let byte = built(self.builder.build_load(i8, result, "boolean"))?.into_int_value();
+            let flag = built(self.builder.build_int_compare(
+                IntPredicate::NE,
+                byte,
+                i8.const_zero(),
+                "flag",
+            ))?;
+            built(self.builder.build_return(Some(&flag)))?;
+            entries.push(wrapper.as_global_value().as_pointer_value());
+        }
+        let count = self.context.i64_type();
+        let count_global = self.module.add_global(count, None, "rill_test_count");
+        count_global.set_initializer(&count.const_int(order.len() as u64, false));
+        count_global.set_constant(true);
+        let table = self.module.add_global(
+            self.pointer.array_type(
+                u32::try_from(order.len()).map_err(|_| {
+                    BackendError::internal("more expectations than a table can hold")
+                })?,
+            ),
+            None,
+            "rill_tests",
+        );
+        table.set_initializer(&self.pointer.const_array(&entries));
+        table.set_constant(true);
         Ok(())
     }
 
@@ -580,12 +696,17 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         self.store_owned_literal(slot.ptr, &bytes)?;
                     }
                     Repr::Int(bits) => {
-                        let value = self.facts.integer(module, site.node)?.ok_or_else(|| {
-                            BackendError::unsupported(
-                                site,
-                                "an initialization other than an integer literal",
-                            )
-                        })?;
+                        let value = match self.facts.integer(module, site.node)? {
+                            Some(value) => value,
+                            None => u64::from(self.facts.boolean(module, site.node)?.ok_or_else(
+                                || {
+                                    BackendError::unsupported(
+                                        site,
+                                        "an initialization other than an integer or a boolean literal",
+                                    )
+                                },
+                            )?),
+                        };
                         let ty = self.int(bits);
                         built(
                             self.builder
@@ -705,23 +826,93 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             Operation::Panic { message } => {
                 let message = self.place(frame, message, site)?;
                 let (pointer, length) = self.load_view(message.ptr)?;
-                let function = self.runtime(
-                    "rill_rt_panic",
-                    self.context
-                        .void_type()
-                        .fn_type(&[self.pointer.into(), self.word.into()], false),
-                );
-                function.add_attribute(
-                    AttributeLoc::Function,
-                    self.context
-                        .create_enum_attribute(Attribute::get_named_enum_kind_id("noreturn"), 0),
-                );
-                built(
-                    self.builder
-                        .build_call(function, &[pointer.into(), length.into()], ""),
-                )?;
-                built(self.builder.build_unreachable())?;
+                self.panic_with(pointer, length)?;
                 return Ok(Flow::Diverged);
+            }
+            Operation::CheckedI32Add { left, right, into } => {
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                let add = Intrinsic::find("llvm.sadd.with.overflow")
+                    .and_then(|intrinsic| intrinsic.get_declaration(&self.module, &[i32.into()]))
+                    .ok_or_else(|| BackendError::internal("no checked addition intrinsic"))?;
+                let ValueKind::Basic(pair) = built(self.builder.build_call(
+                    add,
+                    &[left.into(), right.into()],
+                    "checked",
+                ))?
+                .try_as_basic_value() else {
+                    return Err(BackendError::internal(
+                        "a checked addition returned no pair",
+                    ));
+                };
+                let pair = pair.into_struct_value();
+                let sum = built(self.builder.build_extract_value(pair, 0, "sum"))?;
+                let overflowed = built(self.builder.build_extract_value(pair, 1, "overflowed"))?;
+                let overflow = self
+                    .context
+                    .append_basic_block(frame.function, "add.overflow");
+                let fits = self.context.append_basic_block(frame.function, "add.fits");
+                built(self.builder.build_conditional_branch(
+                    overflowed.into_int_value(),
+                    overflow,
+                    fits,
+                ))?;
+                self.builder.position_at_end(overflow);
+                let message = OVERFLOW_MESSAGE.as_bytes();
+                let pointer = self.literal(message);
+                let length = self.word.const_int(message.len() as u64, false);
+                self.panic_with(pointer, length)?;
+                self.builder.position_at_end(fits);
+                built(self.builder.build_store(into.ptr, sum))?;
+            }
+            Operation::EqualI32 { left, right, into } => {
+                let reports = frame.exported == Some(into.root.node) && into.projection.is_none();
+                let (left, right, into) = (
+                    self.place(frame, left, site)?,
+                    self.place(frame, right, site)?,
+                    self.place(frame, into, site)?,
+                );
+                let i32 = self.context.i32_type();
+                let left = built(self.builder.build_load(i32, left.ptr, "left"))?;
+                let right = built(self.builder.build_load(i32, right.ptr, "right"))?;
+                if reports {
+                    let side = |side: u64| self.context.i32_type().const_int(side, false);
+                    let report = self.context.void_type().fn_type(
+                        &[
+                            self.context.i32_type().into(),
+                            self.context.i32_type().into(),
+                        ],
+                        false,
+                    );
+                    self.call_runtime(
+                        TEST_OPERAND_I32,
+                        report,
+                        &[side(LEFT_SIDE).into(), left.into()],
+                    )?;
+                    self.call_runtime(
+                        TEST_OPERAND_I32,
+                        report,
+                        &[side(RIGHT_SIDE).into(), right.into()],
+                    )?;
+                }
+                let equal = built(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    left.into_int_value(),
+                    right.into_int_value(),
+                    "equal",
+                ))?;
+                let byte = built(self.builder.build_int_z_extend(
+                    equal,
+                    self.context.i8_type(),
+                    "boolean",
+                ))?;
+                built(self.builder.build_store(into.ptr, byte))?;
             }
             Operation::Drop(place) => self.drop_place(frame, place, site)?,
             Operation::Cleanup(actions) => {
@@ -782,6 +973,30 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             }
         }
         Ok(Flow::Continue)
+    }
+
+    fn panic_with(
+        &self,
+        pointer: PointerValue<'ctx>,
+        length: IntValue<'ctx>,
+    ) -> Result<(), BackendError> {
+        let function = self.runtime(
+            "rill_rt_panic",
+            self.context
+                .void_type()
+                .fn_type(&[self.pointer.into(), self.word.into()], false),
+        );
+        function.add_attribute(
+            AttributeLoc::Function,
+            self.context
+                .create_enum_attribute(Attribute::get_named_enum_kind_id("noreturn"), 0),
+        );
+        built(
+            self.builder
+                .build_call(function, &[pointer.into(), length.into()], ""),
+        )?;
+        built(self.builder.build_unreachable())?;
+        Ok(())
     }
 
     fn take_payload(

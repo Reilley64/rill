@@ -3,8 +3,8 @@ use super::*;
 use compiler::analysis::Statistics;
 use compiler::analysis::compilable::capability::Shape;
 use compiler::analysis::compilable::{
-    Blocker, CheckedBody, Compilability, CompilableProgram, ProgramAnalysis, UNSUPPORTED_SHAPE,
-    compilable_program,
+    Blocker, CheckedBody, Compilability, CompilableProgram, ProgramAnalysis, TestCompilability,
+    UNSUPPORTED_SHAPE, compilable_program, compilable_tests,
 };
 use compiler::analysis::ownership::{
     DependencyContract, ElementDisposal, GraphCompletion, GraphReport, analyze_ownership,
@@ -48,7 +48,8 @@ fn check(
             verify(
                 graph,
                 typed,
-                &analyze_ownership(receipt, AnalysisLimits::default()),
+                &analyze_ownership(receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes"),
             );
         },
     );
@@ -69,7 +70,7 @@ fn blocked<'r, 'g>(result: Compilability<'r, 'g>) -> Blocker<'r, 'g> {
     }
 }
 
-fn assert_no_source_finding<'g>(graph: &'g loader::Graph, typed: &TypedReport<'g>) {
+pub(super) fn assert_no_source_finding<'g>(graph: &'g loader::Graph, typed: &TypedReport<'g>) {
     assert!(
         matches!(
             typed.completion(),
@@ -486,7 +487,8 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
             if request.test_mode {
                 return;
             }
-            let full = analyze_ownership(receipt, AnalysisLimits::default());
+            let full = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let stats = full.statistics();
             compilable(rule(graph, typed, &full));
             let exact = AnalysisLimits {
@@ -494,7 +496,11 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            compilable(rule(graph, typed, &analyze_ownership(receipt, exact)));
+            compilable(rule(
+                graph,
+                typed,
+                &analyze_ownership(receipt, exact).expect_finished("the ownership run finishes"),
+            ));
             for short in [
                 AnalysisLimits {
                     max_work: stats.work - 1,
@@ -511,11 +517,12 @@ fn a_graph_resource_limit_blocks_as_itself_on_every_axis() {
             ] {
                 let limited = analyze_ownership(receipt, short);
                 crate::limit::assert_graph_limit(&limited);
-                let Blocker::ResourceLimit { statistics } = blocked(rule(graph, typed, &limited))
+                let Blocker::ResourceLimit { statistics } =
+                    blocked(ProgramAnalysis::new(graph, typed, short).compilability())
                 else {
                     panic!("expected ResourceLimit")
                 };
-                assert_eq!(statistics, limited.statistics());
+                assert_eq!(statistics, limited.as_limited().unwrap().statistics());
             }
         },
     );
@@ -526,7 +533,7 @@ enum Verdict<'a> {
     Compilable,
     Incomplete(&'a [u8]),
     SourceRejected(&'a [(&'a str, &'a [u8])]),
-    TypedRejected(&'a [(Option<&'a str>, &'a [u8])]),
+    TypedRejected(&'a [(&'a str, &'a [u8])]),
 }
 
 #[derive(Debug)]
@@ -534,7 +541,7 @@ enum Outcome {
     Compilable(Statistics),
     Incomplete(Vec<u8>),
     SourceRejected(Vec<(&'static str, Vec<u8>)>),
-    TypedRejected(Vec<(Option<&'static str>, Vec<u8>)>),
+    TypedRejected(Vec<(&'static str, Vec<u8>)>),
     ResourceLimit(Statistics),
     Other(String),
 }
@@ -561,6 +568,13 @@ fn outcome(result: Compilability<'_, '_>) -> Outcome {
             Outcome::ResourceLimit(statistics)
         }
         other => Outcome::Other(format!("{other:?}")),
+    }
+}
+
+fn test_outcome(result: TestCompilability<'_, '_>) -> Outcome {
+    match result {
+        TestCompilability::Testable(program) => Outcome::Compilable(program.statistics()),
+        TestCompilability::Blocked(blocker) => outcome(Compilability::Blocked(blocker)),
     }
 }
 
@@ -658,9 +672,36 @@ fn assert_rule_cost(
         if matches!(verdict, Verdict::Incomplete(_)) {
             assert_no_source_finding(graph, typed);
         }
-        let report = analyze_ownership(receipt, AnalysisLimits::default());
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         assert_cost(
             |limits| outcome(compilable_program(graph, typed, &report, limits)),
+            verdict,
+            cost,
+            old,
+        );
+    });
+}
+
+fn assert_test_rule_cost(
+    test: &str,
+    program: &str,
+    verdict: Verdict<'_>,
+    cost: (usize, usize),
+    old: Option<(usize, usize)>,
+) {
+    let main = format!("{}\n{program}", super::IMPORTS);
+    fixture_with_main(test, &main, &[""], |_, request, graph, receipt, typed| {
+        if request.test_mode {
+            return;
+        }
+        if matches!(verdict, Verdict::Incomplete(_)) {
+            assert_no_source_finding(graph, typed);
+        }
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
+        assert_cost(
+            |limits| test_outcome(compilable_tests(graph, typed, &report, limits)),
             verdict,
             cost,
             old,
@@ -678,7 +719,8 @@ fn assert_typed_rule_cost(
     installed(test, |request| {
         fs::write(&request.entry, program).unwrap();
         let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(typed.receipt().is_none());
         if matches!(verdict, Verdict::Incomplete(_)) {
             assert_no_source_finding(&graph, &typed);
@@ -715,6 +757,28 @@ fn the_rule_meters_the_acceptance_program_exactly() {
 }
 
 #[test]
+fn the_test_mode_meters_a_testable_program_exactly() {
+    assert_test_rule_cost(
+        "compilable::the_test_mode_meters_a_testable_program_exactly",
+        "function one(): i32 { return 1i32; }\nexpect one() == 1i32;\n",
+        Verdict::Compilable,
+        (15671, 363),
+        None,
+    );
+}
+
+#[test]
+fn the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly() {
+    assert_test_rule_cost(
+        "compilable::the_test_mode_meters_a_program_blocked_at_an_unsupported_function_exactly",
+        "function minus(a: i32, b: i32): i32 { return a - b; }\nexpect minus(3i32, 1i32) == 2i32;\n",
+        Verdict::Incomplete(b"a - b"),
+        (13389, 322),
+        None,
+    );
+}
+
+#[test]
 fn the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly() {
     assert_rule_cost(
         "compilable::the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly",
@@ -722,6 +786,83 @@ fn the_rule_meters_a_program_blocked_at_an_unadmitted_generic_instance_exactly()
         Verdict::Incomplete(b"keep(&mut s)"),
         (15646, 390),
         Some((15592, 367)),
+    );
+}
+
+const ADD: &str = "function add(a: i32, b: i32): i32 { return a + b; }\n";
+const AGAIN: &str = "function again(n: i32): i32 { return again(n); }\nlet v = again(1);\n";
+const AGAIN_GROUPED: &str =
+    "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n";
+const EVEN_ODD: &str = "function even(n: i32): i32 { return odd(n); }
+function odd(n: i32): i32 { return even(n); }
+let v = even(1);
+";
+const SHARED: &str =
+    "function leaf(): void {}\nfunction middle(): void { leaf(); }\nleaf();\nmiddle();\n";
+
+#[test]
+fn the_rule_meters_a_checked_i32_program_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_checked_i32_program_exactly",
+        &format!("{ADD}let ok = add(2, 3) == 5;\n"),
+        Verdict::Compilable,
+        (15429, 379),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_bool_result_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_bool_result_exactly",
+        "function yes(): bool { return true; }\nlet v = yes();\n",
+        Verdict::Compilable,
+        (15377, 358),
+        Some((15355, 346)),
+    );
+}
+
+#[test]
+fn the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_self_recursive_program_blocked_at_its_call_exactly",
+        AGAIN,
+        Verdict::Incomplete(b"again(n)"),
+        (15847, 538),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_grouped_self_recursive_program_blocked_at_its_call_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_grouped_self_recursive_program_blocked_at_its_call_exactly",
+        AGAIN_GROUPED,
+        Verdict::Incomplete(b"again(n)"),
+        (15853, 541),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_mutually_recursive_program_blocked_at_the_closing_call_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_mutually_recursive_program_blocked_at_the_closing_call_exactly",
+        EVEN_ODD,
+        Verdict::Incomplete(b"even(n)"),
+        (16261, 563),
+        None,
+    );
+}
+
+#[test]
+fn the_rule_meters_a_body_called_from_two_bodies_exactly() {
+    assert_rule_cost(
+        "compilable::the_rule_meters_a_body_called_from_two_bodies_exactly",
+        SHARED,
+        Verdict::Compilable,
+        (16216, 545),
+        Some((15768, 373)),
     );
 }
 
@@ -741,7 +882,7 @@ fn the_rule_meters_a_typed_rejected_program_exactly() {
     assert_typed_rule_cost(
         "compilable::the_rule_meters_a_typed_rejected_program_exactly",
         "function f(): bool { return 1i32; }\nfunction g(): bool { return 2i32; }\n",
-        Verdict::TypedRejected(&[(Some("R0100"), b"1i32"), (Some("R0100"), b"2i32")]),
+        Verdict::TypedRejected(&[("R0100", b"1i32"), ("R0100", b"2i32")]),
         (92, 2),
         Some((36, 2)),
     );
@@ -752,17 +893,11 @@ fn the_rule_meters_a_program_with_a_closed_err_registration_exactly() {
     assert_typed_rule_cost(
         "compilable::the_rule_meters_a_program_with_a_closed_err_registration_exactly",
         CLOSED_ERR,
-        Verdict::TypedRejected(&[
-            (
-                None,
-                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-            (
-                None,
-                b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
-            ),
-        ]),
-        (974, 2),
+        Verdict::TypedRejected(&[(
+            "R0503",
+            b"implement<T> Build<T, Local>(e: Local): Result<T, Local>",
+        )]),
+        (933, 1),
         None,
     );
 }
@@ -796,7 +931,7 @@ fn analysis_of_graph(
     installed(test, |request| {
         fs::write(&request.entry, program).unwrap();
         let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, limits);
+        let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
         let analysis = ProgramAnalysis::new(&graph, &typed, limits);
         verify(&graph, &typed, analysis.compilability());
     });
@@ -884,10 +1019,7 @@ fn a_typed_finding_blocks_as_a_located_typed_rejection() {
                 .iter()
                 .map(|finding| (finding.code, finding.site.span.bytes()))
                 .collect();
-            assert_eq!(
-                found,
-                [(Some("R0100"), &b"1i32"[..]), (Some("R0100"), &b"2i32"[..])]
-            );
+            assert_eq!(found, [("R0100", &b"1i32"[..]), ("R0100", &b"2i32"[..])]);
         },
     );
 }
@@ -922,7 +1054,7 @@ fn typed_rejection_with_unfinished_typed_analysis(test: &str, program: &str, spa
             .iter()
             .map(|finding| (finding.code, finding.site.span.bytes()))
             .collect();
-        let wanted: Vec<_> = spans.iter().map(|span| (Some("R0100"), *span)).collect();
+        let wanted: Vec<_> = spans.iter().map(|span| ("R0100", *span)).collect();
         assert_eq!(found, wanted);
     });
 }
@@ -966,26 +1098,6 @@ fn a_mismatched_let_blocks_as_a_typed_rejection_although_typed_analysis_cannot_f
 }
 
 #[test]
-fn a_typed_resource_limit_blocks_as_itself_with_the_typed_statistics() {
-    let tight = AnalysisLimits {
-        max_work: 10,
-        ..AnalysisLimits::default()
-    };
-    analysis(
-        "compilable::a_typed_resource_limit_blocks_as_itself_with_the_typed_statistics",
-        "let ok = true;\n",
-        tight,
-        |typed, result| {
-            assert_eq!(typed.completion(), TypedCompletion::ResourceLimit);
-            let Blocker::ResourceLimit { statistics } = blocked(result) else {
-                panic!("expected ResourceLimit")
-            };
-            assert_eq!(statistics, typed.statistics());
-        },
-    );
-}
-
-#[test]
 fn hello_world_is_compilable_with_the_log_body_among_its_functions_in_both_modes() {
     installed(
         "compilable::hello_world_is_compilable_with_the_log_body_among_its_functions_in_both_modes",
@@ -1002,7 +1114,8 @@ fn hello_world_is_compilable_with_the_log_body_among_its_functions_in_both_modes
                     };
                     let graph = loader::load_installed(request).unwrap();
                     let limits = AnalysisLimits::default();
-                    let typed = analyze_typed(&graph, limits);
+                    let typed =
+                        analyze_typed(&graph, limits).expect_finished("the typed run finishes");
                     assert!(typed.receipt().is_some());
                     let analysis = ProgramAnalysis::new(&graph, &typed, limits);
                     let program = compilable(analysis.compilability());
@@ -1220,7 +1333,8 @@ fn the_acceptance_program_is_compilable_in_both_load_modes_and_names_what_it_use
         &main,
         &[""],
         |_, _, graph, receipt, typed| {
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let program = compilable(rule(graph, typed, &report));
             assert_eq!(program.startup().site().module.path, "main.rill");
             let functions: Vec<_> = program
@@ -1329,7 +1443,8 @@ fn assert_helper_refusal_names(test: &str, program: &str, names: &str) {
     installed(&format!("compilable::{test}"), |request| {
         fs::write(&request.entry, program).unwrap();
         let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assert_no_source_finding(&graph, &typed);
         }))
@@ -1457,3 +1572,98 @@ fn the_unsupported_shape_helper_refuses_a_program_that_uses_a_value_after_it_mov
         "import std::log;\nlet s = \"a\";\nlog(s);\nlog(s);\n",
     );
 }
+
+macro_rules! refused_scalar {
+    ($test:ident, $program:expr, $site:expr, $cost:expr, $old:expr) => {
+        #[test]
+        fn $test() {
+            assert_rule_cost(
+                concat!("compilable::", stringify!($test)),
+                $program,
+                Verdict::Incomplete($site),
+                $cost,
+                $old,
+            );
+        }
+    };
+}
+
+refused_scalar!(
+    the_rule_blocks_subtraction_at_its_site_exactly,
+    "function minus(a: i32, b: i32): i32 { return a - b; }\nlet n = minus(3, 1);\n",
+    b"a - b",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_grouped_subtraction_at_its_site_exactly,
+    "function minus(a: i32, b: i32): i32 { return (((a - b))); }\nlet n = minus(3, 1);\n",
+    b"a - b",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_negation_at_its_site_exactly,
+    "function neg(a: i32): i32 { return -a; }\nlet n = neg(3);\n",
+    b"-a",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_match_on_a_number_at_its_site_exactly,
+    "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
+    b"match (a) { 1 => 2, _ => 3 }",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_if_on_a_named_bool_at_its_site_exactly,
+    "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (ok) { ready(&\"x\"); }\n",
+    b"ok",
+    (15355, 360),
+    Some((15340, 354))
+);
+
+refused_scalar!(
+    the_rule_blocks_if_on_a_grouped_named_bool_at_its_site_exactly,
+    "function ready(text: &string): void {}\nlet ok = 1i32 == 1i32;\nif (((ok))) { ready(&\"x\"); }\n",
+    b"ok",
+    (15359, 362),
+    Some((15344, 356))
+);
+
+refused_scalar!(
+    the_rule_blocks_equality_of_bools_at_its_site_exactly,
+    "let v = true == true;\n",
+    b"true == true",
+    (12993, 317),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_grouped_equality_of_bools_at_its_site_exactly,
+    "let v = (((true == true)));\n",
+    b"true == true",
+    (12993, 317),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_equality_of_bool_results_at_its_site_exactly,
+    "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
+    b"yes() == yes()",
+    (13103, 319),
+    None
+);
+
+refused_scalar!(
+    the_rule_blocks_a_sum_of_a_field_and_a_literal_at_its_site_exactly,
+    "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
+    b"pair.left + 1i32",
+    (13103, 319),
+    None
+);

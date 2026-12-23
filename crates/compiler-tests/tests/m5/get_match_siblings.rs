@@ -129,7 +129,9 @@ fn unadmitted_siblings_keep_their_parent_caps_and_blockers() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some(sibling.root));
             let owner = declaration.map_or(BodyOwner::Startup, |d| BodyOwner::Declaration(&d.id));
-            let report = lower_root(receipt, module, owner, AnalysisLimits::default()).unwrap();
+            let report = lower_root(receipt, module, owner, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(
                 report.completion(),
                 Completion::Incomplete,

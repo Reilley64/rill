@@ -68,7 +68,29 @@ impl DiagnosticKind {
             | Self::InvalidEscape
             | Self::ForbiddenControl
             | Self::CharacterScalarCount => "R0002",
-            _ => "R0001",
+            Self::InvalidUtf8 { .. }
+            | Self::InvalidScalar
+            | Self::UnclosedComment
+            | Self::UnclosedLiteral
+            | Self::UnclosedTemplate
+            | Self::UnclosedHole
+            | Self::ForbiddenCommentControl => "R0001",
+        }
+    }
+
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::InvalidUtf8 { .. } => "the source is not valid UTF-8",
+            Self::InvalidScalar => "this character is not allowed in source",
+            Self::UnclosedComment => "this comment is not closed",
+            Self::UnclosedLiteral => "this literal is not closed",
+            Self::UnclosedTemplate => "this template is not closed",
+            Self::UnclosedHole => "this template hole is not closed",
+            Self::InvalidNumber => "this number is not valid",
+            Self::InvalidEscape => "this escape sequence is not valid",
+            Self::ForbiddenControl => "a control character is not allowed in a literal",
+            Self::ForbiddenCommentControl => "a control character is not allowed in a comment",
+            Self::CharacterScalarCount => "a character literal must hold exactly one scalar value",
         }
     }
 }

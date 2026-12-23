@@ -1,0 +1,121 @@
+---
+title: "One rill test run: the test program and the driver"
+---
+stateDiagram-v2
+  direction LR
+  state "Legend" as legend {
+    lg0: Breaks StatusSummaryAndRecordsAgree or SuccessOnlyWhenEveryExpectationPassed
+    lg1: Path to the StatusSummaryAndRecordsAgree or SuccessOnlyWhenEveryExpectationPassed bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  state "At the same time" as all {
+    state "Test program" as r0 {
+      s0: Not started
+      s1: Started: startup skipped
+      s2: Evaluating expectation 1
+      s3: Ended by a panic (status 101), nothing cleaned
+      s4: Expectation 1 is false: temporaries live, nothing sent
+      s5: Expectation 1 is true: temporaries live, nothing sent
+      s6: Expectation 1 is false: temporaries cleaned, result not yet sent
+      s7: Expectation 1 is true: temporaries cleaned, result not yet sent
+      s8: Expectation 1 done
+      s9: Evaluating expectation 2
+      s10: Expectation 2 is false: temporaries live, nothing sent
+      s11: Expectation 2 is true: temporaries live, nothing sent
+      s12: Expectation 2 is false: temporaries cleaned, result not yet sent
+      s13: Expectation 2 is true: temporaries cleaned, result not yet sent
+      s14: Expectation 2 done
+      s15: Summary sent
+      s16: Exited with status 0
+      [*] --> s0
+      s0 --> s1: the test program starts, startup is skipped [when Building the test program]
+      s1 --> s2: expectation 1 starts
+      s2 --> s3: a panic begins
+      s2 --> s4: the expression is false
+      s2 --> s5: the expression is true
+      s4 --> s6: the temporaries are cleaned up
+      s5 --> s7: the temporaries are cleaned up
+      s6 --> s8: the program sends one failure
+      s7 --> s8: the program sends a pass
+      s8 --> s9: expectation 2 starts
+      s9 --> s3: a panic begins
+      s9 --> s10: the expression is false
+      s9 --> s11: the expression is true
+      s10 --> s12: the temporaries are cleaned up
+      s11 --> s13: the temporaries are cleaned up
+      s12 --> s14: the program sends one failure
+      s13 --> s14: the program sends a pass
+      s14 --> s15: the program sends its summary
+      s15 --> s16: the program exits with status 0
+    }
+    --
+    state "Driver" as r1 {
+      s17: Checking the arguments
+      s18: Checking the source
+      s19: Building the test program
+      s20: Reading#59; report: no result
+      s21: Exit 1: the run ended early#59; report: no result#59; counts: 0 evaluated, 0 passed, 0 failed
+      s22: Reading#59; report: 1 failed
+      s23: Reading#59; report: 1 passed
+      s24: Exit 1: the run ended early#59; report: 1 failed#59; counts: 1 evaluated, 0 passed, 1 failed
+      s25: Exit 1: the run ended early#59; report: 1 passed#59; counts: 1 evaluated, 1 passed, 0 failed
+      s26: Reading#59; report: 1 failed, 2 failed
+      s27: Reading#59; report: 1 failed, 2 passed
+      s28: Reading#59; report: 1 passed, 2 failed
+      s29: Reading#59; report: 1 passed, 2 passed
+      s30: Reading#59; report: 1 failed, 2 failed, summary read
+      s31: Reading#59; report: 1 failed, 2 passed, summary read
+      s32: Reading#59; report: 1 passed, 2 failed, summary read
+      s33: Reading#59; report: 1 passed, 2 passed, summary read
+      s34: Exit 0: an expectation was false#59; report: 1 failed, 2 failed#59; counts: 2 evaluated, 0 passed, 2 failed
+      s35: Exit 0: an expectation was false#59; report: 1 failed, 2 passed#59; counts: 2 evaluated, 1 passed, 1 failed
+      s36: Exit 0: an expectation was false#59; report: 1 passed, 2 failed#59; counts: 2 evaluated, 1 passed, 1 failed
+      s37: Exit 0: every expectation ran and passed#59; report: 1 passed, 2 passed#59; counts: 2 evaluated, 2 passed, 0 failed
+      [*] --> s17
+      s17 --> s18: the arguments are valid
+      s18 --> s19: the check passes
+      s19 --> s20: the test program starts, startup is skipped
+      s20 --> s21: the pipe closes before the summary, the program ended with status 101 [when Ended by a panic (status 101), nothing cleaned]
+      s20 --> s22: the driver reads a failure [unless Evaluating expectation 1 or Expectation 1 is false: temporaries cleaned, result not yet sent or Expectation 1 is false: temporaries live, nothing sent or Expectation 1 is true: temporaries cleaned, result not yet sent or Expectation 1 is true: temporaries live, nothing sent or Started: startup skipped]
+      s20 --> s23: the driver reads a pass [unless Evaluating expectation 1 or Expectation 1 is false: temporaries cleaned, result not yet sent or Expectation 1 is false: temporaries live, nothing sent or Expectation 1 is true: temporaries cleaned, result not yet sent or Expectation 1 is true: temporaries live, nothing sent or Started: startup skipped]
+      s22 --> s24: the pipe closes before the summary, the program ended with status 101 [when Ended by a panic (status 101), nothing cleaned]
+      s23 --> s25: the pipe closes before the summary, the program ended with status 101 [when Ended by a panic (status 101), nothing cleaned]
+      s22 --> s26: the driver reads a failure [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s22 --> s27: the driver reads a pass [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s23 --> s28: the driver reads a failure [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s23 --> s29: the driver reads a pass [when Exited with status 0 or Expectation 2 done or Summary sent]
+      s26 --> s30: the driver reads the summary [unless Expectation 2 done]
+      s27 --> s31: the driver reads the summary [unless Expectation 2 done]
+      s28 --> s32: the driver reads the summary [unless Expectation 2 done]
+      s29 --> s33: the driver reads the summary [unless Expectation 2 done]
+      s30 --> s34: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s31 --> s35: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s32 --> s36: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+      s33 --> s37: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+    }
+  }
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s5 bugPath
+  class s7 bugPath
+  class s8 bugPath
+  class s9 bugPath
+  class s10 bugPath
+  class s12 bugPath
+  class s14 bugPath
+  class s15 bugPath
+  class s16 bugPath
+  class s17 bugPath
+  class s18 bugPath
+  class s19 bugPath
+  class s20 bugPath
+  class s23 bugPath
+  class s28 bugPath
+  class s32 bugPath
+  class s34 breaks
+  class s35 breaks
+  class s36 breaks
+  class s36 bugPath

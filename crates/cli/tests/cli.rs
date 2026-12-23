@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 const OPERATIONS: [&str; 4] = ["build", "check", "run", "test"];
 #[cfg(feature = "llvm")]
-const UNAVAILABLE: [&str; 1] = ["test"];
+const UNAVAILABLE: [&str; 0] = [];
 #[cfg(not(feature = "llvm"))]
 const UNAVAILABLE: [&str; 3] = ["build", "run", "test"];
 #[cfg(feature = "llvm")]
@@ -19,17 +19,23 @@ fn rill(args: &[&str]) -> Output {
         .expect("run the rill executable")
 }
 
-fn assert_failure(output: &Output, message: &str) {
+fn assert_failure_coded(output: &Output, code: &str, message: &str) {
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
     let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 error message");
-    assert!(stderr.starts_with("rill: "), "{stderr}");
+    assert!(stderr.starts_with(&format!("error[{code}]: ")), "{stderr}");
+    assert!(!stderr.contains(" --> "), "{stderr}");
     assert!(stderr.contains(message), "{stderr}");
 }
 
+fn assert_failure(output: &Output, message: &str) {
+    assert_failure_coded(output, "R0603", message);
+}
+
 fn assert_unavailable(output: &Output, command: &str) {
-    assert_failure(
+    assert_failure_coded(
         output,
+        "R0602",
         &format!("'{command}' is not implemented in this scaffold"),
     );
     assert!(
@@ -54,6 +60,21 @@ fn help_is_real_and_describes_scaffold_status() {
         assert!(help.contains("do not open\nentry paths"));
         assert!(help.contains("check exits 0 for a compilable program, 1 for a"));
     }
+}
+
+#[test]
+fn help_names_every_code_a_driver_message_prints_in_one_paragraph() {
+    let output = rill(&["--help"]);
+    let help = std::str::from_utf8(&output.stdout).expect("UTF-8 help");
+    let paragraph = "\
+A driver message prints as error[R0603] (an invalid invocation), error[R0604]
+(an input, artifact or report that cannot be read or written), error[R0602]
+(an unavailable command or toolchain) or error[R9000] (an internal tool
+failure, status 3), followed by the message and no location. A limit that
+stops analysis prints a rill: analysis is incomplete line with status 3 and no
+code.
+";
+    assert_eq!(help.matches(paragraph).count(), 1, "{help}");
 }
 
 #[test]
@@ -153,7 +174,13 @@ fn extra_arguments_and_unsupported_options_are_rejected() {
     }
     for command in OPERATIONS {
         for option in ["--unknown", "--help", "--report-format", "-"] {
-            assert_failure(&rill(&[command, option]), "options are not supported");
+            let message =
+                if cfg!(feature = "llvm") && command == "test" && option == "--report-format" {
+                    "--report-format expects a value"
+                } else {
+                    "options are not supported"
+                };
+            assert_failure(&rill(&[command, option]), message);
         }
     }
     assert_failure(&rill(&["lsp", "extra"]), "lsp does not accept arguments");

@@ -67,8 +67,8 @@ fn generic_body_checks_its_rigid_parameter_without_concrete_callers() {
     let fixture = Fixture::new("function identity<T = i32>(x: T): T { let y = x; return y; }");
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -123,8 +123,8 @@ fn standalone_call_infers_bool_before_the_i32_default() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -163,8 +163,10 @@ fn a_ready_written_default_can_supply_width_but_no_numeric_default_is_invented()
         let fixture = Fixture::new(&format!("{declaration} let inferred = identity(2);"));
         let graph = fixture.load();
         let limits = AnalysisLimits::default();
-        let ordinary = analyze_ordinary(&graph, limits);
-        let report = analyze_generics(&ordinary, limits);
+        let ordinary =
+            analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+        let report =
+            analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
         let module = graph
             .modules()
             .iter()
@@ -208,8 +210,8 @@ fn a_fixed_outer_parent_admits_variant_without_changing_a_free_slot() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let input = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&input, limits);
+    let input = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&input, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -247,8 +249,8 @@ fn a_default_cannot_repair_conflicting_exact_input_anchors() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -283,8 +285,8 @@ fn ordinary_source_context_needs_all_viable_alternatives_to_agree() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -330,8 +332,8 @@ fn ordinary_tuple_context_commits_category_then_filters_written_arity() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -389,8 +391,8 @@ fn borrowed_pattern_projects_callback_input_before_inferring_selected_output() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -446,8 +448,8 @@ fn only_a_free_selected_output_can_use_context_or_a_written_default() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -494,8 +496,8 @@ fn a_family_input_default_supplies_width_without_becoming_an_explicit_filter() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -537,8 +539,8 @@ fn each_tuple_callback_uses_its_own_written_path() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -586,8 +588,8 @@ fn nested_tuple_callbacks_get_the_contract_at_each_committed_path() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -626,8 +628,8 @@ fn a_typed_tuple_sibling_anchors_the_nested_callback_parameter() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -661,8 +663,8 @@ fn nested_tuple_arity_filters_only_after_category_agrees() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -717,7 +719,7 @@ fn a_bad_nested_tuple_cannot_become_a_typed_input_under_exhaustion_or_projection
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
     let module = graph
         .modules()
         .iter()
@@ -729,7 +731,7 @@ fn a_bad_nested_tuple_cannot_become_a_typed_input_under_exhaustion_or_projection
         .iter()
         .position(|n| n.kind == NodeKind::Call)
         .unwrap();
-    let report = analyze_generics(&ordinary, limits);
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let call = report.ordinary_call(module, node).unwrap().unwrap();
     assert!(call.inputs[0].is_none() && call.outcome.is_none() && call.goal.is_none());
     assert!(
@@ -746,7 +748,8 @@ fn a_bad_nested_tuple_cannot_become_a_typed_input_under_exhaustion_or_projection
                 max_entries,
                 ..limits
             },
-        );
+        )
+        .expect_finished("the generics run finishes");
         assert!(
             !report
                 .findings()
@@ -766,8 +769,8 @@ fn read_only_invocation_inside_a_projected_arrow_keeps_the_premise() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     assert!(
         !report
             .findings()
@@ -793,8 +796,8 @@ fn conflicting_nested_callback_receivers_cannot_supply_a_parameter() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -824,8 +827,8 @@ fn a_symbolic_call_requires_one_winner_across_its_whole_input_domain() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -871,8 +874,8 @@ fn arrow_contract_diagnostics_retain_the_hypothetical_premise() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     assert!(report.findings().is_empty(), "{:?}", report.findings());
     for kind in [
         ScalarFindingKind::TypeMismatch,
@@ -899,8 +902,8 @@ fn a_contextual_family_value_ranks_inputs_then_compares_the_result() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -941,8 +944,8 @@ fn a_written_exact_output_assumption_can_cover_an_equivalent_unfiltered_call() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -992,8 +995,8 @@ fn an_output_argument_checks_but_does_not_filter_the_winning_header() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -1035,8 +1038,8 @@ fn a_contextual_literal_rejection_keeps_its_ordinary_premise() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     assert!(report.findings().is_empty());
     assert!(
         report
@@ -1056,8 +1059,8 @@ fn an_implementation_body_keeps_rigid_local_facts_without_admission() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -1100,8 +1103,8 @@ fn an_unadmitted_family_cannot_supply_a_checked_call() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -1132,15 +1135,17 @@ fn resource_limit_publishes_no_conditional_finding() {
          let wrong = visit([[true]]);",
     );
     let graph = fixture.load();
-    let ordinary = analyze_ordinary(&graph, AnalysisLimits::default());
-    let report = analyze_generics(&ordinary, AnalysisLimits::default());
+    let ordinary = analyze_ordinary(&graph, AnalysisLimits::default())
+        .expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, AnalysisLimits::default())
+        .expect_finished("the generics run finishes");
     let stats = report.statistics();
     let exact = AnalysisLimits {
         max_work: stats.work,
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    let replay = analyze_generics(&ordinary, exact);
+    let replay = analyze_generics(&ordinary, exact).expect_finished("the generics run finishes");
     assert_eq!(replay.statistics(), stats);
     assert!(!replay.conditional_findings().is_empty());
 
@@ -1183,8 +1188,10 @@ fn only_an_ancestor_blocked_before_finalization_withholds_a_context_finding() {
         let fixture = Fixture::new(source);
         let graph = fixture.load();
         let limits = AnalysisLimits::default();
-        let ordinary = analyze_ordinary(&graph, limits);
-        let report = analyze_generics(&ordinary, limits);
+        let ordinary =
+            analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+        let report =
+            analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
         report
             .findings()
             .iter()
@@ -1234,8 +1241,8 @@ fn a_top_level_function_belongs_to_its_own_body_not_to_startup() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -1275,8 +1282,8 @@ fn a_bare_never_argument_neither_solves_a_slot_nor_narrows_the_pattern() {
     );
     let graph = fixture.load();
     let limits = AnalysisLimits::default();
-    let ordinary = analyze_ordinary(&graph, limits);
-    let report = analyze_generics(&ordinary, limits);
+    let ordinary = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    let report = analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
     let module = graph
         .modules()
         .iter()
@@ -1317,8 +1324,10 @@ fn callable_signature_outputs_never_rank_implementations() {
         let fixture = Fixture::new(source);
         let graph = fixture.load();
         let limits = AnalysisLimits::default();
-        let ordinary = analyze_ordinary(&graph, limits);
-        let report = analyze_generics(&ordinary, limits);
+        let ordinary =
+            analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+        let report =
+            analyze_generics(&ordinary, limits).expect_finished("the generics run finishes");
         let module = graph
             .modules()
             .iter()

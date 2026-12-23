@@ -49,7 +49,8 @@ fn check_rows(test: &str, rows: &[Row]) {
                         ..request.clone()
                     })
                     .unwrap();
-                    let typed = analyze_typed(&graph, AnalysisLimits::default());
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().unwrap_or_else(|| {
                         panic!("{} at {layers} layer(s) has no typed receipt", row.name)
                     });
@@ -60,8 +61,9 @@ fn check_rows(test: &str, rows: &[Row]) {
                         .unwrap();
                     let id = &declaration(module, row.root).id;
                     let owner = BodyOwner::Declaration(id);
-                    let report =
-                        lower_root(&receipt, module, owner, AnalysisLimits::default()).unwrap();
+                    let report = lower_root(&receipt, module, owner, AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
                     if let Some(pins) = row.pins {
                         assert_eq!(report.completion(), Completion::Checked, "{}", row.name);
                         assert_limits(&receipt, module, owner, &report, pins[layers]);

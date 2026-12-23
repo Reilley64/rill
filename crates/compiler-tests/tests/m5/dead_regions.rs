@@ -88,7 +88,8 @@ fn ownership_does_not_analyse_a_region_no_feasible_edge_reaches() {
             let source = sources[index];
             let start = source.find(case.region).unwrap();
             let end = start + case.region.len();
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert!(report.findings().is_empty(), "{}", case.name);
             let mut roots = 0;
             for root in application_roots(&report) {
@@ -123,7 +124,8 @@ fn the_same_statements_on_a_path_that_runs_are_a_use_after_move() {
         |index, _, receipt| {
             let name = REACHED[index].0;
             let source = sources[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default());
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             let [finding] = report.findings() else {
                 panic!("{name}: expected one finding")
             };
@@ -159,7 +161,7 @@ fn assert_typed_findings(test: &str, source: &str, code: &str, site: &[u8]) {
             .filter(|finding| finding.site.module == &module.key)
             .map(|finding| (finding.kind.code(), finding.site.span.bytes()))
             .collect();
-        assert_eq!(located, [(Some(code), site)], "{test}");
+        assert_eq!(located, [(code, site)], "{test}");
     });
 }
 
@@ -271,7 +273,7 @@ fn assert_typed_incomplete_at_its_blocker(test: &str, body: &str) {
             };
             let graph = loader::load_installed(request).unwrap();
             let limits = AnalysisLimits::default();
-            let typed = analyze_typed(&graph, limits);
+            let typed = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
             assert_eq!(typed.completion(), TypedCompletion::Incomplete, "{test}");
             assert!(typed.receipt().is_none());
             let analysis = ProgramAnalysis::new(&graph, &typed, limits);

@@ -7,7 +7,6 @@ mod support;
 use compiler::analysis::conversions::{
     ErrorAgreement, PairBlocker, PairOutcome, RegistrationIssueKind,
 };
-use compiler::analysis::generics::{GoalBlocker, GoalState};
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::{
     ConversionProtection, ConversionProvider, CoreBlocker, DecimalParseError,
@@ -76,6 +75,7 @@ fn capture(root: &Path, mode: bool, source: &str) -> Graph {
         limits: Limits::default(),
     })
     .unwrap_or_else(|e| {
+        let e = e.expect_finished("the installed load finishes within its budget");
         panic!(
             "{:?}: {}; {:?}",
             e.kind,
@@ -102,7 +102,8 @@ fn owned_bytes_has_no_result_storage(root: &Path, mode: bool) {
         function lost(pair: [OwnedBytes, Result<bool>.Ok]): void {}
     ",
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let uses = report.result_use().unwrap();
     let app = graph
         .modules()
@@ -153,7 +154,8 @@ fn numeric(root: &Path, mode: bool) {
         function descriptor(): (f64) => Result<u8, ConversionError> { return narrow; }
     ",
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     limit::assert_typed_limits_below(&graph, &report);
     let app = graph
         .modules()
@@ -299,7 +301,8 @@ fn parsing(root: &Path, mode: bool) {
         .unwrap();
     }
     let graph = capture(root, mode, &source);
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let app = graph
         .modules()
         .iter()
@@ -424,7 +427,8 @@ fn text_and_bytes(root: &Path, mode: bool) {
         function scalar(v: u32): Result<char, ScalarError> { return tryInto(v); }
     ",
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let app = graph
         .modules()
         .iter()
@@ -517,7 +521,8 @@ fn user_dispatch(root: &Path, mode: bool) {
         function filtered(): Result<Target, string> { return cast<Target, Source.Tag>(Source.Tag); }
         function generic<T, E>(value: T): Result<Target, E> where tryInto(Target, T, E) { return cast<Target>(value); }
     ");
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     limit::assert_typed_limits_below(&graph, &report);
     let app = graph
         .modules()
@@ -551,7 +556,7 @@ fn user_dispatch(root: &Path, mode: bool) {
             .iter()
             .any(|f| f.site.node == mismatch.site.node
                 && f.site.module == &app.key
-                && f.kind.code() == Some("R0313"))
+                && f.kind.code() == "R0313")
     );
     assert!(matches!(
         use_at(b"cast<Target, Source.Tag>(Source.Tag)").error_agreement,
@@ -676,7 +681,8 @@ fn generic_try_into_requirement_calls(root: &Path, mode: bool) {
     ];
     for (name, source, expected) in cases {
         let graph = capture(root, mode, &source);
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let pending: Vec<_> = report
             .result_use()
             .unwrap()
@@ -757,7 +763,8 @@ fn rejected_registrations(root: &Path, mode: bool) {
         function noReplacement(value: f64): Result<u8,bool> { return tryFrom(value); }
     ",
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let into = report.into_registration_issues().unwrap();
     let try_into = report.try_into_registration_issues().unwrap();
     assert!(
@@ -803,11 +810,6 @@ fn rejected_registrations(root: &Path, mode: bool) {
         },
     );
     limit::assert_typed_limit_uses(&graph, &short);
-    assert!(
-        short.bodies().goals().iter().all(|goal| goal.state
-            != GoalState::Unresolved(GoalBlocker::ConversionPair(PairBlocker::Registration))),
-        "one work short"
-    );
 }
 
 fn limited_uses(root: &Path, mode: bool) {
@@ -840,7 +842,8 @@ fn limited_uses(root: &Path, mode: bool) {
     ];
     for (source, span, outcome, result_agreement) in uses {
         let graph = capture(root, mode, &source);
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert_eq!(report.completion(), TypedCompletion::Incomplete, "{source}");
         let app = graph
             .modules()
@@ -884,7 +887,8 @@ fn authority(root: &Path, mode: bool) {
             .iter()
             .any(|m| m.key.origin == Origin::Standard && m.key.path == "bytes.rill")
     );
-    let report = analyze_typed(&graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert_eq!(report.completion(), TypedCompletion::Incomplete);
     let stats = report.statistics();
     let exact = AnalysisLimits {
@@ -893,7 +897,9 @@ fn authority(root: &Path, mode: bool) {
         max_depth: stats.max_depth,
     };
     assert_eq!(
-        analyze_typed(&graph, exact).completion(),
+        analyze_typed(&graph, exact)
+            .expect_finished("the typed run finishes")
+            .completion(),
         TypedCompletion::Incomplete
     );
     limit::assert_typed_limit(&analyze_typed(
@@ -922,7 +928,8 @@ fn authority(root: &Path, mode: bool) {
         limits: Limits::default(),
     })
     .unwrap();
-    let untrusted = analyze_typed(&source_only, AnalysisLimits::default());
+    let untrusted = analyze_typed(&source_only, AnalysisLimits::default())
+        .expect_finished("the typed run finishes");
     assert!(untrusted.try_into_role().is_none());
     let registered = graph
         .implementations()
@@ -945,7 +952,8 @@ fn authority(root: &Path, mode: bool) {
     let partial = capture(root, mode, source);
     fs::rename(&hidden, &bytes).unwrap();
     assert!(partial.modules().iter().all(|m| m.key.path != "bytes.rill"));
-    let report = analyze_typed(&partial, AnalysisLimits::default());
+    let report = analyze_typed(&partial, AnalysisLimits::default())
+        .expect_finished("the typed run finishes");
     assert_eq!(report.completion(), TypedCompletion::Incomplete);
     let app = partial
         .modules()

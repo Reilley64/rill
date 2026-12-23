@@ -1,0 +1,84 @@
+name: "Test: Native acceptance"
+description: Run the native acceptance suite on a provisioned runner.
+inputs:
+  os:
+    description: Platform name for staged artifacts
+    required: true
+  llvm:
+    description: Host LLVM archive directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: "Setup: Install the trimmed LLVM"
+      shell: bash
+      run: mise run setup:llvm
+
+    - name: "Test: Run the LLVM backend smoke"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run test:codegen-llvm
+
+    - name: "Test: Run the cli unit tests with LLVM"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run test:cli-unit
+
+    - name: "Test: Run the cli integration tests with LLVM"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run test:cli-integration
+
+    - name: "Build: Stage the prototypes installation"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run build:prototypes
+
+    - name: "Package: Archive the staged prefix"
+      if: >-
+        (github.event_name == 'push'
+        || (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && startsWith(github.event.pull_request.head.ref, 'integration/')))
+      shell: bash
+      run: tar -C target/prototypes/prefix -czf target/prototypes/rill-prefix.tar.gz .
+
+    - name: "Publish: Upload the staged prefix"
+      if: >-
+        (github.event_name == 'push'
+        || (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && startsWith(github.event.pull_request.head.ref, 'integration/')))
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: rill-prefix-${{ inputs.os }}
+        path: target/prototypes/rill-prefix.tar.gz
+        compression-level: 0
+        retention-days: 3
+        if-no-files-found: error
+
+    - name: "Test: Run the prototype acceptance through the staged rill"
+      env:
+        LLVM_SYS_231_PREFIX: ${{ github.workspace }}/target/toolchains/llvm-23.1.5/${{ inputs.llvm }}
+        LLVM_SYS_231_STRICT_VERSIONING: "1"
+      shell: bash
+      run: mise run test:prototypes
+
+    - name: "Test: Verify native runtime acceptance is unavailable"
+      shell: bash
+      run: |
+        status=0
+        output=$(mise run test:runtime 2>&1) || status=$?
+        printf '%s\n' "$output"
+        if [ "$status" -ne 2 ] || ! grep -qF 'test:runtime is not implemented in this scaffold' <<<"$output"; then
+          echo "::error::test:runtime no longer reports the scaffold stub (exit $status). Replace this assertion with the real acceptance run."
+          exit 1
+        fi

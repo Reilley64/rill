@@ -1,0 +1,108 @@
+name: "Test: macOS verification"
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+# Explicit homes keep nested mise commands on the same Rustup provider.
+env:
+  CARGO_HOME: ${{ github.workspace }}/target/ci/cargo
+  RUSTUP_HOME: ${{ github.workspace }}/target/ci/rustup
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
+jobs:
+  check:
+    name: "Test: Scaffold checks (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})"
+    if: github.event.label.name == 'ci:macos'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+
+    steps:
+      - name: "Source: Check out the repository"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+
+      - name: "Setup: Install mise"
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db
+        with:
+          version: 2026.11.8
+          install: false
+          cache: false
+
+      - name: "Setup: Install the locked tools"
+        run: mise install --locked
+
+      - name: "Setup: Restore the Cargo build cache"
+        id: cargo-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            target/debug
+            target/*/debug
+            target/ci/cargo/registry
+          key: cargo-check-${{ matrix.os }}-lock-${{ hashFiles('Cargo.lock', 'mise.lock') }}
+          restore-keys: |
+            cargo-check-${{ matrix.os }}-lock-
+
+      - name: "Test: Scaffold checks"
+        uses: ./.github/actions/check
+
+  native:
+    name: "Test: Native acceptance (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})"
+    if: github.event.label.name == 'ci:macos'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            llvm: macos-arm64
+          - os: macos-15-intel
+            llvm: macos-x64
+
+    steps:
+      - name: "Source: Check out the repository"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+
+      - name: "Setup: Install mise"
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db
+        with:
+          version: 2026.11.8
+          install: false
+          cache: false
+
+      - name: "Setup: Install the locked tools"
+        run: mise install --locked
+
+      - name: "Setup: Restore the Cargo build cache"
+        id: cargo-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            target/debug
+            target/*/debug
+            target/ci/cargo/registry
+          key: cargo-native-${{ matrix.os }}-lock-${{ hashFiles('Cargo.lock', 'mise.lock') }}
+          restore-keys: |
+            cargo-native-${{ matrix.os }}-lock-
+
+      - name: "Test: Native acceptance"
+        uses: ./.github/actions/native
+        with:
+          os: ${{ matrix.os }}
+          llvm: ${{ matrix.llvm }}

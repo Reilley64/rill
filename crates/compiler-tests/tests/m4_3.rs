@@ -1,3 +1,6 @@
+#[path = "support/limit.rs"]
+mod limit;
+
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, check_scalars};
 use compiler::analysis::{AnalysisLimits, Stage, analyze_declaration_types};
@@ -79,7 +82,7 @@ fn inspect(
         &Graph,
         Result<
             compiler::analysis::scalars::ScalarReceipt<'_, '_>,
-            compiler::analysis::scalars::ScalarFailure<'_>,
+            compiler::analysis::scalars::FinishedScalarFailure<'_>,
         >,
     ),
 ) {
@@ -90,7 +93,9 @@ fn inspect(
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
     check(
         &graph,
-        check_scalars(&declarations, AnalysisLimits::default()),
+        check_scalars(&declarations, AnalysisLimits::default()).map_err(|failure| {
+            failure.expect_finished("the scalar check finishes within its budget")
+        }),
     );
 }
 
@@ -473,7 +478,7 @@ fn never_operands_do_not_erase_intermediate_declared_result_mismatches() {
                 .partial
                 .findings
                 .iter()
-                .any(|f| f.kind.code() == Some("R0101"))
+                .any(|f| f.kind.code() == "R0101")
         );
     });
     inspect("function f(): bool { return 1; }", |_, result| {
@@ -483,7 +488,7 @@ fn never_operands_do_not_erase_intermediate_declared_result_mismatches() {
                 .partial
                 .findings
                 .iter()
-                .any(|f| f.kind.code() == Some("R0003"))
+                .any(|f| f.kind.code() == "R0003")
         );
     });
 }
@@ -548,7 +553,7 @@ fn unresolved_family_calls_keep_canonical_identity_without_false_missing_literal
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0003"))
+                    .any(|f| f.kind.code() == "R0003")
             );
         },
     );
@@ -558,12 +563,14 @@ fn unresolved_family_calls_keep_canonical_identity_without_false_missing_literal
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
     let declarations =
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-    let failure = check_scalars(&declarations, AnalysisLimits::default()).unwrap_err();
+    let failure = check_scalars(&declarations, AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the scalar check finishes within its budget");
     let private = failure
         .partial
         .findings
         .iter()
-        .find(|f| f.kind.code() == Some("R0401"))
+        .find(|f| f.kind.code() == "R0401")
         .unwrap();
     assert_eq!(private.bindings.len(), 2);
     assert_eq!(private.bindings[0].name, "u");
@@ -613,7 +620,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0002"))
+                    .any(|f| f.kind.code() == "R0002")
             );
         });
         if let Some(minimum) = minimum {
@@ -635,7 +642,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0003"))
+                    .any(|f| f.kind.code() == "R0003")
             );
         });
     }
@@ -653,7 +660,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0002"))
+                    .any(|f| f.kind.code() == "R0002")
             );
         });
     }
@@ -668,7 +675,7 @@ fn every_integer_width_checks_exact_boundaries_without_a_numeric_default() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0100"))
+                    .any(|f| f.kind.code() == "R0100")
             );
         });
     }
@@ -784,15 +791,15 @@ fn finite_return_and_guard_proofs_keep_static_errors_and_actual_loop_targets() {
         ),
         (
             "function f(): void { break; }",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::TransferWithoutLoop,
         ),
         (
             "function f(): void { continue; }",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::TransferWithoutLoop,
         ),
         (
             "return;",
-            compiler::analysis::scalars::ScalarFindingKind::InvalidTarget,
+            compiler::analysis::scalars::ScalarFindingKind::ReturnWithoutFunction,
         ),
         (
             "function f(): void { return; let x = 128i8; }",
@@ -871,7 +878,7 @@ fn failed_initializers_preserve_binder_causes_and_do_not_invent_missing_names() 
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0400"))
+                    .any(|f| f.kind.code() == "R0400")
             );
         });
     }
@@ -885,7 +892,7 @@ fn failed_initializers_preserve_binder_causes_and_do_not_invent_missing_names() 
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0502"))
+                    .any(|f| f.kind.code() == "R0502")
             );
         });
     }
@@ -905,7 +912,7 @@ fn failed_initializers_preserve_binder_causes_and_do_not_invent_missing_names() 
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0100"))
+                    .any(|f| f.kind.code() == "R0100")
             );
         },
     );
@@ -988,7 +995,7 @@ fn body_annotation_nodes_expose_original_symbolic_type_uses_without_mutating_inp
 }
 
 #[test]
-fn limits_are_inclusive_and_resource_exhaustion_retains_known_findings() {
+fn limits_are_inclusive_and_resource_exhaustion_is_the_limited_variant() {
     let fixture = Fixture::new("function f(x: i32): i32 { let y: i32 = x + 1; return y; }");
     let graph = fixture.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
@@ -1020,12 +1027,7 @@ fn limits_are_inclusive_and_resource_exhaustion_retains_known_findings() {
             ..exact
         },
     ] {
-        let failure = check_scalars(&declarations, limits).unwrap_err();
-        assert_eq!(
-            failure.kind,
-            compiler::analysis::scalars::ScalarFailureKind::ResourceLimit
-        );
-        assert!(!failure.complete_diagnostics);
+        limit::assert_failure_limit(&check_scalars(&declarations, limits));
     }
     let source = format!(
         "function bad(): void {{ let x = 128i8; }} function more(): void {{ let x = 1i32{}; }}",
@@ -1036,25 +1038,13 @@ fn limits_are_inclusive_and_resource_exhaustion_retains_known_findings() {
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
     let declarations =
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-    let failure = check_scalars(
+    limit::assert_failure_limit(&check_scalars(
         &declarations,
         AnalysisLimits {
             max_work: 1000,
             ..AnalysisLimits::default()
         },
-    )
-    .unwrap_err();
-    assert_eq!(
-        failure.kind,
-        compiler::analysis::scalars::ScalarFailureKind::ResourceLimit
-    );
-    assert!(
-        failure
-            .partial
-            .findings
-            .iter()
-            .any(|f| f.kind.code() == Some("R0002"))
-    );
+    ));
 }
 
 #[test]
@@ -1076,7 +1066,7 @@ fn long_flat_expression_chains_do_not_consume_host_recursion_depth() {
             max_depth: 8,
         },
     )
-    .unwrap_or_else(|f| panic!("{:?} {:?}", f.kind, f.statistics));
+    .unwrap_or_else(|f| panic!("{f:?}"));
     assert!(result.statistics().max_depth <= 8);
 }
 
@@ -1107,7 +1097,7 @@ fn permitted_unimplemented_type_relations_are_not_fabricated_mismatches() {
                     .partial
                     .findings
                     .iter()
-                    .any(|f| f.kind.code() == Some("R0100"))
+                    .any(|f| f.kind.code() == "R0100")
             );
         });
     }
@@ -1199,13 +1189,15 @@ fn imported_startup_is_checked_in_both_modes_and_local_copy_names_gain_no_core_r
         let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
         let declarations =
             check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-        let failure = check_scalars(&declarations, AnalysisLimits::default()).unwrap_err();
+        let failure = check_scalars(&declarations, AnalysisLimits::default())
+            .unwrap_err()
+            .expect_finished("the scalar check finishes within its budget");
         assert!(
             failure
                 .partial
                 .findings
                 .iter()
-                .any(|f| f.site.module.path == "util.rill" && f.kind.code() == Some("R0002"))
+                .any(|f| f.site.module.path == "util.rill" && f.kind.code() == "R0002")
         );
         let call = failure
             .partial

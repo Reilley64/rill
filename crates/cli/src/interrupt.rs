@@ -1,4 +1,3 @@
-use crate::compile::SIGNAL_STATUS;
 use std::ffi::c_int;
 use std::io;
 use std::mem;
@@ -9,14 +8,20 @@ use std::ptr;
 use std::sync::Mutex;
 use std::thread;
 
+pub const SIGNAL_STATUS: u8 = 128;
+
 struct State {
     scratch: Option<PathBuf>,
     child: Option<u32>,
+    reporting: u32,
+    received: Option<c_int>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     scratch: None,
     child: None,
+    reporting: 0,
+    received: None,
 });
 
 fn state() -> std::sync::MutexGuard<'static, State> {
@@ -46,10 +51,14 @@ pub fn exit_on_signals() -> io::Result<()> {
             if unsafe { libc::sigwait(&set, &mut signal) } != 0 {
                 continue;
             }
-            let state = state();
+            let mut state = state();
             if let Some(child) = state.child.and_then(|child| i32::try_from(child).ok()) {
                 // SAFETY: `kill` takes a process id and a signal number and touches no memory.
                 unsafe { libc::kill(child, signal) };
+            }
+            if state.reporting > 0 {
+                state.received.get_or_insert(signal);
+                continue;
             }
             if let Some(scratch) = &state.scratch {
                 let _ = std::fs::remove_dir_all(scratch);
@@ -80,5 +89,25 @@ pub fn set_scratch(path: Option<PathBuf>) {
 }
 
 pub fn set_child(pid: Option<u32>) {
-    state().child = pid;
+    let mut state = state();
+    state.child = pid;
+    if let (Some(pid), Some(signal)) = (pid.and_then(|pid| i32::try_from(pid).ok()), state.received)
+    {
+        // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+        unsafe { libc::kill(pid, signal) };
+    }
+}
+
+pub fn report_signals() {
+    state().reporting += 1;
+}
+
+pub fn finish_reporting() -> Option<c_int> {
+    let mut state = state();
+    state.reporting = state.reporting.saturating_sub(1);
+    if state.reporting == 0 {
+        state.received.take()
+    } else {
+        state.received
+    }
 }

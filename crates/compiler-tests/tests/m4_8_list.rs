@@ -53,7 +53,8 @@ fn installed_list() {
                     .iter()
                     .any(|binding| binding.module == app.key && binding.name == "List")
             );
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(
                 report.bodies().findings().is_empty(),
                 "{:?}",
@@ -159,7 +160,8 @@ fn installed_list() {
                 ..request.clone()
             })
             .unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let app = graph
                 .modules()
                 .iter()
@@ -211,7 +213,8 @@ fn installed_list() {
                 ..request.clone()
             })
             .unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(
                 report.bodies().findings().is_empty(),
                 "{:?}",
@@ -311,7 +314,8 @@ fn installed_list() {
                     .iter()
                     .any(|b| b.module == app.key && matches!(b.name.as_str(), "iterate" | "next"))
             );
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(
                 report.bodies().findings().is_empty(),
                 "{:?}",
@@ -330,7 +334,9 @@ fn installed_list() {
                 ..AnalysisLimits::default()
             };
             assert_eq!(
-                analyze_typed(&graph, exact).completion(),
+                analyze_typed(&graph, exact)
+                    .expect_finished("the typed run finishes")
+                    .completion(),
                 report.completion()
             );
             let short = AnalysisLimits {
@@ -422,7 +428,8 @@ fn installed_list() {
         )
         .unwrap();
         let graph = loader::load_installed(request.clone()).unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(
             report
                 .bodies()
@@ -470,7 +477,8 @@ fn installed_list() {
                 ..request.clone()
             })
             .unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let app = graph
                 .modules()
                 .iter()
@@ -551,7 +559,8 @@ fn installed_list() {
                 .iter()
                 .find(|m| m.key.origin == Origin::Application)
                 .unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let region = report
                 .collection_protection()
                 .find(|p| p.operation == CollectionOperation::Iterate(ListTraversal::Owned))
@@ -578,11 +587,6 @@ fn installed_list() {
                 },
             );
             limit::assert_typed_limit(&short);
-            let pending = short
-                .collection_protection()
-                .find(|p| p.operation == CollectionOperation::Iterate(ListTraversal::Owned))
-                .expect("the owned iteration's protection at one work short");
-            assert_eq!(pending.coverage, OwnershipCoverage::Pending);
             let loops: Vec<_> = app
                 .syntax
                 .nodes
@@ -638,7 +642,8 @@ fn a_competing_disposer_keeps_the_list_disposal_pending() {
                 limits: Limits::default(),
             })
             .unwrap();
-            let report = analyze_typed(&graph, AnalysisLimits::default());
+            let report = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             let dispose = report
                 .collection_protection()
                 .find(|p| p.operation == DisposeList)
@@ -698,7 +703,8 @@ fn check_copy_and_dispose(request: &InstalledRequest) {
             ..request.clone()
         })
         .unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert!(
             report.bodies().findings().is_empty(),
             "{:?}",
@@ -797,7 +803,8 @@ fn check_copy_and_dispose(request: &InstalledRequest) {
             ..request.clone()
         })
         .unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         assert_eq!(
             report
                 .bodies()
@@ -840,7 +847,8 @@ fn check_copy_and_dispose(request: &InstalledRequest) {
             ..request.clone()
         })
         .unwrap();
-        let report = analyze_typed(&graph, AnalysisLimits::default());
+        let report = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let region = report
             .collection_protection()
             .find(|p| p.operation == CopyList)
@@ -897,7 +905,8 @@ fn check_authority(root: &std::path::Path) {
         limits: Limits::default(),
     })
     .unwrap();
-    let untrusted = analyze_typed(&graph, AnalysisLimits::default());
+    let untrusted =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(untrusted.list_role().is_none() && untrusted.list_lookup_bridge().is_none());
     assert!(untrusted.collection_protection().next().is_none());
     assert!(untrusted.list_operations_artifact().is_none());
@@ -920,6 +929,7 @@ fn check_authority(root: &std::path::Path) {
     );
     assert!(
         analyze_typed(&retained, AnalysisLimits::default())
+            .expect_finished("the typed run finishes")
             .list_role()
             .is_some(),
         "transitive metadata dependency"
@@ -928,7 +938,8 @@ fn check_authority(root: &std::path::Path) {
     let temporary = iter.with_extension("saved");
     fs::rename(&iter, &temporary).unwrap();
     let absent = loader::load_installed(request.clone()).unwrap();
-    let missing = analyze_typed(&absent, AnalysisLimits::default());
+    let missing =
+        analyze_typed(&absent, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(missing.list_role().is_some());
     assert!(
         missing
@@ -951,7 +962,8 @@ fn check_authority(root: &std::path::Path) {
     let moved = executable.with_extension("saved");
     fs::rename(&executable, &moved).unwrap();
     for graph in [&retained, &test] {
-        let report = analyze_typed(graph, AnalysisLimits::default());
+        let report = analyze_typed(graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
         let linked = report.list_operations_artifact().unwrap();
         assert_eq!(linked.context(), &graph.id());
         assert_eq!(linked.executable(), executable);
@@ -976,12 +988,16 @@ fn check_authority(root: &std::path::Path) {
 
     fs::write(iter, "// not the pinned bytes\n").unwrap();
     assert_eq!(
-        loader::load_installed(request).unwrap_err().kind,
-        FailureKind::InvalidRequest
+        loader::load_installed(request)
+            .unwrap_err()
+            .expect_finished("the load finishes within its budget")
+            .kind,
+        FailureKind::InstallationUnavailable
     );
     assert_eq!(
         loader::validate_inputs(&retained, Limits::default())
             .unwrap_err()
+            .expect_finished("the load finishes within its budget")
             .kind,
         FailureKind::SourceChanged
     );

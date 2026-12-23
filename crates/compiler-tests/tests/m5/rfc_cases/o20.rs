@@ -18,14 +18,11 @@ fn check(test: &str, cases: &[Case]) {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let context = format!("case {index}, test_mode {test_mode}");
                 assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
-                crate::limit::assert_stats(
-                    typed.statistics(),
-                    statistics(case.typed_stats),
-                    &context,
-                );
+                crate::limit::assert_stats(&typed, statistics(case.typed_stats), &context);
                 check_receipt(
                     &context,
                     &typed,
@@ -112,7 +109,8 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 let render = module
@@ -123,12 +121,14 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
                             && d.name.as_deref() == Some("render")
                     })
                     .unwrap();
-                let targeted =
-                    lower_body(&receipt, module, &render.id, AnalysisLimits::default()).unwrap();
+                let targeted = lower_body(&receipt, module, &render.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked);
                 assert_eq!(sequence(targeted.mir().unwrap()), expected);
 
-                let report = analyze_ownership(&receipt, AnalysisLimits::default());
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 let root = report
                     .roots()
                     .iter()
@@ -160,7 +160,8 @@ fn incomplete_interpolation_caps_now_give_resource_limit() {
                     ..request.clone()
                 };
                 let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default());
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
                 let receipt = typed.receipt().unwrap();
                 let module = application(&graph);
                 let render = module
@@ -386,7 +387,9 @@ function render(a: i32, record: Pair): string { return `${a}-${record.b}-${1i32}
                 .iter()
                 .find(|d| d.name.as_deref() == Some("render"))
                 .unwrap();
-            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default()).unwrap();
+            let target = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             let mir = target.mir().unwrap();
             let path = outline(mir);

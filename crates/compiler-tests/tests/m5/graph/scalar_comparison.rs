@@ -48,13 +48,16 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             ));
             assert_eq!(provider.implementation.id.module, compare.key);
             let owner = BodyOwner::Declaration(&provider.implementation.id);
-            let run_target = |limits| lower_root(receipt, compare, owner, limits).unwrap();
-            let run_graph = |limits| analyze_ownership(receipt, limits);
+            let run_target_raw = |limits| lower_root(receipt, compare, owner, limits).unwrap();
+            let run_target =
+                |limits| run_target_raw(limits).expect_finished("the root lowering finishes");
+            let run_graph_raw = |limits| analyze_ownership(receipt, limits);
+            let run_graph =
+                |limits| run_graph_raw(limits).expect_finished("the ownership run finishes");
             let target = run_target(AnalysisLimits::default());
             let report = run_graph(AnalysisLimits::default());
             let root = report_for(&report, owner);
             assert_eq!(root.site().span.bytes(), I32_EQ.as_bytes());
-            assert!(report.inventory_complete());
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             assert!(report.findings().is_empty());
             assert_eq!(target.completion(), Completion::Checked);
@@ -70,7 +73,7 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_equality_body(root.ordinary_mir().unwrap());
 
             crate::limit::assert_stats(
-                target.statistics(),
+                &target,
                 Statistics {
                     work: 2444,
                     entries: 310,
@@ -83,7 +86,7 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_eq!(exact.statistics(), target.statistics());
             assert_equality_body(exact.mir().unwrap());
             for short in [short_work, short_entries, short_depth] {
-                let exhausted = run_target(short);
+                let exhausted = run_target_raw(short);
                 crate::limit::assert_body_limit(&exhausted);
             }
             let [exact, short_work, short_entries, short_depth] = caps(report.statistics());
@@ -92,7 +95,7 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_eq!(exact.completion(), report.completion());
             assert_equality_body(report_for(&exact, owner).ordinary_mir().unwrap());
             for short in [short_work, short_entries, short_depth] {
-                let exhausted = run_graph(short);
+                let exhausted = run_graph_raw(short);
                 crate::limit::assert_graph_limit(&exhausted);
             }
 
@@ -164,8 +167,9 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
                 max_depth: 5,
             };
             let [exact, short_work, short_entries, short_depth] = caps(after);
-            let report = analyze_ownership(receipt, exact);
-            crate::limit::assert_stats(report.statistics(), after, "");
+            let report =
+                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
+            crate::limit::assert_stats(&report, after, "");
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             for short in [short_work, short_entries, short_depth] {
                 crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
@@ -183,7 +187,8 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
                     entries: 0,
                     max_depth: 0,
                 };
-                let run = |limits| lower_root(receipt, compare, owner, limits).unwrap();
+                let run_raw = |limits| lower_root(receipt, compare, owner, limits).unwrap();
+                let run = |limits| run_raw(limits).expect_finished("the root lowering finishes");
                 let exact = AnalysisLimits {
                     max_work: 9,
                     max_entries: 0,
@@ -191,13 +196,13 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
                 };
                 let target = run(exact);
                 assert_eq!(target.completion(), Completion::Incomplete);
-                crate::limit::assert_stats(target.statistics(), target_stats, "");
+                crate::limit::assert_stats(&target, target_stats, "");
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
                     other.span.bytes()
                 );
-                let limited = run(AnalysisLimits {
+                let limited = run_raw(AnalysisLimits {
                     max_work: 8,
                     ..exact
                 });
@@ -281,7 +286,9 @@ fn assert_pending<'g>(
     compare: &'g loader::Module,
     owner: BodyOwner<'_>,
 ) {
-    let target = lower_root(receipt, compare, owner, AnalysisLimits::default()).unwrap();
+    let target = lower_root(receipt, compare, owner, AnalysisLimits::default())
+        .unwrap()
+        .expect_finished("the root lowering finishes");
     assert_eq!(target.completion(), Completion::Incomplete);
     assert!(target.blocked_at().is_some() && target.mir().is_none());
     let root = report_for(report, owner);
@@ -309,8 +316,9 @@ fn altered_or_missing_installed_equality_cannot_reuse_the_pin() {
                         test_mode,
                         ..request.clone()
                     })
-                    .unwrap_err();
-                    assert_eq!(error.kind, loader::FailureKind::InvalidRequest);
+                    .unwrap_err()
+                    .expect_finished("the load finishes within its budget");
+                    assert_eq!(error.kind, loader::FailureKind::InstallationUnavailable);
                     assert_eq!(error.message, "installed source differs from toolchain pin");
                     assert_eq!(error.path.unwrap().file_name().unwrap(), "compare.rill");
                 }

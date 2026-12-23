@@ -233,7 +233,13 @@ pub enum ScalarFindingKind {
     LiteralRange,
     NumericContext,
     InsufficientContext,
-    InvalidTarget,
+    ErrAsValue,
+    TransferWithoutLoop,
+    ReturnWithoutFunction,
+    PropagationWithoutTarget,
+    PropagationOperand,
+    GuardErrorOnOption,
+    ErrCauseNotErr,
     MissingValue,
     MissingRequirement,
     NoApplicableImplementation,
@@ -259,22 +265,37 @@ pub enum ScalarFindingKind {
     InvalidTupleIndex,
 }
 impl ScalarFindingKind {
-    pub fn code(self) -> Option<&'static str> {
+    pub fn code(self) -> &'static str {
         match self {
-            Self::TypeMismatch => Some("R0100"),
-            Self::LiteralRange => Some("R0002"),
-            Self::NumericContext => Some("R0003"),
-            Self::MissingValue => Some("R0400"),
-            Self::NoApplicableImplementation => Some("R0300"),
-            Self::MissingRequirement => Some("R0302"),
-            Self::MissingConversionPair | Self::ProtectedNumericGap => Some("R0314"),
-            Self::ConversionErrorMismatch => Some("R0313"),
-            Self::AmbiguousImplementation | Self::AmbiguousConversionPair => Some("R0303"),
-            Self::DuplicateImplementation => Some("R0304"),
-            Self::PrivateValue => Some("R0401"),
-            Self::StartupCapture => Some("R0502"),
-            Self::ExpectationBoolean => Some("R0101"),
-            _ => None,
+            Self::TypeMismatch
+            | Self::PropagationOperand
+            | Self::GuardErrorOnOption
+            | Self::ErrCauseNotErr
+            | Self::TagChange => "R0100",
+            Self::ExpectationBoolean => "R0101",
+            Self::LiteralRange => "R0002",
+            Self::NumericContext => "R0003",
+            Self::MissingField | Self::DuplicateField => "R0105",
+            Self::NonExhaustive | Self::RefutableBinding => "R0106",
+            Self::Arity | Self::InvalidTupleIndex => "R0107",
+            Self::ReadOnly => "R0108",
+            Self::ReturnCoverage | Self::GuardFallthrough => "R0109",
+            Self::TransferWithoutLoop
+            | Self::ReturnWithoutFunction
+            | Self::PropagationWithoutTarget => "R0110",
+            Self::NoApplicableImplementation => "R0300",
+            Self::InsufficientContext => "R0301",
+            Self::MissingRequirement => "R0302",
+            Self::AmbiguousImplementation | Self::AmbiguousConversionPair => "R0303",
+            Self::DuplicateImplementation => "R0304",
+            Self::UnauthorizedImplementation => "R0305",
+            Self::ConversionErrorMismatch => "R0313",
+            Self::MissingConversionPair | Self::ProtectedNumericGap => "R0314",
+            Self::MissingValue => "R0400",
+            Self::PrivateValue => "R0401",
+            Self::DuplicateBinding => "R0403",
+            Self::ErrAsValue => "R0408",
+            Self::StartupCapture => "R0502",
         }
     }
 }
@@ -329,15 +350,29 @@ pub struct ScalarFacts<'g> {
 pub enum ScalarFailureKind {
     SourceRejected,
     Incomplete,
-    ResourceLimit,
 }
+/// A finished scalar check that did not give a receipt: its findings and obligations are the
+/// same at every cap that finishes.
 #[derive(Debug)]
-pub struct ScalarFailure<'g> {
+pub struct FinishedScalarFailure<'g> {
     pub kind: ScalarFailureKind,
     pub partial: Box<ScalarFacts<'g>>,
     pub statistics: Statistics,
     pub complete_diagnostics: bool,
 }
+/// A scalar check that ran out of budget. It keeps the statistics it spent and no fact.
+#[derive(Debug)]
+pub struct LimitedScalarFailure {
+    statistics: Statistics,
+}
+impl LimitedScalarFailure {
+    pub fn statistics(&self) -> Statistics {
+        self.statistics
+    }
+}
+/// A scalar check that gave no receipt: it finished with a failure, or ran out of budget and
+/// keeps no finding.
+pub type ScalarFailure<'g> = Run<FinishedScalarFailure<'g>, LimitedScalarFailure>;
 #[derive(Debug)]
 pub struct ScalarReceipt<'r, 'g> {
     input: &'r Receipt<'g>,
@@ -2008,7 +2043,13 @@ impl<'r, 'g> Checker<'r, 'g> {
                         ScalarFindingKind::MissingValue
                             | ScalarFindingKind::PrivateValue
                             | ScalarFindingKind::StartupCapture
-                            | ScalarFindingKind::InvalidTarget
+                            | ScalarFindingKind::ErrAsValue
+                            | ScalarFindingKind::TransferWithoutLoop
+                            | ScalarFindingKind::ReturnWithoutFunction
+                            | ScalarFindingKind::PropagationWithoutTarget
+                            | ScalarFindingKind::PropagationOperand
+                            | ScalarFindingKind::GuardErrorOnOption
+                            | ScalarFindingKind::ErrCauseNotErr
                     ) {
                         self.facts.findings.swap(end, read);
                         end += 1;
@@ -2164,7 +2205,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     let value = self.value(module, node, context)?;
                     if let Some(Value::Declaration(declaration, bindings)) = value {
                         if self.closed_err(&declaration.id) {
-                            self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                            self.finding(module, node, ScalarFindingKind::ErrAsValue)?;
                             inference.slots.get_mut(&node).unwrap().blocked = true;
                         } else if self.input.ordinary.is_some() {
                             self.register_function_value(
@@ -2795,6 +2836,8 @@ impl<'r, 'g> Checker<'r, 'g> {
                         if matches!(
                             (operand(left), operand(right)),
                             (Local | Field | Product, Local | Field)
+                                | (Local | Literal, Literal)
+                                | (Literal, Local)
                         ) =>
                     {
                         Sum
@@ -3522,7 +3565,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         kind = NodeFactKind::Continue { target };
                     }
                 } else {
-                    self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                    self.finding(module, node, ScalarFindingKind::TransferWithoutLoop)?;
                 }
             }
             NodeKind::Return => {
@@ -3550,7 +3593,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     flow.returns |= flow.normal;
                     flow.normal = false;
                 } else {
-                    self.finding(module, node, ScalarFindingKind::InvalidTarget)?;
+                    self.finding(module, node, ScalarFindingKind::ReturnWithoutFunction)?;
                 }
             }
             _ => self.unsupported(module, node)?,
@@ -3897,9 +3940,10 @@ fn check<'r, 'g>(
         .is_err();
     checker.facts.annotations = checker.elab.facts;
     let statistics = checker.elab.statistics;
-    let kind = if exhausted {
-        Some(ScalarFailureKind::ResourceLimit)
-    } else if !checker.facts.obligations.is_empty()
+    if exhausted {
+        return Err(Run::ResourceLimit(LimitedScalarFailure { statistics }));
+    }
+    let kind = if !checker.facts.obligations.is_empty()
         || !checker.facts.annotations.obligations.is_empty()
     {
         Some(ScalarFailureKind::Incomplete)
@@ -3909,12 +3953,12 @@ fn check<'r, 'g>(
         None
     };
     if let Some(kind) = kind {
-        Err(ScalarFailure {
+        Err(Run::Finished(FinishedScalarFailure {
             kind,
             partial: Box::new(checker.facts),
             statistics,
             complete_diagnostics: false,
-        })
+        }))
     } else {
         Ok(ScalarReceipt {
             input: input.types,

@@ -331,7 +331,8 @@ fn check_sources(entry: &Path) {
                     .collect::<std::collections::BTreeSet<_>>(),
                 expected
             );
-            let report = analyze_typed(&graph, Default::default());
+            let report =
+                analyze_typed(&graph, Default::default()).expect_finished("the typed run finishes");
             let uses = report.result_use().unwrap();
             let pending = uses
                 .pending()
@@ -354,20 +355,16 @@ fn check_sources(entry: &Path) {
                 );
             }
             if let Some(fixed) = fixed {
-                crate::limit::assert_triple(
-                    (stats.work, stats.entries, stats.max_depth),
-                    fixed,
-                    format!("{name} {test_mode}"),
-                );
+                crate::limit::assert_triple(&report, fixed, format!("{name} {test_mode}"));
             }
             let exact = AnalysisLimits {
                 max_work: stats.work,
                 max_entries: stats.entries,
                 max_depth: stats.max_depth,
             };
-            let replay = analyze_typed(&graph, exact);
+            let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
             assert_eq!(replay.completion(), completion, "{name} {test_mode}");
-            crate::limit::assert_stats(replay.statistics(), stats, "");
+            crate::limit::assert_stats(&replay, stats, "");
             for short in [
                 AnalysisLimits {
                     max_work: exact.max_work - 1,
@@ -681,8 +678,11 @@ fn lent_ownership_is_checked(
         .iter()
         .find(|d| d.name.as_deref() == Some("caller"))
         .unwrap();
-    let target = lower_body(&receipt, app, &caller.id, Default::default()).unwrap();
-    let ownership = analyze_ownership(&receipt, Default::default());
+    let target = lower_body(&receipt, app, &caller.id, Default::default())
+        .unwrap()
+        .expect_finished("the body lowering finishes");
+    let ownership = analyze_ownership(&receipt, Default::default())
+        .expect_finished("the ownership run finishes");
     let root = ownership
         .roots()
         .iter()

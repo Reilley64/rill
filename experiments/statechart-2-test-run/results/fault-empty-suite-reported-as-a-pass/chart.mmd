@@ -1,0 +1,50 @@
+---
+title: "One rill test run: the test program and the driver"
+---
+stateDiagram-v2
+  direction LR
+  state "Legend" as legend {
+    lg0: Breaks CountsAreTheRecordsReported or EmptySuiteReportsZeroTests
+    lg1: Path to the CountsAreTheRecordsReported or EmptySuiteReportsZeroTests bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  state "At the same time" as all {
+    state "Test program" as r0 {
+      s0: Not started
+      s1: Started: startup skipped
+      s2: Summary sent
+      s3: Exited with status 0
+      [*] --> s0
+      s0 --> s1: the test program starts, startup is skipped [when Building the test program]
+      s1 --> s2: the program sends its summary
+      s2 --> s3: the program exits with status 0
+    }
+    --
+    state "Driver" as r1 {
+      s4: Checking the arguments
+      s5: Checking the source
+      s6: Building the test program
+      s7: Reading#59; report: no result
+      s8: Reading#59; report: no result, summary read
+      s9: Exit 0: zero tests#59; report: no result#59; counts: 1 evaluated, 1 passed, 0 failed
+      [*] --> s4
+      s4 --> s5: the arguments are valid
+      s5 --> s6: the check passes
+      s6 --> s7: the test program starts, startup is skipped
+      s7 --> s8: the driver reads the summary [unless Started: startup skipped]
+      s8 --> s9: the pipe closes after the summary, the program exited with status 0 [when Exited with status 0]
+    }
+  }
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s3 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 bugPath
+  class s7 bugPath
+  class s8 bugPath
+  class s9 breaks
+  class s9 bugPath

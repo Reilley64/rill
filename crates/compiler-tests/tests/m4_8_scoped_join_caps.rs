@@ -177,7 +177,10 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
         for test_mode in [false, true] {
             let graph = load(test_mode);
             for (limits, report) in [
-                (parent, analyze_typed(&graph, parent)),
+                (
+                    parent,
+                    analyze_typed(&graph, parent).expect_finished("the typed run finishes"),
+                ),
                 exact_replay(&graph),
             ] {
                 if report.completion() == TypedCompletion::Incomplete
@@ -303,9 +306,9 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
                 report.bodies().findings()
             );
         };
-        assert_eq!(binary.kind.code(), Some("R0100"));
+        assert_eq!(binary.kind.code(), "R0100");
         assert_eq!(binary.site.span.bytes(), b"b + 1i32");
-        assert_eq!(operand.kind.code(), Some("R0100"));
+        assert_eq!(operand.kind.code(), "R0100");
         assert_eq!(operand.site.span.bytes(), b"b");
         assert!(primitive(operand.actual.as_ref().unwrap(), "bool"));
         assert!(primitive(operand.expected.as_ref().unwrap(), "i32"));
@@ -324,7 +327,7 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
                 report.bodies().findings()
             );
         };
-        assert_eq!(finding.kind.code(), Some("R0100"));
+        assert_eq!(finding.kind.code(), "R0100");
         assert_eq!(
             finding.site.span.bytes(),
             b"join([() => value, () => false])"
@@ -361,7 +364,7 @@ fn unsupported_result_joins_keep_parent_caps_and_blockers() {
                     report.bodies().findings()
                 );
             };
-            assert_eq!(finding.kind.code(), Some("R0100"));
+            assert_eq!(finding.kind.code(), "R0100");
             assert_eq!(finding.site.span.bytes(), call.as_bytes());
             let (Some(TypeTerm::Tuple(actual)), Some(TypeTerm::Tuple(expected))) =
                 (finding.actual.as_deref(), finding.expected.as_deref())
@@ -412,16 +415,17 @@ fn a_serial_pair_join_pays_for_the_module_path() {
 }
 
 fn exact_replay(graph: &loader::Graph) -> (AnalysisLimits, TypedReport<'_>) {
-    let report = analyze_typed(graph, AnalysisLimits::default());
+    let report =
+        analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let stats = report.statistics();
     let exact = AnalysisLimits {
         max_work: stats.work,
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    let replay = analyze_typed(graph, exact);
+    let replay = analyze_typed(graph, exact).expect_finished("the typed run finishes");
     assert_eq!(replay.completion(), report.completion());
-    crate::limit::assert_stats(replay.statistics(), stats, "");
+    crate::limit::assert_stats(&replay, stats, "");
     for short in [
         AnalysisLimits {
             max_work: exact.max_work - 1,
