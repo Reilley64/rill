@@ -26,10 +26,13 @@ RUNNER_URL="https://github.com/actions/runner/releases/download/v2.339.1/actions
 RUNNER_SHA256="7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962"
 PACKER_URL="https://releases.hashicorp.com/packer/1.16.3/packer_1.16.3_darwin_arm64.zip"
 PACKER_SHA256="ff6184d8c9c633c177d6b6e96965cf735fdfb797d9401d14ab0d7644850a2e08"
+PACKER_PLUGIN_URL="https://github.com/cirruslabs/packer-plugin-tart/releases/download/v1.21.0/packer-plugin-tart_v1.21.0_x5.0_darwin_arm64.zip"
+PACKER_PLUGIN_SHA256="4a34ca87b5403629da5ca4938e94eea5bf32805faf034a211835625b637d4e76"
 TART_URL="https://github.com/openai/tart/releases/download/2.43.0/tart.tar.gz"
 TART_SHA256="5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411"
 TART="$CACHE/tart.app/Contents/MacOS/tart"
 PACKER="$CACHE/bin/packer"
+PACKER_PLUGINS="$CACHE/packer-plugins"
 BUILD_TIMEOUT="${BUILD_TIMEOUT:-14400}"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -46,56 +49,50 @@ free_pct=$(memory_pressure | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')
 awk "BEGIN {exit !(${free_pct:-0} >= 25)}" || { echo "refusing: host free memory ${free_pct:-0}% is under 25%" >&2; exit 2; }
 min_free_gb=37
 [ -f "$IPSW" ] || min_free_gb=$((min_free_gb + 17))
-"$TART" list 2>/dev/null | grep -q rill-macos-base || min_free_gb=$((min_free_gb + 25))
+tart_vms=$("$TART" list 2>/dev/null || true)
+awk '$1 == "rill-macos-base" {found=1} END {exit !found}' <<< "$tart_vms" || min_free_gb=$((min_free_gb + 25))
 free_gb=$(python3 -c "import os; s=os.statvfs('/System/Volumes/Data'); print(s.f_bavail*s.f_frsize/1e9)")
 awk "BEGIN {exit !($free_gb >= $min_free_gb)}" || { echo "refusing: $free_gb GB free is under the ${min_free_gb} GB this build needs" >&2; exit 2; }
 pgrep -f com.apple.Virtualization.VirtualMachine >/dev/null && { echo "refusing: another macOS VM is running" >&2; exit 2; }
 
-mkdir -p "$ARTIFACTS" "$CACHE/bin"
+mkdir -p "$ARTIFACTS" "$CACHE/bin" "$PACKER_PLUGINS"
 
 verify() { # path expected-sha
-  echo "$2  $1" | shasum -a 256 -c - >/dev/null || { echo "checksum mismatch: $1" >&2; exit 3; }
+  echo "$2  $1" | shasum -a 256 -c - >/dev/null
 }
 
 fetch() { # url path sha
-  if [ ! -f "$2" ]; then
+  if [ ! -f "$2" ] || ! verify "$2" "$3"; then
+    rm -f "$2"
     say "downloading $(basename "$2")"
-    curl -sL --fail --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"
+    curl -sL --fail --retry 3 --speed-limit 1024 --speed-time 60 -o "$2.part" "$1" && mv "$2.part" "$2"
   fi
-  verify "$2" "$3"
+  verify "$2" "$3" || { echo "checksum mismatch: $2" >&2; exit 3; }
 }
 
-# The tools, fetched once into the user cache and verified against pinned
-# checksums; neither needs a GitHub token or a Homebrew install.
-if [ ! -x "$PACKER" ]; then
-  say "fetching Packer 1.16.3"
-  curl -sL --fail --retry 3 -o "$CACHE/bin/packer.zip" "$PACKER_URL"
-  verify "$CACHE/bin/packer.zip" "$PACKER_SHA256"
-  unzip -o -q "$CACHE/bin/packer.zip" -d "$CACHE/bin"
-  rm -f "$CACHE/bin/packer.zip"
-fi
-if [ ! -x "$TART" ]; then
-  say "fetching Tart 2.43.0"
-  curl -sL --fail --retry 3 -o "$CACHE/tart.tar.gz" "$TART_URL"
-  verify "$CACHE/tart.tar.gz" "$TART_SHA256"
-  tar xzf "$CACHE/tart.tar.gz" -C "$CACHE"
-  rm -f "$CACHE/tart.tar.gz"
-fi
+# The tools and the Tart plugin: verified archives stay in the cache, so a
+# cached tool is re-verified on every run and a corrupt one is downloaded
+# again; extraction happens only when the tool or plugin is missing. The Tart
+# plugin is installed from the verified binary on every run, so no registry
+# install is involved.
+fetch "$PACKER_URL" "$CACHE/bin/packer.zip" "$PACKER_SHA256"
+[ -x "$PACKER" ] || unzip -o -q "$CACHE/bin/packer.zip" -d "$CACHE/bin"
+fetch "$TART_URL" "$CACHE/tart.tar.gz" "$TART_SHA256"
+[ -x "$TART" ] || tar xzf "$CACHE/tart.tar.gz" -C "$CACHE"
+fetch "$PACKER_PLUGIN_URL" "$CACHE/bin/packer-plugin.zip" "$PACKER_PLUGIN_SHA256"
+unzip -o -q "$CACHE/bin/packer-plugin.zip" -d "$PACKER_PLUGINS"
+"$PACKER" plugins install --path \
+  "$PACKER_PLUGINS/packer-plugin-tart_v1.21.0_x5.0_darwin_arm64" github.com/cirruslabs/tart \
+  || { echo "installing the verified Tart packer plugin failed" >&2; exit 4; }
 
 fetch "$IPSW_URL" "$IPSW" "$IPSW_SHA256"
 fetch "$AGENT_URL" "$ARTIFACTS/tart-guest-agent-darwin-all.tar.gz" "$AGENT_SHA256"
 fetch "$RUNNER_URL" "$ARTIFACTS/actions-runner-osx-arm64-2.339.1.tar.gz" "$RUNNER_SHA256"
 
-# The Tart packer plugin, installed into Packer's own plugin directory by
-# `packer init` when absent (the registry needs no GitHub token).
-if ! compgen -G "$HOME/.config/packer/plugins/github.com/cirruslabs/tart/packer-plugin-tart*" >/dev/null; then
-  "$PACKER" init "$here/base.pkr.hcl" || { echo "installing the Tart packer plugin failed" >&2; exit 4; }
-fi
-
 export PATH="$CACHE/tart.app/Contents/MacOS:$PATH"
 
 # A rebuild replaces the existing image; the Tart plugin does not overwrite.
-if "$TART" list 2>/dev/null | grep -q rill-macos-base; then
+if awk '$1 == "rill-macos-base" {found=1} END {exit !found}' <<< "$("$TART" list 2>/dev/null || true)"; then
   say "replacing the existing rill-macos-base image"
   "$TART" delete rill-macos-base || { echo "deleting the old image failed" >&2; exit 4; }
 fi
@@ -113,6 +110,10 @@ python3 "$here/watch-run.py" --timeout "$BUILD_TIMEOUT" --log "$CACHE/build.log"
 
 if [ "$status" -ne 0 ]; then
   say "the build failed (status $status); the log is at $CACHE/build.log" >&2
+  # A failed or stopped build can leave a half-built VM behind; it is never a
+  # usable image, and the next run rebuilds from scratch.
+  "$TART" stop rill-macos-base >/dev/null 2>&1 || true
+  "$TART" delete rill-macos-base >/dev/null 2>&1 || true
   exit "$status"
 fi
 

@@ -114,6 +114,7 @@ build {
       "softwareupdate --install \"$label\"",
       "rm /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress",
       "clang --version | head -1",
+      "clang --version | head -1 | grep -Eq 'Apple clang version 17[.]0'",
     ]
   }
 
