@@ -149,8 +149,14 @@ class Deps:
         self.credential = credential
         self.lock = lock
         self.clock = clock
-        # Every run writes its logs here, so no test writes into the repository.
-        self.log_dir = log_dir or tempfile.mkdtemp(prefix="rill-vm-logs-")
+        # Every run writes its logs here, so no test writes into the repository;
+        # a default directory is removed when this Deps is collected.
+        self._log_tmp = None
+        if log_dir is None:
+            self._log_tmp = tempfile.TemporaryDirectory(prefix="rill-vm-logs-")
+            self.log_dir = self._log_tmp.name
+        else:
+            self.log_dir = log_dir
 
 
 def run_job(deps, run_id=123, job_id=456):
@@ -495,7 +501,7 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         deps.clock = FakeClock()
         deps.github.answer("GET", self.JOB, body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
-                           body={"id": 99, "status": "active", "busy": True})
+                           body={"id": 99, "status": "online", "busy": True})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("busy", err)
@@ -507,7 +513,7 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         deps.github.answer("GET", self.JOB,
                            body={"id": 456, "status": "in_progress", "runner_id": 0})
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
-                           body={"id": 99, "status": "active", "busy": False})
+                           body={"id": 99, "status": "online", "busy": False})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("deadline", err)
@@ -544,6 +550,29 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         code, err, _ = run_job(deps)
         self.assertEqual(code, 4)
         self.assertIn("failure", err)
+
+    def test_a_foreign_work_verdict_does_not_hold_the_vm_for_a_log_copy(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "in_progress", "runner_id": 12345,
+                                 "runner_name": "someone-elses-runner"})
+        run_job(deps)
+        copies = [argv for argv in deps.shell.runs if "cat" in argv]
+        self.assertEqual(copies, [])
+
+    def test_a_deregistration_that_raises_still_finishes_cleanup(self):
+        deps = self.happy_deps()
+        original = deps.github.request
+
+        def raising(method, path, body=None, token=None):
+            if method == "DELETE":
+                raise OSError("connection reset")
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = raising
+        code, _, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
 
     def test_the_token_is_never_printed(self):
         deps = self.happy_deps()
@@ -751,7 +780,7 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         deps = self.happy_deps()
         deps.clock = FakeClock()
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
-                           body={"id": 99, "status": "active", "busy": True})
+                           body={"id": 99, "status": "online", "busy": True})
         deps.github.answer("GET", self.JOB,
                            body=Sequence([{"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]},
                                           {"id": 456, "status": "in_progress", "runner_id": 99},
@@ -764,7 +793,7 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         deps = self.happy_deps()
         deps.clock = FakeClock()
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
-                           body={"id": 99, "status": "active", "busy": True})
+                           body={"id": 99, "status": "online", "busy": True})
         deps.github.answer("GET", self.JOB,
                            body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
         code, err, _ = run_job(deps)
@@ -943,6 +972,7 @@ class CleanupGuaranteeTests(_ProvisionedDeps, unittest.TestCase):
         code, err, _ = run_job(deps)
         self.assertEqual(code, 0)
         self.assertIn("99", err)
+        self.assertIn("busy", err)
         self.assertIn("gh api -X DELETE repos/Reilley64/rill/actions/runners/99", err)
         deletes = [call for call in deps.github.calls if call == ("DELETE", self.RUNNER_DELETE)]
         self.assertEqual(len(deletes), 3)
@@ -1063,6 +1093,43 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
                            body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
         return deps
 
+    def test_an_online_idle_runner_is_not_killed_at_the_startup_grace(self):
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "online", "busy": False})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("deadline", err)
+        self.assertGreaterEqual(deps.clock.t, macos_vm.RUNNER_STARTUP_GRACE_S)
+
+    def test_a_gone_runner_with_an_unanswered_job_read_keeps_watching(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.RUNNER, status=404, body=None)
+        reads = {"n": 0}
+        original = deps.github.request
+
+        def flaky(method, path, body=None, token=None):
+            if path.endswith("/actions/jobs/456"):
+                reads["n"] += 1
+                if reads["n"] <= 2:
+                    return (500, None)
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = flaky
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+
+    def test_a_gone_runner_whose_re_read_shows_the_job_running_keeps_watching(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.RUNNER, status=404, body=None)
+        deps.github.answer("GET", self.JOB, body=Sequence([
+            {"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]},
+            {"id": 456, "status": "in_progress", "runner_id": 99},
+            {"id": 456, "status": "completed", "conclusion": "success", "runner_id": 99}]))
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+
     def test_a_runner_record_that_is_gone_ends_the_attempt_at_once(self):
         deps = self.queued_deps()
         deps.github.answer("GET", self.RUNNER, status=404, body=None)
@@ -1075,7 +1142,7 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
     def test_a_runner_offline_after_being_online_ends_the_attempt(self):
         deps = self.queued_deps()
         deps.github.answer("GET", self.RUNNER,
-                           body=Sequence([{"id": 99, "status": "active", "busy": False},
+                           body=Sequence([{"id": 99, "status": "online", "busy": False},
                                           {"id": 99, "status": "offline", "busy": False}]))
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
@@ -1095,7 +1162,7 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
 
     def test_a_busy_runner_holding_a_job_of_another_run_ends_the_attempt_at_once(self):
         deps = self.queued_deps()
-        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "active", "busy": True})
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "online", "busy": True})
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=in_progress&per_page=100&page=1",
                            body={"workflow_runs": [{"id": 999, "head_repository": {"full_name": "someone/rill"}}]})
         deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs/999/jobs?per_page=100&page=1",
@@ -1108,7 +1175,7 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
 
     def test_unattributed_busy_past_the_grace_deletes_the_vm(self):
         deps = self.queued_deps()
-        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "active", "busy": True})
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "online", "busy": True})
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("busy", err)
@@ -1307,6 +1374,26 @@ class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
         result = self.run_snippet("BLOBVAL\n")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(counter.read_text().count("x"), 1)
+
+    def test_the_snippet_returns_promptly_while_the_runner_is_still_running(self):
+        import time
+        runner = self.guest_dirs()
+        self.counting_runner(runner, body="sleep 10")
+        begin = time.monotonic()
+        result = self.run_snippet("BLOBVAL\n")
+        elapsed = time.monotonic() - begin
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(elapsed, 8, "the snippet waited on the runner's streams")
+
+    def test_a_claim_without_a_pid_never_spawns(self):
+        runner = self.guest_dirs()
+        counter = self.counting_runner(runner)
+        state = Path(macos_vm.LAUNCH_STATE_GUEST)
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "claim").mkdir()
+        result = self.run_snippet("BLOBVAL\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(counter.exists(), "a claim with no pid must not spawn")
 
     def test_the_snippet_starts_the_runner_once_across_repeated_execs(self):
         runner = self.guest_dirs()

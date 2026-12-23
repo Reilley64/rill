@@ -178,7 +178,7 @@ def _verify_job(deps, run_id, job_id):
 
 def _acquire_lock(deps):
     """One VM at a time: an exclusive flock on the lock file, held for the run."""
-    path = Path(deps.lock or LOCK_PATH).expanduser()
+    path = Path(deps.lock or LOCK_PATH).expanduser().resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = open(path, "a+")
     try:
@@ -295,10 +295,15 @@ def _launch_command(name):
             '[ -e "$STATE/started" ] && { echo launched; exit 0; }; '
             'OLD=$(cat "$STATE/pid" 2>/dev/null); '
             'if [ -n "$OLD" ] && kill -0 "$OLD" 2>/dev/null; then echo launched; exit 0; fi; '
-            'if ! mkdir "$STATE/claim" 2>/dev/null; then rm -rf "$STATE/claim"; '
-            'mkdir "$STATE/claim" 2>/dev/null || { echo "launch state busy" >&2; exit 4; }; fi; '
-            '( cd "$RUNNER" && nohup ./run.sh --jitconfig "$JIT_BLOB" >"$LOG" 2>&1 & '
-            'echo $! >"$STATE/pid" ); '
+            'if [ ! -d "$STATE/claim" ]; then '
+            'mkdir "$STATE/claim" 2>/dev/null || { echo "launch state busy" >&2; exit 4; }; '
+            'elif [ -n "$OLD" ]; then '
+            'rm -rf "$STATE/claim"; mkdir "$STATE/claim" 2>/dev/null || { echo "launch state busy" >&2; exit 4; }; '
+            'else '
+            'echo "launch state busy" >&2; exit 4; '
+            'fi; '
+            'nohup ./run.sh --jitconfig "$JIT_BLOB" >"$LOG" 2>&1 </dev/null & '
+            'echo $! >"$STATE/pid"; '
             'sleep 2; '
             'PID=$(cat "$STATE/pid" 2>/dev/null); '
             'if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then '
@@ -326,11 +331,14 @@ def _poll_run_jobs(deps, job_ids, runner_id):
     """Split the run's jobs into the one ours took and one another runner took.
 
     A runner_id of 0 or null means the job was not acquired, as GitHub
-    reports for an unacquired job."""
+    reports for an unacquired job. The third value says whether every job
+    read answered: a verdict taken while one did not could be wrong."""
     taken = foreign = None
+    answered = True
     for job_id in job_ids:
         status, job = deps.github.request("GET", f"/repos/{REPO}/actions/jobs/{job_id}")
         if status != 200 or not isinstance(job, dict):
+            answered = False
             continue
         runner = job.get("runner_id")
         if runner in (None, 0):
@@ -339,7 +347,7 @@ def _poll_run_jobs(deps, job_ids, runner_id):
             taken = job
         elif foreign is None:
             foreign = job
-    return taken, foreign
+    return taken, foreign, answered
 
 
 def _judge_taken(taken, foreign):
@@ -389,14 +397,24 @@ def _find_foreign_job_of_runner(deps, runner_id, verified_run_id):
     return None
 
 
-def _runner_gone_verdict(deps, job_ids, runner_id, reason):
-    """Re-read the run's jobs once, to cover a completion race, then end."""
-    taken, foreign = _poll_run_jobs(deps, job_ids, runner_id)
+def _runner_gone_verdict(deps, job_ids, runner_id, reason, outcome):
+    """Re-read the run's jobs once, to cover a completion race. A job ours
+    took that has not concluded means the runner is not gone after all, and
+    an unanswered read means nothing is known: both keep watching."""
+    taken, foreign, answered = _poll_run_jobs(deps, job_ids, runner_id)
+    if not answered:
+        return None
     verdict = _judge_taken(taken, foreign)
-    return verdict if verdict else (4, reason)
+    if verdict:
+        if foreign is not None:
+            outcome["foreign"] = True
+        return verdict
+    if taken is not None or foreign is not None:
+        return None
+    return 4, reason
 
 
-def _watch_job(deps, job_ids, runner_id, verified_run_id):
+def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
     """Watch the one job: its result is the truth; host limits and the deadline stop it.
 
     The runner was launched detached inside the guest, so the job's terminus on
@@ -404,21 +422,24 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id):
     taken, one that took work of another run, and one that never comes online
     are terminal at once: the attempt ends and the VM is deleted, rather than
     waiting out the deadline. An unanswered runner read is unknown, never gone.
-    """
+    A verdict that another runner's work is involved sets outcome["foreign"],
+    and cleanup then skips the log copy, which can hold the VM for 60 s."""
     clock = _clock(deps)
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
     startup_deadline = clock.monotonic() + RUNNER_STARTUP_GRACE_S
     busy_since = None
     seen_online = False
     while True:
-        taken, foreign = _poll_run_jobs(deps, job_ids, runner_id)
+        taken, foreign, answered = _poll_run_jobs(deps, job_ids, runner_id)
         verdict = _judge_taken(taken, foreign)
         if verdict:
+            if foreign is not None:
+                outcome["foreign"] = True
             return verdict
         if taken is None and foreign is None:
             status, runner = deps.github.request("GET", f"/repos/{REPO}/actions/runners/{runner_id}")
             if status == 200 and isinstance(runner, dict):
-                online = bool(runner.get("busy")) or runner.get("status") == "active"
+                online = bool(runner.get("busy")) or runner.get("status") == "online"
                 if online:
                     seen_online = True
                 if runner.get("busy"):
@@ -426,20 +447,29 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id):
                     busy_since = now if busy_since is None else busy_since
                     foreign_run = _find_foreign_job_of_runner(deps, runner_id, verified_run_id)
                     if foreign_run is not None:
+                        outcome["foreign"] = True
                         return 4, f"the runner took work from run {foreign_run}, not of the verified run"
                     if now - busy_since >= BUSY_GRACE_S:
+                        outcome["foreign"] = True
                         return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
                 else:
                     busy_since = None
-                    if not online and seen_online:
-                        return _runner_gone_verdict(deps, job_ids, runner_id,
-                                                    "the runner went offline and no job of the run was taken by it")
-                    if not online and clock.monotonic() >= startup_deadline:
-                        return 4, (f"the runner never came online within {RUNNER_STARTUP_GRACE_S} s "
-                                   "and no job of the run was taken by it")
-            elif status == 404:
-                return _runner_gone_verdict(deps, job_ids, runner_id,
-                                            "the runner's record is gone and no job of the run was taken by it")
+                    if answered and not online:
+                        if seen_online:
+                            verdict = _runner_gone_verdict(deps, job_ids, runner_id,
+                                                           "the runner went offline and no job of the run was taken by it",
+                                                           outcome)
+                            if verdict:
+                                return verdict
+                        elif clock.monotonic() >= startup_deadline:
+                            return 4, (f"the runner never came online within {RUNNER_STARTUP_GRACE_S} s "
+                                       "and no job of the run was taken by it")
+            elif status == 404 and answered:
+                verdict = _runner_gone_verdict(deps, job_ids, runner_id,
+                                               "the runner's record is gone and no job of the run was taken by it",
+                                               outcome)
+                if verdict:
+                    return verdict
         if clock.monotonic() >= deadline:
             return 5, f"the fallback deadline of {OVERALL_DEADLINE_S} s passed"
         load = deps.host.load1()
@@ -467,12 +497,12 @@ def _best_effort(label, step):
 
 
 def _cleanup(deps, name, processes, runner_id, vm_may_exist, mint_attempted,
-             launch_attempted, booted):
+             launch_attempted, booted, outcome):
     """Leave nothing behind: copy the log, kill the groups, stop and delete the
     VM, drop the runner. Every step runs even when an earlier one fails; the
     return counts the failures, so a successful job can still fail."""
     problems = 0
-    if launch_attempted:
+    if launch_attempted and not outcome.get("foreign"):
         try:
             log_problem = _copy_runner_log(deps, name)
             if log_problem:
@@ -486,22 +516,34 @@ def _cleanup(deps, name, processes, runner_id, vm_may_exist, mint_attempted,
                 problems += _best_effort("kill the VM's process group", process.kill_group)
         problems += _best_effort("tart delete", lambda: deps.shell.run([TART_BIN, "delete", name], timeout=300))
     if runner_id is not None:
-        _deregister(deps, name, runner_id)
+        problems += _best_effort("deregister the runner", lambda: _deregister(deps, name, runner_id))
     elif mint_attempted:
-        for candidate in _runners_named(deps, name):
-            _deregister(deps, name, candidate)
+        try:
+            named = list(_runners_named(deps, name))
+        except BaseException as error:
+            print(f"cleanup warning: looking up runners named {name} failed: {error}", file=sys.stderr)
+            named = []
+        for candidate in named:
+            problems += _best_effort("deregister the runner",
+                                     lambda candidate=candidate: _deregister(deps, name, candidate))
     return problems
 
 
 def _deregister(deps, name, runner_id):
     clock = _clock(deps)
+    status = None
     for _ in range(3):
         status, _body = deps.github.request("DELETE", f"/repos/{REPO}/actions/runners/{runner_id}")
         if status in (204, 404):
             return
         clock.sleep(2)
-    print(f"cleanup warning: runner {name} (id {runner_id}) may still be registered; "
-          f"remove it with: gh api -X DELETE repos/{REPO}/actions/runners/{runner_id}", file=sys.stderr)
+    removal = f"gh api -X DELETE repos/{REPO}/actions/runners/{runner_id}"
+    if status == 422:
+        print(f"cleanup warning: runner {name} (id {runner_id}) is busy; "
+              f"remove it once its job ends with: {removal}", file=sys.stderr)
+    else:
+        print(f"cleanup warning: runner {name} (id {runner_id}) may still be registered; "
+              f"remove it with: {removal}", file=sys.stderr)
 
 
 def _runners_named(deps, name):
@@ -542,6 +584,7 @@ def run_arm64_job(run_id, job_id, deps):
     vm_may_exist = False
     launch_attempted = False
     booted = False
+    outcome = {"foreign": False}
     log_path = str(_log_dir(deps) / f"{name}.log")
 
     def attempt():
@@ -557,10 +600,10 @@ def run_arm64_job(run_id, job_id, deps):
         if sized.returncode != 0:
             print(f"failed: sizing {name} failed: {sized.stderr.strip()}", file=sys.stderr)
             return 3
+        booted = True
         boot = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name],
                                 log=log_path)
         processes.append(boot)
-        booted = True
         problem = _wait_agent(deps, name, boot)
         job_ids = [job_id]
         if problem is None:
@@ -582,7 +625,7 @@ def run_arm64_job(run_id, job_id, deps):
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
             return 3
-        code, problem = _watch_job(deps, job_ids, runner_id, run_id)
+        code, problem = _watch_job(deps, job_ids, runner_id, run_id, outcome)
         if problem:
             print(f"{'failed' if code else 'done'}: {problem}", file=sys.stderr if code else sys.stdout)
         return code
@@ -595,10 +638,12 @@ def run_arm64_job(run_id, job_id, deps):
             # From here on signals are only recorded, so cleanup always runs.
             _INTERRUPTS.latch()
     finally:
-        problems = _cleanup(deps, name, processes, runner_id, vm_may_exist,
-                            mint_attempted, launch_attempted, booted)
-        if lock is not None:
-            lock.close()
+        try:
+            problems = _cleanup(deps, name, processes, runner_id, vm_may_exist,
+                                mint_attempted, launch_attempted, booted, outcome)
+        finally:
+            if lock is not None:
+                lock.close()
     if code == 0 and problems:
         print(f"failed: {problems} cleanup step(s) did not succeed", file=sys.stderr)
         return 6
