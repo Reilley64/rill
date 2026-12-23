@@ -51,6 +51,10 @@ OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
 BASE_IMAGE = "rill-macos-base"
 TART_BIN = "~/.local/bin/tart"
 RUNNER_HOME = "/Users/admin/actions-runner"
+# The generate-jitconfig endpoint requires the runner group; 1 is the default
+# group in GitHub's own example. A 422 here means the group is wrong for this
+# repository, and the owner must name it.
+RUNNER_GROUP_ID = 1
 
 
 class CommandResult:
@@ -124,6 +128,8 @@ def _verify_job(deps, run_id, job_id):
         return f"job {job_id} is not in run {run_id}"
     if wanted.get("status") != "queued":
         return f"job {job_id} is {wanted.get('status')}, not queued"
+    if RUNNER_LABEL not in (wanted.get("labels") or []):
+        return f"job {job_id} does not ask for the {RUNNER_LABEL} runner"
     for number in numbers:
         status, labels = github.request("GET", f"/repos/{REPO}/issues/{number}/labels")
         if status == 200 and isinstance(labels, list):
@@ -181,23 +187,37 @@ def _recheck_queued(deps, run_id, job_id):
     return None
 
 
-def _scan_for_foreign_queued_jobs(deps, run_id):
-    """The JIT runner takes any queued job with its label; refuse a foreign head."""
-    status, listing = deps.github.request("GET", f"/repos/{REPO}/actions/runs?status=queued")
-    if status != 200 or not isinstance(listing, dict):
-        return None
-    for run in listing.get("workflow_runs", []):
-        if run.get("id") == run_id or run.get("path") != WORKFLOW_PATH:
-            continue
-        head = (run.get("head_repository") or {}).get("full_name")
-        if head != REPO:
-            return f"queued run {run.get('id')} of {WORKFLOW_PATH} belongs to {head}, not {REPO}"
+def _scan_for_foreign_jobs(deps):
+    """The JIT runner takes any queued job asking for its label, from any
+    workflow file; refuse while another repository's such job is live. Fails
+    closed: an unanswered scan is a refusal, not a pass."""
+    for state in ("queued", "in_progress"):
+        page = 1
+        while True:
+            status, listing = deps.github.request(
+                "GET", f"/repos/{REPO}/actions/runs?status={state}&per_page=100&page={page}")
+            if status != 200 or not isinstance(listing, dict):
+                return f"cannot confirm that no foreign {state} job exists (HTTP {status})"
+            runs = listing.get("workflow_runs", [])
+            for run in runs:
+                head = (run.get("head_repository") or {}).get("full_name")
+                if head == REPO:
+                    continue
+                jstatus, jobs = deps.github.request("GET", f"/repos/{REPO}/actions/runs/{run.get('id')}/jobs")
+                if jstatus != 200 or not isinstance(jobs, dict):
+                    return f"cannot confirm the jobs of foreign run {run.get('id')} (HTTP {jstatus})"
+                if any(RUNNER_LABEL in (job.get("labels") or []) for job in jobs.get("jobs", [])):
+                    return f"live {state} work of {head} asks for the {RUNNER_LABEL} runner"
+            if len(runs) < 100:
+                break
+            page += 1
     return None
 
 
 def _mint_runner(deps, name):
     status, body = deps.github.request("POST", f"/repos/{REPO}/actions/runners/generate-jitconfig",
-                                       body={"name": name, "labels": [RUNNER_LABEL]})
+                                       body={"name": name, "labels": [RUNNER_LABEL],
+                                             "runner_group_id": RUNNER_GROUP_ID})
     if status != 201 or not isinstance(body, dict):
         return None, f"minting a just-in-time runner failed (HTTP {status})"
     runner = body.get("runner") or {}
@@ -263,7 +283,7 @@ def run_arm64_job(run_id, job_id, deps):
             return 2
     problem = _verify_job(deps, run_id, job_id)
     if problem is None:
-        problem = _scan_for_foreign_queued_jobs(deps, run_id)
+        problem = _scan_for_foreign_jobs(deps)
     if problem:
         print(f"refusing to start: {problem}", file=sys.stderr)
         return 2
@@ -285,6 +305,8 @@ def run_arm64_job(run_id, job_id, deps):
         problem = _wait_agent(deps, name, boot)
         if problem is None:
             problem = _recheck_queued(deps, run_id, job_id)
+        if problem is None:
+            problem = _scan_for_foreign_jobs(deps)
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
             return 3
