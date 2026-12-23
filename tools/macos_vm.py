@@ -36,11 +36,13 @@ MIN_DISK_FREE_GB = 37.0
 BOOT_WAIT_S = 300
 AGENT_WAIT_S = 300
 JOB_TIMEOUT_MINUTES = 30
+OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
 
 # The base VM the fallback clones per job; built once from Apple's restore
 # file by the documented command in docs/agents/development.md.
 BASE_IMAGE = "rill-macos-base"
 TART_BIN = "~/.local/bin/tart"
+RUNNER_HOME = "/Users/admin/actions-runner"
 
 
 class CommandResult:
@@ -129,23 +131,90 @@ def _acquire_lock(deps):
     return path, None
 
 
-def _boot_vm(deps, name):
-    """Clone the base image and boot a copy; the guest agent must answer."""
-    tart = TART_BIN
-    result = deps.shell.run([tart, "clone", BASE_IMAGE, name])
-    if result.returncode != 0:
-        return f"cloning {BASE_IMAGE} failed: {result.stderr.strip()}"
-    deps.shell.run([tart, "set", name, "--cpu", "4", "--memory", "8192"])
-    process = deps.shell.start([tart, "run", "--no-graphics", "--no-audio", "--no-clipboard", name])
+def _wait_agent(deps, name, process):
+    """Poll the guest agent until it answers or the wait runs out."""
     deadline = time.monotonic() + AGENT_WAIT_S
     while time.monotonic() < deadline:
-        probe = deps.shell.run([tart, "exec", name, "true"])
+        probe = deps.shell.run([TART_BIN, "exec", name, "true"])
         if probe.returncode == 0:
             return None
         if process.poll() is not None:
             return f"the VM exited during boot (status {process.poll()})"
         time.sleep(2)
     return f"the guest agent did not answer within {AGENT_WAIT_S} s"
+
+
+def _recheck_queued(deps, run_id, job_id):
+    """The job must still be queued after the VM is up, before anything is minted."""
+    status, jobs = deps.github.request("GET", f"/repos/{REPO}/actions/runs/{run_id}/jobs")
+    if status != 200 or not isinstance(jobs, dict):
+        return f"the jobs of run {run_id} were not found (HTTP {status})"
+    wanted = next((job for job in jobs.get("jobs", []) if job.get("id") == job_id), None)
+    if wanted is None:
+        return f"job {job_id} is not in run {run_id}"
+    if wanted.get("status") != "queued":
+        return f"job {job_id} is {wanted.get('status')}, not queued"
+    return None
+
+
+def _scan_for_foreign_queued_jobs(deps, run_id):
+    """The JIT runner takes any queued job with its label; refuse a foreign head."""
+    status, listing = deps.github.request("GET", f"/repos/{REPO}/actions/runs?status=queued")
+    if status != 200 or not isinstance(listing, dict):
+        return None
+    for run in listing.get("workflow_runs", []):
+        if run.get("id") == run_id or run.get("path") != WORKFLOW_PATH:
+            continue
+        head = (run.get("head_repository") or {}).get("full_name")
+        if head != REPO:
+            return f"queued run {run.get('id')} of {WORKFLOW_PATH} belongs to {head}, not {REPO}"
+    return None
+
+
+def _mint_runner(deps, name):
+    status, body = deps.github.request("POST", f"/repos/{REPO}/actions/runners/generate-jitconfig",
+                                       body={"name": name, "labels": [RUNNER_LABEL]})
+    if status != 201 or not isinstance(body, dict):
+        return None, f"minting a just-in-time runner failed (HTTP {status})"
+    runner = body.get("runner") or {}
+    blob = body.get("encoded_jit_config")
+    if not runner.get("id") or not blob:
+        return None, "the just-in-time runner response lacked a runner id or config"
+    return runner["id"], blob
+
+
+def _run_job_in_vm(deps, name, blob):
+    command = [TART_BIN, "exec", "-i", name, "/bin/sh", "-c",
+               'IFS= read -r JIT_BLOB && cd %s && exec ./run.sh --jitconfig "$JIT_BLOB"' % RUNNER_HOME]
+    return deps.shell.run(command, input=blob)
+
+
+def _judge_job(deps, job_id, runner_id):
+    """Decide the outcome from the job the runner took; a foreign runner is a fault."""
+    status, job = deps.github.request("GET", f"/repos/{REPO}/actions/jobs/{job_id}")
+    if status != 200 or not isinstance(job, dict):
+        return 4, f"the result of job {job_id} was not found (HTTP {status})"
+    taken_by = job.get("runner_id")
+    if taken_by is not None and taken_by != runner_id:
+        return 4, f"the job was taken by another runner ({job.get('runner_name') or taken_by}), not ours"
+    if job.get("status") != "completed":
+        return 4, f"job {job_id} ended {job.get('status')}, not completed"
+    if job.get("conclusion") != "success":
+        return 4, f"job {job_id} concluded {job.get('conclusion')}, not success"
+    return 0, None
+
+
+def _cleanup(deps, name, process, runner_id):
+    """Leave nothing behind: kill the group, stop and delete the VM, drop the runner."""
+    if process is not None:
+        deps.shell.run([TART_BIN, "stop", name])
+        process.kill_group()
+        deps.shell.run([TART_BIN, "delete", name])
+    if runner_id is not None:
+        for _ in range(3):
+            status, _body = deps.github.request("DELETE", f"/repos/{REPO}/actions/runners/{runner_id}")
+            if status in (204, 404):
+                break
 
 
 def run_arm64_job(run_id, job_id, deps):
@@ -155,6 +224,8 @@ def run_arm64_job(run_id, job_id, deps):
             print(f"refusing to start: {problem}", file=sys.stderr)
             return 2
     problem = _verify_job(deps, run_id, job_id)
+    if problem is None:
+        problem = _scan_for_foreign_queued_jobs(deps, run_id)
     if problem:
         print(f"refusing to start: {problem}", file=sys.stderr)
         return 2
@@ -162,13 +233,37 @@ def run_arm64_job(run_id, job_id, deps):
     if problem:
         print(f"refusing to start: {problem}", file=sys.stderr)
         return 2
+    name = f"rill-ci-{run_id}-{uuid.uuid4().hex[:8]}"
+    process = None
+    runner_id = None
+    vm_exists = False
     try:
-        name = f"rill-ci-{run_id}-{uuid.uuid4().hex[:8]}"
-        problem = _boot_vm(deps, name)
+        clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name])
+        if clone.returncode != 0:
+            print(f"failed: cloning {BASE_IMAGE} failed: {clone.stderr.strip()}", file=sys.stderr)
+            return 3
+        vm_exists = True
+        deps.shell.run([TART_BIN, "set", name, "--cpu", "4", "--memory", "8192"])
+        process = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name])
+        problem = _wait_agent(deps, name, process)
+        if problem is None:
+            problem = _recheck_queued(deps, run_id, job_id)
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
             return 3
-        return 0
+        runner_id, blob = _mint_runner(deps, name)
+        if runner_id is None:
+            print(f"failed: {blob}", file=sys.stderr)
+            return 3
+        result = _run_job_in_vm(deps, name, blob)
+        if result.returncode != 0:
+            print(f"failed: the runner exited {result.returncode}: {result.stderr.strip()}", file=sys.stderr)
+            return 3
+        code, problem = _judge_job(deps, job_id, runner_id)
+        if problem:
+            print(f"failed: {problem}", file=sys.stderr)
+        return code
     finally:
+        _cleanup(deps, name, process if vm_exists else None, runner_id)
         if lock is not None and lock.exists():
             lock.unlink()

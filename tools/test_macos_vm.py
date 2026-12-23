@@ -43,6 +43,7 @@ class FakeGithub:
 
     def __init__(self):
         self.calls = []
+        self.bodies = {}
         self.responses = {}
 
     def answer(self, method, path, status=200, body=None):
@@ -50,6 +51,8 @@ class FakeGithub:
 
     def request(self, method, path, body=None, token=None):
         self.calls.append((method, path))
+        if body is not None:
+            self.bodies[(method, path)] = body
         key = (method, path)
         if key not in self.responses:
             return (404, None)
@@ -79,10 +82,12 @@ class FakeShell:
     def __init__(self):
         self.started = []
         self.runs = []
+        self.inputs = []
         self.processes = []
 
     def run(self, argv, input=None, timeout=None):
         self.runs.append(argv)
+        self.inputs.append(input)
         return macos_vm.CommandResult(0, "", "")
 
     def start(self, argv):
@@ -232,7 +237,9 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(deps.github.calls, [])
 
 
-class VmLifecycleTests(unittest.TestCase):
+class _ProvisionedDeps:
+    """A verified, queued arm64 job with a private credential and a free lock."""
+
     RUN = "/repos/Reilley64/rill/actions/runs/123"
 
     def happy_deps(self):
@@ -255,11 +262,21 @@ class VmLifecycleTests(unittest.TestCase):
         deps.github.answer("GET", self.RUN + "/jobs",
                            body={"jobs": [{"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued"}]})
         deps.github.answer("GET", "/repos/Reilley64/rill/issues/7/labels", body=[{"name": "ci:macos-local"}])
+        deps.github.answer("POST", "/repos/Reilley64/rill/actions/runners/generate-jitconfig", status=201,
+                           body={"runner": {"id": 99, "name": "minted", "status": "offline"},
+                                 "encoded_jit_config": "ENCRYPTED-CONFIG"})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/456",
+                           body={"id": 456, "status": "completed", "conclusion": "success", "runner_id": 99})
         return deps
 
     def clones(self, deps):
         return [argv for argv in deps.shell.runs if "clone" in argv]
 
+    def vm_name(self, deps):
+        return self.clones(deps)[0][-1]
+
+
+class VmLifecycleTests(_ProvisionedDeps, unittest.TestCase):
     def test_a_verified_job_boots_a_fresh_isolated_clone_of_the_base_image(self):
         deps = self.happy_deps()
         code, _, _ = run_job(deps)
@@ -297,6 +314,49 @@ class VmLifecycleTests(unittest.TestCase):
         deps = self.happy_deps()
         run_job(deps)
         self.assertFalse(os.path.exists(deps.lock))
+
+
+class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
+    JOB = "/repos/Reilley64/rill/actions/jobs/456"
+    MINT = "/repos/Reilley64/rill/actions/runners/generate-jitconfig"
+
+    def test_the_deadline_exceeds_the_job_timeout_plus_boot(self):
+        self.assertGreater(macos_vm.OVERALL_DEADLINE_S, macos_vm.JOB_TIMEOUT_MINUTES * 60 + macos_vm.AGENT_WAIT_S)
+
+    def test_the_minted_runner_takes_the_single_job_with_its_blob_on_stdin(self):
+        deps = self.happy_deps()
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertIn(("POST", self.MINT), deps.github.calls)
+        body = deps.github.bodies[("POST", self.MINT)]
+        self.assertEqual(body["labels"], [macos_vm.RUNNER_LABEL])
+        self.assertEqual(body["name"], self.vm_name(deps))
+        self.assertIn("ENCRYPTED-CONFIG", deps.shell.inputs)
+        self.assertFalse(any("ENCRYPTED-CONFIG" in part for argv in deps.shell.runs + deps.shell.started for part in argv))
+        self.assertTrue(any("run.sh" in " ".join(argv) for argv in deps.shell.runs + deps.shell.started))
+
+    def test_a_foreign_queued_run_refuses_before_any_vm_work(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runs?status=queued",
+                           body={"workflow_runs": [{"id": 999, "path": ".github/workflows/macos.yml",
+                                                    "head_repository": {"full_name": "someone/rill"},
+                                                    "status": "queued"}]})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("someone/rill", err)
+        self.assertEqual(deps.shell.started, [])
+        self.assertEqual(self.clones(deps), [])
+        self.assertNotIn(("POST", self.MINT), deps.github.calls)
+
+    def test_a_job_taken_by_another_runner_kills_the_vm(self):
+        deps = self.happy_deps()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "in_progress", "runner_id": 12345,
+                                 "runner_name": "someone-elses-runner"})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("someone-elses-runner", err)
+        self.assertTrue(any(process.killed for process in deps.shell.processes))
 
 
 if __name__ == "__main__":
