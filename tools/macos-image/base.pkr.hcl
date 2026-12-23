@@ -134,6 +134,8 @@ build {
   provisioner "shell" {
     inline = [
       "tar xzf ~/tart-guest-agent.tar.gz -C /tmp tart-guest-agent",
+      # A fresh macOS guest has no /usr/local/bin; install fails in it.
+      "sudo mkdir -p /usr/local/bin",
       "sudo install -m 0755 /tmp/tart-guest-agent /usr/local/bin/tart-guest-agent",
       "rm ~/tart-guest-agent.tar.gz /tmp/tart-guest-agent",
       "sudo mv ~/tart-guest-daemon.plist /Library/LaunchDaemons/org.cirruslabs.tart-guest-daemon.plist",
