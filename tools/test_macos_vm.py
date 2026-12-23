@@ -139,13 +139,16 @@ class FakeShell:
 
 
 class Deps:
-    def __init__(self, host=None, github=None, shell=None, credential="token", lock=None, clock=None):
+    def __init__(self, host=None, github=None, shell=None, credential="token", lock=None, clock=None,
+                 log_dir=None):
         self.host = host or FakeHost()
         self.github = github or FakeGithub()
         self.shell = shell or FakeShell()
         self.credential = credential
         self.lock = lock
         self.clock = clock
+        # Every run writes its logs here, so no test writes into the repository.
+        self.log_dir = log_dir or tempfile.mkdtemp(prefix="rill-vm-logs-")
 
 
 def run_job(deps, run_id=123, job_id=456):

@@ -300,7 +300,7 @@ def _judge_taken(taken, foreign):
 
 
 def _log_dir(deps):
-    return getattr(deps, "log_dir", None) or LOG_DIR
+    return Path(deps.log_dir).expanduser().resolve()
 
 
 def _copy_runner_log(deps, name):
@@ -415,7 +415,7 @@ def run_arm64_job(run_id, job_id, deps):
     runner_id = None
     mint_attempted = False
     vm_cloned = False
-    log_path = str(Path(LOG_DIR).expanduser() / f"{name}.log")
+    log_path = str(_log_dir(deps) / f"{name}.log")
     try:
         # The clone may have created the VM before failing, so cleanup treats it
         # as possibly existing from here on; deleting a missing VM is harmless.
@@ -601,7 +601,8 @@ def main(argv=None):
     parser.add_argument("--lock", default=LOCK_PATH, help="the one-VM-at-a-time lock file")
     args = parser.parse_args(argv)
     deps = types.SimpleNamespace(host=RealHost(), github=RealGithub(args.credential), shell=RealShell(),
-                                 credential=args.credential, lock=args.lock, clock=None)
+                                 credential=args.credential, lock=args.lock, clock=None,
+                                 log_dir=str(Path(LOG_DIR).expanduser()))
     return run_arm64_job(args.run, args.job, deps)
 
 

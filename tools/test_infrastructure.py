@@ -1878,5 +1878,29 @@ class StageTypedInstallationTests(unittest.TestCase):
                 self.assertIn("test-entry", features)
 
 
+class VmScriptSuiteLitterTests(unittest.TestCase):
+    """The VM script's own suite must not write into the repository: every
+    path it writes goes to a temp directory, or the suite fails here."""
+
+    def test_running_the_vm_script_suite_leaves_no_new_file_behind(self):
+        with tempfile.TemporaryDirectory(prefix="rill-litter-") as tmp:
+            root = Path(tmp)
+            tools = root / "tools"
+            shutil.copytree(doctor.ROOT / "tools", tools,
+                            ignore=shutil.ignore_patterns("__pycache__", "~"))
+            home = root / "home"
+            home.mkdir()
+
+            def entries():
+                return {str(path.relative_to(tools)) for path in tools.rglob("*")}
+
+            before = entries()
+            env = {**os.environ, "HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"}
+            result = subprocess.run([sys.executable, "-B", "-m", "unittest", "test_macos_vm"],
+                                    cwd=tools, env=env, capture_output=True, text=True, timeout=600)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+            self.assertEqual(entries() - before, set())
+
+
 if __name__ == "__main__":
     unittest.main()
