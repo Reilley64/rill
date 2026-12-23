@@ -100,6 +100,24 @@ once. The guest runs `cargo fetch --locked` before the checks until ri-n6hy2
 is fixed, because a cold check fails when cargo downloads crates in the same
 run.
 
+The base image is built once on the owner's Mac from Apple's own restore
+file, by a documented command:
+
+```sh
+tools/macos-image/build-base-image.sh
+```
+
+It verifies the pinned UniversalMac_15.6.1 restore IPSW (sha256 recorded in
+the script), then builds `rill-macos-base` with Packer and the Tart plugin:
+macOS 15.6.1, the Command Line Tools 16.4 line hosted macOS carries (clang
+17.0.0), the Tart guest agent v0.16.0 and the GitHub Actions runner
+v2.339.1, with SIP on and nothing registered at build time. The script
+refuses to start above host load 6, under 25% free memory or 60 GB free
+disk, or with another VM running, and stops the build at load 12 or 37 GB
+free. It deletes the IPSW when the build succeeds and verifies any
+re-download against the recorded sha256. Rebuild by deleting the image
+first with `tart delete rill-macos-base`, then running the script again.
+
 ## Comment check
 
 [Comments in Rust and Rill code](comments.md) holds the policy. `mise run check:comments` enforces it, and `mise run check` and CI run it. It runs `python tools/check_comments.py --tree`: it reads every tracked `.rs` file in the repository and every `stdlib/**/*.rill` file, and every untracked one of either that git does not ignore, and refuses each comment, new or old, unless it fits one of the forms in the policy. There is no baseline and no allow-list. `python tools/check_comments.py` without `--tree` checks only the comments added or changed since the merge base with `origin/main`, or with `--base <commit>`.
