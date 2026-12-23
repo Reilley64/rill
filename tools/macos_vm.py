@@ -51,7 +51,7 @@ OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
 # The base VM the fallback clones per job; built once from Apple's restore
 # file by the documented command in docs/agents/development.md.
 BASE_IMAGE = "rill-macos-base"
-TART_BIN = "~/.local/bin/tart"
+TART_BIN = "~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart"
 RUNNER_HOME = "/Users/admin/actions-runner"
 # The generate-jitconfig endpoint requires the runner group; 1 is the default
 # group in GitHub's own example. A 422 here means the group is wrong for this
