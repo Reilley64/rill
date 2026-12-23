@@ -431,7 +431,7 @@ These are proposed cases. They are not compiler results. Each case is an excerpt
 | P38 | `p: Positive`, `let s = add(p, p);` with only `add(a: i32, b: i32): i32` | Accepted. `s` has type `i32`. | [Identity](#overload-and-conversion-identity) | NotChecked |
 | P39 | `pct: Percentage`, `match (pct) { 0 => a, 100 => b }` with no wildcard arm. Separately, the same match with a final `_ => c` arm. | The first is rejected for incomplete coverage. The second is accepted. | [Admission](#admission) | NotChecked |
 
-Each rejection uses an existing code from the [diagnostic code registry](../diagnostic-codes.md) where its problem kind fits. This RFC proposes two new problem kinds. The registry does not contain them until acceptance.
+Each rejection uses an existing code from the [diagnostic code registry](../diagnostic-codes.md) where its problem kind fits. This RFC proposes two new problem kinds. The registry does not contain them until acceptance. The code numbers follow the registry at `origin/main` on 2026-12-23.
 
 | Rejection | Cases | Code |
 | --- | --- | --- |
@@ -440,13 +440,13 @@ Each rejection uses an existing code from the [diagnostic code registry](../diag
 | No pattern matches the refinement argument | P28 | R0300 |
 | Conflicting inferred type arguments | P31 | R0301 |
 | A requirement that does not hold at the refinement type | P27 | R0302 |
-| Incomplete match coverage | P39 | The existing coverage diagnostic of RFC 0005 |
+| Incomplete match coverage | P39 | R0106 on `origin/main` |
 | A user registration of the compiler-provided pair | P20 | R0311 |
 | A conversion registered outside the permitted modules | P34 | R0312 |
 | No conversion pair for the source type | P19 | R0314 |
 | A malformed declaration or predicate | P36 | R0001 |
-| An empty value set or a whole-base value set | P22 | Proposed R0104, invalid refinement declaration |
-| A refinement in an implementation substitution or a conversion source | P11, P25 | Proposed R0305, refinement in a selecting position |
+| An empty value set or a whole-base value set | P22 | Proposed R0111, invalid refinement declaration |
+| A refinement in an implementation substitution or a conversion source | P11, P25 | Proposed R0306, refinement in a selecting position |
 
 This RFC fixes no message text. An R0100 explanation must name the refinement and, where one exists, a value that the proof does not exclude.
 
@@ -495,7 +495,7 @@ This RFC changes no other document before acceptance. The owner chose this order
 | [RFC 0006](0006-numbers-strings-and-primitive-operations.md) | Add the unit variant `OutsideRefinement` to `ConversionError`, with display and equality. Reference the [literal check](#literals). |
 | [RFC 0007](0007-ownership-borrowing-mutation-and-cleanup.md) | State that copies and moves keep a refinement type. |
 | [RFC 0009](0009-user-implementable-conversions.md) | Add the compiler-provided pairs, the refinement destination endpoint, refinement source admission and the two collection rejections. State that the identity test compares written types. |
-| [Diagnostic code registry](../diagnostic-codes.md) | Add R0104 and R0305 with the meanings in [the diagnostics table](#validinvalid-examples-and-diagnostics). |
+| [Diagnostic code registry](../diagnostic-codes.md) | Add R0111 and R0306 with the meanings in [the diagnostics table](#validinvalid-examples-and-diagnostics). |
 | [Library catalogue](../standard-library-contracts.md) | Add the `ConversionError` variant and the compiler-provided pairs to `std::convert`. |
 
 ## Security/resource implications
@@ -564,7 +564,8 @@ This draft makes no commitment to a milestone.
 | ADRs 0003, 0004, 0007, 0010, 0011, 0012 and 0017 at the repository commit | HandChecked | Existing constraints named in this draft. | Drafting agent read the files on 2026-12-23. | The quoted constraints are present. | The [readiness record](#readiness-record) states which parts of RFCs 0003 through 0009 the drafting agent read. |
 | Value-set table in this draft | HandChecked | The four canonical sets and the stated implications. | Drafting agent computed them by hand on 2026-12-23. | The table matches the declarations. | No tool computed the sets. |
 | [Generic-argument commitment rule](../grammar/v0-syntax-v1.md#generic-arguments-versus-comparisons) and type grammar at the repository commit | HandChecked | Whether a predicate comparison can commit as a generic reference. | Drafting agent read the rule and the `type_expression` productions on 2026-12-23. | No bound can start a type argument, so no commitment occurs. | No parser ran. |
-| Diagnostic code registry, version 1, at the repository commit | HandChecked | Fit of each rejection to an existing problem kind. | Drafting agent read all registry entries on 2026-12-23. | Nine rejection groups fit existing codes. Two need new kinds. R0104 and R0305 are unused. | The registry owner has not reviewed the mapping. |
+| Diagnostic code registry, version 1, at the repository commit | HandChecked | Fit of each rejection to an existing problem kind. | Drafting agent read all registry entries on 2026-12-23. | Nine rejection groups fit existing codes. Two need new kinds. | The registry owner has not reviewed the mapping. |
+| Diagnostic code registry at `origin/main` commit `f72e36295d` | HandChecked | Whether the proposed code numbers are free. | Drafting agent listed the registry headings on 2026-12-23. | That revision assigns R0104 and R0305 to other problem kinds. It adds R0106 for incomplete patterns. R0111 and R0306 are unused there. | The branch base is five commits behind that revision. The registry can change again before acceptance. |
 | P1 through P39, this draft | NotChecked | All owned rules. | No implementation or test run. | No observed result. | Expected results appear above. |
 
 ### Planned checks. Not executed evidence
@@ -601,7 +602,7 @@ This draft makes no commitment to a milestone.
 
 The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewready-checklist) three times on 2026-12-23 at the owner's request. The third review followed a wider read of the dependency RFCs. Result of the third review: the RFC stays Draft. Two criteria are partial and one fails.
 
-**Joint review set.** Review this RFC with RFCs 0003, 0004, 0005, 0006, 0007 and 0009 at repository commit `6746cb446e6d0b59b85ed9f6e85de844c168884b`. This RFC's revision is the commit that first contains this record, on branch `docs/rfc-0012-refinement-types`. All six dependencies are Draft at that commit.
+**Joint review set.** Review this RFC with RFCs 0003, 0004, 0005, 0006, 0007 and 0009 at repository commit `6746cb446e6d0b59b85ed9f6e85de844c168884b`. `origin/main` is five commits later and does not change those six files. This RFC's revision is the commit that first contains this record, on branch `docs/rfc-0012-refinement-types`. All six dependencies are Draft at that commit.
 
 | Criterion | Result | Evidence and gaps |
 | --- | --- | --- |
@@ -685,7 +686,7 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 33 | Other documents change only on acceptance. This RFC lists the amendments. | [Amendments](#amendments-on-acceptance) |
 | 34 | The new `ConversionError` variant is `OutsideRefinement`. | [Validation](#runtime-validation) |
 | 35 | Copies, moves, canonical `copy` and identity `into` keep a refinement. No other operation does. | [Family use](#family-use-at-a-refinement-type) |
-| 36 | Rejections reuse existing codes where they fit. R0104 and R0305 are proposed. | [Diagnostics](#validinvalid-examples-and-diagnostics) |
+| 36 | Rejections reuse existing codes where they fit. Two new codes are proposed. The numbers changed to R0111 and R0306 after a check against `origin/main`. | [Diagnostics](#validinvalid-examples-and-diagnostics) |
 | 37 | The glossary gains four entries. The relation is named refinement admission. | [Admission](#admission) |
 | 38 | Named constants are outside this proposal. One-step validation from another integer base is deferred. | [Open questions](#opendeferred-questions) |
 | 39 | A refinement argument matches its base through the permitted relations of RFC 0004 and RFC 0009. No erased key or separate check exists. | [Identity](#overload-and-conversion-identity) |
