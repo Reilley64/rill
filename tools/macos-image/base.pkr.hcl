@@ -93,8 +93,6 @@ build {
     ]
   }
 
-  # Command Line Tools 16.4, the build hosted macOS carries: pick that one
-  # label out of the update list rather than installing every version listed.
   provisioner "shell" {
     inline = [
       "touch /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress",
@@ -108,9 +106,6 @@ build {
     ]
   }
 
-  # The Tart guest agent, v0.16.0 (FSL-1.1-ALv2, like Tart itself), from the
-  # verified tarball; the plists are committed under data/ with the binary
-  # path adjusted away from Homebrew's.
   provisioner "file" {
     source      = var.guest_agent_tarball
     destination = "~/tart-guest-agent.tar.gz"
@@ -142,9 +137,6 @@ build {
     ]
   }
 
-  # The GitHub Actions runner, v2.339.1 osx-arm64, from the verified
-  # tarball: tools/macos_vm.py runs its run.sh with a just-in-time config
-  # per job, so nothing is registered at build time.
   provisioner "file" {
     source      = var.runner_tarball
     destination = "~/actions-runner.tar.gz"

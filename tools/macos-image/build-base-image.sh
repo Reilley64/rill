@@ -27,11 +27,11 @@ say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*"; }
 
 mkdir -p "$ARTIFACTS" "$CACHE/bin" "$PACKER_PLUGINS"
 
-verify() { # path expected-sha
+verify() {
   echo "$2  $1" | shasum -a 256 -c - >/dev/null
 }
 
-fetch() { # url path sha
+fetch() {
   if [ ! -f "$2" ] || ! verify "$2" "$3"; then
     rm -f "$2"
     say "downloading $(basename "$2")"
@@ -40,11 +40,6 @@ fetch() { # url path sha
   verify "$2" "$3" || { echo "checksum mismatch: $2" >&2; exit 3; }
 }
 
-# The tools and the Tart plugin: verified archives stay in the cache and are
-# verified on every run, a corrupt one is downloaded again, and both tools are
-# always re-extracted from the verified archive before anything uses them. The
-# plugin is installed from the verified binary on every run, so no registry
-# install is involved.
 fetch "$PACKER_URL" "$CACHE/bin/packer.zip" "$PACKER_SHA256"
 unzip -o -q "$CACHE/bin/packer.zip" -d "$CACHE/bin"
 fetch "$TART_URL" "$CACHE/tart.tar.gz" "$TART_SHA256"
@@ -55,10 +50,6 @@ unzip -o -q "$CACHE/bin/packer-plugin.zip" -d "$PACKER_PLUGINS"
   "$PACKER_PLUGINS/packer-plugin-tart_v1.21.0_x5.0_darwin_arm64" github.com/cirruslabs/tart \
   || { echo "installing the verified Tart packer plugin failed" >&2; exit 4; }
 
-# Host limits, the same as the fallback script's start checks. The free-disk
-# floor covers what this build adds: the IPSW when it must be downloaded and
-# the image when it does not exist yet (an existing image is replaced first,
-# so its space comes back).
 BASE_FREE_GB=37
 IPSW_FREE_GB=17
 IMAGE_FREE_GB=25
@@ -80,7 +71,6 @@ fetch "$RUNNER_URL" "$ARTIFACTS/actions-runner-osx-arm64-2.339.1.tar.gz" "$RUNNE
 
 export PATH="$CACHE/tart.app/Contents/MacOS:$PATH"
 
-# A rebuild replaces the existing image; the Tart plugin does not overwrite.
 if awk '$0 == "rill-macos-base" {found=1} END {exit !found}' <<< "$("$TART" list --quiet 2>/dev/null || true)"; then
   say "replacing the existing rill-macos-base image"
   "$TART" delete rill-macos-base || { echo "deleting the old image failed" >&2; exit 4; }
@@ -88,9 +78,6 @@ fi
 
 say "building rill-macos-base (this installs macOS into a VM; it takes a while)"
 status=0
-# Packer cleans the VM up on failure (its default), so a failed build leaves
-# nothing but the log; the template's file sources resolve against its own
-# directory, so no working-directory change is involved.
 python3 "$here/watch-run.py" --timeout "$BUILD_TIMEOUT" --log "$CACHE/build.log" -- \
   "$PACKER" build -force -var "ipsw=$IPSW" \
   -var "guest_agent_tarball=$ARTIFACTS/tart-guest-agent-darwin-all.tar.gz" \

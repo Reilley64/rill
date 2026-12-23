@@ -56,8 +56,6 @@ jobs:
           restore-keys: |
             cargo-check-${{ matrix.os }}-lock-
 
-      # A cold check fails when cargo downloads crates in the same run;
-      # the VM fallback fetches first until that is fixed.
       - name: "Setup: Fetch the locked Cargo dependencies"
         if: github.event.label.name == 'ci:macos-local'
         run: mise exec -- cargo fetch --locked
@@ -105,8 +103,6 @@ jobs:
           restore-keys: |
             cargo-native-${{ matrix.os }}-lock-
 
-      # A cold check fails when cargo downloads crates in the same run;
-      # the VM fallback fetches first until that is fixed.
       - name: "Setup: Fetch the locked Cargo dependencies"
         if: github.event.label.name == 'ci:macos-local'
         run: mise exec -- cargo fetch --locked

@@ -42,17 +42,12 @@ RUNNER_STARTUP_GRACE_S = 120
 SCAN_STATUSES = ("queued", "in_progress", "pending", "requested", "waiting")
 # The strictest fork approval policy: a fork's workflow needs an approval.
 FORK_APPROVAL_STRICTEST = "all_external_contributors"
-# The launch is one short exec; the channel is allowed to be flaky between tries.
 LAUNCH_ATTEMPTS = 5
 LAUNCH_TIMEOUT_S = 30
 LAUNCH_RETRY_S = 5
 RUNNER_LOG_GUEST = "/tmp/rill-runner.log"
-# The guest-side state that makes a retry idempotent: the runner's pid and a
-# started marker, so a second exec never starts a second runner.
 LAUNCH_STATE_GUEST = "/tmp/rill-runner-launch"
 
-# The base VM the fallback clones per job; built once from Apple's restore
-# file by the documented command in docs/agents/development.md.
 BASE_IMAGE = "rill-macos-base"
 TART_BIN = "~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart"
 RUNNER_HOME = "/Users/admin/actions-runner"
@@ -127,7 +122,6 @@ def _list_all(deps, path, key, params=""):
 
 
 def _verify_job(deps, run_id, job_id):
-    """Refuse unless the queued job is this repository's arm64 macOS job."""
     github = deps.github
     status, run = github.request("GET", f"/repos/{REPO}/actions/runs/{run_id}")
     if status != 200 or not isinstance(run, dict):
@@ -161,7 +155,6 @@ def _verify_job(deps, run_id, job_id):
 
 
 def _acquire_lock(deps):
-    """One VM at a time: an exclusive flock on the lock file, held for the run."""
     path = Path(deps.lock or LOCK_PATH).expanduser().resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = open(path, "a+")
@@ -178,7 +171,6 @@ def _acquire_lock(deps):
 
 
 def _wait_agent(deps, name, process):
-    """Poll the guest agent until it answers or the wait runs out."""
     clock = _clock(deps)
     deadline = clock.monotonic() + AGENT_WAIT_S
     while True:
@@ -193,10 +185,6 @@ def _wait_agent(deps, name, process):
 
 
 def _recheck_queued(deps, run_id, job_id):
-    """The job must still be queued after the VM is up, before anything is minted.
-
-    Returns the problem and the ids of every arm64 job of the run: the runner
-    may take any of them, and the fallback accepts whichever it takes."""
     listed, status = _list_all(deps, f"/repos/{REPO}/actions/runs/{run_id}/jobs", "jobs")
     if status != 200:
         return f"the jobs of run {run_id} were not found (HTTP {status})", []
@@ -271,9 +259,6 @@ def _mint_runner(deps, name):
 
 
 def _launch_command(name):
-    """One short exec that starts the runner detached inside the guest. The
-    exit status says whether a runner process is up, and repeated execs find
-    the first one's state instead of starting a second runner."""
     return [TART_BIN, "exec", "-i", name, "/bin/sh", "-c",
             'export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"; '
             'STATE=%s; LOG=%s; RUNNER=%s; '
@@ -320,8 +305,7 @@ def _poll_run_jobs(deps, job_ids, runner_id):
     """Split the run's jobs into the one ours took and one another runner took.
 
     A runner_id of 0 or null means the job was not acquired, as GitHub
-    reports for an unacquired job. The third value says whether every job
-    read answered: a verdict taken while one did not could be wrong."""
+    reports for an unacquired job."""
     taken = foreign = None
     answered = True
     for job_id in job_ids:
@@ -357,7 +341,6 @@ def _log_dir(deps):
 
 
 def _copy_runner_log(deps, name):
-    """Best effort: a failed job's log is worth keeping, never worth failing for."""
     result = deps.shell.run([TART_BIN, "exec", name, "cat", RUNNER_LOG_GUEST], timeout=60)
     if result.returncode != 0:
         return f"the runner log could not be copied out of the guest ({result.stderr.strip()[:120]})"
@@ -404,15 +387,6 @@ def _runner_gone_verdict(deps, job_ids, runner_id, reason, outcome):
 
 
 def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
-    """Watch the one job: its result is the truth; host limits and the deadline stop it.
-
-    The runner was launched detached inside the guest, so the job's terminus on
-    GitHub is the only signal. A runner gone or offline with no job of the run
-    taken, one that took work of another run, and one that never comes online
-    are terminal at once: the attempt ends and the VM is deleted, rather than
-    waiting out the deadline. An unanswered runner read is unknown, never gone.
-    A verdict that another runner's work is involved sets outcome["foreign"],
-    and cleanup then skips the log copy, which can hold the VM for 60 s."""
     clock = _clock(deps)
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
     startup_deadline = clock.monotonic() + RUNNER_STARTUP_GRACE_S
@@ -487,9 +461,6 @@ def _best_effort(label, step):
 
 def _cleanup(deps, name, processes, runner_id, vm_may_exist, mint_attempted,
              launch_attempted, booted, outcome):
-    """Leave nothing behind: copy the log, kill the groups, stop and delete the
-    VM, drop the runner. Every step runs even when an earlier one fails; the
-    return counts the failures, so a successful job can still fail."""
     problems = 0
     if launch_attempted and not outcome.get("foreign"):
         try:
@@ -536,7 +507,6 @@ def _deregister(deps, name, runner_id):
 
 
 def _runners_named(deps, name):
-    """Find runners by name, for a mint whose response was lost."""
     runners, status = _list_all(deps, f"/repos/{REPO}/actions/runners", "runners")
     if status != 200:
         print(f"cleanup warning: the runner listing failed (HTTP {status}); "
@@ -578,8 +548,6 @@ def run_arm64_job(run_id, job_id, deps):
 
     def attempt():
         nonlocal runner_id, mint_attempted, vm_may_exist, launch_attempted, booted
-        # The clone may have created the VM before failing, so cleanup treats it
-        # as possibly existing from here on; deleting a missing VM is harmless.
         vm_may_exist = True
         clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name], timeout=300)
         if clone.returncode != 0:
@@ -650,7 +618,6 @@ def memory_free_pct_from(output):
 
 
 class RealHost:
-    """The machine itself."""
 
     def load1(self):
         return os.getloadavg()[0]
@@ -670,10 +637,6 @@ class RealHost:
 
 
 class RealGithub:
-    """The GitHub REST API, authenticated with the host credential file.
-
-    A network failure answers status 0, so a blip fails one check instead of
-    aborting the run or the cleanup with an exception."""
 
     API = "https://api.github.com"
     VERSION = "2026-03-10"
@@ -732,7 +695,6 @@ class RealProcess:
 
 
 class RealShell:
-    """The tart command line. Started commands own their process group."""
 
     ENV = {**os.environ, "TART_NO_AUTO_PRUNE": "1"}
 

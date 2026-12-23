@@ -80,9 +80,9 @@ python3 tools/macos_vm.py --run <run-id> --job <job-id>
 The script refuses to start unless the queued job is this repository's, still
 queued and labelled for the runner; the host is within its limits — load,
 free memory, free disk and no other running VM; the numbers live in
-`tools/macos_vm.py`; and the repository's fork-approval policy requires
-approval for all outside collaborators, which is the setting that keeps an
-unedited or edited fork's job off the runner. It clones the `rill-macos-base`
+`tools/macos_vm.py`; and the repository's fork-approval policy requires approval for all outside
+collaborators — the strictest setting, which makes a fork's jobs wait for a
+maintainer's approval before they run. It clones the `rill-macos-base`
 image, mints a just-in-time runner named after the VM and passes the job's
 configuration to the guest on stdin. Afterwards it cleans up whatever the
 outcome: a failed stop or delete is reported and makes the exit status
@@ -101,8 +101,13 @@ pull request description. `ci:macos-local` covers the arm64 rows only — the
 Intel job still needs `ci:macos`.
 
 What the script cannot prevent: a job queued after its last scan can still
-reach the runner, and while a busy runner holds work it does not attribute,
-an unattributed job may run in the VM for up to the 30 s grace; past it the
+reach the runner; jobs behind `needs` that are not listed yet cannot be
+scanned; an approved fork run can still target the runner label — the policy
+makes a fork's jobs wait for approval, it does not bind the runner to the
+verified job; and after SIGKILL or a host crash no cleanup runs at all: the
+VM and the registration survive, and a stale clone stays on disk until it is
+deleted by hand. While a busy runner holds work it does not attribute, an
+unattributed job may run in the VM for up to the 30 s grace; past it the
 attempt ends and the VM is deleted.
 
 Cost per use, measured by the prototype that decided this fallback, for both

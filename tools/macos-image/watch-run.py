@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Run a command in its own process group and stop it when the host needs it.
-
-Samples load and free disk once a minute, and kills the whole process group
-on the limits, the timeout, a stall (no output for the stall bound) or a
-signal to the watcher itself. The kill follows a TERM and a grace, so Packer
-can cancel cleanly and delete its VM first, and it waits for the group to
-empty, not just its leader. Used by build-base-image.sh so a macOS image
-build cannot take the shared Mac down with it."""
 import argparse
 import os
 import signal
@@ -17,8 +9,8 @@ import time
 TERM_GRACE_S = 120.0
 
 
-def disk_free_gb():
-    stats = os.statvfs("/System/Volumes/Data")
+def disk_free_gb(path):
+    stats = os.statvfs(path)
     return stats.f_bavail * stats.f_frsize / 1e9
 
 
@@ -63,6 +55,8 @@ def main(argv=None):
     parser.add_argument("--timeout", type=float, required=True, help="hard timeout in seconds")
     parser.add_argument("--max-load", type=float, default=12.0)
     parser.add_argument("--min-disk-gb", type=float, default=37.0)
+    parser.add_argument("--disk-path", default="/System/Volumes/Data",
+                        help="the filesystem the free-disk floor applies to")
     parser.add_argument("--max-stall-s", type=float, default=1200.0,
                         help="stop the command when its output has not grown for this long")
     parser.add_argument("--term-grace-s", type=float, default=TERM_GRACE_S,
@@ -104,7 +98,7 @@ def main(argv=None):
                 if load > args.max_load:
                     stopped = f"host load {load:.2f} passed {args.max_load:g}"
                     break
-                disk = disk_free_gb()
+                disk = disk_free_gb(args.disk_path)
                 if disk < args.min_disk_gb:
                     stopped = f"host free disk {disk:.1f} GB passed under {args.min_disk_gb:g}"
                     break

@@ -1,6 +1,7 @@
 """Tests for tools/macos-image/watch-run.py: the watched command owns a process
 group, and every stop path — timeout, host limit, signal to the watcher or a
-silent stall — ends the whole group and leaves no member alive."""
+silent stall — ends the whole group and leaves no member alive. The runs use
+a temp disk path and non-binding limits, so they pass off macOS too."""
 import importlib.util
 import os
 from pathlib import Path
@@ -36,15 +37,21 @@ def pid_is_gone(pid):
 
 
 class WatchRunTests(unittest.TestCase):
+    def portable(self, directory):
+        return ["--disk-path", directory, "--max-load", "100", "--min-disk-gb", "0"]
+
     def test_the_command_status_passes_through(self):
         module = load_watch_run()
-        self.assertEqual(module.main(["--timeout", "30", "--", "/bin/sh", "-c", "exit 5"]), 5)
-        self.assertEqual(module.main(["--timeout", "30", "--", "/bin/sh", "-c", "exit 0"]), 0)
+        with tempfile.TemporaryDirectory() as directory:
+            flags = self.portable(directory)
+            self.assertEqual(module.main(["--timeout", "30"] + flags + ["--", "/bin/sh", "-c", "exit 5"]), 5)
+            self.assertEqual(module.main(["--timeout", "30"] + flags + ["--", "/bin/sh", "-c", "exit 0"]), 0)
 
     def test_the_signal_handlers_are_restored_after_a_run(self):
         module = load_watch_run()
         before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
-        module.main(["--timeout", "30", "--", "/bin/sh", "-c", "exit 0"])
+        with tempfile.TemporaryDirectory() as directory:
+            module.main(["--timeout", "30"] + self.portable(directory) + ["--", "/bin/sh", "-c", "exit 0"])
         for sig, handler in before.items():
             self.assertIs(signal.getsignal(sig), handler)
 
@@ -52,8 +59,8 @@ class WatchRunTests(unittest.TestCase):
         module = load_watch_run()
         with tempfile.TemporaryDirectory() as directory:
             pidfile = Path(directory) / "pid"
-            code = module.main(["--timeout", "1", "--term-grace-s", "1", "--",
-                                "/bin/sh", "-c", UNYIELDING.format(pidfile=pidfile)])
+            code = module.main(["--timeout", "1", "--term-grace-s", "1"] + self.portable(directory) +
+                               ["--", "/bin/sh", "-c", UNYIELDING.format(pidfile=pidfile)])
             self.assertEqual(code, 70)
             self.assertTrue(pid_is_gone(int(pidfile.read_text())), "the watched process survived")
 
@@ -61,9 +68,9 @@ class WatchRunTests(unittest.TestCase):
         module = load_watch_run()
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "build.log"
-            code = module.main(["--timeout", "60", "--max-stall-s", "1", "--term-grace-s", "1",
-                                "--log", str(log), "--",
-                                "/bin/sh", "-c", UNYIELDING.format(pidfile=Path(directory) / "pid")])
+            code = module.main(["--timeout", "60", "--max-stall-s", "1", "--term-grace-s", "1"] +
+                               self.portable(directory) + ["--log", str(log), "--",
+                               "/bin/sh", "-c", UNYIELDING.format(pidfile=Path(directory) / "pid")])
             self.assertEqual(code, 70)
 
     def test_a_child_that_ignores_term_is_killed_after_the_leader_dies(self):
@@ -79,8 +86,8 @@ class WatchRunTests(unittest.TestCase):
                 "while :; do sleep 0.2; done\" &\n"
                 "wait\n"
             )
-            code = module.main(["--timeout", "1", "--term-grace-s", "1", "--",
-                                "/bin/sh", str(script)])
+            code = module.main(["--timeout", "1", "--term-grace-s", "1"] + self.portable(directory) +
+                               ["--", "/bin/sh", str(script)])
             self.assertEqual(code, 70)
             self.assertTrue(pid_is_gone(int(pidfile.read_text())),
                             "the group member survived its leader")
@@ -89,8 +96,9 @@ class WatchRunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             pidfile = Path(directory) / "pid"
             watcher = subprocess.Popen(
-                [sys.executable, "-B", str(WATCH_RUN), "--timeout", "60", "--term-grace-s", "1", "--",
-                 "/bin/sh", "-c", UNYIELDING.format(pidfile=pidfile)],
+                [sys.executable, "-B", str(WATCH_RUN), "--timeout", "60", "--term-grace-s", "1"] +
+                self.portable(directory) +
+                ["--", "/bin/sh", "-c", UNYIELDING.format(pidfile=pidfile)],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 deadline = time.monotonic() + 10

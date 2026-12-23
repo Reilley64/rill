@@ -13,7 +13,6 @@ import macos_vm
 
 
 class FakeHost:
-    """Programmable host sampling: load, free memory, free disk and running VMs."""
 
     def __init__(self, load1=3.0, mem_free_pct=70, disk_free_gb=90.0, vm_running=False):
         self.load1_value = load1
@@ -35,17 +34,12 @@ class FakeHost:
 
 
 class Sequence:
-    """Marks a programmed body as a sequence of responses, one per call."""
 
     def __init__(self, bodies):
         self.bodies = bodies
 
 
 class FakeGithub:
-    """The GitHub API: records every call and answers from a programmed table.
-
-    A body wrapped in Sequence is answered one entry per call, repeating the
-    last once it runs out."""
 
     def __init__(self):
         self.calls = []
@@ -91,7 +85,6 @@ class FakeProcess:
 
 
 class FakeClock:
-    """A virtual monotonic clock: every sleep advances time instead of waiting."""
 
     def __init__(self):
         self.t = 0.0
@@ -104,7 +97,6 @@ class FakeClock:
 
 
 class FakeShell:
-    """The tart command line: records what ran and answers from a programmed table."""
 
     def __init__(self):
         self.started = []
@@ -301,7 +293,6 @@ class RefusalTests(unittest.TestCase):
 
 
 class _ProvisionedDeps:
-    """A verified, queued arm64 job with a private credential and a free lock."""
 
     RUN = "/repos/Reilley64/rill/actions/runs/123"
 
@@ -1520,10 +1511,11 @@ class RealProcessTests(unittest.TestCase):
         self.assertEqual(result.stdout, "BLOBVAL\n")
 
     def test_a_started_command_owns_its_own_process_group(self):
-        process = macos_vm.RealShell().start(["/bin/sh", "-c", "exit 0"])
+        process = macos_vm.RealShell().start(["/bin/sh", "-c", "sleep 5"])
         try:
             self.assertEqual(os.getpgid(process.pid), process.pid)
         finally:
+            process.kill_group()
             process.wait(timeout=10)
 
     def test_the_runner_command_carries_an_sbin_aware_path(self):

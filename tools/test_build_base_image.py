@@ -62,9 +62,12 @@ done
 echo stub > "$out"''')
         make_stub(stubs, "shasum", "exit 1" if sha_fails else "exit 0")
         # The disk sample answers a fixed figure; the watcher still gets real python.
-        make_stub(stubs, "python3", f'''# python3 -c ... answers the disk sample; anything else is real python
+        make_stub(stubs, "python3", '''# python3 -c answers the disk sample; the watcher is skipped and the command
+# after "--" runs directly, so the test needs neither tart nor host stats.
 if [ "$1" = "-c" ]; then echo "500.0"; exit 0; fi
-exec "{sys.executable}" "$@"''')
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+[ $# -gt 0 ] && shift
+exec "$@"''')
 
         make_stub(stubs, "stub-packer", f'''echo "packer $*" >> "{calls}"
 exit 0''')

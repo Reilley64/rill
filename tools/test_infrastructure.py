@@ -83,8 +83,6 @@ def _gh_truthy(value):
 
 
 class _GhEvaluator:
-    """The slice of GitHub's expression language the workflows use: comparisons,
-    `&&`, `||`, parentheses, context paths and fromJSON."""
 
     def __init__(self, tokens, context):
         self.tokens = tokens
@@ -162,7 +160,6 @@ class _GhEvaluator:
 
 
 def eval_gh_expression(expression, context):
-    """Evaluate a GitHub expression, with or without its ${{ }} wrapper."""
     match = re.fullmatch(r"\s*\$\{\{(.*)\}\}\s*", expression, re.S)
     if match:
         expression = match.group(1)
@@ -1012,7 +1009,6 @@ class WorkflowTriggerTests(unittest.TestCase):
 
 
 class MacosLocalLabelTests(unittest.TestCase):
-    """The four label cases, evaluated through the workflow's own expressions."""
 
     def context(self, label, head="Reilley64/rill", os="macos-15"):
         return {"github": {"event": {"label": {"name": label},
