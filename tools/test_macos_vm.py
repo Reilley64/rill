@@ -687,6 +687,19 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
 
+    def test_a_cleanup_step_failing_without_a_message_still_fails_the_run(self):
+        # A bare exception formats to an empty string; the step must still
+        # be reported and counted, or a successful job would exit 0.
+        class SilentProcess(FakeProcess):
+            def kill_group(self):
+                raise OSError()
+
+        deps = self.happy_deps()
+        deps.shell.start_returns = [SilentProcess(), SilentProcess()]
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 6)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
     def test_a_failure_after_clone_still_deletes_the_vm(self):
         deps = self.happy_deps()
         deps.shell.fail_run = lambda argv: "set" in argv

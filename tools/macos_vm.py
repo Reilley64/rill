@@ -550,7 +550,7 @@ def _best_effort(label, step):
     try:
         problem = _problem(step())
     except BaseException as error:
-        problem = str(error)
+        problem = str(error) or type(error).__name__
     if problem:
         _say(f"cleanup warning: {label} failed: {problem}", sys.stderr)
         return 1
