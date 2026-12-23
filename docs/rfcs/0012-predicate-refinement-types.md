@@ -202,7 +202,9 @@ Two refinements with equal value sets admit each other. They keep separate names
 
 A primitive operator applied to a refinement operand uses the underlying base. Its result has the base type. [RFC 0006](0006-numbers-strings-and-primitive-operations.md#integer-operations-and-traps) continues to own overflow and division traps for these operations.
 
-A `match` treats a scrutinee of refinement type as its underlying base. Literal patterns use the base type under the [pattern rules of RFC 0005](0005-types-records-enums-and-inference.md#pattern-typing-scopes-and-explicit-narrowing). Coverage does not read the value set. Coverage uses the domain of the base under the [literal coverage rule of RFC 0005](0005-types-records-enums-and-inference.md#finite-constructor-coverage). A `match` on a `Percentage` that lists only 0 through 100 is therefore incomplete. A literal pattern outside the value set is valid, and its arm never runs. A name pattern binds the scrutinee with its refinement type.
+A `match` types a scrutinee of refinement type as its underlying base. Literal patterns use the base type under the [pattern rules of RFC 0005](0005-types-records-enums-and-inference.md#pattern-typing-scopes-and-explicit-narrowing). A name pattern binds the scrutinee with its refinement type.
+
+Coverage uses the value set of the refinement as the domain of that position. The [literal coverage rule of RFC 0005](0005-types-records-enums-and-inference.md#finite-constructor-coverage) already compares distinct literal rows with a finite integer domain. For `type Digit = u8 where self <= 9;`, arms for `0` through `9` are complete without a wildcard arm. A literal pattern outside the value set is valid, and its arm never runs. A narrowing fact does not change the domain.
 
 The join of two branch types is the shared type when both are identical. If they differ and have the same underlying base, the join is that base. A refinement and its own base also join at the base. An immediate expected type checks each branch by admission instead. These rules follow the [enum join rules of RFC 0005](0005-types-records-enums-and-inference.md#permitted-type-relationships-and-joins).
 
@@ -437,7 +439,7 @@ These are proposed cases. They are not compiler results. Each case is an excerpt
 | P36 | `type Bad = u16 where self > 0` with no final semicolon | Syntax rejection. | [Declaration](#declaration) | NotChecked |
 | P37 | `b: i32` parameter, `guard b != 0 else { return 0; }` then the arrow `(a: i32) => divide(a, b)` | Accepted. The fact holds for the captured value. | [Narrowing](#narrowing) | NotChecked |
 | P38 | `p: Positive`, `let s = add(p, p);` with only `add(a: i32, b: i32): i32` | Accepted. `s` has type `i32`. | [Identity](#overload-and-conversion-identity) | NotChecked |
-| P39 | `pct: Percentage`, `match (pct) { 0 => a, 100 => b }` with no wildcard arm. Separately, the same match with a final `_ => c` arm. | The first is rejected for incomplete coverage. The second is accepted. | [Admission](#admission) | NotChecked |
+| P39 | `type Digit = u8 where self <= 9;`, `d: Digit`, a `match (d)` with arms for `0` through `9` and no wildcard arm. Separately, the same match without the `9` arm. | The first is accepted. The second is rejected for incomplete coverage, with 9 as the uncovered value. | [Admission](#admission) | NotChecked |
 | P40 | `p: Positive`, `let x = if (c) p else 0;`. Separately, `let y: Positive = if (c) p else 0;`. | The first is accepted and `x` has type `i32`. The second is rejected, because the annotation gives `0` the expected type `Positive`. | [Literals](#literals) | NotChecked |
 
 Each rejection uses an existing code from the [diagnostic code registry](../diagnostic-codes.md) where its problem kind fits. This RFC proposes two new problem kinds. The registry does not contain them until acceptance. The code numbers follow the registry at `origin/main` on 2026-12-23.
@@ -488,7 +490,7 @@ No released compiler exists. The effects below are on designs and source example
 - Each predicate comparison parses as a comparison under the [generic-argument commitment rule](../grammar/v0-syntax-v1.md#generic-arguments-versus-comparisons). That rule commits only when the tokens after `<` scan as a type argument. A bound is an integer literal or a negated literal. Neither can start a type.
 - A new `ConversionError` variant changes each exhaustive match on that enum in existing examples.
 - Existing prototypes that validate integers by hand continue to work. Migration to a refinement is optional.
-- Changing a published refinement's predicate changes which callers compile. Narrowing the value set can break callers. Widening it can break code that relied on implication.
+- Changing a published refinement's predicate changes which callers compile. Narrowing the value set can break callers. Widening it can break code that relied on implication. Widening it also breaks each `match` that covered the old value set without a wildcard arm, as a new enum variant does.
 - The feature does not change ABI compatibility, because the representation is the base representation.
 
 ### Amendments on acceptance
@@ -559,7 +561,8 @@ Foreseeable work:
 - Compute canonical value sets with arithmetic that does not overflow at the base limits.
 - Add admission to assignment, argument, return and field checks.
 - Add the refinement-to-base relation to pattern matching. Reject a refinement in an implementation substitution.
-- Record fact sets for immutable bindings in `if` branches.
+- Record fact sets for immutable bindings in `if` branches and after guards.
+- Use value sets as literal domains in match coverage.
 - Generate the validation pair and add the new `ConversionError` variant to the standard library.
 - Add the two new diagnostic codes and the explanations for the reused codes.
 
@@ -587,7 +590,7 @@ This draft makes no commitment to a milestone.
 
 ## Open/deferred questions
 
-**In-scope semantic blockers.** The owner resolved findings F1 through F6 of the [readiness record](#readiness-record). The drafting agent knows of no other unanswered in-scope choice. The reading record lists what it read. Note F7 offers one choice for review.
+**In-scope semantic blockers.** The owner resolved findings F1 through F6 of the [readiness record](#readiness-record). The drafting agent knows of no other unanswered in-scope choice. The reading record lists what it read.
 
 **Acceptance steps.** Nobody has applied the [amendments on acceptance](#amendments-on-acceptance). The readiness record names the joint review set.
 
@@ -651,10 +654,10 @@ The drafting agent ran the [ReviewReady checklist](README.md#canonical-reviewrea
 
 The checker did not read the example, interaction and rationale parts of those RFCs.
 
-**Notes from the wider read.** The owner has not reviewed these.
+**Notes from the wider read.**
 
-- F7. Direction 44 rests on a statement that a `match` on an integer always needs a wildcard arm. That statement is wrong. RFC 0005 permits exact literal coverage of a finite integer domain. Direction 44 is still a complete rule: coverage uses the base domain. Coverage by the value set would also fit the RFC 0005 procedure. The owner can revisit the choice.
-- The wider read added four statements with no new decision. They cover the conversion scope of the filter rule and the suffix rule for literals and bounds. They also cover the property predicates and the base-domain wording for `match`.
+- F7. Direction 44 rests on a statement that a `match` on an integer always needs a wildcard arm. That statement is wrong. RFC 0005 permits exact literal coverage of a finite integer domain. Direction 47 replaces that coverage rule with coverage by the value set.
+- The wider read added four statements with no new decision. They cover the conversion scope of the filter rule and the suffix rule for literals and bounds. They also cover the property predicates. The owner has not reviewed these statements.
 
 **Style record.** A script checked sentence length and dash use. The checker read the complete text once against the listed rules of the [writing style](README.md#writing-style). The checker rewrote the passive sentences that it found in prose and split one long list block. These gaps remain:
 
@@ -710,9 +713,10 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 41 | This RFC keeps the term refinement type. RFC 0005 changes its wording on acceptance. | [Feature interactions](#feature-interactions) |
 | 42 | The interview table is the source record. The coverage map has one row for it. | [Interview decisions](#interview-decisions) |
 | 43 | The style criterion uses scripted checks and a manual read. The ASD-STE100 vocabulary audit is recorded as not performed. | [Readiness record](#readiness-record) |
-| 44 | A `match` treats a refinement scrutinee as its base. Coverage does not read the value set. | [Admission](#admission) |
+| 44 | A `match` types a refinement scrutinee as its base. Direction 47 supersedes its coverage rule. | [Admission](#admission) |
 | 45 | Ranking of implementations ignores refinements. A requirement filter treats a refinement as its base at admission positions. | [Identity](#overload-and-conversion-identity), [Family use](#family-use-at-a-refinement-type) |
 | 46 | A sibling branch or operand gives a literal the underlying base only. A declared slot gives the refinement. | [Literals](#literals) |
+| 47 | `match` coverage on a refinement uses its value set. | [Admission](#admission) |
 
 ### Human decisions and amendments
 
@@ -730,3 +734,4 @@ The owner confirmed these directions in the design interview of 2026-12-23. The 
 | 2026-12-23, drafting agent | Read more of RFCs 0003 through 0009. Corrected the matching and family-use rules under finding F5. Added tuple, fresh-literal, layout and copy-classification statements. Rewrote passive prose. Named the joint review set. Ran the readiness checklist a third time. | The commit that first contains this row, on branch `docs/rfc-0012-refinement-types`. | The owner requested the read, the style pass and the commit. Findings F5 and F6 await the owner. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Recorded directions 45 and 46. Added the literal context rule and case P40. Closed findings F5 and F6 in the readiness record. | The commit that first contains this row. | The owner confirmed directions 45 and 46. The RFC stays Draft. |
 | 2026-12-23, drafting agent | Read the remaining reference rules of RFCs 0003 through 0009, with the gaps in the reading record. Added four clarifying statements. Recorded note F7 on the premise of direction 44. | The commit that first contains this row. | The owner requested the read. The RFC stays Draft. |
+| 2026-12-23, drafting agent | Recorded direction 47. Changed `match` coverage to the value set and replaced case P39. | The commit that first contains this row. | The owner confirmed direction 47 after note F7. It supersedes the coverage part of direction 44. The RFC stays Draft. |
