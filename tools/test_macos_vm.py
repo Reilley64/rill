@@ -891,6 +891,32 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertEqual([argv for argv in deps.shell.runs if "cat" in argv], [])
 
+    def test_a_log_copy_that_interrupts_does_not_skip_cleanup(self):
+        deps = self.happy_deps()
+        original = deps.shell.run
+
+        def interrupting(argv, input=None, timeout=None):
+            if "cat" in argv:
+                raise KeyboardInterrupt("signal in the copy")
+            return original(argv, input=input, timeout=timeout)
+
+        deps.shell.run = interrupting
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_a_cleanup_step_that_interrupts_does_not_skip_the_rest(self):
+        class InterruptingProcess(FakeProcess):
+            def kill_group(self):
+                raise KeyboardInterrupt("signal in cleanup")
+
+        deps = self.happy_deps()
+        deps.shell.start_returns = [InterruptingProcess()]
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 6)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
     def test_a_runner_log_that_will_not_copy_changes_nothing(self):
         deps = self.happy_deps()
         directory = tempfile.mkdtemp(prefix="rill-logs-")
@@ -1185,8 +1211,8 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("took no job", err)
-        self.assertGreaterEqual(deps.clock.t, macos_vm.RUNNER_IDLE_S)
-        self.assertLess(deps.clock.t, macos_vm.OVERALL_DEADLINE_S)
+        self.assertGreaterEqual(deps.clock.t, 120)
+        self.assertLess(deps.clock.t, 126)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
 
     def test_a_job_cancelled_before_pickup_ends_the_attempt_at_once(self):
@@ -1316,14 +1342,12 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("busy", err)
-        self.assertGreaterEqual(deps.clock.t, macos_vm.BUSY_GRACE_S)
+        # The bound is part of the ruling: the attempt ends inside one poll
+        # of 30 s, judged with literals so a changed bound goes red.
+        self.assertGreaterEqual(deps.clock.t, 30)
+        self.assertLess(deps.clock.t, 36)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
         self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
-
-    def test_the_busy_grace_bound_is_exactly_the_documented_value(self):
-        # The bound is part of the ruling; a silent change to it must not
-        # pass every test that only compares against the constant itself.
-        self.assertEqual(macos_vm.BUSY_GRACE_S, 30)
 
     def test_a_runner_busy_while_github_goes_silent_ends_at_the_grace(self):
         # The reviewer's probe: the runner is busy with unattributed work and
@@ -1342,7 +1366,8 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("busy", err)
-        self.assertLess(deps.clock.t, 120)
+        self.assertGreaterEqual(deps.clock.t, 30)
+        self.assertLess(deps.clock.t, 36)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
         self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
 
@@ -1359,8 +1384,8 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         code, err, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertIn("answered nothing", err)
-        self.assertGreaterEqual(deps.clock.t, macos_vm.GITHUB_SILENCE_S)
-        self.assertLess(deps.clock.t, macos_vm.OVERALL_DEADLINE_S)
+        self.assertGreaterEqual(deps.clock.t, 60)
+        self.assertLess(deps.clock.t, 66)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
         self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
 
@@ -2021,20 +2046,26 @@ class RealProcessTests(unittest.TestCase):
     def test_kill_group_escalates_to_sigkill_when_term_is_ignored(self):
         import subprocess
         import time
-        popen = subprocess.Popen(["/bin/sh", "-c", "trap '' TERM; while :; do sleep 0.2; done"],
-                                 start_new_session=True)
-        time.sleep(0.3)  # let the child install its TERM trap first
-        process = macos_vm.RealProcess(popen)
-        original = macos_vm.KILL_WAIT_S
-        macos_vm.KILL_WAIT_S = 1
-        self.addCleanup(setattr, macos_vm, "KILL_WAIT_S", original)
-        try:
-            process.kill_group()
-            self.assertIsNotNone(popen.poll(), "the TERM-proof process survived the KILL escalation")
-        finally:
-            if popen.poll() is None:
-                popen.kill()
-                popen.wait()
+        with tempfile.TemporaryDirectory() as directory:
+            pidfile = Path(directory) / "pid"
+            popen = subprocess.Popen(
+                ["/bin/sh", "-c", f'trap "" TERM; echo $$ > {pidfile}; while :; do sleep 0.2; done'],
+                start_new_session=True)
+            deadline = time.monotonic() + 10
+            while not pidfile.exists() and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertTrue(pidfile.exists(), "the child never installed its TERM trap")
+            process = macos_vm.RealProcess(popen)
+            original = macos_vm.KILL_WAIT_S
+            macos_vm.KILL_WAIT_S = 1
+            self.addCleanup(setattr, macos_vm, "KILL_WAIT_S", original)
+            try:
+                process.kill_group()
+                self.assertIsNotNone(popen.poll(), "the TERM-proof process survived the KILL escalation")
+            finally:
+                if popen.poll() is None:
+                    popen.kill()
+                    popen.wait()
 
 
 class HostSamplingTests(unittest.TestCase):
@@ -2096,6 +2127,25 @@ class GithubAdapterTests(unittest.TestCase):
 class ProductionPathTests(_ProvisionedDeps, unittest.TestCase):
     """main()'s own wiring: the log directory expands under the real HOME,
     so nothing is written into the working directory or into the repository."""
+
+    def test_the_log_directory_is_expanded_under_home_and_absolutised(self):
+        import types
+        home = Path(tempfile.mkdtemp(prefix="rill-home2-"))
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        previous = os.environ.get("HOME")
+        os.environ["HOME"] = str(home)
+
+        def restore():
+            if previous is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = previous
+
+        self.addCleanup(restore)
+        expanded = macos_vm._log_dir(types.SimpleNamespace(log_dir="~/rill-logs"))
+        self.assertEqual(expanded, (home / "rill-logs").resolve())
+        relative = macos_vm._log_dir(types.SimpleNamespace(log_dir="rel-logs"))
+        self.assertTrue(relative.is_absolute())
 
     def test_main_expands_the_log_directory_under_home(self):
         from unittest.mock import patch

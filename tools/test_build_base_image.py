@@ -26,7 +26,8 @@ def make_stub(directory, name, body):
 
 
 class BuildScriptTests(unittest.TestCase):
-    def run_script(self, sha_fails=False, image_present=True, plant=None, packer_fails=False):
+    def run_script(self, sha_fails=False, image_present=True, plant=None, packer_fails=False,
+                   sha_fails_plugin=False):
         root = Path(tempfile.mkdtemp(prefix="rill-build-"))
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         home = root / "home"
@@ -67,6 +68,14 @@ echo stub > "$out"
 echo "curl -o $out" >> "{calls}"''')
         if sha_fails:
             make_stub(stubs, "shasum", "exit 1")
+        elif sha_fails_plugin:
+            # Verification fails for the plugin archive alone; everything
+            # else passes, so a script that checks the plugin aborts here.
+            make_stub(stubs, "shasum", '''read -r _hash _path
+case "$_path" in *packer-plugin*) exit 1 ;; esac
+[ -f "$_path" ] || exit 1
+[ "$(cat "$_path")" = "corrupt" ] && exit 1
+exit 0''')
         else:
             # Content-based verification: a planted corrupt archive fails,
             # anything else passes, so re-downloads succeed.
@@ -127,6 +136,15 @@ exit 0''')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("packer-plugin.zip", recorded)
         self.assertIn("plugins install", recorded)
+
+    def test_a_plugin_archive_that_fails_verification_aborts_before_install(self):
+        # A download without the checksum check sails past this: the archive
+        # is installed unverified and the run succeeds.
+        result, recorded = self.run_script(sha_fails_plugin=True)
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("checksum mismatch", result.stderr)
+        self.assertIn("packer-plugin.zip", result.stderr)
+        self.assertNotIn("plugins install", recorded)
 
     def test_a_corrupt_cached_archive_is_re_downloaded(self):
         result, recorded = self.run_script(plant={"tart.tar.gz": "corrupt"})
