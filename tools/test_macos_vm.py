@@ -1735,6 +1735,17 @@ class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
         self.assertEqual(attempts["n"], 3)
 
 
+class RaisingStream:
+    """A stream that is gone: every write and flush raises, and there is no
+    fileno to mute — the reviewer's p3 shape."""
+
+    def write(self, text):
+        raise OSError(5, "Input/output error")
+
+    def flush(self):
+        raise OSError(5, "Input/output error")
+
+
 class DeadStreamTests(unittest.TestCase):
     """N1: a report that cannot be written — stderr or stdout really closed,
     as when the terminal is gone or tee died with Ctrl-C — never skips a
@@ -1862,6 +1873,57 @@ finally:
         report = self.run_child("logcopy", dead_stdout=True)
         self.assertIn("code=0", report)
         self.assert_full_cleanup(report)
+
+
+class DeadStreamInProcessTests(_ProvisionedDeps, unittest.TestCase):
+    """The reviewer's p3 shape in-process: a stderr whose every write and
+    flush raises OSError(5) and that has no fileno to mute."""
+
+    def test_a_stderr_that_raises_on_write_never_skips_cleanup(self):
+        deps = self.happy_deps()
+        deps.shell.fail_run = lambda argv: "cat" in argv
+        previous = sys.stderr
+        sys.stderr = RaisingStream()
+        try:
+            code = macos_vm.run_arm64_job(123, 456, deps)
+        finally:
+            sys.stderr = previous
+        self.assertEqual(code, 0)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+    def test_an_interrupt_during_launch_with_a_raising_stderr_still_cleans_up(self):
+        deps = self.happy_deps()
+        original = deps.shell.run
+
+        def launching(argv, input=None, timeout=None):
+            if "run.sh" in " ".join(argv):
+                raise KeyboardInterrupt("signal 1")
+            if "cat" in argv:
+                return macos_vm.CommandResult(1, "", "agent gone")
+            return original(argv, input=input, timeout=timeout)
+
+        deps.shell.run = launching
+        previous = sys.stderr
+        sys.stderr = RaisingStream()
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                macos_vm.run_arm64_job(123, 456, deps)
+        finally:
+            sys.stderr = previous
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
+    def test_a_failing_tart_stop_with_a_raising_stderr_keeps_the_right_status(self):
+        deps = self.happy_deps()
+        deps.shell.fail_run = lambda argv: "stop" in argv
+        previous = sys.stderr
+        sys.stderr = RaisingStream()
+        try:
+            code = macos_vm.run_arm64_job(123, 456, deps)
+        finally:
+            sys.stderr = previous
+        self.assertEqual(code, 6)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
 
 
 class RealProcessTests(unittest.TestCase):

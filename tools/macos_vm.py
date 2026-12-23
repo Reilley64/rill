@@ -77,17 +77,26 @@ class CommandResult:
 
 def _say(message, stream):
     """One report line. A stream that is gone — a closed pipe, a dead
-    terminal — never raises into the caller, and is muted so that neither a
-    later write nor the interpreter's final flush can change the exit status."""
+    terminal, a stand-in without a fileno — never raises into the caller;
+    a real stream that broke is muted on the null device so neither a later
+    write nor the interpreter's final flush can change the exit status."""
+    if stream is None:
+        return
     try:
         print(message, file=stream, flush=True)
-    except BaseException:
-        try:
-            null = os.open(os.devnull, os.O_WRONLY)
-            os.dup2(null, stream.fileno())
-            os.close(null)
-        except (OSError, ValueError):
-            pass
+        return
+    except Exception:
+        pass
+    try:
+        null = os.open(os.devnull, os.O_WRONLY)
+    except OSError:
+        return
+    try:
+        os.dup2(null, stream.fileno())
+    except Exception:
+        pass
+    finally:
+        os.close(null)
 
 
 def _check_host(deps):
