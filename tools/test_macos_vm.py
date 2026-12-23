@@ -380,9 +380,31 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         body = deps.github.bodies[("POST", self.MINT)]
         self.assertEqual(body["labels"], [macos_vm.RUNNER_LABEL])
         self.assertEqual(body["name"], self.vm_name(deps))
-        self.assertIn("ENCRYPTED-CONFIG", deps.shell.inputs)
+        self.assertEqual(body["runner_group_id"], macos_vm.RUNNER_GROUP_ID)
+        self.assertIn("ENCRYPTED-CONFIG\n", deps.shell.inputs)
         self.assertFalse(any("ENCRYPTED-CONFIG" in part for argv in deps.shell.runs + deps.shell.started for part in argv))
         self.assertTrue(any("run.sh" in " ".join(argv) for argv in deps.shell.runs + deps.shell.started))
+
+    def test_the_guest_snippet_passes_the_blob_to_run_sh(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "runner"
+            home.mkdir()
+            stub = home / "run.sh"
+            stub.write_text("#!/bin/sh\necho \"$@\" > args.txt\n")
+            stub.chmod(0o755)
+            original = macos_vm.RUNNER_HOME
+            macos_vm.RUNNER_HOME = str(home)
+            try:
+                command = macos_vm._run_command(None, "vm", "BLOBVAL")
+                with_newline = subprocess.run(command[4:], input="BLOBVAL\n", capture_output=True, text=True)
+                self.assertEqual(with_newline.returncode, 0, with_newline.stderr)
+                self.assertEqual((home / "args.txt").read_text().strip(), "--jitconfig BLOBVAL")
+                (home / "args.txt").unlink()
+                without = subprocess.run(command[4:], input="BLOBVAL", capture_output=True, text=True)
+                self.assertFalse((home / "args.txt").exists(), "read without a newline must not start run.sh")
+            finally:
+                macos_vm.RUNNER_HOME = original
 
     def test_a_foreign_queued_run_refuses_before_any_vm_work(self):
         deps = self.happy_deps()
@@ -447,6 +469,41 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         self.assertIn("someone-elses-runner", err)
         self.assertTrue(any(process.killed for process in deps.shell.processes))
 
+    def test_either_arm64_job_of_the_run_may_take_the_runner(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.RUN + "/jobs", body={"jobs": [
+            {"id": 456, "name": "Test: Scaffold checks (macos-15)", "status": "queued", "labels": ["rill-vm-arm64"]},
+            {"id": 457, "name": "Test: Native acceptance (macos-15)", "status": "queued", "labels": ["rill-vm-arm64"]}]})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/456",
+                           body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/jobs/457",
+                           body={"id": 457, "status": "completed", "conclusion": "success", "runner_id": 99})
+        code, _, out = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertIn("457", out + "")
+
+    def test_a_busy_runner_with_no_job_of_the_run_kills_the_vm(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.JOB, body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
+                           body={"id": 99, "status": "active", "busy": True})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("busy", err)
+        self.assertTrue(any(process.killed for process in deps.shell.processes))
+
+    def test_a_zero_runner_id_means_not_taken(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "in_progress", "runner_id": 0})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("deadline", err)
+        self.assertNotIn("another runner", err)
+
     def test_the_token_is_never_printed(self):
         deps = self.happy_deps()
         code, err, out = run_job(deps)
@@ -489,6 +546,16 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("runner exited", err)
         self.assert_vm_and_runner_removed(deps)
+
+    def test_a_runner_that_exits_gets_a_grace_period_for_the_result(self):
+        deps = self.stuck_deps()
+        deps.github.answer("GET", self.JOB,
+                           body=Sequence([{"id": 456, "status": "queued"},
+                                          {"id": 456, "status": "completed", "conclusion": "success",
+                                           "runner_id": 99}]))
+        deps.shell.start_returns = [FakeProcess(), FakeProcess(returncode=0)]
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
 
     def test_the_deadline_kills_the_job(self):
         deps = self.stuck_deps()

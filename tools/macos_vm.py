@@ -175,16 +175,23 @@ def _wait_agent(deps, name, process):
 
 
 def _recheck_queued(deps, run_id, job_id):
-    """The job must still be queued after the VM is up, before anything is minted."""
+    """The job must still be queued after the VM is up, before anything is minted.
+
+    Returns the problem and the ids of every arm64 job of the run: the runner
+    may take any of them, and the fallback accepts whichever it takes."""
     status, jobs = deps.github.request("GET", f"/repos/{REPO}/actions/runs/{run_id}/jobs")
     if status != 200 or not isinstance(jobs, dict):
-        return f"the jobs of run {run_id} were not found (HTTP {status})"
-    wanted = next((job for job in jobs.get("jobs", []) if job.get("id") == job_id), None)
+        return f"the jobs of run {run_id} were not found (HTTP {status})", []
+    listed = jobs.get("jobs", [])
+    wanted = next((job for job in listed if job.get("id") == job_id), None)
     if wanted is None:
-        return f"job {job_id} is not in run {run_id}"
+        return f"job {job_id} is not in run {run_id}", []
     if wanted.get("status") != "queued":
-        return f"job {job_id} is {wanted.get('status')}, not queued"
-    return None
+        return f"job {job_id} is {wanted.get('status')}, not queued", []
+    if RUNNER_LABEL not in (wanted.get("labels") or []):
+        return f"job {job_id} does not ask for the {RUNNER_LABEL} runner", []
+    arm64 = [job.get("id") for job in listed if RUNNER_LABEL in (job.get("labels") or [])]
+    return None, arm64 or [job_id]
 
 
 def _scan_for_foreign_jobs(deps):
@@ -232,24 +239,69 @@ def _run_command(deps, name, blob):
             'IFS= read -r JIT_BLOB && cd %s && exec ./run.sh --jitconfig "$JIT_BLOB"' % RUNNER_HOME]
 
 
-def _watch_job(deps, job_id, runner_id, process):
-    """Watch the one job: its result is the truth; host limits and the deadline stop it."""
+def _poll_run_jobs(deps, job_ids, runner_id):
+    """Split the run's jobs into the one ours took and one another runner took.
+
+    A runner_id of 0 or null means the job was not acquired, as GitHub
+    reports for an unacquired job."""
+    taken = foreign = None
+    for job_id in job_ids:
+        status, job = deps.github.request("GET", f"/repos/{REPO}/actions/jobs/{job_id}")
+        if status != 200 or not isinstance(job, dict):
+            continue
+        runner = job.get("runner_id")
+        if runner in (None, 0):
+            continue
+        if runner == runner_id:
+            taken = job
+        elif foreign is None:
+            foreign = job
+    return taken, foreign
+
+
+def _judge_taken(taken, foreign):
+    if taken is not None:
+        if taken.get("status") == "completed":
+            if taken.get("conclusion") != "success":
+                return 4, f"job {taken.get('id')} ({taken.get('name')}) concluded {taken.get('conclusion')}, not success"
+            return 0, f"job {taken.get('id')} ({taken.get('name')}) succeeded"
+        return None
+    if foreign is not None:
+        return 4, (f"a job of the run was taken by another runner "
+                   f"({foreign.get('runner_name') or foreign.get('runner_id')}), not ours")
+    return None
+
+
+def _grace_for_result(deps, job_ids, runner_id, clock):
+    """GitHub can lag a moment behind the runner exiting; poll briefly for the result."""
+    grace = clock.monotonic() + 30
+    while clock.monotonic() < grace:
+        verdict = _judge_taken(*_poll_run_jobs(deps, job_ids, runner_id))
+        if verdict:
+            return verdict
+        clock.sleep(5)
+    return 3, "the runner exited before the job finished"
+
+
+def _watch_job(deps, job_ids, runner_id, process):
+    """Watch the one job: its result is the truth; host limits and the deadline stop it.
+
+    The runner may take either arm64 job of the run; whichever it takes is the
+    one watched and reported. A busy runner with no job of the run took foreign
+    work, and the VM must not serve it."""
     clock = _clock(deps)
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
     while True:
-        status, job = deps.github.request("GET", f"/repos/{REPO}/actions/jobs/{job_id}")
-        if status == 200 and isinstance(job, dict):
-            taken_by = job.get("runner_id")
-            if taken_by is not None and taken_by != runner_id:
-                return 4, f"the job was taken by another runner ({job.get('runner_name') or taken_by}), not ours"
-            if job.get("status") == "completed":
-                if taken_by != runner_id:
-                    return 4, f"job {job_id} completed under another runner ({job.get('runner_name') or taken_by})"
-                if job.get("conclusion") != "success":
-                    return 4, f"job {job_id} concluded {job.get('conclusion')}, not success"
-                return 0, None
+        taken, foreign = _poll_run_jobs(deps, job_ids, runner_id)
+        verdict = _judge_taken(taken, foreign)
+        if verdict:
+            return verdict
+        if taken is None and foreign is None:
+            status, runner = deps.github.request("GET", f"/repos/{REPO}/actions/runners/{runner_id}")
+            if status == 200 and isinstance(runner, dict) and runner.get("busy"):
+                return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
         if process.poll() is not None:
-            return 3, f"the runner exited {process.poll()} before the job finished"
+            return _grace_for_result(deps, job_ids, runner_id, clock)
         if clock.monotonic() >= deadline:
             return 5, f"the fallback deadline of {OVERALL_DEADLINE_S} s passed"
         load = deps.host.load1()
@@ -258,7 +310,7 @@ def _watch_job(deps, job_id, runner_id, process):
         disk = deps.host.disk_free_gb()
         if disk < MIN_DISK_FREE_GB:
             return 5, f"host free disk {disk:.1f} GB passed under {MIN_DISK_FREE_GB:g} GB during the job"
-        clock.sleep(60)
+        clock.sleep(5)
 
 
 def _cleanup(deps, name, processes, runner_id):
@@ -303,8 +355,9 @@ def run_arm64_job(run_id, job_id, deps):
         boot = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name])
         processes.append(boot)
         problem = _wait_agent(deps, name, boot)
+        job_ids = [job_id]
         if problem is None:
-            problem = _recheck_queued(deps, run_id, job_id)
+            problem, job_ids = _recheck_queued(deps, run_id, job_id)
         if problem is None:
             problem = _scan_for_foreign_jobs(deps)
         if problem:
@@ -314,11 +367,11 @@ def run_arm64_job(run_id, job_id, deps):
         if runner_id is None:
             print(f"failed: {blob}", file=sys.stderr)
             return 3
-        watch = deps.shell.start(_run_command(deps, name, blob), input=blob)
+        watch = deps.shell.start(_run_command(deps, name, blob), input=blob + "\n")
         processes.append(watch)
-        code, problem = _watch_job(deps, job_id, runner_id, watch)
+        code, problem = _watch_job(deps, job_ids, runner_id, watch)
         if problem:
-            print(f"failed: {problem}", file=sys.stderr)
+            print(f"{'failed' if code else 'done'}: {problem}", file=sys.stderr if code else sys.stdout)
         return code
     finally:
         _cleanup(deps, name, processes, runner_id)
