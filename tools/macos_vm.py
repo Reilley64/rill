@@ -606,8 +606,9 @@ def _deregister(deps, name, runner_id):
             return None
         clock.sleep(2)
     if status == 422:
-        return (f"runner {name} (id {runner_id}) is busy; "
-                f"remove it once its job ends with: {removal}")
+        return (f"runner {name} (id {runner_id}) is busy; wait for its job to end, "
+                f"check whether it is still listed with: gh api repos/{REPO}/actions/runners, "
+                f"then remove it with: {removal}")
     return (f"runner {name} (id {runner_id}) may still be registered; "
             f"remove it with: {removal}")
 

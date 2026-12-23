@@ -994,6 +994,8 @@ class CleanupGuaranteeTests(_ProvisionedDeps, unittest.TestCase):
         self.assertEqual(code, 6)
         self.assertIn("99", err)
         self.assertIn("busy", err)
+        self.assertIn("wait for its job to end", err)
+        self.assertIn("gh api repos/Reilley64/rill/actions/runners", err)
         self.assertIn("gh api -X DELETE repos/Reilley64/rill/actions/runners/99", err)
         deletes = [call for call in deps.github.calls if call == ("DELETE", self.RUNNER_DELETE)]
         self.assertEqual(len(deletes), 3)
