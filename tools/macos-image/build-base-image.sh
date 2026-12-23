@@ -78,18 +78,42 @@ fi
 
 say "building rill-macos-base (this installs macOS into a VM; it takes a while)"
 status=0
+watch_pid=""
+forward_signal() {
+  # Bash defers traps while a foreground child runs, so the watcher is a
+  # background job: wait returns when a signal arrives and the trap forwards
+  # it, so a kill of this shell alone still stops the watcher and Packer.
+  if [ -n "$watch_pid" ]; then
+    kill -TERM "$watch_pid" 2>/dev/null || true
+  fi
+}
+trap forward_signal INT TERM HUP
+
 python3 "$here/watch-run.py" --timeout "$BUILD_TIMEOUT" --log "$CACHE/build.log" -- \
   "$PACKER" build -force -var "ipsw=$IPSW" \
   -var "guest_agent_tarball=$ARTIFACTS/tart-guest-agent-darwin-all.tar.gz" \
   -var "runner_tarball=$ARTIFACTS/actions-runner-osx-arm64-2.339.1.tar.gz" \
-  "$here/base.pkr.hcl" || status=$?
+  "$here/base.pkr.hcl" &
+watch_pid=$!
+while :; do
+  status=0
+  wait "$watch_pid" || status=$?
+  # wait returns when the trap fires even though the watcher still runs;
+  # keep waiting until it has really exited.
+  if ! kill -0 "$watch_pid" 2>/dev/null; then
+    break
+  fi
+done
+# From here the half-built VM must be removed whatever else arrives.
+trap '' INT TERM HUP
 
 if [ "$status" -ne 0 ]; then
-  say "the build failed (status $status); the log is at $CACHE/build.log" >&2
   # A failed or stopped build can leave a half-built VM behind; it is never a
-  # usable image, and the next run rebuilds from scratch.
+  # usable image, and the next run rebuilds from scratch. The delete comes
+  # before the report: a dead stderr must not skip it.
   "$TART" stop rill-macos-base >/dev/null 2>&1 || true
   "$TART" delete rill-macos-base >/dev/null 2>&1 || true
+  say "the build failed (status $status); the log is at $CACHE/build.log" >&2
   exit "$status"
 fi
 

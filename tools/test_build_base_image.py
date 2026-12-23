@@ -139,6 +139,87 @@ exit 0''')
         self.assertIn("tart stop rill-macos-base", recorded)
         self.assertIn("tart delete rill-macos-base", recorded)
 
+    def test_a_kill_of_the_shell_alone_stops_the_watcher_and_the_packer(self):
+        # The watcher runs for real here, with non-binding limits on a temp
+        # disk path: SIGTERM to the build script's bash alone must still end
+        # the watcher, the Packer and the half-built VM.
+        import signal as sig_module
+        import time
+        root = Path(tempfile.mkdtemp(prefix="rill-build-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        home = root / "home"
+        stubs = root / "stubs"
+        home.mkdir()
+        stubs.mkdir()
+        calls = root / "calls.log"
+        pidfile = root / "packer.pid"
+
+        def kill_packer():
+            try:
+                os.killpg(int(pidfile.read_text()), sig_module.SIGKILL)
+            except (ProcessLookupError, ValueError, FileNotFoundError):
+                pass
+
+        self.addCleanup(kill_packer)
+        make_stub(stubs, "sysctl", "echo '6.0 3.0 2.0'")
+        make_stub(stubs, "memory_pressure", "echo 'System-wide memory free percentage: 90%'")
+        make_stub(stubs, "pgrep", "exit 1")
+        make_stub(stubs, "unzip", f'''src="$3"
+dest="$5"
+case "$src" in
+  *packer-plugin*) cp "{stubs / 'stub-packer'}" "$dest/packer-plugin-tart_v1.21.0_x5.0_darwin_arm64" ;;
+  *) cp "{stubs / 'stub-packer'}" "$dest/packer" ;;
+esac
+exit 0''')
+        make_stub(stubs, "tar", f'''dest="$4"
+mkdir -p "$dest/tart.app/Contents/MacOS"
+cp "{stubs / 'stub-tart'}" "$dest/tart.app/Contents/MacOS/tart"
+exit 0''')
+        make_stub(stubs, "curl", 'out=""; prev=""\nfor arg in "$@"; do [ "$prev" = "-o" ] && out="$arg"; prev="$arg"; done\necho stub > "$out"')
+        make_stub(stubs, "shasum", "exit 0")
+        make_stub(stubs, "python3", f'''if [ "$1" = "-c" ]; then echo "500.0"; exit 0; fi
+script="$1"; shift
+exec /usr/bin/python3 "$script" --disk-path "{root}" --max-load 100 --min-disk-gb 0 "$@"''')
+        make_stub(stubs, "stub-packer", f'''echo "packer $*" >> "{calls}"
+case "$1" in
+  build) echo "$$" > "{pidfile}"; exec sleep 300 ;;
+esac
+exit 0''')
+        make_stub(stubs, "stub-tart", f'''echo "tart $*" >> "{calls}"
+exit 0''')
+
+        env = {**os.environ, "HOME": str(home), "PATH": f"{stubs}:{os.environ['PATH']}",
+               "BUILD_TIMEOUT": "120"}
+        script = subprocess.Popen(["/bin/bash", str(SCRIPT)], env=env, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            deadline = time.monotonic() + 30
+            while not pidfile.exists() and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertTrue(pidfile.exists(), "the fake Packer never started")
+            os.kill(script.pid, sig_module.SIGTERM)
+            script.communicate(timeout=90)
+        finally:
+            if script.poll() is None:
+                script.kill()
+                script.wait(timeout=10)
+        self.assertNotEqual(script.returncode, 0)
+        recorded = calls.read_text() if calls.exists() else ""
+        self.assertIn("tart stop rill-macos-base", recorded)
+        self.assertIn("tart delete rill-macos-base", recorded)
+
+        def packer_gone():
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                try:
+                    os.kill(int(pidfile.read_text()), 0)
+                except (ProcessLookupError, ValueError):
+                    return True
+                time.sleep(0.1)
+            return False
+
+        self.assertTrue(packer_gone(), "the watched Packer survived the kill of the shell")
+
 
 if __name__ == "__main__":
     unittest.main()
