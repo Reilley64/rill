@@ -50,6 +50,11 @@ OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
 # GitHub can mark a runner busy before the job shows its runner_id; only a
 # mismatch that persists this long means the runner took foreign work.
 BUSY_GRACE_S = 30
+# The launch is one short exec; the channel is allowed to be flaky between tries.
+LAUNCH_ATTEMPTS = 5
+LAUNCH_TIMEOUT_S = 30
+LAUNCH_RETRY_S = 5
+RUNNER_LOG_GUEST = "/tmp/rill-runner.log"
 
 # The base VM the fallback clones per job; built once from Apple's restore
 # file by the documented command in docs/agents/development.md.
@@ -238,10 +243,27 @@ def _mint_runner(deps, name):
     return runner["id"], blob
 
 
-def _run_command(deps, name, blob):
+def _launch_command(name):
+    """One short exec that starts the runner detached inside the guest."""
     return [TART_BIN, "exec", "-i", name, "/bin/sh", "-c",
             'export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" && '
-            'IFS= read -r JIT_BLOB && cd %s && exec ./run.sh --jitconfig "$JIT_BLOB"' % RUNNER_HOME]
+            'IFS= read -r JIT_BLOB && cd %s && '
+            '{ nohup ./run.sh --jitconfig "$JIT_BLOB" > %s 2>&1 & }; echo launched'
+            % (RUNNER_HOME, RUNNER_LOG_GUEST)]
+
+
+def _launch_runner(deps, name, blob):
+    clock = _clock(deps)
+    result = None
+    for attempt in range(LAUNCH_ATTEMPTS):
+        result = deps.shell.run(_launch_command(name), input=blob + "\n",
+                                timeout=LAUNCH_TIMEOUT_S)
+        if result.returncode == 0:
+            return None
+        if attempt + 1 < LAUNCH_ATTEMPTS:
+            clock.sleep(LAUNCH_RETRY_S)
+    detail = result.stderr.strip()[:200] if result else "no output"
+    return f"the runner would not launch in the guest after {LAUNCH_ATTEMPTS} attempts: {detail}"
 
 
 def _poll_run_jobs(deps, job_ids, runner_id):
@@ -277,24 +299,28 @@ def _judge_taken(taken, foreign):
     return None
 
 
-def _grace_for_result(deps, job_ids, runner_id, clock):
-    """GitHub can lag a moment behind the runner exiting; poll briefly for the result."""
-    grace = clock.monotonic() + 30
-    while clock.monotonic() < grace:
-        verdict = _judge_taken(*_poll_run_jobs(deps, job_ids, runner_id))
-        if verdict:
-            return verdict
-        clock.sleep(5)
-    return 3, "the runner exited before the job finished"
+def _log_dir(deps):
+    return getattr(deps, "log_dir", None) or LOG_DIR
 
 
-def _watch_job(deps, job_ids, runner_id, process):
+def _copy_runner_log(deps, name):
+    """Best effort: a failed job's log is worth keeping, never worth failing for."""
+    result = deps.shell.run([TART_BIN, "exec", name, "cat", RUNNER_LOG_GUEST], timeout=60)
+    if result.returncode != 0:
+        return f"the runner log could not be copied out of the guest ({result.stderr.strip()[:120]})"
+    path = Path(_log_dir(deps)) / f"{name}.runner.log"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(result.stdout)
+    return None
+
+
+def _watch_job(deps, job_ids, runner_id):
     """Watch the one job: its result is the truth; host limits and the deadline stop it.
 
-    The runner may take either arm64 job of the run; whichever it takes is the
-    one watched and reported. A runner busy with no job of the run took foreign
-    work, but only after the mismatch persists: GitHub can mark it busy before
-    the job shows its runner_id."""
+    The runner was launched detached inside the guest, so the job's terminus on
+    GitHub is the only signal; host limits and the overall deadline stop the wait.
+    A runner busy with no job of the run took foreign work, but only after the
+    mismatch persists: GitHub can mark it busy before the job shows its runner_id."""
     clock = _clock(deps)
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
     busy_since = None
@@ -312,8 +338,6 @@ def _watch_job(deps, job_ids, runner_id, process):
                     return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
             else:
                 busy_since = None
-        if process.poll() is not None:
-            return _grace_for_result(deps, job_ids, runner_id, clock)
         if clock.monotonic() >= deadline:
             return 5, f"the fallback deadline of {OVERALL_DEADLINE_S} s passed"
         load = deps.host.load1()
@@ -421,13 +445,18 @@ def run_arm64_job(run_id, job_id, deps):
         if runner_id is None:
             print(f"failed: {blob}", file=sys.stderr)
             return 3
-        watch = deps.shell.start(_run_command(deps, name, blob), input=blob + "\n", log=log_path)
-        processes.append(watch)
-        code, problem = _watch_job(deps, job_ids, runner_id, watch)
+        problem = _launch_runner(deps, name, blob)
+        if problem:
+            print(f"failed: {problem}", file=sys.stderr)
+            return 3
+        code, problem = _watch_job(deps, job_ids, runner_id)
         if problem:
             print(f"{'failed' if code else 'done'}: {problem}", file=sys.stderr if code else sys.stdout)
         return code
     finally:
+        log_problem = _copy_runner_log(deps, name)
+        if log_problem:
+            print(f"warning: {log_problem}", file=sys.stderr)
         try:
             _cleanup(deps, name, processes, runner_id, vm_cloned, mint_attempted)
         finally:
@@ -539,13 +568,15 @@ class RealShell:
     def _expand(argv):
         return [os.path.expanduser(argv[0]), *argv[1:]]
 
-    def run(self, argv, timeout=None):
+    def run(self, argv, timeout=None, input=None):
         try:
-            done = subprocess.run(self._expand(argv), capture_output=True, text=True,
-                                  timeout=timeout, env=self.ENV)
+            done = subprocess.run(self._expand(argv),
+                                  input=input.encode() if input is not None else None,
+                                  capture_output=True, timeout=timeout, env=self.ENV)
         except subprocess.TimeoutExpired:
             return CommandResult(124, "", f"timed out after {timeout} s")
-        return CommandResult(done.returncode, done.stdout, done.stderr)
+        return CommandResult(done.returncode, done.stdout.decode("utf-8", "replace"),
+                             done.stderr.decode("utf-8", "replace"))
 
     def start(self, argv, input=None, log=None):
         sink = open(log, "ab") if log else subprocess.DEVNULL

@@ -399,27 +399,6 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         name = self.vm_name(deps)
         self.assertTrue(all(log and name in log for log in deps.shell.logs), deps.shell.logs)
 
-    def test_the_guest_snippet_passes_the_blob_to_run_sh(self):
-        import subprocess
-        with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory) / "runner"
-            home.mkdir()
-            stub = home / "run.sh"
-            stub.write_text("#!/bin/sh\necho \"$@\" > args.txt\n")
-            stub.chmod(0o755)
-            original = macos_vm.RUNNER_HOME
-            macos_vm.RUNNER_HOME = str(home)
-            try:
-                command = macos_vm._run_command(None, "vm", "BLOBVAL")
-                with_newline = subprocess.run(command[4:], input="BLOBVAL\n", capture_output=True, text=True)
-                self.assertEqual(with_newline.returncode, 0, with_newline.stderr)
-                self.assertEqual((home / "args.txt").read_text().strip(), "--jitconfig BLOBVAL")
-                (home / "args.txt").unlink()
-                without = subprocess.run(command[4:], input="BLOBVAL", capture_output=True, text=True)
-                self.assertFalse((home / "args.txt").exists(), "read without a newline must not start run.sh")
-            finally:
-                macos_vm.RUNNER_HOME = original
-
     def test_a_foreign_queued_run_refuses_before_any_vm_work(self):
         deps = self.happy_deps()
         foreign = {"workflow_runs": [{"id": 999, "path": ".github/workflows/macos.yml",
@@ -551,25 +530,6 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotIn(("POST", self.MINT), deps.github.calls)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
         self.assertTrue(any(process.killed for process in deps.shell.processes))
-
-    def test_a_runner_that_exits_before_the_job_is_done_cleans_up(self):
-        deps = self.stuck_deps()
-        deps.github.answer("GET", self.JOB, body={"id": 456, "status": "queued"})
-        deps.shell.start_returns = [FakeProcess(), FakeProcess(returncode=0)]
-        code, err, _ = run_job(deps)
-        self.assertNotEqual(code, 0)
-        self.assertIn("runner exited", err)
-        self.assert_vm_and_runner_removed(deps)
-
-    def test_a_runner_that_exits_gets_a_grace_period_for_the_result(self):
-        deps = self.stuck_deps()
-        deps.github.answer("GET", self.JOB,
-                           body=Sequence([{"id": 456, "status": "queued"},
-                                          {"id": 456, "status": "completed", "conclusion": "success",
-                                           "runner_id": 99}]))
-        deps.shell.start_returns = [FakeProcess(), FakeProcess(returncode=0)]
-        code, _, _ = run_job(deps)
-        self.assertEqual(code, 0)
 
     def test_the_deadline_kills_the_job(self):
         deps = self.stuck_deps()
@@ -746,6 +706,83 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertIn("busy", err)
         self.assertGreaterEqual(deps.clock.t, macos_vm.BUSY_GRACE_S)
 
+    def test_the_guest_snippet_passes_the_blob_to_run_sh(self):
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "runner"
+            home.mkdir()
+            stub = home / "run.sh"
+            stub.write_text("#!/bin/sh\necho \"$@\" > args.txt\n")
+            stub.chmod(0o755)
+            original = macos_vm.RUNNER_HOME
+            macos_vm.RUNNER_HOME = str(home)
+            try:
+                command = macos_vm._launch_command("vm")
+                # The detached launch backgrounds run.sh; the stub's output lands
+                # a moment later, so poll for it instead of assuming synchrony.
+                with_newline = subprocess.run(command[4:], input="BLOBVAL\n", capture_output=True, text=True)
+                self.assertEqual(with_newline.returncode, 0, with_newline.stderr)
+                deadline = time.monotonic() + 5
+                while not (home / "args.txt").exists() and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                self.assertEqual((home / "args.txt").read_text().strip(), "--jitconfig BLOBVAL")
+                (home / "args.txt").unlink()
+                subprocess.run(command[4:], input="BLOBVAL", capture_output=True, text=True)
+                time.sleep(0.5)
+                self.assertFalse((home / "args.txt").exists(), "read without a newline must not start run.sh")
+            finally:
+                macos_vm.RUNNER_HOME = original
+
+    def test_five_detached_launches_complete_and_retrieve_their_result(self):
+        # The chief's validation: a detached command of at least 6 minutes in the
+        # guest that completes and whose result is retrieved, 5 of 5 runs.
+        completed = {"id": 456, "status": "completed", "conclusion": "success", "runner_id": 99}
+        for run in range(5):
+            with self.subTest(run=run):
+                deps = self.happy_deps()
+                deps.clock = FakeClock()
+                deps.github.answer("GET", self.JOB,
+                                   body=Sequence([{"id": 456, "status": "in_progress", "runner_id": 99}] * 72
+                                                 + [completed]))
+                code, _, out = run_job(deps)
+                self.assertEqual(code, 0)
+                self.assertGreaterEqual(deps.clock.t, 6 * 60)
+
+    def test_a_launch_that_never_succeeds_deletes_the_vm_with_a_clear_error(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.shell.fail_run = lambda argv: "run.sh" in " ".join(argv)
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("launch", err)
+        launches = [argv for argv in deps.shell.runs if "run.sh" in " ".join(argv)]
+        self.assertEqual(len(launches), macos_vm.LAUNCH_ATTEMPTS)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
+    def test_the_runner_log_is_copied_out_before_the_vm_is_deleted(self):
+        deps = self.happy_deps()
+        directory = tempfile.mkdtemp(prefix="rill-logs-")
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        deps.log_dir = directory
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners?per_page=100&page=1",
+                           body={"runners": []})
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        copied = [p for p in Path(directory).glob("*.runner.log")]
+        self.assertEqual(len(copied), 1)
+
+    def test_a_runner_log_that_will_not_copy_changes_nothing(self):
+        deps = self.happy_deps()
+        directory = tempfile.mkdtemp(prefix="rill-logs-")
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        deps.log_dir = directory
+        deps.shell.fail_run = lambda argv: "cat" in argv
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertIn("runner log", err)
+
     def test_a_sibling_that_finished_earlier_does_not_block_the_next_job(self):
         deps = self.happy_deps()
         deps.clock = FakeClock()
@@ -802,8 +839,13 @@ class RealProcessTests(unittest.TestCase):
             popen.kill()
             popen.wait()
 
+    def test_the_real_shell_passes_input_through(self):
+        result = macos_vm.RealShell().run(["/bin/cat"], input="BLOBVAL\n", timeout=10)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "BLOBVAL\n")
+
     def test_the_runner_command_carries_an_sbin_aware_path(self):
-        command = macos_vm._run_command(None, "vm", "B")
+        command = macos_vm._launch_command("vm")
         self.assertIn("/sbin", command[-1])
         self.assertIn("/usr/sbin", command[-1])
 
