@@ -35,6 +35,12 @@ OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
 # GitHub can mark a runner busy before the job shows its runner_id; only a
 # mismatch that persists this long means the runner took foreign work.
 BUSY_GRACE_S = 30
+# Fail closed: when GitHub answers nothing about the run or the runner for
+# this long, the attempt ends and the VM is deleted instead of holding it.
+GITHUB_SILENCE_S = 60
+# Every GitHub request gives up after this long, so a black-holed network
+# cannot stall the watch loop past the grace it is measuring.
+REQUEST_TIMEOUT_S = 10
 # A JIT runner is offline until the guest connects; past this bound with no
 # job of the run taken, the attempt ends instead of waiting out the deadline.
 RUNNER_STARTUP_GRACE_S = 120
@@ -119,12 +125,16 @@ def _clock(deps):
     return getattr(deps, "clock", None) or _RealClock()
 
 
-def _list_all(deps, path, key, params=""):
+def _list_all(deps, path, key, params="", until=None):
     """Every page of a GitHub listing endpoint. Fails closed: the status of
-    the first page that does not answer comes back with what was gathered."""
+    the first page that does not answer comes back with what was gathered.
+    `until` is a monotonic time: no request starts at or after it."""
     items = []
     page = 1
+    clock = _clock(deps)
     while True:
+        if until is not None and clock.monotonic() >= until:
+            return items, NETWORK_FAILURE
         query = "&".join(part for part in (params, "per_page=100", f"page={page}") if part)
         status, listing = deps.github.request("GET", f"{path}?{query}")
         if status != 200 or not isinstance(listing, dict):
@@ -365,18 +375,25 @@ def _copy_runner_log(deps, name):
     return None
 
 
-def _find_foreign_job_of_runner(deps, runner_id, verified_run_id):
+def _find_foreign_job_of_runner(deps, runner_id, verified_run_id, until=None):
     """The id of a live run whose jobs our runner holds, or None: the runner
     API does not say which job a busy runner holds; the jobs do. A query that
-    does not answer yields None, and the busy grace still ends the attempt."""
+    does not answer yields None, and the busy grace still ends the attempt.
+    `until` bounds the scan: no request starts at or after that monotonic
+    time, so a slow network cannot run the scan past the grace itself."""
+    clock = _clock(deps)
     for state in SCAN_STATUSES:
-        runs, status = _list_all(deps, f"/repos/{REPO}/actions/runs", "workflow_runs", f"status={state}")
+        if until is not None and clock.monotonic() >= until:
+            return None
+        runs, status = _list_all(deps, f"/repos/{REPO}/actions/runs", "workflow_runs", f"status={state}",
+                                 until=until)
         if status != 200:
             continue
         for run in runs:
             if run.get("id") == verified_run_id:
                 continue
-            jobs, jstatus = _list_all(deps, f"/repos/{REPO}/actions/runs/{run.get('id')}/jobs", "jobs")
+            jobs, jstatus = _list_all(deps, f"/repos/{REPO}/actions/runs/{run.get('id')}/jobs", "jobs",
+                                      until=until)
             if jstatus != 200:
                 return None
             if any(job.get("runner_id") == runner_id for job in jobs):
@@ -406,30 +423,46 @@ def _watch_job(deps, job_ids, runner_id, verified_run_id, outcome):
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
     startup_deadline = clock.monotonic() + RUNNER_STARTUP_GRACE_S
     busy_since = None
+    ours = False
+    last_known = clock.monotonic()
     seen_online = False
     while True:
+        now = clock.monotonic()
         taken, foreign, answered = _poll_run_jobs(deps, job_ids, runner_id)
+        if taken is not None:
+            ours = True
+            busy_since = None
+            last_known = now
         verdict = _judge_taken(taken, foreign)
         if verdict:
             if foreign is not None:
                 outcome["foreign"] = True
             return verdict
+        if busy_since is not None and now - busy_since >= BUSY_GRACE_S:
+            # The grace runs on the clock, not on successful reads: a GitHub
+            # that stops answering cannot hold the VM past it.
+            outcome["foreign"] = True
+            return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
+        if now - last_known >= GITHUB_SILENCE_S:
+            return 5, (f"GitHub answered nothing about the run or the runner for "
+                       f"{GITHUB_SILENCE_S} s; the attempt ends and the VM is deleted")
         if taken is None and foreign is None:
             status, runner = deps.github.request("GET", f"/repos/{REPO}/actions/runners/{runner_id}")
             if status == 200 and isinstance(runner, dict):
+                if answered or (ours and bool(runner.get("busy"))):
+                    last_known = now
                 online = bool(runner.get("busy")) or runner.get("status") == "online"
                 if online:
                     seen_online = True
                 if runner.get("busy"):
-                    now = clock.monotonic()
-                    busy_since = now if busy_since is None else busy_since
-                    foreign_run = _find_foreign_job_of_runner(deps, runner_id, verified_run_id)
-                    if foreign_run is not None:
-                        outcome["foreign"] = True
-                        return 4, f"the runner took work from run {foreign_run}, not of the verified run"
-                    if now - busy_since >= BUSY_GRACE_S:
-                        outcome["foreign"] = True
-                        return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
+                    if not ours:
+                        if busy_since is None:
+                            busy_since = now
+                        foreign_run = _find_foreign_job_of_runner(deps, runner_id, verified_run_id,
+                                                                  until=busy_since + BUSY_GRACE_S)
+                        if foreign_run is not None:
+                            outcome["foreign"] = True
+                            return 4, f"the runner took work from run {foreign_run}, not of the verified run"
                 else:
                     busy_since = None
                     if answered and not online:
@@ -686,7 +719,7 @@ class RealGithub:
         request.add_header("Accept", "application/vnd.github+json")
         request.add_header("X-GitHub-Api-Version", self.VERSION)
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S) as response:
                 payload = response.read()
                 return response.status, json.loads(payload) if payload else None
         except urllib.error.HTTPError as error:

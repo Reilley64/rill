@@ -1137,7 +1137,7 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         def unanswered_then_done(method, path, body=None, token=None):
             if path.endswith("/actions/jobs/456"):
                 reads["n"] += 1
-                if reads["n"] <= 30:
+                if reads["n"] <= 8:
                     return (500, None)
             return original(method, path, body=body, token=token)
 
@@ -1226,6 +1226,122 @@ class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
         self.assertGreaterEqual(deps.clock.t, macos_vm.BUSY_GRACE_S)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
         self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
+    def test_a_runner_busy_while_github_goes_silent_ends_at_the_grace(self):
+        # The reviewer's probe: the runner is busy with unattributed work and
+        # then every read stops answering; the grace runs on the clock, so
+        # the attempt ends at the grace and not at the deadline.
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "online", "busy": True})
+        original = deps.github.request
+
+        def silent(method, path, body=None, token=None):
+            if method == "GET" and deps.clock.t >= 15:
+                return (macos_vm.NETWORK_FAILURE, None)
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = silent
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("busy", err)
+        self.assertLess(deps.clock.t, 120)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
+    def test_github_answering_nothing_ends_the_attempt_and_deletes_the_vm(self):
+        deps = self.queued_deps()
+        original = deps.github.request
+
+        def runner_silent(method, path, body=None, token=None):
+            if method == "GET" and "/actions/runners/" in path:
+                return (macos_vm.NETWORK_FAILURE, None)
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = runner_silent
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("answered nothing", err)
+        self.assertGreaterEqual(deps.clock.t, macos_vm.GITHUB_SILENCE_S)
+        self.assertLess(deps.clock.t, macos_vm.OVERALL_DEADLINE_S)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn(("DELETE", "/repos/Reilley64/rill/actions/runners/99"), deps.github.calls)
+
+    def test_a_transient_github_failure_does_not_end_a_healthy_run(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        reads = {"n": 0}
+        original = deps.github.request
+
+        def flaky(method, path, body=None, token=None):
+            if method == "GET" and "/actions/runners/" in path:
+                reads["n"] += 1
+                if reads["n"] <= 5:
+                    return (macos_vm.NETWORK_FAILURE, None)
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = flaky
+        deps.github.answer("GET", self.JOB, body=Sequence(
+            [{"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]}] * 6 +
+            [{"id": 456, "status": "in_progress", "runner_id": 99},
+             {"id": 456, "status": "completed", "conclusion": "success", "runner_id": 99}]))
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+
+    def test_brief_job_read_failures_around_a_late_pickup_do_not_kill_the_run(self):
+        # busy_since must clear when our job is seen on our runner: two brief
+        # job-read failures long after the pickup must not fire the grace.
+        deps = self.queued_deps()
+        deps.github.answer("GET", self.RUNNER, body={"id": 99, "status": "online", "busy": True})
+        original = deps.github.request
+        jobs = {"id": 456, "name": "n", "labels": ["rill-vm-arm64"]}
+
+        def timed(method, path, body=None, token=None):
+            if path.endswith("/actions/jobs/456"):
+                t = deps.clock.t
+                if t < 15:
+                    return (200, dict(jobs, status="queued"))
+                if t < 40:
+                    return (200, dict(jobs, status="in_progress", runner_id=99))
+                if t < 50:
+                    return (macos_vm.NETWORK_FAILURE, None)
+                return (200, dict(jobs, status="completed", conclusion="success", runner_id=99))
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = timed
+        code, err, _ = run_job(deps)
+        self.assertEqual(code, 0, err)
+
+    def test_the_attribution_scan_stops_at_its_deadline(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        original = deps.github.request
+
+        def slow(method, path, body=None, token=None):
+            deps.clock.t += 25
+            return original(method, path, body=body, token=token)
+
+        deps.github.request = slow
+        found = macos_vm._find_foreign_job_of_runner(deps, 99, 123, until=30)
+        self.assertIsNone(found)
+        self.assertLess(deps.clock.t, 30 + 50)
+
+    def test_github_requests_use_the_short_named_timeout(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "token"
+            path.write_text("SECRET")
+            os.chmod(path, 0o600)
+            github = macos_vm.RealGithub(str(path))
+            captured = {}
+
+            def fake_urlopen(request, timeout=None):
+                captured["timeout"] = timeout
+                raise macos_vm.urllib.error.URLError("down")
+
+            with patch.object(macos_vm.urllib.request, "urlopen", fake_urlopen):
+                status, body = github.request("GET", "/repos/Reilley64/rill")
+        self.assertEqual(status, macos_vm.NETWORK_FAILURE)
+        self.assertEqual(captured["timeout"], macos_vm.REQUEST_TIMEOUT_S)
 
 
 class SignalHandlingTests(unittest.TestCase):
