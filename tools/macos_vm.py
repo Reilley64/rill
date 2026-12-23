@@ -47,6 +47,9 @@ BOOT_WAIT_S = 300
 AGENT_WAIT_S = 300
 JOB_TIMEOUT_MINUTES = 30
 OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
+# GitHub can mark a runner busy before the job shows its runner_id; only a
+# mismatch that persists this long means the runner took foreign work.
+BUSY_GRACE_S = 30
 
 # The base VM the fallback clones per job; built once from Apple's restore
 # file by the documented command in docs/agents/development.md.
@@ -237,6 +240,7 @@ def _mint_runner(deps, name):
 
 def _run_command(deps, name, blob):
     return [TART_BIN, "exec", "-i", name, "/bin/sh", "-c",
+            'export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" && '
             'IFS= read -r JIT_BLOB && cd %s && exec ./run.sh --jitconfig "$JIT_BLOB"' % RUNNER_HOME]
 
 
@@ -288,10 +292,12 @@ def _watch_job(deps, job_ids, runner_id, process):
     """Watch the one job: its result is the truth; host limits and the deadline stop it.
 
     The runner may take either arm64 job of the run; whichever it takes is the
-    one watched and reported. A busy runner with no job of the run took foreign
-    work, and the VM must not serve it."""
+    one watched and reported. A runner busy with no job of the run took foreign
+    work, but only after the mismatch persists: GitHub can mark it busy before
+    the job shows its runner_id."""
     clock = _clock(deps)
     deadline = clock.monotonic() + OVERALL_DEADLINE_S
+    busy_since = None
     while True:
         taken, foreign = _poll_run_jobs(deps, job_ids, runner_id)
         verdict = _judge_taken(taken, foreign)
@@ -300,7 +306,12 @@ def _watch_job(deps, job_ids, runner_id, process):
         if taken is None and foreign is None:
             status, runner = deps.github.request("GET", f"/repos/{REPO}/actions/runners/{runner_id}")
             if status == 200 and isinstance(runner, dict) and runner.get("busy"):
-                return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
+                now = clock.monotonic()
+                busy_since = now if busy_since is None else busy_since
+                if now - busy_since >= BUSY_GRACE_S:
+                    return 4, "the runner is busy but no job of the run is its; it took work from elsewhere"
+            else:
+                busy_since = None
         if process.poll() is not None:
             return _grace_for_result(deps, job_ids, runner_id, clock)
         if clock.monotonic() >= deadline:
@@ -505,10 +516,12 @@ class RealProcess:
 
     def kill_group(self):
         self.killed.append("group")
+        if self.poll() is not None:
+            return
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(self._popen.pid, sig)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 return
             try:
                 self._popen.wait(timeout=15)

@@ -721,6 +721,31 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotIn("SECRET-TOKEN-VALUE", argv_text + "".join(str(i) for i in deps.shell.inputs)
                          + err + out)
 
+    def test_a_runner_marked_busy_before_its_job_shows_up_is_not_killed(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
+                           body={"id": 99, "status": "active", "busy": True})
+        deps.github.answer("GET", self.JOB,
+                           body=Sequence([{"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]},
+                                          {"id": 456, "status": "in_progress", "runner_id": 99},
+                                          {"id": 456, "status": "completed", "conclusion": "success",
+                                           "runner_id": 99}]))
+        code, _, _ = run_job(deps)
+        self.assertEqual(code, 0)
+
+    def test_a_runner_busy_with_no_job_of_the_run_for_a_full_window_is_killed(self):
+        deps = self.happy_deps()
+        deps.clock = FakeClock()
+        deps.github.answer("GET", "/repos/Reilley64/rill/actions/runners/99",
+                           body={"id": 99, "status": "active", "busy": True})
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "queued", "labels": ["rill-vm-arm64"]})
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("busy", err)
+        self.assertGreaterEqual(deps.clock.t, macos_vm.BUSY_GRACE_S)
+
     def test_a_sibling_that_finished_earlier_does_not_block_the_next_job(self):
         deps = self.happy_deps()
         deps.clock = FakeClock()
@@ -745,6 +770,42 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
         code, _, _ = run_job(deps)
         self.assertNotEqual(code, 0)
         self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+
+
+class RealProcessTests(unittest.TestCase):
+    def test_killing_a_live_subprocess_group_works(self):
+        import subprocess
+        import time
+        popen = subprocess.Popen(["/bin/sh", "-c", "sleep 30"], start_new_session=True)
+        process = macos_vm.RealProcess(popen)
+        process.kill_group()
+        self.assertTrue(process.killed)
+        self.assertIsNotNone(popen.poll())
+
+    def test_killing_an_already_finished_subprocess_does_not_kill_anyone(self):
+        import subprocess
+        popen = subprocess.Popen(["/bin/sh", "-c", "exit 0"], start_new_session=True)
+        popen.wait()
+        process = macos_vm.RealProcess(popen)
+        process.kill_group()
+        self.assertTrue(process.killed)
+
+    def test_a_permission_error_from_killpg_is_swallowed(self):
+        import subprocess
+        from unittest.mock import patch
+        popen = subprocess.Popen(["/bin/sh", "-c", "sleep 30"], start_new_session=True)
+        process = macos_vm.RealProcess(popen)
+        try:
+            with patch.object(macos_vm.os, "killpg", side_effect=PermissionError):
+                process.kill_group()
+        finally:
+            popen.kill()
+            popen.wait()
+
+    def test_the_runner_command_carries_an_sbin_aware_path(self):
+        command = macos_vm._run_command(None, "vm", "B")
+        self.assertIn("/sbin", command[-1])
+        self.assertIn("/usr/sbin", command[-1])
 
 
 class HostSamplingTests(unittest.TestCase):
