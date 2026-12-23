@@ -71,6 +71,20 @@ Accepted types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `bui
 
 These are the Conventional Commits types this repository uses, by the owner's delegated ruling; `merge` is not one, because `main` is squash-only and no pull request title is a merge. Add a type to `TYPES` in `tools/check_pr_title.py` and to this list together.
 
+## The macOS labels
+
+`ci:macos` runs the four `Test: macOS verification` jobs on hosted runners.
+`ci:macos-local` runs the two arm64 jobs on the `rill-vm-arm64` self-hosted
+label — a throwaway macOS VM on the owner's Mac, started by
+`tools/macos_vm.py` — and narrows the matrix to `macos-15`, so no Intel job
+exists for it. Both labels keep the required check names; a job the label
+does not select is skipped under `unrelated label`, never under a required
+name. Only a maintainer applies either label to a pull request; no agent
+does, and a label takes effect for a pull request only once its merge commit
+contains this workflow. The self-hosted rows additionally require the pull
+request's head repository to be this repository, and the host script refuses
+a job of another one.
+
 ## Changes and verification
 
 Check required GitHub status contexts before changing job display names.

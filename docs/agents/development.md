@@ -63,6 +63,41 @@
 
 Completion requires passing applicable implemented checks and an explicit list of unavailable or unrun acceptance gates. Release/support claims require every supported profile, not a successful skip or a configured CI matrix. Preserve prototype sources and recorded experiment evidence unless the task expressly changes them.
 
+## The macOS VM fallback
+
+The two arm64 jobs of `Test: macOS verification` run on hosted `macos-15`
+runners. When one of them is not acquired by a hosted runner — the job ends
+cancelled with no steps and GitHub annotates a runner-capacity problem — the
+owner's Mac can cover it as a manual fallback. Use it only after that: a
+maintainer applies the `ci:macos-local` label, which reruns the two arm64
+jobs against the `rill-vm-arm64` self-hosted label with a matrix of
+`macos-15` only, and then start one host-script run per job:
+
+```sh
+python3 tools/macos_vm.py --run <run-id> --job <job-id>
+```
+
+The script refuses to start unless the queued job's head repository is this
+one, host load is at most 6, free memory is at least 25% and no other VM is
+running; it clones the `rill-macos-base` image, mints a just-in-time runner
+named after the VM, passes the job's configuration to the guest on stdin and
+deletes the VM and the registration afterwards whatever the outcome. It
+reads the admin credential from `~/.config/rill/macos-vm-fallback.token`
+(chmod 600; never inside the repository, never passed into the guest and
+never printed).
+
+The pull request records which runner produced each arm64 result: the
+`ci:macos-local` run lists `rill-vm-arm64` for both jobs and the `ci:macos`
+run lists `macos-15`, on the run page and in each check's details.
+
+Cost per use, measured by the ci-6lqa4 prototype for both jobs one after
+the other on a 4-core, 8 GB Mac: about 7.5 minutes of wall time, 8 GiB of
+host memory held from boot to shutdown, 1-minute load rising from about 3
+to 4–8.5 and swap unchanged, plus about 33 GB of disk for the base image
+once. The guest runs `cargo fetch --locked` before the checks until ri-n6hy2
+is fixed, because a cold check fails when cargo downloads crates in the same
+run.
+
 ## Comment check
 
 [Comments in Rust and Rill code](comments.md) holds the policy. `mise run check:comments` enforces it, and `mise run check` and CI run it. It runs `python tools/check_comments.py --tree`: it reads every tracked `.rs` file in the repository and every `stdlib/**/*.rill` file, and every untracked one of either that git does not ignore, and refuses each comment, new or old, unless it fits one of the forms in the policy. There is no baseline and no allow-list. `python tools/check_comments.py` without `--tree` checks only the comments added or changed since the merge base with `origin/main`, or with `--base <commit>`.
