@@ -60,9 +60,9 @@ class FakeGithub:
 
 
 class FakeProcess:
-    def __init__(self, pid=4242):
+    def __init__(self, pid=4242, returncode=None):
         self.pid = pid
-        self.returncode = None
+        self.returncode = returncode
         self.killed = []
 
     def poll(self):
@@ -76,6 +76,19 @@ class FakeProcess:
         self.killed.append("group")
 
 
+class FakeClock:
+    """A virtual monotonic clock: every sleep advances time instead of waiting."""
+
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
 class FakeShell:
     """The tart command line: records what ran and answers from a programmed table."""
 
@@ -84,26 +97,35 @@ class FakeShell:
         self.runs = []
         self.inputs = []
         self.processes = []
+        self.start_returns = []
+        self.fail_run = None
 
     def run(self, argv, input=None, timeout=None):
         self.runs.append(argv)
         self.inputs.append(input)
+        if self.fail_run is not None and self.fail_run(argv):
+            return macos_vm.CommandResult(1, "", "probe failed")
         return macos_vm.CommandResult(0, "", "")
 
-    def start(self, argv):
+    def start(self, argv, input=None):
         self.started.append(argv)
-        process = FakeProcess()
+        self.inputs.append(input)
+        if self.start_returns:
+            process = self.start_returns.pop(0)
+        else:
+            process = FakeProcess()
         self.processes.append(process)
         return process
 
 
 class Deps:
-    def __init__(self, host=None, github=None, shell=None, credential="token", lock=None):
+    def __init__(self, host=None, github=None, shell=None, credential="token", lock=None, clock=None):
         self.host = host or FakeHost()
         self.github = github or FakeGithub()
         self.shell = shell or FakeShell()
         self.credential = credential
         self.lock = lock
+        self.clock = clock
 
 
 def run_job(deps, run_id=123, job_id=456):
@@ -247,7 +269,7 @@ class _ProvisionedDeps:
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         deps = Deps(lock=str(Path(directory) / "lock"))
         token = Path(tempfile.mkdtemp(prefix="rill-token-")) / "token"
-        token.write_text("gh-secret")
+        token.write_text("SECRET-TOKEN-VALUE")
         os.chmod(token, 0o600)
 
         def discard():
@@ -286,13 +308,11 @@ class VmLifecycleTests(_ProvisionedDeps, unittest.TestCase):
         self.assertIn(macos_vm.BASE_IMAGE, clones[0])
         name = clones[0][-1]
         self.assertTrue(name)
-        self.assertEqual(len(deps.shell.started), 1)
-        argv = deps.shell.started[0]
-        self.assertIn("run", argv)
+        boot = next(argv for argv in deps.shell.started if "run" in argv)
         for flag in ("--no-graphics", "--no-audio", "--no-clipboard"):
-            self.assertIn(flag, argv)
-        self.assertNotIn("--dir", argv)
-        self.assertIn(name, argv)
+            self.assertIn(flag, boot)
+        self.assertNotIn("--dir", boot)
+        self.assertIn(name, boot)
         self.assertTrue(any("exec" in run and name in run for run in deps.shell.runs))
 
     def test_two_runs_get_different_vm_names(self):
@@ -357,6 +377,111 @@ class MintAndRunTests(_ProvisionedDeps, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("someone-elses-runner", err)
         self.assertTrue(any(process.killed for process in deps.shell.processes))
+
+    def test_the_token_is_never_printed(self):
+        deps = self.happy_deps()
+        code, err, out = run_job(deps)
+        self.assertEqual(code, 0)
+        self.assertNotIn("SECRET-TOKEN-VALUE", err + out)
+
+
+class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
+    JOB = "/repos/Reilley64/rill/actions/jobs/456"
+    MINT = "/repos/Reilley64/rill/actions/runners/generate-jitconfig"
+    RUNNER_DELETE = "/repos/Reilley64/rill/actions/runners/99"
+
+    def stuck_deps(self, clock=None):
+        deps = self.happy_deps()
+        deps.clock = clock or FakeClock()
+        deps.github.answer("GET", self.JOB,
+                           body={"id": 456, "status": "in_progress", "runner_id": 99})
+        return deps
+
+    def assert_vm_and_runner_removed(self, deps):
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertIn(("DELETE", self.RUNNER_DELETE), deps.github.calls)
+
+    def test_an_agent_that_never_answers_times_out_and_cleans_up(self):
+        deps = self.stuck_deps()
+        deps.shell.fail_run = lambda argv: argv[-1] == "true"
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("guest agent", err)
+        self.assertLess(deps.clock.t, macos_vm.AGENT_WAIT_S + 10)
+        self.assertNotIn(("POST", self.MINT), deps.github.calls)
+        self.assertTrue(any("delete" in argv for argv in deps.shell.runs))
+        self.assertTrue(any(process.killed for process in deps.shell.processes))
+
+    def test_a_runner_that_exits_before_the_job_is_done_cleans_up(self):
+        deps = self.stuck_deps()
+        deps.github.answer("GET", self.JOB, body={"id": 456, "status": "queued"})
+        deps.shell.start_returns = [FakeProcess(), FakeProcess(returncode=0)]
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("runner exited", err)
+        self.assert_vm_and_runner_removed(deps)
+
+    def test_the_deadline_kills_the_job(self):
+        deps = self.stuck_deps()
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("deadline", err)
+        self.assertGreaterEqual(deps.clock.t, macos_vm.OVERALL_DEADLINE_S)
+        self.assert_vm_and_runner_removed(deps)
+        self.assertTrue(any(process.killed for process in deps.shell.processes))
+
+    def test_load_above_the_run_limit_stops_the_job(self):
+        deps = self.stuck_deps()
+        reads = {"n": 0}
+
+        def rising():
+            reads["n"] += 1
+            return 3.0 if reads["n"] <= 2 else 13.0
+
+        deps.host.load1 = rising
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("load", err)
+        self.assert_vm_and_runner_removed(deps)
+
+    def test_disk_under_the_floor_stops_the_job(self):
+        deps = self.stuck_deps()
+        reads = {"n": 0}
+
+        def falling():
+            reads["n"] += 1
+            return 90.0 if reads["n"] <= 1 else macos_vm.MIN_DISK_FREE_GB - 5
+
+        deps.host.disk_free_gb = falling
+        code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("disk", err)
+        self.assert_vm_and_runner_removed(deps)
+
+    def test_an_interrupt_cleans_up_the_vm_and_the_registration(self):
+        deps = self.stuck_deps()
+        reads = {"n": 0}
+
+        def interrupting():
+            reads["n"] += 1
+            if reads["n"] > 1:
+                raise KeyboardInterrupt
+            return 3.0
+
+        deps.host.load1 = interrupting
+        with self.assertRaises(KeyboardInterrupt):
+            run_job(deps)
+        self.assert_vm_and_runner_removed(deps)
+
+    def test_an_empty_credential_file_refuses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "token"
+            path.write_text("\n")
+            os.chmod(path, 0o600)
+            deps = Deps(credential=str(path))
+            code, err, _ = run_job(deps)
+        self.assertNotEqual(code, 0)
+        self.assertIn("empty", err)
 
 
 if __name__ == "__main__":

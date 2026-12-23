@@ -75,7 +75,21 @@ def _check_credential(deps):
     mode = path.stat().st_mode
     if mode & 0o077:
         return f"the admin credential file {path} is readable by group or others; chmod 600 it"
+    if not path.read_text().strip():
+        return f"the admin credential file {path} is empty"
     return None
+
+
+class _RealClock:
+    def monotonic(self):
+        return time.monotonic()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+
+def _clock(deps):
+    return getattr(deps, "clock", None) or _RealClock()
 
 
 def _verify_job(deps, run_id, job_id):
@@ -133,15 +147,17 @@ def _acquire_lock(deps):
 
 def _wait_agent(deps, name, process):
     """Poll the guest agent until it answers or the wait runs out."""
-    deadline = time.monotonic() + AGENT_WAIT_S
-    while time.monotonic() < deadline:
+    clock = _clock(deps)
+    deadline = clock.monotonic() + AGENT_WAIT_S
+    while True:
         probe = deps.shell.run([TART_BIN, "exec", name, "true"])
         if probe.returncode == 0:
             return None
         if process.poll() is not None:
             return f"the VM exited during boot (status {process.poll()})"
-        time.sleep(2)
-    return f"the guest agent did not answer within {AGENT_WAIT_S} s"
+        if clock.monotonic() >= deadline:
+            return f"the guest agent did not answer within {AGENT_WAIT_S} s"
+        clock.sleep(2)
 
 
 def _recheck_queued(deps, run_id, job_id):
@@ -183,32 +199,46 @@ def _mint_runner(deps, name):
     return runner["id"], blob
 
 
-def _run_job_in_vm(deps, name, blob):
-    command = [TART_BIN, "exec", "-i", name, "/bin/sh", "-c",
-               'IFS= read -r JIT_BLOB && cd %s && exec ./run.sh --jitconfig "$JIT_BLOB"' % RUNNER_HOME]
-    return deps.shell.run(command, input=blob)
+def _run_command(deps, name, blob):
+    return [TART_BIN, "exec", "-i", name, "/bin/sh", "-c",
+            'IFS= read -r JIT_BLOB && cd %s && exec ./run.sh --jitconfig "$JIT_BLOB"' % RUNNER_HOME]
 
 
-def _judge_job(deps, job_id, runner_id):
-    """Decide the outcome from the job the runner took; a foreign runner is a fault."""
-    status, job = deps.github.request("GET", f"/repos/{REPO}/actions/jobs/{job_id}")
-    if status != 200 or not isinstance(job, dict):
-        return 4, f"the result of job {job_id} was not found (HTTP {status})"
-    taken_by = job.get("runner_id")
-    if taken_by is not None and taken_by != runner_id:
-        return 4, f"the job was taken by another runner ({job.get('runner_name') or taken_by}), not ours"
-    if job.get("status") != "completed":
-        return 4, f"job {job_id} ended {job.get('status')}, not completed"
-    if job.get("conclusion") != "success":
-        return 4, f"job {job_id} concluded {job.get('conclusion')}, not success"
-    return 0, None
+def _watch_job(deps, job_id, runner_id, process):
+    """Watch the one job: its result is the truth; host limits and the deadline stop it."""
+    clock = _clock(deps)
+    deadline = clock.monotonic() + OVERALL_DEADLINE_S
+    while True:
+        status, job = deps.github.request("GET", f"/repos/{REPO}/actions/jobs/{job_id}")
+        if status == 200 and isinstance(job, dict):
+            taken_by = job.get("runner_id")
+            if taken_by is not None and taken_by != runner_id:
+                return 4, f"the job was taken by another runner ({job.get('runner_name') or taken_by}), not ours"
+            if job.get("status") == "completed":
+                if taken_by != runner_id:
+                    return 4, f"job {job_id} completed under another runner ({job.get('runner_name') or taken_by})"
+                if job.get("conclusion") != "success":
+                    return 4, f"job {job_id} concluded {job.get('conclusion')}, not success"
+                return 0, None
+        if process.poll() is not None:
+            return 3, f"the runner exited {process.poll()} before the job finished"
+        if clock.monotonic() >= deadline:
+            return 5, f"the fallback deadline of {OVERALL_DEADLINE_S} s passed"
+        load = deps.host.load1()
+        if load > RUN_MAX_LOAD1:
+            return 5, f"host load {load:.2f} passed {RUN_MAX_LOAD1:g} during the job"
+        disk = deps.host.disk_free_gb()
+        if disk < MIN_DISK_FREE_GB:
+            return 5, f"host free disk {disk:.1f} GB passed under {MIN_DISK_FREE_GB:g} GB during the job"
+        clock.sleep(60)
 
 
-def _cleanup(deps, name, process, runner_id):
-    """Leave nothing behind: kill the group, stop and delete the VM, drop the runner."""
-    if process is not None:
+def _cleanup(deps, name, processes, runner_id):
+    """Leave nothing behind: kill the groups, stop and delete the VM, drop the runner."""
+    if processes:
         deps.shell.run([TART_BIN, "stop", name])
-        process.kill_group()
+        for process in processes:
+            process.kill_group()
         deps.shell.run([TART_BIN, "delete", name])
     if runner_id is not None:
         for _ in range(3):
@@ -234,18 +264,17 @@ def run_arm64_job(run_id, job_id, deps):
         print(f"refusing to start: {problem}", file=sys.stderr)
         return 2
     name = f"rill-ci-{run_id}-{uuid.uuid4().hex[:8]}"
-    process = None
+    processes = []
     runner_id = None
-    vm_exists = False
     try:
         clone = deps.shell.run([TART_BIN, "clone", BASE_IMAGE, name])
         if clone.returncode != 0:
             print(f"failed: cloning {BASE_IMAGE} failed: {clone.stderr.strip()}", file=sys.stderr)
             return 3
-        vm_exists = True
         deps.shell.run([TART_BIN, "set", name, "--cpu", "4", "--memory", "8192"])
-        process = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name])
-        problem = _wait_agent(deps, name, process)
+        boot = deps.shell.start([TART_BIN, "run", "--no-graphics", "--no-audio", "--no-clipboard", name])
+        processes.append(boot)
+        problem = _wait_agent(deps, name, boot)
         if problem is None:
             problem = _recheck_queued(deps, run_id, job_id)
         if problem:
@@ -255,15 +284,13 @@ def run_arm64_job(run_id, job_id, deps):
         if runner_id is None:
             print(f"failed: {blob}", file=sys.stderr)
             return 3
-        result = _run_job_in_vm(deps, name, blob)
-        if result.returncode != 0:
-            print(f"failed: the runner exited {result.returncode}: {result.stderr.strip()}", file=sys.stderr)
-            return 3
-        code, problem = _judge_job(deps, job_id, runner_id)
+        watch = deps.shell.start(_run_command(deps, name, blob), input=blob)
+        processes.append(watch)
+        code, problem = _watch_job(deps, job_id, runner_id, watch)
         if problem:
             print(f"failed: {problem}", file=sys.stderr)
         return code
     finally:
-        _cleanup(deps, name, process if vm_exists else None, runner_id)
+        _cleanup(deps, name, processes, runner_id)
         if lock is not None and lock.exists():
             lock.unlink()
