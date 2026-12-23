@@ -69,36 +69,50 @@ The two arm64 jobs of `Test: macOS verification` run on hosted `macos-15`
 runners. When one of them is not acquired by a hosted runner — the job ends
 cancelled with no steps and GitHub annotates a runner-capacity problem — the
 owner's Mac can cover it as a manual fallback. Use it only after that: a
-maintainer applies the `ci:macos-local` label, which reruns the two arm64
-jobs against the `rill-vm-arm64` self-hosted label with a matrix of
-`macos-15` only, and then start one host-script run per job:
+maintainer applies the `ci:macos-local` label, which routes the two arm64
+jobs to the `rill-vm-arm64` self-hosted label with a matrix of `macos-15`
+only, and then start one host-script run per job:
 
 ```sh
 python3 tools/macos_vm.py --run <run-id> --job <job-id>
 ```
 
-The script refuses to start unless the queued job's head repository is this
-one, host load is at most 6, free memory is at least 25%, free disk is at
-least 37 GB and no other VM is running; it clones the `rill-macos-base` image,
-mints a just-in-time runner named after the VM, passes the job's configuration
-to the guest on stdin and deletes the VM and the registration afterwards
-whatever the outcome. It reads the admin credential from
-`~/.config/rill/macos-vm-fallback.token` (chmod 600; never inside the
-repository, never passed into the guest and never printed).
+The script refuses to start unless the queued job is this repository's, still
+queued and labelled for the runner; the host is within its limits — load,
+free memory, free disk and no other running VM; the numbers live in
+`tools/macos_vm.py`; and the repository's fork-approval policy requires
+approval for all outside collaborators, which is the setting that keeps an
+unedited or edited fork's job off the runner. It clones the `rill-macos-base`
+image, mints a just-in-time runner named after the VM and passes the job's
+configuration to the guest on stdin. Afterwards it cleans up whatever the
+outcome: a failed stop or delete is reported and makes the exit status
+nonzero, and a registration GitHub refuses to drop (a busy runner) is
+reported with the runner id and the command that removes it. The runner
+decodes the configuration and writes its entries — the credential included —
+into its directory in the guest; they last until the VM is deleted. It reads
+the admin credential from `~/.config/rill/macos-vm-fallback.token` (chmod
+600; never inside the repository, never passed into the guest and never
+printed).
 
 The pull request records which runner produced each arm64 result: the
 `ci:macos-local` run lists `rill-vm-arm64` for both jobs and the `ci:macos`
-run lists `macos-15`, on the run page and in each check's details; the
-maintainer also writes it into the pull request description. `ci:macos-local`
-covers the arm64 rows only — the Intel job still needs `ci:macos`.
+run lists `macos-15`, on the run page; the maintainer also writes it into the
+pull request description. `ci:macos-local` covers the arm64 rows only — the
+Intel job still needs `ci:macos`.
 
-Cost per use, measured by the ci-6lqa4 prototype for both jobs one after
-the other on a 4-core, 8 GB Mac: about 7.5 minutes of wall time, 8 GiB of
-host memory held from boot to shutdown, 1-minute load rising from about 3
-to 4–8.5 and swap unchanged, plus the base image's disk once — about
-25 GB as built here. The guest runs `cargo fetch --locked` before the
-checks until ri-n6hy2 is fixed, because a cold check fails when cargo
-downloads crates in the same run.
+What the script cannot prevent: a job queued after its last scan can still
+reach the runner, and while a busy runner holds work it does not attribute,
+an unattributed job may run in the VM for up to the 30 s grace; past it the
+attempt ends and the VM is deleted.
+
+Cost per use, measured by the prototype that decided this fallback, for both
+jobs one after the other inside a Tart VM capped at 4 cores and 8 GB on the
+owner's Mac: about 7.5 minutes of wall time per use and 8 GiB of host memory
+held from boot to shutdown, plus the base image's disk once — about 25 GB as
+built here. The measurement went through `tart exec` on the prototype's own
+image, not through this fallback. The guest runs `cargo fetch --locked`
+before the checks until the cold-download defect is fixed, because a cold
+check fails when cargo downloads crates in the same run.
 
 The base image is built once on the owner's Mac from Apple's own restore
 file, by a documented command:
@@ -109,16 +123,21 @@ tools/macos-image/build-base-image.sh
 
 It verifies the pinned UniversalMac_15.6.1 restore IPSW (sha256 recorded in
 the script), then builds `rill-macos-base` with Packer and the Tart plugin:
-macOS 15.6.1, the Command Line Tools 16.4 line hosted macOS carries (clang
-17.0.0), the Tart guest agent v0.16.0 and the GitHub Actions runner
-v2.339.1, with SIP on and nothing registered at build time. The hosted
-runner measured by the prototype ran 15.8.3; the guest is a point release
-behind it. The script
-refuses to start above host load 6, under 25% free memory or 60 GB free
-disk, or with another VM running, and stops the build at load 12 or 37 GB
-free. It deletes the IPSW when the build succeeds and verifies any
-re-download against the recorded sha256. Rebuild by deleting the image
-first with `tart delete rill-macos-base`, then running the script again.
+macOS 15.6.1, the Command Line Tools 16.4 line hosted macOS carries, the
+Tart guest agent v0.16.0 and the GitHub Actions runner v2.339.1, with SIP on
+and nothing registered at build time. Command Line Tools are the one artifact
+pinned by label and version rather than by digest, because Apple's
+`softwareupdate` supplies them; the build records the installed package
+version and fails unless it is 16.4. The hosted runner the prototype
+measured ran 15.8.3; the guest is 15.6.1. The script refuses to start above
+host load 6, under 25% free memory, or under the free disk this build adds
+(37 GB, plus 17 when the IPSW must be downloaded and 25 when the image is
+absent — 79 GB for a first build on a fresh host), or with another VM
+running, and stops the build at load 12 or 37 GB free. It deletes the IPSW
+when the build succeeds and verifies any re-download against the recorded
+sha256. Running it again replaces the image; a failed or stopped build
+deletes the half-built VM, so a failure leaves no image and the next run
+rebuilds from scratch.
 
 ## Comment check
 

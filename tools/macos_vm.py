@@ -1,16 +1,3 @@
-"""Manual macOS VM fallback for the arm64 CI jobs (ri-qlh.170).
-
-Runs one queued arm64 job of `.github/workflows/macos.yml` in a throwaway
-macOS VM on the owner's Mac, after a hosted runner failed to acquire it. The
-owner applies the `ci:macos-local` label to a pull request and starts this
-script with the run and job IDs; a just-in-time runner takes the single job,
-and the VM is deleted afterwards whatever the outcome.
-
-The boundaries are injected for tests: `deps.github` is the GitHub API,
-`deps.host` samples the machine and `deps.shell` runs the tart command line.
-The credential is read from a host path named below, never from the
-repository, never passed into the guest and never printed.
-"""
 import argparse
 import fcntl
 import http.client
@@ -32,19 +19,16 @@ WORKFLOW_PATH = ".github/workflows/macos.yml"
 LOCAL_LABEL = "ci:macos-local"
 RUNNER_LABEL = "rill-vm-arm64"
 
-# Named host paths, outside the repository. The owner creates the credential
-# file; no agent does.
 CREDENTIAL_PATH = "~/.config/rill/macos-vm-fallback.token"
 LOCK_PATH = "~/.config/rill/macos-vm-fallback.lock"
 LOG_DIR = "~/.cache/rill-macos-vm-fallback"
 
-# Host limits, from the ci-6lqa4 prototype brief.
 START_MAX_LOAD1 = 6.0
 START_MIN_MEM_FREE_PCT = 25
 RUN_MAX_LOAD1 = 12.0
 MIN_DISK_FREE_GB = 37.0
+NETWORK_FAILURE = 0
 
-BOOT_WAIT_S = 300
 AGENT_WAIT_S = 300
 JOB_TIMEOUT_MINUTES = 30
 OVERALL_DEADLINE_S = JOB_TIMEOUT_MINUTES * 60 + AGENT_WAIT_S + 600
@@ -104,7 +88,7 @@ def _check_host(deps):
 def _check_credential(deps):
     path = Path(deps.credential).expanduser()
     if not path.is_file():
-        return f"the admin credential file is absent: {path} (create it once, as the handoff says)"
+        return f"the admin credential file is absent: {path} (create it once with mode 600)"
     mode = path.stat().st_mode
     if mode & 0o077:
         return f"the admin credential file {path} is readable by group or others; chmod 600 it"
@@ -223,11 +207,16 @@ def _recheck_queued(deps, run_id, job_id):
         return f"job {job_id} is {wanted.get('status')}, not queued", []
     if RUNNER_LABEL not in (wanted.get("labels") or []):
         return f"job {job_id} does not ask for the {RUNNER_LABEL} runner", []
-    # Only jobs still queued: a sibling that finished on an earlier VM's runner
-    # must not be watched, nor judged as foreign work.
+    return None, _queued_sibling_ids(listed, job_id)
+
+
+def _queued_sibling_ids(listed, job_id):
+    """The ids of the jobs still queued for the runner label: a sibling that
+    finished on an earlier VM's runner must not be watched, nor judged as
+    foreign work. The requested job id stands in when none is queued."""
     arm64 = [job.get("id") for job in listed
              if RUNNER_LABEL in (job.get("labels") or []) and job.get("status") == "queued"]
-    return None, arm64 or [job_id]
+    return arm64 or [job_id]
 
 
 def _check_fork_approval(deps):
@@ -661,7 +650,7 @@ def memory_free_pct_from(output):
 
 
 class RealHost:
-    """The machine itself, sampled the way the ci-6lqa4 prototype did."""
+    """The machine itself."""
 
     def load1(self):
         return os.getloadavg()[0]
@@ -698,7 +687,7 @@ class RealGithub:
             self._token = self.credential_path.read_text().strip()
         return self._token
 
-    def request(self, method, path, body=None, token=None):
+    def request(self, method, path, body=None):
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(self.API + path, data=data, method=method)
         request.add_header("Authorization", "Bearer " + self._auth())
@@ -711,17 +700,14 @@ class RealGithub:
         except urllib.error.HTTPError as error:
             return error.code, None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException, ValueError):
-            return 0, None
+            return NETWORK_FAILURE, None
 
 
 class RealProcess:
-    def __init__(self, popen, input_text=None):
+    def __init__(self, popen):
         self._popen = popen
         self.pid = popen.pid
         self.killed = []
-        if input_text is not None:
-            popen.stdin.write(input_text.encode())
-            popen.stdin.close()
 
     def poll(self):
         return self._popen.poll()
@@ -765,13 +751,13 @@ class RealShell:
         return CommandResult(done.returncode, done.stdout.decode("utf-8", "replace"),
                              done.stderr.decode("utf-8", "replace"))
 
-    def start(self, argv, input=None, log=None):
+    def start(self, argv, log=None):
         sink = open(log, "ab") if log else subprocess.DEVNULL
-        popen = subprocess.Popen(self._expand(argv), stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+        popen = subprocess.Popen(self._expand(argv), stdin=subprocess.DEVNULL,
                                  stdout=sink, stderr=sink, start_new_session=True, env=self.ENV)
         if sink is not subprocess.DEVNULL:
             sink.close()
-        return RealProcess(popen, input)
+        return RealProcess(popen)
 
 
 class _Interrupts:

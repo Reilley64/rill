@@ -73,17 +73,14 @@ These are the Conventional Commits types this repository uses, by the owner's de
 
 ## The macOS labels
 
-`ci:macos` runs the four `Test: macOS verification` jobs on hosted runners.
-`ci:macos-local` runs the two arm64 jobs on the `rill-vm-arm64` self-hosted
-label — a throwaway macOS VM on the owner's Mac, started by
-`tools/macos_vm.py` — and narrows the matrix to `macos-15`, so no Intel job
-exists for it. Both labels keep the required check names; a job the label
-does not select is skipped under `unrelated label`, never under a required
-name. Only a maintainer applies either label to a pull request; no agent
-does, and a label takes effect for a pull request only once its merge commit
-contains this workflow. The self-hosted rows additionally require the pull
-request's head repository to be this repository, and the host script refuses
-a job of another one.
+`ci:macos` runs the four `Test: macOS verification` jobs on hosted runners;
+`ci:macos-local` routes the two arm64 jobs to the `rill-vm-arm64`
+self-hosted label — a throwaway macOS VM on the owner's Mac, started by
+`tools/macos_vm.py` — and narrows the matrix to `macos-15`. Only a maintainer
+applies either label to a pull request; no agent does. The self-hosted rows
+require the pull request's head repository to be this repository, and the
+host script refuses a job of another one. The workflow's own expressions are
+covered by `MacosLocalLabelTests` in `tools/test_infrastructure.py`.
 
 ## Changes and verification
 

@@ -41,6 +41,13 @@ class WatchRunTests(unittest.TestCase):
         self.assertEqual(module.main(["--timeout", "30", "--", "/bin/sh", "-c", "exit 5"]), 5)
         self.assertEqual(module.main(["--timeout", "30", "--", "/bin/sh", "-c", "exit 0"]), 0)
 
+    def test_the_signal_handlers_are_restored_after_a_run(self):
+        module = load_watch_run()
+        before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+        module.main(["--timeout", "30", "--", "/bin/sh", "-c", "exit 0"])
+        for sig, handler in before.items():
+            self.assertIs(signal.getsignal(sig), handler)
+
     def test_the_timeout_stops_the_whole_group(self):
         module = load_watch_run()
         with tempfile.TemporaryDirectory() as directory:

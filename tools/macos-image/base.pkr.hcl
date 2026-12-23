@@ -1,11 +1,3 @@
-# The rill-macos-base image: one documented build of the macOS VM the
-# ci:macos-local fallback clones per job (ri-qlh.170). Adapted from
-# cirruslabs/macos-image-templates vanilla-sequoia.pkr.hcl at commit
-# e3586db155306e699191a96a3bf367df38e6b010, minus Homebrew, Node, Ruby,
-# Safari, Gatekeeper disabling and the Ansible updater; SIP stays on.
-# Run it with build-base-image.sh, which fetches and verifies the pinned
-# artifacts, checks the host limits and watches the build.
-
 packer {
   required_plugins {
     tart = {
@@ -40,9 +32,6 @@ source "tart-cli" "base" {
   ssh_username = "admin"
   ssh_timeout  = "300s"
 
-  # Copied verbatim from vanilla-sequoia.pkr.hcl at the pinned commit,
-  # through the Sharing section's "Quit System Settings"; the upstream
-  # Gatekeeper steps after it are omitted and SIP stays on.
   boot_command = [
     "<wait60s><spacebar>",
     "<wait30s>italiano<esc>english<enter>",
@@ -90,7 +79,7 @@ build {
 
   # Base setup: passwordless sudo, auto-login, no screensaver, no sleep, no
   # screen lock: the guest agent runs in the user session, and a locked or
-  # sleeping screen suspends it (the upstream template carries the same lines).
+  # sleeping screen suspends it.
   provisioner "shell" {
     inline = [
       "echo admin | sudo -S sh -c \"mkdir -p /etc/sudoers.d/; echo 'admin ALL=(ALL) NOPASSWD: ALL' | EDITOR=tee visudo /etc/sudoers.d/admin-nopasswd\"",

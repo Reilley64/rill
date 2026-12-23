@@ -1046,7 +1046,7 @@ class MacosLocalLabelTests(unittest.TestCase):
                 entries = matrix_entries(name + ".yml", "labeled")
                 self.assertEqual([entry["os"] for entry in entries], ["macos-15", "macos-15-intel"])
 
-    def test_a_fork_pull_request_never_reaches_the_vm_runner(self):
+    def test_the_workflow_expression_excludes_a_fork_pull_request_head(self):
         mac = workflow_file("macos.yml")
         for name, job in mac["jobs"].items():
             with self.subTest(job=name):

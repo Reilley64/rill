@@ -1,9 +1,3 @@
-"""Tests for the manual macOS VM fallback (ri-qlh.170).
-
-The script's external boundaries are faked: the GitHub API, host sampling and
-the tart command line. Every test drives the public entry point, so a refusal
-or a cleanup guarantee is observed through what the script did or did not do.
-"""
 import io
 from contextlib import redirect_stderr, redirect_stdout
 import os
@@ -128,9 +122,9 @@ class FakeShell:
             return macos_vm.CommandResult(1, "", "probe failed")
         return macos_vm.CommandResult(0, "", "")
 
-    def start(self, argv, input=None, log=None):
+    def start(self, argv, log=None):
         self.started.append(argv)
-        self.inputs.append(input)
+        self.inputs.append(None)
         self.logs.append(log)
         if self.start_returns:
             process = self.start_returns.pop(0)
@@ -827,8 +821,6 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
             macos_vm.RUNNER_LOG_GUEST = str(Path(directory) / "runner.log")
             try:
                 command = macos_vm._launch_command("vm")
-                # The detached launch backgrounds run.sh; the stub's output lands
-                # a moment later, so poll for it instead of assuming synchrony.
                 with_newline = subprocess.run(command[4:], input="BLOBVAL\n", capture_output=True, text=True)
                 self.assertEqual(with_newline.returncode, 0, with_newline.stderr)
                 deadline = time.monotonic() + 5
@@ -842,9 +834,7 @@ class WatchAndCleanupTests(_ProvisionedDeps, unittest.TestCase):
             finally:
                 (macos_vm.RUNNER_HOME, macos_vm.LAUNCH_STATE_GUEST, macos_vm.RUNNER_LOG_GUEST) = original
 
-    def test_five_detached_launches_complete_and_retrieve_their_result(self):
-        # The chief's validation: a detached command of at least 6 minutes in the
-        # guest that completes and whose result is retrieved, 5 of 5 runs.
+    def test_five_simulated_detached_launches_complete_and_retrieve_their_result(self):
         completed = {"id": 456, "status": "completed", "conclusion": "success", "runner_id": 99}
         for run in range(5):
             with self.subTest(run=run):
@@ -990,7 +980,7 @@ class CleanupGuaranteeTests(_ProvisionedDeps, unittest.TestCase):
 
 
 class ForkPolicyAndScanTests(_ProvisionedDeps, unittest.TestCase):
-    """H3: the scan covers every non-completed status, paginates, and excludes
+    """The scan covers every non-completed status, paginates, and excludes
     only the verified run; the repository's fork approval policy must be the
     strictest or the script refuses to start, and says so."""
 
@@ -1101,7 +1091,7 @@ class ForkPolicyAndScanTests(_ProvisionedDeps, unittest.TestCase):
 
 
 class RunnerGoneTests(_ProvisionedDeps, unittest.TestCase):
-    """H3: a runner gone or offline with no job of the verified run taken, or
+    """A runner gone or offline with no job of the verified run taken, or
     one that took work of another run, ends the attempt at once instead of
     waiting out the deadline."""
 
@@ -1363,7 +1353,7 @@ finally:
 
 
 class GuestLaunchTests(_ProvisionedDeps, unittest.TestCase):
-    """M1: the launch snippet itself, under /bin/sh: its exit status says
+    """The launch snippet itself, under /bin/sh: its exit status says
     whether a runner process started, and a retry never starts a second one."""
 
     def patch_constant(self, name, value):

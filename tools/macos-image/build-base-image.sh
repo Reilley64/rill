@@ -1,18 +1,4 @@
 #!/bin/bash
-# Build the rill-macos-base image once, from Apple's own restore file.
-#
-# This is the documented command behind the ci:macos-local fallback's base
-# image (ri-qlh.170). It verifies every pinned artifact, checks the host
-# limits, builds under tools/macos-image/watch-run.py and deletes the IPSW
-# afterwards. Rebuild by deleting the VM first:
-#
-#   ~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart delete rill-macos-base
-#   tools/macos-image/build-base-image.sh
-#
-# The image contains: macOS 15.6.1 from Apple's restore file, Command Line
-# Tools 16.4 (the build hosted macOS carries), the Tart guest agent v0.16.0
-# and the GitHub Actions runner v2.339.1. Nothing is registered at build
-# time; each job gets a just-in-time runner from tools/macos_vm.py.
 set -euo pipefail
 
 CACHE="$HOME/.cache/rill-macos-vm-fallback"
