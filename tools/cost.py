@@ -284,7 +284,6 @@ def main(argv=None, root=ROOT):
     args.out = args.out.resolve()
     started = time.monotonic()
     try:
-        binary = args.bin or worker_binary(root)
         workdir = args.out.parent
         for path in (args.out, workdir / "unanswered.tsv"):
             path.unlink(missing_ok=True)
@@ -292,6 +291,7 @@ def main(argv=None, root=ROOT):
             stale.unlink()
         shutil.rmtree(workdir / "tmp", ignore_errors=True)
         workdir.mkdir(parents=True, exist_ok=True)
+        binary = args.bin or worker_binary(root)
         specs = prototype_programs(args.status, args.prototypes, workdir)
         specs += corpus_programs(args.corpus)
         programs, unanswered = [], []

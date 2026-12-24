@@ -5,7 +5,7 @@ tool joins the base's table with the head's on the program names both sides meas
 program and analysis whose outcome or figures moved with old and new, states the limit in force and each
 axis's highest program on the first line, names the committed exception list on every run, and fails the
 step - after writing the whole report - when a program outside the list is over 75% of the default budget
-(750,000 work, 75,000 entries, depth 48) or has the outcome ResourceLimit on any head row, or when any
+or has the outcome ResourceLimit on any head row, or when any
 program, listed or not, has no answer at the head. A cost change alone does not fail; a load refused for the source does not
 fail; a listed row back within the limit is reported so the list can shrink.
 
@@ -14,6 +14,7 @@ fail; a listed row back within the limit is reported so the list can shrink.
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -23,15 +24,16 @@ import cost
 ROOT = Path(__file__).resolve().parents[1]
 OVERLAY_FILES = (
     "tools/cost.py",
-    "crates/compiler-tests/tests/m5.rs",
     "crates/compiler-tests/tests/m5/cost.rs",
 )
+COST_MODULE = '#[path = "m5/cost.rs"]\nmod cost;\n'
 SUMMARY_LIMIT = 950_000
 COMMENT_LIMIT = 65_000
-WORK_LIMIT = 750_000
-ENTRIES_LIMIT = 75_000
-DEPTH_LIMIT = 48
 BUDGET = {"work": 1_000_000, "entries": 100_000, "depth": 64}
+LIMIT_SHARE = 75
+WORK_LIMIT = BUDGET["work"] * LIMIT_SHARE // 100
+ENTRIES_LIMIT = BUDGET["entries"] * LIMIT_SHARE // 100
+DEPTH_LIMIT = BUDGET["depth"] * LIMIT_SHARE // 100
 LIMITS = (("work", 4, WORK_LIMIT), ("entries", 5, ENTRIES_LIMIT), ("depth", 6, DEPTH_LIMIT))
 MODES = ("run", "test")
 FIGURE_COLUMNS = (4, 5, 6)
@@ -246,7 +248,7 @@ def closest_to_limit(rows, exceptions):
     if closest is None:
         return []
     share, program, axis = closest
-    return [f"Closest to the limit: {program}, {share * 100:.1f}% of the {axis} budget (fails above 75%)."]
+    return [f"Closest to the limit: {program}, {share * 100:.1f}% of the {axis} budget (fails above {LIMIT_SHARE}%)."]
 
 
 def render_table(entries):
@@ -326,7 +328,7 @@ def truncate(text, limit):
     return result, omitted
 
 
-def compare(base_rows, head_rows, base_unanswered, head_unanswered,
+def compare(base_rows, head_rows, head_unanswered,
             exceptions=(), removed=(), base_rev="", head_rev=""):
     """Render the report for two measurements; returns (text, violations)."""
     exception_set = {(program, analysis) for program, analysis, _ in exceptions}
@@ -334,7 +336,7 @@ def compare(base_rows, head_rows, base_unanswered, head_unanswered,
     changed = changed_programs(base_rows, head_rows)
     highest = highest_outside_list(head_rows, exception_set)
     limit = (
-        f"Compiler cost: limit 75% of the default budget ({WORK_LIMIT:,} work, {ENTRIES_LIMIT:,} entries,"
+        f"Compiler cost: limit {LIMIT_SHARE}% of the default budget ({WORK_LIMIT:,} work, {ENTRIES_LIMIT:,} entries,"
         f" depth {DEPTH_LIMIT}); highest outside the list: "
         + ", ".join(f"{axis} {name} ({value})" for axis, (name, value) in highest.items())
     )
@@ -412,6 +414,17 @@ def needs_overlay(base_dir):
     return "--status" not in result.stdout
 
 
+def declare_cost_module(base_dir):
+    """Append the head's cost module to a base test root that does not declare it, keeping the base's own declarations. A base with no test root is left alone; its measurement fails loudly."""
+    m5 = base_dir / "crates" / "compiler-tests" / "tests" / "m5.rs"
+    if not m5.is_file():
+        return
+    text = m5.read_text()
+    if re.search(r"^[ \t]*mod cost;", text, re.M):
+        return
+    m5.write_text(text.rstrip("\n") + "\n" + COST_MODULE)
+
+
 def program_names(tree):
     """The prototype names the tree's status table lists and the programs its corpus directory holds."""
     names = set(cost.listed_programs(tree / cost.STATUS_TSV))
@@ -445,7 +458,7 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
     """Measure the base revision in a detached worktree over the head's corpus and compare with the head."""
     base_dir = root / "target" / "cost" / "base"
     shutil.rmtree(base_dir, ignore_errors=True)
-    git(root, "worktree", "add", "--detach", str(base_dir), base_rev)
+    git(root, "worktree", "add", "--force", "--force", "--detach", str(base_dir), base_rev)
     try:
         removed = sorted(program_names(base_dir) - program_names(root))
         if needs_overlay(base_dir):
@@ -453,6 +466,7 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
                 target = base_dir / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / relative, target)
+            declare_cost_module(base_dir)
         status = measure_base(base_dir, root, args)
         base_table = base_dir / "target" / "cost" / "cost.tsv"
         if status not in (0, 1) or not base_table.is_file():
@@ -460,7 +474,6 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
                 f"the base revision {base_rev} has no usable measurement (cost:measure exited {status})"
             )
         base_rows = read_table(base_table)
-        base_unanswered = read_unanswered(base_dir / "target" / "cost" / "unanswered.tsv")
         for source, name in (
             (base_dir / "target" / "cost" / "cost.tsv", "base-cost.tsv"),
             (base_dir / "target" / "cost" / "unanswered.tsv", "base-unanswered.tsv"),
@@ -468,7 +481,7 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
             if source.is_file():
                 shutil.copyfile(source, args.head_table.resolve().parent / name)
         return compare(
-            base_rows, head_rows, base_unanswered, head_unanswered,
+            base_rows, head_rows, head_unanswered,
             exceptions=read_exceptions(args.exceptions), removed=removed,
             base_rev=git(root, "rev-parse", "--short", base_rev).strip(),
             head_rev=git(root, "rev-parse", "--short", "HEAD").strip(),

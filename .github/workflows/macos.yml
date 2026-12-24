@@ -61,6 +61,7 @@ jobs:
         run: mise exec -- cargo fetch --locked
 
       - name: "Test: Scaffold checks"
+        id: scaffold
         uses: ./.github/actions/check
 
   native:

@@ -92,17 +92,17 @@ jobs:
             cargo-check-${{ matrix.os }}-lock-
 
       - name: "Test: Scaffold checks"
+        id: scaffold
         if: steps.scope.outputs.code == 'true'
         uses: ./.github/actions/check
 
       # The cost report measures the base revision in a detached worktree over the head's corpus and
-      # fails only above 75% of the default budget outside the committed exception list, but still
-      # writes the whole report when it fails. A pull request compares against HEAD^1 so that changes
-      # on the target branch are not counted as the pull request's; a dispatched run compares against
-      # the merge base with origin/main.
+      # fails the step when the report has failing lines, but still writes the whole report when it
+      # fails. A pull request compares against HEAD^1 so that changes on the target branch are not
+      # counted as the pull request's; a dispatched run compares against the merge base with origin/main.
       - name: "Test: Report the corpus cost against the base"
         id: cost-report
-        if: steps.scope.outputs.code == 'true' && matrix.os == 'ubuntu-24.04' && github.event_name != 'push'
+        if: steps.scope.outputs.code == 'true' && !cancelled() && steps.scaffold.outcome != 'skipped' && matrix.os == 'ubuntu-24.04' && github.event_name != 'push'
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
