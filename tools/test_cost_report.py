@@ -19,9 +19,9 @@ def row(program, mode, analysis, outcome, work, entries, depth):
 
 
 class CostReportTests(unittest.TestCase):
-    def compare(self, base_rows, head_rows, base_unanswered=(), head_unanswered=(), **kwargs):
+    def compare(self, base_rows, head_rows, head_unanswered=(), **kwargs):
         return cost_report.compare(
-            base_rows, head_rows, list(base_unanswered), list(head_unanswered), **kwargs
+            base_rows, head_rows, list(head_unanswered), **kwargs
         )
 
     def test_no_change_writes_the_limits_line_and_says_no_change(self):
@@ -105,7 +105,7 @@ class CostReportTests(unittest.TestCase):
     def test_no_answer_at_the_base_with_an_answer_at_the_head_does_not_fail(self):
         head = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
         text, violations = self.compare(
-            [], head, base_unanswered=[("a.rill", "panic: x")], base_rev="b1", head_rev="h2"
+            [], head, base_rev="b1", head_rev="h2"
         )
         self.assertEqual(violations, [])
 
@@ -452,6 +452,17 @@ class CostReportMainTests(unittest.TestCase):
         report = (self.root / "target" / "cost" / "report.md").read_text()
         self.assertIn("| keep.rill | run | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", report)
 
+    def test_a_base_worktree_left_locked_and_registered_by_an_interrupted_report_does_not_block_the_next_run(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        base_dir = self.root / "target" / "cost" / "base"
+        base_dir.mkdir(parents=True)
+        self.git("worktree", "add", "--detach", str(base_dir), self.base_rev)
+        self.git("worktree", "lock", "--reason", "interrupted", str(base_dir))
+        shutil.rmtree(base_dir)
+        self.assertEqual(self.report(), 0)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("Removed from the corpus: gone.rill", report)
+
     def test_a_failing_report_is_still_written_before_the_step_fails(self):
         self.base_rev = self.make_repo(measurement_in_base=False)
         (self.root / "target" / "cost" / "cost.tsv").write_text(
@@ -491,6 +502,33 @@ class CostReportMainTests(unittest.TestCase):
             "import argparse\nargparse.ArgumentParser(description='old').parse_args()\n"
         )
         self.assertTrue(cost_report.needs_overlay(self.root))
+
+    def test_the_overlay_adds_the_cost_module_to_a_base_test_root_that_declares_none(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            m5 = base / "crates" / "compiler-tests" / "tests"
+            m5.mkdir(parents=True)
+            (m5 / "m5.rs").write_text('#[path = "m5/other.rs"]\nmod other;\n')
+            cost_report.declare_cost_module(base)
+            self.assertEqual(
+                (m5 / "m5.rs").read_text(),
+                '#[path = "m5/other.rs"]\nmod other;\n#[path = "m5/cost.rs"]\nmod cost;\n',
+            )
+
+    def test_the_overlay_keeps_a_base_test_root_that_already_declares_the_cost_module(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            m5 = base / "crates" / "compiler-tests" / "tests"
+            m5.mkdir(parents=True)
+            (m5 / "m5.rs").write_text('mod cost;\n')
+            cost_report.declare_cost_module(base)
+            self.assertEqual((m5 / "m5.rs").read_text(), 'mod cost;\n')
+
+    def test_the_overlay_leaves_a_base_without_a_test_root_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            cost_report.declare_cost_module(base)
+            self.assertFalse((base / "crates").exists())
 
     def test_a_base_measurement_that_writes_no_table_fails_the_step_with_a_report(self):
         self.base_rev = self.make_repo(measurement_in_base=True, base_cost_py=self.BROKEN_BUT_HELPING)

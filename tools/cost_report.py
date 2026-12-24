@@ -14,6 +14,7 @@ fail; a listed row back within the limit is reported so the list can shrink.
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -23,9 +24,9 @@ import cost
 ROOT = Path(__file__).resolve().parents[1]
 OVERLAY_FILES = (
     "tools/cost.py",
-    "crates/compiler-tests/tests/m5.rs",
     "crates/compiler-tests/tests/m5/cost.rs",
 )
+COST_MODULE = '#[path = "m5/cost.rs"]\nmod cost;\n'
 SUMMARY_LIMIT = 950_000
 COMMENT_LIMIT = 65_000
 WORK_LIMIT = 750_000
@@ -326,7 +327,7 @@ def truncate(text, limit):
     return result, omitted
 
 
-def compare(base_rows, head_rows, base_unanswered, head_unanswered,
+def compare(base_rows, head_rows, head_unanswered,
             exceptions=(), removed=(), base_rev="", head_rev=""):
     """Render the report for two measurements; returns (text, violations)."""
     exception_set = {(program, analysis) for program, analysis, _ in exceptions}
@@ -412,6 +413,17 @@ def needs_overlay(base_dir):
     return "--status" not in result.stdout
 
 
+def declare_cost_module(base_dir):
+    """Append the head's cost module to a base test root that does not declare it, keeping the base's own declarations. A base with no test root is left alone; its measurement fails loudly."""
+    m5 = base_dir / "crates" / "compiler-tests" / "tests" / "m5.rs"
+    if not m5.is_file():
+        return
+    text = m5.read_text()
+    if re.search(r"^[ \t]*mod cost;", text, re.M):
+        return
+    m5.write_text(text.rstrip("\n") + "\n" + COST_MODULE)
+
+
 def program_names(tree):
     """The prototype names the tree's status table lists and the programs its corpus directory holds."""
     names = set(cost.listed_programs(tree / cost.STATUS_TSV))
@@ -445,7 +457,7 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
     """Measure the base revision in a detached worktree over the head's corpus and compare with the head."""
     base_dir = root / "target" / "cost" / "base"
     shutil.rmtree(base_dir, ignore_errors=True)
-    git(root, "worktree", "add", "--detach", str(base_dir), base_rev)
+    git(root, "worktree", "add", "--force", "--force", "--detach", str(base_dir), base_rev)
     try:
         removed = sorted(program_names(base_dir) - program_names(root))
         if needs_overlay(base_dir):
@@ -453,6 +465,7 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
                 target = base_dir / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / relative, target)
+            declare_cost_module(base_dir)
         status = measure_base(base_dir, root, args)
         base_table = base_dir / "target" / "cost" / "cost.tsv"
         if status not in (0, 1) or not base_table.is_file():
@@ -460,7 +473,6 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
                 f"the base revision {base_rev} has no usable measurement (cost:measure exited {status})"
             )
         base_rows = read_table(base_table)
-        base_unanswered = read_unanswered(base_dir / "target" / "cost" / "unanswered.tsv")
         for source, name in (
             (base_dir / "target" / "cost" / "cost.tsv", "base-cost.tsv"),
             (base_dir / "target" / "cost" / "unanswered.tsv", "base-unanswered.tsv"),
@@ -468,7 +480,7 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
             if source.is_file():
                 shutil.copyfile(source, args.head_table.resolve().parent / name)
         return compare(
-            base_rows, head_rows, base_unanswered, head_unanswered,
+            base_rows, head_rows, head_unanswered,
             exceptions=read_exceptions(args.exceptions), removed=removed,
             base_rev=git(root, "rev-parse", "--short", base_rev).strip(),
             head_rev=git(root, "rev-parse", "--short", "HEAD").strip(),

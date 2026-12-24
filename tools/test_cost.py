@@ -168,6 +168,25 @@ class CostDriverTests(unittest.TestCase):
         self.assertFalse((out / "cost.tsv").exists())
         self.assertFalse((out / "unanswered.tsv").exists())
 
+    def test_a_failing_build_deletes_the_stale_outputs_before_it_builds(self):
+        out = self.root / "target" / "cost"
+        out.mkdir(parents=True)
+        (out / "cost.tsv").write_text("stale\n")
+        (out / "unanswered.tsv").write_text("stale\n")
+        fake_bin = self.root / "bin"
+        fake_bin.mkdir()
+        cargo = fake_bin / "cargo"
+        cargo.write_text("#!/bin/sh\nexit 1\n")
+        cargo.chmod(cargo.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        previous = os.environ["PATH"]
+        os.environ["PATH"] = f"{fake_bin}{os.pathsep}{previous}"
+        self.addCleanup(lambda: os.environ.__setitem__("PATH", previous))
+        with quiet_stdout():
+            status = cost.main(["--corpus", str(self.root / "tests" / "cost"), "--jobs", "1"], root=self.root)
+        self.assertEqual(status, 2)
+        self.assertFalse((out / "cost.tsv").exists())
+        self.assertFalse((out / "unanswered.tsv").exists())
+
     def test_a_worker_that_hangs_before_measuring_anything_is_killed_and_fails(self):
         self.empty_status()
         self.corpus("silent-one.rill", "x")
