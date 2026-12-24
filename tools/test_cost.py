@@ -304,6 +304,21 @@ class CostDriverTests(unittest.TestCase):
             )
         )
 
+    def test_the_status_file_can_name_prototypes_of_another_tree(self):
+        (self.root / "prototypes" / "01-extra.rill").write_text("import std::log;\n")
+        other = self.root / "other-tree"
+        other.mkdir()
+        (other / "prototype-status.tsv").write_text(
+            "# comment\nprogram\tmode\tload\ttyped\tchecked\tincomplete\tsource_rejected\tresource_limit\truns\tslice\n"
+            "prototypes/01-extra.rill\trun	ok	Checked	1	0	0	0	-	1\n"
+        )
+        self.assertEqual(
+            self.run_driver("--jobs", "1", "--status", str(other / "prototype-status.tsv")), 0
+        )
+        listed = self.read("target/cost/cost.tsv")
+        self.assertIn("prototypes/01-extra.rill\trun	", listed)
+        self.assertNotIn("prototypes/00-hello.rill", listed)
+
     def test_a_name_that_is_neither_prototypes_nor_embedded_fails_the_run(self):
         status = self.root / "crates" / "compiler-tests" / "tests" / "m5" / "prototype-status.tsv"
         status.write_text(STATUS + "mystery/program.rill\trun\tok\t-\t-\t-\t-\t-\t-\t1\n")

@@ -1,0 +1,508 @@
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import cost
+import cost_report
+from test_cost import FAKE_WORKER
+
+COST_PY = Path(cost.__file__).read_text()
+
+
+def row(program, mode, analysis, outcome, work, entries, depth):
+    return [program, mode, analysis, outcome, str(work), str(entries), str(depth)]
+
+
+class CostReportTests(unittest.TestCase):
+    def compare(self, base_rows, head_rows, base_unanswered=(), head_unanswered=(), **kwargs):
+        return cost_report.compare(
+            base_rows, head_rows, list(base_unanswered), list(head_unanswered), **kwargs
+        )
+
+    def test_no_change_writes_the_limits_line_and_says_no_change(self):
+        rows = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+            row("a.rill", "test", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "test", "graph", "Incomplete", 5, 4, 2),
+            row("b.rill", "run", "typed", "Checked", 20, 8, 4),
+        ]
+        text, violations = self.compare(rows, rows, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("750,000 work", text)
+        self.assertIn("75,000 entries", text)
+        self.assertIn("depth 48", text)
+        self.assertIn("no change in 2 programs (base b1, head h2)", text)
+        self.assertIn(
+            "highest outside the list: work b.rill (20), entries b.rill (8), depth b.rill (4)",
+            text,
+        )
+        self.assertNotIn("| a.rill |", text)
+
+    def test_the_first_two_lines_are_separated_by_a_blank_line(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        changed = [row("a.rill", "run", "typed", "Checked", 12, 7, 3)]
+        for head in (base, changed):
+            with self.subTest(head=head[0][4]):
+                text, _ = self.compare(base, head, base_rev="b1", head_rev="h2")
+                lines = text.splitlines()
+                self.assertTrue(lines[0].startswith("Compiler cost: limit"), lines[0])
+                self.assertEqual(lines[1], "", "Markdown joins the first two lines into one paragraph")
+                self.assertTrue(lines[2].startswith("Compiler cost:"), lines[2])
+
+    def test_a_moved_cost_appears_with_old_and_new_and_does_not_fail(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+            row("a.rill", "test", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "test", "graph", "Incomplete", 5, 4, 2),
+        ]
+        head = [
+            row("a.rill", "run", "typed", "Checked", 12, 7, 3),
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+            row("a.rill", "test", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "test", "graph", "Incomplete", 5, 4, 2),
+        ]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("| Program | Mode | Analysis | Outcome | Work | Entries | Depth |", text)
+        self.assertIn("| a.rill | run | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", text)
+        self.assertNotIn("| a.rill | test |", text)
+        self.assertIn("1 of 1 programs changed (base b1, head h2)", text)
+
+    def test_a_program_over_the_margin_on_an_axis_fails_and_is_named(self):
+        over = (("work", 750_001, 7, 3), ("entries", 10, 75_001, 3), ("depth", 10, 7, 49))
+        for axis, work, entries, depth in over:
+            with self.subTest(axis=axis):
+                base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+                head = [row("a.rill", "run", "typed", "Checked", work, entries, depth)]
+                text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+                self.assertTrue(violations, f"over the {axis} limit did not fail")
+                self.assertIn("a.rill", "\n".join(violations))
+                self.assertIn(axis, "\n".join(violations))
+
+    def test_a_program_exactly_at_the_margin_passes(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = [row("a.rill", "run", "typed", "Checked", 750_000, 75_000, 48)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+
+    def test_a_program_with_an_answer_at_the_base_and_none_at_the_head_fails(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        text, violations = self.compare(
+            base, [], head_unanswered=[("a.rill", "missing file")], base_rev="b1", head_rev="h2"
+        )
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("a.rill", violations[0])
+        self.assertIn("missing file", violations[0])
+        self.assertIn("a.rill", text)
+
+    def test_no_answer_at_the_base_with_an_answer_at_the_head_does_not_fail(self):
+        head = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        text, violations = self.compare(
+            [], head, base_unanswered=[("a.rill", "panic: x")], base_rev="b1", head_rev="h2"
+        )
+        self.assertEqual(violations, [])
+
+    def test_an_unlisted_program_whose_outcome_becomes_resource_limit_fails_under_the_margin(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = [row("a.rill", "run", "typed", "ResourceLimit", 500_000, 7, 3)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertTrue(
+            any("ResourceLimit" in violation and "a.rill" in violation for violation in violations),
+            violations,
+        )
+
+    def test_a_load_that_stops_at_a_limit_fails_and_a_load_refused_for_the_source_does_not(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        for outcome, fails in (("ResourceLimit:-", True), ("SourceRejected:R0400", False)):
+            with self.subTest(outcome=outcome):
+                head = [row("a.rill", "run", "load", outcome, "-", "-", "-")]
+                text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+                self.assertEqual(bool(violations), fails, violations)
+
+    def test_figures_then_a_load_refusal_is_a_changed_outcome_shown_first_and_passes(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+        ]
+        head = [row("a.rill", "run", "load", "SourceRejected:R0400", "-", "-", "-")]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("Checked", text)
+        rows = [line for line in text.splitlines() if line.startswith("| a.rill ")]
+        self.assertTrue(rows, "the load refusal is not in the table")
+
+    def test_a_changed_outcome_is_shown_before_a_larger_cost_rise_when_its_own_work_rises_less_or_falls(self):
+        # z.rill's outcome changes while its work rises by less than a.rill's or falls; only the
+        # changed-outcome keys put it first, and its name sorts last so no tie-break can hide that.
+        for new_work in (150, 50):
+            with self.subTest(work=new_work):
+                base = [
+                    row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+                    row("z.rill", "run", "typed", "Incomplete", 100, 7, 3),
+                ]
+                head = [
+                    row("a.rill", "run", "typed", "Checked", 700, 7, 3),
+                    row("z.rill", "run", "typed", "Checked", new_work, 7, 3),
+                ]
+                text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+                self.assertEqual(violations, [])
+                rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| z.rill ")]
+                self.assertEqual(len(rows), 2, rows)
+                self.assertLess(text.index(next(line for line in rows if line.startswith("| z.rill "))),
+                                text.index(next(line for line in rows if line.startswith("| a.rill "))))
+
+    def test_a_collapsed_changed_outcome_row_is_shown_before_a_larger_cost_rise(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("z.rill", "run", "typed", "Incomplete", 100, 7, 3),
+            row("z.rill", "test", "typed", "Incomplete", 100, 7, 3),
+        ]
+        head = [
+            row("a.rill", "run", "typed", "Checked", 700, 7, 3),
+            row("z.rill", "run", "typed", "Checked", 50, 7, 3),
+            row("z.rill", "test", "typed", "Checked", 50, 7, 3),
+        ]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| z.rill ")]
+        self.assertIn("| z.rill | both |", "\n".join(rows), rows)
+        self.assertLess(text.index(next(line for line in rows if line.startswith("| z.rill "))),
+                        text.index(next(line for line in rows if line.startswith("| a.rill "))))
+
+    def test_a_load_refusal_is_shown_before_another_changed_outcome_with_the_same_infinite_rise(self):
+        # Both rows rise infinitely (figures to none and back); only the shape-changed key
+        # puts the refusal first, as a changed outcome shown first requires.
+        base = [
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+            row("z.rill", "run", "typed", "Checked", 10, 7, 3),
+        ]
+        head = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("z.rill", "run", "load", "SourceRejected:R0400", "-", "-", "-"),
+        ]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| z.rill ")]
+        self.assertLess(text.index(next(line for line in rows if line.startswith("| z.rill "))),
+                        text.index(next(line for line in rows if line.startswith("| a.rill "))))
+
+    def test_a_listed_row_passes_and_is_named(self):
+        rows = [row("a.rill", "run", "graph", "ResourceLimit", 10, 7, 3)]
+        text, violations = self.compare(rows, rows, base_rev="b1", head_rev="h2")
+        self.assertTrue(violations, "an unlisted ResourceLimit row must fail")
+        text, violations = self.compare(
+            rows, rows,
+            exceptions=[("a.rill", "graph", "the test asserts the limit itself")],
+            base_rev="b1", head_rev="h2",
+        )
+        self.assertEqual(violations, [])
+        self.assertIn("a.rill", text)
+        self.assertIn("the test asserts the limit itself", text)
+
+    def test_a_listed_programs_other_analysis_stays_checked(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "run", "graph", "Checked", 5, 7, 2),
+        ]
+        head = [
+            row("a.rill", "run", "typed", "Checked", 800_000, 7, 3),
+            row("a.rill", "run", "graph", "Checked", 5, 75_001, 2),
+        ]
+        text, violations = self.compare(
+            base, head, exceptions=[("a.rill", "typed", "listed")], base_rev="b1", head_rev="h2"
+        )
+        self.assertTrue(any("graph" in violation for violation in violations), violations)
+        self.assertFalse(any("typed" in violation for violation in violations), violations)
+
+    def test_a_listed_row_back_within_the_limit_is_reported(self):
+        base = [row("a.rill", "run", "graph", "ResourceLimit", 900_000, 7, 3)]
+        head = [row("a.rill", "run", "graph", "Checked", 10, 7, 3)]
+        text, violations = self.compare(
+            base, head, exceptions=[("a.rill", "graph", "listed")], base_rev="b1", head_rev="h2"
+        )
+        self.assertEqual(violations, [])
+        self.assertIn("back within the limit", text)
+
+    def test_an_exception_naming_an_unmeasured_program_or_analysis_is_reported_not_fatal(self):
+        rows = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        text, violations = self.compare(
+            rows, rows,
+            exceptions=[("ghost.rill", "typed", "gone"), ("a.rill", "graph", "never measured")],
+            base_rev="b1", head_rev="h2",
+        )
+        self.assertEqual(violations, [])
+        self.assertIn("ghost.rill", text)
+        self.assertIn("a.rill graph", text)
+
+    def test_a_removed_program_is_named_and_does_not_fail(self):
+        rows = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        text, violations = self.compare(rows, rows, removed=["b.rill"], base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("b.rill", text)
+
+    def test_modes_that_agree_collapse_into_one_both_row_and_modes_that_do_not_stay_apart(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "test", "typed", "Checked", 10, 7, 3),
+        ]
+        agreeing = [
+            row("a.rill", "run", "typed", "Checked", 12, 7, 3),
+            row("a.rill", "test", "typed", "Checked", 12, 7, 3),
+        ]
+        text, _ = self.compare(base, agreeing, base_rev="b1", head_rev="h2")
+        self.assertIn("| a.rill | both | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", text)
+        differing = [
+            row("a.rill", "run", "typed", "Checked", 12, 7, 3),
+            row("a.rill", "test", "typed", "Checked", 13, 7, 3),
+        ]
+        text, _ = self.compare(base, differing, base_rev="b1", head_rev="h2")
+        self.assertIn("| a.rill | run | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", text)
+        self.assertIn("| a.rill | test | typed | Checked | 10 \u2192 13 (+3) | 7 | 3 |", text)
+        self.assertNotIn("both", text)
+
+    def test_the_report_names_the_row_closest_to_the_limit(self):
+        rows = [
+            row("a.rill", "run", "typed", "Checked", 600_000, 7, 3),
+            row("b.rill", "run", "typed", "Checked", 10, 70_000, 3),
+        ]
+        text, violations = self.compare(rows, rows, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("Closest to the limit: b.rill, 70.0% of the entries budget (fails above 75%).", text)
+
+    def test_a_vanished_graph_row_is_a_changed_outcome_not_a_missing_answer(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+        ]
+        head = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("| a.rill | run | graph | Incomplete \u2192 - | 5 \u2192 - | 4 \u2192 - | 2 \u2192 - |", text)
+
+    def test_a_panic_in_one_mode_fails_the_program_whose_other_mode_survives(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "test", "typed", "Checked", 10, 7, 3),
+        ]
+        head = [row("a.rill", "run", "typed", "Checked", 12, 7, 3)]
+        text, violations = self.compare(
+            base, head, head_unanswered=[("a.rill", "panic: the harness broke")],
+            base_rev="b1", head_rev="h2",
+        )
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("a.rill", violations[0])
+        self.assertIn("| a.rill | run | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", text)
+
+    def test_truncation_keeps_whole_rows_and_says_how_many_were_left_out(self):
+        lines = ["header", "| Program | Mode | Analysis | Outcome | Work | Entries | Depth |", "| --- | --- | --- | --- | --- | --- | --- |"]
+        lines.extend(f"| p{i:04d}.rill | run | typed | Checked | 1 | 2 | 3 |" for i in range(500))
+        lines.extend(["- Listed: x (r)", "Failing:", "- y.rill run typed: work 800000 exceeds 750,000"])
+        text = "\n".join(lines) + "\n"
+        kept, omitted = cost_report.truncate(text, 4_000)
+        self.assertLessEqual(len(kept.encode()), 4_000)
+        self.assertIn("rows omitted", kept)
+        self.assertEqual(omitted, 500 - sum(1 for line in kept.splitlines() if line.startswith("| p")))
+        self.assertTrue(all(line.endswith("|") for line in kept.splitlines() if line.startswith("| p")))
+        self.assertIn("- Listed: x (r)", kept)
+        self.assertIn("- y.rill run typed: work 800000 exceeds 750,000", kept)
+
+    def test_truncation_of_text_that_fits_is_the_text(self):
+        self.assertEqual(cost_report.truncate("small\n", 100), ("small\n", 0))
+
+    def test_the_table_and_the_lists_are_separated_by_blank_lines(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3), row("b.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = [row("a.rill", "run", "typed", "Checked", 12, 7, 3), row("b.rill", "run", "typed", "Checked", 800_000, 7, 3)]
+        text, _ = self.compare(
+            base, head,
+            exceptions=[("b.rill", "typed", "r")], removed=["c.rill"],
+            base_rev="b1", head_rev="h2",
+        )
+        lines = text.splitlines()
+        table_at = next(i for i, line in enumerate(lines) if line.startswith("| Program"))
+        self.assertEqual(lines[table_at - 1], "")
+        last_table = max(i for i, line in enumerate(lines) if line.startswith("|"))
+        self.assertEqual(lines[last_table + 1], "")
+        bullets = [line for line in lines if line.startswith("- ")]
+        self.assertTrue(any(line.startswith("- Listed: b.rill") for line in bullets))
+        self.assertTrue(any(line.startswith("- Removed from the corpus: c.rill") for line in bullets))
+        self.assertTrue(any(line.startswith("- Closest to the limit:") for line in bullets))
+        for line in lines:
+            if line.startswith("Listed") or line.startswith("Removed") or line.startswith("Closest"):
+                self.fail(f"an unbulleted list line breaks the Markdown: {line}")
+
+    def test_a_program_with_no_answer_at_the_head_fails_even_when_the_base_had_none_either(self):
+        text, violations = self.compare(
+            [], [], head_unanswered=[("a.rill", "missing file")], base_rev="b1", head_rev="h2"
+        )
+        self.assertTrue(any("a.rill" in violation for violation in violations), violations)
+        self.assertIn("a.rill", text)
+
+    def test_a_load_refusal_is_one_changed_outcome_row_shown_first(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+            row("b.rill", "run", "typed", "Checked", 10, 7, 3),
+        ]
+        head = [
+            row("a.rill", "run", "load", "SourceRejected:R0400", "-", "-", "-"),
+            row("b.rill", "run", "typed", "Incomplete", 700_000, 7, 3),
+        ]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| b.rill ")]
+        self.assertEqual(len([line for line in rows if line.startswith("| a.rill ")]), 1, rows)
+        refusal = next(line for line in rows if line.startswith("| a.rill "))
+        self.assertIn("SourceRejected:R0400", refusal)
+        self.assertIn("Checked", refusal)
+        self.assertLess(text.index(refusal), text.index(next(line for line in rows if line.startswith("| b.rill "))))
+
+
+class CostReportMainTests(unittest.TestCase):
+    STATUS = "# comment\nprogram\tmode\tload\ttyped\tchecked\tincomplete\tsource_rejected\tresource_limit\truns\tslice\n"
+    BROKEN_BUT_HELPING = (
+        "import sys\n"
+        "if '--help' in sys.argv:\n"
+        "    print('usage: [--status FILE] ...')\n"
+        "    sys.exit(0)\n"
+        "raise RuntimeError('the base measurement broke')\n"
+    )
+    HEAD_TABLE = (
+        "program\tmode\tanalysis\toutcome\twork\tentries\tdepth\n"
+        "extra.rill\trun\tgraph\tIncomplete\t5\t4\t2\n"
+        "extra.rill\trun\ttyped\tChecked\t10\t7\t3\n"
+        "keep.rill\trun\tgraph\tIncomplete\t5\t4\t2\n"
+        "keep.rill\trun\ttyped\tChecked\t12\t7\t3\n"
+    )
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="rill-cost-report-")).resolve()
+        self.worker = self.root / "fake-worker"
+        self.worker.write_text(FAKE_WORKER.format(python=sys.executable))
+        self.worker.chmod(self.worker.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        (self.root / "prototypes").mkdir()
+        status = self.root / "crates" / "compiler-tests" / "tests" / "m5"
+        status.mkdir(parents=True)
+        (status / "prototype-status.tsv").write_text(self.STATUS)
+        self.git("init", "-q")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "test")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def git(self, *args):
+        result = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def make_repo(self, measurement_in_base, base_cost_py=None):
+        m5 = self.root / "crates" / "compiler-tests" / "tests"
+        (self.root / "tests" / "cost").mkdir(parents=True)
+        (self.root / "tests" / "cost" / "keep.rill").write_text("x")
+        (self.root / "tests" / "cost" / "gone.rill").write_text("y")
+        if measurement_in_base:
+            self.write_measurement_files(base_cost_py)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        base_rev = self.git("rev-parse", "HEAD").strip()
+        (self.root / "tests" / "cost" / "gone.rill").unlink()
+        (self.root / "tests" / "cost" / "extra.rill").write_text("z")
+        if not measurement_in_base:
+            self.write_measurement_files()
+        self.git("add", "-A")
+        self.git("commit", "-qm", "head")
+        out = self.root / "target" / "cost"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "cost.tsv").write_text(self.HEAD_TABLE)
+        (out / "unanswered.tsv").write_text("")
+        return base_rev
+
+    def write_measurement_files(self, cost_py=None):
+        (self.root / "tools").mkdir(exist_ok=True)
+        (self.root / "tools" / "cost.py").write_text(cost_py if cost_py is not None else COST_PY)
+        (self.root / "crates" / "compiler-tests" / "tests" / "m5.rs").write_text("mod cost;\n")
+        (self.root / "crates" / "compiler-tests" / "tests" / "m5" / "cost.rs").write_text("// worker\n")
+
+    def report(self, *extra):
+        argv = [
+            "--base", self.base_rev, "--bin", str(self.worker), "--jobs", "1",
+            "--out", str(self.root / "target" / "cost" / "report.md"), *extra,
+        ]
+        return cost_report.main(argv, root=self.root)
+
+    def test_the_base_is_measured_in_a_worktree_and_a_removed_program_is_named(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        self.assertEqual(self.report(), 0)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("| keep.rill | run | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", report)
+        self.assertIn("Removed from the corpus: gone.rill", report)
+        self.assertTrue((self.root / "target" / "cost" / "base-cost.tsv").exists())
+
+    def test_a_base_that_has_its_own_measuring_files_uses_them(self):
+        self.base_rev = self.make_repo(measurement_in_base=True)
+        self.assertEqual(self.report(), 0)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("| keep.rill | run | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", report)
+
+    def test_a_failing_report_is_still_written_before_the_step_fails(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        (self.root / "target" / "cost" / "cost.tsv").write_text(
+            self.HEAD_TABLE.replace("12\t7\t3", "800000\t7\t3")
+        )
+        self.assertEqual(self.report(), 1)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("Failing:", report)
+
+    def test_the_comment_file_says_how_many_rows_it_left_out(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        rows = ["extra.rill\trun\ttyped\tChecked\t10\t7\t3", "keep.rill\trun\ttyped\tChecked\t12\t7\t3"]
+        rows += [f"p{i:05d}.rill\trun\ttyped\tChecked\t{i}\t1\t1" for i in range(5_000)]
+        (self.root / "target" / "cost" / "cost.tsv").write_text(
+            "program\tmode\tanalysis\toutcome\twork\tentries\tdepth\n" + "\n".join(rows) + "\n"
+        )
+        comment = self.root / "target" / "cost" / "comment.md"
+        self.assertEqual(self.report("--comment-file", str(comment)), 0)
+        text = comment.read_text()
+        self.assertLessEqual(len(text), 65_000)
+        self.assertIn("rows omitted", text)
+
+    def test_the_summary_file_gets_the_report(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        summary = self.root / "summary.md"
+        os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        self.addCleanup(os.environ.pop, "GITHUB_STEP_SUMMARY", None)
+        self.assertEqual(self.report("--summary"), 0)
+        self.assertIn("Compiler cost:", summary.read_text())
+
+    def test_needs_overlay_decides_from_the_bases_own_cost_script(self):
+        (self.root / "tools").mkdir()
+        self.assertTrue(cost_report.needs_overlay(self.root))
+        (self.root / "tools" / "cost.py").write_text(COST_PY)
+        self.assertFalse(cost_report.needs_overlay(self.root))
+        (self.root / "tools" / "cost.py").write_text(
+            "import argparse\nargparse.ArgumentParser(description='old').parse_args()\n"
+        )
+        self.assertTrue(cost_report.needs_overlay(self.root))
+
+    def test_a_base_measurement_that_writes_no_table_fails_the_step_with_a_report(self):
+        self.base_rev = self.make_repo(measurement_in_base=True, base_cost_py=self.BROKEN_BUT_HELPING)
+        self.assertEqual(self.report(), 2)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("no comparison", report)
+
+    def test_a_missing_head_table_writes_a_no_comparison_report_and_fails(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        (self.root / "target" / "cost" / "cost.tsv").unlink()
+        self.assertEqual(self.report(), 2)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("no comparison", report)
+
+if __name__ == "__main__":
+    unittest.main()

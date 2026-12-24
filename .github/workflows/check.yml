@@ -33,6 +33,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
 
+    # The cost report's pull request comment stays behind this switch, off: it needs the job's
+    # token to carry pull-requests: write, which the job does not have.
+    env:
+      COST_PR_COMMENT: "false"
+
     steps:
       - name: "Source: Check out the repository"
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -89,6 +94,56 @@ jobs:
       - name: "Test: Scaffold checks"
         if: steps.scope.outputs.code == 'true'
         uses: ./.github/actions/check
+
+      # The cost report measures the base revision in a detached worktree over the head's corpus and
+      # fails only above 75% of the default budget outside the committed exception list, but still
+      # writes the whole report when it fails. A pull request compares against HEAD^1 so that changes
+      # on the target branch are not counted as the pull request's; a dispatched run compares against
+      # the merge base with origin/main.
+      - name: "Test: Report the corpus cost against the base"
+        id: cost-report
+        if: steps.scope.outputs.code == 'true' && matrix.os == 'ubuntu-24.04' && github.event_name != 'push'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base=$(git rev-parse HEAD^1)
+          else
+            base=$(git merge-base origin/main HEAD)
+          fi
+          # An exit of 1 leaves the unanswered programs to the report; an exit of 2 leaves no table,
+          # and cost:report then writes its no-comparison report and fails the step.
+          mise run cost:measure || true
+          mise run cost:report -- --base "$base" --out target/cost/report.md --comment-file target/cost/comment.md --summary
+
+      - name: "Publish: Upload the cost report"
+        if: steps.scope.outputs.code == 'true' && !cancelled() && steps.cost-report.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cost-report-${{ github.run_id }}
+          path: |
+            target/cost/report.md
+            target/cost/comment.md
+            target/cost/cost.tsv
+            target/cost/unanswered.tsv
+            target/cost/base-cost.tsv
+            target/cost/base-unanswered.tsv
+          if-no-files-found: warn
+
+      - name: "Publish: Comment the cost report on the pull request"
+        if: steps.scope.outputs.code == 'true' && !cancelled() && steps.cost-report.outcome != 'skipped' && github.event_name == 'pull_request' && env.COST_PR_COMMENT == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- rill-cost-report -->'
+          { printf '%s\n' "$marker"; cat target/cost/comment.md; } > target/cost/comment-body.md
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST_NUMBER/comments" --paginate --jq "[.[] | select(.body | startswith(\"$marker\")) | .id] | first // empty")
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@target/cost/comment-body.md
+          else
+            gh pr comment "$PULL_REQUEST_NUMBER" --body-file target/cost/comment-body.md
+          fi
 
       - name: "Setup: Save the Cargo build cache"
         if: >-

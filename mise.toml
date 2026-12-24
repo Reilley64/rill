@@ -94,9 +94,14 @@ env = { RILL_M5_PROBE_VERBOSE = "1" }
 run = "sh -c 'RILL_M5_PROBE_SOURCES=$(cd \"$(dirname \"$1\")\" && pwd)/$(basename \"$1\") cargo test --locked --no-default-features -p compiler-tests --test m5 -- --ignored probe_sources --nocapture --test-threads=1' probe:m5"
 
 [tasks."cost:measure"]
-description = "Measure every corpus program in both load modes through the probe, outside any test, and write target/cost/cost.tsv plus target/cost/unanswered.tsv (mise run cost:measure -- [--corpus <dir>] [--out <file>] [--prototypes <dir>] [--jobs <n>] [--timeout <secs>])"
+description = "Measure every corpus program in both load modes through the probe, outside any test, and write target/cost/cost.tsv plus target/cost/unanswered.tsv (mise run cost:measure -- [--corpus <dir>] [--out <file>] [--prototypes <dir>] [--status <file>] [--jobs <n>] [--timeout <secs>])"
 depends = ["doctor"]
 run = "python tools/cost.py"
+
+[tasks."cost:report"]
+description = "Compare the corpus cost measured at a revision with the head's measurement and print the change report, failing above 75% of the default budget outside the committed exception list (mise run cost:report -- [--base <rev>] [--out <file>] [--summary] [--comment-file <file>]); the head's table comes from cost:measure and the default base is the merge base with origin/main"
+depends = ["doctor"]
+run = "python tools/cost_report.py"
 
 [tasks."check:m5"]
 description = "Fail when the M5 ownership test binary lists no tests on this platform"
