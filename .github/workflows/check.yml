@@ -92,6 +92,7 @@ jobs:
             cargo-check-${{ matrix.os }}-lock-
 
       - name: "Test: Scaffold checks"
+        id: scaffold
         if: steps.scope.outputs.code == 'true'
         uses: ./.github/actions/check
 
@@ -102,7 +103,7 @@ jobs:
       # the merge base with origin/main.
       - name: "Test: Report the corpus cost against the base"
         id: cost-report
-        if: steps.scope.outputs.code == 'true' && matrix.os == 'ubuntu-24.04' && github.event_name != 'push'
+        if: steps.scope.outputs.code == 'true' && !cancelled() && steps.scaffold.outcome != 'skipped' && matrix.os == 'ubuntu-24.04' && github.event_name != 'push'
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |

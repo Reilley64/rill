@@ -1248,6 +1248,16 @@ class ScaffoldScopeTests(unittest.TestCase):
                 [step] = [step for step in steps if step["name"] == name]
                 self.assertEqual(step["if"], self.GATE)
 
+    def test_the_cost_report_runs_when_the_scaffold_checks_fail_but_not_when_the_run_is_cancelled(self):
+        workflow = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
+        steps = workflow["jobs"]["check"]["steps"]
+        [scaffold] = [step for step in steps if step.get("uses") == "./.github/actions/check"]
+        self.assertEqual(scaffold["id"], "scaffold")
+        [report] = [step for step in steps if step["name"] == self.COST_REPORT]
+        self.assertTrue(report["if"].startswith(self.GATE), report["if"])
+        self.assertIn("!cancelled()", report["if"])
+        self.assertIn("steps.scaffold.outcome != 'skipped'", report["if"])
+
     def test_the_documentation_checks_run_exactly_when_the_repository_checks_do_not(self):
         steps = self.steps()
         [docs] = [step for step in steps if step["name"] == self.DOCS]
