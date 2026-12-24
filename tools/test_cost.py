@@ -74,7 +74,7 @@ const STRING_APPEND: &str = include_str!("../../../../tests/prototypes/string-ap
 
 class CostDriverTests(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="rill-cost-driver-"))
+        self.root = Path(tempfile.mkdtemp(prefix="rill-cost-driver-")).resolve()
         self.worker = self.root / "fake-worker"
         self.worker.write_text(FAKE_WORKER.format(python=sys.executable))
         self.worker.chmod(self.worker.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
