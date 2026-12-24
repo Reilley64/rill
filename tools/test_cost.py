@@ -1,0 +1,217 @@
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+import unittest
+
+import cost
+
+FAKE_WORKER = """#!{python}
+import os, sys, time
+names = []
+with open(os.environ["RILL_M5_COST_LIST"]) as list_file:
+    for line in list_file:
+        line = line.rstrip("\\n")
+        if line:
+            names.append(line.split("\\t")[0])
+out = open(os.environ["RILL_M5_COST_OUT"], "a")
+def write(row):
+    out.write(row + "\\n")
+    out.flush()
+for name in names:
+    write("STARTED\\t" + name)
+    if name.startswith("crash-"):
+        os._exit(134)
+    if name.startswith("hang-"):
+        time.sleep(600)
+    if name.startswith("panic-"):
+        write(name + "\\t-\\t-\\tpanic: the harness broke\\t-\\t-\\t-")
+    elif name.startswith("missing-"):
+        write(name + "\\t-\\t-\\tmissing file\\t-\\t-\\t-")
+    else:
+        write(name + "\\trun\ttyped\tChecked\t10\t7\t3")
+        write(name + "\\trun\tgraph\tIncomplete\t5\t4\t2")
+    if name.startswith("done-"):
+        break
+write("DONE")
+out.close()
+"""
+
+STATUS = """# comment
+program\tmode\tload\ttyped\tchecked\tincomplete\tsource_rejected\tresource_limit\truns\tslice
+hello-world\trun\tok\tChecked\t1\t0\t0\t0\t-\t1
+hello-world\ttest\tok\tChecked\t1\t0\t0\t0\t-\t1
+string-append\trun\tok\tChecked\t1\t0\t0\t0\t-\t1
+string-append-growth\trun\tok\tChecked\t1\t0\t0\t0\t-\t1
+prototypes/00-hello.rill\trun\tok\tChecked\t1\t0\t0\t0\t-\t1
+prototypes/21-diagnostics/empty.rill\trun\tok\tChecked\t2\t0\t0\t0\t-\tA
+prototypes/07-modules/main.rill\trun\tok\tChecked\t13\t0\t0\t0\t-\t4
+"""
+
+PROTOTYPE_STATUS_RS = '''const HELLO_WORLD: &str = "import std::log;\\n\\nlog(\\"hello world\\");\\n";
+const STRING_APPEND: &str = include_str!("../../../../tests/prototypes/string-append.rill");
+'''
+
+
+class CostDriverTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="rill-cost-driver-"))
+        self.worker = self.root / "fake-worker"
+        self.worker.write_text(FAKE_WORKER.format(python=sys.executable))
+        self.worker.chmod(self.worker.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        (self.root / "tests" / "cost").mkdir(parents=True)
+        status = self.root / "crates" / "compiler-tests" / "tests" / "m5"
+        status.mkdir(parents=True)
+        (status / "prototype-status.tsv").write_text(STATUS)
+        (status / "prototype_status.rs").write_text(PROTOTYPE_STATUS_RS)
+        prototypes = self.root / "prototypes"
+        (prototypes / "21-diagnostics").mkdir(parents=True)
+        (prototypes / "00-hello.rill").write_text("import std::log;\nlog(\"hi\");\n")
+        (prototypes / "21-diagnostics" / "empty.rill").write_text("")
+        modules = prototypes / "07-modules"
+        modules.mkdir()
+        (modules / "main.rill").write_text("import std::log;\n")
+        embedded = self.root / "tests" / "prototypes"
+        embedded.mkdir(parents=True)
+        (embedded / "string-append.rill").write_text("import std::log;\n")
+        (embedded / "string-append-growth.rill").write_text("import std::log;\n")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def run_driver(self, *args):
+        argv = ["--bin", str(self.worker), *args]
+        return cost.main(argv, root=self.root)
+
+    def corpus(self, name, text):
+        path = self.root / "tests" / "cost" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def empty_status(self):
+        status = self.root / "crates" / "compiler-tests" / "tests" / "m5" / "prototype-status.tsv"
+        status.write_text("# comment\nprogram\tmode\tload\ttyped\tchecked\tincomplete\tsource_rejected\tresource_limit\truns\tslice\n")
+
+    def read(self, relative):
+        return (self.root / relative).read_text()
+
+    def test_measures_every_program_and_writes_the_seven_column_table(self):
+        self.empty_status()
+        self.corpus("alpha.rill", "import std::log;\n")
+        self.assertEqual(self.run_driver("--jobs", "1"), 0)
+        self.assertEqual(
+            self.read("target/cost/cost.tsv"),
+            "program\tmode\tanalysis\toutcome\twork\tentries\tdepth\n"
+            "alpha.rill\trun\ttyped\tChecked\t10\t7\t3\n"
+            "alpha.rill\trun\tgraph\tIncomplete\t5\t4\t2\n",
+        )
+        self.assertEqual(self.read("target/cost/unanswered.tsv"), "")
+
+    def test_rows_sort_by_program_then_mode_then_analysis(self):
+        self.empty_status()
+        self.corpus("b.rill", "import std::log;\n")
+        self.corpus("a.rill", "import std::log;\n")
+        self.assertEqual(self.run_driver("--jobs", "1"), 0)
+        lines = self.read("target/cost/cost.tsv").splitlines()
+        self.assertEqual(lines[1].split("\t")[0], "a.rill")
+        self.assertEqual(lines[-1].split("\t")[0], "b.rill")
+
+    def test_a_crashed_program_is_blamed_and_the_programs_after_it_are_still_measured(self):
+        self.corpus("crash-one.rill", "x")
+        self.corpus("after-crash.rill", "x")
+        self.assertEqual(self.run_driver("--jobs", "1"), 1)
+        self.assertIn(
+            "after-crash.rill\trun\ttyped\tChecked\t10\t7\t3", self.read("target/cost/cost.tsv")
+        )
+        unanswered = self.read("target/cost/unanswered.tsv")
+        self.assertTrue(unanswered.startswith("crash-one.rill\tcrashed"), unanswered)
+        self.assertNotIn("after-crash", unanswered)
+
+    def test_a_hung_program_is_killed_blamed_and_the_rest_still_run(self):
+        self.corpus("hang-one.rill", "x")
+        self.corpus("after-hang.rill", "x")
+        self.assertEqual(self.run_driver("--jobs", "1", "--timeout", "1"), 1)
+        self.assertIn("after-hang.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
+        self.assertTrue(
+            self.read("target/cost/unanswered.tsv").startswith("hang-one.rill\ttimeout")
+        )
+
+    def test_a_panic_is_listed_with_its_reason_and_fails_the_task(self):
+        self.corpus("panic-one.rill", "x")
+        self.assertEqual(self.run_driver("--jobs", "1"), 1)
+        self.assertEqual(
+            self.read("target/cost/unanswered.tsv"),
+            "panic-one.rill\tpanic: the harness broke\n",
+        )
+
+    def test_a_missing_file_is_listed_with_its_reason(self):
+        self.corpus("missing-one.rill", "x")
+        self.assertEqual(self.run_driver("--jobs", "1"), 1)
+        self.assertEqual(
+            self.read("target/cost/unanswered.tsv"), "missing-one.rill\tmissing file\n"
+        )
+
+    def test_a_corpus_directory_without_main_rill_is_no_answer_and_does_not_hide_the_rest(self):
+        (self.root / "tests" / "cost" / "notes").mkdir()
+        (self.root / "tests" / "cost" / "notes" / "readme.txt").write_text("not a program\n")
+        self.corpus("after-notes.rill", "x")
+        self.assertEqual(self.run_driver("--jobs", "1"), 1)
+        self.assertIn("after-notes.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
+        self.assertTrue(
+            self.read("target/cost/unanswered.tsv").startswith("notes\tno main.rill")
+        )
+
+    def test_two_runs_write_byte_identical_tables(self):
+        self.corpus("alpha.rill", "import std::log;\n")
+        self.assertEqual(self.run_driver("--jobs", "2"), 0)
+        first = (self.root / "target" / "cost" / "cost.tsv").read_bytes()
+        self.assertEqual(self.run_driver("--jobs", "2"), 0)
+        self.assertEqual(first, (self.root / "target" / "cost" / "cost.tsv").read_bytes())
+
+    def test_prototypes_are_taken_from_the_status_table_under_their_listed_names(self):
+        self.assertEqual(self.run_driver("--jobs", "1"), 0)
+        listed = self.read("target/cost/cost.tsv")
+        for name in [
+            "hello-world",
+            "string-append",
+            "string-append-growth",
+            "prototypes/00-hello.rill",
+            "prototypes/07-modules/main.rill",
+            "prototypes/21-diagnostics/empty.rill",
+        ]:
+            self.assertIn(name + "\trun\t", listed, f"{name} missing from:\n{listed}")
+
+    def test_hello_world_is_measured_from_the_constant_not_from_a_different_file(self):
+        self.run_driver("--jobs", "1")
+        lists = sorted((self.root / "target" / "cost").glob("shard-*.list"))
+        self.assertEqual(len(lists), 1)
+        staged = Path(lists[0].read_text().split("\t")[2])
+        self.assertEqual(staged.read_text(), 'import std::log;\n\nlog("hello world");\n')
+
+    def test_a_prototype_of_several_files_is_staged_as_its_directory_with_its_entry(self):
+        self.run_driver("--jobs", "1")
+        rows = (self.root / "target" / "cost" / "shard-0.list").read_text().splitlines()
+        entry = [row.split("\t") for row in rows if row.startswith("prototypes/07-modules")]
+        self.assertEqual(entry, [["prototypes/07-modules/main.rill", "dir",
+                                  str(self.root / "prototypes" / "07-modules"), "main.rill"]])
+
+    def test_a_listed_prototype_that_is_missing_is_reported(self):
+        (self.root / "prototypes" / "00-hello.rill").unlink()
+        self.assertEqual(self.run_driver("--jobs", "1"), 1)
+        self.assertTrue(
+            self.read("target/cost/unanswered.tsv").startswith(
+                "prototypes/00-hello.rill\tmissing file"
+            )
+        )
+
+    def test_a_name_that_is_neither_prototypes_nor_embedded_fails_the_run(self):
+        status = self.root / "crates" / "compiler-tests" / "tests" / "m5" / "prototype-status.tsv"
+        status.write_text(STATUS + "mystery/program.rill\trun\tok\t-\t-\t-\t-\t-\t-\t1\n")
+        self.assertNotEqual(self.run_driver("--jobs", "1"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

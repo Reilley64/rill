@@ -93,6 +93,11 @@ depends = ["doctor"]
 env = { RILL_M5_PROBE_VERBOSE = "1" }
 run = "sh -c 'RILL_M5_PROBE_SOURCES=$(cd \"$(dirname \"$1\")\" && pwd)/$(basename \"$1\") cargo test --locked --no-default-features -p compiler-tests --test m5 -- --ignored probe_sources --nocapture --test-threads=1' probe:m5"
 
+[tasks."cost:measure"]
+description = "Measure every corpus program in both load modes through the probe, outside any test, and write target/cost/cost.tsv plus target/cost/unanswered.tsv (mise run cost:measure -- [--corpus <dir>] [--out <file>] [--prototypes <dir>] [--jobs <n>] [--timeout <secs>])"
+depends = ["doctor"]
+run = "python tools/cost.py"
+
 [tasks."check:m5"]
 description = "Fail when the M5 ownership test binary lists no tests on this platform"
 depends = ["doctor"]
