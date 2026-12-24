@@ -66,124 +66,42 @@ Completion requires passing applicable implemented checks and an explicit list o
 ## The macOS VM fallback
 
 The two arm64 jobs of `Test: macOS verification` run on hosted `macos-15`
-runners. When one of them is not acquired by a hosted runner — the job ends
-cancelled with no steps and GitHub annotates a runner-capacity problem — the
-owner's Mac can cover it as a manual fallback. Use it only after that: a
-maintainer applies the `ci:macos-local` label, which routes the two arm64
-jobs to the `rill-vm-arm64` self-hosted label with a matrix of `macos-15`
-only, and then start one host-script run per job:
+runners. Use the fallback only after one of them is not acquired by a hosted
+runner — the job ends cancelled with no steps and GitHub annotates a
+runner-capacity problem. A maintainer then applies the `ci:macos-local` label,
+which routes the two arm64 jobs to the `rill-vm-arm64` self-hosted label with
+a matrix of `macos-15` only, and runs its `bin/tart-gh-runner` by hand from a
+checkout of the upstream repository at commit 4e3fa417
+(https://github.com/aremesco/tart-gh-runner/tree/4e3fa417e9fdcbc75af0b4366e2fad1b46440018),
+once per queued job. Nothing of that tool is vendored into this repository.
 
-```sh
-python3 tools/macos_vm.py --run <run-id> --job <job-id>
-```
+The tool reads its configuration from `~/.config/tart-gh-runner/config` (an
+example ships with the tool): it names this repository, the base image to
+clone, the label `rill-vm-arm64` and an SSH key whose public half is in the
+image. The example carries no size keys, so add them: `VM_CPU=4` and
+`VM_MEMORY=8192`, which the tool passes to `tart set --memory` in MB; without
+them the clone keeps the base image's size. The tool needs `gh` authenticated
+with repository administration, because it mints a one-hour runner
+registration token per job.
 
-The script refuses to start unless the queued job is this repository's, still
-queued and labelled for the runner; the host is within its limits — load,
-free memory, free disk and no other running VM; the numbers live in
-`tools/macos_vm.py`; and the repository's fork-approval policy requires approval for all outside
-collaborators — the strictest setting, which makes a fork's jobs wait for a
-maintainer's approval before they run. It clones the `rill-macos-base`
-image, mints a just-in-time runner named after the VM and passes the job's
-configuration to the guest on stdin. Afterwards it cleans up whatever the
-outcome: no report can skip a step — a closed terminal mutes the warnings
-and the exit status stays the one the outcome earned — and a failed stop,
-delete or deregistration is reported with its detail and makes the run
-fail; the deregistration report names the runner id and the command that
-removes it. The runner
-decodes the configuration and writes its entries — the credential included —
-into its directory in the guest; they last until the VM is deleted. It reads
-the admin credential from `~/.config/rill/macos-vm-fallback.token` (chmod
-600; never inside the repository, never passed into the guest and never
-printed).
+The base image must hold macOS 15, the Command Line Tools, the Actions runner
+at `~/actions-runner` and the maintainer's dedicated SSH public key for user
+`admin`. Nothing in this repository builds it.
 
-The pull request records which runner produced each arm64 result: the
-`ci:macos-local` run is expected to list `rill-vm-arm64` for both jobs and
-the `ci:macos` run `macos-15`, on the run page — predicted from the
-workflow's own expressions, which their tests cover; no labelled run has
-happened yet, so neither listing has been observed. The maintainer also
-writes it into the pull request description. `ci:macos-local` covers the
-arm64 rows only — the Intel job still needs `ci:macos`.
+What protects the maintainer's machine: the repository's fork-approval
+setting must stay "require approval for all outside collaborators", the
+strictest setting, which makes a fork's jobs wait for a maintainer's approval
+before they run; and each job gets a VM that is deleted afterwards.
 
-What the script cannot prevent: a job queued after its last scan can still
-reach the runner; jobs behind `needs` that are not listed yet cannot be
-scanned; an approved fork run can still target the runner label — the policy
-makes a fork's jobs wait for approval, it does not bind the runner to the
-verified job; and after SIGKILL or a host crash no cleanup runs at all: the
-VM and the registration survive, and a stale clone stays on disk until it is
-deleted by hand. While a busy runner holds work it does not attribute, an
-unattributed job may run in the VM for the 30 s grace plus one 5 s poll and
-any requests in flight; each request gives up after the 10 s socket timeout,
-which bounds what is in flight, not a request's total, and the stop and
-delete that follow a verdict take as long as the VM answers, up to their
-timeouts. The grace runs on the clock, so a GitHub that stops answering
-cannot hold the VM past it. Separately, when GitHub answers nothing about
-the run or the runner for 60 s, the attempt ends and the VM is deleted. The
-watch loop reads the run's jobs and the runner every 5 s. A job concluded
-before any runner took it — cancelled, say — ends the attempt at once, and
-a runner online and idle past 120 s without taking anything of the run ends
-it too.
+What the tool does not do, from its source: it registers a runner that takes
+any queued job asking for the label — the workflow's head-repository guard
+does not bind the runner; its cleanup is a shell trap, so a hard kill leaves
+a VM to remove with `tart stop` and `tart delete`, and the cleanup does not
+deregister the runner, so a run interrupted before its job completes can
+leave a registration behind; it sets no host load or disk limit.
 
-A registration GitHub refuses to drop outlives the script: on a deadline
-stop, a limit stop or an interrupt the busy-runner report leaves it behind.
-The owner then waits for the runner's job to end, checks whether the runner
-is still listed — `gh api repos/Reilley64/rill/actions/runners` — and
-removes it with the `gh api -X DELETE repos/Reilley64/rill/actions/runners/<id>`
-command the script printed. GitHub also removes such runners by itself, per
-its documentation: a just-in-time runner is single-use — it may run one job
-and is then automatically removed from the repository, and one that never
-runs a job is automatically removed
-(https://github.blog/changelog/2023-06-02-github-actions-just-in-time-self-hosted-runners,
-https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners);
-a runner that has connected is removed after 14 days without connecting
-again, an ephemeral one after 1 day (the same page). A runner whose VM was
-deleted therefore does not stay registered for good — but the exact point
-at which GitHub removes one whose job was cut short is not spelled out,
-and the 422 answering a DELETE of a busy runner has only been seen against
-faked GitHub, not observed on a real run.
-
-Cost per use, measured by the prototype that decided this fallback, for both
-jobs one after the other inside a Tart VM capped at 4 cores and 8 GB on the
-owner's Mac: about 7.5 minutes of wall time per use and 8 GiB of host memory
-held from boot to shutdown, plus the base image's disk once — about 25 GB as
-built here. The measurement went through `tart exec` on the prototype's own
-image, not through this fallback. The guest runs `cargo fetch --locked`
-before the checks until the cold-download defect is fixed, because a cold
-check fails when cargo downloads crates in the same run.
-
-The base image is built once on the owner's Mac from Apple's own restore
-file, by a documented command:
-
-```sh
-tools/macos-image/build-base-image.sh
-```
-
-It verifies the pinned UniversalMac_15.6.1 restore IPSW (sha256 recorded in
-the script), then builds `rill-macos-base` with Packer and the Tart plugin:
-macOS 15.6.1, the Command Line Tools 16.4 line hosted macOS carries, the
-Tart guest agent v0.16.0 and the GitHub Actions runner v2.339.1, with SIP on
-and nothing registered at build time. Command Line Tools are the one artifact
-pinned by label and version rather than by digest, because Apple's
-`softwareupdate` supplies them; the build records the installed package
-version and fails unless it is 16.4. The hosted runner the prototype
-measured ran 15.8.3; the guest is 15.6.1. The script refuses to start above
-host load 6, under 25% free memory, or under the free disk this build adds
-(37 GB, plus 17 when the IPSW must be downloaded and 25 when the image is
-absent — 79 GB for a first build on a fresh host), or with another VM
-running, and the watcher stops the build at load 12, 37 GB free, no output
-for 20 minutes, or the 240-minute `BUILD_TIMEOUT`. It deletes the IPSW
-when the build succeeds and verifies any re-download against the recorded
-sha256. Running it again replaces the image; a failed or stopped build
-deletes the half-built VM, so a failure leaves no image and the next run
-rebuilds from scratch. A signal to the build script (INT, TERM or HUP) is
-forwarded to the watcher and ends Packer and the half-built VM with it;
-`kill -9` cannot be trapped and leaves the watcher, Packer and any
-half-built VM running — that path is untested. Remove what it leaves:
-
-```sh
-pkill -f watch-run.py
-~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart stop rill-macos-base
-~/.cache/rill-macos-vm-fallback/tart.app/Contents/MacOS/tart delete rill-macos-base
-```
+The observed cost: Native 8 minutes once; Scaffold 19 minutes under a host
+load of 9 to 16. Hosted runs take about 4 and 6 minutes.
 
 ## Comment check
 

@@ -75,12 +75,14 @@ These are the Conventional Commits types this repository uses, by the owner's de
 
 `ci:macos` runs the four `Test: macOS verification` jobs on hosted runners;
 `ci:macos-local` routes the two arm64 jobs to the `rill-vm-arm64`
-self-hosted label — a throwaway macOS VM on the owner's Mac, started by
-`tools/macos_vm.py` — and narrows the matrix to `macos-15`. Only a maintainer
-applies either label to a pull request; no agent does. The self-hosted rows
-require the pull request's head repository to be this repository, and the
-host script refuses a job of another one. The workflow's own expressions are
-covered by `MacosLocalLabelTests` in `tools/test_infrastructure.py`.
+self-hosted label — a throwaway macOS VM on the owner's Mac, run by hand with
+the unmodified upstream
+[tart-gh-runner](https://github.com/aremesco/tart-gh-runner/tree/4e3fa417e9fdcbc75af0b4366e2fad1b46440018)
+tool — and narrows the matrix to `macos-15`. Only a maintainer applies either
+label to a pull request; no agent does. The self-hosted rows require the pull
+request's head repository to be this repository; the runner itself takes any
+queued job asking for the label. The workflow's own expressions are covered
+by `MacosLocalLabelTests` in `tools/test_infrastructure.py`.
 
 ## Changes and verification
 
