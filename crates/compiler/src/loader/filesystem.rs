@@ -496,4 +496,87 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn validate_inputs_finishes_at_its_measured_spend_and_gives_the_limited_variant_one_short() {
+        let graph = load(request(Limits::default())).expect("the plain program loads");
+        crate::loader::validate_inputs(&graph, Limits::default())
+            .expect("the default limits validate");
+        let mut host = Host::new(Limits::default());
+        host.charge(graph.host.observations.len()).unwrap();
+        for (path, root) in graph.host.observations.keys() {
+            host.inspect(path, root.as_deref()).unwrap();
+        }
+        for module in graph.modules() {
+            host.read(module.path.as_path(), false).unwrap();
+        }
+        let caps = Limits {
+            max_modules: graph.modules().len(),
+            max_source_bytes: graph
+                .modules()
+                .iter()
+                .map(|module| module.snapshot.bytes().len())
+                .max()
+                .unwrap(),
+            max_total_bytes: host.bytes.div_ceil(2),
+            max_work: host.work,
+            max_probes: host.probes,
+            max_directory_entries: host.entries,
+            parser: Limits::default().parser,
+        };
+        for (axis, spent) in [
+            ("source bytes", caps.max_source_bytes),
+            ("total bytes", caps.max_total_bytes),
+            ("work", caps.max_work),
+            ("probes", caps.max_probes),
+            ("directory entries", caps.max_directory_entries),
+        ] {
+            assert!(spent >= 1, "the validation spends no {axis}: {caps:?}");
+        }
+        crate::loader::validate_inputs(&graph, caps).expect("the exact caps validate");
+        for (axis, limits) in [
+            (
+                "source bytes",
+                Limits {
+                    max_source_bytes: caps.max_source_bytes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "total bytes",
+                Limits {
+                    max_total_bytes: caps.max_total_bytes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "work",
+                Limits {
+                    max_work: caps.max_work - 1,
+                    ..caps
+                },
+            ),
+            (
+                "probes",
+                Limits {
+                    max_probes: caps.max_probes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "directory entries",
+                Limits {
+                    max_directory_entries: caps.max_directory_entries - 1,
+                    ..caps
+                },
+            ),
+        ] {
+            let outcome = crate::loader::validate_inputs(&graph, limits);
+            assert!(
+                matches!(outcome, Err(Run::ResourceLimit(_))),
+                "the {axis} cap one short does not give the limited variant: finished={}",
+                outcome.is_ok()
+            );
+        }
+    }
 }

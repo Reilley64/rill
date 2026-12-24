@@ -1,5 +1,8 @@
 use super::*;
 use crate::limit::{Measured, Triple};
+use compiler::analysis::compilable::{
+    Blocker, Compilability, TestCompilability, compilable_program, compilable_tests,
+};
 use compiler::analysis::conversions::{PairRequest, RoleHypothesis, analyze_conversions};
 use compiler::analysis::generics::analyze_generics;
 use compiler::analysis::ordinary::{InputContract::Established, analyze_ordinary, select_inputs};
@@ -15,6 +18,10 @@ function convertTheLetter(pair: &Pair): u32 { return into<u32>(pair.letter); }
 function useIt(): u32 { let pair = Pair { letter: 'x', number: 1u32 }; return convertTheLetter(&pair); }
 function spin(flag: bool): i32 { let mut count = 0i32; while (flag) { count = count + 1i32; if (count > 3i32) { break; } } return count; }
 let startup: i32 = spin(true);
+";
+
+const TESTS_PROGRAM: &str = "function one(): i32 { return 1i32; }
+expect one() == 1i32;
 ";
 
 type Found = (Triple, String);
@@ -140,6 +147,135 @@ fn record_field<'g>(
 fn installed_program(request: InstalledRequest) -> compiler::loader::Graph {
     fs::write(&request.entry, PROGRAM).unwrap();
     loader::load_installed(request).unwrap()
+}
+
+#[test]
+fn compilable_program_exact_cap_finishes_and_work_and_entries_one_short_limit() {
+    installed(
+        "boundaries::compilable_program_exact_cap_finishes_and_work_and_entries_one_short_limit",
+        |request| {
+            let graph = installed_program(request);
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the default limits finish");
+            let receipt = typed.receipt().expect("the typed run gives a receipt");
+            let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the default limits finish");
+            let run = |caps: AnalysisLimits| compilable_program(&graph, &typed, &report, caps);
+            let measured = run(AnalysisLimits::default());
+            let cost = match &measured {
+                Compilability::Compilable(program) => program.statistics(),
+                Compilability::Blocked(blocker) => {
+                    panic!(
+                        "the rule blocks instead of publishing statistics: {blocker:?}\n{PROGRAM}"
+                    )
+                }
+            };
+            assert!(
+                cost.work >= 1 && cost.entries >= 1,
+                "the rule spends no work or entries: {cost:?}\n{PROGRAM}"
+            );
+            let exact = AnalysisLimits {
+                max_work: cost.work,
+                max_entries: cost.entries,
+                max_depth: cost.max_depth,
+            };
+            let at_exact = run(exact);
+            assert!(
+                format!("{at_exact:?}") == format!("{measured:?}"),
+                "the exact caps change what the rule reports\n{PROGRAM}"
+            );
+            for (axis, limits) in [
+                (
+                    "work",
+                    AnalysisLimits {
+                        max_work: cost.work - 1,
+                        ..exact
+                    },
+                ),
+                (
+                    "entries",
+                    AnalysisLimits {
+                        max_entries: cost.entries - 1,
+                        ..exact
+                    },
+                ),
+            ] {
+                let limited = run(limits);
+                assert!(
+                    matches!(
+                        limited,
+                        Compilability::Blocked(Blocker::ResourceLimit { .. })
+                    ),
+                    "the rule at the {axis} cap one short does not give the limited variant\n{PROGRAM}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn compilable_tests_exact_cap_finishes_and_work_and_entries_one_short_limit() {
+    installed(
+        "boundaries::compilable_tests_exact_cap_finishes_and_work_and_entries_one_short_limit",
+        |request| {
+            fs::write(&request.entry, TESTS_PROGRAM).unwrap();
+            let graph = loader::load_installed(request).unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the default limits finish");
+            let receipt = typed.receipt().expect("the typed run gives a receipt");
+            let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the default limits finish");
+            let run = |caps: AnalysisLimits| compilable_tests(&graph, &typed, &report, caps);
+            let measured = run(AnalysisLimits::default());
+            let cost = match &measured {
+                TestCompilability::Testable(program) => program.statistics(),
+                TestCompilability::Blocked(blocker) => {
+                    panic!(
+                        "the rule blocks instead of publishing statistics: {blocker:?}\n{TESTS_PROGRAM}"
+                    )
+                }
+            };
+            assert!(
+                cost.work >= 1 && cost.entries >= 1,
+                "the rule spends no work or entries: {cost:?}\n{TESTS_PROGRAM}"
+            );
+            let exact = AnalysisLimits {
+                max_work: cost.work,
+                max_entries: cost.entries,
+                max_depth: cost.max_depth,
+            };
+            let at_exact = run(exact);
+            assert!(
+                format!("{at_exact:?}") == format!("{measured:?}"),
+                "the exact caps change what the rule reports\n{TESTS_PROGRAM}"
+            );
+            for (axis, limits) in [
+                (
+                    "work",
+                    AnalysisLimits {
+                        max_work: cost.work - 1,
+                        ..exact
+                    },
+                ),
+                (
+                    "entries",
+                    AnalysisLimits {
+                        max_entries: cost.entries - 1,
+                        ..exact
+                    },
+                ),
+            ] {
+                let limited = run(limits);
+                assert!(
+                    matches!(
+                        limited,
+                        TestCompilability::Blocked(Blocker::ResourceLimit { .. })
+                    ),
+                    "the rule at the {axis} cap one short does not give the limited variant\n{TESTS_PROGRAM}"
+                );
+            }
+        },
+    );
 }
 
 #[test]
