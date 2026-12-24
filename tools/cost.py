@@ -8,13 +8,14 @@ each in both load modes through the M5 probe worker (`crates/compiler-tests/test
 the harness has no answer for (a missing or unreadable file, a crash, a timeout) is listed in the sibling
 `target/cost/unanswered.tsv` with its reason, does not hide the programs after it, and makes the task fail; a
 load refusal is a measured outcome and passes. The corpus directory, the prototypes directory and the output path
-are arguments with defaults, so RA.2 can measure another revision with the head's corpus; program names do not
-depend on those paths, so two revisions join on them. Shards run in their own processes under their own `TMPDIR`,
-so one crash or hang costs one program and the rest still run.
+are arguments with defaults, so a later report step can measure another revision with the head's corpus; program
+names do not depend on those paths, so two revisions join on them. Shards run in their own processes under
+their own `TMPDIR`, so one crash or hang costs one program and the rest still run.
 
     mise run cost:measure -- [--corpus <dir>] [--out <file>] [--prototypes <dir>] [--jobs <n>] [--timeout <secs>]
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -84,24 +85,27 @@ def prototype_programs(status_tsv, prototypes, workdir):
 
 
 def corpus_programs(corpus):
-    """One staging spec per program of the corpus directory: .rill files and directories with a
-    main.rill are programs; any other directory groups programs and is walked into."""
+    """One staging spec per program of the corpus directory. A first-level directory without a
+    main.rill groups families and is walked into; inside a family a .rill file or a directory with
+    a main.rill is a program and any other directory is reported as a program without an answer."""
     specs = []
 
-    def walk(directory):
+    def walk(directory, depth):
         for entry in sorted(directory.iterdir(), key=lambda path: path.name):
             name = entry.relative_to(corpus).as_posix()
             if entry.is_dir():
                 if (entry / "main.rill").is_file():
                     specs.append((name + "/main.rill", "dir", entry.as_posix(), "main.rill"))
+                elif depth == 1:
+                    walk(entry, depth + 1)
                 else:
-                    walk(entry)
+                    specs.append((name, "missing", entry.as_posix(), "no main.rill"))
             elif entry.suffix == ".rill":
                 specs.append((name, "file", entry.as_posix(), ""))
 
     if not corpus.is_dir():
         raise Failure(f"the corpus directory {corpus} does not exist")
-    walk(corpus)
+    walk(corpus, 1)
     return specs
 
 
@@ -133,14 +137,19 @@ def monitor(process, out, timeout):
     """Wait for the worker; return the blame text when it hangs past the per-program timeout, else None."""
     started = None
     seen = 0
+    began = time.monotonic()
     while True:
         text = out.read_text() if out.exists() else ""
         if text.count("STARTED\t") > seen:
             seen = text.count("STARTED\t")
             started = time.monotonic()
         if text.endswith("DONE\n") or process.poll() is not None:
+            process.wait()
             return None
         if started is not None and time.monotonic() - started > timeout:
+            kill(process)
+            return "timeout"
+        if started is None and time.monotonic() - began > timeout:
             kill(process)
             return "timeout"
         time.sleep(0.25)
@@ -215,12 +224,15 @@ def run_shard(binary, programs, workdir, index, timeout):
         if text.endswith("DONE\n"):
             rows += parse_rows(out)
             break
+        attempt_rows = parse_rows(out) if out.exists() else []
         name = blamed_program(out) if out.exists() else None
         if name is None:
             raise Failure(f"shard {index} ended ({blame or crash_detail(process.returncode)}) before measuring anything:\n{log.read_text()}")
-        rows = [row for row in rows if row[0] != name]
+        answered = {row[0] for row in attempt_rows} - {name}
+        rows += [row for row in attempt_rows if row[0] in answered]
         unanswered.append((name, blame or crash_detail(process.returncode)))
-        remaining = [program for program in remaining if program[0] != name]
+        position = next(i for i, program in enumerate(remaining) if program[0] == name)
+        remaining = remaining[position + 1 :]
     return rows, unanswered
 
 
@@ -262,10 +274,15 @@ def main(argv=None, root=ROOT):
     parser.add_argument("--bin", type=Path)
     args = parser.parse_args(argv)
     jobs = max(1, args.jobs)
+    args.prototypes = args.prototypes.resolve()
+    args.corpus = args.corpus.resolve()
+    args.out = args.out.resolve()
     started = time.monotonic()
     try:
         binary = args.bin or worker_binary(root)
         workdir = args.out.parent
+        for path in (args.out, workdir / "unanswered.tsv"):
+            path.unlink(missing_ok=True)
         for stale in workdir.glob("shard-*"):
             stale.unlink()
         shutil.rmtree(workdir / "tmp", ignore_errors=True)
@@ -280,13 +297,15 @@ def main(argv=None, root=ROOT):
                 programs.append(spec)
         programs.sort()
         rows = []
-        for index in range(jobs):
-            shard = programs[index::jobs]
-            if not shard:
-                continue
-            shard_rows, shard_unanswered = run_shard(binary, shard, workdir, index, args.timeout)
-            cost_rows, bad = split(shard_rows)
-            rows += cost_rows
+        shards = [programs[index::jobs] for index in range(jobs)]
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(pool.map(
+                lambda pair: run_shard(binary, pair[1], workdir, pair[0], args.timeout),
+                ((index, shard) for index, shard in enumerate(shards) if shard),
+            ))
+        for cost_rows, shard_unanswered in results:
+            good, bad = split(cost_rows)
+            rows += good
             unanswered += shard_unanswered + bad
     except Failure as failure:
         print(f"cost:measure: {failure}", file=sys.stderr)

@@ -1,4 +1,6 @@
+import collections
 import os
+import time
 from pathlib import Path
 import stat
 import sys
@@ -16,11 +18,21 @@ with open(os.environ["RILL_M5_COST_LIST"]) as list_file:
         if line:
             names.append(line.split("\\t")[0])
 out = open(os.environ["RILL_M5_COST_OUT"], "a")
+invocations = os.environ.get("RILL_M5_COST_INVOCATIONS")
 def write(row):
     out.write(row + "\\n")
     out.flush()
+def note(name):
+    if invocations:
+        with open(invocations, "a") as log:
+            log.write(name + "\\n")
 for name in names:
+    note(name)
+    if name.startswith("silent-"):
+        time.sleep(600)
     write("STARTED\\t" + name)
+    if name.startswith("slow-"):
+        time.sleep(1)
     if name.startswith("crash-"):
         os._exit(134)
     if name.startswith("hang-"):
@@ -36,6 +48,8 @@ for name in names:
         break
 write("DONE")
 out.close()
+if any(name.startswith("wait-") for name in names):
+    time.sleep(2)
 """
 
 STATUS = """# comment
@@ -84,6 +98,80 @@ class CostDriverTests(unittest.TestCase):
     def run_driver(self, *args):
         argv = ["--bin", str(self.worker), *args]
         return cost.main(argv, root=self.root)
+
+    def test_shards_run_concurrently(self):
+        self.empty_status()
+        for index in range(4):
+            self.corpus(f"slow-{index}.rill", "x")
+        started = time.monotonic()
+        self.assertEqual(self.run_driver("--jobs", "4"), 0)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_relative_paths_resolve_against_the_working_directory(self):
+        sandbox = self.root / "sandbox"
+        (sandbox / "corpus").mkdir(parents=True)
+        (sandbox / "corpus" / "rel.rill").write_text("x")
+        status = sandbox / "crates" / "compiler-tests" / "tests" / "m5"
+        status.mkdir(parents=True)
+        (status / "prototype-status.tsv").write_text(
+            "# comment\nprogram\tmode\tload\ttyped\tchecked\tincomplete\tsource_rejected\tresource_limit\truns\tslice\n"
+        )
+        previous = os.getcwd()
+        os.chdir(sandbox)
+        self.addCleanup(os.chdir, previous)
+        argv = ["--bin", str(self.worker), "--jobs", "1", "--corpus", "corpus",
+                "--out", "target/cost/cost.tsv"]
+        self.assertEqual(cost.main(argv, root=sandbox), 0)
+        self.assertIn("rel.rill", (sandbox / "target" / "cost" / "cost.tsv").read_text())
+        listing = (sandbox / "target" / "cost" / "shard-0.list").read_text().splitlines()
+        self.assertTrue(listing)
+        for row in listing:
+            fields = row.split("\t")
+            self.assertTrue(fields[2].startswith("/"), f"a staged path is not absolute: {fields}")
+
+    def test_stale_outputs_do_not_survive_a_failure(self):
+        out = self.root / "target" / "cost"
+        out.mkdir(parents=True)
+        (out / "cost.tsv").write_text("stale\n")
+        (out / "unanswered.tsv").write_text("stale\n")
+        self.assertEqual(self.run_driver("--corpus", str(self.root / "no-such-corship")), 2)
+        self.assertFalse((out / "cost.tsv").exists())
+        self.assertFalse((out / "unanswered.tsv").exists())
+
+    def test_a_worker_that_hangs_before_measuring_anything_is_killed_and_fails(self):
+        self.empty_status()
+        self.corpus("silent-one.rill", "x")
+        started = time.monotonic()
+        self.assertEqual(self.run_driver("--jobs", "1", "--timeout", "1"), 2)
+        self.assertLess(time.monotonic() - started, 15.0)
+
+    def test_a_crash_resumes_after_the_blamed_program_without_re_measuring_the_earlier_ones(self):
+        self.empty_status()
+        for name in ("a", "crash-x", "c", "d"):
+            self.corpus(f"{name}.rill", "x")
+        invocations = self.root / "invocations.log"
+        os.environ["RILL_M5_COST_INVOCATIONS"] = str(invocations)
+        self.addCleanup(os.environ.pop, "RILL_M5_COST_INVOCATIONS", None)
+        self.assertEqual(self.run_driver("--jobs", "1"), 1)
+        counts = collections.Counter(invocations.read_text().split())
+        self.assertEqual(counts, collections.Counter({"a.rill": 1, "crash-x.rill": 1, "c.rill": 1, "d.rill": 1}))
+
+    def test_a_directory_inside_a_family_without_main_rill_is_no_answer_and_its_files_are_not_programs(self):
+        self.empty_status()
+        self.corpus("family/broken/helper.rill", "x")
+        self.corpus("family/good.rill", "x")
+        self.assertEqual(self.run_driver("--jobs", "1"), 1)
+        self.assertIn("family/good.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
+        self.assertNotIn("helper.rill", self.read("target/cost/cost.tsv"))
+        self.assertTrue(
+            self.read("target/cost/unanswered.tsv").startswith("family/broken\tno main.rill")
+        )
+
+    def test_a_worker_that_sleeps_after_done_is_not_raced(self):
+        self.empty_status()
+        self.corpus("wait-one.rill", "x")
+        self.assertEqual(self.run_driver("--jobs", "1"), 0)
+        self.assertIn("wait-one.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
 
     def corpus(self, name, text):
         path = self.root / "tests" / "cost" / name
