@@ -227,7 +227,9 @@ fn a_panic_message_with_a_tab_or_a_newline_stays_one_row() {
     let summary = summary(Outcome::Panicked("first\tsecond\nthird\rfourth".to_owned()));
     assert_eq!(
         rows("bad.rill", &summary),
-        [line("bad.rill\trun\t-\tpanic: first second third fourth\t-\t-\t-")]
+        [line(
+            "bad.rill\trun\t-\tpanic: first second third fourth\t-\t-\t-"
+        )]
     );
 }
 
