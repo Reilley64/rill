@@ -1,0 +1,10 @@
+
+        import std::option::{Option as Maybe, isSome};
+        function propagate(x: Maybe<bool>): Maybe<i32> {
+            let b = x?;
+            return if (b) Maybe.Some(1i32) else Maybe.None;
+        }
+        function absent(): Maybe<i32> { let _ = Maybe<bool>.None?; }
+        function present(): Maybe<i32> { let _ = Maybe<bool>.Some(true)?; return Maybe.None; }
+        expect isSome(&Maybe<bool>.Some(true));
+    

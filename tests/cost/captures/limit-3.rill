@@ -1,0 +1,24 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function forward(job: () => [&bool, bool]): () => [&bool, bool] { return job; }
+            function probe(input: bool, seed: bool): bool {
+                let mut flag = input;
+                let f: () => [&bool, bool] = () => [&flag, seed];
+                let moved: () => [&bool, bool] = forward(f);
+                let descriptor = &moved;
+                let [view, bit] = descriptor();
+                let _ = *view;
+                return bit;
+            }
+        

@@ -1,0 +1,70 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function stage(value: string): string { return value; }
+function relay(flag: bool): bool { return flag; }
+function tuple(first: string, second: string, gate: Option<bool>, suffix: string): Option<bool> {
+    let value: [string, string, bool, string] = [stage(first), stage(second), gate?, stage(suffix)];
+    return Option.Some(true);
+}
+function checkTuple(first: string, second: string, gate: bool, suffix: string): Option<bool> {
+    let value: [string, string, bool, string] = [stage(first), stage(second), gate, stage(suffix)];
+    return Option.Some(true);
+}
+function grouped(first: string, second: string, gate: Option<bool>, suffix: string): Option<bool> {
+    let value: [string, string, bool, string] = [stage(first), stage(second), ((gate?)), stage(suffix)];
+    return Option.Some(true);
+}
+function scoped(first: string, gate: Option<bool>, suffix: string): Option<bool> {
+    { let value: [string, bool, string] = [stage(first), gate?, stage(suffix)]; }
+    return Option.Some(true);
+}
+function looped(first: string, gate: Option<bool>, suffix: string): Option<bool> {
+    while (true) { let value: [string, bool, string] = [stage(first), gate?, stage(suffix)]; break; }
+    return Option.Some(true);
+}
+function certainNone(first: string, suffix: string): Option<bool> {
+    let value: [string, bool, string] = [stage(first), Option<bool>.None?, stage(suffix)];
+    return Option.Some(true);
+}
+function skippedSuffix(first: string, suffix: string): Option<bool> {
+    let prior = suffix;
+    let value: [string, bool, string] = [stage(first), Option<bool>.None?, stage(suffix)];
+    return Option.Some(true);
+}
+function reachedSuffix(first: string, gate: Option<bool>, suffix: string): Option<bool> {
+    let prior = suffix;
+    let value: [string, bool, string] = [stage(first), gate?, stage(suffix)];
+    return Option.Some(true);
+}
+function movedPrefix(first: string, gate: Option<bool>, suffix: string): Option<bool> {
+    let prior = first;
+    let value: [string, bool, string] = [stage(first), gate?, stage(suffix)];
+    return Option.Some(true);
+}
+function embedded(first: string, gate: Option<bool>): Option<bool> {
+    let value: [string, bool] = [stage(first), relay(gate?)];
+    return Option.Some(true);
+}
+function twice(gate: Option<bool>, other: Option<bool>): Option<bool> {
+    let value: [bool, bool] = [gate?, other?];
+    return Option.Some(true);
+}
+function text(first: string, label: Option<string>): Option<bool> {
+    let value: [string, string] = [stage(first), label?];
+    return Option.Some(true);
+}
+function nested(first: string, gate: Option<bool>): Option<bool> {
+    let value: [[string, bool], bool] = [[stage(first), gate?], true];
+    return Option.Some(true);
+}

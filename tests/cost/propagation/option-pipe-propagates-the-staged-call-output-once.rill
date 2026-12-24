@@ -1,0 +1,54 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function pass(value: Option<bool>, taken: string): Option<bool> { dispose(taken); return value; }
+            function paths(input: Option<bool>, taken: string, owner: string): Option<bool> {
+                let bit = taken |> pass(input, _)?;
+                dispose(owner);
+                return Option.Some(bit);
+            }
+            function absent(taken: string): Option<bool>.None { dispose(taken); return Option<bool>.None; }
+            function failure(taken: string, owner: string): Option<bool> {
+                { let inner = owner; let _ = taken |> absent?; dispose(inner); }
+                return Option.Some(true);
+            }
+            function present(taken: string): Option<bool>.Some { dispose(taken); return Option.Some(true); }
+            function success(taken: string, owner: string): Option<bool> {
+                let ((bit)) = (taken |> present?);
+                dispose(owner);
+                return Option.Some(bit);
+            }
+            function moved(input: Option<bool>, taken: string): Option<bool> {
+                let _ = taken |> pass(input, _)?;
+                dispose(taken);
+                return Option.Some(true);
+            }
+            function bad(taken: string): Option<bool>.None {
+                dispose(taken);
+                dispose(taken);
+                return Option<bool>.None;
+            }
+            function reachedBad(taken: string): Option<bool> {
+                let _ = taken |> bad?;
+                return Option.Some(true);
+            }
+            function passNumber(value: string): Option<i32> { dispose(value); return Option.Some(1i32); }
+            function unsupported(input: string): Option<bool> {
+                let _ = input |> passNumber?;
+                return Option.Some(true);
+            }
+            function nonExact(taken: string): Option<bool> {
+                let _ = taken |> pass(Option<bool>.Some(true), _)?;
+                return Option.Some(true);
+            }
+        

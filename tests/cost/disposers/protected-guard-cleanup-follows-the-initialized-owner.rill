@@ -1,0 +1,55 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::mutex::LockGuard as Ticket;
+            function paths(lock: Ticket<i32>, owner: string, explicit: bool): void {
+                let held = lock;
+                if (explicit) { dispose((held)); return; }
+            }
+            function replace(first: LockGuard<i32>, second: LockGuard<i32>): void {
+                let mut held = first;
+                held = second;
+            }
+            function replaceMoved(first: LockGuard<i32>, second: LockGuard<i32>): void {
+                let mut held = first;
+                dispose(held);
+                held = second;
+            }
+            function selfReplace(lock: LockGuard<i32>): void {
+                let mut held = lock;
+                held = held;
+            }
+            function loopExit(lock: LockGuard<i32>, enter: bool): void {
+                while (enter) { let held = lock; break; }
+            }
+            function rejects(lock: LockGuard<i32>): void {
+                let held = lock;
+                dispose(held);
+                dispose(held);
+            }
+            function borrowed(lock: LockGuard<i32>): void { let view = &lock; }
+            function borrowedRelay(owned: LockGuard<i32>, view: &LockGuard<i32>): &LockGuard<i32> {
+                return view;
+            }
+            function borrowedRelayOther(owned: LockGuard<i32>, view: &LockGuard<bool>): &LockGuard<bool> {
+                return view;
+            }
+            function borrowedOnly(view: &LockGuard<i32>): &LockGuard<i32> { return view; }
+            function passes(lock: LockGuard<i32>): LockGuard<i32> { return lock; }
+            function takes(lock: LockGuard<i32>): void { }
+            function callArgument(lock: LockGuard<i32>): void { takes(lock); }
+            function callInConstantDeadBranch(lock: LockGuard<i32>): void { if (false) { takes(lock); } }
+            function callAfterReturn(lock: LockGuard<i32>): void { return; takes(lock); }
+            function callOutput(lock: LockGuard<i32>): void { let held = passes(lock); }
+            function other(lock: LockGuard<bool>): void { }
+        

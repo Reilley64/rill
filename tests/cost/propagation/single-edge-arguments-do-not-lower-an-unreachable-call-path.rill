@@ -1,0 +1,80 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::result::Err as makeFailure;
+            function before(value: string): string { return value; }
+            function after(value: string): string { return value; }
+            function consume(first: string, bit: bool, last: string): bool { dispose(last); dispose(first); return bit; }
+            function unreachable(first: string, bit: bool, last: string): bool {
+                dispose(first);
+                dispose(first);
+                dispose(last);
+                return bit;
+            }
+            function late<T>(value: T): T { return value; }
+            function success(first: string, input: Option<bool>.Some, last: string): Option<bool> {
+                let bit = consume(before(first), (input?), after(last));
+                return Option.Some(bit);
+            }
+            function failure(first: string, input: Option<bool>.None, last: string, owner: string): Option<bool> {
+                let bit = unreachable(before(first), input?, late<string>(last));
+                dispose(owner);
+                return Option.Some(bit);
+            }
+            function short(first: string, bit: bool): bool { dispose(first); dispose(first); return bit; }
+            function failureShort(first: string, input: Option<bool>.None, last: string, owner: string): Option<bool> {
+                let bit = short(before(first), input?);
+                dispose(owner);
+                return Option.Some(bit);
+            }
+            function pair(first: bool, second: bool): bool { return first; }
+            function identity(value: bool): bool { return value; }
+            function deeper(input: Option<bool>.None, other: Option<bool>): Option<bool> {
+                let _ = pair(input?, identity(other?));
+                return Option.Some(true);
+            }
+            function deeperKnown(input: Option<bool>.None, other: Option<bool>.Some): Option<bool> {
+                let _ = pair(input?, identity(other?));
+                return Option.Some(true);
+            }
+            function onlyErr(input: Result<bool, i32>.Err): Result<bool, i32>.Err { return input; }
+            function failurePipe(first: string, input: Result<bool, i32>.Err, last: string): Result<i32, i32> {
+                let _ = unreachable(before(first), (input |> onlyErr?), late<string>(last));
+                return Result.Ok(1i32);
+            }
+            function freshFailure(first: string, code: i32, last: string): Result<i32, i32> {
+                let _ = unreachable(before(first), (code |> makeFailure<bool, i32>?), late<string>(last));
+                return Result.Ok(1i32);
+            }
+            function firstArgument(bit: bool, last: string): bool { dispose(last); dispose(last); return bit; }
+            function emptyPrefix(input: Option<bool>.None, last: string): Option<bool> {
+                let _ = firstArgument(input?, late<string>(last));
+                return Option.Some(true);
+            }
+            function withPrefix(first: string, second: string, bit: bool, last: string): bool { dispose(last); dispose(second); dispose(first); return bit; }
+            function error(message: string): i32 { dispose(message); return 14i32; }
+            function failureWrap(input: Result<bool, i32>.Err, first: string, second: string, last: string, message: string, owner: string): Result<i32, i32> {
+                let _ = withPrefix(before(first), before(second), (input ? error(message)), late<string>(last));
+                return Result.Ok(1i32);
+            }
+            function number(value: i32): i32 { return value; }
+            function deeperWrap(input: Result<bool, i32>.Ok, first: string, last: string): Result<i32, i32> {
+                let _ = consume(first, (input ? number(Result<i32, i32>.Ok(1i32)?)), last);
+                return Result.Ok(1i32);
+            }
+            function badRhs(message: string): i32 { dispose(message); dispose(message); return 14i32; }
+            function successWrap(input: Result<bool, i32>.Ok, first: string, last: string, message: string): Result<i32, i32> {
+                let _ = consume(first, (input ? badRhs(message)), after(last));
+                return Result.Ok(1i32);
+            }
+        

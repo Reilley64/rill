@@ -1,0 +1,55 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function view(value: &[[bool, string], bool]): &string {
+                let ([([flag, (text)]), _]) = value;
+                let _ = flag;
+                return text;
+            }
+            function mixed(value: &[bool, [bool, bool]]): bool {
+                let [outer, [_, inner]] = value;
+                let _ = outer;
+                return inner;
+            }
+            function aliasEnds(value: &[[bool, string], bool], fallback: &string): &string {
+                let mut out = fallback;
+                { let alias = value; let [[_, text], _] = alias; out = text; }
+                return out;
+            }
+            function ignores(value: &[[string, string], bool]): bool {
+                let [[_, _], bit] = value;
+                return bit;
+            }
+            function ownedNested(value: [[bool, string], bool]): bool {
+                let [[bit, _], _] = value;
+                return bit;
+            }
+            function nestedName(value: &[[bool, bool], bool]): bool {
+                let [pair, bit] = value;
+                let _ = pair;
+                return bit;
+            }
+            function deeper(value: &[[[bool, bool], bool], bool]): bool {
+                let [[[bit, _], _], _] = value;
+                return bit;
+            }
+            function mixedReference(value: &[&bool, [bool, bool]]): &bool {
+                let [saved, [bit, _]] = value;
+                let _ = bit;
+                return saved;
+            }
+            function nestedReference(value: &[[&bool, bool], bool]): &bool {
+                let [[saved, _], _] = value;
+                return saved;
+            }
+        

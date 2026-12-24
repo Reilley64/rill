@@ -1,0 +1,41 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::core::dispose as release;
+            type Inner = { text: string; }
+            type Outer = { child: Inner; sibling: string; }
+            function cleanup(value: Outer): void {}
+            function exits(flag: bool, value: Outer): void { if (flag) { return; } }
+            function wholeMove(value: Outer): Outer { return value; }
+            function borrow(value: Outer): void { let held = &value; }
+            function construct(child: Inner): void { let value = Outer { child: child, sibling: "sibling" }; }
+            type Pair = { front: string; marker: i32; back: string; }
+            type Stacked = { first: Pair; middle: string; last: Pair; }
+            function ordered(flag: bool, value: Stacked): void {
+                if (flag) { let arm = "early"; return; }
+            }
+            type GuardRoot = { child: Inner; lock: LockGuard<i32>; }
+            function protectedSibling(value: GuardRoot): void {}
+            type CustomLeaf = { text: string; }
+            implement release(value: CustomLeaf): void {}
+            type CustomChild = { child: CustomLeaf; sibling: string; }
+            function customChild(value: CustomChild): void {}
+            type CustomRoot = { child: Inner; sibling: string; }
+            implement release(value: CustomRoot): void {}
+            function customRoot(value: CustomRoot): void {}
+            type Deeper = { child: Outer; }
+            function deeper(value: Deeper): void {}
+            type RefLeaf = { view: &bool; }
+            type RefRoot = { child: RefLeaf; sibling: string; }
+            function referenceLeaf(value: RefRoot): void {}
+        

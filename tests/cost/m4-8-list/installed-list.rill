@@ -1,0 +1,6 @@
+
+            import std::collection::List;
+            function traverse(source: List<i32>): void { for (let item of source) { let _: i32 = item; break; } }
+            function readAll(source: &List<i32>): i32 { for (let item of source) { let value: &i32 = item; return *value; } return 0i32; }
+            function editAll(source: &mut List<i32>): void { for (let item of source) { let value: &mut i32 = item; *value = 1i32; continue; } }
+        

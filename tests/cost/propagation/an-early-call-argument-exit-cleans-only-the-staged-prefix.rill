@@ -1,0 +1,42 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function before(taken: string): string { return taken; }
+            function after(taken: string): string { return taken; }
+            function consume(first: string, second: string, bit: bool, last: string): bool {
+                dispose(last);
+                dispose(second);
+                dispose(first);
+                return bit;
+            }
+            function option(input: Option<bool>, first: string, second: string, later: string, owner: string): Option<bool> {
+                let remaining = owner;
+                let bit = consume(before(first), second, input?, after(later));
+                dispose(remaining);
+                return Option.Some(bit);
+            }
+            function result(input: Result<bool, i32>, first: string, second: string, later: string): Result<i32, i32> {
+                let _ = consume(first, second, (input?), later);
+                return Result.Ok(1i32);
+            }
+            function bad(first: string, bit: bool): bool { dispose(first); dispose(first); return bit; }
+            function reachedBad(input: Option<bool>, first: string): Option<bool> {
+                let bit = bad(first, input?);
+                return Option.Some(bit);
+            }
+            function borrowed(first: &string, second: bool): bool { return second; }
+            function unsupportedBorrow(input: Option<bool>, owner: string): Option<bool> {
+                let bit = borrowed(&owner, input?);
+                return Option.Some(bit);
+            }
+        

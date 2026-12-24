@@ -1,0 +1,34 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        function read(input: List<i32>, again: bool): i32 {
+            let numbers = input;
+            let first = &numbers;
+            let second = &numbers;
+            while (again) { continue; }
+            let result = first[0u64];
+            let other = second[1u64];
+            dispose(numbers);
+            return result;
+        }
+        function released(input: List<i32>, again: bool): void {
+            dispose(input);
+            while (again) { continue; }
+        }
+        function observe(): void {}
+        function acrossCall(input: List<i32>, again: bool): void {
+            observe();
+            while (again) { continue; }
+            dispose(input);
+        }
+        

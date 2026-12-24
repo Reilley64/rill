@@ -1,0 +1,63 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Packet = { left: string; skip: string; right: string; omit: string; };
+            function pass(value: Packet): Packet { return value; }
+            function unpack(value: Packet): string {
+                let (Packet { right: (last), skip: _, left }) = pass(value);
+                return last;
+            }
+            function reuse(value: Packet): string {
+                let Packet { left: first } = value;
+                return value.left;
+            }
+            function alreadyPartial(value: Packet): string {
+                let old = value.omit;
+                let Packet { left: first } = value;
+                return first;
+            }
+            type Ref = { carried: &bool; tag: string; };
+            function pointsOutside(value: Ref): &bool {
+                let Ref { carried } = value;
+                return carried;
+            }
+            function pointsInside(flag: bool): &bool {
+                let Ref { carried: saved } = Ref { carried: &flag, tag: "tag" };
+                return saved;
+            }
+            function liveBacking(seed: &bool): bool {
+                let mut out = seed;
+                {
+                    let flag = true;
+                    let Ref { carried: saved } = Ref { carried: &flag, tag: "tag" };
+                    out = saved;
+                }
+                return *out;
+            }
+            type Flags = { selected: bool; answer: bool; };
+            function copyable(value: Flags): bool {
+                let Flags { selected: bit } = value;
+                return value.answer;
+            }
+            type Nested = { coordinates: [bool, bool]; };
+            function nested(value: Nested): bool {
+                let Nested { coordinates: [x, _] } = value;
+                return x;
+            }
+            type Custom = { text: string; };
+            implement dispose(value: Custom): void {}
+            function custom(value: Custom): string {
+                let Custom { text } = value;
+                return text;
+            }
+        

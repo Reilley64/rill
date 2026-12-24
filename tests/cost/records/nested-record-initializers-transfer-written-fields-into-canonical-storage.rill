@@ -1,0 +1,41 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Inner = { first: string; mark: bool; last: string; }
+            type Outer = { first: Inner; sibling: string; last: Inner; }
+            function cleanup(early: Inner, late: Inner, text: string): void {
+                let saved = (Outer { last: (late), sibling: text, first: early });
+            }
+            function split(early: Inner, late: Inner): string {
+                let saved = Outer { last: late, sibling: "sibling", first: early };
+                let taken = saved.last;
+                return saved.sibling;
+            }
+            function passParts(parts: [string, string]): [string, string] { return parts; }
+            function projected(early: Inner, late: Inner, parts: [string, string]): void {
+                let saved = Outer { last: late, sibling: passParts(parts)[1], first: early };
+            }
+            function duplicate(seed: Inner, text: string): void {
+                let saved = Outer { last: seed, sibling: text, first: seed };
+            }
+            function partial(early: Inner, late: Inner): void {
+                let gone = late.last;
+                let saved = Outer { first: early, sibling: "sibling", last: late };
+            }
+            function returned(early: Inner, late: Inner): Outer {
+                return Outer { first: early, sibling: "sibling", last: late };
+            }
+            function inline(early: Inner, text: string): void {
+                let saved = Outer { first: early, sibling: "sibling", last: Inner { first: text, mark: true, last: "last" } };
+            }
+        

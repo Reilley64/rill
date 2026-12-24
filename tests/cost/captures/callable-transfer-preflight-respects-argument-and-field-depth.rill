@@ -1,0 +1,19 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function forward(job: once () => [&bool, bool]): once () => [&bool, bool] { return job; }
+export function openForward(job: once () => [&bool, bool]): once () => [&bool, bool] { return job; }
+function bare(flag: bool, bit: bool): void { let held = forward(() => [&flag, bit]); let _ = held; }
+function grouped(flag: bool, bit: bool): void { let held = forward(((((((((((() => [&flag, bit]))))))))))); let _ = held; }
+function unproved(flag: bool, bit: bool): void { let held = openForward(((((((((((() => [&flag, bit]))))))))))); let _ = held; }
+function computed(flag: bool, bit: bool): void { let held = forward(() => [&flag, ((((((((((!bit))))))))))]); let _ = held; }

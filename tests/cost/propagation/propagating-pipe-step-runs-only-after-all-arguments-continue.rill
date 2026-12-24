@@ -1,0 +1,67 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function relay(value: Option<bool>): Option<bool> { return value; }
+            function stage(owner: string): string { return owner; }
+            function finish(owner: string, written: bool, input: bool): Option<bool> {
+                dispose(owner); return Option.Some(input);
+            }
+            function invalid(owner: string, written: bool, input: bool): Option<bool> {
+                dispose(owner); dispose(owner); return Option.Some(input);
+            }
+            function empty(owner: string, bit: bool): Option<bool>.None { dispose(owner); return Option.None; }
+            function pipe(first: Option<bool>, owner: string, second: Option<bool>): Option<bool> {
+                let bit = (relay(first)?) |> finish(stage(owner), second?, _)?;
+                return Option.Some(bit);
+            }
+            function stop(first: Option<bool>.None, owner: string, second: Option<bool>): Option<bool> {
+                let _ = (first?) |> invalid(stage(owner), second?, _)?;
+                return Option.Some(true);
+            }
+            function writtenOnly(owner: string, input: Option<bool>): Option<bool> {
+                let _ = stage(owner) |> empty(input?)?;
+                return Option.Some(true);
+            }
+            function present(owner: string, extra: string, bit: bool): Option<bool>.Some {
+                dispose(extra); dispose(owner); return Option.Some(bit);
+            }
+            function stopWritten(owner: string, extra: string, input: Option<bool>.None): Option<bool> {
+                let _ = stage(owner) |> present(stage(extra), input?)?;
+                return Option.Some(true);
+            }
+            function stepPresent(owner: string, extra: string, input: Option<bool>): Option<bool> {
+                let bit = stage(owner) |> present(stage(extra), input?)?;
+                return Option.Some(bit);
+            }
+            function plain(owner: string, extra: string, bit: bool): bool {
+                dispose(extra); dispose(owner); return bit;
+            }
+            function stopPlain(owner: string, extra: string, input: Option<bool>.None): Option<bool> {
+                let _ = stage(owner) |> plain(stage(extra), input?);
+                return Option.Some(true);
+            }
+            function bad(first: Option<bool>, owner: string, second: Option<bool>): Option<bool> {
+                let _ = (first?) |> invalid(stage(owner), second?, _)?;
+                return Option.Some(true);
+            }
+            function finishResult(owner: string, bit: bool): Result<bool, i32> { dispose(owner); return Result.Ok(bit); }
+            function resultPipe(input: Result<bool, i32>, owner: string): Result<bool, i32> {
+                let bit = (input?) |> finishResult(stage(owner), _)?;
+                return Result.Ok(bit);
+            }
+            function nested(bit: bool): bool { return bit; }
+            function deeper(owner: string, input: Option<bool>, other: Option<bool>): Option<bool> {
+                let _ = stage(owner) |> finish(input?, nested(other?))?;
+                return Option.Some(true);
+            }
+        

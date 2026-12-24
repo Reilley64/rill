@@ -1,0 +1,49 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Point = { x: i32; y: i32 };
+function set(slot: &mut &bool, input: &bool): void { *slot = input; }
+function remember(slot: &mut &Point, source: &Point): void { *slot = source; }
+function o3_assignLocalThenCall(slot: &mut &bool, input: &bool): void {
+  let flag = true;
+  *slot = &flag;
+  set(slot, input);
+}
+function r4_assignLocalThenCall(slot: &mut &Point, a: &Point): void {
+  let p = Point { x: 1, y: 2 };
+  *slot = &p;
+  remember(slot, a);
+}
+function o8_branchAssign(slot: &mut &bool, input: &bool, c: bool): void {
+  let flag = true;
+  if (c) { *slot = &flag; }
+  set(slot, input);
+}
+function o5_callLocalAssignLocalCall(slot: &mut &bool, input: &bool): void {
+  let flag = true;
+  let other = false;
+  set(slot, &flag);
+  *slot = &other;
+  set(slot, input);
+}
+function o7_assignLocalCallLocalCall(slot: &mut &bool, input: &bool): void {
+  let flag = true;
+  let other = false;
+  *slot = &flag;
+  set(slot, &other);
+  set(slot, input);
+}
+function oa_assignLocalOnly(slot: &mut &bool, input: &bool): void {
+  let flag = true;
+  *slot = &flag;
+}

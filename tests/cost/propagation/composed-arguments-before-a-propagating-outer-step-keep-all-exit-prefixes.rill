@@ -1,0 +1,78 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(value: string): string { return value; }
+            function finish(inside: string, bit: bool, value: string): Option<string> {
+                dispose(inside);
+                if (bit) { return Option<string>.Some(value); }
+                return Option<string>.None;
+            }
+            function outer(value: string, bit: bool, prefix: string): Option<string> {
+                dispose(prefix);
+                if (bit) { return Option<string>.Some(value); }
+                return Option<string>.None;
+            }
+            function present(value: string): Option<string>.Some { return Option<string>.Some(value); }
+            function last(tail: string): bool { dispose(tail); return true; }
+            function after(bit: bool): bool { return bit; }
+            function written(prefix: string, input: Option<string>, inside: string, gate: Option<bool>, tail: string): Option<bool> {
+                let output = stage(prefix) |> outer(((input?) |> finish(stage(inside), gate?, _)?), last(tail), _)?;
+                return Option.Some(after(true));
+            }
+            function inputPosition(input: Option<string>, between: string, later: Option<bool>): Option<bool> {
+                ((input?) |> present?) |> outer(stage(between), later?, _)?;
+                return Option.Some(after(true));
+            }
+            function terminal(prefix: string, input: Option<string>.None, inside: string, gate: Option<bool>, tail: string): Option<bool> {
+                let _ = stage(prefix) |> outer(((input?) |> finish(stage(inside), gate?, _)?), last(tail), _)?;
+                return Option.Some(true);
+            }
+            function plain(value: string, bit: bool, prefix: string): bool { dispose(prefix); dispose(value); return bit; }
+            function terminalPlain(prefix: string, input: Option<string>.None, inside: string, gate: Option<bool>, tail: string): Option<bool> {
+                let _ = stage(prefix) |> plain(((input?) |> finish(stage(inside), gate?, _)?), last(tail), _);
+                return Option.Some(true);
+            }
+            function invalid(value: string, bit: bool, prefix: string): Option<string>.None {
+                dispose(prefix); dispose(prefix); dispose(value); return Option<string>.None;
+            }
+            function reached(prefix: string, input: Option<string>.Some): Option<bool> {
+                let _ = stage(prefix) |> invalid(((input?) |> present?), true, _)?;
+                return Option.Some(true);
+            }
+            function boolStep(value: string, bit: bool, prefix: string): Option<bool>.Some {
+                dispose(value); dispose(prefix); return Option<bool>.Some(bit);
+            }
+            function scalarStep(prefix: string, input: Option<string>): Option<bool> {
+                let bit = stage(prefix) |> boolStep(((input?) |> present?), true, _)?;
+                return Option.Some(bit);
+            }
+            function borrowedStep(value: string, bit: &bool, prefix: string): Option<bool>.Some {
+                dispose(value); dispose(prefix); return Option<bool>.Some(*bit);
+            }
+            function borrowed(prefix: string, input: Option<string>, bit: &bool): Option<bool> {
+                let bit = stage(prefix) |> borrowedStep(((input?) |> present?), bit, _)?;
+                return Option.Some(bit);
+            }
+            function siblings(input: Option<string>, written: Option<string>, inside: string, gate: Option<bool>): Option<bool> {
+                let output = ((input?) |> present?) |> outer(((written?) |> finish(stage(inside), gate?, _)?), true, _)?;
+                return Option.Some(true);
+            }
+            function skippedSibling(input: Option<string>.None, written: Option<string>): Option<bool> {
+                let _ = ((input?) |> present?) |> outer(((written?) |> present?), true, _)?;
+                return Option.Some(true);
+            }
+            function deepOuter(prefix: string, input: Option<string>): Option<bool> {
+                let _ = stage(prefix) |> outer((((input?) |> present?) |> present?), true, _)?;
+                return Option.Some(true);
+            }
+        

@@ -1,0 +1,33 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::result::Err as fail;
+            function payload(message: string): i32 { dispose(message); return 7i32; }
+            function direct(message: string, owner: string): Result<bool, i32> {
+                return (fail(payload(message)));
+            }
+            function early(message: string, owner: string): Result<i32, i32> {
+                let _ = fail<bool, i32>(payload(message))?;
+                dispose(owner);
+                return Result.Ok(9i32);
+            }
+            function moved(message: string): Result<bool, i32> {
+                dispose(message);
+                return fail(payload(message));
+            }
+            function discarded(): Result<bool, i32> {
+                let _ = fail<bool, i32>(7i32);
+                return Result.Ok(true);
+            }
+            function otherPayload(): Result<bool, string> { return fail("error"); }
+        

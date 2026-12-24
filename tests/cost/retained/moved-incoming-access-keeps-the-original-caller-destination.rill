@@ -1,0 +1,63 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function remember(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function relay(slot: &mut &bool, input: &bool): void {
+                let access = slot;
+                remember(access, input);
+                let moved = access;
+                remember(moved, input);
+            }
+            function valid(seed: &bool, flag: bool): bool {
+                let mut out = seed;
+                relay(&mut out, &flag);
+                return *out;
+            }
+            function chooses(first: &mut &bool, second: &mut &bool, input: &bool, choose: bool): void {
+                let mut access = first;
+                if (choose) { access = second; }
+                remember(access, input);
+            }
+            function callerExpires(seed: &bool): bool {
+                let mut out = seed;
+                { let flag = true; relay(&mut out, &flag); }
+                return *out;
+            }
+            function wrongAccess(slot: &mut &bool, input: &bool): void {
+                let access = slot;
+                remember(slot, input);
+            }
+            function escape(slot: &mut &bool, input: &bool): void {
+                let flag = true;
+                let access = slot;
+                remember(access, &flag);
+            }
+            function escapeAfterMove(slot: &mut &bool, input: &bool): void {
+                let flag = true;
+                *slot = &flag;
+                let access = slot;
+                remember(access, input);
+            }
+            function endsBeforeReturn(slot: &mut &bool, input: &bool): void {
+                let access = slot;
+                { let flag = true; remember(access, &flag); }
+            }
+            function stillExternal(slot: &mut &bool, input: &bool): void {
+                let flag = true;
+                { let access = slot; remember(access, &flag); }
+            }
+            function rejectedCaller(seed: &bool): void {
+                let mut out = seed;
+                escape(&mut out, seed);
+            }
+        

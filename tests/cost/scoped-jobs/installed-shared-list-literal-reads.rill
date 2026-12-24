@@ -1,0 +1,42 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function first(input: List<i32>): i32 {
+                let numbers = input;
+                let view = &numbers;
+                let result = view[0u64];
+                dispose(numbers);
+                return result;
+            }
+            function second(input: List<i32>): i32 {
+                let numbers = input;
+                let result = (&numbers)[1u64];
+                dispose(numbers);
+                return result;
+            }
+            function zero(numbers: List<i32>): i32 { return (&numbers)[0u64]; }
+            function wide(input: List<i32>): i32 { return (&input)[18446744073709551615u64]; }
+            function unknown(view: &List<i32>): i32 { return view[0u64]; }
+            function exclusive(view: &mut List<i32>): i32 { return view[0u64]; }
+            function dynamic(input: List<i32>, index: u64): i32 { return (&input)[index]; }
+            function live(input: List<i32>): i32 {
+                let view = &input;
+                dispose(input);
+                return view[0u64];
+            }
+            function moved(input: List<i32>): i32 {
+                let numbers = input;
+                dispose(numbers);
+                return (&numbers)[0u64];
+            }
+        

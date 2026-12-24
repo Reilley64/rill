@@ -1,0 +1,66 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Pack = { keep: string; mark: bool; last: string; }
+            type Flags = { mark: bool; }
+            type Outer = { child: Pack; }
+            function reused(base: Pack, replacement: string): string {
+                let saved = Pack { ...base, last: replacement, mark: base.mark };
+                return base.keep;
+            }
+            function movedBase(base: Pack, replacement: string): void {
+                let consumed = base;
+                let saved = Pack { ...base, last: replacement };
+            }
+            function movedReplacement(base: Pack, replacement: string): void {
+                let consumed = replacement;
+                let saved = Pack { ...base, last: replacement };
+            }
+            function movedField(base: Pack): void {
+                let consumed = base.last;
+                let saved = Pack { ...base, last: base.last };
+            }
+            function moveOriginal(base: Pack): void {
+                let saved = Pack { ...base, last: base.last };
+            }
+            function movedFieldGrouped(base: Pack): void {
+                let consumed = base.last;
+                let saved = Pack { ...base, last: ((base.last)) };
+            }
+            function conflict(base: Pack, replacement: string): &string {
+                let view = &base.keep;
+                let saved = Pack { ...base, last: replacement };
+                return view;
+            }
+            function repair(base: Pack, replacement: string): void {
+                let hole = base.last;
+                let saved = Pack { ...base, last: replacement };
+            }
+            function pass(base: Pack): Pack { return base; }
+            function computed(base: Pack, replacement: string): void {
+                let saved = Pack { ...pass(base), last: replacement };
+            }
+            function nested(base: Outer, replacement: string): void {
+                let saved = Pack { ...base.child, last: replacement };
+            }
+            function copyOnly(base: Flags): void {
+                let saved = Flags { ...base, mark: true };
+            }
+            function direct(base: Pack, replacement: string): Pack {
+                return Pack { ...base, last: replacement };
+            }
+            function interrupted(base: Pack, replacement: string, gate: Option<bool>): Option<bool> {
+                let saved = Pack { ...base, last: replacement, mark: gate? };
+                return gate;
+            }
+        

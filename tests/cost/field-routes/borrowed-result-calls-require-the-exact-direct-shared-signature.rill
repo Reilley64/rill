@@ -1,0 +1,40 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Holder = { value: &bool; }
+            type Deep = { value: &bool; sibling: &&bool; }
+            type Custom = { value: &bool; }
+            implement dispose(x: Custom): void {}
+            function project(x: &Holder): &bool { return x.value; }
+            function scalar(x: &Holder): bool { return true; }
+            function extra(x: &Holder, flag: bool): &bool { return x.value; }
+            function generic<T>(x: &Holder): &bool { return x.value; }
+            function writable(x: &mut Holder): &bool { return x.value; }
+            function deep(x: &Deep): &bool { return x.value; }
+            function custom(x: &Custom): &bool { return x.value; }
+            function wrong(x: &Holder): &i32 { let local: i32 = 1; return &local; }
+            function noBorrowResult(x: &Holder): bool { return scalar(x); }
+            function extraInput(x: &Holder): &bool { return extra(x, true); }
+            function genericCall(x: &Holder): &bool { return generic<bool>(x); }
+            function pipe(x: &Holder): &bool { return x |> project(_); }
+            function writableInput(x: &mut Holder): &bool { return writable(x); }
+            function deepInput(x: &Deep): &bool { return deep(x); }
+            function customInput(x: &Custom): &bool { return custom(x); }
+            function wrongResult(x: &Holder): &i32 { return wrong(x); }
+            type Number = { value: &i32; }
+            function numberProject(x: &Number): &i32 { return x.value; }
+            function numberSlot(x: &Number): &&i32 { return &x.value; }
+            function matchingNonBool(x: &Number): &i32 { return numberProject(x); }
+            function matchingNonBoolSlot(x: &Number): &&i32 { return numberSlot(x); }
+            function alias(x: &Holder): &bool { let saved = x; return project(saved); }
+        

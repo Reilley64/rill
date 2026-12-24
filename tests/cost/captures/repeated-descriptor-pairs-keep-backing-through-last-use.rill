@@ -1,0 +1,57 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function views(left: &bool, right: &bool): [&bool, &bool] {
+                let job: () => [&bool, &bool] = () => [left, right];
+                let first = job();
+                return job();
+            }
+            function overlap(seed: &bool): bool {
+                let mut flag = true;
+                let left = &flag;
+                let job: () => [&bool, &bool] = () => [left, seed];
+                let first = job(); flag = false; let again = job(); return *again[0];
+            }
+            function after(seed: &bool): bool {
+                let mut flag = true;
+                let left = &flag;
+                let job: () => [&bool, &bool] = () => [left, seed];
+                let first = job(); let again = job(); let scalar = *again[0]; flag = false; return scalar;
+            }
+            function mixed(bit: bool, view: &bool): [bool, &bool] {
+                let job: () => [&bool, bool] = () => [view, bit];
+                let [_, saved] = job();
+                let [carried, _] = job();
+                return [saved, carried];
+            }
+            function liveFirst(seed: &bool): bool {
+                let mut flag = true;
+                let left = &flag;
+                let job: () => [&bool, &bool] = () => [seed, left];
+                let first = job(); let _ = job(); flag = false; return *first[1];
+            }
+            function selected(choose: bool, a: &bool, b: &bool): bool {
+                let mut flag = true;
+                let view = &flag;
+                if (choose) {
+                    let job: () => [&bool, &bool] = () => [view, b];
+                    let observing = &job;
+                    let first = job(); let again = job();
+                    let _ = observing;
+                    let answer = *again[0]; flag = false; return answer;
+                }
+                flag = false;
+                let job: () => [&bool, &bool] = () => [b, a];
+                let first = job(); let again = job(); return *again[1];
+            }
+        

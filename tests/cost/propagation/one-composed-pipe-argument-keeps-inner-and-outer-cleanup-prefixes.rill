@@ -1,0 +1,103 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(value: string): string { return value; }
+            function finish(inside: string, bit: bool, value: string): Option<string> {
+                dispose(inside);
+                if (bit) { return Option<string>.Some(value); }
+                return Option<string>.None;
+            }
+            function useAll(before: string, value: string, bit: bool): bool {
+                dispose(value); dispose(before); return bit;
+            }
+            function nested(before: string, input: Option<string>, inside: string, gate: Option<bool>, later: Option<bool>, keep: string): Option<bool> {
+                let bit = useAll(stage(before), ((input?) |> finish(stage(inside), gate?, _)?), later?);
+                return Option.Some(bit);
+            }
+            function terminal(before: string, input: Option<string>.None, inside: string, gate: Option<bool>, later: Option<bool>): Option<bool> {
+                let _ = useAll(stage(before), ((input?) |> finish(stage(inside), gate?, _)?), later?);
+                return Option.Some(true);
+            }
+            function always(value: string): Option<string>.Some { return Option<string>.Some(value); }
+            function alwaysStep(before: string, input: Option<string>): Option<bool> {
+                let bit = useAll(stage(before), ((input?) |> always?), true);
+                return Option.Some(bit);
+            }
+            function bounce(value: string): Option<string> { return Option<string>.Some(value); }
+            function deepDirect(before: string, input: Option<string>): Option<bool> {
+                let bit = useAll(stage(before), ((((input?) |> bounce?) |> bounce?)), true);
+                return Option.Some(bit);
+            }
+            function laterString(before: string, bit: bool, value: string): bool {
+                dispose(value); dispose(before); return bit;
+            }
+            function skipped(before: string, gate: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = laterString(stage(before), gate?, ((input?) |> bounce?));
+                return Option.Some(true);
+            }
+            function skipPlainCarrier(before: string, gate: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = laterString(stage(before), gate?, (stage(before) |> bounce?));
+                return Option.Some(true);
+            }
+            function skipGrouped(before: string, gate: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = laterString(stage(before), gate?, (((((((input?)))))) |> bounce?));
+                return Option.Some(true);
+            }
+            function skipDeep(before: string, gate: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = laterString(stage(before), gate?, (((input?) |> bounce?) |> bounce?));
+                return Option.Some(true);
+            }
+            function pick(bit: i32, input: string): Option<string> { return Option.Some(input); }
+            function skipBadCarrier(before: string, gate: Option<bool>.None): Option<bool> {
+                let _ = laterString(stage(before), gate?, (stage(before) |> pick(Option<i32>.Some(1i32)?, _)?));
+                return Option.Some(true);
+            }
+            function skipInvalid(before: string, first: Option<bool>.None, input: Option<string>, inside: string, gate: Option<bool>, bit: bool): Option<bool> {
+                let _ = laterString(stage(before), first?, ((input?) |> invalidInner(if (bit) stage(inside) else stop(), gate?, _)?));
+                return Option.Some(true);
+            }
+            function skipNestedOperand(before: string, first: Option<bool>.None, input: Option<string>, inside: string, gate: Option<bool>): Option<bool> {
+                let _ = laterString(stage(before), first?, ((input?) |> finish(stage(inside), both(gate?, true), _)?));
+                return Option.Some(true);
+            }
+            function choose(bit: bool, carrier: Option<bool>): Option<bool> { return carrier; }
+            function skipNonPrimitive(first: Option<bool>.None, second: Option<bool>, carried: Option<bool>): Option<bool> {
+                let _ = both(first?, ((second?) |> choose(carried)?));
+                return Option.Some(true);
+            }
+            function twoPlain(left: string, right: string): Option<bool> {
+                let bit = useAll((left |> always?), (right |> always?), true);
+                return Option.Some(bit);
+            }
+            function invalidInner(inside: string, bit: bool, value: string): Option<string>.None {
+                dispose(inside); dispose(inside); dispose(value); return Option<string>.None;
+            }
+            function invalidOuter(before: string, value: string, bit: bool): bool {
+                dispose(before); dispose(before); dispose(value); return bit;
+            }
+            function terminalWritten(before: string, input: Option<string>.Some, inside: string, gate: Option<bool>.None): Option<bool> {
+                let _ = invalidOuter(stage(before), ((input?) |> invalidInner(stage(inside), gate?, _)?), true);
+                return Option.Some(true);
+            }
+            function invalidReached(before: string, input: Option<string>.Some, inside: string, gate: Option<bool>.Some): Option<bool> {
+                let _ = invalidOuter(stage(before), ((input?) |> invalidInner(stage(inside), gate?, _)?), true);
+                return Option.Some(true);
+            }
+            function stop(): never { return stop(); }
+            function round(bit: bool): Option<bool> { return Option.Some(bit); }
+            function both(first: bool, second: bool): bool { return second; }
+            function skippedPlain(gate: Option<bool>.None, bit: bool): Option<bool> {
+                let _ = both(gate?, ((if (bit) true else stop()) |> round?));
+                return Option.Some(true);
+            }
+        

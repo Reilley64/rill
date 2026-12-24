@@ -1,0 +1,77 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Own2 = { v: i32; r: &i32 };
+type Wrap = { o: Own2 };
+function take2(o: Own2): i64 { return 0i64; }
+
+function moveStructField(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let w = Wrap { o: h }; return 0i32;
+}
+function moveStructReturn(): Wrap {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  return Wrap { o: h };
+}
+function moveMemberStore(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let mut w = Wrap { o: Own2 { v: 3i32, r: &e } }; w.o = h; return 0i32;
+}
+function moveRecordUpdate(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let g = Own2 { ...h, v: 2i32 }; return 0i32;
+}
+function moveTuple(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let t: [Own2, i32] = [h, 1i32]; return 0i32;
+}
+function moveTupleReturn(): [Own2, i32] {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  return [h, 1i32];
+}
+function moveList(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let l: List<Own2> = [h]; return 0i32;
+}
+function moveListReturn(): List<Own2> {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  return [h];
+}
+function moveWrapperReturn(): Option<Own2> {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  return Option.Some(h);
+}
+function moveResultReturn(): Result<Own2, i32> {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  return Result.Ok(h);
+}
+function moveMatch(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let n = match (h) { x => 0i32 }; return n;
+}
+function moveMatchCall(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let n = match (take2(h)) { 0i64 => 0i32, _ => 1i32 }; return n;
+}
+function moveArrowCall(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let f: () => i32 = () => h.v; return f();
+}
+function moveWrapperLet(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let o = Option.Some(h); return 0i32;
+}
+function moveMatchWrapper(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v;
+  let n = match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }; return n;
+}

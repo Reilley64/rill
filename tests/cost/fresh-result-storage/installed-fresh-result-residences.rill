@@ -1,0 +1,49 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        import std::result::Err as fail;
+        function exportErr(): Result<bool, i32> {
+            let value: Result<bool, i32> = fail<bool, i32>(7i32);
+            let staged = value;
+            return staged;
+        }
+        function exportOk(): Result<bool, i32> {
+            let value: Result<bool, i32> = Result.Ok(true);
+            let staged = value;
+            return staged;
+        }
+        function retireErr(): void {
+            let value: Result<bool, i32> = fail<bool, i32>(7i32);
+            let staged = value;
+            let _ = staged;
+        }
+        function retireOk(): void {
+            let value: Result<bool, i32> = Result.Ok(true);
+            let staged = value;
+            let _ = staged;
+        }
+        function opaque(value: Result<bool, i32>): void {
+            let staged = value;
+            let _ = staged;
+        }
+        function otherSuccess(): Result<i32, i32> { return fail<i32, i32>(7i32); }
+        function retained(): Result<bool, i32> {
+            let input: Result<bool, i32> = fail<bool, i32>(7i32);
+            let bit = input ? (8i32);
+            return Result.Ok(bit);
+        }
+        function retireRetained(): void {
+            let staged = retained();
+            let _ = staged;
+        }
+    

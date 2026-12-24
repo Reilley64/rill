@@ -1,0 +1,65 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function readIncoming(slot: &mut &bool): &bool {
+                let access = slot;
+                return *access;
+            }
+            function replace(seed: &bool): bool {
+                let mut out = seed;
+                let mut other = seed;
+                let mut access = &mut other;
+                {
+                    let flag = true;
+                    out = &flag;
+                    access = &mut out;
+                    *access = seed;
+                }
+                let result = *access;
+                return *result;
+            }
+            function copyBeforeReplacement(seed: &bool): bool {
+                let mut out = seed;
+                let access = &mut out;
+                let mut saved = seed;
+                { let flag = true; *access = &flag; saved = *access; *access = seed; }
+                return *saved;
+            }
+            type Holder = { value: &bool; sibling: &bool; }
+            function futureFieldCopy(seed: &bool): bool {
+                let mut holder = Holder { value: seed, sibling: seed };
+                let access = &mut holder.value;
+                { let flag = true; holder.sibling = &flag; }
+                let value = *access;
+                return *value;
+            }
+            function copiedFieldEscape(seed: &bool): &bool {
+                let flag = true;
+                let mut holder = Holder { value: seed, sibling: &flag };
+                let access = &mut holder.value;
+                return *access;
+            }
+            function withWrite(value: &mut bool, seed: &bool): &bool { return seed; }
+            function beforeCommit(seed: &bool): void {
+                let mut flag = true;
+                let mut out = &flag;
+                let access = &mut out;
+                *access = withWrite(&mut flag, seed);
+            }
+            function remember(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function suspended(seed: &bool): void {
+                let mut out = seed;
+                let access = &mut out;
+                remember(access, *access);
+            }
+        

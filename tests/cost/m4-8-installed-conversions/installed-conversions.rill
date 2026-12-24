@@ -1,0 +1,15 @@
+
+        import std::convert::{tryFrom as narrow, from};
+        import std::result::Result;
+        import std::number::ConversionError;
+        import std::compare::eq;
+        import std::error::display;
+        function equal(left: &ConversionError, right: &ConversionError): bool { return eq(left, right); }
+        function describe(error: &ConversionError): string { return display(error); }
+        function checked(value: f64): Result<u8, ConversionError> { return narrow(value); }
+        function mismatch(value: f64): Result<u8, bool> { return narrow<u8>(value); }
+        function mismatchWritten(value: f64): Result<u8, ConversionError> { return narrow<u8,f64,bool>(value); }
+        function gap(value: f64): u8 { return from(value); }
+        function identity(value: char): char { return from<char>(value); }
+        function descriptor(): (f64) => Result<u8, ConversionError> { return narrow; }
+    

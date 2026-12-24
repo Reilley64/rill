@@ -1,0 +1,19 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+import std::core::dispose as release;
+type Plain = { keep: string; last: string; }
+type Custom = { keep: string; last: string; }
+implement release(value: Custom): void { let moved = value.keep; }
+function plain(value: Plain): string { return value.keep; }
+function custom(value: Custom): string { return value.keep; }

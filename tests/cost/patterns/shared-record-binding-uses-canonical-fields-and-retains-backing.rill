@@ -1,0 +1,69 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Spare = { text: bool; flag: string; };
+            type Packet = { flag: bool; text: string; skip: string; omit: string; };
+            function forward(value: &Packet): &string {
+                let (Packet { text: (label), skip: _, flag }) = value;
+                let _ = flag;
+                return label;
+            }
+            function ignores(value: &Packet): void { let Packet { skip: _, text: _ } = value; }
+            function copied(value: Packet): bool {
+                let Packet { flag } = &value;
+                let moved = value;
+                return flag;
+            }
+            function escapes(value: Packet): &string {
+                let Packet { text: label } = &value;
+                return label;
+            }
+            function premature(value: Packet): void {
+                let mut owner = value;
+                let whole = &owner;
+                let Packet { text: label } = whole;
+                owner.skip = "new";
+                let _ = label;
+            }
+            function lastUse(value: Packet): void {
+                let mut owner = value;
+                let Packet { text: label } = &owner;
+                let _ = label;
+                owner.skip = "new";
+            }
+            function expires(seed: &string, flag: bool, value: Packet): &string {
+                let mut result = seed;
+                if (flag) { let local = value; let Packet { text: label } = &local; result = label; }
+                return result;
+            }
+            type Custom = { text: string; };
+            implement dispose(value: Custom): void {}
+            function custom(value: &Custom): &string {
+                let Custom { text } = value;
+                return text;
+            }
+            type Nested = { inner: [bool, bool]; };
+            function nested(value: &Nested): bool {
+                let Nested { inner: [bit, _] } = value;
+                return bit;
+            }
+            type Protected = { lock: LockGuard<i32>; bit: bool; };
+            function protected(value: &Protected): bool {
+                let Protected { bit } = value;
+                return bit;
+            }
+            function exclusive(value: &mut Packet): bool {
+                let Packet { flag } = value;
+                return flag;
+            }
+        

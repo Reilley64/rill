@@ -1,0 +1,1 @@
+export function ma(): i32 { return 1i32; }

@@ -1,0 +1,75 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function touch(view: &mut string): void {}
+            function incoming(parent: &mut [bool, [i32, string]]): &mut string {
+                let [_, ([_, view])] = &mut *(parent);
+                return view;
+            }
+            function resumes(parent: &mut [[bool, string], [bool, i32]]): bool {
+                let [[_, view], _] = &mut *parent;
+                touch(view);
+                let [_, [bit, number]]: &mut [[bool, string], [bool, i32]] = &mut *(parent);
+                let moved = parent;
+                return bit;
+            }
+            function allWildcards(parent: &mut [[bool, string], i32]): void {
+                let [[_, _], _] = (&mut *(parent));
+                let moved = parent;
+            }
+            function blocked(parent: &mut [[bool, string], [bool, i32]]): bool {
+                let [[_, view], _] = &mut *parent;
+                let viewMoved = view;
+                let [_, [bit, _]] = &mut *(parent);
+                touch(viewMoved);
+                return bit;
+            }
+            function blockedMove(parent: &mut [[bool, string], i32]): void {
+                let [[_, view], _] = &mut *parent;
+                let moved = parent;
+                touch(view);
+            }
+            function movedParent(parent: &mut [[bool, string], i32]): void {
+                let moved = parent;
+                let [[_, view], _] = &mut *parent;
+                touch(view);
+            }
+            function bare(parent: &mut [[bool, string], i32]): &mut string {
+                let [[_, view], _] = parent;
+                return view;
+            }
+            function expressionOnly(parent: &mut [[bool, string], i32]): void {
+                let alias = &mut *parent;
+            }
+            function localHolder(parent: &mut [[bool, string], i32]): &mut string {
+                let alias = parent;
+                let [[_, view], _] = &mut *alias;
+                return view;
+            }
+            function referenceLeaf(parent: &mut [[bool, &string], i32]): bool {
+                let [[bit, _], _] = &mut *parent;
+                return bit;
+            }
+            function wholeMember(parent: &mut [[bool, string], i32]): void {
+                let [member, _] = &mut *parent;
+            }
+            function deeper(parent: &mut [[[bool, string]], i32]): void {
+                let [[[_, view]], _] = &mut *parent;
+                touch(view);
+            }
+            function multiple(parent: &mut [[bool, string], i32]): bool {
+                let [[bit, view], _] = &mut *parent;
+                touch(view);
+                return bit;
+            }
+        

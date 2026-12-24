@@ -1,0 +1,34 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Own2 = { v: i32; r: &i32 };
+function take2(o: Own2): i32 { return 0i32; }
+function keepR(o: Own2): &i32 { return o.r; }
+function p7CopyIntoLet(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let g = h; return *g.r;
+}
+function p8CopyIntoCall(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return take2(h);
+}
+function p9CopyDeadBeforeWrite(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; { let g = h; } h.v = 3i32; return 0i32;
+}
+function p10CopyWhileSharedBorrowed(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let k = &h.v; let g = h; return *k;
+}
+function p17CopyIntoReferenceReturningCall(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let p = keepR(h); return *p;
+}
+function deadLoanBeforeCopy(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; let k = &h.v; return take2(h);
+}

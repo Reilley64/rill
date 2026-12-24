@@ -1,0 +1,24 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::core::dispose as release;
+            type FlatFlag = { head: string; flag: bool; }
+            implement release(value: FlatFlag): void { dispose(value.flag); }
+            function flatFlag(value: FlatFlag): void { }
+            type GroupedFlag = { head: string; flag: bool; }
+            implement release(value: GroupedFlag): void { dispose((value.flag)); }
+            function groupedFlag(value: GroupedFlag): void { }
+            type Parcel = { text: string; }
+            function projected(parcel: Parcel): void { dispose(parcel.text); }
+            function local(): void { let parcel = Parcel { text: "owned" }; dispose(parcel.text); }
+        

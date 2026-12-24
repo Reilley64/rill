@@ -1,0 +1,89 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function choose(flag: bool, value: &[bool, string], fallback: &string): &string {
+                let [_, text] = value;
+                if (flag) { return text; }
+                return fallback;
+            }
+            function nestedChoice(value: &[[bool, string], bool], flag: bool, fallback: &string): &string {
+                let [[_, text], _] = value;
+                if (flag) { return text; }
+                return fallback;
+            }
+            function forward(value: &[[bool, string], bool], flag: bool, fallback: &string): &string {
+                return nestedChoice(value, flag, fallback);
+            }
+            function view(value: &mut [bool, string], fallback: &string): &string {
+                let [_, text] = &mut *value;
+                return &*text;
+            }
+            function reversed(fallback: &string, value: &mut [bool, string]): &string {
+                let [_, text] = &mut *value;
+                return &*text;
+            }
+            function scalar(flag: bool, value: &mut [bool, string], fallback: &string): bool {
+                let [bit, _] = &mut *value;
+                return bit;
+            }
+            function resumes(seed: [bool, string], fallback: string, flag: bool): bool {
+                let mut owner = seed;
+                let bit = scalar(flag, &mut owner, &fallback);
+                owner[1] = "staged";
+                let text = choose(flag, &owner, &fallback);
+                let _ = text;
+                owner[1] = "replaced";
+                dispose(fallback);
+                return bit;
+            }
+            function keepsTuple(seed: [bool, string], fallback: &string): void {
+                let mut owner = seed;
+                let text = choose(false, &owner, fallback);
+                owner[1] = "blocked";
+                let _ = text;
+            }
+            function keepsFallback(seed: [bool, string], fallback: string): void {
+                let mut owner = seed;
+                let text = view(&mut owner, &fallback);
+                dispose(fallback);
+                let _ = text;
+            }
+            function escapedFallback(value: &mut [bool, string]): &string {
+                let fallback = "local";
+                return view(value, &fallback);
+            }
+            function keepsExclusive(seed: [bool, string], fallback: &string): bool {
+                let mut owner = seed;
+                let text = view(&mut owner, fallback);
+                let bit = owner[0];
+                let _ = text;
+                return bit;
+            }
+            function laterShared(seed: [bool, string]): void {
+                let mut owner = seed;
+                let _ = view(&mut owner, &owner[1]);
+            }
+            function laterExclusive(seed: [bool, string]): void {
+                let mut owner = seed;
+                let _ = reversed(&owner[1], &mut owner);
+            }
+            function bad(value: &[bool, string], fallback: &string): &string {
+                let local = "local";
+                return &local;
+            }
+            function reachedBad(value: &[bool, string], fallback: &string): &string { return bad(value, fallback); }
+            function mutableExtra(value: &[bool, string], extra: &mut bool): bool { return false; }
+            function unsupportedMutable(value: &[bool, string], extra: &mut bool): bool { return mutableExtra(value, extra); }
+            function secondTuple(value: &[bool, string], other: [bool, bool]): bool { return false; }
+            function unsupportedSecond(value: &[bool, string], other: [bool, bool]): bool { return secondTuple(value, other); }
+        

@@ -1,0 +1,110 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function view(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): &string {
+                let [[_, member], _] = &mut *first;
+                return &*member;
+            }
+            function scalar(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): bool {
+                let [[bit, _], _] = &mut *second;
+                return bit;
+            }
+            function touch(view: &string): void {}
+            function direct(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): &string {
+                return view((first), second);
+            }
+            function piped(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): &string {
+                return second |> view((first), _);
+            }
+            function releases(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): bool {
+                let bit = scalar(first, second);
+                let output = second |> view(first, _);
+                touch(output);
+                let movedFirst = first;
+                let movedSecond = second;
+                return bit;
+            }
+            function directOverlap(parent: &mut [[bool, string], i32]): &string {
+                return view((parent), parent);
+            }
+            function pipeOverlap(parent: &mut [[bool, string], i32]): &string {
+                return parent |> view((parent), _);
+            }
+            function firstSuspended(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): void {
+                let output = view(first, second);
+                let observer = &first;
+                touch(output);
+            }
+            function secondSuspended(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): void {
+                let output = view(first, second);
+                let copied = output;
+                let observer = &second;
+                touch(copied);
+            }
+            function mixed(first: &mut [[bool, string], i32], other: &[bool, string]): &string {
+                let [[_, member], _] = &mut *first;
+                return &*member;
+            }
+            function mixedIncoming(first: &mut [[bool, string], i32], other: &[bool, string]): &string {
+                return first |> mixed(other);
+            }
+            function escapeOther(first: &mut [[bool, string], i32]): &string {
+                let owner: [bool, string] = [true, "local"];
+                return first |> mixed(&owner);
+            }
+            function alias(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): &string {
+                let local = first;
+                return second |> view(local, _);
+            }
+            function secondAlias(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): &string {
+                let local = second;
+                return view(first, local);
+            }
+            function mixedLast(other: &[bool, string], first: &mut [[bool, string], i32]): &string {
+                return mixed(first, other);
+            }
+            function scalarLast(other: &[bool, string], first: &mut [[bool, string], i32]): bool {
+                let [[bit, _], _] = &mut *first;
+                return bit;
+            }
+            function expiresOther(first: &mut [[bool, string], i32], fallback: &string): void {
+                let mut output = fallback;
+                { let owner: [bool, string] = [true, "local"]; output = first |> mixedLast(&owner, _); }
+                touch(output);
+            }
+            function releasesOther(first: &mut [[bool, string], i32]): bool {
+                let mut bit = false;
+                { let owner: [bool, string] = [true, "local"]; bit = first |> scalarLast(&owner, _); }
+                let moved = first;
+                return bit;
+            }
+            function asNN(first: &mut [[bool], i32], second: &mut [[bool], i32]): bool { return true; }
+            function asWN(first: &mut [[bool, i32, bool], i32], second: &mut [[bool], i32]): bool { return true; }
+            function asNW(first: &mut [[bool], i32], second: &mut [[bool, i32, bool], i32]): bool { return true; }
+            function asWW(first: &mut [[bool, i32, bool], i32], second: &mut [[bool, i32, bool], i32]): bool { return true; }
+            function directNN(first: &mut [[bool], i32], second: &mut [[bool], i32]): bool { return asNN(first, second); }
+            function directWN(first: &mut [[bool, i32, bool], i32], second: &mut [[bool], i32]): bool { return asWN(first, second); }
+            function directNW(first: &mut [[bool], i32], second: &mut [[bool, i32, bool], i32]): bool { return asNW(first, second); }
+            function directWW(first: &mut [[bool, i32, bool], i32], second: &mut [[bool, i32, bool], i32]): bool { return asWW(first, second); }
+            function pipeNN(first: &mut [[bool], i32], second: &mut [[bool], i32]): bool { return second |> asNN(first, _); }
+            function pipeWN(first: &mut [[bool, i32, bool], i32], second: &mut [[bool], i32]): bool { return second |> asWN(first, _); }
+            function pipeNW(first: &mut [[bool], i32], second: &mut [[bool, i32, bool], i32]): bool { return second |> asNW(first, _); }
+            function pipeWW(first: &mut [[bool, i32, bool], i32], second: &mut [[bool, i32, bool], i32]): bool { return second |> asWW(first, _); }
+            function bad(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): &string {
+                let owner = "local";
+                return &owner;
+            }
+            function reachedBad(first: &mut [[bool, string], i32], second: &mut [[bool, string], i32]): &string {
+                return second |> bad(first, _);
+            }
+        

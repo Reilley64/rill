@@ -1,0 +1,48 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function clear(seed: bool): bool {
+                let mut flag = seed;
+                let job: mut () => &mut bool = () => &mut flag;
+                let held: once () => &mut bool = job;
+                let other = held;
+                let _ = other;
+                flag = true;
+                return flag;
+            }
+            function writeLive(seed: bool): void {
+                let mut flag = seed;
+                let job: mut () => &mut bool = () => &mut flag;
+                let held: once () => &mut bool = job;
+                let other = held;
+                flag = true;
+                let _ = other;
+            }
+            function readLive(seed: bool): bool {
+                let mut flag = seed;
+                let job: mut () => &mut bool = () => &mut flag;
+                let held: once () => &mut bool = job;
+                let other = held;
+                let observed = flag;
+                let _ = other;
+                return observed;
+            }
+            function reuse(seed: bool): void {
+                let mut flag = seed;
+                let job: mut () => &mut bool = () => &mut flag;
+                let held: once () => &mut bool = job;
+                let other = held;
+                let _ = held;
+                let _ = other;
+            }
+        

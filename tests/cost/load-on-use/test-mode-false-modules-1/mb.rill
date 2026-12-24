@@ -1,0 +1,1 @@
+export function mb(): i32 { return 1i32; }

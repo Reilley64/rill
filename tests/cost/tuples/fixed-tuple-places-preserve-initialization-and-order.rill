@@ -1,0 +1,65 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function split(flag: bool, value: [string, string, string]): string {
+                if (flag) { let taken = value[0]; }
+                return value[1];
+            }
+            function usedAfterJoin(flag: bool, value: [string, string]): string {
+                if (flag) { let taken = value[0]; }
+                return value[0];
+            }
+            function wholeAfterJoin(flag: bool, value: [string, string]): [string, string] {
+                if (flag) { let taken = value[0]; }
+                return value;
+            }
+            function construct(first: string, second: string): void {
+                let pair: [string, string] = [first, second];
+            }
+            function restore(seed: [string, string]): string {
+                let mut pair = seed;
+                let taken = pair[0];
+                pair[0] = "new";
+                return taken;
+            }
+            function replace(seed: [string, string], new: string): void {
+                let mut pair = seed;
+                pair[0] = new;
+            }
+            function forward(value: [&bool, string]): &bool { return value[0]; }
+            function forwardCall(value: [&bool, string]): &bool { return forward(value); }
+            function forwardLocal(p: bool): &bool {
+                let value: [&bool, string] = [&p, "tag"];
+                return forward(value);
+            }
+            function pass(value: [string, string, string]): [string, string, string] { return value; }
+            function temporary(value: [string, string, string]): string { return pass(value)[1]; }
+            function bindTemporary(value: [string, string, string]): string {
+                let selected = pass(value)[0x1];
+                return selected;
+            }
+            function assignTemporary(value: [string, string, string], old: string): string {
+                let mut selected = old;
+                selected = pass(value)[1];
+                return selected;
+            }
+            function carry(p: &bool): [&bool, string] { return [p, "owned"]; }
+            function carrier(p: &bool): &bool { return carry(p)[0]; }
+            function carrierLocal(p: bool): &bool { return carry(&p)[0]; }
+            function wholeLoan(value: [string, string]): string {
+                let all = &value;
+                let selected = value[1];
+                let _ = all;
+                return selected;
+            }
+        

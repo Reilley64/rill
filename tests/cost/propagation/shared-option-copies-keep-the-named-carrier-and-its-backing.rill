@@ -1,0 +1,34 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        function make(view: &string): Option<&string> { return Option.Some(view); }
+        function producer(view: &string): Option<&string> { return make(view); }
+        function reuse(input: Option<&string>): Option<&string> {
+            let view = input?; return input;
+        }
+        function grouped(input: Option<&string>): Option<&string> {
+            let view = (((((((input)))))))?; return input;
+        }
+        function live(local: string): Option<bool> {
+            let input: Option<&string> = Option.Some(&local);
+            let _ = input?; dispose(local); let _ = input?; return Option.Some(true);
+        }
+        function beforeTake(local: string): Option<bool> {
+            let input: Option<&string> = Option.Some(&local);
+            let other = input; dispose(local); let _ = other?; return Option.Some(true);
+        }
+        function unused(local: string): Option<bool> {
+            let input: Option<&string> = Option.Some(&local);
+            dispose(local); return Option.Some(true);
+        }
+    

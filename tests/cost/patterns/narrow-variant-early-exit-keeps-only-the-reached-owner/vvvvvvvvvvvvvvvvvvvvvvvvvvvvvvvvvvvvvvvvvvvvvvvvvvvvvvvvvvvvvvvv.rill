@@ -1,0 +1,9 @@
+
+                export function ready(): bool { return true; }
+                enum Parcel { Empty, Text(string) }
+                function branch(input: Parcel.Text, early: bool): bool {
+                    if (early) { return true; }
+                    let Parcel.Text(text) = input;
+                    return false;
+                }
+            

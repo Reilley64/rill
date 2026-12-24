@@ -1,0 +1,108 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+import std::core::dispose as release;
+type Entry = { take: string; keep: string; }
+type Mixed = { take: string; count: i32; }
+type Custom = { take: string; keep: string; }
+implement release(value: Custom): void { dispose(value.keep); dispose(value.take); }
+function onBreak(a: string, b: string, c: string, d: string): void {
+    for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+        dispose(item.take);
+        break;
+    }
+}
+function onPostfix(a: string, b: string, c: string, d: string, gate: Option<bool>): Option<bool> {
+    for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+        dispose(item.take);
+        let success = gate?;
+        return Option.Some(success);
+    }
+    return Option.Some(false);
+}
+function grouped(a: string, b: string, c: string, d: string): void {
+    for (let (item) of [Entry{take: a, keep: b}, (Entry{take: c, keep: d})]) {
+        dispose((item.take));
+        break;
+    }
+}
+function dead(a: string, b: string, c: string, d: string): void {
+    return;
+    for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+        break;
+    }
+}
+function constantDeadBranch(a: string, b: string, c: string, d: string): void {
+    if (false) {
+        for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+            break;
+        }
+    }
+}
+function scoped(a: string, b: string, c: string, d: string): void {
+    {
+        for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+            dispose(item.take);
+            break;
+        }
+    }
+}
+function wrapped(flag: bool, a: string, b: string, c: string, d: string): void {
+    while (flag) {
+        for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+            dispose(item.take);
+            break;
+        }
+        break;
+    }
+}
+function whole(a: string, b: string, c: string, d: string): void {
+    for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+        break;
+    }
+}
+function exhausted(a: string, b: string, c: string, d: string): void {
+    for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+        dispose(item.keep);
+    }
+}
+function reused(a: string, b: string, c: string, d: string): void {
+    for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+        dispose(item.take);
+        dispose(item.take);
+        break;
+    }
+}
+function movedSource(a: string, b: string, c: string, d: string): void {
+    for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}]) {
+        break;
+    }
+    dispose(a);
+}
+function mixed(a: string, c: string): void {
+    for (let item of [Mixed{take: a, count: 1i32}, Mixed{take: c, count: 2i32}]) {
+        dispose(item.take);
+        break;
+    }
+}
+function custom(a: string, b: string, c: string, d: string): void {
+    for (let item of [Custom{take: a, keep: b}, Custom{take: c, keep: d}]) {
+        break;
+    }
+}
+function textLiteral(a: string, b: string): void {
+    for (let item of [a, b]) {
+        dispose(item);
+        break;
+    }
+}

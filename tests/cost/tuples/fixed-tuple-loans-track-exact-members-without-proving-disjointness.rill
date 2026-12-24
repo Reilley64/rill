@@ -1,0 +1,123 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function shared(value: [bool, bool, string]): bool {
+                let first = &value[0];
+                let second = &value[0x1];
+                let _ = *first;
+                return *second;
+            }
+            function afterMove(value: [string, bool, string]): bool {
+                let taken = value[0];
+                let selected = &value[1];
+                return *selected;
+            }
+            function moved(value: [string, bool]): void {
+                let taken = value[0];
+                let view = &value[0];
+                let _ = view;
+            }
+            function exclusive(seed: [bool, bool]): bool {
+                let mut value = seed;
+                let first = &mut value[0];
+                let second = &value[1];
+                let _ = *first;
+                return *second;
+            }
+            function distinct(left: [bool, bool], right: [bool, bool]): bool {
+                let mut a = left;
+                let mut b = right;
+                let first = &mut a[0];
+                let second = &mut b[0];
+                let _ = *first;
+                return *second;
+            }
+            function writeWhileShared(seed: [bool, bool]): bool {
+                let mut value = seed;
+                let first = &value[0];
+                value[1] = true;
+                return *first;
+            }
+            function readWhileExclusive(seed: [bool, bool]): bool {
+                let mut value = seed;
+                let first = &mut value[0];
+                let second = value[1];
+                let _ = *first;
+                return second;
+            }
+            function moveWhileShared(value: [bool, string]): string {
+                let first = &value[0];
+                let carried = first;
+                let second = value[1];
+                let _ = *carried;
+                return second;
+            }
+            function lastUse(seed: [bool, bool]): bool {
+                let mut value = seed;
+                let first = &mut value[0];
+                let _ = *first;
+                value[1] = true;
+                return value[1];
+            }
+            function expires(flag: bool, seed: &bool): bool {
+                let mut held = seed;
+                if (flag) { let pair: [bool, bool] = [false, true]; held = &pair[0]; }
+                return *held;
+            }
+            function ends(flag: bool, seed: &bool): void {
+                let mut held = seed;
+                if (flag) {
+                    let pair: [bool, bool] = [false, true];
+                    held = &pair[0];
+                    let _ = *held;
+                }
+            }
+            function escape(value: [bool, bool]): &bool { return &value[0]; }
+            function descriptorSlot(value: [&bool, bool]): &&bool { return &value[0]; }
+            function borrowedTuple(value: &[bool, bool]): &bool { return &value[0]; }
+            function nested(value: [[bool, bool], bool]): &bool { return &value[0][1]; }
+            function groupedCycle(seed: &bool): void {
+                let mut a: [bool, &bool] = [false, seed];
+                let mut b: [bool, &bool] = [true, seed];
+                a[1] = &b[0];
+                b[1] = &a[0];
+            }
+            function oneWay(seed: &bool): void {
+                let mut a: [bool, &bool] = [false, seed];
+                let b: [bool, &bool] = [true, seed];
+                a[1] = &b[0];
+            }
+            function liveCycle(seed: &bool, flag: bool): bool {
+                let mut held = seed;
+                if (flag) {
+                    let mut a: [bool, &bool] = [false, seed];
+                    let mut b: [bool, &bool] = [true, seed];
+                    a[1] = &b[0];
+                    b[1] = &a[0];
+                    held = &a[0x0];
+                }
+                return *held;
+            }
+            function incompatibleOrder(seed: &bool): void {
+                let mut a: [&bool, bool] = [seed, false];
+                let mut b: [&bool, bool] = [seed, true];
+                a[0] = &b[1];
+                b[0] = &a[1];
+            }
+            function observableCycle(seed: &bool, first: string, second: string): void {
+                let mut a: [bool, &bool, string] = [false, seed, first];
+                let mut b: [bool, &bool, string] = [true, seed, second];
+                a[1] = &b[0];
+                b[1] = &a[0];
+            }
+        

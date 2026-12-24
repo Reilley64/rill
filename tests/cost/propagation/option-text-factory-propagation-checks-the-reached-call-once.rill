@@ -1,0 +1,62 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(owner: string): string { return owner; }
+            function after(bit: bool): bool { return bit; }
+            function choose(flag: bool): bool { return flag; }
+            function make(flag: bool, owner: string): Option<string> {
+                if (flag) { return Option<string>.Some(owner); }
+                return Option<string>.None;
+            }
+            function makeSome(owner: string): Option<string>.Some { return Option<string>.Some(owner); }
+            function makeNone(owner: string): Option<string>.None { dispose(owner); return Option<string>.None; }
+            function named(flag: bool, owner: string, later: string): Option<bool> {
+                let output = ( ( ( (make(choose(flag), stage(owner))) ) ) )?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function flat(flag: bool, owner: string, later: string): Option<bool> {
+                let output = make(choose(flag), stage(owner))?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function ordinary(owner: string): bool {
+                let _ = makeSome(owner);
+                return true;
+            }
+            function discarded(owner: string): Option<bool> {
+                makeSome(owner)?;
+                return Option.Some(after(true));
+            }
+            function empty(owner: string, later: string): Option<bool> {
+                let _ = makeNone(owner)?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function invalid(owner: string): Option<string>.None {
+                dispose(owner); dispose(owner); return Option<string>.None;
+            }
+            function reached(owner: string): Option<bool> {
+                let _ = invalid(owner)?;
+                return Option.Some(true);
+            }
+            function borrowedFactory(owner: &string): Option<string> { return Option<string>.None; }
+            function excluded(owner: string): Option<bool> {
+                let _ = borrowedFactory(&owner)?;
+                return Option.Some(true);
+            }
+            function embedded(flag: Option<bool>, owner: string): Option<bool> {
+                let _ = make(flag?, owner)?;
+                return Option.Some(true);
+            }
+        

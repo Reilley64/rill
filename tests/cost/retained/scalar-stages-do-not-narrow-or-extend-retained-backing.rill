@@ -1,0 +1,56 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function scalar(flag: &mut bool): bool { return *flag; }
+            function pair(first: &mut bool, choose: bool, slot: &mut &bool, second: &mut bool): void {
+                if (choose) { *slot = &*first; return; }
+            }
+            function piped(seed: &bool, unused: &mut bool): bool {
+                let mut flag = true;
+                let mut marker = false;
+                let access = &mut flag;
+                let mut out = seed;
+                scalar(&mut marker) |> pair(access, _, &mut out, unused);
+                marker = true;
+                let snapshot = *out;
+                let resumed = *unused;
+                return snapshot;
+            }
+            function forwarded(slot: &mut &bool, first: &mut bool, second: &mut bool, choose: bool): void {
+                let out = slot;
+                pair(first, choose, out, (second));
+            }
+            function keepsUnused(seed: &bool, first: &mut bool, unused: &mut bool): bool {
+                let mut out = seed;
+                pair(first, false, &mut out, unused);
+                let early = *unused;
+                return *out;
+            }
+            function keepsOld(first: &mut bool, unused: &mut bool): bool {
+                let mut old = true;
+                let prior = &mut old;
+                let mut out = &*prior;
+                pair(first, true, &mut out, unused);
+                let early = *prior;
+                return *out;
+            }
+            function overlap(slot: &mut &bool, first: &mut bool, unused: &mut bool): void {
+                pair(first, scalar(first), slot, unused);
+            }
+            function unproved(slot: &mut &bool, src: &mut bool, one: bool, two: bool): void {
+                *slot = &*src;
+            }
+            function reachesUnproved(slot: &mut &bool, src: &mut bool): void {
+                unproved(slot, src, false, true);
+            }
+        

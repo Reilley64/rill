@@ -1,0 +1,1 @@
+import std::convert::from; type Target = {}; type Pair<A, B> = { a: A; b: B }; implement<T> from<Target>(value: Pair<bool, T>): Target { return Target {}; } implement<T> from<Target>(value: Pair<T, bool>): Target { return Target {}; } function f(v: Pair<bool, bool>): Target { return from<Target>(v); }

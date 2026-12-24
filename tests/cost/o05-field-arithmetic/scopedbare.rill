@@ -1,0 +1,37 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function scopedBare(gate: bool): i32 {
+  if (gate) { return 1i32 + 2i32; }
+  return 0i32;
+}
+function scopedLocalLeft(a: i32, gate: bool): i32 {
+  if (gate) { return a + 2i32; }
+  return a;
+}
+function scopedLocalRight(a: i32, gate: bool): i32 {
+  if (gate) { return 1i32 + a; }
+  return a;
+}
+function loopBare(again: bool): i32 {
+  while (again) { return 1i32 + 2i32; }
+  return 0i32;
+}
+function loopLocalLeft(a: i32, again: bool): i32 {
+  while (again) { return a + 2i32; }
+  return a;
+}
+function loopLocalRight(a: i32, again: bool): i32 {
+  while (again) { return 1i32 + a; }
+  return a;
+}

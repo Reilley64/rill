@@ -1,0 +1,28 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        import std::result::Err as fail;
+        function checkpoint(): void {}
+        function deliverErr(): Result<bool, i32> {
+            let value: Result<bool, i32> = fail<bool, i32>(7i32);
+            let staged = value;
+            checkpoint();
+            return staged;
+        }
+        function deliverOk(): Result<bool, i32> {
+            let value: Result<bool, i32> = Result.Ok(true);
+            let staged = value;
+            checkpoint();
+            return staged;
+        }
+    

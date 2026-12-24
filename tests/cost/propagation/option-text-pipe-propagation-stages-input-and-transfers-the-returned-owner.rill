@@ -1,0 +1,73 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(owner: string): string { return owner; }
+            function choose(flag: bool): bool { return flag; }
+            function after(bit: bool): bool { return bit; }
+            function make(flag: bool, owner: string): Option<string> {
+                if (flag) { return Option<string>.Some(owner); }
+                return Option<string>.None;
+            }
+            function makeSome(flag: bool, owner: string): Option<string>.Some { return Option<string>.Some(owner); }
+            function makeNone(owner: string): Option<string>.None { dispose(owner); return Option<string>.None; }
+            function named(owner: string, flag: bool, later: string): Option<bool> {
+                let output = stage(owner) |> make(choose(flag), _)?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function grouped(owner: string, flag: bool, later: string): Option<bool> {
+                let output = (((((stage(owner)))))) |> make(choose(flag), _)?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function absent(owner: string, later: string): Option<bool> {
+                let _ = stage(owner) |> makeNone?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function combined(flag: Option<bool>, owner: string, later: string): Option<bool> {
+                (flag?) |> makeSome(stage(owner))?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function terminal(flag: Option<bool>.None, owner: string): Option<bool> {
+                let _ = (flag?) |> makeSome(stage(owner))?;
+                return Option.Some(true);
+            }
+            function keep(flag: bool, owner: string): bool { dispose(owner); return flag; }
+            function terminalScalar(flag: Option<bool>.None, owner: string): Option<bool> {
+                let _ = (flag?) |> keep(stage(owner));
+                return Option.Some(true);
+            }
+            function writtenFailure(owner: string, flag: Option<bool>.None): Option<bool> {
+                let _ = stage(owner) |> invalid(flag?, _)?;
+                return Option.Some(true);
+            }
+            function invalid(flag: bool, owner: string): Option<string>.None {
+                dispose(owner); dispose(owner); return Option<string>.None;
+            }
+            function reached(owner: string): Option<bool> {
+                let _ = owner |> invalid(true, _)?;
+                return Option.Some(true);
+            }
+            function written(owner: string, flag: Option<bool>, later: string): Option<bool> {
+                let output = stage(owner) |> make(flag?, _)?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function composite(input: Option<bool>, owner: string): Option<string> { return Option<string>.Some(owner); }
+            function excluded(input: Option<bool>, owner: string): Option<bool> {
+                let _ = input |> composite(owner)?;
+                return Option.Some(true);
+            }
+        

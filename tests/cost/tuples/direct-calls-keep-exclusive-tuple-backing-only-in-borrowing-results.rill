@@ -1,0 +1,193 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function project(parent: &mut [bool, string]): &mut string {
+                let [_, view] = &mut *parent;
+                return view;
+            }
+            function snapshot(parent: &mut [bool, string]): bool {
+                let [bit, _] = &mut *parent;
+                return bit;
+            }
+            function projectShared(parent: &mut [bool, string]): &string {
+                let [_, view] = &mut *parent;
+                return &*view;
+            }
+            function touch(view: &mut string): void {}
+            function resumes(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let bit = snapshot(parent);
+                let view = project(parent);
+                touch(view);
+                let _ = parent;
+                owner[1] = "new";
+                return bit;
+            }
+            function freshResumes(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let view = project(&mut owner);
+                touch(view);
+                owner[1] = "new";
+                return owner[0];
+            }
+            function inspect(parent: &mut [bool, string]): void {}
+            function literalOwner(): bool {
+                let mut owner: [bool, string] = [false, "initial"];
+                let bit = snapshot(&mut owner);
+                inspect(&mut owner);
+                owner[1] = "new";
+                return bit;
+            }
+            function literalNamed(): bool {
+                let mut owner: [bool, string] = [false, "initial"];
+                let parent = &mut owner;
+                let bit = snapshot(parent);
+                let _ = parent;
+                owner[1] = "new";
+                return bit;
+            }
+            function sharedStillExclusive(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let view = projectShared(&mut owner);
+                let bit = owner[0];
+                let _ = view;
+                return bit;
+            }
+            function liveFresh(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let view = project(&mut owner);
+                let bit = owner[0];
+                touch(view);
+                return bit;
+            }
+            function suspended(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let view = project(parent);
+                let bit = snapshot((parent));
+                touch(view);
+                return bit;
+            }
+            function escapes(seed: [bool, string]): &mut string {
+                let mut owner = seed;
+                return project(&mut owner);
+            }
+            function expires(seed: [bool, string], fallback: &mut string, branch: bool): void {
+                let mut out = fallback;
+                if (branch) { let mut owner = seed; out = project(&mut owner); }
+                touch(out);
+            }
+            function bad(parent: &mut [bool, string]): &mut string {
+                let mut local: [bool, string] = [false, "local"];
+                let [_, escaped] = &mut local;
+                return escaped;
+            }
+            function reachedBad(seed: [bool, string]): void {
+                let mut owner = seed;
+                let _ = bad(&mut owner);
+            }
+            function containsReference(parent: &mut [&bool, string]): bool { return true; }
+            function unsupportedContents(seed: [&bool, string]): bool {
+                let mut owner = seed;
+                return containsReference(&mut owner);
+            }
+            function compoundResult(parent: &mut [bool, string]): [bool, bool] { return [true, false]; }
+            function unsupportedResult(seed: [bool, string]): [bool, bool] {
+                let mut owner = seed;
+                return compoundResult(&mut owner);
+            }
+            function explicitSnapshot(): bool {
+                let mut owner: [bool, string] = [true, "initial"];
+                let parent = &mut owner;
+                let bit = snapshot(&mut *(parent));
+                let _ = parent;
+                owner[1] = "new";
+                return bit;
+            }
+            function explicitChain(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let child = (&mut *parent);
+                let view = project(&mut *child);
+                touch(view);
+                let _ = child;
+                let _ = parent;
+                owner[1] = "new";
+                return owner[0];
+            }
+            function explicitSuspended(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let view = project(&mut *parent);
+                let bit = snapshot(&mut *(parent));
+                touch(view);
+                return bit;
+            }
+            function explicitOwner(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let child = &mut *parent;
+                let view = project(&mut *child);
+                let bit = owner[0];
+                touch(view);
+                return bit;
+            }
+            function parentStillSuspended(seed: [bool, string], fallback: &mut string): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let mut view = fallback;
+                { let child = &mut *parent; view = project(&mut *child); }
+                let bit = snapshot(parent);
+                touch(view);
+                return bit;
+            }
+            function parentSlotEnds(seed: [bool, string], fallback: &mut string): bool {
+                let mut owner = seed;
+                let mut view = fallback;
+                { let parent = &mut owner; view = project(&mut *parent); }
+                let bit = owner[0];
+                touch(view);
+                return bit;
+            }
+            function explicitSharedResult(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let view = projectShared(&mut *parent);
+                let bit = snapshot(parent);
+                let _ = view;
+                return bit;
+            }
+            function movedDescriptor(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let moved = parent;
+                return snapshot(&mut *parent);
+            }
+            function escapedDescriptor(seed: [bool, string]): &mut [bool, string] {
+                let mut owner = seed;
+                let parent = &mut owner;
+                return &mut *parent;
+            }
+            function unsupportedIndirect(parent: &mut &mut [bool, string]): bool {
+                return snapshot(&mut **parent);
+            }
+            function unsupportedReborrowContents(parent: &mut [&bool, string]): void {
+                let child = &mut *parent;
+                let _ = child;
+            }
+            function unsupportedSharedReborrow(parent: &mut [bool, string]): void {
+                let child = &*parent;
+                let _ = child;
+            }
+        

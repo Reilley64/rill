@@ -1,0 +1,30 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Own2 = { v: i32; r: &i32 };
+function keep(o: Own2): &i32 { return o.r; }
+function p1WriteAfterCopy(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let g = h; h.v = 3i32; return *g.r;
+}
+function p2ReplaceAfterCopy(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let g = h; h = Own2 { v: 9i32, r: &e }; return *g.r;
+}
+function p6WriteAfterCallCopy(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let p = keep(h); h.v = 3i32; return *p;
+}
+function p18InnerScopeDies(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let mut g = Own2 { v: 0i32, r: &e }; { let mut h2 = Own2 { v: 1i32, r: &e }; h2.r = &h2.v; g = h2; } return *g.r;
+}
+function writeWhileMemberLive(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; h.v = 2i32; let n = *h.r; return n;
+}
