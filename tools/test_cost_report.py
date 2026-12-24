@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cost
 import cost_report
-from test_cost import FAKE_WORKER
+from test_cost import FAKE_WORKER, quiet_stdout
 
 COST_PY = Path(cost.__file__).read_text()
 
@@ -435,7 +435,8 @@ class CostReportMainTests(unittest.TestCase):
             "--base", self.base_rev, "--bin", str(self.worker), "--jobs", "1",
             "--out", str(self.root / "target" / "cost" / "report.md"), *extra,
         ]
-        return cost_report.main(argv, root=self.root)
+        with quiet_stdout():
+            return cost_report.main(argv, root=self.root)
 
     def test_the_base_is_measured_in_a_worktree_and_a_removed_program_is_named(self):
         self.base_rev = self.make_repo(measurement_in_base=False)

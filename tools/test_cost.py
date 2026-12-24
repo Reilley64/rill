@@ -1,4 +1,5 @@
 import collections
+import contextlib
 import os
 import time
 from pathlib import Path
@@ -8,6 +9,28 @@ import tempfile
 import unittest
 
 import cost
+
+
+@contextlib.contextmanager
+def quiet_stdout():
+    """Keep the cost tools' stdout out of the test log; the CI step runs them directly and needs
+    their reports there. Stderr stays visible, so a failing test still shows its assertion."""
+    sys.stdout.flush()
+    saved = os.dup(1)
+    try:
+        null = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(null, 1)
+            try:
+                yield
+            finally:
+                sys.stdout.flush()
+                os.dup2(saved, 1)
+        finally:
+            os.close(null)
+    finally:
+        os.close(saved)
+
 
 FAKE_WORKER = """#!{python}
 import os, sys, time
@@ -101,7 +124,8 @@ class CostDriverTests(unittest.TestCase):
 
     def run_driver(self, *args):
         argv = ["--bin", str(self.worker), *args]
-        return cost.main(argv, root=self.root)
+        with quiet_stdout():
+            return cost.main(argv, root=self.root)
 
     def test_shards_run_concurrently(self):
         self.empty_status()
@@ -125,7 +149,9 @@ class CostDriverTests(unittest.TestCase):
         self.addCleanup(os.chdir, previous)
         argv = ["--bin", str(self.worker), "--jobs", "1", "--corpus", "corpus",
                 "--out", "target/cost/cost.tsv"]
-        self.assertEqual(cost.main(argv, root=sandbox), 0)
+        with quiet_stdout():
+            status = cost.main(argv, root=sandbox)
+        self.assertEqual(status, 0)
         self.assertIn("rel.rill", (sandbox / "target" / "cost" / "cost.tsv").read_text())
         listing = (sandbox / "target" / "cost" / "shard-0.list").read_text().splitlines()
         self.assertTrue(listing)
