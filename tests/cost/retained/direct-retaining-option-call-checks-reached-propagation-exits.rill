@@ -1,0 +1,44 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function before(slot: &mut &bool, seed: &bool, gate: Option<bool>): Option<bool> {
+                let flag = true;
+                *slot = &flag;
+                *slot = seed;
+                let bit = gate?;
+                return Option.Some(bit);
+            }
+            function after(slot: &mut &bool, seed: &bool, gate: Option<bool>): Option<bool> {
+                let flag = true;
+                *slot = &flag;
+                let bit = gate?;
+                *slot = seed;
+                return Option.Some(bit);
+            }
+            function callerOK(slot: &mut &bool, seed: &bool, gate: Option<bool>): Option<bool> {
+                return before(slot, seed, gate);
+            }
+            function callerBad(slot: &mut &bool, seed: &bool, gate: Option<bool>): Option<bool> {
+                return after(slot, seed, gate);
+            }
+            function groupedDest(slot: &mut &bool, seed: &bool, gate: Option<bool>): Option<bool> {
+                return before((((((((slot))))))), seed, gate);
+            }
+            function knownSome(slot: &mut &bool, seed: &bool, gate: Option<bool>.Some): Option<bool> {
+                let flag = true;
+                *slot = &flag;
+                let bit = gate?;
+                *slot = seed;
+                return Option.Some(bit);
+            }
+        

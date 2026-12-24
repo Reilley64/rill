@@ -1,0 +1,15 @@
+
+        import std::{List, Result};
+        import std::bytes::Bytes;
+        import std::shared::Shared;
+        import std::mutex::LockGuard;
+        import std::channel::{Sender, Receiver};
+        import std::iter::{iterate, OwnedListIter};
+        import std::convert::into;
+        function unresolvedGuard(lock: LockGuard<Result<bool>.Ok>): void { dispose(lock); }
+        function unresolvedCounted(counted: Shared<Result<bool>.Ok>): void { dispose(counted); }
+        function unresolvedSender(tx: Sender<Result<bool>.Ok>): void { dispose(tx); }
+        function unresolvedReceiver(rx: Receiver<Result<bool>.Ok>): void { dispose(rx); }
+        function unresolvedList(items: List<Result<bool>.Ok>): void { dispose(items); }
+        function unresolvedIter(items: OwnedListIter<Result<bool>.Ok>): void { dispose(items); }
+        

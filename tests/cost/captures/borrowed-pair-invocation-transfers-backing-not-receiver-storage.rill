@@ -1,0 +1,53 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function external(view: &string, owner: string): &string {
+                let job: once () => [&string, string] = () => [view, owner];
+                let [saved, _] = job();
+                return saved;
+            }
+            function grouped(view: &string, owner: string): &string {
+                let job: once () => [&string, string] = () => [(view), owner];
+                let [saved, _] = job();
+                return saved;
+            }
+            function local(text: string, owner: string): &string {
+                let job: once () => [&string, string] = () => [&text, owner];
+                let [saved, _] = job();
+                return saved;
+            }
+            function carriedLocal(text: string, owner: string): &string {
+                let view = &text;
+                let job: once () => [&string, string] = () => [view, owner];
+                let [saved, _] = job();
+                return saved;
+            }
+            function live(text: string, owner: string): void {
+                let job: once () => [&string, string] = () => [&text, owner];
+                let [saved, _] = job();
+                dispose(text);
+                let _ = saved;
+            }
+            function dead(text: string, owner: string): void {
+                let job: once () => [&string, string] = () => [&text, owner];
+                let [saved, _] = job();
+                let _ = saved;
+                dispose(text);
+            }
+            function two(first: string, second: string): void {
+                let job: once () => [&string, &string] = () => [&first, &second];
+                let [saved, _] = job();
+                dispose(second);
+                let _ = saved;
+            }
+        

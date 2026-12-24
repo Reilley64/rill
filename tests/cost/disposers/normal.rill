@@ -1,0 +1,32 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::core::dispose as release;
+            type Note = { head: string; moved: string; tail: string; }
+            implement release(value: Note): void {
+                let saved = value.moved;
+            }
+            function normal(value: Note): void { }
+            function explicit(value: Note, later: string): void { release(value); }
+            function canonical(value: Note): void { dispose(value); }
+            function outside(value: Note): string { return value.moved; }
+            function outsideLocal(value: Note): void { let taken = value.head; }
+            type Reread = { text: string; other: string; }
+            implement release(value: Reread): void {
+                let taken = value.text;
+                let again = value.text;
+            }
+            function reread(value: Reread): void { }
+            type Manual = { first: string; second: string; }
+            implement release(value: Manual): void { dispose(value.second); }
+            function manual(value: Manual): void { }

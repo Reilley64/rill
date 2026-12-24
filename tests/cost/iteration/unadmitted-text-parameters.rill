@@ -1,0 +1,22 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        function works(xs: List<string>): void { for (let item of xs) { break; } }
+        function postfix(xs: List<string>, gate: Option<bool>): Option<bool> {
+            for (let item of xs) { let bit=gate?; return Option.Some(bit); } return Option.None;
+        }
+        function unused(xs: List<string>): void {}
+        function wildcard(xs: List<string>): void { for (let (_) of xs) { break; } }
+        function sibling(xs: List<string>, other: List<string>): void { for (let item of xs) { break; } }
+        function grouped(xs: List<string>): void { for (let (item) of ((xs))) { dispose(item); break; } }
+    

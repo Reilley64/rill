@@ -1,0 +1,45 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(value: string): string { return value; }
+            function useAll(x: string, a: bool, y: string, b: bool, z: string, c: bool): bool {
+                dispose(z); dispose(y); dispose(x); return c;
+            }
+            function never(x: string, a: bool, b: bool, y: string, c: bool, d: bool): bool {
+                dispose(x); dispose(x); dispose(y); return a;
+            }
+            function neverNarrow(x: string, a: bool, b: bool, y: string, c: bool): bool {
+                dispose(x); dispose(x); dispose(y); return a;
+            }
+            function three(x: string, first: Option<bool>, y: string, second: Option<bool>, z: string, third: Option<bool>): Option<bool> {
+                let bit = useAll(stage(x), first?, stage(y), second?, stage(z), third?);
+                return Option.Some(bit);
+            }
+            function stop(x: string, first: Option<bool>, second: Option<bool>.Some, y: string, third: Option<bool>.None, fourth: Option<bool>): Option<bool> {
+                let _ = never(stage(x), first?, second?, stage(y), third?, fourth?);
+                return Option.Some(true);
+            }
+            function stopNarrow(x: string, first: Option<bool>, second: Option<bool>.Some, y: string, third: Option<bool>.None, fourth: Option<bool>): Option<bool> {
+                let _ = neverNarrow(stage(x), first?, second?, stage(y), third?);
+                return Option.Some(true);
+            }
+            function reached(x: string, first: Option<bool>, second: Option<bool>, y: string, third: Option<bool>): Option<bool> {
+                let bit = neverNarrow(stage(x), first?, second?, stage(y), third?);
+                return Option.Some(bit);
+            }
+            function mixed(a: bool, b: bool, c: bool, d: bool, e: i32): bool { return a; }
+            function skippedWide(first: Option<bool>, stop: Option<bool>.None, skipped: Option<bool>): Option<bool> {
+                let _ = mixed(first?, stop?, skipped?, true, Option<i32>.Some(1i32)?);
+                return Option.Some(true);
+            }
+        

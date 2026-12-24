@@ -1,0 +1,44 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+    function runTwo<W, R>(jobs: W): R;
+    implement<F, G, A, B> runTwo<[F, G], [A, B]>(jobs: [F, G]): [A, B]
+    where callableOnce(F, [], A), callableOnce(G, [], B), sendable(F), sendable(G), sendable(A), sendable(B) {
+        return [jobs[0](), jobs[1]()];
+    }
+
+        import helper::work as join;
+        function sameRoot(input: List<i32>): [i32, i32] {
+            let numbers = input;
+            let [a, b] = runTwo([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+            dispose(numbers);
+            return [a, b];
+        }
+        function swapped(left: List<i32>, right: List<i32>): [i32, i32] {
+            let [a, b] = join([(() => { return (&right)[(1u64)]; }), () => (&left)[0u64]]);
+            return [a, b];
+        }
+        function conflicting(input: List<i32>): [i32, i32] {
+            let mut numbers = input;
+            let exclusive = &mut numbers;
+            let [a, b] = runTwo([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+            let later = exclusive;
+            return [a, b];
+        }
+        function unknown(input: List<i32>): [i32, i32] {
+            return runTwo([() => (&input)[0u64], () => 5i32]);
+        }
+        function deep(input: List<i32>): [i32, i32] {
+            return runTwo((((([((((() => (&input)[0u64])))), () => (&input)[1u64]])))));
+        }
+        

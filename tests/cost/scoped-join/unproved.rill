@@ -1,0 +1,38 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::routine::join as scoped;
+            type Bag = {}
+            implement dispose(bag: Bag): void { let values: List<i32> = [1i32]; dispose(values); }
+            function unproved(bag: Bag): [Result<bool, i32>, bool] {
+                return scoped([(): Result<bool, i32> => Result.Ok(true), () => false]);
+            }
+            function conflict(seed: bool, bag: Bag): [Result<bool, i32>, bool] {
+                let mut flag = seed;
+                let held = &mut flag;
+                let pair = scoped([() => Err<bool, i32>(7i32), () => flag]);
+                let keep = *held;
+                return pair;
+            }
+            function liveParentError(): [Result<bool, i32>, bool] {
+                let error = Err<bool, i32>(11i32);
+                let pair = scoped([(): Result<bool, i32> => Result.Ok(true), () => false]);
+                let _ = error;
+                return pair;
+            }
+            function retiredParentError(): [Result<bool, i32>, bool] {
+                let error = Err<bool, i32>(11i32);
+                let _ = error;
+                return scoped([(): Result<bool, i32> => Result.Ok(true), () => false]);
+            }
+        

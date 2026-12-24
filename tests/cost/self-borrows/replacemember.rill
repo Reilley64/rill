@@ -1,0 +1,65 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Pair = { x: &mut i32; y: &mut i32 };
+type Holder = { first: &mut i32; second: &i32 };
+function replaceMember(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut c = 3i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  holder.y = &mut c;
+  *holder.x += 1i32;
+  return 0i32;
+}
+function replaceNoUse(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut c = 3i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  holder.y = &mut c;
+  return 0i32;
+}
+function sameOwnerAgain(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  holder.y = &mut b;
+  *holder.y += 1i32;
+  return 0i32;
+}
+function sharedReplace(): i32 {
+  let mut a = 1i32;
+  let b = 2i32;
+  let c = 3i32;
+  let mut holder = Holder { first: &mut a, second: &b };
+  holder.second = &c;
+  *holder.first += 1i32;
+  return *holder.second;
+}
+function overlapThenUse(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  holder.y = &mut a;
+  *holder.x += 1i32;
+  return 0i32;
+}
+function localReferent(): i32 {
+  let mut a = 1i32;
+  let mut b = 2i32;
+  let mut holder = Pair { x: &mut a, y: &mut b };
+  if (true) { let mut c = 3i32; holder.y = &mut c; }
+  *holder.y += 1i32;
+  return 0i32;
+}

@@ -1,0 +1,63 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function view(first: &[bool, string]): &string {
+                let [_, text] = first;
+                return text;
+            }
+            function pick(first: &[bool, string], second: &mut [bool, string], flag: bool): &string {
+                return view(first);
+            }
+            function snapshot(first: &mut [bool, string], second: &mut [bool, string]): bool {
+                let [bit, _] = &mut *first;
+                return bit;
+            }
+            function bare(first: &[bool, string]): &string { return first |> view; }
+            function forward(first: &[bool, string], second: &mut [bool, string], flag: bool): &string {
+                return second |> pick(first, _, flag);
+            }
+            function conflict(seed: [bool, string]): void {
+                let mut owner = seed;
+                let _ = &mut owner |> pick(&owner, _, true);
+            }
+            function resumes(left: [bool, string], right: [bool, string]): bool {
+                let mut first = left;
+                let mut second = right;
+                let bit = &mut second |> snapshot(&mut first, _);
+                first[1] = "new";
+                second[1] = "new";
+                return bit;
+            }
+            function keepsInput(left: [bool, string], right: [bool, string]): void {
+                let first = left;
+                let mut second = right;
+                let text = &mut second |> pick(&first, _, true);
+                second[1] = "blocked";
+                let _ = text;
+            }
+            function escapes(first: &[bool, string], seed: [bool, string]): &string {
+                let mut second = seed;
+                return &mut second |> pick(first, _, true);
+            }
+            function bad(first: &[bool, string]): &string {
+                let local = "local";
+                return &local;
+            }
+            function reachedBad(first: &[bool, string]): &string { return first |> bad; }
+            function store(destination: &mut &bool, source: &bool, flag: bool): void { *destination = source; }
+            function retained(destination: &mut &bool, source: &bool): void { source |> store(destination, _, true); }
+            function owned(first: &[bool, string], second: [bool, string]): bool { return false; }
+            function ownedArgument(first: &[bool, string], second: [bool, string]): bool { return second |> owned(first, _); }
+            function ownedNested(value: [[bool, bool], bool]): bool { return false; }
+            function nestedArgument(): bool { return [[true, false], true] |> ownedNested; }
+        

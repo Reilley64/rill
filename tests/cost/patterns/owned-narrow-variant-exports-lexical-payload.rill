@@ -1,0 +1,25 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        enum Parcel { Text(string), Empty }
+        function keep(input: Parcel.Text): string { let Parcel.Text(text) = input; return text; }
+        function annotated(input: Parcel.Text): string { let Parcel.Text(text): Parcel.Text = input; return text; }
+        function discard(input: Parcel.Text, after: string): string { let Parcel.Text(_) = input; return after; }
+        function reuse(input: Parcel.Text): string { let Parcel.Text(first) = input; let Parcel.Text(second) = input; return second; }
+        function untouched(input: Parcel.Text): void {}
+        function bound(input: Parcel.Text, after: bool): bool { let Parcel.Text(text) = input; return after; }
+        enum ScalarParcel { Text(i32), Owned(string), Empty }
+        function copyTwice(input: ScalarParcel.Text): i32 { let ScalarParcel.Text(first) = input; let ScalarParcel.Text(second) = input; return second; }
+        function groupedSource(input: Parcel.Text): string { let Parcel.Text(text) = (((((((input))))))); return text; }
+        function groupedPattern(input: Parcel.Text): string { let (((Parcel.Text((((text))))))) = input; return text; }
+    

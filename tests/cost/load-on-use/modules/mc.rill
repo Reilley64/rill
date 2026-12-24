@@ -1,0 +1,1 @@
+export function mc(): i32 { return 1i32; }

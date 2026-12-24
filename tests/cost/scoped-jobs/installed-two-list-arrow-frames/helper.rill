@@ -1,0 +1,6 @@
+
+    export function work<W, R>(jobs: W): R;
+    implement<F, G, A, B> work<[F, G], [A, B]>(jobs: [F, G]): [A, B]
+    where callableOnce(F, [], A), callableOnce(G, [], B), sendable(F), sendable(G), sendable(A), sendable(B) {
+        return [jobs[0](), jobs[1]()];
+    }

@@ -1,0 +1,37 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function remember(slot: &mut &string, source: &string): void { }
+function clear(slot: &mut &string): void { }
+function joined(flag: bool, left: string, right: string, seed: &string): void {
+  let mut slot = seed;
+  if (flag) { remember(&mut slot, &left); } else { remember(&mut slot, &right); }
+  clear(&mut slot);
+  dispose(left);
+  let last = slot;
+}
+function loops(flag: bool, left: string, seed: &string): void {
+  let mut slot = seed;
+  while (flag) { remember(&mut slot, &left); continue; }
+  clear(&mut slot);
+  dispose(left);
+  let last = slot;
+}
+function released(flag: bool, left: string, right: string, seed: &string): void {
+  let mut slot = seed;
+  if (flag) { remember(&mut slot, &left); } else { remember(&mut slot, &right); }
+  clear(&mut slot);
+  let last = slot;
+  dispose(left);
+  dispose(right);
+}

@@ -1,0 +1,41 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::core::dispose as release;
+            type Inner = { text: string; }
+            type Nested = { head: string; child: Inner; moved: string; manual: string; tail: string; }
+            implement release(value: Nested): void {
+                let saved = value.moved;
+                dispose(value.manual);
+            }
+            function nested(value: Nested): void { }
+            type Leaf = { head: string; child: Inner; tail: string; }
+            implement release(value: Leaf): void { dispose(value.child.text); }
+            function leaf(value: Leaf): void { }
+            type Bare = { head: string; child: Inner; manual: string; }
+            implement release(value: Bare): void { dispose(value.manual); }
+            function bare(value: Bare): void { }
+            type Grouped = { head: string; child: Inner; manual: string; }
+            implement release(value: Grouped): void { dispose((value.manual)); }
+            function grouped(value: Grouped): void { }
+            type ConstantDead = { head: string; child: Inner; manual: string; }
+            implement release(value: ConstantDead): void { if (false) { dispose(value.manual); } }
+            function constantDead(value: ConstantDead): void { }
+            type Twice = { head: string; child: Inner; manual: string; }
+            implement release(value: Twice): void { dispose(value.manual); dispose(value.manual); }
+            function twice(value: Twice): void { }
+            function outside(value: Nested): void { dispose(value.manual); }
+            function explicit(value: Nested): void { release(value); }
+            function canonical(value: Nested): void { dispose(value); }
+            type Plain = { head: string; child: Inner; }
+            function ordinaryField(value: Plain): void { dispose(value.child.text); }

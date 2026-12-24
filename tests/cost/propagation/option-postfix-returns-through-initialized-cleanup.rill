@@ -1,0 +1,53 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function pass(value: Option<bool>): Option<bool> { return value; }
+            function paths(input: Option<bool>, flag: bool, first: string, second: string): Option<bool> {
+                let owner = first;
+                if (flag) { dispose(second); }
+                let value = pass(input)?;
+                dispose(owner);
+                return Option.Some(value);
+            }
+            function rejected(input: Option<bool>, owner: string): Option<bool> {
+                let transferred = owner;
+                let _ = input?;
+                dispose(owner);
+                return Option.Some(true);
+            }
+            function certainFailure(owner: string): Option<bool> {
+                let value = Option<bool>.None?;
+                dispose(owner);
+                return Option.Some(!value);
+            }
+            function certainSuccess(owner: string): Option<bool> {
+                let value = Option.Some(true)?;
+                dispose(owner);
+                return Option.Some(value);
+            }
+            function always(): Option<bool>.Some { return Option<bool>.Some(true); }
+            function groupedName(owner: string): Option<bool> {
+                let ((value)) = always()?;
+                dispose(owner);
+                return Option.Some(value);
+            }
+            function groupedDiscard(owner: string): Option<bool> {
+                let (_) = pass(Option<bool>.Some(true))?;
+                dispose(owner);
+                return Option.Some(true);
+            }
+            function widerPayload(input: Option<i32>): Option<bool> {
+                let _ = input?;
+                return Option.Some(true);
+            }
+        

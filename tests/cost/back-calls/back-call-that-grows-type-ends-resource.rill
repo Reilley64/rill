@@ -1,0 +1,4 @@
+import std::option::Option;
+        function f<T>(x: T, again: bool): void { k(x, again); }
+        function k<A>(a: A, again: bool): void { if (again) { f(Option.Some(a), false); } }
+        function start(): void { f(1i32, true); }

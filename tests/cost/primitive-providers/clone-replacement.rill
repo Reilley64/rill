@@ -1,0 +1,6 @@
+
+        import std::core::copy as clone;
+        implement clone(value: &i32): i32 { return *value; }
+        function replacement(value: &i32): i32 { return clone(value); }
+        function independent(value: &string): string { return clone(value); }
+    

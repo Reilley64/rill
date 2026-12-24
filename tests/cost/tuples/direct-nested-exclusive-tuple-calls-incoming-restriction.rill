@@ -1,0 +1,112 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function project(parent: &mut [[bool, string], [bool, i32]]): &mut string {
+                let [[_, view], _] = &mut *parent;
+                return view;
+            }
+            function readOnly(parent: &mut [[bool, string], [bool, i32]]): &string {
+                let [[_, view], _] = &mut *parent;
+                return &*view;
+            }
+            function snapshot(parent: &mut [[bool, string], [bool, i32]]): bool {
+                let [_, [bit, _]] = &mut *parent;
+                return bit;
+            }
+            function useShared(view: &string): void {}
+            function useExclusive(view: &mut string): void {}
+            function returns(parent: &mut [[bool, string], [bool, i32]]): &mut string {
+                return project((parent));
+            }
+            function resumes(parent: &mut [[bool, string], [bool, i32]]): bool {
+                let first = snapshot(parent);
+                let view = readOnly((parent));
+                useShared(view);
+                let bit = snapshot(parent);
+                let moved = parent;
+                return bit;
+            }
+            function sharedBlocked(parent: &mut [[bool, string], [bool, i32]]): bool {
+                let view = readOnly(parent);
+                let copied = view;
+                let bit = snapshot((parent));
+                useShared(copied);
+                return bit;
+            }
+            function observeBlocked(parent: &mut [[bool, string], [bool, i32]]): void {
+                let view = readOnly(parent);
+                let copied = view;
+                let observer = &(parent);
+                useShared(copied);
+            }
+            function observeAfter(parent: &mut [[bool, string], [bool, i32]]): void {
+                let view = readOnly(parent);
+                let copied = view;
+                useShared(copied);
+                let observer = &(parent);
+            }
+            function exclusiveBlocked(parent: &mut [[bool, string], [bool, i32]]): void {
+                let view = project(parent);
+                let movedView = view;
+                let moved = parent;
+                useExclusive(movedView);
+            }
+            function movedParent(parent: &mut [[bool, string], [bool, i32]]): bool {
+                let moved = parent;
+                return snapshot((parent));
+            }
+            function bad(parent: &mut [[bool, string], [bool, i32]]): &mut string {
+                let mut owner = "local";
+                return &mut owner;
+            }
+            function reachedBad(parent: &mut [[bool, string], [bool, i32]]): &mut string {
+                return bad(parent);
+            }
+            function explicit(parent: &mut [[bool, string], [bool, i32]]): bool {
+                return snapshot(&mut *parent);
+            }
+            function alias(parent: &mut [[bool, string], [bool, i32]]): bool {
+                let named = parent;
+                return snapshot(named);
+            }
+            function tupleResult(parent: &mut [[bool, string], [bool, i32]]): [bool, bool] { return [true, false]; }
+            function compound(parent: &mut [[bool, string], [bool, i32]]): [bool, bool] {
+                return tupleResult(parent);
+            }
+            function inputWithReference(parent: &mut [[bool, &string], i32]): bool { return true; }
+            function referenceLeaf(parent: &mut [[bool, &string], i32]): bool {
+                return inputWithReference(parent);
+            }
+            function thirdLevel(parent: &mut [[[bool, string]], i32]): bool { return true; }
+            function deeper(parent: &mut [[[bool, string]], i32]): bool {
+                return thirdLevel(parent);
+            }
+            function narrowStep(parent: &mut [[bool], i32]): bool { return true; }
+            function wideStep(parent: &mut [[bool, string, i32], i32]): bool { return true; }
+            function narrow(parent: &mut [[bool], i32]): bool { return narrowStep(parent); }
+            function wide(parent: &mut [[bool, string, i32], i32]): bool { return wideStep(parent); }
+            function narrowUnary(parent: &mut [[bool], i32]): bool { return parent |> narrowStep; }
+            function wideUnary(parent: &mut [[bool, string, i32], i32]): bool { return parent |> wideStep; }
+            function narrowPair(other: &[bool], parent: &mut [[bool], i32]): bool { return true; }
+            function widePair(other: &[bool], parent: &mut [[bool, string, i32], i32]): bool { return true; }
+            function narrowPipe(parent: &mut [[bool], i32], other: &[bool]): bool { return parent |> narrowPair(other, _); }
+            function widePipe(parent: &mut [[bool, string, i32], i32], other: &[bool]): bool { return parent |> widePair(other, _); }
+            function narrowLeaf(bit: bool, extra: &string, parent: &mut [[bool], i32]): bool { return bit; }
+            function wideLeaf(bit: bool, extra: &string, parent: &mut [[bool, string, i32], i32]): bool { return bit; }
+            function narrowMixed(parent: &mut [[bool], i32], extra: &string): bool { return parent |> narrowLeaf(true, extra, _); }
+            function wideMixed(parent: &mut [[bool, string, i32], i32], extra: &string): bool { return parent |> wideLeaf(true, extra, _); }
+            function narrowTail(parent: &mut [[bool], i32], extra: &[[bool], i32]): bool { return true; }
+            function wideTail(parent: &mut [[bool], i32], extra: &[[bool, string, i32], i32]): bool { return true; }
+            function narrowTrailing(parent: &mut [[bool], i32], extra: &[[bool], i32]): bool { return parent |> narrowTail(extra); }
+            function wideTrailing(parent: &mut [[bool], i32], extra: &[[bool, string, i32], i32]): bool { return parent |> wideTail(extra); }
+        

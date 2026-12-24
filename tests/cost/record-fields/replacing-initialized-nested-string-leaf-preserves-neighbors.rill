@@ -1,0 +1,36 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Inner = { first: string; flag: bool; last: string; }
+            type Outer = { child: Inner; sibling: string; }
+            function replace(seed: Outer, fresh: string): bool {
+                let mut saved = seed;
+                saved.child.first = fresh;
+                return true;
+            }
+            function groupedUnsupported(seed: Outer): void {
+                let mut saved = seed;
+                saved.child.first = (((((((((((((((((("new"))))))))))))))))));
+            }
+            function movedChild(seed: Outer, fresh: string): void {
+                let mut saved = seed;
+                let taken = saved.child;
+                saved.child.first = fresh;
+            }
+            function movedRoot(seed: Outer, fresh: string): void {
+                let mut saved = seed;
+                let taken = saved;
+                let alreadyMoved = fresh;
+                saved.child.first = fresh;
+            }
+        

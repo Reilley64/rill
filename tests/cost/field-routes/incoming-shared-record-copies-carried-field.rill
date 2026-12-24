@@ -1,0 +1,75 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Other = { value: &bool; }
+            type Holder = { value: &bool; }
+            function project(x: &Holder): &bool { return x.value; }
+            function grouped(x: &Holder): &bool { return ((x.value)); }
+            function groupedReceiver(x: &Holder): &bool { return (x).value; }
+            function alias(x: &Holder): &bool { let saved = x; return saved.value; }
+            type Wider = { value: &bool; pair: [bool, bool]; }
+            function unsupportedSibling(x: &Wider): &bool { return x.value; }
+            function slot(x: &Holder): &&bool { return &x.value; }
+            function unsupportedSlot(x: &Wider): &&bool { return &x.value; }
+            function forwardSlot(x: &Holder): &&bool {
+                let view = &x.value;
+                let saved = view;
+                return saved;
+            }
+            function escapeSlotCopy(x: &Holder): &&&bool {
+                let view = &x.value;
+                return &view;
+            }
+            function overwriteSlotCopy(x: &Holder, other: &&bool): &&bool {
+                let mut view = &x.value;
+                let loan = &view;
+                view = other;
+                let observed = loan;
+                return view;
+            }
+            function overwriteAfterUse(x: &Holder, other: &&bool): &&bool {
+                let mut view = &x.value;
+                let loan = &view;
+                let observed = loan;
+                view = other;
+                return view;
+            }
+            function localSlot(x: &Holder): &&bool {
+                let view = x.value;
+                return &view;
+            }
+            function liveSlot(x: &Holder, seed: &bool): &bool {
+                let mut view = x.value;
+                let slot = &view;
+                view = seed;
+                let stillLive = slot;
+                return view;
+            }
+            function usedSlot(x: &Holder, seed: &bool): &bool {
+                let mut view = x.value;
+                let slot = &view;
+                let last = slot;
+                view = seed;
+                return view;
+            }
+            function aliasSlot(x: &Holder): &&bool { let saved = x; return &saved.value; }
+            function callerEscape(): &bool {
+                let local = true;
+                let x = Holder { value: &local };
+                return project(&x);
+            }
+            function callerSlotEscape(seed: &bool): &&bool {
+                let x = Holder { value: seed };
+                return slot(&x);
+            }
+        

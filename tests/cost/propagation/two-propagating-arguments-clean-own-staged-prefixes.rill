@@ -1,0 +1,40 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::result::Err as fail;
+            function before(value: string): string { return value; }
+            function between(value: string): string { return value; }
+            function after(value: string): string { return value; }
+            function consume(first: string, a: bool, middle: string, b: bool, last: string): bool {
+                dispose(last); dispose(middle); dispose(first); return b;
+            }
+            function step(input: Option<bool>, taken: string): Option<bool> { dispose(taken); return input; }
+            function options(first: string, left: Option<bool>, middle: string, right: Option<bool>, taken: string, last: string, owner: string): Option<bool> {
+                let bit = consume(before(first), left?, between(middle), (taken |> step(right, _)?), after(last));
+                return Option.Some(bit);
+            }
+            function produce(flag: bool): Result<bool, i32> {
+                if (flag) { return Result.Ok(true); }
+                return fail<bool, i32>(17i32);
+            }
+            function error(message: string): i32 { dispose(message); return 19i32; }
+            function results(first: string, input: Result<bool, i32>, middle: string, flag: bool, last: string, message: string, owner: string): Result<i32, i32> {
+                let _ = consume(first, input?, middle, (produce(flag) ? error(message)), last);
+                return Result.Ok(7i32);
+            }
+            function badError(message: string): i32 { dispose(message); dispose(message); return 19i32; }
+            function reachedAfterFirst(first: string, input: Result<bool, i32>, middle: string, flag: bool, last: string, message: string): Result<i32, i32> {
+                let _ = consume(first, input?, middle, (produce(flag) ? badError(message)), last);
+                return Result.Ok(7i32);
+            }
+        

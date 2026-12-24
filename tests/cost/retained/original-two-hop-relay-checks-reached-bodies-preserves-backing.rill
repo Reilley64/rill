@@ -1,0 +1,69 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function keep(slot: &mut &mut &bool, input: &bool): void { **slot = input; }
+            function leak(slot: &mut &mut &bool, input: &bool): void {
+                let flag = true;
+                **slot = &flag;
+            }
+            function relay(slot: &mut &mut &bool, input: &bool): void { keep(slot, input); }
+            function relayBad(slot: &mut &mut &bool, input: &bool): void { leak(slot, input); }
+            function relayLocal(slot: &mut &mut &bool, input: &bool): void {
+                let flag = true;
+                keep(slot, &flag);
+            }
+            function relayTwice(slot: &mut &mut &bool, input: &bool): void {
+                let flag = true;
+                keep(slot, &flag);
+                keep(slot, input);
+            }
+            function feasible(slot: &mut &mut &bool, input: &bool): void {
+                relay(slot, input);
+                keep(slot, input);
+                return;
+            }
+            function leakInConstantDeadBranch(slot: &mut &mut &bool, input: &bool): void {
+                if (false) { leak(slot, input); }
+                relay(slot, input);
+                keep(slot, input);
+                return;
+            }
+            function ignore(slot: &mut &mut &bool, input: &bool): void {}
+            function early(slot: &mut &mut &bool, input: &bool): void {
+                let flag = true;
+                if (*input) { ignore(slot, &flag); return; }
+            }
+            function exclusiveSource(slot: &mut &mut &bool, input: &bool): void {
+                let mut flag = true;
+                let source = &mut flag;
+                keep(slot, &*source);
+                keep(slot, input);
+                let read = *source;
+            }
+            function keptOld(slot: &mut &mut &bool, input: &bool): void {
+                let mut a = true; let mut b = false;
+                let first = &mut a; let second = &mut b;
+                keep(slot, &*first); keep(slot, &*second);
+                let read = *first;
+            }
+            function keptNew(slot: &mut &mut &bool, input: &bool): void {
+                let mut a = true; let mut b = false;
+                let first = &mut a; let second = &mut b;
+                keep(slot, &*first); keep(slot, &*second);
+                let read = *second;
+            }
+            function expires(slot: &mut &mut &bool, input: &bool): void {
+                { let flag = true; keep(slot, &flag); }
+                keep(slot, input);
+            }
+        

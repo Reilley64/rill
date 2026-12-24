@@ -1,0 +1,74 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function direct(left: string, right: string): string {
+                let job: once () => [string, string] = () => [right, left];
+                let [first, _] = job();
+                return first;
+            }
+            function moved(left: string, right: string): [string, string] {
+                let job: once () => [string, string] = () => [left, right];
+                let now = job;
+                return now();
+            }
+            function selected(flag: bool, first: string, second: string, third: string, fourth: string): [string, string] {
+                let mut job: once () => [string, string] = () => [first, second];
+                if (flag) { job = () => [third, fourth]; }
+                return job();
+            }
+            function selectedScalars(flag: bool, a: bool, b: bool, c: bool, d: bool): [bool, bool] {
+                let mut job: once () => [bool, bool] = () => [a, b];
+                if (flag) { job = () => [c, d]; }
+                return job();
+            }
+            function consumed(left: string, right: string): [string, string] {
+                let job: once () => [string, string] = () => [left, right];
+                let result = job();
+                let old = job;
+                return result;
+            }
+            function repeated(left: string, right: string): [string, string] {
+                let job: once () => [string, string] = () => [left, right];
+                let _ = job();
+                return job();
+            }
+            function groupedRepeat(left: &bool, right: string): [&bool, string] {
+                let job: once () => [&bool, string] = () => [(left), (right)];
+                let _ = (job)();
+                return (job)();
+            }
+            function conditionalRepeat(flag: bool, first: string, second: string): [string, string] {
+                let job: once () => [string, string] = () => [first, second];
+                if (flag) { let _ = job(); }
+                return job();
+            }
+            function restored(first: string, second: string, third: string, fourth: string): [string, string] {
+                let mut job: once () => [string, string] = () => [first, second];
+                let _ = job();
+                job = () => [fourth, third];
+                return job();
+            }
+            function liveReceiver(left: string, right: string): [string, string] {
+                let job: once () => [string, string] = () => [left, right];
+                let view = &job;
+                let result = job();
+                let _ = view;
+                return result;
+            }
+            function deadReceiver(left: string, right: string): [string, string] {
+                let job: once () => [string, string] = () => [left, right];
+                let view = &job;
+                let _ = view;
+                return job();
+            }
+        

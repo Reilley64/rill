@@ -1,0 +1,52 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Inner = { first: string; keep: string; flag: bool; last: string; }
+            type Outer = { earlier: Inner; child: Inner; rest: string; suffix: string; }
+            function unpack(value: Outer): string {
+                let saved = value;
+                let Outer { suffix: tail, child: Inner { last: (selected), keep: _, flag } } = (saved);
+                return selected;
+            }
+            function partial(value: Outer): string {
+                let gone = value.earlier;
+                let Outer { child: Inner { last: selected } } = value;
+                return selected;
+            }
+            function reuse(value: Outer): string {
+                let Outer { child: Inner { last: selected } } = value;
+                return value.rest;
+            }
+            function ignore(value: Outer): void {
+                let Outer { child: Inner { last: _ } } = value;
+            }
+            function wholeChild(value: Outer): string {
+                let Outer { earlier: whole, child: Inner { last: selected } } = value;
+                return selected;
+            }
+            type Bits = { marked: bool; }
+            type Flags = { child: Bits; ready: bool; }
+            function constructed(value: Flags): bool {
+                let Flags { child: Bits { marked } } = Flags { child: Bits { marked: true }, ready: false };
+                return marked;
+            }
+            function copyable(value: Flags): bool {
+                let Flags { child: Bits { marked } } = value;
+                if (marked) { return value.ready; }
+                return false;
+            }
+            function borrowed(value: &Flags): bool {
+                let Flags { child: Bits { marked } } = value;
+                return marked;
+            }
+        

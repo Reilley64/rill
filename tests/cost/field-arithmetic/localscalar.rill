@@ -1,0 +1,75 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Pair = { left: i32; right: i32 };
+type Outer = { inner: Pair; extra: i32 };
+function touch(pair: &mut Pair): void {}
+function localScalar(): i32 {
+  let mut value = 1i32;
+  let view = &mut value;
+  *view += 1i32;
+  return value;
+}
+function nestedField(): i32 {
+  let mut outer = Outer { inner: Pair { left: 1, right: 2 }, extra: 3 };
+  let view = &mut outer.inner.left;
+  *view += 1i32;
+  return outer.extra;
+}
+function groupedTarget(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  (*left) += 1i32;
+  return pair.right;
+}
+function groupedDescriptor(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  *(left) += 1i32;
+  return pair.right;
+}
+function groupedOperand(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  *left += (1i32);
+  return pair.right;
+}
+function computedOperand(step: i32): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let left = &mut pair.left;
+  *left += step;
+  return pair.right;
+}
+function throughWholeLoan(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let whole = &mut pair;
+  let left = &mut whole.left;
+  *left += 1i32;
+  return 1i32;
+}
+function wholeLoanCalled(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let whole = &mut pair;
+  let left = &mut pair.left;
+  *left += 1i32;
+  touch(whole);
+  return 1i32;
+}
+function wholeLoanRead(): i32 {
+  let mut pair = Pair { left: 1, right: 2 };
+  let whole = &mut pair;
+  let left = &mut pair.left;
+  *left += 1i32;
+  let right = whole.right;
+  return right;
+}

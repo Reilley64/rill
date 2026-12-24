@@ -1,0 +1,10 @@
+
+            import std::result::{Result as Outcome, Err as Make};
+            import std::error::display;
+            function fail(): Outcome<bool, string> { return Make("failed"); }
+            function numeric(): Outcome<bool, i32> { return Make<bool, i32>(17); }
+            function inferred(): void { let _ = Make<bool>("independent"); }
+            function generic<E>(payload: E): Outcome<bool, E> where display(E) {
+                return Make(payload);
+            }
+        

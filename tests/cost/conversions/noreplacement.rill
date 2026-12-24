@@ -1,0 +1,8 @@
+
+        import std::convert::{from, tryFrom};
+        import std::result::Result;
+        implement from<u8>(value: i64): u8 { return 0u8; }
+        implement from<bool>(value: bool): bool { return value; }
+        implement tryFrom<u8>(value: f64): Result<u8,bool> { return Result.Ok(0u8); }
+        function noReplacement(value: f64): Result<u8,bool> { return tryFrom(value); }
+    

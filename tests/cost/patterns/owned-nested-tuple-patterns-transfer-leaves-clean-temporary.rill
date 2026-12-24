@@ -1,0 +1,52 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function untouched(value: [[string, bool], string, [bool, string]]): void {}
+            function unpack(value: [[string, bool, string], string, [string, string], string]): string {
+                let ([([_, bit, (selected)]), tail, [_, _], _]) = (value);
+                return selected;
+            }
+            function reuse(value: [[string, string], bool]): bool {
+                let [[_, text], _] = value;
+                let [[_, again], bit] = value;
+                return bit;
+            }
+            function copied(value: [[bool, bool], bool, [bool, bool]]): bool {
+                let [[_, first], _, [_, other]] = value;
+                let [[_, _], again, [_, _]] = value;
+                return again;
+            }
+            function depthBare(value: [[bool, bool], bool]): void { let [[_, _], _] = value; }
+            function depthGrouped(value: [[bool, bool], bool]): void { let [[_, _], _] = ((value)); }
+            function ignore(value: [[string, string], string]): void {
+                let [[_, _], _] = value;
+            }
+            function child(value: [[string, bool], string, [bool, string]]): string {
+                let [whole, _, [_, text]] = value;
+                return text;
+            }
+            function forward(value: [[bool, bool], bool]): [[bool, bool], bool] { return value; }
+            function temporary(value: [[bool, bool], bool]): bool {
+                let [[flag, _], _] = forward(value);
+                return flag;
+            }
+            function indexed(value: [[bool, bool], bool]): bool { return value[1]; }
+            function deeper(value: [[[bool, string], bool], bool]): bool {
+                let [[[bit, _], _], _] = value;
+                return bit;
+            }
+            function reference(value: [[&bool, bool], bool]): &bool {
+                let [[saved, _], _] = value;
+                return saved;
+            }
+        

@@ -1,0 +1,13 @@
+import std::{List, Result, Err};
+import std::channel::{Receiver, Sender};
+import std::convert::{into, tryInto};
+import std::error::formatError;
+import std::iter::iterate;
+import std::mutex::LockGuard;
+import std::number::ParseError;
+import std::option::{Option, map as mapOption};
+import std::result::{isOk, map as mapResult};
+import std::shared::Shared;
+
+function noop(): void {}
+function probe(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool, b8: bool, b9: bool): bool { match (b0) { (snapshot) => { match (b1) { (snapshot) => { match (b2) { (snapshot) => { match (b3) { (snapshot) => { match (b4) { (snapshot) => { match (b5) { (snapshot) => { match (b6) { (snapshot) => { match (b7) { (snapshot) => { match (b8) { (snapshot) => { match (b9) { (snapshot) => { noop(); } }; } }; } }; } }; } }; } }; } }; } }; } }; } }; return true; }

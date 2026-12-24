@@ -1,0 +1,1 @@
+import std::convert::tryInto; function parse(text: &string): void { let _ = tryInto<u8>(text); }

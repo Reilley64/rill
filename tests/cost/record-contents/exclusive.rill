@@ -1,0 +1,18 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Point = { x: i32; y: i32 };
+function exclusive(view: &mut Point): i32 { return view.x; }
+function sum(view: &Point): i32 { return view.x + view.y; }
+function compared(view: &Point): bool { return view.x == 1i32; }
+function copied(view: &Point): Point { return *view; }

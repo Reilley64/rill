@@ -1,0 +1,69 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::result::Err as fail;
+            function marker(): Result<i32, i32> {
+                let seed = fail<i32, i32>(7i32);
+                let value = seed ? 9i32;
+                return Result.Ok(value);
+            }
+            function after(flag: bool): bool { return flag; }
+            function wrapsAfterRhs(input: Result<bool, i32>, tail: string): Result<bool, i32> {
+                let flag = input ? (marker()?);
+                return Result.Ok(after(flag));
+            }
+            function pending(input: Result<bool, i32>.Err, tail: string): Result<bool, i32> {
+                let _ = input ? (marker()?);
+                return Result.Ok(after(true));
+            }
+            function carryFailure(source: Result<i32, i32>.Err): Result<i32, i32>.Err {
+                return source;
+            }
+            function terminalRhs(input: Result<bool, i32>.Err, source: Result<i32, i32>.Err, tail: string): Result<bool, i32> {
+                let _ = input ? (carryFailure(source)?);
+                return Result.Ok(after(true));
+            }
+            function carrySuccess(): Result<i32, i32>.Ok { return Result.Ok(5i32); }
+            function successfulRhs(input: Result<bool, i32>.Err, tail: string): Result<bool, i32> {
+                let _ = input ? (carrySuccess()?);
+                return Result.Ok(after(true));
+            }
+            function scalarWrap(input: Result<bool, i32>, tail: string): Result<bool, i32> {
+                let flag = input ? 3i32;
+                return Result.Ok(flag);
+            }
+            function mover(text: string): Result<i32, i32> { return fail(8i32); }
+            function badMarker(text: string): Result<i32, i32> {
+                dispose(text);
+                dispose(text);
+                return fail(9i32);
+            }
+            function reachesBadRhs(input: Result<bool, i32>.Err, text: string): Result<bool, i32> {
+                let _ = input ? (badMarker(text)?);
+                return Result.Ok(true);
+            }
+            function skipsBadRhs(input: Result<bool, i32>.Ok, text: string): Result<bool, i32> {
+                let _ = input ? (badMarker(text)?);
+                return Result.Ok(true);
+            }
+            function reachesMoved(input: Result<bool, i32>.Err, text: string): Result<bool, i32> {
+                dispose(text);
+                let _ = input ? (mover(text)?);
+                return Result.Ok(true);
+            }
+            function skipsMoved(input: Result<bool, i32>.Ok, text: string): Result<bool, i32> {
+                dispose(text);
+                let _ = input ? (mover(text)?);
+                return Result.Ok(true);
+            }
+        

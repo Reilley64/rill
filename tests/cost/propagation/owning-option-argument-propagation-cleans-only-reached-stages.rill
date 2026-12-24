@@ -1,0 +1,54 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(value: string): string { return value; }
+            function useAll(before: string, value: string, bit: bool): bool {
+                dispose(value); dispose(before); return bit;
+            }
+            function useLate(before: string, bit: bool, value: string): bool {
+                dispose(value); dispose(before); return bit;
+            }
+            function make(value: string): Option<string>.Some { return Option<string>.Some(value); }
+            function paired(before: string, input: Option<string>, later: Option<bool>, keep: string): Option<bool> {
+                let bit = useAll(stage(before), input?, later?);
+                return Option.Some(bit);
+            }
+            function knownLater(before: string, input: Option<string>.Some, later: Option<bool>.None): Option<bool> {
+                let _ = useAll(stage(before), input?, later?);
+                return Option.Some(true);
+            }
+            function skipped(before: string, gate: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = useLate(stage(before), gate?, input?);
+                return Option.Some(true);
+            }
+            function noneFirst(before: string, input: Option<string>.None, later: Option<bool>): Option<bool> {
+                let _ = useAll(stage(before), input?, later?);
+                return Option.Some(true);
+            }
+            function factory(before: string, value: string, gate: Option<bool>): Option<bool> {
+                let bit = useAll(stage(before), make(value)?, gate?);
+                return Option.Some(bit);
+            }
+            function piped(before: string, value: string, gate: Option<bool>): Option<bool> {
+                let bit = useAll(stage(before), (value |> make?), gate?);
+                return Option.Some(bit);
+            }
+            function freshPipe(before: string, value: string, gate: Option<bool>): Option<bool> {
+                let bit = (Option<string>.Some(stage(value))?) |> useLate(stage(before), gate?, _);
+                return Option.Some(bit);
+            }
+            function deeper(before: string, input: Option<string>, flag: bool): Option<bool> {
+                let bit = useAll(stage(before), stage(input?), flag);
+                return Option.Some(bit);
+            }
+        

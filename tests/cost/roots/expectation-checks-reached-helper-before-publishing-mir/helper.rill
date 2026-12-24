@@ -1,0 +1,7 @@
+export function ready(): bool { return true; }
+function unused(value: string): bool;
+implement unused(value: string): bool { let taken = value;  return true; }
+function retainedControl(value: string): bool { let taken = value; let again = value; return true; }
+expect retainedControl("expectation");
+let text = "startup";
+let taken = text;

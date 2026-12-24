@@ -1,0 +1,8 @@
+
+        import std::shared::Shared as Counted;
+        import std::core::copy as duplicate;
+        type Payload<T> = { part: T; }
+        implement<T> duplicate(value: &Counted<Payload<T>>): Counted<Payload<T>> { }
+        implement dispose(value: Payload<bool>): void { }
+        function blocked(value: &Counted<Payload<bool>>): Counted<Payload<bool>> { return duplicate(value); }
+    

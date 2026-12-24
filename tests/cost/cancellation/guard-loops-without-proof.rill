@@ -1,0 +1,20 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        function entryOnly(lock: LockGuard<i32>): void {}
+        function noop(): void {}
+        function across(again: bool, lock: LockGuard<i32>): void { noop(); while (again) { continue; } }
+        function veto(again: bool, lock: LockGuard<i32>): void { let gate = again; while (gate) { continue; } }
+        function impossible(again: bool, lock: LockGuard<i32>): void { while (again) { if (again) { break; } } }
+        function nested(again: bool, lock: LockGuard<i32>): void { { let view = &lock; while (again) { continue; } let last = view; } }
+    

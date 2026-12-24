@@ -1,0 +1,79 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function keep(first: &bool, slot: &mut &bool, second: &bool): void { *slot = first; }
+            function checked(seed: &bool, first: bool, second: bool): bool {
+                let mut out = seed;
+                keep(&first, &mut out, &second);
+                return *out;
+            }
+            function expiredFirst(seed: &bool): bool {
+                let mut out = seed;
+                { let first = true; keep(&first, &mut out, seed); }
+                return *out;
+            }
+            function expiredSecond(seed: &bool): bool {
+                let mut out = seed;
+                { let second = true; keep(seed, &mut out, &second); }
+                return *out;
+            }
+            function expiredOld(seed: &bool): bool {
+                let mut out = seed;
+                { let old = true; out = &old; keep(seed, &mut out, seed); }
+                return *out;
+            }
+            function overwrite(seed: &bool): bool {
+                let mut out = seed;
+                { let first = true; let second = true; keep(&first, &mut out, &second); out = seed; }
+                return *out;
+            }
+            function relay(first: &bool, out: &mut &bool, second: &bool): void {
+                keep(first, out, second);
+            }
+            function atEnd(first: &bool, second: &bool, slot: &mut &bool): void { *slot = second; }
+            function viaAlias(seed: &bool, first: bool, second: bool): bool {
+                let mut out = seed;
+                { let access = &mut out; atEnd(&first, &second, access); }
+                return *out;
+            }
+            function sharedView(seed: &bool): bool {
+                let mut flag = true;
+                let access = &mut flag;
+                let mut out = seed;
+                keep(seed, &mut out, &*access);
+                let early = *access;
+                return *out;
+            }
+            function localEscape(first: &bool, out: &mut &bool): void {
+                let second = true;
+                relay(first, out, &second);
+            }
+            function bad(first: &bool, slot: &mut &bool, second: &bool): void {
+                let local = true;
+                *slot = &local;
+            }
+            function reachedBad(seed: &bool): bool {
+                let mut out = seed;
+                bad(seed, &mut out, seed);
+                return *out;
+            }
+            function wrongExclusive(first: &bool, slot: &mut &bool, second: &mut string): void { *slot = first; }
+            function unsupportedExclusiveType(first: &bool, slot: &mut &bool, second: &mut string): void {
+                wrongExclusive(first, slot, second);
+            }
+            function wrong(first: &bool, slot: &mut &bool, second: &string): void { *slot = first; }
+            function unsupportedType(first: &bool, slot: &mut &bool, second: &string): void { wrong(first, slot, second); }
+            function two(first: &mut &bool, second: &mut &bool, source: &bool): void {}
+            function unsupportedDestinations(first: &mut &bool, second: &mut &bool, source: &bool): void { two(first, second, source); }
+            function pipedShared(first: &bool, slot: &mut &bool, second: &bool): void { second |> keep(first, slot, _); }
+        

@@ -1,0 +1,89 @@
+
+        import std::core::{dispose as release, copy as duplicate};
+        import std::mutex::LockGuard as Guard;
+        import std::bytes::Bytes;
+        import std::error::Cause;
+        import std::collection::List;
+        type Plain = { member: bool; }
+        type Text = { member: string; }
+        implement duplicate(value: &Text): Text { while (true) {} }
+        type Special<T> = { member: bool; }
+        implement release(value: Special<bool>): void {}
+        type Wrap<T> = { member: T; }
+        type Conditional<T> = { member: bool; }
+        implement<T> release(value: Conditional<T>): void where noBorrow(T) {}
+        type Fallback<T> = { member: bool; }
+        implement<T> release(value: Fallback<T>): void {}
+        implement release(value: Fallback<&bool>): void where noBorrow(&bool) {}
+        type Pair<T, U> = { member: bool; }
+        implement<T> release(value: Pair<bool, T>): void {}
+        implement<T> release(value: Pair<T, bool>): void {}
+        enum Choice<T> { Empty, Value(T), Released }
+        implement release(value: Choice<bool>.Released): void {}
+        implement release(value: [Plain, bool]): void {}
+        // This overlap blocks the required release. The independent copy
+        // prohibition must still classify Guard.
+        implement release(value: Guard<Plain>): void {}
+        
+function bindPlain(input: &[Plain]): void { let [boundPlain] = input; }
+            function capturePlain(capturedPlain: Plain): void { let arrow = () => capturedPlain; }
+
+function bindTuple(input: &[[bool, Plain]]): void { let [boundTuple] = input; }
+            function captureTuple(capturedTuple: [bool, Plain]): void { let arrow = () => capturedTuple; }
+
+function bindTupleDispose(input: &[[Plain, bool]]): void { let [boundTupleDispose] = input; }
+            function captureTupleDispose(capturedTupleDispose: [Plain, bool]): void { let arrow = () => capturedTupleDispose; }
+
+function bindNested(input: &[Wrap<Special<i32>>]): void { let [boundNested] = input; }
+            function captureNested(capturedNested: Wrap<Special<i32>>): void { let arrow = () => capturedNested; }
+
+function bindNestedDispose(input: &[Wrap<Special<bool>>]): void { let [boundNestedDispose] = input; }
+            function captureNestedDispose(capturedNestedDispose: Wrap<Special<bool>>): void { let arrow = () => capturedNestedDispose; }
+
+function bindNonuniform<T>(input: &[Special<T>]): void { let [boundNonuniform] = input; }
+            function captureNonuniform<T>(capturedNonuniform: Special<T>): void { let arrow = () => capturedNonuniform; }
+
+function bindWhere<T>(input: &[Conditional<T>]): void where noBorrow(T) { let [boundWhere] = input; }
+            function captureWhere<T>(capturedWhere: Conditional<T>): void where noBorrow(T) { let arrow = () => capturedWhere; }
+
+function bindMissingWhere<T>(input: &[Conditional<T>]): void { let [boundMissingWhere] = input; }
+            function captureMissingWhere<T>(capturedMissingWhere: Conditional<T>): void { let arrow = () => capturedMissingWhere; }
+
+function bindFailedWinner(input: &[Fallback<&bool>]): void { let [boundFailedWinner] = input; }
+            function captureFailedWinner(capturedFailedWinner: Fallback<&bool>): void { let arrow = () => capturedFailedWinner; }
+
+function bindAmbiguous(input: &[Pair<bool, bool>]): void { let [boundAmbiguous] = input; }
+            function captureAmbiguous(capturedAmbiguous: Pair<bool, bool>): void { let arrow = () => capturedAmbiguous; }
+
+function bindVariant(input: &[Choice<string>.Empty]): void { let [boundVariant] = input; }
+            function captureVariant(capturedVariant: Choice<string>.Empty): void { let arrow = () => capturedVariant; }
+
+function bindVariantDispose(input: &[Choice<bool>.Released]): void { let [boundVariantDispose] = input; }
+            function captureVariantDispose(capturedVariantDispose: Choice<bool>.Released): void { let arrow = () => capturedVariantDispose; }
+
+function bindEnum(input: &[Choice<string>]): void { let [boundEnum] = input; }
+            function captureEnum(capturedEnum: Choice<string>): void { let arrow = () => capturedEnum; }
+
+function bindDescriptor(input: &[Wrap<&Guard<Plain>>]): void { let [boundDescriptor] = input; }
+            function captureDescriptor(capturedDescriptor: Wrap<&Guard<Plain>>): void { let arrow = () => capturedDescriptor; }
+
+function bindExclusive(input: &[Wrap<&mut bool>]): void { let [boundExclusive] = input; }
+            function captureExclusive(capturedExclusive: Wrap<&mut bool>): void { let arrow = () => capturedExclusive; }
+
+function bindProtected(input: &[Guard<Plain>]): void { let [boundProtected] = input; }
+            function captureProtected(capturedProtected: Guard<Plain>): void { let arrow = () => capturedProtected; }
+
+function bindBytes(input: &[Bytes]): void { let [boundBytes] = input; }
+            function captureBytes(capturedBytes: Bytes): void { let arrow = () => capturedBytes; }
+
+function bindCause(input: &[Cause]): void { let [boundCause] = input; }
+            function captureCause(capturedCause: Cause): void { let arrow = () => capturedCause; }
+
+function bindList(input: &[List<bool>]): void { let [boundList] = input; }
+            function captureList(capturedList: List<bool>): void { let arrow = () => capturedList; }
+
+function bindExplicitCopy(input: &[Text]): void { let [boundExplicitCopy] = input; }
+            function captureExplicitCopy(capturedExplicitCopy: Text): void { let arrow = () => capturedExplicitCopy; }
+
+function bindRigid<T>(input: &[T]): void { let [boundRigid] = input; }
+            function captureRigid<T>(capturedRigid: T): void { let arrow = () => capturedRigid; }

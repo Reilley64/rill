@@ -1,0 +1,40 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function input(value: string): string { return value; }
+            function middle(value: string): string { return value; }
+            function after(value: bool): bool { return value; }
+            function consume(a: bool, mid: string, b: bool, tail: bool, owner: string): bool {
+                dispose(owner); dispose(mid); return a;
+            }
+            function rejected(a: bool, mid: string, b: bool, tail: bool, owner: string): bool {
+                dispose(owner); dispose(owner); dispose(mid); return a;
+            }
+            function pipe(owner: string, first: Option<bool>, mid: string, second: Option<bool>): Option<bool> {
+                let bit = input(owner) |> consume(first?, middle(mid), second?, after(true), _);
+                return Option.Some(bit);
+            }
+            function stop(owner: string, first: Option<bool>, mid: string, second: Option<bool>.None): Option<bool> {
+                let _ = input(owner) |> rejected(first?, middle(mid), second?, after(true), _);
+                return Option.Some(false);
+            }
+            function implicit(owner: string, first: Option<bool>): Option<bool> {
+                let bit = input(owner) |> head(first?);
+                return Option.Some(bit);
+            }
+            function moved(owner: string, first: Option<bool>, second: Option<bool>): Option<bool> {
+                let bit = input(owner) |> consume(first?, middle(owner), second?, after(true), _);
+                return Option.Some(bit);
+            }
+            function head(owner: string, bit: bool): bool { dispose(owner); return bit; }
+        

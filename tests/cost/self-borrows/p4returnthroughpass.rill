@@ -1,0 +1,26 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Own2 = { v: i32; r: &i32 };
+type Box1 = { r: &i32 };
+function pass(o: Own2): Own2 { return o; }
+function store(o: Own2): Box1 { return Box1 { r: o.r }; }
+function p4ReturnThroughPass(): Own2 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return pass(h);
+}
+function p5WriteAfterPass(): i32 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; let g = pass(h); h.v = 3i32; return *g.r;
+}
+function p16StoreIntoBox(): Box1 {
+  let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return store(h);
+}

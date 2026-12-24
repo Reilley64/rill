@@ -1,0 +1,41 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function option(input: Option<bool>, owner: string): Option<bool> {
+                ((input?));
+                dispose(owner);
+                return Option.Some(true);
+            }
+            function result(input: Result<i32, i32>, owner: string): Result<bool, i32> {
+                input?;
+                dispose(owner);
+                return Result.Ok(true);
+            }
+            function pass(input: Result<i32, i32>): Result<i32, i32> { return input; }
+            function pipe(input: Result<i32, i32>, owner: string): Result<bool, i32> {
+                input |> pass?;
+                dispose(owner);
+                return Result.Ok(true);
+            }
+            function rhs(message: string): i32 { dispose(message); return 1i32; }
+            function wrap(input: Result<i32, i32>, message: string, owner: string): Result<bool, i32> {
+                input ? rhs(message);
+                return Result.Ok(true);
+            }
+            function knownFailure(input: Result<i32, i32>.Err, owner: string): Result<bool, i32> {
+                input?;
+                dispose(owner);
+                return Result.Ok(true);
+            }
+            function embedded(input: Option<bool>): Option<bool> { return Option.Some(input?); }
+        

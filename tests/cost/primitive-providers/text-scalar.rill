@@ -1,0 +1,9 @@
+
+        import std::core::copy as clone;
+        function text(value: &string): string { return clone(value); }
+        function scalar(value: &i128): i128 { return copy(value); }
+        function release(value: string): void { dispose(value); }
+        function releaseFlag(value: bool): void { dispose(value); }
+        function flagged<T>(value: T): T where copy(bool) { return value; }
+        function pass(value: char): char { return flagged(value); }
+    

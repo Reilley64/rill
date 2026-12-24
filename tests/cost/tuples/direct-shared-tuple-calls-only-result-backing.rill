@@ -1,0 +1,77 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function nestedView(value: &[[bool, string], bool]): &string {
+                let [[_, text], _] = value;
+                return text;
+            }
+            function caller(value: &[[bool, string], bool]): &string { return nestedView(value); }
+            function forwardsAlias(value: &[[bool, string], bool], fallback: &string): &string {
+                let mut out = fallback;
+                { let alias = value; out = nestedView(alias); }
+                return out;
+            }
+            function snapshot(value: &[bool, string]): bool {
+                let [bit, _] = value;
+                return bit;
+            }
+            function view(value: &[bool, string]): &string {
+                let [_, text] = value;
+                return text;
+            }
+            function resumes(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let bit = snapshot(&owner);
+                owner[1] = "staged";
+                let alias = &owner;
+                let text = view(alias);
+                let _ = text;
+                owner[1] = "replaced";
+                return bit;
+            }
+            function live(seed: [bool, string]): void {
+                let mut owner = seed;
+                let text = view(&owner);
+                owner[1] = "blocked";
+                let _ = text;
+            }
+            function escapes(seed: [bool, string]): &string { return view(&seed); }
+            function expires(seed: [bool, string], fallback: &string, branch: bool): &string {
+                let mut out = fallback;
+                if (branch) { let local = seed; out = view(&local); }
+                return out;
+            }
+            function partial(seed: [bool, string]): &string {
+                let moved = seed[1];
+                return view(&seed);
+            }
+            function bad(value: &[[bool, string], bool]): &string {
+                let local = "local";
+                return &local;
+            }
+            function reachedBad(value: &[[bool, string], bool]): &string { return bad(value); }
+            function deeper(value: &[[[bool, string], bool], bool]): bool { return false; }
+            function unsupportedDeep(value: &[[[bool, string], bool], bool]): bool { return deeper(value); }
+            function carried(value: &[&bool, string]): bool { return false; }
+            function unsupportedCarried(value: &[&bool, string]): bool { return carried(value); }
+            function compoundResult(value: &[[bool, string], bool]): [bool, bool] { return [false, true]; }
+            function unsupportedResult(value: &[[bool, string], bool]): [bool, bool] { return compoundResult(value); }
+            function outerReference(value: &[&bool, [bool, bool]]): bool { return false; }
+            function unsupportedOuterReference(value: &[&bool, [bool, bool]]): bool { return outerReference(value); }
+            function innerReference(value: &[[&bool, string], bool]): bool { return false; }
+            function unsupportedInnerReference(value: &[[&bool, string], bool]): bool { return innerReference(value); }
+            function narrow(value: &[[bool, bool], bool]): bool { return true; }
+            function wide(value: &[[bool, bool, bool, bool], bool]): bool { return true; }
+            function callNarrow(value: &[[bool, bool], bool]): bool { return narrow(value); }
+            function callWide(value: &[[bool, bool, bool, bool], bool]): bool { return wide(value); }
+        

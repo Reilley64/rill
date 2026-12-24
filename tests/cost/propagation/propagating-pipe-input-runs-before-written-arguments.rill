@@ -1,0 +1,48 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function relay(value: Option<bool>): Option<bool> { return value; }
+            function stage(owner: string): string { return owner; }
+            function consume(owner: string, written: bool, incoming: bool): bool {
+                dispose(owner); return incoming;
+            }
+            function invalid(owner: string, written: bool, incoming: bool): bool {
+                dispose(owner); dispose(owner); return incoming;
+            }
+            function pipe(input: Option<bool>, owner: string, second: Option<bool>): Option<bool> {
+                let bit = (relay(input)?) |> consume(stage(owner), second?, _);
+                return Option.Some(bit);
+            }
+            function stop(input: Option<bool>.None, owner: string, second: Option<bool>): Option<bool> {
+                let _ = (input?) |> invalid(stage(owner), second?, _);
+                return Option.Some(true);
+            }
+            function bad(input: Option<bool>, owner: string, second: Option<bool>): Option<bool> {
+                let bit = (input?) |> invalid(stage(owner), second?, _);
+                return Option.Some(bit);
+            }
+            function identity(bit: bool): bool { return bit; }
+            function present(input: Option<bool>.Some): Option<bool> {
+                let bit = (input?) |> identity;
+                return Option.Some(bit);
+            }
+            function errorInput(input: Result<bool, i32>, owner: string): Result<bool, i32> {
+                let bit = (input?) |> consume(stage(owner), true, _);
+                return Result.Ok(bit);
+            }
+            function numbers(value: i32, bit: bool): bool { return bit; }
+            function unsupportedSkipped(input: Option<bool>.None): Option<bool> {
+                let bit = (input?) |> numbers(Option<i32>.Some(1i32)?, _);
+                return Option.Some(bit);
+            }
+        

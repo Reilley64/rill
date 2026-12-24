@@ -1,0 +1,19 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Own2 = { v: i32; r: &i32 };
+type Box1 = { r: &i32 };
+function put(slot: &mut Box1, o: Own2): void { slot.r = o.r; }
+function q1StoreIntoCallerBox(): i32 {
+  let e = 5i32; let mut b = Box1 { r: &e }; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; put(&mut b, h); h.v = 3i32; return *b.r;
+}

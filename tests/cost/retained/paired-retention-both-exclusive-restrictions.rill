@@ -1,0 +1,67 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stash(first: &mut bool, out: &mut &bool, second: &mut bool): void { *out = &*first; }
+            function mixed(first: &bool, out: &mut &bool, second: &mut bool): void { *out = &*second; }
+            function forward(first: &mut bool, out: &mut &bool, second: &mut bool): void {
+                stash(first, out, second);
+            }
+            function forwardMixed(first: &bool, out: &mut &bool, second: &mut bool): void {
+                mixed(first, out, second);
+            }
+            function resumes(seed: &bool, first: &mut bool, second: &mut bool): bool {
+                let mut out = seed;
+                stash(first, &mut out, second);
+                let snapshot = *out;
+                let one = *first;
+                let two = *second;
+                return snapshot;
+            }
+            function blockedFirst(seed: &bool, first: &mut bool, second: &mut bool): bool {
+                let mut out = seed;
+                stash(first, &mut out, second);
+                let early = *first;
+                return *out;
+            }
+            function blockedSecond(seed: &bool, first: &mut bool, second: &mut bool): bool {
+                let mut out = seed;
+                stash(first, &mut out, second);
+                let early = *second;
+                return *out;
+            }
+            function same(seed: &bool, input: &mut bool): void {
+                let mut out = seed;
+                stash(input, &mut out, (input));
+            }
+            function mixedOverlap(seed: &bool, input: &mut bool): void {
+                let mut out = seed;
+                mixed(&*input, &mut out, input);
+            }
+            function overwritten(seed: &bool, first: &mut bool, second: &mut bool): bool {
+                let mut out = seed;
+                stash(first, &mut out, second);
+                out = seed;
+                let one = *first;
+                let two = *second;
+                return *out;
+            }
+            function escapes(first: &mut bool, out: &mut &bool): void {
+                let mut second = true;
+                stash(first, out, &mut second);
+            }
+            function bad(first: &mut bool, out: &mut &bool, second: &mut bool): void {
+                let mut local = true;
+                *out = &local;
+            }
+            function reachesBad(first: &mut bool, out: &mut &bool, second: &mut bool): void { bad(first, out, second); }
+        

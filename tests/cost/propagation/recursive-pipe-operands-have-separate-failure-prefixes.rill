@@ -1,0 +1,46 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(value: string): string { return value; }
+            function step(value: string, bit: bool, owner: string): Option<string> {
+                dispose(owner);
+                if (bit) { return Option<string>.Some(value); }
+                return Option<string>.None;
+            }
+            function present(value: string): Option<string>.Some { return Option<string>.Some(value); }
+            function useText(bit: bool, value: string): bool { dispose(value); return bit; }
+            function deep(prefix: string, middle: string, input: Option<string>, inside: string, first: Option<bool>, second: Option<bool>, third: Option<bool>, keep: string): Option<bool> {
+                let output = stage(prefix) |> step((stage(middle) |> step(((input?) |> step(stage(inside), first?, _)?), second?, _)?), third?, _)?;
+                return Option.Some(true);
+            }
+            function terminal(prefix: string, middle: string, input: Option<string>, inside: string, first: Option<bool>.None, second: Option<bool>, third: Option<bool>, keep: string): Option<bool> {
+                let _ = stage(prefix) |> step((stage(middle) |> step(((input?) |> step(stage(inside), first?, _)?), second?, _)?), third?, _)?;
+                return Option.Some(true);
+            }
+            function skipped(flag: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = useText(flag?, ((((input?) |> present?) |> present?) |> present?));
+                return Option.Some(true);
+            }
+            function fromNumber(number: i32): Option<string> { return Option<string>.Some("value"); }
+            function skippedBadCarrier(flag: Option<bool>.None): Option<bool> {
+                let _ = useText(flag?, ((((Option<i32>.Some(7i32)?) |> fromNumber?) |> present?) |> present?));
+                return Option.Some(true);
+            }
+            function bad(message: string): Option<string>.Some {
+                dispose(message); dispose(message); return Option<string>.Some("value");
+            }
+            function reachedBad(seed: Option<string>.Some): Option<bool> {
+                let _ = useText(true, ((((seed?) |> bad?) |> present?) |> present?));
+                return Option.Some(true);
+            }
+        

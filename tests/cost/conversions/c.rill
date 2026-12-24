@@ -1,0 +1,1 @@
+import std::convert::tryInto; function c<To, From, E>(value: From): void where tryInto(To, From, E) {} c<u8>(7u16);

@@ -1,0 +1,1 @@
+import std::convert::tryInto; import std::result::Result; function checked<To, From, E>(value: From): Result<To, E> where tryInto(To, From, E) { return tryInto<To>(value); } function fits(): bool { guard let value = checked<u8>(7u16) else { return false; } return true; }

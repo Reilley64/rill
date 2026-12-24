@@ -1,0 +1,21 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+import std::routine::join;
+function joined(input: List<i32>): [i32, i32] {
+    let numbers = input;
+    let [first, second] = join([() => (&numbers)[0u64], () => (&numbers)[1u64]]);
+    dispose(numbers);
+    return [first, second];
+}
+function f(pair: [i32, i32]): bool { if (pair[0] == 13i32 && pair[1] == 29i32) { return true; } return false; }
