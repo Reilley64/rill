@@ -5,7 +5,7 @@ tool joins the base's table with the head's on the program names both sides meas
 program and analysis whose outcome or figures moved with old and new, states the limit in force and each
 axis's highest program on the first line, names the committed exception list on every run, and fails the
 step - after writing the whole report - when a program outside the list is over 75% of the default budget
-(750,000 work, 75,000 entries, depth 48) or has the outcome ResourceLimit on any head row, or when any
+or has the outcome ResourceLimit on any head row, or when any
 program, listed or not, has no answer at the head. A cost change alone does not fail; a load refused for the source does not
 fail; a listed row back within the limit is reported so the list can shrink.
 
@@ -29,10 +29,11 @@ OVERLAY_FILES = (
 COST_MODULE = '#[path = "m5/cost.rs"]\nmod cost;\n'
 SUMMARY_LIMIT = 950_000
 COMMENT_LIMIT = 65_000
-WORK_LIMIT = 750_000
-ENTRIES_LIMIT = 75_000
-DEPTH_LIMIT = 48
 BUDGET = {"work": 1_000_000, "entries": 100_000, "depth": 64}
+LIMIT_SHARE = 75
+WORK_LIMIT = BUDGET["work"] * LIMIT_SHARE // 100
+ENTRIES_LIMIT = BUDGET["entries"] * LIMIT_SHARE // 100
+DEPTH_LIMIT = BUDGET["depth"] * LIMIT_SHARE // 100
 LIMITS = (("work", 4, WORK_LIMIT), ("entries", 5, ENTRIES_LIMIT), ("depth", 6, DEPTH_LIMIT))
 MODES = ("run", "test")
 FIGURE_COLUMNS = (4, 5, 6)
@@ -247,7 +248,7 @@ def closest_to_limit(rows, exceptions):
     if closest is None:
         return []
     share, program, axis = closest
-    return [f"Closest to the limit: {program}, {share * 100:.1f}% of the {axis} budget (fails above 75%)."]
+    return [f"Closest to the limit: {program}, {share * 100:.1f}% of the {axis} budget (fails above {LIMIT_SHARE}%)."]
 
 
 def render_table(entries):
@@ -335,7 +336,7 @@ def compare(base_rows, head_rows, head_unanswered,
     changed = changed_programs(base_rows, head_rows)
     highest = highest_outside_list(head_rows, exception_set)
     limit = (
-        f"Compiler cost: limit 75% of the default budget ({WORK_LIMIT:,} work, {ENTRIES_LIMIT:,} entries,"
+        f"Compiler cost: limit {LIMIT_SHARE}% of the default budget ({WORK_LIMIT:,} work, {ENTRIES_LIMIT:,} entries,"
         f" depth {DEPTH_LIMIT}); highest outside the list: "
         + ", ".join(f"{axis} {name} ({value})" for axis, (name, value) in highest.items())
     )

@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -19,6 +20,51 @@ def row(program, mode, analysis, outcome, work, entries, depth):
 
 
 class CostReportTests(unittest.TestCase):
+    def test_the_report_default_budget_matches_the_compiler_default_limits(self):
+        source = (cost_report.ROOT / "crates" / "compiler" / "src" / "analysis.rs").read_text()
+        default = source.split("impl Default for AnalysisLimits", 1)[1]
+        for axis, field in (("work", "max_work"), ("entries", "max_entries"), ("depth", "max_depth")):
+            found = re.search(rf"{field}: ([\d_]+)", default)
+            self.assertIsNotNone(found, f"no {field} in AnalysisLimits::default")
+            self.assertEqual(cost_report.BUDGET[axis], int(found.group(1).replace("_", "")))
+
+    def test_the_first_and_closest_lines_name_only_programs_outside_the_list(self):
+        head = [row("listed.rill", "run", "typed", "Checked", 900_000, 7, 3),
+                row("plain.rill", "run", "typed", "Checked", 100_000, 7, 3)]
+        text, _ = self.compare([], head, exceptions=[("listed.rill", "typed", "pinned")],
+                               base_rev="b1", head_rev="h2")
+        first, _, rest = text.partition("\n")
+        self.assertIn("plain.rill", first)
+        self.assertNotIn("listed.rill", first)
+        closest = next(line for line in rest.splitlines() if "Closest to the limit" in line)
+        self.assertIn("plain.rill", closest)
+        self.assertNotIn("listed.rill", closest)
+
+    def test_a_row_over_the_limit_in_test_mode_alone_fails(self):
+        head = [row("a.rill", "test", "typed", "Checked", 800_000, 7, 3)]
+        _, violations = self.compare([], head, base_rev="b1", head_rev="h2")
+        self.assertEqual(len(violations), 1, violations)
+
+    def test_a_program_new_at_the_head_counts_as_changed(self):
+        head = [row("new.rill", "run", "typed", "Checked", 10, 7, 3)]
+        text, _ = self.compare([], head, base_rev="b1", head_rev="h2")
+        self.assertIn("1 of 1 programs changed", text)
+
+    def test_a_listed_program_with_no_answer_at_the_head_still_fails(self):
+        _, violations = self.compare(
+            [], [], head_unanswered=[("a.rill", "panic: x")],
+            exceptions=[("a.rill", "typed", "pinned")], base_rev="b1", head_rev="h2",
+        )
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("a.rill: no answer at the head", violations[0])
+
+    def test_a_listed_row_exactly_at_the_limit_is_back_within(self):
+        head = [row("a.rill", "run", "typed", "Checked", 750_000, 75_000, 48)]
+        text, violations = self.compare([], head, exceptions=[("a.rill", "typed", "pinned")],
+                                        base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("Listed: a.rill typed: back within the limit", text)
+
     def compare(self, base_rows, head_rows, head_unanswered=(), **kwargs):
         return cost_report.compare(
             base_rows, head_rows, list(head_unanswered), **kwargs
@@ -373,6 +419,21 @@ class CostReportMainTests(unittest.TestCase):
         "    sys.exit(0)\n"
         "raise RuntimeError('the base measurement broke')\n"
     )
+    MEASURING_BASE = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "argv = sys.argv[1:]\n"
+        "if '--help' in argv:\n"
+        "    print('usage: [--status FILE] [--out FILE]')\n"
+        "    raise SystemExit(0)\n"
+        "out = Path(argv[argv.index('--out') + 1])\n"
+        "out.parent.mkdir(parents=True, exist_ok=True)\n"
+        "out.write_text(\n"
+        "    'program\\tmode\\tanalysis\\toutcome\\twork\\tentries\\tdepth\\n'\n"
+        "    'keep.rill\\trun\\ttyped\\tChecked\\t{work}\\t7\\t3\\n'\n"
+        ")\n"
+        "raise SystemExit({exit})\n"
+    )
     HEAD_TABLE = (
         "program\tmode\tanalysis\toutcome\twork\tentries\tdepth\n"
         "extra.rill\trun\tgraph\tIncomplete\t5\t4\t2\n"
@@ -402,7 +463,7 @@ class CostReportMainTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def make_repo(self, measurement_in_base, base_cost_py=None):
+    def make_repo(self, measurement_in_base, base_cost_py=None, head_only_prototype=False):
         m5 = self.root / "crates" / "compiler-tests" / "tests"
         (self.root / "tests" / "cost").mkdir(parents=True)
         (self.root / "tests" / "cost" / "keep.rill").write_text("x")
@@ -414,6 +475,10 @@ class CostReportMainTests(unittest.TestCase):
         base_rev = self.git("rev-parse", "HEAD").strip()
         (self.root / "tests" / "cost" / "gone.rill").unlink()
         (self.root / "tests" / "cost" / "extra.rill").write_text("z")
+        if head_only_prototype:
+            (self.root / "prototypes" / "head-only.rill").write_text("import std::log;\n")
+            status = self.root / "crates" / "compiler-tests" / "tests" / "m5" / "prototype-status.tsv"
+            status.write_text(self.STATUS + "prototypes/head-only.rill	run	ok	Checked	1	0	0	0	-	1\n")
         if not measurement_in_base:
             self.write_measurement_files()
         self.git("add", "-A")
@@ -447,10 +512,54 @@ class CostReportMainTests(unittest.TestCase):
         self.assertTrue((self.root / "target" / "cost" / "base-cost.tsv").exists())
 
     def test_a_base_that_has_its_own_measuring_files_uses_them(self):
-        self.base_rev = self.make_repo(measurement_in_base=True)
+        self.base_rev = self.make_repo(
+            measurement_in_base=True,
+            base_cost_py=self.MEASURING_BASE.format(work=11, exit=0),
+        )
         self.assertEqual(self.report(), 0)
         report = (self.root / "target" / "cost" / "report.md").read_text()
-        self.assertIn("| keep.rill | run | typed | Checked | 10 \u2192 12 (+2) | 7 | 3 |", report)
+        self.assertIn("| keep.rill | run | typed | Checked | 11 \u2192 12 (+1) | 7 | 3 |", report)
+
+    def test_the_base_measurement_uses_the_heads_corpus_prototypes_and_status(self):
+        self.base_rev = self.make_repo(measurement_in_base=False, head_only_prototype=True)
+        self.assertEqual(self.report(), 0)
+        base_cost = (self.root / "target" / "cost" / "base-cost.tsv").read_text()
+        self.assertIn("extra.rill", base_cost)
+        self.assertNotIn("gone.rill", base_cost)
+        self.assertIn("prototypes/head-only.rill", base_cost)
+        self.assertEqual((self.root / "target" / "cost" / "base-unanswered.tsv").read_text(), "")
+
+    def test_a_base_measurement_with_unanswered_programs_still_compares(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        (self.root / "tests" / "cost" / "panic-x.rill").write_text("x")
+        self.assertEqual(self.report(), 0)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertNotIn("no comparison", report)
+        unanswered = (self.root / "target" / "cost" / "base-unanswered.tsv").read_text()
+        self.assertTrue(unanswered.startswith("panic-x.rill\t"), unanswered)
+
+    def test_a_base_measurement_that_exits_2_with_a_table_gives_no_comparison(self):
+        self.base_rev = self.make_repo(
+            measurement_in_base=True, base_cost_py=self.MEASURING_BASE.format(work=10, exit=2)
+        )
+        self.assertEqual(self.report(), 2)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("no comparison", report)
+
+    def test_the_base_worktree_is_gone_after_the_report(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        self.assertEqual(self.report(), 0)
+        self.assertFalse((self.root / "target" / "cost" / "base").exists())
+        self.assertNotIn("cost/base", self.git("worktree", "list"))
+
+    def test_an_exception_list_with_comment_lines_is_read_through_main(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        (self.root / "tools" / "cost-exceptions.tsv").write_text(
+            "# a comment line\nprogram\tanalysis\treason\nkeep.rill\ttyped\tpinned\n"
+        )
+        self.assertEqual(self.report(), 0)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("Listed: keep.rill typed", report)
 
     def test_a_base_worktree_left_locked_and_registered_by_an_interrupted_report_does_not_block_the_next_run(self):
         self.base_rev = self.make_repo(measurement_in_base=False)
