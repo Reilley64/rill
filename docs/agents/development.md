@@ -63,6 +63,88 @@
 
 Completion requires passing applicable implemented checks and an explicit list of unavailable or unrun acceptance gates. Release/support claims require every supported profile, not a successful skip or a configured CI matrix. Preserve prototype sources and recorded experiment evidence unless the task expressly changes them.
 
+## The macOS VM fallback
+
+The two arm64 jobs of `Test: macOS verification` run on hosted `macos-15`
+runners. Use the fallback only after one of them is not acquired by a hosted
+runner — the job ends cancelled with no steps and GitHub annotates a
+runner-capacity problem. The fallback is a re-run of the failed jobs of that
+same run: a re-run replaces its job's result in the run, while a second
+labelled run would only add a second result beside the cancelled one. The
+maintainer's procedure:
+
+1. Set the repository variable: `gh variable set MACOS_ARM64_FALLBACK --body local`.
+2. Re-run the failed jobs of that run: `gh run rerun <run> --failed`. Each
+   re-run arm64 job, on an attempt after the first with the variable set to
+   `local` and the pull request's head repository being this repository, asks
+   for the `rill-vm-arm64` self-hosted label; the Intel rows stay hosted
+   (predicted: not yet observed on GitHub — the documentation does not state
+   that the variable is re-read on a re-run).
+3. Run the tool's `bin/tart-gh-runner` by hand from a checkout of the
+   upstream repository at commit 4e3fa417
+   (https://github.com/aremesco/tart-gh-runner/tree/4e3fa417e9fdcbc75af0b4366e2fad1b46440018),
+   once per re-queued job. Nothing of that tool is vendored into this
+   repository.
+4. Delete the variable only after the re-queued jobs have finished:
+   `gh variable delete MACOS_ARM64_FALLBACK`.
+
+The check names are unchanged, so the VM result is expected to replace the
+cancelled hosted result under the same required context (predicted: replacement
+in a re-run was observed on another workflow, but not yet with this routing).
+Two consequences of variable routing: while the variable is set, any
+same-repository `ci:macos` re-run of an arm64 job also asks for the VM label;
+and `--failed` also sends an arm64 job that genuinely failed to the VM, not
+only one that was not acquired.
+
+The tool reads its configuration from `~/.config/tart-gh-runner/config` (an
+example ships with the tool): it names this repository, the base image to
+clone, the label `rill-vm-arm64` and an SSH key whose public half is in the
+image. The example carries no size keys, so add them: `VM_CPU=4` and
+`VM_MEMORY=8192`, which the tool passes to `tart set --memory` in MB; without
+them the clone keeps the base image's size. The tool needs `gh` authenticated
+with repository administration, because it mints a one-hour runner
+registration token per job. It samples the guest's memory to
+`~/.local/state/tart-gh-runner/mem/` every 5 s unless `SAMPLE_SECONDS=0`.
+
+The base image must hold macOS 15, the Command Line Tools, the Actions runner
+at `~/actions-runner` and the maintainer's dedicated SSH public key for user
+`admin`. Nothing in this repository builds it.
+
+What protects the maintainer's machine: the repository's fork-approval
+setting must stay at its strictest value, `all_external_contributors` (read
+it with `gh api repos/Reilley64/rill/actions/permissions/fork-pr-contributor-approval`),
+which makes a fork's jobs wait for a maintainer's approval before they run;
+and each job gets a VM that is deleted afterwards. The VM protects the host's
+files, not its network: the guest uses Tart's default networking, so a job can
+reach the host and its network (predicted from the tool's source, which gives
+no networking flag to `tart run`).
+
+The registered runner takes the first queued job in this repository asking
+for its labels (predicted from how Actions resolves workflows and runners;
+none of it was exercised): a job from any branch pushed here whose workflow
+asks for the label, with no label and no approval; a fork's run once the
+maintainer approves it — the approval releases the fork's own workflow files,
+so the workflow's head-repository guard protects only an unedited workflow;
+and another job queued at the same time, because the tool does not choose
+between queued jobs. The runner also carries the default labels
+`self-hosted`, `macOS` and `ARM64`, because the tool passes no
+`--no-default-labels` to the runner's configuration (predicted from its
+source). So start the tool only when the intended jobs are the only ones
+queued for the label, and approve no fork run while it is up.
+
+What the tool does not do, from its source: its cleanup is a shell trap on
+`EXIT INT TERM` with no `exit`, so after an interrupt or TERM the script
+deletes the VM and then carries on, and a `kill` while the job's SSH session
+is in the foreground may not act until that session returns (predicted from
+the source and bash semantics). Clean up a leftover VM by hand with
+`tart stop <vm>` and `tart delete <vm>`, and list a leftover runner
+registration with `gh api repos/Reilley64/rill/actions/runners`; the cleanup
+does not deregister the runner, so a run interrupted before its job completes
+can leave a registration behind. It sets no host load or disk limit.
+
+The observed cost: Native 8 minutes once; Scaffold 19 minutes under a host
+load of 9 to 16. Hosted runs took 3 minutes 58 seconds (Native) and
+5 minutes 23 seconds (Scaffold) in run 50447955225.
 ## Comment check
 
 [Comments in Rust and Rill code](comments.md) holds the policy. `mise run check:comments` enforces it, and `mise run check` and CI run it. It runs `python tools/check_comments.py --tree`: it reads every tracked `.rs` file in the repository and every `stdlib/**/*.rill` file, and every untracked one of either that git does not ignore, and refuses each comment, new or old, unless it fits one of the forms in the policy. There is no baseline and no allow-list. `python tools/check_comments.py` without `--tree` checks only the comments added or changed since the merge base with `origin/main`, or with `--base <commit>`.
