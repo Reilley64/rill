@@ -491,7 +491,8 @@ mod tests {
             let outcome = load(request(limits));
             assert!(
                 matches!(outcome, Err(Run::ResourceLimit(_))),
-                "the {axis} cap one short does not give the limited variant: {outcome:?}"
+                "the {axis} cap one short does not give the limited variant: finished={}",
+                outcome.is_ok()
             );
         }
     }
