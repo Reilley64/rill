@@ -1,0 +1,46 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Holder = { value: &bool; }
+            function project(x: &Holder): &bool { return x.value; }
+            function slot(x: &Holder): &&bool { return &x.value; }
+            function projectIncoming(x: &Holder): &bool { return project(x); }
+            function slotIncoming(x: &Holder): &&bool { return slot(x); }
+            function groupedIncoming(x: &Holder): &bool { return project((x)); }
+            function groupedUse(): bool {
+                let flag = true;
+                let x = Holder { value: &flag };
+                let result = project((&x));
+                return *result;
+            }
+            function groupedOwner(): bool {
+                let flag = true;
+                let x = Holder { value: &flag };
+                let result = slot(&(x));
+                let last = result;
+                return true;
+            }
+            function projectUse(): bool {
+                let flag = true;
+                let x = Holder { value: &flag };
+                let result = project(&x);
+                return *result;
+            }
+            function slotUse(): bool {
+                let flag = true;
+                let x = Holder { value: &flag };
+                let result = slot(&x);
+                let last = result;
+                return true;
+            }
+        

@@ -1,0 +1,12 @@
+
+        import std::convert::{tryInto, tryFrom as cast};
+        import std::result::Result;
+        type Target = {};
+        enum Source { Tag }
+        implement<T> tryInto<Target>(value: T): Result<Target, string> { return Result.Ok(Target {}); }
+        implement tryInto<Target>(value: Source): Result<Target, bool> { return Result.Ok(Target {}); }
+        function tag(): Result<Target, bool> { return cast(Source.Tag); }
+        function mismatch(): Result<Target, string> { return cast<Target>(Source.Tag); }
+        function filtered(): Result<Target, string> { return cast<Target, Source.Tag>(Source.Tag); }
+        function generic<T, E>(value: T): Result<Target, E> where tryInto(Target, T, E) { return cast<Target>(value); }
+    

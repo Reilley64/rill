@@ -1,0 +1,48 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function firstStage(value: string): string { return value; }
+            function lastStage(value: string): string { return value; }
+            function consume(first: string, bit: bool, last: string): bool { dispose(last); dispose(first); return bit; }
+            function error(message: string): i32 { dispose(message); return 17i32; }
+            function wrapping(input: Result<bool, i32>, first: string, last: string, message: string, owner: string): Result<i32, i32> {
+                let _ = consume(firstStage(first), (input ? error(message)), lastStage(last));
+                return Result.Ok(7i32);
+            }
+            function option(input: Option<bool>, taken: string): Option<bool> { dispose(taken); return input; }
+            function piped(input: Option<bool>, first: string, last: string, taken: string, owner: string): Option<bool> {
+                let bit = consume(first, (taken |> option(input, _)?), lastStage(last));
+                return Option.Some(bit);
+            }
+            function relay(input: Result<bool, i32>): Result<bool, i32> { return input; }
+            function pipedResult(input: Result<bool, i32>, first: string, last: string): Result<i32, i32> {
+                let _ = consume(first, (input |> relay?), last);
+                return Result.Ok(7i32);
+            }
+            function bad(message: string): i32 { dispose(message); dispose(message); return 17i32; }
+            function rejected(input: Result<bool, i32>, first: string, last: string, message: string): Result<i32, i32> {
+                let _ = consume(first, input ? bad(message), last);
+                return Result.Ok(7i32);
+            }
+            function moved(input: Result<bool, i32>, first: string, last: string): Result<i32, i32> {
+                let _ = consume(first, input ? error(first), last);
+                return Result.Ok(7i32);
+            }
+            function pair(first: bool, second: bool): bool { return first; }
+            function pass(input: Option<bool>): Option<bool> { return input; }
+            function identity(value: bool): bool { return value; }
+            function unsupported(first: Option<bool>.Some, second: Option<bool>): Option<bool> {
+                let bit = pair(first?, identity(second |> pass?));
+                return Option.Some(bit);
+            }
+        

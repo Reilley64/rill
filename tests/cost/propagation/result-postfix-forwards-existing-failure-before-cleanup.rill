@@ -1,0 +1,59 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::result::Ok as successValue;
+            function pass(value: Result<bool, i32>): Result<bool, i32> { return value; }
+            function paths(input: Result<bool, i32>, flag: bool, first: string, second: string): Result<i32, i32> {
+                let owner = first;
+                if (flag) { dispose(second); }
+                let value = pass(input)?;
+                dispose(owner);
+                return Result.Ok(7i32);
+            }
+            function knownError(input: Result<bool, i32>.Err, owner: string): Result<i32, i32> {
+                let _ = input?;
+                dispose(owner);
+                return Result.Ok(9i32);
+            }
+            function constantTrueNestedError(input: Result<bool, i32>.Err, owner: string): Result<i32, i32> {
+                if (true) { let inner = owner; let _ = input?; }
+                return successValue<i32, i32>(1i32);
+            }
+            function liveFalseEdgeError(input: Result<bool, i32>.Err, owner: string, flag: bool): Result<i32, i32> {
+                if (flag) { let inner = owner; let _ = input?; }
+                let _ = input?;
+                return Result.Ok(1i32);
+            }
+            function nestedError(input: Result<bool, i32>.Err, owner: string): Result<i32, i32> {
+                { let inner = owner; let _ = input?; }
+                return successValue<i32, i32>(1i32);
+            }
+            function knownOk(input: Result<bool, i32>.Ok, owner: string): Result<i32, i32> {
+                let _ = input?;
+                dispose(owner);
+                return Result.Ok(9i32);
+            }
+            function rejected(input: Result<bool, i32>): Result<bool, i32> {
+                let _ = input?;
+                let _ = input?;
+                return Result.Ok(true);
+            }
+            function ordinaryHelper(): Result<i32, i32> {
+                let _ = successValue<bool, i32>(true)?;
+                return Result.Ok(7i32);
+            }
+            function needsDrop(input: Result<bool, i32>): Result<bool, i32> {
+                let _ = input;
+                return Result.Ok(true);
+            }
+        

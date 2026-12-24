@@ -1,0 +1,21 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+type Inner = { id: i32 };
+type T = { inner: Inner; id: i32 };
+function touch(dst: &mut List<&T>): void { }
+function touchTwo(dst: &mut List<&T>, source: &T): void { }
+function touchF<D, S>(dst: D, source: S): void;
+implement touchF(dst: &mut List<&T>, source: &T): void { while (true) {} }
+function touchOne<D>(dst: D): void;
+implement touchOne(dst: &mut List<&T>): void { while (true) {} }
+function f(dst: &mut List<&T>): void { touch(dst); }

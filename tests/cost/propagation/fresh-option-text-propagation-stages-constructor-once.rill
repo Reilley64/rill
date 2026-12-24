@@ -1,0 +1,39 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function relay(owner: string): string { return owner; }
+            function after(bit: bool): bool { return bit; }
+            function named(owner: string): Option<bool> {
+                let payload = (Option<string>.Some(relay(owner)))?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function discarded(owner: string): Option<bool> {
+                Option<string>.Some(relay(owner))?;
+                return Option.Some(after(true));
+            }
+            function empty(owner: string): Option<bool> {
+                let _ = Option<string>.None?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function live(owner: string): bool {
+                let held = Option<string>.Some(owner);
+                return true;
+            }
+            function reused(owner: string): Option<bool> {
+                let _ = Option<string>.Some(relay(owner))?;
+                dispose(owner);
+                return Option.Some(true);
+            }
+        

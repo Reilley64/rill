@@ -1,0 +1,11 @@
+export function ready(): bool { return true; }
+function unused(value: string): bool;
+implement unused(value: string): bool { let taken = value;  return true; }
+function retainedControl(value: string): bool { let taken = value;  return true; }
+expect retainedControl("expectation");
+let text = "startup";
+let taken = text;
+
+function copy(value: &bool): bool;
+implement copy(value: &bool): bool { return *value; }
+function shadow(value: &bool): bool { return copy(value); }

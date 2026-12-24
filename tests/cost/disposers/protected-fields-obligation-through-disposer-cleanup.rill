@@ -1,0 +1,49 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::core::dispose as release;
+            type Plain = { plainHead: string; plainLock: LockGuard<i32>; plainTail: string; }
+            function ordinary(value: Plain): void { }
+            function partial(value: Plain): void { let held = value.plainLock; dispose(held); }
+            function duplicateRelease(value: Plain): void { dispose(value.plainLock); dispose(value.plainLock); }
+            function borrowedWrapper(value: Plain): void { let view = &value; }
+            function mixedWrapper(owned: Plain, view: &Plain): &Plain { return view; }
+            function wrapperReferenceOnly(view: &Plain): &Plain { return view; }
+            function pass(value: Plain): Plain { return value; }
+            function callArgument(value: Plain): void { ordinary(value); }
+            function callOutput(value: Plain): void { let _ = pass(value); }
+            function replaceField(value: Plain, next: LockGuard<i32>): void {
+                let mut active = value;
+                active.plainLock = next;
+            }
+            type Other = { unsupported: LockGuard<bool>; }
+            function otherType(value: Other): void { }
+            type Empty = { emptyHead: string; emptyLock: LockGuard<i32>; emptyTail: string; }
+            implement release(value: Empty): void { }
+            function empty(value: Empty): void { release(value); }
+            function outside(value: Empty): void { let held = value.emptyLock; }
+            function outsideExplicit(value: Empty): void { dispose(value.emptyLock); }
+            type Branch = { head: string; lock: LockGuard<i32>; tail: string; take: bool; }
+            implement release(value: Branch): void {
+                {
+                    let active = value;
+                    if (active.take) { let held = active.lock; dispose(held); }
+                }
+                let marker = "marker";
+                dispose(marker);
+            }
+            function branch(value: Branch): void { }
+            type Two = { firstLock: LockGuard<i32>; secondLock: LockGuard<i32>; }
+            implement release(value: Two): void { dispose(value.firstLock); }
+            function two(value: Two): void { }
+        

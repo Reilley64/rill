@@ -1,0 +1,42 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            import std::result::Err as makeFailure;
+            function payload(taken: string): i32 { dispose(taken); return 17i32; }
+            function bad(taken: string): i32 { dispose(taken); dispose(taken); return 17i32; }
+            function failed(taken: string, owner: string): Result<i32, i32> {
+                let remaining = owner;
+                let _ = payload(taken) |> makeFailure<bool, i32>?;
+                dispose(remaining);
+                return Result.Ok(1i32);
+            }
+            function moved(taken: string): Result<i32, i32> {
+                dispose(taken);
+                let _ = payload(taken) |> makeFailure<bool, i32>?;
+                return Result.Ok(1i32);
+            }
+            function reachedBad(taken: string): Result<i32, i32> {
+                let _ = bad(taken) |> makeFailure<bool, i32>?;
+                return Result.Ok(1i32);
+            }
+            function placeholder(code: i32, owner: string): Result<bool, i32> {
+                let answer = code |> makeFailure<bool, i32>(_)?;
+                dispose(owner);
+                return Result.Ok(answer);
+            }
+            function unsupportedPlain(code: i32): Result<bool, i32> { return code |> makeFailure<bool, i32>; }
+            function unsupportedText(message: string): Result<bool, string> {
+                let _ = message |> makeFailure<bool, string>?;
+                return Result.Ok(true);
+            }
+        

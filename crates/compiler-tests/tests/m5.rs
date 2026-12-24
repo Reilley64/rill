@@ -22,6 +22,8 @@ mod captures;
 mod compilable;
 #[path = "m5/constant_branches.rs"]
 mod constant_branches;
+#[path = "m5/cost.rs"]
+mod cost;
 #[path = "m5/dead_regions.rs"]
 mod dead_regions;
 #[path = "m5/declaration_ordinal.rs"]

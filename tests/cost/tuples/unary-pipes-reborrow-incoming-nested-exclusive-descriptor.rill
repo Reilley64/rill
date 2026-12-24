@@ -1,0 +1,72 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function project(parent: &mut [[bool, string], i32]): &mut string {
+                let [[_, view], _] = &mut *parent;
+                return view;
+            }
+            function readOnly(parent: &mut [[bool, string], i32]): &string {
+                let [[_, view], _] = &mut *parent;
+                return &*view;
+            }
+            function snapshot(parent: &mut [[bool, string], i32]): bool {
+                let [[bit, _], _] = &mut *parent;
+                return bit;
+            }
+            function touch(view: &string): void {}
+            function returns(parent: &mut [[bool, string], i32]): &mut string {
+                return (parent) |> project(_);
+            }
+            function resumes(parent: &mut [[bool, string], i32]): bool {
+                let first = parent |> snapshot;
+                let view = (parent) |> readOnly(_);
+                let copied = view;
+                touch(copied);
+                let observer = &(parent);
+                let bit = parent |> snapshot(_);
+                let moved = parent;
+                return bit;
+            }
+            function blocked(parent: &mut [[bool, string], i32]): void {
+                let view = parent |> readOnly;
+                let copied = view;
+                let observer = &(parent);
+                touch(copied);
+            }
+            function consumed(parent: &mut [[bool, string], i32]): bool {
+                let moved = parent;
+                return (parent) |> snapshot;
+            }
+            function bad(parent: &mut [[bool, string], i32]): &mut string {
+                let mut owner = "local";
+                return &mut owner;
+            }
+            function reachedBad(parent: &mut [[bool, string], i32]): &mut string {
+                return parent |> bad(_);
+            }
+            function alias(parent: &mut [[bool, string], i32]): bool {
+                let named = parent;
+                return named |> snapshot;
+            }
+            function explicit(parent: &mut [[bool, string], i32]): bool {
+                return (&mut *parent) |> snapshot;
+            }
+            function maybe(parent: &mut [[bool, string], i32]): Option<bool> { return Option.Some(true); }
+            function compound(parent: &mut [[bool, string], i32]): Option<bool> {
+                return parent |> maybe;
+            }
+            function propagating(parent: &mut [[bool, string], i32]): Option<bool> {
+                let bit = parent |> maybe?;
+                return Option.Some(bit);
+            }
+        

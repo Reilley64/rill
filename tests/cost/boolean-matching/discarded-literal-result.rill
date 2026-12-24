@@ -1,0 +1,12 @@
+import std::{List, Result, Err};
+import std::channel::{Receiver, Sender};
+import std::convert::{into, tryInto};
+import std::error::formatError;
+import std::iter::iterate;
+import std::mutex::LockGuard;
+import std::number::ParseError;
+import std::option::{Option, map as mapOption};
+import std::result::{isOk, map as mapResult};
+import std::shared::Shared;
+
+function probe(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool, b8: bool, b9: bool): void { let _ = match (b0) { true => true, false => false }; let _ = match (b1) { true => true, false => false }; let _ = match (b2) { true => true, false => false }; let _ = match (b3) { true => true, false => false }; let _ = match (b4) { true => true, false => false }; let _ = match (b5) { true => true, false => false }; let _ = match (b6) { true => true, false => false }; let _ = match (b7) { true => true, false => false }; let _ = match (b8) { true => true, false => false }; let _ = match (b9) { true => true, false => false }; }

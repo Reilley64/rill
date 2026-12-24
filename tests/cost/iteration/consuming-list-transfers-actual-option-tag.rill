@@ -1,0 +1,37 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function onItem(xs: List<Option<string>>, outer: string): Option<bool> {
+    for (let item of xs) {
+        let owner = "before postfix";
+        let text = item?;
+        let _ = &text;
+        let suffix = "after postfix";
+        continue;
+    }
+    return Option.Some(true);
+}
+function afterMove(xs: List<Option<string>>, outer: string): Option<bool> {
+    for (let (item) of ((xs))) {
+        let text = ((item))?;
+        let moved = text;
+        let _ = &moved;
+        break;
+    }
+    return Option.Some(true);
+}
+function withCurrent(xs: List<Option<string>>, outer: string, stop: bool): Option<bool> {
+    if (stop) { return Option.Some(false); }
+    for (let item of xs) { break; }
+    return Option.Some(true);
+}

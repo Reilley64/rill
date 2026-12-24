@@ -1,0 +1,62 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stash(first: &mut bool, out: &mut &bool, second: &mut bool): void { *out = &*first; }
+            function forward(first: &mut bool, out: &mut &bool, second: &mut bool): void {
+                second |> stash(first, out, _);
+            }
+            function destination(seed: &bool, first: &mut bool, second: &mut bool): bool {
+                let mut out = seed;
+                &mut out |> stash(first, _, second);
+                return *out;
+            }
+            function conflict(seed: &bool, input: &mut bool): void {
+                let mut out = seed;
+                input |> stash((input), &mut out, _);
+            }
+            function keepsCopy(seed: &bool, first: &mut bool, second: &mut bool): bool {
+                let mut out = seed;
+                second |> stash(first, &mut out, _);
+                let saved = out;
+                out = seed;
+                let early = *second;
+                return *saved;
+            }
+            function overwritten(seed: &bool, first: &mut bool, second: &mut bool): bool {
+                let mut out = seed;
+                second |> stash(first, &mut out, _);
+                out = seed;
+                let after = *second;
+                return *out;
+            }
+            function expires(seed: &bool, first: &mut bool): bool {
+                let mut out = seed;
+                { let mut inner = true; &mut inner |> stash(first, &mut out, _); }
+                return *out;
+            }
+            function bad(first: &mut bool, out: &mut &bool, second: &mut bool): void {
+                let local = true;
+                *out = &local;
+            }
+            function reachedBad(first: &mut bool, out: &mut &bool, second: &mut bool): void {
+                second |> bad(first, out, _);
+            }
+            function nested(value: [[bool, bool], bool], out: &mut &bool, source: &bool): void { *out = source; }
+            function unsupportedNested(out: &mut &bool, source: &bool): void {
+                source |> nested([[true, false], true], out, _);
+            }
+            function extra(first: &bool, out: &mut &bool, second: &bool, fourth: &bool): void { *out = first; }
+            function unsupportedArity(first: &bool, out: &mut &bool, second: &bool, fourth: &bool): void {
+                fourth |> extra(first, out, second, _);
+            }
+        

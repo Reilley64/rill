@@ -1,0 +1,6 @@
+
+        import std::shared::Shared;
+        implement<T> dispose(value: T): void { }
+        type SharedAliasNamesake<T> = { value: T; }
+        implement<T> dispose(value: SharedAliasNamesake<T>): void { }
+    

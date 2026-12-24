@@ -1,0 +1,31 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Pair = { x: &mut i32; y: &mut i32 };
+type One = { first: &mut i32 };
+function refFirst(r: &i32, o: One): i32 { return 0i32; }
+function movedTwice(): i32 {
+  let mut a = 1i32;
+  let h = One { first: &mut a };
+  let h2 = h;
+  let h3 = h;
+  return 0i32;
+}
+function memberAndReferent(): i32 {
+  let mut a = 1i32;
+  return refFirst(&a, One { first: &mut a });
+}
+function dupParam(p: &mut i32): i32 {
+  let h = Pair { x: p, y: p };
+  return 0i32;
+}

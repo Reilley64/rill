@@ -1,0 +1,54 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Inner = { text: string; }
+            type Outer = { child: Inner; sibling: string; }
+            function localExit(value: Outer): void { let saved = (value); }
+            function give(value: Outer): Outer {
+                let saved = value;
+                return (saved);
+            }
+            function afterWhole(value: Outer): string {
+                let saved = value;
+                let taken = saved.child;
+                return saved.sibling;
+            }
+            function partial(flag: bool, value: Outer): Outer {
+                if (flag) { let taken = value.child; }
+                return value;
+            }
+            function partialLocal(value: Outer): void {
+                let saved = value;
+                let taken = saved.child;
+                let again = saved;
+            }
+            function movedAgain(value: Outer): void {
+                let saved = value;
+                let again = value;
+            }
+            function borrowedLocal(value: Outer): void { let saved = value; let borrowed = &saved; }
+            function replaceLocal(value: Outer, replacement: Outer): void {
+                let mut saved = value;
+                saved = replacement;
+            }
+            function consume(value: Outer): bool { return true; }
+            function argument(value: Outer): bool { return consume(value); }
+            function result(value: Outer): Outer { return give(value); }
+            type Bits = { ok: bool; }
+            type Flags = { child: Bits; ready: bool; }
+            function copyWhole(value: Flags): Flags {
+                let first = value;
+                let second = value;
+                return (second);
+            }
+        

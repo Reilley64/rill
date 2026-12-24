@@ -1,0 +1,1 @@
+import std::convert::from; type Target = {}; function f(v: bool): Target { return from<Target>(v); }

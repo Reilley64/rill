@@ -1,0 +1,103 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function copies(seed: [bool, bool, string]): bool {
+                let mut owner = seed;
+                let ([(first), second, _]) = (&mut owner);
+                let _ = first;
+                let moved = owner;
+                return second;
+            }
+            function touch(view: &mut string): void {}
+            function resumes(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let [_, view] = &mut owner;
+                touch(view);
+                owner[1] = "new";
+                return owner[0];
+            }
+            function conflicts(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let [_, view] = &mut owner;
+                let moved = view;
+                let bit = owner[0];
+                let _ = moved;
+                return bit;
+            }
+            function heldReborrow(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let [_, view] = &mut owner;
+                let child = &mut *view;
+                let bit = owner[0];
+                let _ = child;
+                return bit;
+            }
+            function suspendedView(seed: [bool, string]): void {
+                let mut owner = seed;
+                let [_, view] = &mut owner;
+                let child = &mut *view;
+                touch(view);
+                touch(child);
+            }
+            function acquisition(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let shared = &owner;
+                let [bit, _] = &mut owner;
+                let _ = shared;
+                return bit;
+            }
+            function replaceEarly(seed: [bool, string]): void {
+                let mut owner = seed;
+                let [_, view] = &mut owner;
+                owner[0] = true;
+                let _ = view;
+            }
+            function escapes(seed: [bool, string]): &mut string {
+                let mut owner = seed;
+                let [_, view] = &mut owner;
+                return view;
+            }
+            function expires(seed: &mut string, input: [bool, string], branch: bool): void {
+                let mut out = seed;
+                if (branch) { let mut owner = input; let [_, view] = &mut owner; out = view; }
+                let _ = out;
+            }
+            function named(seed: [bool, string]): void {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let [_, view] = parent;
+                let _ = view;
+            }
+            function both(seed: [string, string]): void {
+                let mut owner = seed;
+                let [first, second] = &mut owner;
+                let _ = first;
+                let _ = second;
+            }
+            function mixed(seed: [bool, string]): void {
+                let mut owner = seed;
+                let [flag, view] = &mut owner;
+                let _ = flag;
+                let _ = view;
+            }
+            type Wrapper = { pair: [bool, string]; };
+            function indirect(input: &mut Wrapper): bool {
+                let [flag, _] = &mut input.pair;
+                return flag;
+            }
+            function carried(seed: [&bool, string]): &bool {
+                let mut owner = seed;
+                let [saved, _] = &mut owner;
+                return saved;
+            }
+        

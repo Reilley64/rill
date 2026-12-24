@@ -1,0 +1,50 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function onPostfix(xs: List<string>, gate: Option<bool>, outer: string): Option<bool> {
+    for (let item of xs) {
+        let owner = "reached body owner";
+        let view = &item;
+        let _ = view;
+        let success = gate?;
+        return Option.Some(success);
+    }
+    return Option.Some(false);
+}
+function knownSome(xs: List<string>, gate: Option<bool>.Some, outer: string): Option<bool> {
+    for (let item of xs) {
+        let owner = "reached body owner";
+        let success = gate?;
+        return Option.Some(success);
+    }
+    return Option.Some(false);
+}
+function knownNone(xs: List<string>, gate: Option<bool>.None, outer: string): Option<bool> {
+    for (let item of xs) {
+        let owner = "reached body owner";
+        let success = gate?;
+        dispose(item);
+        return Option.Some(success);
+    }
+    return Option.Some(false);
+}
+function afterMove(xs: List<string>, gate: Option<bool>, outer: string): Option<bool> {
+    for (let item of xs) {
+        let moved = item;
+        let owner = "reached body owner";
+        gate?;
+        let suffix = "continuation only";
+        continue;
+    }
+    return Option.Some(false);
+}

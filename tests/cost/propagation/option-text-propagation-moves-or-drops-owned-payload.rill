@@ -1,0 +1,61 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function after(bit: bool): bool { return bit; }
+            function named(input: Option<string>, other: string): Option<bool> {
+                let held = input;
+                let output = (held?);
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function discarded(input: Option<string>, other: string): Option<bool> {
+                let _ = input?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function present(input: Option<string>.Some): Option<bool> {
+                (input?);
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function absent(input: Option<string>.None, other: string): Option<bool> {
+                let _ = input?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function reused(input: Option<string>.Some): Option<bool> {
+                let item = input?;
+                let _ = input?;
+                return Option.Some(true);
+            }
+            function relay(value: Option<string>): Option<string> { return value; }
+            function piped(input: Option<string>): Option<bool> {
+                let _ = input |> relay?;
+                return Option.Some(true);
+            }
+            function copyNone(input: Option<string>.None): Option<string>.None {
+                let held = input;
+                return input;
+            }
+            function borrowCarrier(input: Option<string>): Option<bool> {
+                let _ = &input;
+                let _ = input?;
+                return Option.Some(true);
+            }
+            function laterExit(input: Option<string>.Some, flag: Option<bool>): Option<bool> {
+                let output = input?;
+                let bit = flag?;
+                dispose(output);
+                return Option.Some(bit);
+            }
+        

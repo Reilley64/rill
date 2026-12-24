@@ -1,0 +1,115 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function choose(first: &[bool, string], second: &[bool, string], flag: bool): &string {
+                let [_, left] = first;
+                let [_, right] = second;
+                if (flag) { return left; }
+                return right;
+            }
+            function view(first: &mut [bool, string], second: &mut [bool, string]): &string {
+                let [_, text] = &mut *first;
+                return &*text;
+            }
+            function snapshot(first: &mut [bool, string], second: &mut [bool, string]): bool {
+                let [bit, _] = &mut *first;
+                return bit;
+            }
+            function sharedSame(seed: [bool, string]): void {
+                let mut owner = seed;
+                let text = choose(&owner, &owner, true);
+                let _ = text;
+                owner[1] = "new";
+            }
+            function distinct(left: [bool, string]): bool {
+                let mut first = left;
+                let mut second: [bool, string] = [true, "initial"];
+                let bit = snapshot(&mut first, &mut second);
+                first[1] = "staged";
+                second[1] = "staged";
+                let text = view(&mut first, &mut second);
+                let _ = text;
+                first[1] = "new";
+                second[1] = "new";
+                return bit;
+            }
+            function mixedShape(first: &[[bool, string], bool], second: &[bool, string], leaf: &string): &string {
+                let [[_, text], _] = first;
+                return text;
+            }
+            function nestedAndFlat(first: &[[bool, string], bool], second: &[bool, string], leaf: &string): &string {
+                return mixedShape(first, second, leaf);
+            }
+            function narrow(first: &[bool, string], second: &[bool, bool]): bool { return true; }
+            function wide(first: &[bool, string], second: &[bool, bool, bool, bool]): bool { return true; }
+            function callNarrowSecond(first: &[bool, string], second: &[bool, bool]): bool { return narrow(first, second); }
+            function callWideSecond(first: &[bool, string], second: &[bool, bool, bool, bool]): bool { return wide(first, second); }
+            function resumesParents(first: &mut [bool, string], second: &mut [bool, string]): bool {
+                let bit = snapshot(first, second);
+                let text = view(first, second);
+                let _ = text;
+                let _ = snapshot(first, second);
+                return bit;
+            }
+            function firstSuspended(first: &mut [bool, string], second: &mut [bool, string]): void {
+                let text = view(first, second);
+                let [bit, _] = &mut *first;
+                let _ = text;
+            }
+            function secondSuspended(first: &mut [bool, string], second: &mut [bool, string]): void {
+                let text = view(first, second);
+                let [bit, _] = &mut *second;
+                let _ = text;
+            }
+            function keepsFirst(left: [bool, string], right: [bool, string]): void {
+                let mut first = left;
+                let second = right;
+                let text = choose(&first, &second, false);
+                first[1] = "blocked";
+                let _ = text;
+            }
+            function keepsSecond(left: [bool, string], right: [bool, string]): void {
+                let mut first = left;
+                let mut second = right;
+                let text = choose(&first, &second, true);
+                second[1] = "blocked";
+                let _ = text;
+            }
+            function secondStillExclusive(left: [bool, string], right: [bool, string]): bool {
+                let mut first = left;
+                let mut second = right;
+                let text = view(&mut first, &mut second);
+                let bit = second[0];
+                let _ = text;
+                return bit;
+            }
+            function freshConflict(seed: [bool, string]): void {
+                let mut owner = seed;
+                let _ = view(&mut owner, &mut (owner));
+            }
+            function parentConflict(seed: [bool, string]): void {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let _ = view(parent, (parent));
+            }
+            function mixedConflict(first: &mut [bool, string], second: &[bool, string]): &string {
+                let [_, text] = second;
+                return text;
+            }
+            function sharedAfterExclusive(seed: [bool, string]): void {
+                let mut owner = seed;
+                let _ = mixedConflict(&mut owner, &owner);
+            }
+            function unsupportedLeaf(value: &[bool, string], other: &[&bool, string]): bool { return true; }
+            function unsupportedSecond(value: &[bool, string], other: &[&bool, string]): bool { return unsupportedLeaf(value, other); }
+        

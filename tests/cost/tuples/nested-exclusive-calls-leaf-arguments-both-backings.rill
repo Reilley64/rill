@@ -1,0 +1,100 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function mark(): bool { return true; }
+            function select(flag: bool, fallback: &string, parent: &mut [[bool, string], i32]): &string {
+                let [[_, view], _] = &mut *parent;
+                return &*view;
+            }
+            function scalar(flag: bool, fallback: &string, parent: &mut [[bool, string], i32]): bool {
+                let [[bit, _], _] = &mut *parent;
+                return bit;
+            }
+            function touch(view: &string): void {}
+            function forward(parent: &mut [[bool, string], i32], fallback: &string): &string {
+                return select(mark(), fallback, (parent));
+            }
+            function pipeForward(parent: &mut [[bool, string], i32], fallback: &string): &string {
+                return (parent) |> select(mark(), fallback, _);
+            }
+            function leading(parent: &mut [[bool, string], i32], flag: bool, fallback: &string): &string {
+                return select(flag, fallback, parent);
+            }
+            function implicit(parent: &mut [[bool, string], i32], fallback: &string): &string {
+                return (parent) |> leading(mark(), fallback);
+            }
+            function readBit(parent: &mut [[bool, string], i32]): bool {
+                let [[bit, _], _] = &mut *parent;
+                return bit;
+            }
+            function ordered(parent: &mut [[bool, string], i32], fallback: &string): &string {
+                return select(readBit((parent)), fallback, parent);
+            }
+            function pipeOverlap(parent: &mut [[bool, string], i32], fallback: &string): &string {
+                return parent |> select(readBit((parent)), fallback, _);
+            }
+            function maybe(flag: bool, fallback: &string, parent: &mut [[bool, string], i32]): Option<bool> { return Option.Some(flag); }
+            function propagating(parent: &mut [[bool, string], i32], fallback: &string): Option<bool> {
+                let bit = parent |> maybe(mark(), fallback, _)?;
+                return Option.Some(bit);
+            }
+            function releases(parent: &mut [[bool, string], i32]): bool {
+                let first = "first";
+                let bit = parent |> scalar(mark(), &first, _);
+                dispose(first);
+                let fallback = "fallback";
+                let view = parent |> select(mark(), &fallback, _);
+                touch(view);
+                dispose(fallback);
+                let moved = parent;
+                return bit;
+            }
+            function keepsParent(parent: &mut [[bool, string], i32], fallback: &string): void {
+                let view = parent |> select(mark(), fallback, _);
+                let copied = view;
+                let observer = &parent;
+                touch(copied);
+            }
+            function keepsFallback(parent: &mut [[bool, string], i32]): void {
+                let fallback = "local";
+                let view = parent |> select(mark(), &fallback, _);
+                dispose(fallback);
+                touch(view);
+            }
+            function escapeFallback(parent: &mut [[bool, string], i32]): &string {
+                let fallback = "local";
+                return select(mark(), &fallback, parent);
+            }
+            function bad(flag: bool, fallback: &string, parent: &mut [[bool, string], i32]): &string {
+                let owner = "local";
+                return &owner;
+            }
+            function reachedBad(parent: &mut [[bool, string], i32], fallback: &string): &string {
+                return parent |> bad(mark(), fallback, _);
+            }
+            function nestedFirst(parent: &mut [[bool, string], i32], other: &[bool, string]): bool { return true; }
+            function nestedLast(other: &[bool, string], parent: &mut [[bool, string], i32]): bool { return true; }
+            function twoFirst(parent: &mut [[bool, string], i32], other: &[bool, string]): bool {
+                return nestedFirst(parent, other);
+            }
+            function twoLast(parent: &mut [[bool, string], i32], other: &[bool, string]): bool {
+                return parent |> nestedLast(other, _);
+            }
+            function twoImplicit(parent: &mut [[bool, string], i32], other: &[bool, string]): bool {
+                return parent |> nestedFirst(other);
+            }
+            function mutableExtra(parent: &mut [[bool, string], i32], extra: &mut bool): bool { return true; }
+            function unsupportedMutable(parent: &mut [[bool, string], i32], extra: &mut bool): bool {
+                return mutableExtra(parent, extra);
+            }
+        

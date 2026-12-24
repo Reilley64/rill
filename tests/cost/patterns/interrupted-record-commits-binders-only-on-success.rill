@@ -1,0 +1,58 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+        type Pack = { first: string; check: bool; second: string; last: string; }
+        function pass(value: string): string { return value; }
+        function event(): void {}
+        function directTotal(a: string, b: string, c: string, spare: string, gate: bool): Option<bool> {
+            let kept = spare;
+            let Pack { first: selected, check: bit, last: _ } = Pack { second: pass(c), first: a, check: gate, last: pass(b) };
+            event(); let tail = selected; return Option.Some(bit);
+        }
+        function splitInterrupt(a: string, b: string, c: string, spare: string, gate: Option<bool>): Option<bool> {
+            let kept = spare;
+            let owner = Pack { second: pass(c), first: a, check: gate?, last: pass(b) };
+            let Pack { first: selected, check: bit, last: _ } = owner;
+            event(); let tail = selected; return Option.Some(bit);
+        }
+        function directInterrupt(a: string, b: string, c: string, spare: string, gate: Option<bool>): Option<bool> {
+            let kept = spare;
+            let Pack { first: selected, check: bit, last: _ } = Pack { second: pass(c), first: a, check: gate?, last: pass(b) };
+            event(); let tail = selected; return Option.Some(bit);
+        }
+        function grouped(a: string, b: string, c: string, spare: string, gate: Option<bool>): Option<bool> {
+            let kept = spare;
+            let Pack { first: selected, check: bit, last: _ } = (((Pack { second: pass(c), first: a, check: (((((((gate?))))))), last: pass(b) })));
+            event(); let tail = selected; return Option.Some(bit);
+        }
+        function afterCommit(a: string, b: string, c: string, spare: string, gate: Option<bool>): Option<bool> {
+            let kept = spare;
+            let Pack { first: selected, last: _ } = Pack { second: pass(c), first: a, check: true, last: pass(b) };
+            let bit = gate?; event(); let tail = selected; return Option.Some(bit);
+        }
+        function skipMovedSuffix(a: string, b: string, c: string): Option<bool> {
+            let prior = b;
+            let Pack { first: selected, check: bit, last: _ } = Pack { second: pass(c), first: a, check: Option<bool>.None?, last: pass(b) };
+            event(); return Option.Some(bit);
+        }
+        function reachMovedSuffix(a: string, b: string, c: string): Option<bool> {
+            let prior = b;
+            let Pack { first: selected, check: bit, last: _ } = Pack { second: pass(c), first: a, check: Option<bool>.Some(true)?, last: pass(b) };
+            event(); return Option.Some(bit);
+        }
+        function movedPrefix(a: string, b: string, c: string, gate: Option<bool>): Option<bool> {
+            let prior = a;
+            let Pack { first: selected, check: bit, last: _ } = Pack { second: pass(c), first: a, check: gate?, last: pass(b) };
+            event(); return Option.Some(bit);
+        }
+    

@@ -1,0 +1,29 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function direct(left: i32, right: i32): i32 { return left * right; }
+function computed(left: i32, right: i32): i32 { return left * (4i32 + 6i32) + right; }
+function grouped(left: i32, right: i32): i32 {
+    return (((left * (((((((((4i32 + 6i32)))))))))))) + right;
+}
+function scoped(left: i32, gate: bool): i32 {
+    if (gate) {
+        let right = 3i32;
+        return left * (4i32 + 6i32) + right;
+    }
+    return left;
+}
+function screened(xs: List<i32>, left: i32, right: i32): i32 {
+    for (let item of xs) { return left * (4i32 + 6i32) + right; }
+    return 0i32;
+}

@@ -1,0 +1,23 @@
+import std::{List, Result, Err};
+import std::channel::{Receiver, Sender};
+import std::convert::{into, tryInto};
+import std::error::formatError;
+import std::iter::iterate;
+import std::mutex::LockGuard;
+import std::number::ParseError;
+import std::option::{Option, map as mapOption};
+import std::result::{isOk, map as mapResult};
+import std::shared::Shared;
+import helper::ready;
+function entryControl(flag: bool): bool { return flag; }
+expect ready();
+
+import std::core::dispose as release;
+function widths(flag: bool, wide: i128, other: bool): void {
+    ((release))(flag); dispose(wide); dispose<bool>((other));
+}
+function repair(value: bool): bool { let mut flag = value; release(flag); flag = true; return flag; }
+function savedCopy(value: bool): bool { let flag = value; let saved = flag; release(flag); return saved; }
+function reuse(flag: bool): bool { ((release))(flag); return flag; }
+function live(value: bool): bool { let flag = value; let held = &flag; release(flag); return *held; }
+function text(value: string): void { release(value); }

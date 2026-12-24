@@ -1,0 +1,59 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function view(value: &[bool, string, string]): &string {
+                let ([flag, (text), _]) = value;
+                let _ = flag;
+                return text;
+            }
+            function ignores(value: &[bool, string]): void { let [_, _] = value; }
+            function pass(value: [bool, string]): [bool, string] { return value; }
+            function temporary(value: [bool, string]): &string {
+                let [_, text] = &pass(value);
+                return text;
+            }
+            function copyOut(value: [bool, string]): bool {
+                let [flag, _] = &value;
+                let moved = value;
+                return flag;
+            }
+            function escapes(value: [bool, string]): &string {
+                let [_, text] = &value;
+                return text;
+            }
+            function premature(value: [bool, string]): void {
+                let whole = &value;
+                let [_, text] = whole;
+                let moved = value;
+                let _ = text;
+            }
+            function partial(value: [bool, string]): bool {
+                let moved = value[1];
+                let [flag, _] = &value;
+                return flag;
+            }
+            function lastUse(value: [bool, string]): void {
+                let [_, text] = &value;
+                let _ = text;
+                let moved = value;
+            }
+            function expires(seed: &string, flag: bool): &string {
+                let mut out = seed;
+                if (flag) { let pair: [bool, string] = [true, "local"]; let [_, view] = &pair; out = view; }
+                return out;
+            }
+            function exclusive(value: &mut [bool, bool]): bool {
+                let [bit, _] = value;
+                return bit;
+            }
+        

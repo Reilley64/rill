@@ -1,0 +1,82 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function remember(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function stash(slot: &mut &bool, src: &mut bool): void { *slot = &*src; }
+            function both(slot: &mut &bool, src: &mut bool): void { stash(slot, src); }
+            function forward(src: &mut bool, slot: &mut &bool): void {
+                { let access = src; remember(slot, &*access); }
+            }
+            function resumes(seed: &bool): bool {
+                let mut flag = true;
+                let access = &mut flag;
+                let mut out = seed;
+                forward(access, &mut out);
+                let snapshot = *out;
+                let after = *access;
+                return snapshot;
+            }
+            function suspended(seed: &bool): bool {
+                let mut flag = true;
+                let access = &mut flag;
+                let mut out = seed;
+                stash(&mut out, access);
+                let early = *access;
+                return *out;
+            }
+            function blockedOwner(seed: &bool): bool {
+                let mut flag = true;
+                let mut out = seed;
+                stash(&mut out, &mut flag);
+                let early = flag;
+                return *out;
+            }
+            function expires(seed: &bool): bool {
+                let mut out = seed;
+                { let mut flag = true; stash(&mut out, &mut flag); }
+                return *out;
+            }
+            function localEscape(slot: &mut &bool): void {
+                let mut flag = true;
+                stash(slot, &mut flag);
+            }
+            function keepsOld(seed: &bool): bool {
+                let mut flag = true;
+                let access = &mut flag;
+                let mut out = seed;
+                stash(&mut out, access);
+                remember(&mut out, seed);
+                let early = *access;
+                return *out;
+            }
+            function replacesOld(seed: &bool): bool {
+                let mut flag = true;
+                let access = &mut flag;
+                let mut out = seed;
+                stash(&mut out, access);
+                remember(&mut out, seed);
+                out = seed;
+                let after = *access;
+                return *out;
+            }
+            function bad(slot: &mut &bool, src: &mut bool): void {
+                let mut local = true;
+                { let holder = &mut local; *slot = &*holder; }
+            }
+            function reachesBad(seed: &bool): bool {
+                let mut flag = true;
+                let mut out = seed;
+                bad(&mut out, &mut flag);
+                return *out;
+            }
+        

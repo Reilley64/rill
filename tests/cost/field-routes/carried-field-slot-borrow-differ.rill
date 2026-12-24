@@ -1,0 +1,204 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Holder = { value: &bool; }
+            type WithText = { text: string; value: &bool; }
+            function forward(x: Holder): &bool { return x.value; }
+            function escapes(x: Holder): &&bool { return &x.value; }
+            function forwardAndClean(x: WithText): &bool { return x.value; }
+            function escapeLocal(): &bool {
+                let local = true;
+                let x = Holder { value: &local };
+                return x.value;
+            }
+            function escapeInRecord(): Holder {
+                let local = true;
+                return Holder { value: &local };
+            }
+            function callerForward(seed: &bool, text: string): &bool {
+                let x = WithText { text: text, value: seed };
+                return forwardAndClean(x);
+            }
+            function callerEscapes(): &bool {
+                let local = true;
+                let x = Holder { value: &local };
+                return forward(x);
+            }
+            function callerRetains(): bool {
+                let mut local = true;
+                let x = Holder { value: &local };
+                let view = forward(x);
+                local = false;
+                return *view;
+            }
+            function fieldReplacement(seed: &bool): &bool {
+                let mut local = true;
+                let mut x = Holder { value: &local };
+                x.value = seed;
+                local = false;
+                return x.value;
+            }
+            function otherHolder(seed: &bool): bool {
+                let mut local = true;
+                let mut x = Holder { value: &local };
+                let other = x;
+                x.value = seed;
+                local = false;
+                return *other.value;
+            }
+            function storageBeforeSource(seed: &bool): void {
+                let mut x = Holder { value: seed };
+                let local = true;
+                x.value = &local;
+            }
+            type Two = { first: &bool; second: &bool; }
+            function possibleSource(seed: &bool): bool {
+                let mut local = true;
+                let mut x = Two { first: &local, second: seed };
+                let carried = x.second;
+                x.first = seed;
+                local = false;
+                return *carried;
+            }
+            function futureProjection(seed: &bool): &bool {
+                let mut local = true;
+                let x = Two { first: &local, second: seed };
+                local = false;
+                return x.second;
+            }
+            function reborrowEscape(seed: &bool): &bool {
+                let local = true;
+                let x = Two { first: &local, second: seed };
+                return &*x.second;
+            }
+            function reborrowAfterRelease(seed: &bool): &bool {
+                let mut local = true;
+                let x = Two { first: &local, second: seed };
+                local = false;
+                return &*x.second;
+            }
+            function groupedReborrow(x: Holder): &bool { return &(*x.value); }
+            function borrowHolder(): void {
+                let mut local = true;
+                let x = Holder { value: &local };
+                let access = &x;
+                local = false;
+                let last = access;
+            }
+            function freeze(source: &mut bool): &bool { return &*source; }
+            function retainsExclusiveRestriction(): bool {
+                let mut local = true;
+                let view = freeze(&mut local);
+                let x = Holder { value: view };
+                let holder = x;
+                let before = local;
+                return *holder.value;
+            }
+            function branchRetains(flag: bool, seed: &bool): bool {
+                let mut local = true;
+                let mut x = Holder { value: seed };
+                if (flag) { x.value = &local; }
+                local = false;
+                return *x.value;
+            }
+            function loopEscapes(flag: bool, seed: &bool): &bool {
+                let mut x = Holder { value: seed };
+                while (flag) {
+                    let local = true;
+                    x.value = &local;
+                    break;
+                }
+                return x.value;
+            }
+            function loopClears(flag: bool, seed: &bool): &bool {
+                let mut x = Holder { value: seed };
+                while (flag) {
+                    let local = true;
+                    x.value = &local;
+                    let used = *x.value;
+                    x.value = seed;
+                    continue;
+                }
+                return x.value;
+            }
+            type LocalView = { owned: bool; view: &bool; }
+            function groupedOnly(seed: &bool): void {
+                let mut x = LocalView { owned: true, view: seed };
+                x.view = &x.owned;
+            }
+            type TwoViews = { owned: bool; internal: &bool; external: &bool; }
+            function mixedEdges(seed: &bool): void {
+                let mut holder = TwoViews { owned: true, internal: seed, external: seed };
+                let backing = LocalView { owned: false, view: seed };
+                holder.internal = &holder.owned;
+                holder.external = &backing.owned;
+            }
+            type ReverseView = { view: &bool; owned: bool; }
+            function outOfOrder(seed: &bool): void {
+                let mut x = ReverseView { owned: true, view: seed };
+                x.view = &x.owned;
+            }
+            function recordCycle(seed: &bool): void {
+                let mut x = LocalView { owned: true, view: seed };
+                let mut y = LocalView { owned: false, view: seed };
+                x.view = &y.owned;
+                y.view = &x.owned;
+            }
+            type TextView = { owned: bool; view: &bool; text: string; }
+            function observable(seed: &bool, text: string): void {
+                let mut x = TextView { owned: true, view: seed, text: text };
+                x.view = &x.owned;
+            }
+            function moveOwner(seed: &bool, text: string): bool {
+                let mut x = TextView { owned: true, view: seed, text: text };
+                x.view = &x.owned;
+                let moved = x;
+                return *moved.view;
+            }
+            type GuardView = { owned: bool; view: &bool; lock: LockGuard<i32>; }
+            function protected(seed: &bool, lock: LockGuard<i32>): void {
+                let mut x = GuardView { owned: true, view: seed, lock: lock };
+                x.view = &x.owned;
+            }
+            function replaceOwner(seed: &bool): void {
+                let mut x = LocalView { owned: true, view: seed };
+                x.view = &x.owned;
+                x = LocalView { owned: false, view: seed };
+            }
+            function usedCopy(seed: &bool): bool {
+                let mut x = LocalView { owned: true, view: seed };
+                x.view = &x.owned;
+                let copied = x.view;
+                x.view = seed;
+                let observed = *copied;
+                x.owned = false;
+                return observed;
+            }
+            function liveCopy(seed: &bool): bool {
+                let mut x = LocalView { owned: true, view: seed };
+                x.view = &x.owned;
+                let copied = x.view;
+                x.view = seed;
+                x.owned = false;
+                return *copied;
+            }
+            function liveAcrossBoundary(seed: &bool): bool {
+                let mut copied = seed;
+                {
+                    let mut x = LocalView { owned: true, view: seed };
+                    x.view = &x.owned;
+                    copied = x.view;
+                }
+                return *copied;
+            }
+        

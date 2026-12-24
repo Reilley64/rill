@@ -1,0 +1,24 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type Pair = { left: i32; right: i32 };
+type Wide = { left: i64; right: i64 };
+type Outer = { inner: Pair; extra: i32 };
+function nested(outer: Outer): i32 { return outer.inner.left + outer.extra; }
+function nestedGrouped(outer: Outer): i32 { return ((outer.inner.left)) + ((outer.extra)); }
+function wide(pair: Wide): i64 { return pair.left + pair.right; }
+function wideGrouped(pair: Wide): i64 { return ((pair.left)) + ((pair.right)); }
+function product(pair: Pair): i32 { return pair.left * 10i32 + pair.right; }
+function literal(pair: Pair): i32 { return pair.left + 1i32; }
+function lent(pair: &Pair): i32 { return pair.left + pair.right; }
+function lentGrouped(pair: &Pair): i32 { return ((pair.left)) + ((pair.right)); }

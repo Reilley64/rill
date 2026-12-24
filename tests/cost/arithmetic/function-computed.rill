@@ -1,0 +1,25 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function seven(): i32 { return 7i32; }
+function ready(): bool { return true; }
+function wide(): i64 { return 7i64; }
+function different(left: i32, right: i32): bool { return left != right; }
+function computed(left: i32, right: i32): bool { return left * right == right; }
+expect seven() != 7i32;
+expect ready() == true;
+expect wide() == 7i64;
+expect seven() < 8i32;
+expect seven() + 1i32 == 8i32;
+expect ((seven() + 1i32)) == 8i32;
+expect seven() == 7i32 && true;

@@ -1,0 +1,65 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function remember(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function late(seed: &bool, enter: bool, twice: bool): bool {
+                let mut flag = false;
+                let mut carrier = seed;
+                let mut out = seed;
+                let mut more = enter;
+                let mut phase = twice;
+                while (more) {
+                    remember(&mut out, carrier);
+                    carrier = &flag;
+                    more = phase;
+                    phase = false;
+                }
+                flag = true;
+                return *out;
+            }
+            function repaired(seed: &bool, enter: bool, twice: bool): bool {
+                let mut flag = false;
+                let mut carrier = seed;
+                let mut out = seed;
+                let mut more = enter;
+                let mut phase = twice;
+                while (more) {
+                    remember(&mut out, carrier);
+                    carrier = &flag;
+                    more = phase;
+                    phase = false;
+                }
+                out = seed;
+                flag = true;
+                return *out;
+            }
+            function one(seed: &bool): bool {
+                let mut flag = false;
+                let mut carrier = seed;
+                let mut out = seed;
+                remember(&mut out, carrier);
+                carrier = &flag;
+                flag = true;
+                return *out;
+            }
+            function two(seed: &bool): bool {
+                let mut flag = false;
+                let mut carrier = seed;
+                let mut out = seed;
+                remember(&mut out, carrier);
+                carrier = &flag;
+                remember(&mut out, carrier);
+                flag = true;
+                return *out;
+            }
+        

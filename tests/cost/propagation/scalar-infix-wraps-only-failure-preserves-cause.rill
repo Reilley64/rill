@@ -1,0 +1,60 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function left(input: Result<bool, i32>): Result<bool, i32> { return input; }
+            function outer(message: string): i32 { dispose(message); return 42i32; }
+            function paths(input: Result<bool, i32>, message: string, owner: string): Result<bool, i32> {
+                let bit = left(input) ? outer(message);
+                return Result.Ok(bit);
+            }
+            function pair(message: string): [string, i32] { return [message, 9i32]; }
+            function projected(input: Result<i32, i32>, message: string, owner: string): Result<i32, i32> {
+                let number = input ? pair(message)[1];
+                return Result.Ok(number);
+            }
+            function badOuter(message: string): i32 {
+                dispose(message);
+                dispose(message);
+                return 5i32;
+            }
+            function reachesBad(input: Result<bool, i32>, message: string): Result<bool, i32> {
+                let bit = input ? badOuter(message);
+                return Result.Ok(bit);
+            }
+            function skipsBad(input: Result<bool, i32>.Ok, message: string): Result<bool, i32> {
+                let bit = input ? badOuter(message);
+                return Result.Ok(bit);
+            }
+            function knownOk(input: Result<bool, i32>.Ok, message: string): Result<i32, i32> {
+                dispose(message);
+                let _ = (input ? outer(message));
+                return Result.Ok(7i32);
+            }
+            function knownError(input: Result<bool, i32>.Err, message: string, owner: string): Result<i32, i32> {
+                let _ = input ? outer(message);
+                return Result.Ok(7i32);
+            }
+            function movedRhs(input: Result<bool, i32>, message: string): Result<i32, i32> {
+                dispose(message);
+                let _ = input ? outer(message);
+                return Result.Ok(7i32);
+            }
+            function movedLeft(input: Result<bool, i32>): Result<bool, i32> {
+                let _ = input ? 42i32;
+                return input;
+            }
+            function otherType(input: Result<bool, i32>, message: string): Result<bool, string> {
+                let bit = input ? message;
+                return Result.Ok(bit);
+            }
+        

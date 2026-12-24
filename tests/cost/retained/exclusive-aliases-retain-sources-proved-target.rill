@@ -1,0 +1,92 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Holder = { value: &bool; text: string; }
+            function remember(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function valid(seed: &bool, flag: bool): bool {
+                let mut out = seed;
+                let access = &mut out;
+                let moved = access;
+                remember(moved, &flag);
+                return *out;
+            }
+            function field(seed: &bool, flag: bool): bool {
+                let mut holder = Holder { value: seed, text: "tag" };
+                let access = &mut holder.value;
+                remember(access, &flag);
+                let saved = holder.value;
+                return *saved;
+            }
+            function expires(seed: &bool): bool {
+                let mut out = seed;
+                let access = &mut out;
+                { let flag = true; remember(access, &flag); }
+                return *out;
+            }
+            function moved(seed: &bool): bool {
+                let mut out = seed;
+                let access = &mut out;
+                let moved = access;
+                remember(access, seed);
+                return *out;
+            }
+            function stillExclusive(seed: &bool): bool {
+                let mut out = seed;
+                let access = &mut out;
+                remember(access, seed);
+                let value = *out;
+                remember(access, seed);
+                return value;
+            }
+            function expiresAtTarget(seed: &bool): bool {
+                let mut outer = seed;
+                let mut access = &mut outer;
+                { let mut inner = seed; access = &mut inner; }
+                remember(access, seed);
+                return false;
+            }
+            function expiresThroughAlias(seed: &bool): void {
+                let mut out = seed;
+                let access = &mut out;
+                { let flag = true; remember(access, &flag); }
+                remember(access, seed);
+            }
+            function readBool(value: &mut bool): bool { return *value; }
+            function conflictsThroughAlias(seed: &bool): bool {
+                let mut out = seed;
+                let access = &mut out;
+                let mut flag = true;
+                remember(access, &flag);
+                let value = readBool(&mut flag);
+                remember(access, seed);
+                return value;
+            }
+            function choosesTarget(seed: &bool, flag: bool, choose: bool): bool {
+                let mut left = seed;
+                let mut right = seed;
+                let mut access = &mut left;
+                if (choose) { access = &mut right; }
+                remember(access, &flag);
+                return *left;
+            }
+            function viewOfAlias(seed: &bool): bool {
+                let mut out = seed;
+                let access = &mut out;
+                let mut flag = true;
+                remember(access, &flag);
+                let view = &access;
+                let value = readBool(&mut flag);
+                let _ = view;
+                return value;
+            }
+        

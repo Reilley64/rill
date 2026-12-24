@@ -1,0 +1,62 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Inner = { first: string; flag: bool; last: string; }
+            type Outer = { child: Inner; sibling: string; }
+            function join(seed: Outer, fresh: Inner, take: bool): Outer {
+                let mut saved = seed;
+                if (take) { let gone = saved.child; }
+                saved.child = (fresh);
+                return saved;
+            }
+            function loopRestore(seed: Outer, again: bool): Outer {
+                let mut saved = seed;
+                while (again) {
+                    let taken = saved.child;
+                    saved.child = taken;
+                    continue;
+                }
+                return saved;
+            }
+            function skipRestore(seed: Outer, again: bool, skip: bool): void {
+                let mut saved = seed;
+                while (again) {
+                    let taken = saved.child;
+                    if (skip) { continue; }
+                    saved.child = taken;
+                }
+            }
+            function repairOneEdge(seed: Outer, repair: bool): Outer {
+                let mut saved = seed;
+                let taken = saved.child;
+                if (repair) { saved.child = taken; }
+                return saved;
+            }
+            function movedRoot(seed: Outer, fresh: Inner): void {
+                let mut saved = seed;
+                let gone = saved;
+                saved.child = fresh;
+            }
+            function scalar(seed: Outer, fresh: string): void {
+                let mut saved = seed;
+                saved.sibling = fresh;
+            }
+            function projected(seed: Outer, fresh: Outer): void {
+                let mut saved = seed;
+                saved.child = fresh.child;
+            }
+            function construct(seed: Outer, first: string, last: string): void {
+                let mut saved = seed;
+                saved.child = Inner { first: first, flag: false, last: last };
+            }
+        

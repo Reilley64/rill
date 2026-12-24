@@ -1,0 +1,8 @@
+
+            import std::collection::List;
+            import std::iter::{OwnedListIter, iterate};
+            type Key = { value: i32 };
+            implement iterate<List<Key>, OwnedListIter<Key>>(source: List<Key>): OwnedListIter<Key> { while (true) {} }
+            function blocked(xs: List<Key>): void { for (let item of xs) { let _ = item; } }
+            function unaffected(xs: &List<Key>): void { for (let item of xs) { let _ = item; } }
+        

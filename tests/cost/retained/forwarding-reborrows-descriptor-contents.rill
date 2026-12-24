@@ -1,0 +1,129 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function remember(slot: &mut &bool, input: &bool): void {
+                let old = *slot;
+                *slot = input;
+            }
+            function savedCopy(slot: &mut &bool, input: &bool): &bool {
+                let flag = true;
+                *slot = &flag;
+                let old = *slot;
+                *slot = input;
+                return old;
+            }
+            function relay(slot: &mut &bool, input: &bool): void {
+                remember((slot), input);
+                *slot = input;
+            }
+            function readsIncoming(slot: &mut &bool, input: &bool): &bool {
+                let old = *slot;
+                *slot = input;
+                return old;
+            }
+            function suspended(slot: &mut &bool, input: &bool): void {
+                remember(slot, *slot);
+            }
+            function relayRestored(slot: &mut &bool, input: &bool): void {
+                { let flag = true; relay(slot, &flag); *slot = input; }
+            }
+            function caller(seed: &bool, flag: bool): bool {
+                let mut out = seed;
+                relay(&mut out, &flag);
+                return *out;
+            }
+            function callerExpires(seed: &bool): bool {
+                let mut out = seed;
+                { let flag = true; relay(&mut out, &flag); }
+                return *out;
+            }
+            function escapesThroughRelay(slot: &mut &bool, input: &bool): void {
+                let flag = true;
+                relay(slot, &flag);
+            }
+            function expiresBeforeOverwrite(slot: &mut &bool, input: &bool): void {
+                { let flag = true; relay(slot, &flag); }
+                *slot = input;
+            }
+            function preservesOld(slot: &mut &bool, input: &bool): void {
+                { let old = true; *slot = &old; relay(slot, input); }
+            }
+            function movedDescriptor(slot: &mut &bool, input: &bool): void {
+                let moved = slot;
+                relay(slot, input);
+            }
+            function storesIncomingReborrow(slot: &mut &bool, src: &mut bool): void {
+                *slot = &*src;
+            }
+            function forwardsIncomingReborrow(slot: &mut &bool, src: &mut bool): void {
+                relay(slot, &*src);
+            }
+            function broaderContract(slot: &mut &bool, src: &mut bool, extra: bool): void {
+                *slot = &*src;
+            }
+            function broaderMoved(slot: &mut &bool, src: &mut bool, choose: bool): void {
+                let access = slot;
+                if (choose) { let holder = src; *access = &*holder; }
+            }
+            function scalar(flag: &mut bool): bool { return *flag; }
+            function broaderCaller(seed: &bool): bool {
+                let mut flag = true;
+                let mut marker = false;
+                let access = &mut flag;
+                let mut out = seed;
+                broaderContract(&mut out, access, scalar(&mut marker));
+                marker = true;
+                let snapshot = *out;
+                let after = *access;
+                return snapshot;
+            }
+            function broaderLocal(slot: &mut &bool, src: &mut bool, extra: bool): void {
+                let local = true;
+                *slot = &local;
+            }
+            function broaderLocalEarly(slot: &mut &bool, src: &mut bool, extra: bool): void {
+                let mut local = true;
+                let holder = &mut local;
+                if (extra) { *slot = &*holder; return; }
+                *slot = &*src;
+            }
+            function forwardLocal(slot: &mut &bool, stable: &bool, extra: bool): void {
+                let access = slot;
+                let mut local = true;
+                broaderContract(access, &mut local, extra);
+                return;
+            }
+            function forwardRepaired(slot: &mut &bool, stable: &bool, extra: bool): void {
+                let access = slot;
+                let mut local = true;
+                broaderContract(access, &mut local, extra);
+                *access = stable;
+                return;
+            }
+            function broaderReachesBad(seed: &bool): bool {
+                let mut flag = true;
+                let mut out = seed;
+                broaderLocalEarly(&mut out, &mut flag, false);
+                return *out;
+            }
+            function forwardsLocalReborrow(slot: &mut &bool, input: &bool): void {
+                let mut local = true;
+                let src = &mut local;
+                relay(slot, &*src);
+            }
+            function rejectedCaller(seed: &bool): bool {
+                let mut out = seed;
+                escapesThroughRelay(&mut out, seed);
+                return *out;
+            }
+        

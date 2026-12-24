@@ -1,0 +1,18 @@
+import std::{List, Result, Err};
+import std::channel::{Receiver, Sender};
+import std::convert::{into, tryInto};
+import std::error::formatError;
+import std::iter::iterate;
+import std::mutex::LockGuard;
+import std::number::ParseError;
+import std::option::{Option, map as mapOption};
+import std::result::{isOk, map as mapResult};
+import std::shared::Shared;
+
+            function probe(left: bool, right: bool, gate: bool): void {
+                let debt = Err<bool,i32>(61i32);
+                let selected = match (gate) { true => &left, false => &right };
+                if (left) { if (*selected) { let _ = debt; } }
+                else { if (!*selected) { let _ = debt; } }
+            }
+            

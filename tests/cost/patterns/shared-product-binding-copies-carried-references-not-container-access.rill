@@ -1,0 +1,98 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Carrier = { saved: &bool; other: &bool; bit: bool; tag: string; };
+            function tupleForward(seed: &bool, tag: string): &bool {
+                let pair: [&bool, string] = [seed, tag];
+                let alias = &pair;
+                let [(view), _] = alias;
+                let moved = pair;
+                return view;
+            }
+            function recordForward(seed: &bool, tag: string): &bool {
+                let value = Carrier { saved: seed, other: seed, bit: true, tag: tag };
+                let Carrier { saved: view } = &value;
+                let moved = value;
+                return view;
+            }
+            function throughParameter(value: &Carrier): &bool {
+                let Carrier { saved } = value;
+                return saved;
+            }
+            function siblingBacking(seed: &bool, flag: bool): &bool {
+                let value = Carrier { saved: seed, other: &flag, bit: false, tag: "other" };
+                let Carrier { saved: view } = &value;
+                let moved = value;
+                return view;
+            }
+            function pointsIntoContainer(seed: &bool): &bool {
+                let mut value = Carrier { saved: seed, other: seed, bit: true, tag: "local" };
+                value.saved = &value.bit;
+                let Carrier { saved: view } = &value;
+                return view;
+            }
+            function sourceExpires(seed: &bool, branch: bool): bool {
+                let mut out = seed;
+                if (branch) {
+                    let flag = true;
+                    let pair: [&bool, string] = [&flag, "local"];
+                    let [view, _] = &pair;
+                    out = view;
+                }
+                return *out;
+            }
+            function survivesMove(flag: bool, tag: string): bool {
+                let pair: [&bool, string] = [&flag, tag];
+                let [view, _] = &pair;
+                let moved = pair;
+                return *view;
+            }
+            function carry(seed: &bool): [&bool, string] { return [seed, "callee"]; }
+            function rootBacking(flag: bool): &bool {
+                let pair = carry(&flag);
+                let [view, _] = &pair;
+                return view;
+            }
+            function suspended(seed: bool): bool {
+                let mut source = seed;
+                let access = &mut source;
+                let first = &*access;
+                let pair: [&bool, string] = [first, "retained"];
+                let [view, _] = &pair;
+                let _ = *access;
+                return *view;
+            }
+            function exclusiveBacking(seed: bool): bool {
+                let mut source = seed;
+                let access = &mut source;
+                let first = &*access;
+                let pair: [&bool, string] = [first, "retained"];
+                let [view, _] = &pair;
+                let _ = source;
+                return *view;
+            }
+            function projectedStringStillBorrowsOwner(seed: &bool): &string {
+                let pair: [&bool, string] = [seed, "local"];
+                let [view, text] = &pair;
+                let _ = view;
+                return text;
+            }
+            function exclusiveMember(value: &[&mut bool, bool]): bool {
+                let [_, flag] = value;
+                return flag;
+            }
+            function nestedReference(value: &[&&bool, bool]): bool {
+                let [_, flag] = value;
+                return flag;
+            }
+        

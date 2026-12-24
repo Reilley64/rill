@@ -1,0 +1,44 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function normal(before: string, carrier: Option<string>, after: string): bool { return true; }
+            function early(before: string, carrier: Option<string>, input: Option<bool>, after: string): Option<bool> {
+                let bit = input?;
+                return Option.Some(bit);
+            }
+            function conditional(flag: bool, before: string, carrier: Option<string>, after: string): Option<bool> {
+                if (flag) { let _ = carrier?; }
+                return Option.Some(true);
+            }
+            function some(carrier: Option<string>.Some): bool { return true; }
+            function none(carrier: Option<string>.None): bool { return true; }
+            function exported(carrier: Option<string>): Option<string> {
+                let held = carrier;
+                return held;
+            }
+            function replace(old: Option<string>, incoming: Option<string>): Option<string> {
+                let mut held = old;
+                held = incoming;
+                return held;
+            }
+            function selfReplace(carrier: Option<string>): Option<string> {
+                let mut held = carrier;
+                held = held;
+                return held;
+            }
+            function afterDrop(bit: bool): bool { return bit; }
+            function discarded(carrier: Option<string>): bool {
+                let _ = carrier;
+                return afterDrop(true);
+            }
+        

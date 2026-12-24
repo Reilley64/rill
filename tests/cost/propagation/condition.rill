@@ -1,0 +1,68 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+function relay(flag: bool): bool { return flag; }
+function condition(gate: Option<bool>, tail: string): Option<bool> {
+    if (gate?) { return Option.Some(true); }
+    return Option.Some(false);
+}
+function conditionControl(gate: bool): Option<bool> {
+    if (gate) { return Option.Some(true); }
+    return Option.Some(false);
+}
+function conditionRead(gate: Option<bool>, retired: string): Option<bool> {
+    dispose(retired);
+    if (gate?) { dispose(retired); }
+    return Option.Some(true);
+}
+function grouped(gate: Option<bool>, tail: string): Option<bool> {
+    if ((((((gate?)))))) { return Option.Some(true); }
+    return Option.Some(false);
+}
+function scoped(gate: Option<bool>, tail: string): Option<bool> {
+    { if (gate?) { return Option.Some(true); } }
+    return Option.Some(false);
+}
+function looped(gate: Option<bool>, tail: string): Option<bool> {
+    while (true) { if (gate?) { break; } }
+    return Option.Some(false);
+}
+function branches(gate: Option<bool>, left: string, right: string): Option<bool> {
+    if (gate?) { let taken = left; } else { let taken = right; }
+    return Option.Some(true);
+}
+function certainNone(tail: string): Option<bool> {
+    if (Option<bool>.None?) { let taken = tail; }
+    return Option.Some(false);
+}
+function skippedRead(retired: string): Option<bool> {
+    dispose(retired);
+    if (Option<bool>.None?) { dispose(retired); }
+    return Option.Some(true);
+}
+function whileCondition(gate: Option<bool>): Option<bool> {
+    while (gate?) { break; }
+    return Option.Some(true);
+}
+function negated(gate: Option<bool>): Option<bool> {
+    if (!(gate?)) { return Option.Some(true); }
+    return Option.Some(false);
+}
+function called(gate: Option<bool>): Option<bool> {
+    if (relay(gate?)) { return Option.Some(true); }
+    return Option.Some(false);
+}
+function resultCondition(gate: Result<bool, i32>): Result<bool, i32> {
+    if (gate?) { return Result.Ok(true); }
+    return Result.Ok(false);
+}

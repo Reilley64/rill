@@ -1,0 +1,61 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(value: string): string { return value; }
+            function finish(before: string, bit: bool, value: string): Option<string> {
+                dispose(before);
+                if (bit) { return Option<string>.Some(value); }
+                return Option<string>.None;
+            }
+            function after(bit: bool): bool { return bit; }
+            function composed(input: Option<string>, before: string, gate: Option<bool>, later: string): Option<bool> {
+                let output = (input?) |> finish(stage(before), gate?, _)?;
+                let bit = after(true);
+                return Option.Some(bit);
+            }
+            function invalid(bit: bool, value: string, before: string): Option<bool> {
+                dispose(before); dispose(before); dispose(value); return Option.Some(bit);
+            }
+            function skipped(before: string, gate: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = stage(before) |> invalid(gate?, input?, _)?;
+                return Option.Some(true);
+            }
+            function reached(before: string, input: Option<string>.Some): Option<bool> {
+                let bit = stage(before) |> invalid(true, input?, _)?;
+                return Option.Some(bit);
+            }
+            function scalar(value: string): Option<bool>.Some { dispose(value); return Option<bool>.Some(true); }
+            function consume(before: string, bit: bool, value: string): bool { dispose(value); dispose(before); return bit; }
+            function terminal(input: Option<string>.None, before: string, gate: Option<bool>): Option<bool> {
+                let _ = (input?) |> finish(stage(before), gate?, _)?;
+                return Option.Some(true);
+            }
+            function ordinaryTerminal(input: Option<string>.None, before: string, gate: Option<bool>): Option<bool> {
+                let _ = (input?) |> consume(stage(before), gate?, _);
+                return Option.Some(true);
+            }
+            function statement(input: Option<string>): Option<bool> {
+                (input?) |> scalar?;
+                return Option.Some(after(true));
+            }
+            function written(before: string, bit: bool, input: Option<string>, later: string): Option<bool> {
+                stage(before) |> finish(bit, input?)?;
+                let next = after(true);
+                return Option.Some(next);
+            }
+            function returnSome(value: string): Option<string>.Some { return Option<string>.Some(value); }
+            function skippedComposition(before: string, gate: Option<bool>.None, input: Option<string>): Option<bool> {
+                let _ = stage(before) |> invalid(gate?, ((input?) |> returnSome?), _)?;
+                return Option.Some(true);
+            }
+        

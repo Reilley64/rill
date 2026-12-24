@@ -1,0 +1,46 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            type Inner = { text: string; }
+            type Outer = { child: Inner; sibling: string; }
+            function branch(flag: bool, value: Outer): string {
+                if (flag) { let taken = value.child; }
+                return value.sibling;
+            }
+            function backedge(flag: bool, value: Outer): void {
+                while (flag) { let taken = value.child; continue; }
+            }
+            function reread(flag: bool, value: Outer): Inner {
+                if (flag) { let taken = value.child; }
+                return value.child;
+            }
+            type Pair = { front: string; marker: i32; back: string; }
+            type Stacked = { first: Pair; middle: string; last: Pair; }
+            function takeLast(value: Stacked): void { let taken = (value.last); }
+            type Scalars = { flag: bool; marker: i32; }
+            type CopyChild = { child: Scalars; sibling: string; }
+            function copyChild(value: CopyChild): bool {
+                let first = value.child;
+                let again = value.child;
+                return again.flag;
+            }
+            type BitOuter = { child: Inner; bit: bool; }
+            function copyBit(value: BitOuter): bool {
+                let taken = value.child;
+                let first = value.bit;
+                let again = value.bit;
+                return again;
+            }
+            function borrowField(value: Outer): void { let held = &value.child; }
+            function nestedLeaf(value: Stacked): string { return value.last.front; }
+        

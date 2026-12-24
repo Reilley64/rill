@@ -1,0 +1,91 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function touch(view: &mut string): void {}
+            function resumes(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let [_, view] = &mut *(parent);
+                touch(view);
+                let [bit, _] = &mut *parent;
+                let _ = parent;
+                owner[1] = "replacement";
+                return bit;
+            }
+            function suspended(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let [_, view] = &mut *parent;
+                let moved = view;
+                let [bit, _] = &mut *(parent);
+                touch(moved);
+                return bit;
+            }
+            function ownerStillBorrowed(seed: [bool, string]): bool {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let [_, view] = &mut *parent;
+                let bit = owner[0];
+                touch(view);
+                return bit;
+            }
+            function localEscape(seed: [bool, string]): &mut string {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let [_, view] = &mut *parent;
+                return view;
+            }
+            function incoming(parent: &mut [bool, string]): &mut string {
+                let [_, view] = &mut *parent;
+                return view;
+            }
+            function holderEnds(seed: [bool, string], fallback: &mut string): bool {
+                let mut owner = seed;
+                let mut out = fallback;
+                { let parent = &mut owner; let [_, view] = &mut *parent; out = view; }
+                touch(out);
+                owner[1] = "replacement";
+                return owner[0];
+            }
+            function holderEndsEarly(seed: [bool, string], fallback: &mut string): bool {
+                let mut owner = seed;
+                let mut out = fallback;
+                { let parent = &mut owner; let [_, view] = &mut *parent; out = view; }
+                let bit = owner[0];
+                touch(out);
+                return bit;
+            }
+            function backingEnds(seed: [bool, string], fallback: &mut string, branch: bool): void {
+                let mut out = fallback;
+                if (branch) { let mut owner = seed; let parent = &mut owner; let [_, view] = &mut *parent; out = view; }
+                touch(out);
+            }
+            function movedParent(seed: [bool, string]): void {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let moved = parent;
+                let [_, view] = &mut *parent;
+                touch(view);
+            }
+            function blockedMove(seed: [bool, string]): void {
+                let mut owner = seed;
+                let parent = &mut owner;
+                let [_, view] = &mut *parent;
+                let moved = parent;
+                touch(view);
+            }
+            function indirect(parent: &mut &mut [bool, string]): bool {
+                let [bit, _] = &mut **parent;
+                return bit;
+            }
+        

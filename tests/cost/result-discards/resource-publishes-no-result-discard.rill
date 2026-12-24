@@ -1,0 +1,11 @@
+
+        import std::result::Result;
+        type Pair = { left: Result<bool>; right: Result<bool>; };
+        function make(flag: bool): Result<bool> { return Result.Ok(flag); }
+        function tuple(): void {
+            let [_, owed]: [Result<bool>, Result<bool>] = [make(true), make(false)];
+        }
+        function record(): void {
+            let Pair { left: _ } = Pair { left: make(true), right: make(false) };
+        }
+        

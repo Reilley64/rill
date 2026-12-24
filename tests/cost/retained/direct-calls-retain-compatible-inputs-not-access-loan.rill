@@ -1,0 +1,61 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function remember(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function clearLike(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function inReverse(input: &bool, slot: &mut &bool): void { *slot = input; }
+            function broken(slot: &mut &bool, input: &bool): void {
+                let inner = true;
+                *slot = &inner;
+            }
+            function valid(seed: &bool, flag: bool): bool {
+                let mut out = seed;
+                remember(&mut out, &flag);
+                return *out;
+            }
+            function expires(seed: &bool): bool {
+                let mut out = seed;
+                { let flag = true; remember(&mut out, &flag); }
+                return *out;
+            }
+            function maybeExpires(seed: &bool, choose: bool): bool {
+                let mut out = seed;
+                { let flag = true; if (choose) { remember(&mut out, &flag); } }
+                return *out;
+            }
+            function reverse(seed: &bool, flag: bool): bool {
+                let mut out = seed;
+                inReverse(&flag, &mut out);
+                return *out;
+            }
+            function keepsOld(seed: &bool): bool {
+                let mut out = seed;
+                { let old = true; out = &old; clearLike(&mut out, seed); }
+                return *out;
+            }
+            function replaced(seed: &bool): bool {
+                let mut out = seed;
+                { let flag = true; remember(&mut out, &flag); out = seed; }
+                return *out;
+            }
+            function dead(seed: &bool): bool {
+                let mut out = seed;
+                { let flag = true; remember(&mut out, &flag); }
+                return false;
+            }
+            function checkedCallee(seed: &bool): bool {
+                let mut out = seed;
+                broken(&mut out, seed);
+                return *out;
+            }
+        

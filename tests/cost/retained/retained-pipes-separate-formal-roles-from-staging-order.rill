@@ -1,0 +1,85 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function remember(slot: &mut &bool, input: &bool): void { *slot = input; }
+            function reversed(input: &bool, slot: &mut &bool): void { *slot = input; }
+            function stash(slot: &mut &bool, input: &mut bool): void { *slot = &*input; }
+            function pipedSource(seed: &bool, flag: bool): bool {
+                let mut out = seed;
+                &flag |> remember(&mut out, _);
+                return *out;
+            }
+            function pipedDestination(seed: &bool, flag: bool): bool {
+                let mut out = seed;
+                &mut out |> reversed(&flag, _);
+                return *out;
+            }
+            function copyBeforeBorrow(seed: &bool): bool {
+                let mut out = seed;
+                out |> remember(&mut out, _);
+                return *out;
+            }
+            function copyAfterBorrow(seed: &bool): bool {
+                let mut out = seed;
+                &mut out |> reversed(out, _);
+                return *out;
+            }
+            function forwarded(out: &mut &bool, source: &mut bool): void {
+                source |> stash(out, _);
+            }
+            function suspended(seed: &bool): bool {
+                let mut flag = true;
+                let source = &mut flag;
+                let mut out = seed;
+                source |> stash(&mut out, _);
+                let early = *source;
+                return *out;
+            }
+            function resumes(seed: &bool): bool {
+                let mut flag = true;
+                let source = &mut flag;
+                let mut out = seed;
+                source |> stash(&mut out, _);
+                let last = *out;
+                let after = *source;
+                return last;
+            }
+            function expired(seed: &bool): bool {
+                let mut out = seed;
+                { let flag = true; &flag |> remember(&mut out, _); }
+                return *out;
+            }
+            function keepsOld(seed: &bool): bool {
+                let mut out = seed;
+                { let old = true; out = &old; &mut out |> reversed(seed, _); }
+                return *out;
+            }
+            function overwritten(seed: &bool): bool {
+                let mut out = seed;
+                { let flag = true; &flag |> remember(&mut out, _); out = seed; }
+                return *out;
+            }
+            function rejectsLocal(out: &mut &bool): void {
+                let flag = true;
+                &flag |> remember(out, _);
+            }
+            function broken(slot: &mut &bool, input: &bool): void {
+                let local = true;
+                *slot = &local;
+            }
+            function reachedBad(seed: &bool): bool {
+                let mut out = seed;
+                seed |> broken(&mut out, _);
+                return *out;
+            }
+        

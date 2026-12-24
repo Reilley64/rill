@@ -1,0 +1,34 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function split(flag: bool, input: [[string, bool], string, [string, i32]]): void {
+                if (flag) { let saved = (input); }
+            }
+            function give(input: [[string, bool], string, [string, i32]]): [[string, bool], string, [string, i32]] {
+                let saved = input;
+                return (saved);
+            }
+            function giveBare(input: [[string, bool], string, [string, i32]]): [[string, bool], string, [string, i32]] {
+                let saved = input;
+                return saved;
+            }
+            function copyWhole(input: [[bool, i32], bool]): [[bool, i32], bool] {
+                let first = input;
+                let second = input;
+                return second;
+            }
+            function movedOnOneEdge(flag: bool, input: [[string, bool], string, [string, i32]]): [[string, bool], string, [string, i32]] {
+                if (flag) { let saved = input; }
+                return (input);
+            }
+        

@@ -1,0 +1,55 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+            function stage(value: string): string { return value; }
+            function first(value: string): Option<string>.Some { return Option<string>.Some(value); }
+            function second(inside: string, bit: bool, value: string): Option<string> {
+                dispose(inside);
+                if (bit) { return Option<string>.Some(value); }
+                return Option<string>.None;
+            }
+            function useAll(left: string, right: string, bit: bool): bool {
+                dispose(right); dispose(left); return bit;
+            }
+            function last(tail: string): bool { dispose(tail); return true; }
+            function siblings(left: Option<string>, right: Option<string>, inside: string, gate: Option<bool>, tail: string): Option<bool> {
+                let bit = useAll(((left?) |> first?), ((right?) |> second(stage(inside), gate?, _)?), last(tail));
+                return Option.Some(bit);
+            }
+            function terminal(left: Option<string>.Some, right: Option<string>.Some, inside: string, gate: Option<bool>.None, tail: string): Option<bool> {
+                let _ = useAll(((left?) |> first?), ((right?) |> second(stage(inside), gate?, _)?), last(tail));
+                return Option.Some(true);
+            }
+            function skipped(left: Option<string>.None, right: Option<string>): Option<bool> {
+                let _ = useAll(((left?) |> first?), ((right?) |> first?), true);
+                return Option.Some(true);
+            }
+            function rejected(value: string): Option<string>.Some {
+                dispose(value); dispose(value); return Option<string>.Some("never reached safely");
+            }
+            function invalid(left: Option<string>.Some, right: Option<string>.Some): Option<bool> {
+                let bit = useAll(((left?) |> first?), ((right?) |> rejected?), true);
+                return Option.Some(bit);
+            }
+            function useThree(left: string, middle: string, right: string): bool {
+                dispose(right); dispose(middle); dispose(left); return true;
+            }
+            function widthTwo(left: Option<string>, middle: Option<string>, right: Option<string>, fallback: string): Option<bool> {
+                let bit = useThree(((left?) |> first?), ((middle?) |> first?), fallback);
+                return Option.Some(bit);
+            }
+            function widthThree(left: Option<string>, middle: Option<string>, right: Option<string>, fallback: string): Option<bool> {
+                let bit = useThree(((left?) |> first?), ((middle?) |> first?), ((right?) |> first?));
+                return Option.Some(bit);
+            }
+        

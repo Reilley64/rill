@@ -1,0 +1,24 @@
+
+            import std::{List, Result, Err};
+            import std::channel::{Receiver, Sender};
+            import std::convert::{into, tryInto};
+            import std::error::formatError;
+            import std::iter::iterate;
+            import std::mutex::LockGuard;
+            import std::number::ParseError;
+            import std::option::{Option, map as mapOption};
+            import std::result::{isOk, map as mapResult};
+            import std::shared::Shared;
+    
+
+type OwnS = { v: i32; s: string; r: &i32 };
+function takeS(o: OwnS): i32 { return 0i32; }
+function p11MoveIntoCall(): i32 {
+  let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; h.r = &h.v; return takeS(h);
+}
+function p12MoveIntoLet(): i32 {
+  let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; h.r = &h.v; let g = h; return *g.r;
+}
+function p13MoveWhileBorrowed(): i32 {
+  let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; let g = h; return *k;
+}
