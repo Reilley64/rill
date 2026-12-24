@@ -144,7 +144,10 @@ def monitor(process, out, timeout):
             seen = text.count("STARTED\t")
             started = time.monotonic()
         if text.endswith("DONE\n") or process.poll() is not None:
-            process.wait()
+            try:
+                process.wait(timeout=KILL_GRACE)
+            except subprocess.TimeoutExpired:
+                kill(process)
             return None
         if started is not None and time.monotonic() - started > timeout:
             kill(process)

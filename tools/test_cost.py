@@ -49,7 +49,11 @@ for name in names:
 write("DONE")
 out.close()
 if any(name.startswith("wait-") for name in names):
-    time.sleep(2)
+    time.sleep(1)
+    marker = os.environ.get("RILL_M5_COST_EXITMARKER")
+    if marker:
+        with open(marker, "w") as handle:
+            handle.write("exited\\n")
 """
 
 STATUS = """# comment
@@ -170,8 +174,12 @@ class CostDriverTests(unittest.TestCase):
     def test_a_worker_that_sleeps_after_done_is_not_raced(self):
         self.empty_status()
         self.corpus("wait-one.rill", "x")
+        marker = self.root / "worker-exited"
+        os.environ["RILL_M5_COST_EXITMARKER"] = str(marker)
+        self.addCleanup(os.environ.pop, "RILL_M5_COST_EXITMARKER", None)
         self.assertEqual(self.run_driver("--jobs", "1"), 0)
         self.assertIn("wait-one.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
+        self.assertTrue(marker.exists(), "the driver returned before the worker exited")
 
     def corpus(self, name, text):
         path = self.root / "tests" / "cost" / name
