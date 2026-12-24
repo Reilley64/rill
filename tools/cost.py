@@ -84,24 +84,24 @@ def prototype_programs(status_tsv, prototypes, workdir):
 
 
 def corpus_programs(corpus):
-    """One staging spec per program of the corpus directory; a directory without main.rill is reported."""
+    """One staging spec per program of the corpus directory: .rill files and directories with a
+    main.rill are programs; any other directory groups programs and is walked into."""
     specs = []
 
-    def walk(directory, inside_program):
+    def walk(directory):
         for entry in sorted(directory.iterdir(), key=lambda path: path.name):
             name = entry.relative_to(corpus).as_posix()
             if entry.is_dir():
                 if (entry / "main.rill").is_file():
                     specs.append((name + "/main.rill", "dir", entry.as_posix(), "main.rill"))
-                    walk(entry, True)
-                elif not inside_program:
-                    specs.append((name, "missing", entry.as_posix(), "no main.rill"))
-            elif entry.suffix == ".rill" and not inside_program:
+                else:
+                    walk(entry)
+            elif entry.suffix == ".rill":
                 specs.append((name, "file", entry.as_posix(), ""))
 
     if not corpus.is_dir():
         raise Failure(f"the corpus directory {corpus} does not exist")
-    walk(corpus, False)
+    walk(corpus)
     return specs
 
 

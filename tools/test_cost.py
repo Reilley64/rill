@@ -154,15 +154,16 @@ class CostDriverTests(unittest.TestCase):
             self.read("target/cost/unanswered.tsv"), "missing-one.rill\tmissing file\n"
         )
 
-    def test_a_corpus_directory_without_main_rill_is_no_answer_and_does_not_hide_the_rest(self):
+    def test_corpus_directories_group_programs_and_a_plain_directory_is_walked_not_a_program(self):
+        self.corpus("family/one.rill", "x")
+        self.corpus("family/two/main.rill", "x")
         (self.root / "tests" / "cost" / "notes").mkdir()
         (self.root / "tests" / "cost" / "notes" / "readme.txt").write_text("not a program\n")
-        self.corpus("after-notes.rill", "x")
-        self.assertEqual(self.run_driver("--jobs", "1"), 1)
-        self.assertIn("after-notes.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
-        self.assertTrue(
-            self.read("target/cost/unanswered.tsv").startswith("notes\tno main.rill")
-        )
+        self.assertEqual(self.run_driver("--jobs", "1"), 0)
+        table = self.read("target/cost/cost.tsv")
+        self.assertIn("family/one.rill\trun\ttyped", table)
+        self.assertIn("family/two/main.rill\trun\ttyped", table)
+        self.assertEqual(self.read("target/cost/unanswered.tsv"), "")
 
     def test_two_runs_write_byte_identical_tables(self):
         self.corpus("alpha.rill", "import std::log;\n")
