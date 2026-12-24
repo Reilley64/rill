@@ -605,7 +605,7 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 );
             }
 
-            let pinned = stats(6_830, 937, 5);
+            let pinned = stats(6_870, 960, 5);
             let target = query("constantDead")(AnalysisLimits::default())
                 .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
@@ -733,7 +733,13 @@ fn nested_record_disposer_runs_once_then_drops_the_remaining_fields() {
                 max_depth: 5,
             };
             crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
-            let pinned = stats(224_051, 9_596, 5);
+            let prior = AnalysisLimits {
+                max_work: 224_051,
+                max_entries: 9_596,
+                max_depth: 5,
+            };
+            crate::limit::assert_graph_limit(&analyze_ownership(receipt, prior));
+            let pinned = stats(224_091, 9_619, 5);
             crate::limit::assert_stats(&graph, pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let (exact, short) = caps(pinned);

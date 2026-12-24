@@ -6,7 +6,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 #[path = "prototypes/rill_test.rs"]
@@ -23,6 +22,9 @@ const APPEND_OUTPUT: &[u8] = b"Hello Ada\n";
 const APPEND_GROWTH: &str = include_str!("../../../tests/prototypes/string-append-growth.rill");
 const APPEND_GROWTH_OUTPUT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789!\n";
 const ACCEPTANCE: &str = include_str!("../../../prototypes/00-hello.rill");
+const ACCEPTANCE_01_BASICS: &str = include_str!("../../../prototypes/01-basics.rill");
+const ACCEPTANCE_EMPTY: &str = include_str!("../../../prototypes/21-diagnostics/empty.rill");
+const ACCEPTANCE_WARNING: &str = include_str!("../../../prototypes/21-diagnostics/warning.rill");
 const STATUS: &str = include_str!("../../compiler-tests/tests/m5/prototype-status.tsv");
 const TEMPLATE_VIEW: &str = "function ready(text: &string): void {}\nready(&`x`);\n";
 const GROUPED_TEMPLATE_VIEWS: [&str; 3] = [
@@ -57,7 +59,7 @@ impl Workspace {
             }
             None => {
                 let installation = Installation::stage(&format!("prototypes-{test}"));
-                install_runtime_archive(&installation.root);
+                support::install_runtime_archive(&installation.root);
                 let rill = installation.root.join("bin/rill");
                 let work = installation.root.join("work");
                 (rill, work, Some(installation))
@@ -221,70 +223,6 @@ impl Drop for Workspace {
     }
 }
 
-fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
-    static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
-    static CHECKING: OnceLock<PathBuf> = OnceLock::new();
-    static TEST: OnceLock<PathBuf> = OnceLock::new();
-    let archive = match feature {
-        None => &PRODUCT,
-        Some("checking") => &CHECKING,
-        Some(_) => &TEST,
-    };
-    archive.get_or_init(|| {
-        let executable = std::env::current_exe().expect("test executable path");
-        let profile_directory = executable
-            .parent()
-            .and_then(Path::parent)
-            .expect("profile directory above deps");
-        let mut target_directory = profile_directory
-            .parent()
-            .expect("target directory")
-            .to_path_buf();
-        let mut built = profile_directory.to_path_buf();
-        let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-        build.args(["build", "--locked", "-p", "rill-runtime"]);
-        if let Some(feature) = feature {
-            build.args(["--features", feature]);
-            target_directory.push(format!("{feature}-runtime"));
-            built = target_directory.join(profile_directory.file_name().unwrap());
-        }
-        build
-            .arg("--target-dir")
-            .arg(&target_directory)
-            .current_dir(env!("CARGO_MANIFEST_DIR"));
-        match profile_directory.file_name().and_then(|name| name.to_str()) {
-            Some("debug") => {}
-            Some(name) => {
-                build.args(["--profile", name]);
-            }
-            None => panic!("profile directory has no name"),
-        }
-        assert!(
-            build
-                .status()
-                .expect("cargo build of the runtime")
-                .success(),
-            "cargo build of the runtime failed"
-        );
-        built.join("librill_runtime.a")
-    })
-}
-
-fn install_runtime_archive(root: &Path) {
-    let directory = root.join("lib/rill/runtime").join(TARGET);
-    fs::copy(runtime_archive(None), directory.join("librill_runtime.a")).unwrap();
-    fs::copy(
-        runtime_archive(Some("checking")),
-        directory.join("librill_runtime_checking.a"),
-    )
-    .unwrap();
-    fs::copy(
-        runtime_archive(Some("test-entry")),
-        directory.join("librill_runtime_test.a"),
-    )
-    .unwrap();
-}
-
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
@@ -308,12 +246,30 @@ fn assert_appended(output: &Output, expected: &[u8], checked: bool) {
     assert_eq!(stderr(output), report);
 }
 
-const PASSING: [(&str, &str, &str, &[u8]); 4] = [
+const PASSING: [(&str, &str, &str, &[u8]); 7] = [
     (
         "prototypes/00-hello.rill",
         "00-hello.rill",
         ACCEPTANCE,
         b"Hello world\n",
+    ),
+    (
+        "prototypes/01-basics.rill",
+        "01-basics.rill",
+        ACCEPTANCE_01_BASICS,
+        b"hello world\n",
+    ),
+    (
+        "prototypes/21-diagnostics/empty.rill",
+        "empty.rill",
+        ACCEPTANCE_EMPTY,
+        b"",
+    ),
+    (
+        "prototypes/21-diagnostics/warning.rill",
+        "warning.rill",
+        ACCEPTANCE_WARNING,
+        b"",
     ),
     ("hello-world", "hello-world.rill", HELLO, HELLO_OUTPUT),
     ("string-append", "string-append.rill", APPEND, APPEND_OUTPUT),
@@ -570,7 +526,7 @@ fn check_allocations_is_in_no_help_text() {
     }
 }
 
-const UNSUPPORTED: &str = "function ready(flag: bool): bool { return flag; }\nfunction minus(a: i32, b: i32): i32 { return a - b; }\nlet ok = ready(true);\nlet n = minus(3i32, 1i32);\n";
+const UNSUPPORTED: &str = "function ready(flag: bool): bool { return flag; }\nfunction mask(a: i32, b: i32): i32 { return a & b; }\nlet ok = ready(true);\nlet n = mask(3i32, 1i32);\n";
 
 #[test]
 fn run_prints_hello_world_and_leaves_nothing_behind() {
@@ -694,14 +650,14 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
     let entry = workspace.entry("main.rill", UNSUPPORTED);
     let before = workspace.files();
     let identity = workspace.identity(&entry);
-    let minus = UNSUPPORTED.lines().nth(1).unwrap();
-    let column = minus.find("a - b").unwrap() + 1;
+    let mask = UNSUPPORTED.lines().nth(1).unwrap();
+    let column = mask.find("a & b").unwrap() + 1;
     for command in ["check", "build", "run"] {
         workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
             (2, column),
-            (minus, "a - b"),
+            (mask, "a & b"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -710,7 +666,7 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
         (2, column),
-        (minus, "a - b"),
+        (mask, "a & b"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
@@ -718,15 +674,15 @@ fn an_unsupported_shape_exits_one_with_r0605_and_no_executable() {
 #[test]
 fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() {
     let workspace = Workspace::new("backend-shape");
-    let entry = workspace.entry("main.rill", "let flag = true == true;\n");
+    let entry = workspace.entry("main.rill", "let n = 3i32 & 1i32;\n");
     let identity = workspace.identity(&entry);
     let before = workspace.files();
     for command in ["check", "build", "run"] {
         workspace.assert_unsupported_shape(
             &workspace.rill(&[command, &entry]),
             &identity,
-            (1, 12),
-            ("let flag = true == true;", "true == true"),
+            (1, 9),
+            ("let n = 3i32 & 1i32;", "3i32 & 1i32"),
         );
         assert_eq!(workspace.files(), before);
         workspace.assert_no_scratch();
@@ -734,56 +690,45 @@ fn a_shape_the_backend_does_not_lower_is_r0605_from_check_build_and_run_alike() 
     workspace.assert_unsupported_shape(
         &workspace.rill(&["build", &entry, "-o", "app/built"]),
         &identity,
-        (1, 12),
-        ("let flag = true == true;", "true == true"),
+        (1, 9),
+        ("let n = 3i32 & 1i32;", "3i32 & 1i32"),
     );
     assert!(!workspace.work.join("app/built").exists());
 }
 
 #[test]
-fn a_constant_if_condition_is_r0605_from_check_build_and_run_alike() {
+fn a_constant_if_condition_runs_from_check_build_and_run_alike() {
     let programs = [
         (
             "import std::log;\nif (true) { log(&\"a\"); }\nlog(&\"z\");\n",
-            "true",
+            b"a\nz\n",
         ),
         (
             "import std::log;\nif (false) { log(&\"a\"); } else { log(&\"b\"); }\nlog(&\"z\");\n",
-            "false",
+            b"b\nz\n",
         ),
         (
             "import std::log;\nif ((true)) { log(&\"a\"); }\nlog(&\"z\");\n",
-            "(true)",
+            b"a\nz\n",
         ),
         (
             "import std::log;\nif (((false))) { log(&\"a\"); } else { log(&\"b\"); }\nlog(&\"z\");\n",
-            "((false))",
+            b"b\nz\n",
         ),
     ];
-    for (index, (source, marked)) in programs.into_iter().enumerate() {
+    for (index, (source, output)) in programs.into_iter().enumerate() {
         let workspace = Workspace::new(&format!("constant-if-{index}"));
         let entry = workspace.entry("main.rill", source);
-        let identity = workspace.identity(&entry);
-        let before = workspace.files();
-        let condition = source.lines().nth(1).unwrap();
-        let column = condition.find(marked).unwrap() + 1;
-        for command in ["check", "build", "run"] {
-            workspace.assert_unsupported_shape(
-                &workspace.rill(&[command, &entry]),
-                &identity,
-                (2, column),
-                (condition, marked),
-            );
-            assert_eq!(workspace.files(), before);
-            workspace.assert_no_scratch();
-        }
-        workspace.assert_unsupported_shape(
-            &workspace.rill(&["build", &entry, "-o", "app/built"]),
-            &identity,
-            (2, column),
-            (condition, marked),
-        );
-        assert!(!workspace.work.join("app/built").exists());
+        let checked = workspace.rill(&["check", &entry]);
+        assert!(checked.status.success(), "{}", stderr(&checked));
+        let built = workspace.rill(&["build", &entry, "-o", "app/built"]);
+        assert!(built.status.success(), "{}", stderr(&built));
+        assert!(workspace.work.join("app/built").exists());
+        let ran = workspace.rill(&["run", &entry]);
+        assert_eq!(ran.status.code(), Some(0), "{}", stderr(&ran));
+        assert_eq!(ran.stdout, output);
+        assert!(ran.stderr.is_empty(), "{}", stderr(&ran));
+        workspace.assert_no_scratch();
     }
 }
 
@@ -2630,67 +2575,48 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
     }
 }
 
-const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 11] = [
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 7] = [
     (
-        "subtraction",
-        "function sub(a: i32, b: i32): i32 { return a - b; }\nlet n = sub(3, 1);\n",
-        1,
-        "a - b",
-    ),
-    (
-        "subtraction-grouped",
-        "function sub(a: i32, b: i32): i32 { return (((a - b))); }\nlet n = sub(3, 1);\n",
-        1,
-        "a - b",
-    ),
-    (
-        "subtraction-of-literals",
-        "let n = 3i32 - 1i32;\n",
-        1,
-        "3i32 - 1i32",
-    ),
-    (
-        "negation",
-        "function neg(a: i32): i32 { return -a; }\nlet n = neg(3);\n",
-        1,
-        "-a",
-    ),
-    ("negated-literal", "let n = -3i32;\n", 1, "-3i32"),
-    (
-        "match-on-a-number",
-        "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\nlet n = pick(1);\n",
-        1,
-        "match (a) { 1 => 2, _ => 3 }",
-    ),
-    (
-        "if-on-a-comparison",
-        "import std::log;\nfunction when(a: i32): void { if (a == 1) { log(\"x\"); } }\nwhen(1);\n",
-        2,
-        "a == 1",
-    ),
-    (
-        "if-on-a-named-bool",
-        "import std::log;\nlet ok = 1i32 == 1i32;\nif (ok) { log(\"x\"); }\n",
-        3,
-        "ok",
-    ),
-    (
-        "equality-of-bools",
-        "let v = true == true;\n",
-        1,
-        "true == true",
-    ),
-    (
-        "equality-of-bool-results",
-        "function yes(): bool { return true; }\nlet v = yes() == yes();\n",
-        2,
-        "yes() == yes()",
-    ),
-    (
-        "a-sum-of-a-field-and-a-literal",
+        "record-construction",
         "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
-        2,
-        "pair.left + 1i32",
+        3,
+        "1",
+    ),
+    (
+        "shift",
+        "import std::log;\nlog(\"ran\");\nlet n = 3i32 << 1;\n",
+        3,
+        "3i32 << 1",
+    ),
+    (
+        "u64-equality",
+        "import std::log;\nlog(\"ran\");\nlet e = 1u64 == 1u64;\n",
+        3,
+        "1u64 == 1u64",
+    ),
+    (
+        "string-equality",
+        "import std::log;\nlog(\"ran\");\nlet e = \"a\" == \"a\";\n",
+        3,
+        "\"a\" == \"a\"",
+    ),
+    (
+        "generic-call",
+        "import std::log;\nfunction f<T>(x: T): T { return x; }\nlog(\"ran\");\nlet v = f(1i32);\n",
+        4,
+        "f(1i32)",
+    ),
+    (
+        "propagate-and",
+        "import std::log;\nimport std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let x = true; let v = b()? && x; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
+        4,
+        "b()? && x",
+    ),
+    (
+        "propagate-not",
+        "import std::log;\nimport std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let v = !(b()?); return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
+        4,
+        "!(b()?)",
     ),
 ];
 
@@ -2723,28 +2649,13 @@ fn what_the_scalar_forms_do_not_admit_is_r0605_at_its_site_from_check_build_and_
     assert_refused_everywhere(&STILL_UNSUPPORTED);
 }
 
-const RECURSIVE: [(&str, &str, usize, &str); 3] = [
-    (
-        "self-recursion",
-        "function again(n: i32): i32 { return again(n); }\nlet v = again(1);\n",
-        1,
-        "again(n)",
-    ),
-    (
-        "self-recursion-grouped",
-        "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n",
-        1,
-        "again(n)",
-    ),
-    (
-        "mutual-recursion",
-        "function even(n: i32): i32 { return odd(n); }\nfunction odd(n: i32): i32 { return even(n); }\nlet v = even(1);\n",
-        2,
-        "even(n)",
-    ),
-];
-
 #[test]
-fn a_call_that_closes_a_cycle_is_r0605_at_that_call_from_check_build_and_run_alike() {
-    assert_refused_everywhere(&RECURSIVE);
+fn a_call_of_an_option_returning_function_is_refused_so_an_i32_propagation_in_its_body_is_not_judged()
+ {
+    assert_refused_everywhere(&[(
+        "option-call-edge",
+        "import std::log;\nimport std::option::Option;\nfunction g(): Option<i32> { return Option.Some(7i32); }\nfunction f(): Option<i32> { let x = 1i32; let v = x + g()?; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
+        5,
+        "f()",
+    )]);
 }

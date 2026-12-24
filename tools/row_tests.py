@@ -29,6 +29,11 @@ MATRICES = (
             "T6": "every admitted value has an empty cleanup, so no run can show cleanup finishing before the result is sent",
         },
     ),
+    (
+        "docs/prototypes/01-basics.md",
+        "crates/cli",
+        {},
+    ),
 )
 
 ROW = re.compile(r"^\|\s*`?([A-Z]{1,2})(\d{1,3})`?\s*\|")

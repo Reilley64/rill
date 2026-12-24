@@ -153,6 +153,7 @@ impl Edges {
         let (first, second) = match self {
             Self::Next(pc) => (Some(pc), None),
             Self::Branch { yes, no } => (Some(yes), Some(no)),
+            Self::BranchOn { yes, no, .. } => (Some(yes), Some(no)),
             Self::End | Self::FinishStartup | Self::FinishExpectation => (None, None),
         };
         first.into_iter().chain(second)
@@ -246,7 +247,20 @@ fn liveness(
             Action::EqualI32Literal { from, into, .. } => use_one(Some(from), Some(into)),
             Action::CheckedI32Multiply { left, into, .. } => use_one(Some(left), Some(into)),
             Action::CheckedI32Add { left, right, into } => ([Some(left), Some(right)], Some(into)),
-            Action::EqualI32 { left, right, into } => ([Some(left), Some(right)], Some(into)),
+            Action::CheckedI32Sub { left, right, into }
+            | Action::CheckedI32Div { left, right, into }
+            | Action::CheckedI32Rem { left, right, into }
+            | Action::CheckedI32Mul { left, right, into } => {
+                ([Some(left), Some(right)], Some(into))
+            }
+            Action::NegateI32 { operand, into } => use_one(Some(operand), Some(into)),
+            Action::NotBool { operand, into } => use_one(Some(operand), Some(into)),
+            Action::EqualI32 { left, right, into }
+            | Action::NotEqualI32 { left, right, into }
+            | Action::LessI32 { left, right, into }
+            | Action::LessEqI32 { left, right, into }
+            | Action::GreaterI32 { left, right, into }
+            | Action::GreaterEqI32 { left, right, into } => ([Some(left), Some(right)], Some(into)),
             Action::FormatI32Template { into, .. } => use_one(None, Some(into)),
             Action::Reborrow { parent, into, .. } => {
                 use_one(Some(slots[parent].carried_loan_root(parent)), Some(into))
@@ -1824,6 +1838,35 @@ impl<'g> CancellationTrace<'_, 'g> {
                         )?;
                     }
                 }
+                Terminator::BranchOn { yes, no, .. } => {
+                    let Some(slot) = self.branch_parameter(node, budget)? else {
+                        complete = false;
+                        continue;
+                    };
+                    let bit = 1u64 << slot;
+                    budget.step(1)?;
+                    let keep = if self.live[pc].contains(&slot) {
+                        bit
+                    } else {
+                        0
+                    };
+                    if yes_bits & bit == 0 {
+                        enqueue(
+                            (no, yes_bits, (no_bits & !bit) | keep),
+                            &mut visited,
+                            &mut pending,
+                            budget,
+                        )?;
+                    }
+                    if no_bits & bit == 0 {
+                        enqueue(
+                            (yes, (yes_bits & !bit) | keep, no_bits),
+                            &mut visited,
+                            &mut pending,
+                            budget,
+                        )?;
+                    }
+                }
                 Terminator::Return => {}
                 Terminator::FinishStartup | Terminator::FinishExpectation => return Ok(None),
             }
@@ -2437,7 +2480,7 @@ pub(super) fn run<'a, 'g>(
             );
         }
         admission.after(action, &operation, blocks.len());
-        if matches!(edges, Edges::Branch { .. }) {
+        if matches!(edges, Edges::Branch { .. } | Edges::BranchOn { .. }) {
             budget.reserve(state.len())?;
             if let Action::AdvanceOwnedList {
                 into: Some(item), ..
@@ -2460,6 +2503,20 @@ pub(super) fn run<'a, 'g>(
                     on_yes[slots[item].storage(item)].fill(State::Initialized(empty.clone()));
                 }
                 Terminator::Branch {
+                    yes: successor(yes, on_yes)?,
+                    no: successor(no, state)?,
+                }
+            }
+            Edges::BranchOn { test, yes, no } => {
+                let mut on_yes = state.clone();
+                if let Action::AdvanceOwnedList {
+                    into: Some(item), ..
+                } = action
+                {
+                    on_yes[slots[item].storage(item)].fill(State::Initialized(empty.clone()));
+                }
+                Terminator::BranchOn {
+                    test: slots[test].place(module),
                     yes: successor(yes, on_yes)?,
                     no: successor(no, state)?,
                 }

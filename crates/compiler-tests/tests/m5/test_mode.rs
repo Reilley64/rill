@@ -1,11 +1,13 @@
 use super::compilable::assert_no_source_finding;
 use super::*;
 use compiler::analysis::compilable::capability::Shape;
-use compiler::analysis::compilable::{Blocker, Compilability, ProgramAnalysis, TestCompilability};
+use compiler::analysis::compilable::{
+    Blocker, ComparisonOperator, Compilability, ProgramAnalysis, TestCompilability,
+};
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::TypedReport;
 
-const MINUS: &str = "function minus(a: i32, b: i32): i32 { return a - b; }\n";
+const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 const REUSE: &str =
     "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
 
@@ -67,12 +69,12 @@ fn unsupported_program_site<'g>(result: Compilability<'_, 'g>) -> Site<'g> {
 
 #[test]
 fn the_first_unsupported_expectation_in_test_order_blocks_in_both_import_orders() {
-    let alpha = "export function one(): void {}\nexpect true == true;\nexpect false == false;\n";
-    let beta = "export function two(): void {}\nexpect true == false;\n";
+    let alpha = "export function one(): void {}\nexpect (3i32 & 1i32) == 1i32;\nexpect (5i32 & 3i32) == 1i32;\n";
+    let beta = "export function two(): void {}\nexpect (7i32 & 1i32) == 1i32;\n";
     let alpha_first =
-        "import alpha::one;\nimport beta::two;\nexpect false == true;\none();\ntwo();\n";
+        "import alpha::one;\nimport beta::two;\nexpect (2i32 & 3i32) == 2i32;\none();\ntwo();\n";
     let beta_first =
-        "import beta::two;\nimport alpha::one;\nexpect false == true;\ntwo();\none();\n";
+        "import beta::two;\nimport alpha::one;\nexpect (2i32 & 3i32) == 2i32;\ntwo();\none();\n";
     analysed(
         "test_mode::the_first_unsupported_expectation_in_test_order_blocks_in_both_import_orders",
         &[
@@ -90,24 +92,24 @@ fn the_first_unsupported_expectation_in_test_order_blocks_in_both_import_orders(
         |graph, typed, _, tests| {
             let site = unsupported_test_site(graph, typed, tests);
             assert_eq!(site.module.path, "alpha.rill");
-            assert_eq!(site.span.bytes(), b"true == true");
+            assert_eq!(site.span.bytes(), b"(3i32 & 1i32) == 1i32");
         },
     );
 }
 
 #[test]
 fn an_unsupported_startup_is_not_a_root_of_test_mode() {
-    let program = "let bad = 3i32 - 1i32;\nexpect true == true;\n";
+    let program = "let bad = 3i32 & 1i32;\nexpect (5i32 & 3i32) == 1i32;\n";
     analysed(
         "test_mode::an_unsupported_startup_is_not_a_root_of_test_mode",
         &[&[("main.rill", program)]],
         |graph, typed, program, tests| {
             assert_eq!(
                 unsupported_program_site(program).span.bytes(),
-                b"3i32 - 1i32"
+                b"3i32 & 1i32"
             );
             let site = unsupported_test_site(graph, typed, tests);
-            assert_eq!(site.span.bytes(), b"true == true");
+            assert_eq!(site.span.bytes(), b"(5i32 & 3i32) == 1i32");
         },
     );
 }
@@ -116,7 +118,7 @@ fn an_unsupported_startup_is_not_a_root_of_test_mode() {
 fn a_program_with_no_expectation_is_testable_whatever_its_startup() {
     analysed(
         "test_mode::a_program_with_no_expectation_is_testable_whatever_its_startup",
-        &[&[("main.rill", "let bad = 3i32 - 1i32;\n")]],
+        &[&[("main.rill", "let bad = 3i32 & 1i32;\n")]],
         |_, _, program, tests| {
             assert!(matches!(
                 program,
@@ -133,14 +135,14 @@ fn a_program_with_no_expectation_is_testable_whatever_its_startup() {
 
 #[test]
 fn an_unsupported_function_reached_by_an_expectation_blocks_with_its_span() {
-    let program = format!("{MINUS}expect minus(3i32, 1i32) == 2i32;\n");
+    let program = format!("{MASK}expect mask(3i32, 1i32) == 1i32;\n");
     analysed(
         "test_mode::an_unsupported_function_reached_by_an_expectation_blocks_with_its_span",
         &[&[("main.rill", &program)]],
         |graph, typed, program, tests| {
             assert!(matches!(program, Compilability::Compilable(_)));
             let site = unsupported_test_site(graph, typed, tests);
-            assert_eq!(site.span.bytes(), b"a - b");
+            assert_eq!(site.span.bytes(), b"a & b");
         },
     );
 }
@@ -240,12 +242,12 @@ fn an_unsupported_startup_does_not_block_a_supported_expectation() {
         "test_mode::an_unsupported_startup_does_not_block_a_supported_expectation",
         &[&[(
             "main.rill",
-            "let bad = 3i32 - 1i32;\nexpect 1i32 == 1i32;\n",
+            "let bad = 3i32 & 1i32;\nexpect 1i32 == 1i32;\n",
         )]],
         |_, _, program, tests| {
             assert_eq!(
                 unsupported_program_site(program).span.bytes(),
-                b"3i32 - 1i32"
+                b"3i32 & 1i32"
             );
             let tests = testable(tests);
             let [expectation] = tests.expectations() else {
@@ -258,7 +260,7 @@ fn an_unsupported_startup_does_not_block_a_supported_expectation() {
 
 #[test]
 fn an_unsupported_function_no_expectation_reaches_does_not_block_test_mode() {
-    let program = format!("{MINUS}expect 1i32 == 1i32;\n");
+    let program = format!("{MASK}expect 1i32 == 1i32;\n");
     analysed(
         "test_mode::an_unsupported_function_no_expectation_reaches_does_not_block_test_mode",
         &[&[("main.rill", &program)]],
@@ -286,14 +288,21 @@ fn finish_expectation_is_admitted_in_test_mode_only() {
 }
 
 #[test]
-fn a_call_that_closes_a_cycle_below_an_expectation_blocks_at_the_call() {
+fn a_recursive_call_below_an_expectation_is_admitted() {
     let program = "function loop(n: i32): i32 { return loop(n); }\nexpect loop(1i32) == 1i32;\n";
     analysed(
-        "test_mode::a_call_that_closes_a_cycle_below_an_expectation_blocks_at_the_call",
+        "test_mode::a_recursive_call_below_an_expectation_is_admitted",
         &[&[("main.rill", program)]],
-        |graph, typed, _, tests| {
-            let site = unsupported_test_site(graph, typed, tests);
-            assert_eq!(site.span.bytes(), b"loop(n)");
+        |graph, typed, program_result, tests| {
+            assert_no_source_finding(graph, typed);
+            let Compilability::Compilable(_) = program_result else {
+                panic!("a recursive program is compilable: {program_result:?}")
+            };
+            let tests = testable(tests);
+            let [expectation] = tests.expectations() else {
+                panic!("one expectation")
+            };
+            assert_eq!(expectation.text(), "loop(1i32) == 1i32");
         },
     );
 }
@@ -378,6 +387,76 @@ fn an_expectation_computes_each_operand_once_and_ends_with_its_cleanup_then_the_
                     cleanups.is_empty(),
                     "slice 2 admits no owned temporary in an expectation, so its cleanup is empty"
                 );
+            }
+        },
+    );
+}
+
+#[test]
+fn the_published_comparison_decision_names_every_admitted_top_level_form_and_no_other() {
+    let source = concat!(
+        "function id(x: i32): i32 { return x; }\n",
+        "expect 1i32 == 2i32;\n",
+        "expect 1i32 != 2i32;\n",
+        "expect 1i32 < 2i32;\n",
+        "expect 1i32 <= 2i32;\n",
+        "expect 1i32 > 2i32;\n",
+        "expect 1i32 >= 2i32;\n",
+        "expect true == false;\n",
+        "expect true != false;\n",
+        "expect (1i32 == 2i32);\n",
+        "expect 2i32 == 1i32;\n",
+        "expect id(1) + 1i32 == 2i32;\n",
+        "expect false;\n",
+        "expect (if (true) 1i32 == 2i32 else 3i32 == 4i32);\n",
+        "expect (match (1i32) { 1 => 1i32 == 2i32, _ => 3i32 == 4i32 });\n",
+    );
+    analysed(
+        "test_mode::the_published_comparison_decision_names_every_admitted_top_level_form_and_no_other",
+        &[&[("main.rill", source)]],
+        |_, _, _, tests| {
+            let tests = testable(tests);
+            let expectations = tests.expectations();
+            let expected: &[Option<(ComparisonOperator, [&str; 2])>] = &[
+                Some((ComparisonOperator::Equal, ["1i32", "2i32"])),
+                Some((ComparisonOperator::NotEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Less, ["1i32", "2i32"])),
+                Some((ComparisonOperator::LessEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Greater, ["1i32", "2i32"])),
+                Some((ComparisonOperator::GreaterEqual, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Equal, ["true", "false"])),
+                Some((ComparisonOperator::NotEqual, ["true", "false"])),
+                Some((ComparisonOperator::Equal, ["1i32", "2i32"])),
+                Some((ComparisonOperator::Equal, ["2i32", "1i32"])),
+                Some((ComparisonOperator::Equal, ["id(1) + 1i32", "2i32"])),
+                None,
+                None,
+                None,
+            ];
+            assert_eq!(expectations.len(), expected.len());
+            for (expectation, want) in expectations.iter().zip(expected) {
+                let decision = expectation.comparison();
+                match (decision, want) {
+                    (None, None) => {}
+                    (Some(comparison), Some((operator, operands))) => {
+                        assert_eq!(comparison.operator(), *operator);
+                        let spans = comparison.operand_spans();
+                        assert_eq!(
+                            [
+                                String::from_utf8_lossy(spans[0].bytes()).into_owned(),
+                                String::from_utf8_lossy(spans[1].bytes()).into_owned(),
+                            ],
+                            operands.map(str::to_owned),
+                            "{}",
+                            expectation.text()
+                        );
+                    }
+                    (other, want) => panic!(
+                        "{}: the decision is {:?}, expected {want:?}",
+                        expectation.text(),
+                        other.is_some()
+                    ),
+                }
             }
         },
     );

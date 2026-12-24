@@ -231,7 +231,7 @@ fn stored_source_loans_reach_the_caller_view() {
                     Case {
                         text: FORMS,
                         typed_stats: (461986, 60022, 12),
-                        graph: (GraphCompletion::SourceRejected, (220363, 11032, 8)),
+                        graph: (GraphCompletion::SourceRejected, (220536, 11145, 8)),
                         roots: &[
                             checked("remember", (2558, 339, 3)),
                             checked("grouped", (6658, 1199, 7)),
@@ -243,16 +243,16 @@ fn stored_source_loans_reach_the_caller_view() {
                                 "R0203",
                                 r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                 "&second",
-                                (4223, 979, 8),
+                                (4282, 1018, 8),
                             ),
                             rejected(
                                 "constantDead",
                                 "R0203",
                                 r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                 "&second",
-                                (4223, 979, 8),
+                                (4282, 1018, 8),
                             ),
-                            checked("unread", (6633, 1201, 8)),
+                            checked("unread", (6688, 1236, 8)),
                             checked("released", (6788, 1271, 6)),
                         ],
                     }
@@ -373,7 +373,7 @@ fn empty_body_and_family_calls_with_record_contents() {
                         Case {
                             text: EMPTY_BODY,
                             typed_stats: (442132, 56863, 12),
-                            graph: (GraphCompletion::SourceRejected, (198101, 6556, 8)),
+                            graph: (GraphCompletion::SourceRejected, (198160, 6595, 8)),
                             roots: &[
                                 checked("remember", (2140, 138, 1)),
                                 checked("selected", (5931, 845, 6)),
@@ -382,7 +382,7 @@ fn empty_body_and_family_calls_with_record_contents() {
                                     "R0203",
                                     r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                     "&second",
-                                    (3915, 825, 8),
+                                    (3974, 864, 8),
                                 ),
                             ],
                         }

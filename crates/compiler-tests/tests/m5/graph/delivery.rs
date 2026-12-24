@@ -457,11 +457,11 @@ function middle(enter: bool): void {
 function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
     let flag = true; *slot = &flag; while (enter) { continue; } *slot = input;
 }"#;
-    for (source, target_cap, graph_cap, expected_graph, pre_equality_graph, old_graph) in [
-        (retaining.replace("ARG", "false"), (7585,935,6), (195340,5857,6), GraphCompletion::SourceRejected, (190151,4842,6), (194979,5796,6)),
-        (retaining.replace("ARG", "((false))"), (7605,941,7), (195472,5859,7), GraphCompletion::SourceRejected, (190283,4844,7), (195111,5798,7)),
-        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7673,979,7), (195595,5895,7), GraphCompletion::SourceRejected, (190399,4876,7), (195227,5830,7)),
-        ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), (4038,162,5), (191354,5141,5), GraphCompletion::Incomplete, (186093,4126,5), (190993,5080,5)),
+    for (source, target_cap, graph_cap, expected_graph, pre_equality_graph, old_graph, prior) in [
+        (retaining.replace("ARG", "false"), (7585,935,6), (195340,5857,6), GraphCompletion::SourceRejected, (190151,4842,6), (194979,5796,6), None),
+        (retaining.replace("ARG", "((false))"), (7605,941,7), (195472,5859,7), GraphCompletion::SourceRejected, (190283,4844,7), (195111,5798,7), None),
+        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7700,996,7), (195620,5911,7), GraphCompletion::SourceRejected, (190399,4876,7), (195227,5830,7), Some(((195595,5895,7),(7673,979,7)))),
+        ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), (4038,162,5), (191354,5141,5), GraphCompletion::Incomplete, (186093,4126,5), (190993,5080,5), None),
     ] {
         probe("graph::delivery::unsupported_forwarders_stay_unresolved_at_their_pinned_frame_budgets", &source, |_, module, receipt| {
             let cap = |(max_work,max_entries,max_depth)| AnalysisLimits {max_work,max_entries,max_depth};
@@ -475,6 +475,12 @@ function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.mir().unwrap().cancellation().is_none());
             assert!(target.findings().is_empty());
+            if let Some((prior_graph, prior_target)) = prior {
+                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap(prior_graph)));
+                crate::limit::assert_body_limit(&lower_root(receipt, module, outer.owner(), cap(prior_target)).unwrap());
+                assert_graph_one_short(receipt, cap(graph_cap));
+                assert_target_one_short(receipt, module, outer.owner(), cap(target_cap));
+            }
         });
     }
 }
@@ -668,9 +674,25 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
                     max_depth: 11,
                 },
             ));
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 252130,
+                    max_entries: 15706,
+                    max_depth: 11,
+                },
+            ));
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                AnalysisLimits {
+                    max_work: 252189,
+                    max_entries: 15757,
+                    max_depth: 11,
+                },
+            ));
             let graph_cap = AnalysisLimits {
-                max_work: 252130,
-                max_entries: 15706,
+                max_work: 252439,
+                max_entries: 15857,
                 max_depth: 11,
             };
             let graph =
@@ -679,7 +701,7 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
             let stats = graph.statistics();
             assert_eq!(
                 (stats.work, stats.entries, stats.max_depth),
-                (252130, 15706, 11)
+                (252439, 15857, 11)
             );
             assert_graph_one_short(receipt, graph_cap);
             let outer = root(&graph, b"function infeasibleOuter");

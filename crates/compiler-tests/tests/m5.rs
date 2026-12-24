@@ -10,6 +10,8 @@ use std::{
     process::Command,
 };
 
+#[path = "m5/assignment_metering.rs"]
+mod assignment_metering;
 #[path = "m5/call_places.rs"]
 mod call_places;
 #[path = "m5/cancellation.rs"]
@@ -104,6 +106,8 @@ mod roots;
 mod scoped_jobs;
 #[path = "m5/scoped_join.rs"]
 mod scoped_join;
+#[path = "m5/screen_agreement.rs"]
+mod screen_agreement;
 #[path = "m5/slot_types.rs"]
 mod slot_types;
 #[path = "m5/std_boundaries.rs"]
@@ -1067,7 +1071,9 @@ fn branch_targets(mir: &Mir<'_>) -> (usize, usize) {
     for _ in 0..mir.blocks.len() {
         match mir.blocks[block].terminator {
             Terminator::Goto(next) => block = next,
-            Terminator::Branch { yes, no } => return (yes, no),
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
+                return (yes, no);
+            }
             other => panic!("expected a branch, found {other:?}"),
         }
     }

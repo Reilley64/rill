@@ -216,41 +216,94 @@ fn check_incomplete_rows<'g>(
     }
 }
 
+fn checked_rows(
+    module: &loader::Module,
+    receipt: &TypedReceipt<'_, '_>,
+    rows: &[(&str, Statistics, Statistics)],
+) {
+    let graph = analyze_ownership(receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes");
+    for &(name, old, stats) in rows {
+        let decl = named(module, name);
+        let query_raw = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+        crate::limit::assert_body_limit(&query_raw(caps(old).0));
+        let (exact, short) = caps(stats);
+        let target = query_raw(exact).expect_finished("the body lowering finishes");
+        assert_eq!(target.completion(), Completion::Checked, "{name}");
+        crate::limit::assert_stats(&target, stats, name);
+        assert!(target.findings().is_empty() && target.blocked_at().is_none());
+        assert!(target.mir().is_some());
+        let root = graph
+            .roots()
+            .iter()
+            .find(|r| r.site().module == &module.key && r.site().node == decl.node)
+            .unwrap();
+        assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
+        for cap in short {
+            crate::limit::assert_body_limit(&query_raw(cap));
+        }
+    }
+}
+
 #[test]
 fn unsupported_field_arithmetic_keeps_its_parent_caps_and_sites() {
-    keeps_parent_caps(
+    probe(
         "o05_field_arithmetic::unsupported_field_arithmetic_keeps_its_parent_caps_and_sites",
         SIBLINGS,
-        Some(statistics(199691, 5590, 5)),
-        statistics(200052, 5651, 5),
-        &[
-            ("nested", 2770, 223, 3, "outer.inner.left + outer.extra"),
-            (
-                "nestedGrouped",
-                2770,
-                223,
-                3,
-                "((outer.inner.left)) + ((outer.extra))",
-            ),
-            ("wide", 2408, 164, 3, "pair.left + pair.right"),
-            (
-                "wideGrouped",
-                2408,
-                164,
-                3,
-                "((pair.left)) + ((pair.right))",
-            ),
-            ("product", 2408, 164, 3, "pair.left * 10i32 + pair.right"),
-            ("literal", 2408, 164, 3, "pair.left + 1i32"),
-            ("lent", 2052, 105, 3, "pair.left + pair.right"),
-            (
-                "lentGrouped",
-                2052,
-                105,
-                3,
-                "((pair.left)) + ((pair.right))",
-            ),
-        ],
+        |_, module, receipt| {
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(200_052, 5_651, 5)).0,
+            ));
+            check_incomplete_rows(
+                module,
+                receipt,
+                Some(statistics(199_691, 5_590, 5)),
+                statistics(200_876, 6_065, 5),
+                &[
+                    ("nested", 2770, 223, 3, "outer.inner.left + outer.extra"),
+                    (
+                        "nestedGrouped",
+                        2770,
+                        223,
+                        3,
+                        "((outer.inner.left)) + ((outer.extra))",
+                    ),
+                    ("wide", 2408, 164, 3, "pair.left + pair.right"),
+                    (
+                        "wideGrouped",
+                        2408,
+                        164,
+                        3,
+                        "((pair.left)) + ((pair.right))",
+                    ),
+                    ("lent", 2052, 105, 3, "pair.left + pair.right"),
+                    (
+                        "lentGrouped",
+                        2052,
+                        105,
+                        3,
+                        "((pair.left)) + ((pair.right))",
+                    ),
+                ],
+            );
+            checked_rows(
+                module,
+                receipt,
+                &[
+                    (
+                        "product",
+                        statistics(2408, 164, 3),
+                        statistics(2891, 405, 5),
+                    ),
+                    (
+                        "literal",
+                        statistics(2408, 164, 3),
+                        statistics(2749, 337, 4),
+                    ),
+                ],
+            );
+        },
     );
 }
 
@@ -705,23 +758,71 @@ fn i32_sums_with_a_literal_operand_in_a_scope_or_a_loop_check_with_exact_and_one
 
 #[test]
 fn unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites() {
-    keeps_parent_caps(
+    probe(
         "o05_field_arithmetic::unsupported_literal_sums_in_a_scope_or_a_loop_keep_their_parent_caps_and_sites",
         LITERAL_SUM_SCOPED_SIBLINGS,
-        None,
-        statistics(201_301, 5_439, 5),
-        &[
-            ("scopedLiteralThenField", 2_520, 218, 5, "1i32 + pair.left"),
-            ("loopLiteralThenField", 2_521, 219, 5, "1i32 + pair.left"),
-            ("scopedProductThenLiteral", 2_164, 159, 5, "a * 2i32 + 1i32"),
-            ("loopProductThenLiteral", 2_165, 160, 5, "a * 2i32 + 1i32"),
-            ("scopedLiteralThenProduct", 2_164, 159, 5, "1i32 + a * 2i32"),
-            ("loopLiteralThenProduct", 2_165, 160, 5, "1i32 + a * 2i32"),
-            ("scopedWideLiterals", 2_157, 155, 5, "1i64 + 2i64"),
-            ("loopWideLiterals", 2_158, 156, 5, "1i64 + 2i64"),
-            ("scopedNegatedLiteral", 2_164, 159, 5, "a + -1i32"),
-            ("loopNegatedLiteral", 2_165, 160, 5, "a + -1i32"),
-        ],
+        |_, module, receipt| {
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(201_301, 5_439, 5)).0,
+            ));
+            check_incomplete_rows(
+                module,
+                receipt,
+                None,
+                statistics(205_301, 7_545, 7),
+                &[
+                    ("scopedWideLiterals", 2_157, 155, 5, "1i64 + 2i64"),
+                    ("loopWideLiterals", 2_158, 156, 5, "1i64 + 2i64"),
+                ],
+            );
+            checked_rows(
+                module,
+                receipt,
+                &[
+                    (
+                        "scopedLiteralThenField",
+                        statistics(2_520, 218, 5),
+                        statistics(3_118, 535, 6),
+                    ),
+                    (
+                        "loopLiteralThenField",
+                        statistics(2_521, 219, 5),
+                        statistics(3_131, 543, 6),
+                    ),
+                    (
+                        "scopedProductThenLiteral",
+                        statistics(2_164, 159, 5),
+                        statistics(2_661, 421, 7),
+                    ),
+                    (
+                        "loopProductThenLiteral",
+                        statistics(2_165, 160, 5),
+                        statistics(2_674, 429, 7),
+                    ),
+                    (
+                        "scopedLiteralThenProduct",
+                        statistics(2_164, 159, 5),
+                        statistics(2_667, 422, 7),
+                    ),
+                    (
+                        "loopLiteralThenProduct",
+                        statistics(2_165, 160, 5),
+                        statistics(2_680, 430, 7),
+                    ),
+                    (
+                        "scopedNegatedLiteral",
+                        statistics(2_164, 159, 5),
+                        statistics(2_542, 356, 7),
+                    ),
+                    (
+                        "loopNegatedLiteral",
+                        statistics(2_165, 160, 5),
+                        statistics(2_555, 364, 7),
+                    ),
+                ],
+            );
+        },
     );
 }
 
@@ -738,28 +839,33 @@ function loopGroupedFieldLiteral(pair: Pair, again: bool): i32 {
 "#;
 
 #[test]
-fn the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_sites() {
-    keeps_parent_caps(
-        "o05_field_arithmetic::the_grouped_field_literal_sum_in_a_scope_or_a_loop_keeps_its_parent_caps_and_sites",
+fn the_grouped_field_literal_sum_in_a_scope_or_a_loop_checks_with_exact_and_one_short_caps() {
+    probe(
+        "o05_field_arithmetic::the_grouped_field_literal_sum_in_a_scope_or_a_loop_checks_with_exact_and_one_short_caps",
         GROUPED_FIELD_LITERAL_SCOPED_SIBLINGS,
-        None,
-        statistics(193_333, 5_169, 5),
-        &[
-            (
-                "scopedGroupedFieldLiteral",
-                2_308,
-                112,
-                5,
-                "((pair.left)) + (1i32)",
-            ),
-            (
-                "loopGroupedFieldLiteral",
-                2_309,
-                113,
-                5,
-                "((pair.left)) + (1i32)",
-            ),
-        ],
+        |_, module, receipt| {
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(193_333, 5_169, 5)).0,
+            ));
+            check_incomplete_rows(module, receipt, None, statistics(194_539, 5_808, 8), &[]);
+            checked_rows(
+                module,
+                receipt,
+                &[
+                    (
+                        "scopedGroupedFieldLiteral",
+                        statistics(2_308, 112, 5),
+                        statistics(2_905, 428, 8),
+                    ),
+                    (
+                        "loopGroupedFieldLiteral",
+                        statistics(2_309, 113, 5),
+                        statistics(2_918, 436, 8),
+                    ),
+                ],
+            );
+        },
     );
 }
 
@@ -782,25 +888,53 @@ fn a_literal_operand_is_initialized_into_its_own_scratch_and_ended_after_the_add
 
 #[test]
 fn unsupported_literal_sums_keep_their_parent_caps_and_sites() {
-    keeps_parent_caps(
+    probe(
         "o05_field_arithmetic::unsupported_literal_sums_keep_their_parent_caps_and_sites",
         LITERAL_SUM_SIBLINGS,
-        None,
-        statistics(194_968, 5_221, 5),
-        &[
-            ("literalThenField", 2_324, 122, 3, "1i32 + pair.left"),
-            (
-                "groupedFieldLiteral",
-                2_324,
-                122,
-                3,
-                "((pair.left)) + (1i32)",
-            ),
-            ("productThenLiteral", 1_968, 63, 3, "a * 2i32 + 1i32"),
-            ("literalThenProduct", 1_968, 63, 3, "1i32 + a * 2i32"),
-            ("wideLiterals", 1_961, 57, 3, "1i64 + 2i64"),
-            ("negatedLiteral", 1_968, 63, 3, "a + -1i32"),
-        ],
+        |_, module, receipt| {
+            crate::limit::assert_graph_limit(&analyze_ownership(
+                receipt,
+                caps(statistics(194_968, 5_221, 5)).0,
+            ));
+            check_incomplete_rows(
+                module,
+                receipt,
+                None,
+                statistics(196_388, 5_932, 6),
+                &[("wideLiterals", 1_961, 57, 3, "1i64 + 2i64")],
+            );
+            checked_rows(
+                module,
+                receipt,
+                &[
+                    (
+                        "literalThenField",
+                        statistics(2_324, 122, 3),
+                        statistics(2_669, 296, 4),
+                    ),
+                    (
+                        "groupedFieldLiteral",
+                        statistics(2_324, 122, 3),
+                        statistics(2_668, 295, 6),
+                    ),
+                    (
+                        "productThenLiteral",
+                        statistics(1_968, 63, 3),
+                        statistics(2_240, 200, 5),
+                    ),
+                    (
+                        "literalThenProduct",
+                        statistics(1_968, 63, 3),
+                        statistics(2_246, 201, 5),
+                    ),
+                    (
+                        "negatedLiteral",
+                        statistics(1_968, 63, 3),
+                        statistics(2_149, 152, 5),
+                    ),
+                ],
+            );
+        },
     );
 }
 

@@ -56,7 +56,7 @@ jobs:
             files=$(git diff --name-only HEAD^1 HEAD)
             while IFS= read -r file; do
               case "$file" in
-                crates/* | stdlib/* | runtime/* | tests/* | prototypes/* | tools/llvm/* | tools/doctor.py | tools/unavailable.py | tools/stage_typed_installation.py | Cargo.toml | Cargo.lock | mise.toml | mise.lock | .github/workflows/native.yml | .github/workflows/macos.yml | .github/actions/native/*) native=true ;;
+                crates/* | stdlib/* | runtime/* | tests/* | prototypes/* | docs/prototypes/01-basics.md | tools/llvm/* | tools/doctor.py | tools/unavailable.py | tools/stage_typed_installation.py | Cargo.toml | Cargo.lock | mise.toml | mise.lock | .github/workflows/native.yml | .github/workflows/macos.yml | .github/actions/native/*) native=true ;;
               esac
             done <<< "$files"
           fi

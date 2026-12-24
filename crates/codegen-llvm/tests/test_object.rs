@@ -356,73 +356,11 @@ const ADMITTED: [(Form, &str); 19] = [
     ),
 ];
 
-const REFUSED: [Form; 13] = [
-    Form {
-        name: "subtraction",
-        helpers: "function sub(a: i32, b: i32): i32 { return a - b; }\n",
-        expression: "sub(3, 1) == 2",
-    },
-    Form {
-        name: "subtraction-grouped",
-        helpers: "function sub(a: i32, b: i32): i32 { return (((a - b))); }\n",
-        expression: "sub(3, 1) == 2",
-    },
-    Form {
-        name: "subtraction-of-literals",
-        helpers: "",
-        expression: "3i32 - 1i32 == 2i32",
-    },
-    Form {
-        name: "negation",
-        helpers: "function neg(a: i32): i32 { return -a; }\n",
-        expression: "neg(3) == 0",
-    },
-    Form {
-        name: "negated-literal",
-        helpers: "",
-        expression: "-3i32 == 0i32",
-    },
-    Form {
-        name: "match-on-a-number",
-        helpers: "function pick(a: i32): i32 { return match (a) { 1 => 2, _ => 3 }; }\n",
-        expression: "pick(1) == 2",
-    },
-    Form {
-        name: "if-on-a-comparison",
-        helpers: "function when(a: i32): bool { if (a == 1) { return true; } return false; }\n",
-        expression: "when(1)",
-    },
-    Form {
-        name: "equality-of-bools",
-        helpers: "",
-        expression: "true == true",
-    },
-    Form {
-        name: "equality-of-bool-results",
-        helpers: "function yes(): bool { return true; }\n",
-        expression: "yes() == yes()",
-    },
-    Form {
-        name: "a-sum-of-a-field-and-a-literal",
-        helpers: "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\n",
-        expression: "bump(Pair { left: 1, right: 2 }) == 2",
-    },
-    Form {
-        name: "self-recursion",
-        helpers: "function again(n: i32): i32 { return again(n); }\n",
-        expression: "again(1) == 1",
-    },
-    Form {
-        name: "self-recursion-grouped",
-        helpers: "function again(n: i32): i32 { return (((again(n)))); }\n",
-        expression: "again(1) == 1",
-    },
-    Form {
-        name: "mutual-recursion",
-        helpers: "function even(n: i32): i32 { return odd(n); }\nfunction odd(n: i32): i32 { return even(n); }\n",
-        expression: "even(1) == 1",
-    },
-];
+const REFUSED: [Form; 1] = [Form {
+    name: "record-construction",
+    helpers: "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\n",
+    expression: "bump(Pair { left: 1, right: 2 }) == 2",
+}];
 
 #[test]
 fn check_and_the_test_mode_build_agree_on_every_admitted_scalar_form() {

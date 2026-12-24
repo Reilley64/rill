@@ -19,104 +19,73 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Work<T> = Result<T, ()>;
 
-/// A construct the backend lowers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Shape {
+macro_rules! declare_shapes {
+    ($($variant:ident $(= $doc:literal)*),* $(,)?) => {
+        /// A construct the backend lowers.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum Shape {
+            $(
+                $(#[doc = $doc])*
+                $variant,
+            )*
+        }
+
+        impl Shape {
+            /// Every shape the backend lowers. A program that uses a construct outside
+            /// this list is not compilable.
+            pub const ALL: &'static [Shape] = &[$(Shape::$variant,)*];
+        }
+    };
+}
+
+declare_shapes! {
     Goto,
     Return,
     FinishStartup,
-    /// The end of an expectation whose Boolean result was exported. The rule
-    /// admits it in test mode only.
-    FinishExpectation,
+    FinishExpectation = "The end of an expectation whose Boolean result was exported. The rule admits it in test mode only.",
     Nothing,
     InitializeText,
-    /// A shared view of a string literal's static bytes.
-    BorrowStaticText,
+    BorrowStaticText = "A shared view of a string literal's static bytes.",
     BorrowShared,
     BorrowExclusive,
     ReborrowExclusive,
     CopyInto,
+    InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
     MoveInto,
+    Observe = "A read of a place with no destination.",
     Call,
-    /// A call whose callee has type parameters: the backend lowers one
-    /// instance of the callee per list of type arguments.
-    GenericCall,
+    GenericCall = "A call whose callee has type parameters: the backend lowers one instance of the callee per list of type arguments.",
     WriteLine,
-    /// Append a string view to the owned string an exclusive descriptor refers to.
-    AppendText,
-    /// End the program, reporting a string. Nothing after it is lowered.
-    Panic,
+    AppendText = "Append a string view to the owned string an exclusive descriptor refers to.",
+    Panic = "End the program, reporting a string. Nothing after it is lowered.",
     Cleanup,
-    /// A cleanup action that ends storage and does nothing else.
-    EndStorage,
+    EndStorage = "A cleanup action that ends storage and does nothing else.",
     DropText,
     Branch,
     InitializeInteger,
     InitializeBoolean,
     CheckedAddI32,
+    CheckedMulI32,
+    CheckedSubI32,
+    CheckedDivI32,
+    CheckedRemI32,
+    NegateI32,
+    NotBool = "Reverse a bool value: the result is true exactly where the operand is false.",
     EqualI32,
     TestVariant,
-    /// Move the payload of an enum's first variant into a place.
-    TakePayload,
+    TakePayload = "Move the payload of an enum's first variant into a place.",
     Export,
     DisposeListText,
     DisposeListBytes,
     TextParameter,
     TextViewParameter,
     ExclusiveTextParameter,
-    /// A parameter that is a reference to something but a string.
-    ReferenceParameter,
+    ReferenceParameter = "A parameter that is a reference to something but a string.",
     ScalarParameter,
     AggregateResult,
     ScalarResult,
     VoidResult,
     NeverResult,
-}
-
-impl Shape {
-    /// Every shape the backend lowers. A program that uses a construct outside
-    /// this list is not compilable.
-    pub const ALL: &'static [Shape] = &[
-        Shape::Goto,
-        Shape::Return,
-        Shape::FinishStartup,
-        Shape::FinishExpectation,
-        Shape::Nothing,
-        Shape::InitializeText,
-        Shape::BorrowStaticText,
-        Shape::BorrowShared,
-        Shape::BorrowExclusive,
-        Shape::ReborrowExclusive,
-        Shape::CopyInto,
-        Shape::MoveInto,
-        Shape::Call,
-        Shape::GenericCall,
-        Shape::WriteLine,
-        Shape::AppendText,
-        Shape::Panic,
-        Shape::Cleanup,
-        Shape::EndStorage,
-        Shape::DropText,
-        Shape::Branch,
-        Shape::InitializeInteger,
-        Shape::InitializeBoolean,
-        Shape::CheckedAddI32,
-        Shape::EqualI32,
-        Shape::TestVariant,
-        Shape::TakePayload,
-        Shape::Export,
-        Shape::DisposeListText,
-        Shape::DisposeListBytes,
-        Shape::TextParameter,
-        Shape::TextViewParameter,
-        Shape::ExclusiveTextParameter,
-        Shape::ReferenceParameter,
-        Shape::ScalarParameter,
-        Shape::AggregateResult,
-        Shape::ScalarResult,
-        Shape::VoidResult,
-        Shape::NeverResult,
-    ];
 }
 
 pub(super) struct Facts<'a, 'g> {
@@ -214,6 +183,23 @@ impl<'a, 'g> Facts<'a, 'g> {
         }
     }
 
+    fn pattern_integer_literal(&self, body: usize, site: Site<'g>) -> bool {
+        self.table(body, site.module)
+            .and_then(|table| table.get(&site.node))
+            .is_some_and(|fact| {
+                matches!(
+                    &fact.kind,
+                    NodeFactKind::PatternLiteral { evidence, .. }
+                        if matches!(evidence.value, LiteralValue::Integer { .. })
+                )
+            })
+    }
+
+    fn site_is_bool(&self, body: usize, site: Site<'g>) -> bool {
+        self.expression(body, site)
+            .is_some_and(|expression| bool_primitive(&expression.ty))
+    }
+
     fn string_literal(&self, body: usize, site: Site<'g>) -> bool {
         self.expression(body, site).is_some_and(|expression| {
             matches!(expression.ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "string")
@@ -245,12 +231,15 @@ impl<'a, 'g> Facts<'a, 'g> {
             };
             expression.literal.is_some_and(|literal| {
                 let LiteralValue::Integer {
-                    negative: false,
                     magnitude,
+                    negative,
                 } = literal.value
                 else {
                     return false;
                 };
+                if negative {
+                    return ty.name() == "i32" && magnitude <= 2147483648;
+                }
                 match ty.name() {
                     "u64" => u64::try_from(magnitude).is_ok(),
                     "i32" => i32::try_from(magnitude).is_ok(),
@@ -505,6 +494,20 @@ impl<'a, 'g> Facts<'a, 'g> {
             }))
     }
 
+    fn place_is_scalar(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        Ok(slots
+            .get(node, budget)?
+            .is_some_and(|ty| match ty.as_ref() {
+                TypeTerm::Primitive(p) => p.name() == "i32" || p.name() == "bool",
+                _ => false,
+            }))
+    }
+
     fn header(
         &self,
         id: &DeclarationId,
@@ -715,6 +718,18 @@ pub(super) fn first_unadmitted<'g>(
             Terminator::FinishStartup => shapes.note(Shape::FinishStartup, budget)?,
             Terminator::Branch { yes, no } => {
                 if !matches!(block.operation, Operation::TestVariant { .. }) {
+                    return Ok(Some(block.site));
+                }
+                shapes.note(Shape::Branch, budget)?;
+                budget.reserve(2)?;
+                pending.push(no);
+                pending.push(yes);
+            }
+            Terminator::BranchOn { yes, no, test } => {
+                if !plain(&test)
+                    || !(facts.site_is_bool(at_body, block.site)
+                        || facts.pattern_integer_literal(at_body, block.site))
+                {
                     return Ok(Some(block.site));
                 }
                 shapes.note(Shape::Branch, budget)?;
@@ -1023,6 +1038,10 @@ fn plain(place: &Place<'_>) -> bool {
     place.projection.is_none()
 }
 
+fn bool_primitive(ty: &Type<'_>) -> bool {
+    matches!(ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "bool")
+}
+
 fn operation<'g>(
     block: &Block<'g>,
     body: usize,
@@ -1039,7 +1058,8 @@ fn operation<'g>(
                 None
             } else if facts.string_literal(body, site) {
                 Some(Shape::InitializeText)
-            } else if facts.integer_literal(body, site) {
+            } else if facts.integer_literal(body, site) || facts.pattern_integer_literal(body, site)
+            {
                 Some(Shape::InitializeInteger)
             } else {
                 facts
@@ -1084,6 +1104,7 @@ fn operation<'g>(
             from,
             into: Some(into),
         } => (plain(from) && plain(into)).then_some(Shape::CopyInto),
+        Operation::Copy { from, into: None } => plain(from).then_some(Shape::Observe),
         Operation::Move {
             from,
             into: Some(into),
@@ -1091,7 +1112,37 @@ fn operation<'g>(
         Operation::CheckedI32Add { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedAddI32)
         }
-        Operation::EqualI32 { left, right, into } => {
+        Operation::CheckedI32Mul { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedMulI32)
+        }
+        Operation::CheckedI32Multiply { left, into, .. } => {
+            (plain(left) && plain(into)).then_some(Shape::CheckedMulI32)
+        }
+        Operation::CheckedI32Sub { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedSubI32)
+        }
+        Operation::CheckedI32Div { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedDivI32)
+        }
+        Operation::CheckedI32Rem { left, right, into } => {
+            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedRemI32)
+        }
+        Operation::NegateI32 { operand, into } => {
+            (plain(operand) && plain(into)).then_some(Shape::NegateI32)
+        }
+        Operation::NotBool { operand, into } => {
+            (plain(operand) && plain(into)).then_some(Shape::NotBool)
+        }
+        Operation::Install { target, incoming } => (plain(target)
+            && plain(incoming)
+            && facts.place_is_scalar(slots, target.root.node, budget)?)
+        .then_some(Shape::InstallScalar),
+        Operation::EqualI32 { left, right, into }
+        | Operation::NotEqualI32 { left, right, into }
+        | Operation::LessI32 { left, right, into }
+        | Operation::LessEqI32 { left, right, into }
+        | Operation::GreaterI32 { left, right, into }
+        | Operation::GreaterEqI32 { left, right, into } => {
             (plain(left) && plain(right) && plain(into)).then_some(Shape::EqualI32)
         }
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
@@ -1110,7 +1161,6 @@ fn operation<'g>(
         Operation::Reborrow {
             exclusive: false, ..
         }
-        | Operation::Copy { into: None, .. }
         | Operation::Move { into: None, .. }
         | Operation::CommitListText { .. }
         | Operation::CommitListRecordText { .. }
@@ -1127,7 +1177,6 @@ fn operation<'g>(
         | Operation::ReadListI32 { .. }
         | Operation::LookupListElement { .. }
         | Operation::EqualI32Literal { .. }
-        | Operation::CheckedI32Multiply { .. }
         | Operation::FormatI32Template { .. }
         | Operation::CopyReferent { .. }
         | Operation::BindBorrowedMember { .. }
@@ -1164,7 +1213,6 @@ fn operation<'g>(
         | Operation::WrapResultFailure { .. }
         | Operation::Dispose { .. }
         | Operation::EndDescriptor { .. }
-        | Operation::Install { .. }
         | Operation::CopyThrough { .. }
         | Operation::InstallThrough { .. }
         | Operation::InstallThroughTwoHop { .. }

@@ -6,6 +6,10 @@ use compiler::parser::ParseLimits;
 use std::fs;
 use std::process::{Command, Output};
 
+#[expect(
+    dead_code,
+    reason = "shared by every cli test target, each of which uses a subset"
+)]
 mod support;
 
 use support::{
@@ -120,7 +124,7 @@ const READY: &str = "function ready(text: &string): void {}\n";
 const REUSE: &str =
     "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
 const REUSE_AGAIN: &str = "function reuseAgain(item: string): bool { let taken = item; let again = item; return true; }\n";
-const MINUS: &str = "function minus(a: i32, b: i32): i32 { return a - b; }\n";
+const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 
 #[test]
 fn a_clean_program_exits_zero_with_no_report() {
@@ -134,7 +138,7 @@ fn a_clean_program_exits_zero_with_no_report() {
 #[test]
 fn a_program_that_is_compilable_while_other_code_is_unsupported_exits_zero() {
     let installation = Installation::stage("unreachable-unsupported");
-    let output = installation.check(&format!("{READY}{MINUS}ready(&\"x\");\n"));
+    let output = installation.check(&format!("{READY}{MASK}ready(&\"x\");\n"));
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(output.stderr.is_empty(), "{}", stderr(&output));
 }
@@ -222,6 +226,40 @@ fn a_typed_unsupported_line_with_no_finding_is_reported_as_r0605_at_its_site() {
     }
 }
 
+#[test]
+fn a_string_local_reassignment_is_r0605_at_its_site() {
+    let source = "let mut s = \"a\";\ns = \"b\";\n";
+    for command in COMMANDS {
+        let installation = Installation::stage(&format!("string-reassign-{command}"));
+        let output = installation.command(command, source);
+        assert_unsupported_shape(
+            &output,
+            &installation.root,
+            &identity(&installation),
+            (2, 1),
+            ("s = \"b\";", "s = \"b\";"),
+        );
+        assert_eq!(installation.files(), ["main.rill"]);
+    }
+}
+
+#[test]
+fn a_u64_local_reassignment_is_r0605_at_its_site() {
+    let source = "let mut p = 1u64;\np = 2u64;\n";
+    for command in COMMANDS {
+        let installation = Installation::stage(&format!("u64-reassign-{command}"));
+        let output = installation.command(command, source);
+        assert_unsupported_shape(
+            &output,
+            &installation.root,
+            &identity(&installation),
+            (2, 1),
+            ("p = 2u64;", "p = 2u64;"),
+        );
+        assert_eq!(installation.files(), ["main.rill"]);
+    }
+}
+
 const STD_IMPORT: &str = "import std::{log, panic};\n";
 const USE_AFTER_MOVE: &str = "let s = \"a\";\nlog(s);\nlog(s);\n";
 const USED_AGAIN: &str = "log(s);";
@@ -294,6 +332,19 @@ fn a_typed_error_that_no_edge_reaches_is_still_reported() {
     let source = format!("{STD_IMPORT}{line}\n");
     assert_reports("dead-typed-error", &source, |installation| {
         diagnostic(installation, ("R0100", TYPE_MISMATCH), (2, line), (43, 4))
+    });
+}
+
+#[test]
+fn bool_ordering_is_a_typed_finding_alone() {
+    let source = "let ok = true < false;\n";
+    assert_reports("bool-ordering", source, |installation| {
+        diagnostic(
+            installation,
+            ("R0100", TYPE_MISMATCH),
+            (1, "let ok = true < false;"),
+            (10, 12),
+        )
     });
 }
 
@@ -398,40 +449,128 @@ fn a_typed_error_that_typed_analysis_cannot_finish_around_is_reported_not_r0605(
 fn an_unsupported_shape_exits_one_with_r0605_and_its_span() {
     let installation = Installation::stage("unsupported-shape");
     let output = installation.check(&format!(
-        "{READY}{MINUS}ready(&\"x\");\nlet n = minus(3i32, 1i32);\n"
+        "{READY}{MASK}ready(&\"x\");\nlet n = mask(3i32, 1i32);\n"
     ));
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
-        (2, MINUS.find("a - b").unwrap() + 1),
-        (MINUS.trim_end(), "a - b"),
+        (2, MASK.find("a & b").unwrap() + 1),
+        (MASK.trim_end(), "a & b"),
     );
 }
 
 #[test]
 fn a_shape_the_backend_does_not_lower_exits_one_with_r0605_and_its_exact_report() {
     let installation = Installation::stage("backend-shape");
-    let output = installation.check("let flag = true == true;\n");
+    let output = installation.check("let n = 3i32 & 1i32;\n");
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
-        (1, 12),
-        ("let flag = true == true;", "true == true"),
+        (1, 9),
+        ("let n = 3i32 & 1i32;", "3i32 & 1i32"),
     );
 }
 
 #[test]
 fn an_unsupported_expectation_exits_one_with_r0605_and_its_span() {
     let installation = Installation::stage("unsupported-expectation");
-    let output = installation.check("expect true == true;\n");
+    let output = installation.check("expect (5i32 & 3i32) == 1i32;\n");
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
         (1, 8),
-        ("expect true == true;", "true == true"),
+        ("expect (5i32 & 3i32) == 1i32;", "(5i32 & 3i32) == 1i32"),
+    );
+}
+
+#[test]
+fn a_shift_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("shift-refusal");
+    let output = installation.check("let n = 3i32 << 1;\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, 9),
+        ("let n = 3i32 << 1;", "3i32 << 1"),
+    );
+}
+
+#[test]
+fn a_u64_equality_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("u64-equality-refusal");
+    let output = installation.check("expect 1u64 == 1u64;\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, 8),
+        ("expect 1u64 == 1u64;", "1u64 == 1u64"),
+    );
+}
+
+#[test]
+fn a_string_equality_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("string-equality-refusal");
+    let output = installation.check("expect \"a\" == \"a\";\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (1, 8),
+        ("expect \"a\" == \"a\";", "\"a\" == \"a\""),
+    );
+}
+
+#[test]
+fn a_generic_function_call_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("generic-refusal");
+    let output = installation.check("function f<T>(x: T): T { return x; }\nlet v = f(1i32);\n");
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (2, 9),
+        ("let v = f(1i32);", "f(1i32)"),
+    );
+}
+
+#[test]
+fn a_propagate_operand_of_boolean_and_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("propagate-and-refusal");
+    let output = installation.check(
+        "import std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let x = true; let v = b()? && x; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlet v = drive();\n",
+    );
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (3, 52),
+        (
+            "function f(): Option<bool> { let x = true; let v = b()? && x; return Option.Some(v); }",
+            "b()? && x",
+        ),
+    );
+}
+
+#[test]
+fn a_propagate_operand_of_boolean_not_exits_one_with_r0605_and_its_span() {
+    let installation = Installation::stage("propagate-not-refusal");
+    let output = installation.check(
+        "import std::option::Option;\nfunction b(): Option<bool> { return Option.Some(true); }\nfunction f(): Option<bool> { let v = !(b()?); return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlet v = drive();\n",
+    );
+    assert_unsupported_shape(
+        &output,
+        &installation.root,
+        &identity(&installation),
+        (3, 38),
+        (
+            "function f(): Option<bool> { let v = !(b()?); return Option.Some(v); }",
+            "!(b()?)",
+        ),
     );
 }
 
@@ -449,21 +588,21 @@ fn a_supported_expectation_exits_zero_with_no_report() {
 fn a_site_both_modes_refuse_is_reported_once() {
     let installation = Installation::stage("site-of-both-modes");
     let output = installation.check(&format!(
-        "{MINUS}let n = minus(3i32, 1i32);\nexpect minus(3i32, 1i32) == 2i32;\n"
+        "{MASK}let n = mask(3i32, 1i32);\nexpect mask(3i32, 1i32) == 2i32;\n"
     ));
     assert_unsupported_shape(
         &output,
         &installation.root,
         &identity(&installation),
-        (1, MINUS.find("a - b").unwrap() + 1),
-        (MINUS.trim_end(), "a - b"),
+        (1, MASK.find("a & b").unwrap() + 1),
+        (MASK.trim_end(), "a & b"),
     );
 }
 
 #[test]
 fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
     let installation = Installation::stage("sites-of-either-mode");
-    let output = installation.check("let bad = 3i32 - 1i32;\nexpect true == true;\n");
+    let output = installation.check("let bad = 3i32 & 1i32;\nexpect (5i32 & 3i32) == 1i32;\n");
     let unsupported = (
         "R0605",
         "valid source whose shape the compiler cannot compile yet",
@@ -473,14 +612,14 @@ fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
         located(
             &installation,
             unsupported,
-            (1, "let bad = 3i32 - 1i32;"),
+            (1, "let bad = 3i32 & 1i32;"),
             (11, 11)
         ),
         located(
             &installation,
             unsupported,
-            (2, "expect true == true;"),
-            (8, 12)
+            (2, "expect (5i32 & 3i32) == 1i32;"),
+            (8, 21)
         ),
     );
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
@@ -489,35 +628,16 @@ fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
 }
 
 #[test]
-fn one_call_cycle_the_two_modes_enter_from_different_bodies_is_reported_at_both_sites() {
+fn mutual_recursion_from_startup_and_an_expectation_reports_nothing() {
     const EVEN: &str = "function even(n: i32): i32 { return odd(n); }";
     const ODD: &str = "function odd(n: i32): i32 { return even(n); }";
-    let installation = Installation::stage("cycle-entered-by-both-modes");
+    let installation = Installation::stage("mutual-recursion-entered-from-two-bodies");
     let output = installation.check(&format!(
         "{EVEN}\n{ODD}\nlet v = even(1);\nexpect odd(1) == 1;\n"
     ));
-    let unsupported = (
-        "R0605",
-        "valid source whose shape the compiler cannot compile yet",
-    );
-    let wanted = format!(
-        "{}{}",
-        located(
-            &installation,
-            unsupported,
-            (1, EVEN),
-            (EVEN.find("odd(n)").unwrap() + 1, 6)
-        ),
-        located(
-            &installation,
-            unsupported,
-            (2, ODD),
-            (ODD.find("even(n)").unwrap() + 1, 7)
-        ),
-    );
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(stderr(&output), wanted);
+    assert!(output.stderr.is_empty(), "{output:?}");
 }
 
 #[test]
@@ -537,8 +657,7 @@ fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
     );
 }
 
-const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 3] = [
-    ("01-basics.rill", "22:12"),
+const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 2] = [
     ("21-diagnostics/expect-failures.rill", "15:8"),
     ("21-diagnostics/locations.rill", "3:9"),
 ];
@@ -1445,6 +1564,20 @@ fn a_write_to_a_read_only_place_is_r0108() {
         "read-only",
         "function f(x: i32): void { x = 2i32; }\n",
         &[("R0108", "this place is read-only", (1, 28, 9))],
+    );
+}
+
+#[test]
+fn a_write_to_an_immutable_local_is_r0108() {
+    assert_findings(
+        "immutable-local",
+        "let x = 1i32;\nx = 2i32;\n",
+        &[("R0108", "this place is read-only", (2, 1, 9))],
+    );
+    assert_findings(
+        "immutable-local-compound",
+        "let x = 1i32;\nx += 2i32;\n",
+        &[("R0108", "this place is read-only", (2, 1, 10))],
     );
 }
 

@@ -17,7 +17,7 @@ use super::{
     AnalysisLimits, Declaration, Run, Statistics,
     ownership::{
         Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
-        GraphReport, LimitedGraph, Mir, RootReport, Terminator, analyze_ownership,
+        GraphReport, LimitedGraph, Mir, Operation, RootReport, Terminator, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
@@ -25,6 +25,7 @@ use super::{
 use crate::loader::{
     DeclarationId, DeclarationKind, Graph, ModuleKey, Origin, keyed, keyed::PathMap,
 };
+use crate::parser::{NodeId, NodeKind};
 use crate::source::Span;
 use capability::{
     Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance, same_declaration,
@@ -165,6 +166,7 @@ pub enum TestCompilability<'r, 'g> {
 pub struct Expectation<'r, 'g> {
     body: CheckedBody<'r, 'g>,
     expression: Site<'g>,
+    comparison: Option<Comparison<'g>>,
 }
 
 impl<'r, 'g> Expectation<'r, 'g> {
@@ -179,6 +181,50 @@ impl<'r, 'g> Expectation<'r, 'g> {
     pub fn text(&self) -> std::borrow::Cow<'g, str> {
         String::from_utf8_lossy(self.span().bytes())
     }
+    /// Whether the expectation's expression is a top-level comparison, with
+    /// the operator and both operand spans. `None` for every other
+    /// expectation. The backend and the CLI both read this one decision;
+    /// neither decides from MIR shape or syntax.
+    pub fn comparison(&self) -> Option<Comparison<'g>> {
+        self.comparison
+    }
+}
+
+/// Whether an expectation's expression is a top-level comparison, with the
+/// operator and both operand spans. One decision per expectation, published
+/// by the test rule when the program is assembled; a reader that needs to
+/// know whether the expectation reports its operands reads this.
+#[derive(Clone, Copy, Debug)]
+pub struct Comparison<'g> {
+    operator: ComparisonOperator,
+    left: &'g Span,
+    right: &'g Span,
+    site: NodeId,
+}
+
+impl<'g> Comparison<'g> {
+    pub fn operator(&self) -> ComparisonOperator {
+        self.operator
+    }
+    /// The source spans of the left and right operands, as written.
+    pub fn operand_spans(&self) -> [&'g Span; 2] {
+        [self.left, self.right]
+    }
+    /// The node of the comparison expression itself, with grouping removed.
+    pub fn site(&self) -> NodeId {
+        self.site
+    }
+}
+
+/// The six comparison operators.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComparisonOperator {
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
 }
 
 /// Every expectation of the loaded program and every body they reach.
@@ -642,71 +688,6 @@ fn index<'g>(
     Ok(index)
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Walk {
-    Unvisited,
-    Open,
-    Done,
-}
-
-fn closing_call<'g>(
-    report: &GraphReport<'g>,
-    starts: &[usize],
-    sources: &PathMap<&'g DeclarationId, usize>,
-    budget: &mut Budget,
-) -> Work<Option<Site<'g>>> {
-    budget.reserve(report.roots().len())?;
-    let mut walk = vec![Walk::Unvisited; report.roots().len()];
-    budget.reserve(1)?;
-    let mut path: Vec<(usize, usize)> = Vec::new();
-    for &start in starts {
-        if walk[start] != Walk::Unvisited {
-            continue;
-        }
-        walk[start] = Walk::Open;
-        path.push((start, 0));
-        if let Some(site) = closing_walk(report, sources, &mut walk, &mut path, budget)? {
-            return Ok(Some(site));
-        }
-    }
-    Ok(None)
-}
-
-fn closing_walk<'g>(
-    report: &GraphReport<'g>,
-    sources: &PathMap<&'g DeclarationId, usize>,
-    walk: &mut [Walk],
-    path: &mut Vec<(usize, usize)>,
-    budget: &mut Budget,
-) -> Work<Option<Site<'g>>> {
-    while let Some((at, edge)) = path.last_mut() {
-        budget.step(1)?;
-        let at = *at;
-        let Some(dependency) = report.roots()[at].dependencies().get(*edge) else {
-            walk[at] = Walk::Done;
-            path.pop();
-            continue;
-        };
-        *edge += 1;
-        if !matches!(follow(dependency), Ok(Follow::Body)) {
-            continue;
-        }
-        let Some(&callee) = sources.get(dependency.declaration, budget)? else {
-            continue;
-        };
-        match walk[callee] {
-            Walk::Open => return Ok(Some(dependency.site)),
-            Walk::Done => {}
-            Walk::Unvisited => {
-                walk[callee] = Walk::Open;
-                budget.reserve(1)?;
-                path.push((callee, 0));
-            }
-        }
-    }
-    Ok(None)
-}
-
 /// Decide whether the program that `report` describes may be compiled.
 /// `graph` is the loaded graph the report was built from; it names the entry
 /// whose startup is the program's start. `typed` is the typed report the
@@ -806,23 +787,18 @@ fn reach<'r, 'g>(
     let disposers = index(report.active_disposers(), budget)?;
 
     budget.reserve(report.roots().len())?;
-    let mut seen_sources: Vec<Option<usize>> = vec![None; report.roots().len()];
+    let mut seen_sources = vec![false; report.roots().len()];
     budget.reserve(report.active_disposers().len())?;
     let mut seen_disposers = vec![false; report.active_disposers().len()];
     budget.reserve(roots.len())?;
     let mut queue = VecDeque::new();
-    for (order, &root) in roots.iter().enumerate() {
-        seen_sources[root] = Some(order);
+    for &root in roots {
+        seen_sources[root] = true;
         queue.push_back(Node::Source(root));
     }
-    let mut discovered = roots.len();
     let mut bodies: Vec<(Node, CheckedBody<'r, 'g>)> = Vec::new();
-    let mut backward = false;
-    let mut visiting = 0;
     while let Some(node) = queue.pop_front() {
         budget.step(1)?;
-        let current = visiting;
-        visiting += 1;
         let root = match node {
             Node::Source(at) => &report.roots()[at],
             Node::Disposer(at) => &report.active_disposers()[at],
@@ -875,20 +851,10 @@ fn reach<'r, 'g>(
                 }));
             };
             let first_seen = match next {
-                Node::Source(at) => match seen_sources[at] {
-                    Some(order) => {
-                        backward |= order <= current;
-                        false
-                    }
-                    None => {
-                        seen_sources[at] = Some(discovered);
-                        true
-                    }
-                },
+                Node::Source(at) => !std::mem::replace(&mut seen_sources[at], true),
                 Node::Disposer(at) => !std::mem::replace(&mut seen_disposers[at], true),
             };
             if first_seen {
-                discovered += 1;
                 budget.reserve(1)?;
                 queue.push_back(next);
             }
@@ -916,9 +882,6 @@ fn reach<'r, 'g>(
         && let Some(site) =
             first_unadmitted_instance(&bodies, 0..roots.len(), &facts, &mut shapes, budget)?
     {
-        return Ok(Err(Blocker::Incomplete { site }));
-    }
-    if backward && let Some(site) = closing_call(report, roots, &sources, budget)? {
         return Ok(Err(Blocker::Incomplete { site }));
     }
     Ok(Ok((bodies, shapes.into_set())))
@@ -1009,7 +972,12 @@ fn decide_tests<'r, 'g>(
                     .find(|block| matches!(block.terminator, Terminator::FinishExpectation))
                     .expect("a checked expectation ends in FinishExpectation")
                     .site;
-                expectations.push(Expectation { body, expression })
+                let comparison = top_level_comparison(graph, body.mir(), expression);
+                expectations.push(Expectation {
+                    body,
+                    expression,
+                    comparison,
+                })
             }
             Node::Source(_) => functions.push(body),
             Node::Disposer(_) => unreachable!("a disposer is not admitted"),
@@ -1021,4 +989,60 @@ fn decide_tests<'r, 'g>(
         shapes,
         statistics: budget.statistics,
     }))
+}
+
+fn top_level_comparison<'g>(
+    graph: &Graph,
+    mir: &Mir<'g>,
+    expression: Site<'g>,
+) -> Option<Comparison<'g>> {
+    let exported = mir.blocks.iter().find_map(|block| match &block.operation {
+        Operation::Export(place) => Some(place),
+        _ => None,
+    })?;
+    let module = graph
+        .modules()
+        .iter()
+        .find(|module| module.key == *expression.module)?;
+    let nodes = &module.syntax.nodes;
+    let mut node = expression.node;
+    while nodes[node].kind == NodeKind::Group {
+        node = *nodes[node].children.first()?;
+    }
+    for block in &mir.blocks {
+        if block.site.node != node {
+            continue;
+        }
+        let (operator, left, right, into) = match &block.operation {
+            Operation::EqualI32 { left, right, into } => {
+                (ComparisonOperator::Equal, left, right, into)
+            }
+            Operation::NotEqualI32 { left, right, into } => {
+                (ComparisonOperator::NotEqual, left, right, into)
+            }
+            Operation::LessI32 { left, right, into } => {
+                (ComparisonOperator::Less, left, right, into)
+            }
+            Operation::LessEqI32 { left, right, into } => {
+                (ComparisonOperator::LessEqual, left, right, into)
+            }
+            Operation::GreaterI32 { left, right, into } => {
+                (ComparisonOperator::Greater, left, right, into)
+            }
+            Operation::GreaterEqI32 { left, right, into } => {
+                (ComparisonOperator::GreaterEqual, left, right, into)
+            }
+            _ => continue,
+        };
+        if into.root.node != exported.root.node || into.projection.is_some() {
+            continue;
+        }
+        return Some(Comparison {
+            operator,
+            left: left.root.span,
+            right: right.root.span,
+            site: node,
+        });
+    }
+    None
 }

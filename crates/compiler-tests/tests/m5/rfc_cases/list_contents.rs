@@ -853,7 +853,7 @@ fn local_sources_escape_through_every_route_to_the_list() {
                     Case {
                         text: ESCAPES,
                         typed_stats: (464418, 60281, 12),
-                        graph: (GraphCompletion::SourceRejected, (209258, 8101, 8)),
+                        graph: (GraphCompletion::SourceRejected, (209303, 8130, 8)),
                         roots: &[
                             rejected(
                                 "aliased",
@@ -888,7 +888,7 @@ fn local_sources_escape_through_every_route_to_the_list() {
                                 "R0202",
                                 "retain(dst, &user)",
                                 "&user",
-                                (3246, 568, 8),
+                                (3291, 597, 8),
                             ),
                             rejected(
                                 "loopLocal",

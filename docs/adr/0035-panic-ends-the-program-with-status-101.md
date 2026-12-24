@@ -43,3 +43,11 @@ The owner did not decide these. Nothing above decides them.
 ## Note (2026-12-15): the overflow text of checked `i32` addition
 
 An `i32` overflow in `+` writes exactly `panic: attempt to add with overflow` and a newline to standard error and ends the program with status 101. The chief of staff decided the text under the owner's delegation (comment on ri-qlh, 2026-12-15 04:36Z). Other operators get their text in the slice that adds them.
+
+## Note (2026-12-19): the stack-overflow report moves from slice 3 to slice 3b
+
+Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): the stack-overflow report that the Open section above places in slice 3 moves to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above.
+
+## Note (2026-12-20): the panic texts of slice 3's checked arithmetic
+
+The checked `i32` operations slice 3 admits panic through the one `rill_rt_panic` entry, each writing exactly `panic: <message>` and a newline to standard error and ending the program with status 101: `attempt to add with overflow` (addition overflow), `attempt to subtract with overflow` (subtraction overflow), `attempt to multiply with overflow` (multiplication overflow), `attempt to divide by zero` and `attempt to divide with overflow` (division by zero; the minimum over -1), `attempt to calculate the remainder with a divisor of zero` and `attempt to calculate the remainder with overflow` (remainder by zero; the minimum over -1), and `attempt to negate with overflow` (negation of the minimum). Each message is a constant in generated code; no new runtime entry joins the decision's table. The add text is the chief of staff's 2026-12-15 decision named in the note above; the other seven are the spec's Implementation Decisions (ri-qlh.156). This note supersedes the 2026-12-15 note's "other operators get their text in the slice that adds them": the slice has added them.

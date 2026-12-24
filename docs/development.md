@@ -43,7 +43,7 @@ The root Cargo workspace is private. Its crates are implementation boundaries, n
 
 The CLI's default `llvm` feature selects `codegen-llvm`, which depends on inkwell and links the static LLVM prefix that `setup:llvm` installs. Fast checks and `build:scaffold` disable that feature, so the compiler and every LLVM-free check stay outside that dependency graph.
 
-The first scaffold checks manifest dependency direction; the names alone do not prove semantic reuse. The compiler, IDE and LSP currently provide boundaries and analysis, not implemented product behavior. The backend lowers the programs the compilable-program rule admits, which is M6 slice 1's constructs only, and `rill build` and `rill run` link them with the host `cc`. Language algorithms, runtime mechanisms and production ABI work remain behind their existing gates. There are no placeholder Rill implementations in `stdlib/`.
+The first scaffold checks manifest dependency direction; the names alone do not prove semantic reuse. The compiler, IDE and LSP currently provide boundaries and analysis, not implemented product behavior. The backend lowers the programs the compilable-program rule admits; the admitted constructs grow with the M6 slices, and the [compilable program](../GLOSSARY.md#language) entry names the case documents that inventory them. `rill build` and `rill run` link them with the host `cc`. Language algorithms, runtime mechanisms and production ABI work remain behind their existing gates. There are no placeholder Rill implementations in `stdlib/`.
 
 ## Task profiles and current status
 
@@ -61,7 +61,7 @@ These are task groups, not alternate Rust compiler profiles. Invoke each task as
 | `test:language` | Language conformance is unavailable; exit nonzero. |
 | `test:stdlib` | Standard-library execution tests are unavailable; exit nonzero. |
 | `build:prototypes` | Build `rill` with the `llvm` feature and stage an installation in `target/prototypes/prefix` (`bin/rill`, `lib/rill/std`, `lib/rill/runtime/<host>`). Needs `LLVM_SYS_231_PREFIX` and `LLVM_SYS_231_STRICT_VERSIONING=1`. |
-| `test:prototypes` | Run `crates/cli/tests/prototypes.rs` through the `rill` that `build:prototypes` staged: `rill run` and `rill build` on `tests/prototypes/hello-world.rill` and on the acceptance program `prototypes/00-hello.rill` (its six cases, the allocation tests named after chart rules R1, R2c, R3 and R8, and the entry-stack test), `-o`, no leftover executable, R0605 for an unsupported shape. Needs the same environment. |
+| `test:prototypes` | Run `crates/cli/tests/prototypes.rs` through the `rill` that `build:prototypes` staged. Its PASSING programs run under `rill run` and their passing set is held equal to the status table's ok rows, with `rill test` over the table's programs; the rest covers the CLI contracts (`rill build`, `-o`, argument handling, no leftover executable), panic and trap exits with their statuses, signals and interrupted runs, dynamic-library linkage, the managed entry stack under chart rules R1, R2c, R3 and R8, closed-standard-output edges, and the run-level R0605 refusals from check, build and run alike. Needs the same environment. |
 | `test:codegen-llvm` | Run the `codegen-llvm` tests with a `TMPDIR` under `target/`. Needs `LLVM_SYS_231_PREFIX`. `Test: Native acceptance` runs it on the four platforms. |
 | `test:runtime` | Runtime acceptance is unavailable; exit nonzero. |
 | `test:lsp-client` | Language server protocol tests are unavailable; exit nonzero. |

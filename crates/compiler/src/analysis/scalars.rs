@@ -43,7 +43,7 @@ pub enum BodyOwner<'g> {
     Startup,
     Declaration(&'g DeclarationId),
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Site<'g> {
     pub module: &'g ModuleKey,
     pub node: NodeId,
@@ -145,7 +145,9 @@ pub struct ExpressionFacts<'g> {
     pub(in crate::analysis) initializer: Option<NodeId>,
     pub(in crate::analysis) bounded_i32_arithmetic: bool,
     pub(in crate::analysis) i32_equality: bool,
-    pub(in crate::analysis) i32_equality_conjunction: bool,
+    pub(in crate::analysis) bool_equality: bool,
+    pub(in crate::analysis) bool_logic: bool,
+    pub(in crate::analysis) not_bool: bool,
 }
 pub use core::{
     ErrorConstruction, Propagation, PropagationError, PropagationTarget, RetainedError, Wrapping,
@@ -496,7 +498,10 @@ enum I32Operand {
     Literal,
     Product,
     Sum,
+    Difference,
+    Negation,
     TupleElement,
+    Call,
 }
 struct ExpressionResult<'g> {
     ty: Type<'g>,
@@ -2758,6 +2763,33 @@ impl<'r, 'g> Checker<'r, 'g> {
                 use I32Operand::*;
                 let slot = &inference.slots[&node];
                 let operand = |child: &NodeId| inference.slots[child].i32_operand;
+                let negated = |inner: NodeId| {
+                    let mut inner = inner;
+                    while module.syntax.nodes[inner].kind == NodeKind::Group {
+                        let [child] = module.syntax.nodes[inner].children.as_slice() else {
+                            return false;
+                        };
+                        inner = *child;
+                    }
+                    match module.syntax.nodes[inner].kind {
+                        NodeKind::Literal => matches!(
+                            inference.slots[&inner].literal.map(|literal| literal.value),
+                            Some(LiteralValue::Integer { magnitude, negative: true })
+                                if magnitude <= 2147483648
+                        ),
+                        NodeKind::Prefix("-") => matches!(operand(&inner), Negation),
+                        _ => matches!(
+                            operand(&inner),
+                            Local | Field | Product | Sum | Difference | Call
+                        ),
+                    }
+                };
+                let classified = |o: I32Operand| {
+                    matches!(
+                        o,
+                        Local | Field | Literal | Product | Sum | Difference | Negation | Call
+                    )
+                };
                 let normal_i32 = slot.ty.as_ref().and_then(primitive_name) == Some("i32")
                     && !blocked
                     && !slot.blocked
@@ -2827,21 +2859,23 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         TupleElement
                     }
+                    (NodeKind::Call, _) => Call,
                     (NodeKind::Binary("*"), [left, right])
-                        if matches!((operand(left), operand(right)), (Local, Literal)) =>
+                        if classified(operand(left)) && classified(operand(right)) =>
                     {
                         Product
                     }
                     (NodeKind::Binary("+"), [left, right])
-                        if matches!(
-                            (operand(left), operand(right)),
-                            (Local | Field | Product, Local | Field)
-                                | (Local | Literal, Literal)
-                                | (Literal, Local)
-                        ) =>
+                        if classified(operand(left)) && classified(operand(right)) =>
                     {
                         Sum
                     }
+                    (NodeKind::Binary("-" | "/" | "%"), [left, right])
+                        if classified(operand(left)) && classified(operand(right)) =>
+                    {
+                        Difference
+                    }
+                    (NodeKind::Prefix("-"), [child]) if negated(*child) => Negation,
                     _ => Other,
                 }
             };
@@ -2950,13 +2984,15 @@ impl<'r, 'g> Checker<'r, 'g> {
                 }
                 self.iteration_expression(module, node, slot, data.as_ref(), call.as_deref())?;
                 let i32_comparison = |node: NodeId| {
-                    module.syntax.nodes[node].kind == NodeKind::Binary("==")
-                        && inference
-                            .slots
-                            .get(&node)
-                            .and_then(|slot| slot.ty.as_ref())
-                            .and_then(primitive_name)
-                            == Some("bool")
+                    matches!(
+                        module.syntax.nodes[node].kind,
+                        NodeKind::Binary("==" | "!=" | "<" | "<=" | ">" | ">=")
+                    ) && inference
+                        .slots
+                        .get(&node)
+                        .and_then(|slot| slot.ty.as_ref())
+                        .and_then(primitive_name)
+                        == Some("bool")
                         && module.syntax.nodes[node].children.iter().all(|&child| {
                             let mut operand = child;
                             while module.syntax.nodes[operand].kind == NodeKind::Group {
@@ -2970,6 +3006,26 @@ impl<'r, 'g> Checker<'r, 'g> {
                                             I32Operand::Other | I32Operand::Field
                                         )
                                         || field_of_call(&module.syntax.nodes, operand))
+                            })
+                        })
+                };
+                let bool_comparison = |node: NodeId| {
+                    matches!(
+                        module.syntax.nodes[node].kind,
+                        NodeKind::Binary("==") | NodeKind::Binary("!=")
+                    ) && inference
+                        .slots
+                        .get(&node)
+                        .and_then(|slot| slot.ty.as_ref())
+                        .and_then(primitive_name)
+                        == Some("bool")
+                        && module.syntax.nodes[node].children.iter().all(|&child| {
+                            let mut operand = child;
+                            while module.syntax.nodes[operand].kind == NodeKind::Group {
+                                operand = module.syntax.nodes[operand].children[0];
+                            }
+                            inference.slots.get(&operand).is_some_and(|slot| {
+                                slot.ty.as_ref().and_then(primitive_name) == Some("bool")
                             })
                         })
                 };
@@ -2997,11 +3053,15 @@ impl<'r, 'g> Checker<'r, 'g> {
                         initializer: slot.initializer,
                         bounded_i32_arithmetic: matches!(
                             slot.i32_operand,
-                            I32Operand::Product | I32Operand::Sum
+                            I32Operand::Product
+                                | I32Operand::Sum
+                                | I32Operand::Difference
+                                | I32Operand::Negation
                         ),
                         i32_equality: i32_comparison(node),
-                        i32_equality_conjunction: module.syntax.nodes[node].kind
-                            == NodeKind::Binary("&&")
+                        bool_equality: bool_comparison(node),
+                        bool_logic: (module.syntax.nodes[node].kind == NodeKind::Binary("&&")
+                            || module.syntax.nodes[node].kind == NodeKind::Binary("||"))
                             && primitive_name(ty) == Some("bool")
                             && module.syntax.nodes[node].children.len() == 2
                             && module.syntax.nodes[node].children.iter().all(|&child| {
@@ -3009,10 +3069,24 @@ impl<'r, 'g> Checker<'r, 'g> {
                                 while module.syntax.nodes[operand].kind == NodeKind::Group {
                                     operand = module.syntax.nodes[operand].children[0];
                                 }
-                                inference.slots.get(&operand).is_some_and(|slot| {
-                                    slot.ty.as_ref().and_then(primitive_name) == Some("bool")
-                                }) && i32_comparison(operand)
+                                module.syntax.nodes[operand].kind != NodeKind::Propagate
+                                    && inference.slots.get(&operand).is_some_and(|slot| {
+                                        slot.ty.as_ref().and_then(primitive_name) == Some("bool")
+                                    })
                             }),
+                        not_bool: module.syntax.nodes[node].kind == NodeKind::Prefix("!")
+                            && primitive_name(ty) == Some("bool")
+                            && module.syntax.nodes[node].children.len() == 1
+                            && {
+                                let mut operand = module.syntax.nodes[node].children[0];
+                                while module.syntax.nodes[operand].kind == NodeKind::Group {
+                                    operand = module.syntax.nodes[operand].children[0];
+                                }
+                                module.syntax.nodes[operand].kind != NodeKind::Propagate
+                                    && inference.slots.get(&operand).is_some_and(|slot| {
+                                        slot.ty.as_ref().and_then(primitive_name) == Some("bool")
+                                    })
+                            },
                     }),
                 };
                 if premise.is_some_and(|p| p.has_conversion()) {

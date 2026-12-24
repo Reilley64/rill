@@ -440,14 +440,42 @@ pub struct RetainedAtDelivery<'g> {
 pub struct Block<'g> {
     pub site: Site<'g>,
     pub operation: Operation<'g>,
-    pub terminator: Terminator,
+    pub terminator: Terminator<'g>,
     fresh_result_storage: Option<flow::transfer::FreshStorage<'g>>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place<'g> {
     pub root: Site<'g>,
     pub projection: Option<Projection<'g>>,
+}
+
+impl<'g> PartialEq for Projection<'g> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Field(a), Self::Field(b)) => a.id == b.id,
+            (
+                Self::NestedField { outer: a, inner: c },
+                Self::NestedField { outer: b, inner: d },
+            ) => a.id == b.id && c.id == d.id,
+            (Self::TupleElement(a), Self::TupleElement(b)) => a == b,
+            (
+                Self::NestedTupleElement { outer: a, inner: c },
+                Self::NestedTupleElement { outer: b, inner: d },
+            ) => a == b && c == d,
+            (
+                Self::VariantPayload {
+                    variant: a,
+                    index: c,
+                },
+                Self::VariantPayload {
+                    variant: b,
+                    index: d,
+                },
+            ) => a == b && c == d,
+            _ => false,
+        }
+    }
 }
 
 pub const INLINE_ARGUMENTS: usize = 4;
@@ -696,6 +724,14 @@ pub enum Operation<'g> {
         literal: i32,
         into: Place<'g>,
     },
+    /// Multiply the initialized i32 operands left-to-right, checked in every
+    /// build. Only success initializes `into` and reaches the normal
+    /// successor; overflow panics without unwinding or delivering a stop.
+    CheckedI32Mul {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
     /// Read the initialized i32 operands left-to-right and add them. As for
     /// `CheckedI32Multiply`, overflow has no cleanup or normal successor.
     CheckedI32Add {
@@ -703,7 +739,67 @@ pub enum Operation<'g> {
         right: Place<'g>,
         into: Place<'g>,
     },
+    /// Read the initialized i32 operands left-to-right and subtract them. As
+    /// for `CheckedI32Add`, the overflow trap has no cleanup or normal
+    /// successor.
+    CheckedI32Sub {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Divide the initialized i32 operands, truncating toward zero; a zero
+    /// divisor or `i32::MIN` divided by `-1` traps. As for `CheckedI32Add`,
+    /// a trap has no cleanup or normal successor.
+    CheckedI32Div {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Take the remainder of the initialized i32 operands, with the
+    /// dividend's sign; a zero divisor or `i32::MIN` remainder `-1` traps. As
+    /// for `CheckedI32Add`, a trap has no cleanup or normal successor.
+    CheckedI32Rem {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    /// Read the initialized i32 operand and store its negation; negating
+    /// `i32::MIN` traps. As for `CheckedI32Add`, a trap has no cleanup or
+    /// normal successor.
+    NegateI32 {
+        operand: Place<'g>,
+        into: Place<'g>,
+    },
+    NotBool {
+        operand: Place<'g>,
+        into: Place<'g>,
+    },
     EqualI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    NotEqualI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    LessI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    LessEqI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    GreaterI32 {
+        left: Place<'g>,
+        right: Place<'g>,
+        into: Place<'g>,
+    },
+    GreaterEqI32 {
         left: Place<'g>,
         right: Place<'g>,
         into: Place<'g>,
@@ -1259,10 +1355,16 @@ pub struct RecordTextDisposal<'g> {
     pub field: TextElementDisposal<'g>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Terminator {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Terminator<'g> {
     Goto(usize),
     Branch {
+        yes: usize,
+        no: usize,
+    },
+    /// A branch that names the bool place it tests.
+    BranchOn {
+        test: Place<'g>,
         yes: usize,
         no: usize,
     },
@@ -2682,12 +2784,65 @@ enum Action<'g> {
         literal: i32,
         into: Slot,
     },
+    CheckedI32Mul {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
     CheckedI32Add {
         left: Slot,
         right: Slot,
         into: Slot,
     },
+    CheckedI32Sub {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    CheckedI32Div {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    CheckedI32Rem {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    NegateI32 {
+        operand: Slot,
+        into: Slot,
+    },
+    NotBool {
+        operand: Slot,
+        into: Slot,
+    },
     EqualI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    NotEqualI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    LessI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    LessEqI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    GreaterI32 {
+        left: Slot,
+        right: Slot,
+        into: Slot,
+    },
+    GreaterEqI32 {
         left: Slot,
         right: Slot,
         into: Slot,
@@ -2848,6 +3003,7 @@ enum Action<'g> {
 enum Edges {
     Next(Pc),
     Branch { yes: Pc, no: Pc },
+    BranchOn { test: Slot, yes: Pc, no: Pc },
     End,
     FinishStartup,
     FinishExpectation,

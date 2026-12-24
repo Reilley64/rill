@@ -5932,7 +5932,9 @@ fn live_option_text_cleanup_drops_only_the_initialized_carrier_payload() {
                 .mir()
                 .expect("the join cleans only the carrier still initialized there");
             let route = straight_blocks(mir, mir.entry);
-            let Terminator::Branch { yes, no } = route.last().unwrap().terminator else {
+            let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+                route.last().unwrap().terminator
+            else {
                 panic!("expected the flag split")
             };
             assert_carrier_cleanup(&path_drops(mir, no));
@@ -8690,10 +8692,7 @@ fn skipped_compositions_still_check_result_carrier_producers() {
                 ("skippedGeneric", b"successValue<bool, i32>(true)"),
                 ("reachedRetained", b"fail<bool, i32, i32>(7i32, cause())"),
                 ("skippedRetained", b"fail<bool, i32, i32>(7i32, cause())"),
-                (
-                    "reachedConditional",
-                    b"if (bit) successValue<bool, i32>(true) else successValue<bool, i32>(false)",
-                ),
+                ("reachedConditional", b"successValue<bool, i32>(true)"),
                 (
                     "skippedConditional",
                     b"if (bit) successValue<bool, i32>(true) else successValue<bool, i32>(false)",
@@ -9524,7 +9523,7 @@ fn calls_on_path<'g, const N: usize>(
         }
         match block.terminator {
             Terminator::Goto(next) => pc = next,
-            Terminator::Branch { yes, no } => {
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                 pc = if choices.next().expect("unexpected branch") {
                     yes
                 } else {
