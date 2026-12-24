@@ -958,6 +958,19 @@ class WorkflowTriggerTests(unittest.TestCase):
                  "(github.event.label.name == 'ci:macos-local' && "
                  "github.event.pull_request.head.repo.full_name == github.repository)")
 
+    def test_integration_runs_only_as_a_pr_and_main_still_runs_on_push(self):
+        for name in ["check.yml", "native.yml"]:
+            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+            with self.subTest(workflow=name):
+                self.assertEqual(workflow["on"]["push"], {"branches": ["main"]})
+                self.assertEqual(workflow["on"]["pull_request"], {"types": ["opened", "synchronize", "reopened"]})
+                job = workflow["jobs"][name.removesuffix(".yml")]
+                self.assertNotIn("if", job)
+                self.assertEqual(job["name"], workflow["name"] + " (${{ matrix.os }})")
+                scope = next(step for step in job["steps"] if step.get("id") == "scope")
+                self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}")
+                self.assertIn("workflow_dispatch", workflow["on"])
+
     def test_macos_has_a_separate_label_only_workflow_and_preserves_required_names(self):
         mac = workflow_file("macos.yml")
         self.assertEqual(mac["name"], "Test: macOS verification")
@@ -993,19 +1006,6 @@ class WorkflowTriggerTests(unittest.TestCase):
                 names = [step["name"] for step in job["steps"]]
                 self.assertLess(names.index(fetch["name"]), names.index("Test: Native acceptance" if name == "native"
                                                                         else "Test: Scaffold checks"))
-
-    def test_integration_runs_only_as_a_pr_and_main_still_runs_on_push(self):
-        for name in ["check.yml", "native.yml"]:
-            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-            with self.subTest(workflow=name):
-                self.assertEqual(workflow["on"]["push"], {"branches": ["main"]})
-                self.assertEqual(workflow["on"]["pull_request"], {"types": ["opened", "synchronize", "reopened"]})
-                job = workflow["jobs"][name.removesuffix(".yml")]
-                self.assertNotIn("if", job)
-                self.assertEqual(job["name"], workflow["name"] + " (${{ matrix.os }})")
-                scope = next(step for step in job["steps"] if step.get("id") == "scope")
-                self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}")
-                self.assertIn("workflow_dispatch", workflow["on"])
 
 
 class MacosLocalLabelTests(unittest.TestCase):
