@@ -223,6 +223,15 @@ fn a_panic_is_a_no_answer_row() {
 }
 
 #[test]
+fn a_panic_message_with_a_tab_or_a_newline_stays_one_row() {
+    let summary = summary(Outcome::Panicked("first\tsecond\nthird\rfourth".to_owned()));
+    assert_eq!(
+        rows("bad.rill", &summary),
+        [line("bad.rill\trun\t-\tpanic: first second third fourth\t-\t-\t-")]
+    );
+}
+
+#[test]
 fn the_mode_column_names_the_load_mode() {
     let mut summary = summary(Outcome::Panicked("x".to_owned()));
     summary.test_mode = true;
@@ -284,6 +293,8 @@ fn a_list_measures_every_program_and_reports_what_has_no_answer() {
                 "no-main\t-\t-\tmissing entry main.rill\t-\t-\t-",
                 "good.rill\trun\ttyped\tChecked\t",
                 "good.rill\trun\tgraph\t",
+                "good.rill\ttest\ttyped\tChecked\t",
+                "good.rill\ttest\tgraph\t",
                 "after.rill\trun\ttyped\tChecked\t",
                 "refused.rill\trun\tload\tSourceRejected:R0400\t-\t-\t-",
             ] {
@@ -295,6 +306,43 @@ fn a_list_measures_every_program_and_reports_what_has_no_answer() {
                 .map(|e| e.unwrap().file_name().into_string().unwrap())
                 .collect();
             assert!(app_files.contains(&"main.rill".to_owned()), "{app_files:?}");
+        },
+    );
+}
+
+#[test]
+fn a_directory_program_is_staged_with_its_entry_and_measured() {
+    crate::installed(
+        "cost::a_directory_program_is_staged_with_its_entry_and_measured",
+        |request| {
+            let work =
+                std::env::temp_dir().join(format!("rill-cost-dir-test-{}", std::process::id()));
+            let _cleanup = DirGuard(&work);
+            fs::create_dir_all(&work).unwrap();
+            let prog = work.join("prog");
+            fs::create_dir(&prog).unwrap();
+            fs::write(
+                prog.join("helper.rill"),
+                "export function helper(): i32 { return 1i32; }\n",
+            )
+            .unwrap();
+            fs::write(prog.join("other.rill"), "import helper::helper;\n").unwrap();
+            let list = work.join("list.tsv");
+            fs::write(
+                &list,
+                format!("prog\tdir\t{}\tother.rill\n", prog.display()),
+            )
+            .unwrap();
+            let out = work.join("out.tsv");
+            let unanswered = measure_list(&request, &list, &out);
+            assert!(unanswered.is_empty(), "{unanswered:?}");
+            let text = fs::read_to_string(&out).unwrap();
+            for expected in [
+                "prog\trun\ttyped\tChecked\t",
+                "prog\ttest\ttyped\tChecked\t",
+            ] {
+                assert!(text.contains(expected), "no {expected:?} in:\n{text}");
+            }
         },
     );
 }
