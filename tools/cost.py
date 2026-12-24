@@ -12,7 +12,7 @@ are arguments with defaults, so a later report step can measure another revision
 names do not depend on those paths, so two revisions join on them. Shards run in their own processes under
 their own `TMPDIR`, so one crash or hang costs one program and the rest still run.
 
-    mise run cost:measure -- [--corpus <dir>] [--out <file>] [--prototypes <dir>] [--jobs <n>] [--timeout <secs>]
+    mise run cost:measure -- [--corpus <dir>] [--out <file>] [--prototypes <dir>] [--status <file>] [--jobs <n>] [--timeout <secs>]
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -270,6 +270,7 @@ def write_table(out, rows, unanswered):
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--prototypes", type=Path, default=root / "prototypes")
+    parser.add_argument("--status", type=Path, default=root / STATUS_TSV)
     parser.add_argument("--corpus", type=Path, default=root / "tests" / "cost")
     parser.add_argument("--out", type=Path, default=root / "target" / "cost" / "cost.tsv")
     parser.add_argument("--jobs", type=int, default=4)
@@ -278,6 +279,7 @@ def main(argv=None, root=ROOT):
     args = parser.parse_args(argv)
     jobs = max(1, args.jobs)
     args.prototypes = args.prototypes.resolve()
+    args.status = args.status.resolve()
     args.corpus = args.corpus.resolve()
     args.out = args.out.resolve()
     started = time.monotonic()
@@ -290,7 +292,7 @@ def main(argv=None, root=ROOT):
             stale.unlink()
         shutil.rmtree(workdir / "tmp", ignore_errors=True)
         workdir.mkdir(parents=True, exist_ok=True)
-        specs = prototype_programs(root / STATUS_TSV, args.prototypes, workdir)
+        specs = prototype_programs(args.status, args.prototypes, workdir)
         specs += corpus_programs(args.corpus)
         programs, unanswered = [], []
         for spec in specs:

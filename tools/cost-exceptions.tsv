@@ -1,0 +1,11 @@
+# One row per corpus program and analysis that may sit above 75% of the default budget
+# (ri-qlh.160.2.2, owner decision 2026-12-24): each row is one program and one analysis,
+# with a reason, and covers both load modes. A listed row back within the limit, or naming
+# a program or analysis that is not measured, is reported and does not fail the step, so
+# the list can shrink. Any other head row over the limit, or with the outcome
+# ResourceLimit, fails the step.
+program	analysis	reason
+back-calls/back-call-that-grows-type-ends-resource.rill	typed	its test asserts the limit itself, so no exact pin exists; the typed analysis stops at ResourceLimit and depth 64
+boolean-matching/equivalent-arm-local-copy-classes.rill	graph	twelve two-armed matches in sequence use up the whole 100,000-entry graph budget at the default budget
+boolean-matching/nested-unobserved-snapshots.rill	graph	the graph analysis stops incomplete at depth 56; before RA.1 it was pinned on the typed analysis only
+boolean-matching/nested-unobserved-snapshots-2.rill	graph	the graph analysis stops incomplete at depth 53; before RA.1 it was pinned on the typed analysis only
