@@ -65,6 +65,16 @@ class CostReportTests(unittest.TestCase):
         self.assertEqual(violations, [])
         self.assertIn("Listed: a.rill typed: back within the limit", text)
 
+    def test_changed_rows_are_ordered_by_the_relative_rise_in_work(self):
+        base = [row("a.rill", "run", "typed", "Checked", 100, 7, 3),
+                row("b.rill", "run", "typed", "Checked", 100, 7, 3)]
+        head = [row("a.rill", "run", "typed", "Checked", 300, 7, 3),
+                row("b.rill", "run", "typed", "Checked", 110, 7, 3)]
+        text, _ = self.compare(base, head, base_rev="b1", head_rev="h2")
+        table = [line for line in text.splitlines()
+                 if line.startswith("| ") and not line.startswith(("| Program", "| ---"))]
+        self.assertEqual([line.split("|")[1].strip() for line in table], ["a.rill", "b.rill"])
+
     def compare(self, base_rows, head_rows, head_unanswered=(), **kwargs):
         return cost_report.compare(
             base_rows, head_rows, list(head_unanswered), **kwargs
@@ -562,6 +572,16 @@ class CostReportMainTests(unittest.TestCase):
         report = (self.root / "target" / "cost" / "report.md").read_text()
         self.assertIn("Listed: keep.rill typed", report)
 
+    def test_a_base_worktree_left_registered_by_an_interrupted_report_does_not_block_the_next_run(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        base_dir = self.root / "target" / "cost" / "base"
+        base_dir.mkdir(parents=True)
+        self.git("worktree", "add", "--detach", str(base_dir), self.base_rev)
+        shutil.rmtree(base_dir)
+        self.assertEqual(self.report(), 0)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("Removed from the corpus: gone.rill", report)
+
     def test_a_base_worktree_left_locked_and_registered_by_an_interrupted_report_does_not_block_the_next_run(self):
         self.base_rev = self.make_repo(measurement_in_base=False)
         base_dir = self.root / "target" / "cost" / "base"
@@ -593,6 +613,24 @@ class CostReportMainTests(unittest.TestCase):
         self.assertEqual(self.report("--comment-file", str(comment)), 0)
         text = comment.read_text()
         self.assertLessEqual(len(text), 65_000)
+        self.assertIn("rows omitted", text)
+
+    def test_the_summary_file_says_how_many_rows_it_left_out(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        rows = ["extra.rill\trun\ttyped\tChecked\t10\t7\t3", "keep.rill\trun\ttyped\tChecked\t12\t7\t3"]
+        rows += [f"p{i:05d}.rill\trun\ttyped\tChecked\t{i}\t1\t1" for i in range(5_000)]
+        (self.root / "target" / "cost" / "cost.tsv").write_text(
+            "program\tmode\tanalysis\toutcome\twork\tentries\tdepth\n" + "\n".join(rows) + "\n"
+        )
+        saved = cost_report.SUMMARY_LIMIT
+        cost_report.SUMMARY_LIMIT = 2_000
+        self.addCleanup(setattr, cost_report, "SUMMARY_LIMIT", saved)
+        summary = self.root / "summary.md"
+        os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        self.addCleanup(os.environ.pop, "GITHUB_STEP_SUMMARY", None)
+        self.assertEqual(self.report("--summary"), 0)
+        text = summary.read_text()
+        self.assertLessEqual(len(text), 2_000)
         self.assertIn("rows omitted", text)
 
     def test_the_summary_file_gets_the_report(self):
