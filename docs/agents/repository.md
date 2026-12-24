@@ -8,6 +8,7 @@ Use the [documentation index](../README.md) to find a document's owner before ch
 - Keep design-example Rill sources and their input/output fixtures in `prototypes/`.
 - Put their explanations and case inventories in `docs/prototypes/`.
 - Keep runnable backend/provider experiments, local runbooks and recorded artifacts in `experiments/`.
+- Keep the corpus programs the cost report measures in `tests/cost/`; they keep their measured bytes, and the directory's `.gitattributes` records the whitespace exemption.
 - Put primary-source investigations and experiment summaries in `docs/research/`.
 - Keep contracts in `docs/`, decision rationale in `docs/adr/` and proposals in `docs/rfcs/`.
 
