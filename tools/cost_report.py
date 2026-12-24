@@ -5,8 +5,8 @@ tool joins the base's table with the head's on the program names both sides meas
 program and analysis whose outcome or figures moved with old and new, states the limit in force and each
 axis's highest program on the first line, names the committed exception list on every run, and fails the
 step - after writing the whole report - when a program outside the list is over 75% of the default budget
-(750,000 work, 75,000 entries, depth 48) or has the outcome ResourceLimit on any head row, or has no answer
-at the head. A cost change alone does not fail; a load refused for the source does not
+(750,000 work, 75,000 entries, depth 48) or has the outcome ResourceLimit on any head row, or when any
+program, listed or not, has no answer at the head. A cost change alone does not fail; a load refused for the source does not
 fail; a listed row back within the limit is reported so the list can shrink.
 
     mise run cost:report -- [--base <rev>] [--out <file>] [--summary] [--comment-file <file>]
