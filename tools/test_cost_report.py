@@ -237,21 +237,76 @@ class CostReportTests(unittest.TestCase):
     def test_truncation_keeps_whole_rows_and_says_how_many_were_left_out(self):
         lines = ["header", "| Program | Mode | Analysis | Outcome | Work | Entries | Depth |", "| --- | --- | --- | --- | --- | --- | --- |"]
         lines.extend(f"| p{i:04d}.rill | run | typed | Checked | 1 | 2 | 3 |" for i in range(500))
-        lines.append("tail")
+        lines.extend(["- Listed: x (r)", "Failing:", "- y.rill run typed: work 800000 exceeds 750,000"])
         text = "\n".join(lines) + "\n"
         kept, omitted = cost_report.truncate(text, 4_000)
-        self.assertLessEqual(len(kept), 4_000)
+        self.assertLessEqual(len(kept.encode()), 4_000)
         self.assertIn("rows omitted", kept)
         self.assertEqual(omitted, 500 - sum(1 for line in kept.splitlines() if line.startswith("| p")))
         self.assertTrue(all(line.endswith("|") for line in kept.splitlines() if line.startswith("| p")))
-        self.assertNotIn("tail", kept)
+        self.assertIn("- Listed: x (r)", kept)
+        self.assertIn("- y.rill run typed: work 800000 exceeds 750,000", kept)
 
     def test_truncation_of_text_that_fits_is_the_text(self):
         self.assertEqual(cost_report.truncate("small\n", 100), ("small\n", 0))
 
+    def test_the_table_and_the_lists_are_separated_by_blank_lines(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3), row("b.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = [row("a.rill", "run", "typed", "Checked", 12, 7, 3), row("b.rill", "run", "typed", "Checked", 800_000, 7, 3)]
+        text, _ = self.compare(
+            base, head,
+            exceptions=[("b.rill", "typed", "r")], removed=["c.rill"],
+            base_rev="b1", head_rev="h2",
+        )
+        lines = text.splitlines()
+        table_at = next(i for i, line in enumerate(lines) if line.startswith("| Program"))
+        self.assertEqual(lines[table_at - 1], "")
+        last_table = max(i for i, line in enumerate(lines) if line.startswith("|"))
+        self.assertEqual(lines[last_table + 1], "")
+        bullets = [line for line in lines if line.startswith("- ")]
+        self.assertTrue(any(line.startswith("- Listed: b.rill") for line in bullets))
+        self.assertTrue(any(line.startswith("- Removed from the corpus: c.rill") for line in bullets))
+        self.assertTrue(any(line.startswith("- Closest to the limit:") for line in bullets))
+        for line in lines:
+            if line.startswith("Listed") or line.startswith("Removed") or line.startswith("Closest"):
+                self.fail(f"an unbulleted list line breaks the Markdown: {line}")
+
+    def test_a_program_with_no_answer_at_the_head_fails_even_when_the_base_had_none_either(self):
+        text, violations = self.compare(
+            [], [], head_unanswered=[("a.rill", "missing file")], base_rev="b1", head_rev="h2"
+        )
+        self.assertTrue(any("a.rill" in violation for violation in violations), violations)
+        self.assertIn("a.rill", text)
+
+    def test_a_load_refusal_is_one_changed_outcome_row_shown_first(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+            row("b.rill", "run", "typed", "Checked", 10, 7, 3),
+        ]
+        head = [
+            row("a.rill", "run", "load", "SourceRejected:R0400", "-", "-", "-"),
+            row("b.rill", "run", "typed", "Incomplete", 700_000, 7, 3),
+        ]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| b.rill ")]
+        self.assertEqual(len([line for line in rows if line.startswith("| a.rill ")]), 1, rows)
+        refusal = next(line for line in rows if line.startswith("| a.rill "))
+        self.assertIn("SourceRejected:R0400", refusal)
+        self.assertIn("Checked", refusal)
+        self.assertLess(text.index(refusal), text.index(next(line for line in rows if line.startswith("| b.rill "))))
+
 
 class CostReportMainTests(unittest.TestCase):
     STATUS = "# comment\nprogram\tmode\tload\ttyped\tchecked\tincomplete\tsource_rejected\tresource_limit\truns\tslice\n"
+    BROKEN_BUT_HELPING = (
+        "import sys\n"
+        "if '--help' in sys.argv:\n"
+        "    print('usage: [--status FILE] ...')\n"
+        "    sys.exit(0)\n"
+        "raise RuntimeError('the base measurement broke')\n"
+    )
     HEAD_TABLE = (
         "program\tmode\tanalysis\toutcome\twork\tentries\tdepth\n"
         "extra.rill\trun\tgraph\tIncomplete\t5\t4\t2\n"
@@ -281,13 +336,13 @@ class CostReportMainTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def make_repo(self, measurement_in_base):
+    def make_repo(self, measurement_in_base, base_cost_py=None):
         m5 = self.root / "crates" / "compiler-tests" / "tests"
         (self.root / "tests" / "cost").mkdir(parents=True)
         (self.root / "tests" / "cost" / "keep.rill").write_text("x")
         (self.root / "tests" / "cost" / "gone.rill").write_text("y")
         if measurement_in_base:
-            self.write_measurement_files()
+            self.write_measurement_files(base_cost_py)
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
         base_rev = self.git("rev-parse", "HEAD").strip()
@@ -303,9 +358,9 @@ class CostReportMainTests(unittest.TestCase):
         (out / "unanswered.tsv").write_text("")
         return base_rev
 
-    def write_measurement_files(self):
+    def write_measurement_files(self, cost_py=None):
         (self.root / "tools").mkdir(exist_ok=True)
-        (self.root / "tools" / "cost.py").write_text(COST_PY)
+        (self.root / "tools" / "cost.py").write_text(cost_py if cost_py is not None else COST_PY)
         (self.root / "crates" / "compiler-tests" / "tests" / "m5.rs").write_text("mod cost;\n")
         (self.root / "crates" / "compiler-tests" / "tests" / "m5" / "cost.rs").write_text("// worker\n")
 
@@ -369,6 +424,19 @@ class CostReportMainTests(unittest.TestCase):
             "import argparse\nargparse.ArgumentParser(description='old').parse_args()\n"
         )
         self.assertTrue(cost_report.needs_overlay(self.root))
+
+    def test_a_base_measurement_that_writes_no_table_fails_the_step_with_a_report(self):
+        self.base_rev = self.make_repo(measurement_in_base=True, base_cost_py=self.BROKEN_BUT_HELPING)
+        self.assertEqual(self.report(), 2)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("no comparison", report)
+
+    def test_a_missing_head_table_writes_a_no_comparison_report_and_fails(self):
+        self.base_rev = self.make_repo(measurement_in_base=False)
+        (self.root / "target" / "cost" / "cost.tsv").unlink()
+        self.assertEqual(self.report(), 2)
+        report = (self.root / "target" / "cost" / "report.md").read_text()
+        self.assertIn("no comparison", report)
 
 if __name__ == "__main__":
     unittest.main()

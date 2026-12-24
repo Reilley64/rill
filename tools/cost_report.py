@@ -89,8 +89,8 @@ def violations_of(base_rows, head_rows, head_unanswered, exceptions):
                 violations.append(f"{program} {mode} {analysis}: {axis} {value} exceeds {limit:,}")
     base_answered = {entry[0] for entry in base_rows}
     for name, reason in head_unanswered:
-        if name in base_answered:
-            violations.append(f"{name}: no answer at the head ({reason})")
+        state = "it had an answer at the base" if name in base_answered else "the base had no answer either"
+        violations.append(f"{name}: no answer at the head ({reason}); {state}")
     return violations
 
 
@@ -141,6 +141,35 @@ def work_rise(old, new):
     return (head - base) / base
 
 
+def shape_entry(program, mode, base_analyses, head_analyses):
+    """One changed-outcome row for a mode whose shape changed between the sides: figures to a load refusal or back."""
+    old_names, new_names = list(base_analyses), list(head_analyses)
+    old_outcome = ",".join(base_analyses[a][3] for a in old_names) or "-"
+    new_outcome = ",".join(head_analyses[a][3] for a in new_names) or "-"
+    old_fig = next((base_analyses[a] for a in old_names if base_analyses[a][4] != "-"), None)
+    new_fig = next((head_analyses[a] for a in new_names if head_analyses[a][4] != "-"), None)
+    cells = [f"{old_outcome} \u2192 {new_outcome}"]
+    for position in FIGURE_COLUMNS:
+        old_value = old_fig[position] if old_fig else "-"
+        new_value = new_fig[position] if new_fig else "-"
+        if old_value == new_value:
+            cells.append(old_value)
+        elif old_value == "-" or new_value == "-":
+            cells.append(f"{old_value} \u2192 {new_value}")
+        else:
+            delta = int(new_value) - int(old_value)
+            cells.append(f"{old_value} \u2192 {new_value} ({delta:+d})")
+    return {
+        "program": program,
+        "mode": mode,
+        "analysis": ",".join(old_names) + " \u2192 " + ",".join(new_names),
+        "cells": cells,
+        "outcome_changed": True,
+        "shape_changed": True,
+        "rise": work_rise(old_fig[4] if old_fig else "-", new_fig[4] if new_fig else "-"),
+    }
+
+
 def changed_table(base_rows, head_rows):
     """One entry per changed program, mode and analysis: shape changes first, then outcome changes,
     then the relative work rise."""
@@ -151,6 +180,9 @@ def changed_table(base_rows, head_rows):
             base_analyses = base_index.get((program, mode), {})
             head_analyses = head_index.get((program, mode), {})
             shape_changed = ("load" in base_analyses) != ("load" in head_analyses)
+            if shape_changed:
+                entries.append(shape_entry(program, mode, base_analyses, head_analyses))
+                continue
             for analysis in list(base_analyses) + [a for a in head_analyses if a not in base_analyses]:
                 old = base_analyses.get(analysis)
                 new = head_analyses.get(analysis)
@@ -266,24 +298,42 @@ def listed_lines(head_rows, exceptions):
 
 
 def truncate(text, limit):
-    """Keep as many whole lines of a report as fit under limit, and say how many table rows were left out."""
-    if len(text) <= limit:
+    """Keep every line of a report but table rows when they do not fit under limit UTF-8 bytes,
+    and say how many table rows were left out; the complete report is an artifact of the run."""
+    if len(text.encode()) <= limit:
         return text, 0
-    lines = text.splitlines()
-    kept, size = [], 0
     reserve = 120
-    for line in lines:
-        if size + len(line) + 1 > limit - reserve:
+    lines = text.splitlines()
+
+    def is_row(line):
+        return line.startswith("| ") and not line.startswith(("| Program", "| ---"))
+
+    fixed_size = sum(len(line.encode()) + 1 for line in lines if not is_row(line))
+    budget = limit - reserve - fixed_size
+    keep, used, omitted = set(), 0, 0
+    for position, line in enumerate(lines):
+        if not is_row(line):
+            continue
+        cost = len(line.encode()) + 1
+        if used + cost > budget:
+            omitted = sum(1 for line in lines[position:] if is_row(line))
             break
-        kept.append(line)
-        size += len(line) + 1
-    omitted = sum(
-        1
-        for line in lines[len(kept) :]
-        if line.startswith("| ") and not line.startswith(("| Program", "| ---"))
-    )
-    kept.append(f"\u2026 {omitted} rows omitted; the full report is an artifact of the run.")
-    return "\n".join(kept) + "\n", omitted
+        keep.add(position)
+        used += cost
+    out = [line for position, line in enumerate(lines) if not is_row(line) or position in keep]
+    if omitted:
+        out.append(f"\u2026 {omitted} rows omitted; the full report is an artifact of the run.")
+    result = "\n".join(out) + "\n"
+    if len(result.encode()) > limit:
+        cut, size = [], 0
+        for line in out:
+            cost = len(line.encode()) + 1
+            if size + cost > limit - reserve:
+                break
+            cut.append(line)
+            size += cost
+        result = "\n".join(cut) + "\n"
+    return result, omitted
 
 
 def compare(base_rows, head_rows, base_unanswered, head_unanswered,
@@ -309,11 +359,15 @@ def compare(base_rows, head_rows, base_unanswered, head_unanswered,
         )
     entries = changed_table(base_rows, head_rows)
     if entries:
+        lines.append("")
         lines.extend(render_table(entries))
-    lines.extend(listed_lines(head_rows, exceptions))
+    bullets = [f"- {line}" for line in listed_lines(head_rows, exceptions)]
     if removed:
-        lines.append("Removed from the corpus: " + ", ".join(sorted(removed)))
-    lines.extend(closest_to_limit(head_rows, exception_set))
+        bullets.append("- Removed from the corpus: " + ", ".join(sorted(removed)))
+    bullets.extend(f"- {line}" for line in closest_to_limit(head_rows, exception_set))
+    if bullets:
+        lines.append("")
+        lines.extend(bullets)
     violations = violations_of(base_rows, head_rows, head_unanswered, exceptions)
     if violations:
         lines.append("")
@@ -410,13 +464,12 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / relative, target)
         status = measure_base(base_dir, root, args)
-        if status == 2:
-            return (
-                f"Compiler cost: the base revision {base_rev} has no usable measurement"
-                " (cost:measure wrote no table).\n",
-                ["the base measurement produced no table"],
+        base_table = base_dir / "target" / "cost" / "cost.tsv"
+        if status not in (0, 1) or not base_table.is_file():
+            raise RuntimeError(
+                f"the base revision {base_rev} has no usable measurement (cost:measure exited {status})"
             )
-        base_rows = read_table(base_dir / "target" / "cost" / "cost.tsv")
+        base_rows = read_table(base_table)
         base_unanswered = read_unanswered(base_dir / "target" / "cost" / "unanswered.tsv")
         for source, name in (
             (base_dir / "target" / "cost" / "cost.tsv", "base-cost.tsv"),
@@ -435,6 +488,22 @@ def build_report(root, args, base_rev, head_rows, head_unanswered):
         shutil.rmtree(base_dir, ignore_errors=True)
 
 
+def write_outputs(args, text):
+    """Print the report and write every requested form of it; a failing or broken step leaves them all behind."""
+    print(text, end="")
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text)
+    if args.summary:
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a") as handle:
+                handle.write(truncate(text, SUMMARY_LIMIT)[0])
+    if args.comment_file:
+        args.comment_file.parent.mkdir(parents=True, exist_ok=True)
+        args.comment_file.write_text(truncate(text, COMMENT_LIMIT)[0])
+
+
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base", help="the revision to compare against (default: the merge base with origin/main)")
@@ -449,7 +518,10 @@ def main(argv=None, root=ROOT):
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args(argv)
     if not args.head_table.is_file():
-        print(f"cost:report: {args.head_table} does not exist; run cost:measure first", file=sys.stderr)
+        write_outputs(
+            args,
+            f"Compiler cost: no comparison: {args.head_table} does not exist; run cost:measure first.\n",
+        )
         return 2
     head_rows = read_table(args.head_table)
     head_unanswered = read_unanswered(args.head_unanswered)
@@ -457,20 +529,9 @@ def main(argv=None, root=ROOT):
         base_rev = args.base or git(root, "merge-base", "origin/main", "HEAD").strip()
         text, violations = build_report(root, args, base_rev, head_rows, head_unanswered)
     except (RuntimeError, cost.Failure, OSError) as failure:
-        print(f"cost:report: {failure}", file=sys.stderr)
+        write_outputs(args, f"Compiler cost: no comparison: {failure}\n")
         return 2
-    print(text, end="")
-    if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(text)
-    if args.summary:
-        summary = os.environ.get("GITHUB_STEP_SUMMARY")
-        if summary:
-            with open(summary, "a") as handle:
-                handle.write(truncate(text, SUMMARY_LIMIT)[0])
-    if args.comment_file:
-        args.comment_file.parent.mkdir(parents=True, exist_ok=True)
-        args.comment_file.write_text(truncate(text, COMMENT_LIMIT)[0])
+    write_outputs(args, text)
     return 1 if violations else 0
 
 

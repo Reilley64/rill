@@ -1226,7 +1226,7 @@ class ScaffoldScopeTests(unittest.TestCase):
         self.assertEqual(names[:2], self.UNGATED[:2])
         self.assertEqual([step["name"] for step in steps if "if" not in step], self.UNGATED[:4])
         for step in steps:
-            if step["name"] not in self.UNGATED and step["name"] not in (self.COST_REPORT, self.UPLOAD, self.COMMENT):
+            if step["name"] not in self.UNGATED:
                 with self.subTest(step=step["name"]):
                     self.assertTrue(step["if"].startswith(self.GATE), step["if"])
         [report] = [step for step in steps if step["name"] == self.COST_REPORT]
@@ -1234,9 +1234,14 @@ class ScaffoldScopeTests(unittest.TestCase):
         self.assertIn("matrix.os == 'ubuntu-24.04'", report["if"])
         self.assertIn("github.event_name != 'push'", report["if"])
         [upload] = [step for step in steps if step["name"] == self.UPLOAD]
-        self.assertEqual(upload["if"], "${{ !cancelled() && steps.cost-report.outcome != 'skipped' }}")
+        self.assertEqual(
+            upload["if"],
+            f"{self.GATE} && !cancelled() && steps.cost-report.outcome != 'skipped'",
+        )
         [comment] = [step for step in steps if step["name"] == self.COMMENT]
+        self.assertTrue(comment["if"].startswith(f"{self.GATE} && !cancelled() && steps.cost-report.outcome != 'skipped'"))
         self.assertIn("env.COST_PR_COMMENT == 'true'", comment["if"])
+        self.assertIn("github.event_name == 'pull_request'", comment["if"])
         for name in ["Setup: Restore the Cargo build cache", "Test and scan: Check the LLVM-free scaffold",
                      "Build: Build the CLI scaffold", "Scan: Validate GitHub workflows", "Policy: Preserve the committed locks"]:
             with self.subTest(step=name):
