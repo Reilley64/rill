@@ -12,6 +12,8 @@ use std::{
 
 #[path = "m5/assignment_metering.rs"]
 mod assignment_metering;
+#[path = "m5/boundaries.rs"]
+mod boundaries;
 #[path = "m5/call_places.rs"]
 mod call_places;
 #[path = "m5/cancellation.rs"]
