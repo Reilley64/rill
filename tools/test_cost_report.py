@@ -516,6 +516,7 @@ class CostReportMainTests(unittest.TestCase):
             measurement_in_base=True,
             base_cost_py=self.MEASURING_BASE.format(work=11, exit=0),
         )
+        (self.root / "tools" / "cost.py").write_text(COST_PY)
         self.assertEqual(self.report(), 0)
         report = (self.root / "target" / "cost" / "report.md").read_text()
         self.assertIn("| keep.rill | run | typed | Checked | 11 \u2192 12 (+1) | 7 | 3 |", report)
