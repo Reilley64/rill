@@ -68,13 +68,33 @@ Completion requires passing applicable implemented checks and an explicit list o
 The two arm64 jobs of `Test: macOS verification` run on hosted `macos-15`
 runners. Use the fallback only after one of them is not acquired by a hosted
 runner — the job ends cancelled with no steps and GitHub annotates a
-runner-capacity problem. A maintainer then applies the `ci:macos-local` label,
-which routes the two arm64 jobs to the `rill-vm-arm64` self-hosted label with
-a matrix of `macos-15` only; the maintainer runs the tool's
-`bin/tart-gh-runner` by hand from a checkout of the upstream repository at
-commit 4e3fa417
-(https://github.com/aremesco/tart-gh-runner/tree/4e3fa417e9fdcbc75af0b4366e2fad1b46440018),
-once per queued job. Nothing of that tool is vendored into this repository.
+runner-capacity problem. The fallback is a re-run of the failed jobs of that
+same run: a re-run replaces its job's result in the run, while a second
+labelled run would only add a second result beside the cancelled one. The
+maintainer's procedure:
+
+1. Set the repository variable: `gh variable set MACOS_ARM64_FALLBACK --body local`.
+2. Re-run the failed jobs of that run: `gh run rerun <run> --failed`. Each
+   re-run arm64 job, on an attempt after the first with the variable set to
+   `local` and the pull request's head repository being this repository, asks
+   for the `rill-vm-arm64` self-hosted label; the Intel rows stay hosted
+   (predicted: not yet observed on GitHub — the documentation does not state
+   that the variable is re-read on a re-run).
+3. Run the tool's `bin/tart-gh-runner` by hand from a checkout of the
+   upstream repository at commit 4e3fa417
+   (https://github.com/aremesco/tart-gh-runner/tree/4e3fa417e9fdcbc75af0b4366e2fad1b46440018),
+   once per re-queued job. Nothing of that tool is vendored into this
+   repository.
+4. Delete the variable only after the re-queued jobs have finished:
+   `gh variable delete MACOS_ARM64_FALLBACK`.
+
+The check names are unchanged, so the VM result is expected to replace the
+cancelled hosted result under the same required context (predicted: replacement
+in a re-run was observed on another workflow, but not yet with this routing).
+Two consequences of variable routing: while the variable is set, any
+same-repository `ci:macos` re-run of an arm64 job also asks for the VM label;
+and `--failed` also sends an arm64 job that genuinely failed to the VM, not
+only one that was not acquired.
 
 The tool reads its configuration from `~/.config/tart-gh-runner/config` (an
 example ships with the tool): it names this repository, the base image to
@@ -105,9 +125,9 @@ none of it was exercised): a job from any branch pushed here whose workflow
 asks for the label, with no label and no approval; a fork's run once the
 maintainer approves it — the approval releases the fork's own workflow files,
 so the workflow's head-repository guard protects only an unedited workflow;
-and another labelled pull request or a re-run queued at the same time, because
-the tool does not choose between queued jobs. The runner also carries the
-default labels `self-hosted`, `macOS` and `ARM64`, because the tool passes no
+and another job queued at the same time, because the tool does not choose
+between queued jobs. The runner also carries the default labels
+`self-hosted`, `macOS` and `ARM64`, because the tool passes no
 `--no-default-labels` to the runner's configuration (predicted from its
 source). So start the tool only when the intended jobs are the only ones
 queued for the label, and approve no fork run while it is up.
@@ -125,7 +145,6 @@ can leave a registration behind. It sets no host load or disk limit.
 The observed cost: Native 8 minutes once; Scaffold 19 minutes under a host
 load of 9 to 16. Hosted runs took 3 minutes 58 seconds (Native) and
 5 minutes 23 seconds (Scaffold) in run 50447955225.
-
 ## Comment check
 
 [Comments in Rust and Rill code](comments.md) holds the policy. `mise run check:comments` enforces it, and `mise run check` and CI run it. It runs `python tools/check_comments.py --tree`: it reads every tracked `.rs` file in the repository and every `stdlib/**/*.rill` file, and every untracked one of either that git does not ignore, and refuses each comment, new or old, unless it fits one of the forms in the policy. There is no baseline and no allow-list. `python tools/check_comments.py` without `--tree` checks only the comments added or changed since the merge base with `origin/main`, or with `--base <commit>`.

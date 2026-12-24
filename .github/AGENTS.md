@@ -74,22 +74,26 @@ These are the Conventional Commits types this repository uses, by the owner's de
 ## The macOS labels
 
 `ci:macos` runs the four `Test: macOS verification` jobs on hosted runners;
-`ci:macos-local` routes the two arm64 jobs to the `rill-vm-arm64`
-self-hosted label — a throwaway macOS VM on the owner's Mac, run by hand with
-the unmodified upstream
+it is the only label that starts the workflow, and only a maintainer applies
+it to a pull request; no agent does. When a hosted arm64 job is not acquired,
+the fallback re-runs the failed jobs of that run with the repository variable
+`MACOS_ARM64_FALLBACK` set to `local`: each re-run arm64 job then asks for
+the `rill-vm-arm64` self-hosted label — a throwaway macOS VM on the owner's
+Mac, run by hand with the unmodified upstream
 [tart-gh-runner](https://github.com/aremesco/tart-gh-runner/tree/4e3fa417e9fdcbc75af0b4366e2fad1b46440018)
-tool — and narrows the matrix to `macos-15`. Only a maintainer applies either
-label to a pull request; no agent does. The self-hosted rows require the pull
-request's head repository to be this repository, but the runner itself takes
-any queued job in this repository asking for its labels — a branch's workflow
-can ask for the label with no approval, an approved fork run releases the
-fork's own workflow files, queued jobs are taken in arrival order, and the
-runner also carries the default labels `self-hosted`, `macOS` and `ARM64`
-(predicted from the tool's source) — so start it only when the intended jobs
-are the only ones queued for the label, and approve no fork run while it is
-up. See the macOS VM fallback section of
-[development.md](../docs/agents/development.md). The workflow's own expressions are covered
-by `MacosLocalLabelTests` in `tools/test_infrastructure.py`.
+tool — and its result is expected to replace the cancelled one in the same
+run (predicted: not yet observed with this routing). The VM rows also require
+the pull request's head repository to be this repository, but the runner
+itself takes any queued job in this repository asking for its labels — a
+branch's workflow can ask for the label with no approval, an approved fork
+run releases the fork's own workflow files, queued jobs are taken in arrival
+order, and the runner also carries the default labels `self-hosted`, `macOS`
+and `ARM64` (predicted from the tool's source) — so start it only when the
+intended jobs are the only ones queued for the label, and approve no fork run
+while it is up. See the macOS VM fallback
+section of [development.md](../docs/agents/development.md). The workflow's
+own expressions are covered by `MacosVmFallbackTests` in
+`tools/test_infrastructure.py`.
 
 ## Changes and verification
 
