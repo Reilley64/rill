@@ -70,8 +70,9 @@ runners. Use the fallback only after one of them is not acquired by a hosted
 runner — the job ends cancelled with no steps and GitHub annotates a
 runner-capacity problem. A maintainer then applies the `ci:macos-local` label,
 which routes the two arm64 jobs to the `rill-vm-arm64` self-hosted label with
-a matrix of `macos-15` only, and runs its `bin/tart-gh-runner` by hand from a
-checkout of the upstream repository at commit 4e3fa417
+a matrix of `macos-15` only; the maintainer runs the tool's
+`bin/tart-gh-runner` by hand from a checkout of the upstream repository at
+commit 4e3fa417
 (https://github.com/aremesco/tart-gh-runner/tree/4e3fa417e9fdcbc75af0b4366e2fad1b46440018),
 once per queued job. Nothing of that tool is vendored into this repository.
 
@@ -82,26 +83,48 @@ image. The example carries no size keys, so add them: `VM_CPU=4` and
 `VM_MEMORY=8192`, which the tool passes to `tart set --memory` in MB; without
 them the clone keeps the base image's size. The tool needs `gh` authenticated
 with repository administration, because it mints a one-hour runner
-registration token per job.
+registration token per job. It samples the guest's memory to
+`~/.local/state/tart-gh-runner/mem/` every 5 s unless `SAMPLE_SECONDS=0`.
 
 The base image must hold macOS 15, the Command Line Tools, the Actions runner
 at `~/actions-runner` and the maintainer's dedicated SSH public key for user
 `admin`. Nothing in this repository builds it.
 
 What protects the maintainer's machine: the repository's fork-approval
-setting must stay "require approval for all outside collaborators", the
-strictest setting, which makes a fork's jobs wait for a maintainer's approval
-before they run; and each job gets a VM that is deleted afterwards.
+setting must stay at its strictest value, `all_external_contributors` (read
+it with `gh api repos/Reilley64/rill/actions/permissions/fork-pr-contributor-approval`),
+which makes a fork's jobs wait for a maintainer's approval before they run;
+and each job gets a VM that is deleted afterwards. The VM protects the host's
+files, not its network: the guest uses Tart's default networking, so a job can
+reach the host and its network (predicted from the tool's source, which gives
+no networking flag to `tart run`).
 
-What the tool does not do, from its source: it registers a runner that takes
-any queued job asking for the label — the workflow's head-repository guard
-does not bind the runner; its cleanup is a shell trap, so a hard kill leaves
-a VM to remove with `tart stop` and `tart delete`, and the cleanup does not
-deregister the runner, so a run interrupted before its job completes can
-leave a registration behind; it sets no host load or disk limit.
+The registered runner takes the first queued job in this repository asking
+for its labels (predicted from how Actions resolves workflows and runners;
+none of it was exercised): a job from any branch pushed here whose workflow
+asks for the label, with no label and no approval; a fork's run once the
+maintainer approves it — the approval releases the fork's own workflow files,
+so the workflow's head-repository guard protects only an unedited workflow;
+and another labelled pull request or a re-run queued at the same time, because
+the tool does not choose between queued jobs. The runner also carries the
+default labels `self-hosted`, `macOS` and `ARM64`, because the tool passes no
+`--no-default-labels` to the runner's configuration (predicted from its
+source). So start the tool only when the intended jobs are the only ones
+queued for the label, and approve no fork run while it is up.
+
+What the tool does not do, from its source: its cleanup is a shell trap on
+`EXIT INT TERM` with no `exit`, so after an interrupt or TERM the script
+deletes the VM and then carries on, and a `kill` while the job's SSH session
+is in the foreground may not act until that session returns (predicted from
+the source and bash semantics). Clean up a leftover VM by hand with
+`tart stop <vm>` and `tart delete <vm>`, and list a leftover runner
+registration with `gh api repos/Reilley64/rill/actions/runners`; the cleanup
+does not deregister the runner, so a run interrupted before its job completes
+can leave a registration behind. It sets no host load or disk limit.
 
 The observed cost: Native 8 minutes once; Scaffold 19 minutes under a host
-load of 9 to 16. Hosted runs take about 4 and 6 minutes.
+load of 9 to 16. Hosted runs took 3 minutes 58 seconds (Native) and
+5 minutes 23 seconds (Scaffold) in run 50447955225.
 
 ## Comment check
 
