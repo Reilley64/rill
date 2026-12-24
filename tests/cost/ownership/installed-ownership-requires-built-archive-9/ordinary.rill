@@ -1,7 +1,0 @@
-
-        export function chooseOne<T>(value: &T): bool;
-        implement<U> chooseOne(value: &U): bool { return true; }
-        function usesOrdinary(value: i32): bool { return chooseOne(&value); }
-        export function relay<T>(value: T): T;
-        implement<V> relay(value: V): V { return value; }
-    
