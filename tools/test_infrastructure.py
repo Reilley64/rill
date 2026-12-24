@@ -36,6 +36,162 @@ def matrix_entries(name, event):
     return [{"os": system} for system in matrix["os"]]
 
 
+class GhExprError(Exception):
+    pass
+
+
+def _gh_tokenize(source):
+    tokens, i = [], 0
+    while i < len(source):
+        char = source[i]
+        if char.isspace():
+            i += 1
+        elif char == "'":
+            end = source.index("'", i + 1)
+            tokens.append(("str", source[i + 1:end]))
+            i = end + 1
+        elif char.isdigit():
+            j = i
+            while j < len(source) and (source[j].isdigit() or source[j] == "."):
+                j += 1
+            tokens.append(("num", float(source[i:j])))
+            i = j
+        elif source.startswith(("&&", "||", "==", "!="), i):
+            tokens.append(("op", source[i:i + 2]))
+            i += 2
+        elif char in "()":
+            tokens.append(("op", char))
+            i += 1
+        elif char in ">!":
+            tokens.append(("op", char))
+            i += 1
+        elif char.isalpha() or char == "_":
+            j = i
+            while j < len(source) and (source[j].isalnum() or source[j] in "_."):
+                j += 1
+            tokens.append(("name", source[i:j]))
+            i = j
+        else:
+            raise GhExprError(f"character {char!r} at offset {i}")
+    tokens.append(("end", None))
+    return tokens
+
+
+def _gh_truthy(value):
+    return value is not None and value is not False and value != ""
+
+
+def _gh_number(value):
+    if value is None:
+        return 0.0
+    if isinstance(value, bool):
+        return 1.0 if value else 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        if value == "":
+            return 0.0
+        try:
+            number = json.loads(value)
+        except ValueError:
+            return float("nan")
+        if isinstance(number, bool) or not isinstance(number, (int, float)):
+            return float("nan")
+        return float(number)
+    return float("nan")
+
+
+class _GhEvaluator:
+
+    def __init__(self, tokens, context):
+        self.tokens = tokens
+        self.pos = 0
+        self.context = context
+
+    def peek(self):
+        return self.tokens[self.pos]
+
+    def take(self):
+        token = self.tokens[self.pos]
+        self.pos += 1
+        return token
+
+    def expect(self, kind, value=None):
+        token = self.take()
+        if token != (kind, value) and (value is not None or token[0] != kind):
+            raise GhExprError(f"expected {kind} {value}, found {token}")
+        return token
+
+    def parse(self):
+        value = self.parse_or()
+        self.expect("end")
+        return value
+
+    def parse_or(self):
+        value = self.parse_and()
+        while self.peek() == ("op", "||"):
+            self.take()
+            right = self.parse_and()
+            value = right if not _gh_truthy(value) else value
+        return value
+
+    def parse_and(self):
+        value = self.parse_comparison()
+        while self.peek() == ("op", "&&"):
+            self.take()
+            right = self.parse_comparison()
+            value = right if _gh_truthy(value) else value
+        return value
+
+    def parse_comparison(self):
+        value = self.parse_primary()
+        kind, token = self.peek()
+        if kind == "op" and token in ("==", "!=", ">"):
+            self.take()
+            other = self.parse_primary()
+            if token in ("==", "!="):
+                if isinstance(value, str) and isinstance(other, str):
+                    equal = value.casefold() == other.casefold()
+                else:
+                    equal = value == other
+                return equal if token == "==" else not equal
+            left, right = _gh_number(value), _gh_number(other)
+            if left != left or right != right:
+                return False
+            return left > right
+        return value
+
+    def parse_primary(self):
+        kind, token = self.take()
+        if kind == "op" and token == "!":
+            return not _gh_truthy(self.parse_primary())
+        if kind == "op" and token == "(":
+            value = self.parse_or()
+            self.expect("op", ")")
+            return value
+        if kind in ("str", "num"):
+            return token
+        if kind == "name":
+            node = self.context
+            for part in token.split("."):
+                if not isinstance(node, dict) or part not in node:
+                    return None
+                node = node[part]
+            return node
+        raise GhExprError(f"unexpected {kind} {token}")
+
+
+def eval_gh_expression(expression, context):
+    match = re.fullmatch(r"\s*\$\{\{(.*)\}\}\s*", expression, re.S)
+    if match:
+        expression = match.group(1)
+    return _GhEvaluator(_gh_tokenize(expression), context).parse()
+
+
+MACOS_VM_FALLBACK = ("matrix.os == 'macos-15' && github.run_attempt > 1 && "
+                     "vars.MACOS_ARM64_FALLBACK == 'local' && "
+                     "github.event.pull_request.head.repo.full_name == github.repository")
+
 UPLOAD_STEPS = ("Package: Archive the staged prefix", "Publish: Upload the staged prefix")
 
 
@@ -824,6 +980,8 @@ def run_scope_script(test, script, event, *changed):
 
 
 class WorkflowTriggerTests(unittest.TestCase):
+    PREDICATE = "github.event.label.name == 'ci:macos'"
+
     def test_integration_runs_only_as_a_pr_and_main_still_runs_on_push(self):
         for name in ["check.yml", "native.yml"]:
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
@@ -837,7 +995,6 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}")
                 self.assertIn("workflow_dispatch", workflow["on"])
 
-
     def test_macos_has_a_separate_label_only_workflow_and_preserves_required_names(self):
         mac = workflow_file("macos.yml")
         self.assertEqual(mac["name"], "Test: macOS verification")
@@ -846,17 +1003,107 @@ class WorkflowTriggerTests(unittest.TestCase):
         self.assertEqual(set(mac["jobs"]), {"check", "native"})
         for name, job in mac["jobs"].items():
             linux = workflow_file(name + ".yml")
-            self.assertEqual(job["if"], "github.event.label.name == 'ci:macos'")
+            self.assertEqual(job["if"], self.PREDICATE)
             self.assertEqual(job["name"], linux["name"] +
-                             " (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})")
+                             " (${{ " + self.PREDICATE + " && matrix.os || 'unrelated label' }})")
             self.assertEqual(mac["env"], linux["env"])
-            self.assertEqual(job["runs-on"], "${{ matrix.os }}")
-            self.assertTrue(all("if" not in step for step in job["steps"]))
+            self.assertEqual(job["runs-on"], "${{ " + MACOS_VM_FALLBACK + " && 'rill-vm-arm64' || matrix.os }}")
             shared = [s for s in linux["jobs"][name]["steps"] if s.get("uses") == f"./.github/actions/{name}"]
             self.assertEqual(len(shared), 1)
             self.assertEqual(job["steps"][-1], {k: v for k, v in shared[0].items() if k != "if"})
             if name == "native":
                 self.assertEqual(shared[0]["with"], {"os": "${{ matrix.os }}", "llvm": "${{ matrix.llvm }}"})
+
+
+class MacosVmFallbackTests(unittest.TestCase):
+
+    def context(self, attempt="1", fallback=None, head="Reilley64/rill", os="macos-15", label="ci:macos"):
+        context = {"github": {"run_attempt": attempt,
+                              "event": {"label": {"name": label},
+                                        "pull_request": {"head": {"repo": {"full_name": head}}}},
+                              "repository": "Reilley64/rill"},
+                   "matrix": {"os": os, "llvm": "macos-arm64"}}
+        if fallback is not None:
+            context["vars"] = {"MACOS_ARM64_FALLBACK": fallback}
+        return context
+
+    def display(self, name, context):
+        inner = re.search(r"\$\{\{(.*)\}\}", name, re.S).group(1)
+        return name.replace("${{" + inner + "}}", str(eval_gh_expression(inner, context)))
+
+    def test_a_first_attempt_is_hosted_whatever_the_variable_says(self):
+        mac = workflow_file("macos.yml")
+        for name, job in mac["jobs"].items():
+            with self.subTest(job=name):
+                for os in ["macos-15", "macos-15-intel"]:
+                    context = self.context(attempt="1", fallback="local", os=os)
+                    self.assertEqual(eval_gh_expression(job["runs-on"], context), os)
+
+    def test_a_later_attempt_is_hosted_when_the_variable_is_unset_empty_or_other(self):
+        mac = workflow_file("macos.yml")
+        for name, job in mac["jobs"].items():
+            with self.subTest(job=name):
+                for fallback in [None, "", "remote"]:
+                    context = self.context(attempt="2", fallback=fallback)
+                    self.assertEqual(eval_gh_expression(job["runs-on"], context), "macos-15")
+
+    def test_a_second_attempt_with_the_variable_routes_the_arm64_rows_to_the_vm(self):
+        mac = workflow_file("macos.yml")
+        for name, job in mac["jobs"].items():
+            with self.subTest(job=name):
+                context = self.context(attempt="2", fallback="local")
+                self.assertEqual(eval_gh_expression(job["runs-on"], context), "rill-vm-arm64")
+                self.assertTrue(self.display(job["name"], context).endswith("(macos-15)"))
+
+    def test_a_fork_or_missing_head_repository_never_routes_to_the_vm(self):
+        mac = workflow_file("macos.yml")
+        for name, job in mac["jobs"].items():
+            with self.subTest(job=name):
+                for head in ["someone/rill", None]:
+                    context = self.context(attempt="2", fallback="local", head=head)
+                    self.assertEqual(eval_gh_expression(job["runs-on"], context), "macos-15")
+
+    def test_the_intel_rows_never_route_to_the_vm(self):
+        mac = workflow_file("macos.yml")
+        for name, job in mac["jobs"].items():
+            with self.subTest(job=name):
+                context = self.context(attempt="2", fallback="local", os="macos-15-intel")
+                self.assertEqual(eval_gh_expression(job["runs-on"], context), "macos-15-intel")
+
+    def test_the_removed_label_skips_both_jobs(self):
+        mac = workflow_file("macos.yml")
+        for name, job in mac["jobs"].items():
+            with self.subTest(job=name):
+                self.assertIs(eval_gh_expression(job["if"], self.context(label="ci:macos-local")), False)
+
+    def test_the_check_names_are_main_s(self):
+        mac = workflow_file("macos.yml")
+        self.assertEqual(mac["jobs"]["check"]["name"],
+                         "Test: Scaffold checks (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})")
+        self.assertEqual(mac["jobs"]["native"]["name"],
+                         "Test: Native acceptance (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})")
+
+    def test_the_fetch_step_runs_only_under_the_fallback_and_the_cache_step_only_outside_it(self):
+        mac = workflow_file("macos.yml")
+        for name, job in mac["jobs"].items():
+            with self.subTest(job=name):
+                gated = {step["name"]: step for step in job["steps"] if "if" in step}
+                self.assertEqual(set(gated), {"Setup: Restore the Cargo build cache",
+                                              "Setup: Fetch the locked Cargo dependencies"})
+                fetch = gated["Setup: Fetch the locked Cargo dependencies"]
+                self.assertEqual(fetch["if"], MACOS_VM_FALLBACK)
+                self.assertEqual(fetch["run"], "mise exec -- cargo fetch --locked")
+                cache = gated["Setup: Restore the Cargo build cache"]
+                self.assertEqual(cache["if"], "${{ !(" + MACOS_VM_FALLBACK + ") }}")
+                for attempt, fallback, expected in [("1", "local", (False, True)),
+                                                    ("2", "local", (True, False)),
+                                                    ("2", None, (False, True))]:
+                    context = self.context(attempt=attempt, fallback=fallback)
+                    self.assertIs(eval_gh_expression(fetch["if"], context), expected[0])
+                    self.assertIs(eval_gh_expression(cache["if"], context), expected[1])
+                names = [step["name"] for step in job["steps"]]
+                self.assertLess(names.index(fetch["name"]), names.index("Test: Native acceptance" if name == "native"
+                                                                        else "Test: Scaffold checks"))
 
 
 class PullRequestTitleWorkflowTests(unittest.TestCase):
