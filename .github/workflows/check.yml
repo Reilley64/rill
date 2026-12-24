@@ -33,8 +33,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
 
-    # The cost report's pull request comment stays behind this switch until the owner changes
-    # the job's token permissions (ri-qlh.160.2.1).
+    # The cost report's pull request comment stays behind this switch, off: it needs the job's
+    # token to carry pull-requests: write, which the job does not have.
     env:
       COST_PR_COMMENT: "false"
 

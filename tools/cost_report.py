@@ -5,8 +5,8 @@ tool joins the base's table with the head's on the program names both sides meas
 program and analysis whose outcome or figures moved with old and new, states the limit in force and each
 axis's highest program on the first line, names the committed exception list on every run, and fails the
 step - after writing the whole report - when a program outside the list is over 75% of the default budget
-(750,000 work, 75,000 entries, depth 48) or has the outcome ResourceLimit on any head row, or had an answer
-at the base and none at the head. A cost change alone does not fail; a load refused for the source does not
+(750,000 work, 75,000 entries, depth 48) or has the outcome ResourceLimit on any head row, or has no answer
+at the head. A cost change alone does not fail; a load refused for the source does not
 fail; a listed row back within the limit is reported so the list can shrink.
 
     mise run cost:report -- [--base <rev>] [--out <file>] [--summary] [--comment-file <file>]
@@ -171,8 +171,7 @@ def shape_entry(program, mode, base_analyses, head_analyses):
 
 
 def changed_table(base_rows, head_rows):
-    """One entry per changed program, mode and analysis: shape changes first, then outcome changes,
-    then the relative work rise."""
+    """One entry per changed program, mode and analysis; collapse_agreeing_modes orders them."""
     base_index, head_index = index_rows(base_rows), index_rows(head_rows)
     entries = []
     for program in sorted({entry[0] for entry in base_rows} | {entry[0] for entry in head_rows}):
@@ -201,21 +200,12 @@ def changed_table(base_rows, head_rows):
                         "rise": work_rise("-" if old is None else old[4], "-" if new is None else new[4]),
                     }
                 )
-    entries.sort(
-        key=lambda e: (
-            not e["shape_changed"],
-            not e["outcome_changed"],
-            -e["rise"],
-            e["program"],
-            e["mode"],
-            e["analysis"],
-        )
-    )
     return collapse_agreeing_modes(entries)
 
 
 def collapse_agreeing_modes(entries):
-    """One row says both when the run and test rows of a program and analysis moved identically."""
+    """One row says both when the run and test rows of a program and analysis moved identically;
+    entries are ordered shape changes first, then outcome changes, then the relative work rise."""
     by_key = {}
     for entry in entries:
         by_key.setdefault((entry["program"], entry["analysis"]), {})[entry["mode"]] = entry
@@ -348,7 +338,7 @@ def compare(base_rows, head_rows, base_unanswered, head_unanswered,
         f" depth {DEPTH_LIMIT}); highest outside the list: "
         + ", ".join(f"{axis} {name} ({value})" for axis, (name, value) in highest.items())
     )
-    lines = [limit]
+    lines = [limit, ""]
     if changed:
         lines.append(
             f"Compiler cost: {len(changed)} of {len(programs)} programs changed (base {base_rev}, head {head_rev})."

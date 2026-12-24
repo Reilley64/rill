@@ -44,6 +44,17 @@ class CostReportTests(unittest.TestCase):
         )
         self.assertNotIn("| a.rill |", text)
 
+    def test_the_first_two_lines_are_separated_by_a_blank_line(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        changed = [row("a.rill", "run", "typed", "Checked", 12, 7, 3)]
+        for head in (base, changed):
+            with self.subTest(head=head[0][4]):
+                text, _ = self.compare(base, head, base_rev="b1", head_rev="h2")
+                lines = text.splitlines()
+                self.assertTrue(lines[0].startswith("Compiler cost: limit"), lines[0])
+                self.assertEqual(lines[1], "", "Markdown joins the first two lines into one paragraph")
+                self.assertTrue(lines[2].startswith("Compiler cost:"), lines[2])
+
     def test_a_moved_cost_appears_with_old_and_new_and_does_not_fail(self):
         base = [
             row("a.rill", "run", "typed", "Checked", 10, 7, 3),
@@ -126,6 +137,61 @@ class CostReportTests(unittest.TestCase):
         self.assertIn("Checked", text)
         rows = [line for line in text.splitlines() if line.startswith("| a.rill ")]
         self.assertTrue(rows, "the load refusal is not in the table")
+
+    def test_a_changed_outcome_is_shown_before_a_larger_cost_rise_when_its_own_work_rises_less_or_falls(self):
+        # z.rill's outcome changes while its work rises by less than a.rill's or falls; only the
+        # changed-outcome keys put it first, and its name sorts last so no tie-break can hide that.
+        for new_work in (150, 50):
+            with self.subTest(work=new_work):
+                base = [
+                    row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+                    row("z.rill", "run", "typed", "Incomplete", 100, 7, 3),
+                ]
+                head = [
+                    row("a.rill", "run", "typed", "Checked", 700, 7, 3),
+                    row("z.rill", "run", "typed", "Checked", new_work, 7, 3),
+                ]
+                text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+                self.assertEqual(violations, [])
+                rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| z.rill ")]
+                self.assertEqual(len(rows), 2, rows)
+                self.assertLess(text.index(next(line for line in rows if line.startswith("| z.rill "))),
+                                text.index(next(line for line in rows if line.startswith("| a.rill "))))
+
+    def test_a_collapsed_changed_outcome_row_is_shown_before_a_larger_cost_rise(self):
+        base = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("z.rill", "run", "typed", "Incomplete", 100, 7, 3),
+            row("z.rill", "test", "typed", "Incomplete", 100, 7, 3),
+        ]
+        head = [
+            row("a.rill", "run", "typed", "Checked", 700, 7, 3),
+            row("z.rill", "run", "typed", "Checked", 50, 7, 3),
+            row("z.rill", "test", "typed", "Checked", 50, 7, 3),
+        ]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| z.rill ")]
+        self.assertIn("| z.rill | both |", "\n".join(rows), rows)
+        self.assertLess(text.index(next(line for line in rows if line.startswith("| z.rill "))),
+                        text.index(next(line for line in rows if line.startswith("| a.rill "))))
+
+    def test_a_load_refusal_is_shown_before_another_changed_outcome_with_the_same_infinite_rise(self):
+        # Both rows rise infinitely (figures to none and back); only the shape-changed key
+        # puts the refusal first, as a changed outcome shown first requires.
+        base = [
+            row("a.rill", "run", "graph", "Incomplete", 5, 4, 2),
+            row("z.rill", "run", "typed", "Checked", 10, 7, 3),
+        ]
+        head = [
+            row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+            row("z.rill", "run", "load", "SourceRejected:R0400", "-", "-", "-"),
+        ]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        rows = [line for line in text.splitlines() if line.startswith("| a.rill ") or line.startswith("| z.rill ")]
+        self.assertLess(text.index(next(line for line in rows if line.startswith("| z.rill "))),
+                        text.index(next(line for line in rows if line.startswith("| a.rill "))))
 
     def test_a_listed_row_passes_and_is_named(self):
         rows = [row("a.rill", "run", "graph", "ResourceLimit", 10, 7, 3)]
