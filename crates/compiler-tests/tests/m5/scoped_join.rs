@@ -1822,6 +1822,7 @@ fn typed_reference_operand_groups_count_toward_depth() {
         |request| {
             fs::write(request.entry.with_file_name("checks.rill"), CHECKS).unwrap();
             for test_mode in [false, true] {
+                let mut bare_depth = 0;
                 for groups in [0, 20] {
                     let open = "(".repeat(groups);
                     let close = ")".repeat(groups);
@@ -1834,7 +1835,12 @@ fn typed_reference_operand_groups_count_toward_depth() {
                     let typed = analyze_typed(&graph, AnalysisLimits::default())
                         .expect_finished("the typed run finishes");
                     assert!(typed.receipt().is_some());
-                    assert!(typed.statistics().max_depth >= groups);
+                    if groups == 0 {
+                        bare_depth = typed.statistics().max_depth;
+                    } else {
+                        assert!(typed.statistics().max_depth >= groups);
+                        assert!(typed.statistics().max_depth > bare_depth);
+                    }
                 }
             }
         },
