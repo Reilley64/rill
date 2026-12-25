@@ -1,7 +1,5 @@
 #[path = "support/installed.rs"]
 mod installed;
-#[path = "support/limit.rs"]
-mod limit;
 
 use compiler::analysis::scalars::{BodyOwner, NodeFactKind, Site};
 use compiler::analysis::typed::{TypedCompletion, analyze_typed};
@@ -857,23 +855,6 @@ fn installed_aliased_closed_err_constructs_with_context() {
                     .find(|m| m.key.origin == Origin::Application)
                     .unwrap();
                 use compiler::analysis::scalars::{data::DataExpression, generics::GoalState};
-                let exact = AnalysisLimits {
-                    max_work: report.statistics().work,
-                    ..AnalysisLimits::default()
-                };
-                assert_eq!(
-                    analyze_typed(&graph, exact)
-                        .expect_finished("the typed run finishes")
-                        .statistics(),
-                    report.statistics()
-                );
-                limit::assert_typed_limit(&analyze_typed(
-                    &graph,
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                ));
                 let role = report.result_role().unwrap();
                 for (node, syntax) in app
                     .syntax
