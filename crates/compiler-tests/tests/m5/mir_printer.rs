@@ -66,9 +66,7 @@ pub(crate) fn analyze(
     let graph = loader::load_installed(request).unwrap();
     let typed =
         analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
-    let Some(receipt) = typed.receipt() else {
-        return;
-    };
+    let receipt = typed.receipt().expect("the program gave no receipt");
     let report = analyze_ownership(&receipt, AnalysisLimits::default())
         .expect_finished("the ownership run finishes");
     check(&graph, &report);
@@ -338,28 +336,32 @@ fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
     for test_mode in [false, true] {
         let mode = if test_mode { "test" } else { "normal" };
         let mut names: Vec<String> = Vec::new();
-        analyze(
-            InstalledRequest {
-                test_mode,
-                ..request.clone()
-            },
-            |graph, report| {
-                for root in report.roots().iter().chain(report.active_disposers()) {
-                    let text = print_root(graph, report, root);
-                    let heading = heading_of(&text).to_string();
-                    let name = snapshots::root_name_of(&heading).to_string();
-                    assert!(
-                        !name.contains('@'),
-                        "{fixture} {mode}: the name {name} holds an offset"
-                    );
-                    assert!(
-                        !names.contains(&name),
-                        "{fixture} {mode}: two roots print the same name {name}"
-                    );
-                    names.push(name);
-                }
-            },
-        );
+        let graph = loader::load_installed(InstalledRequest {
+            test_mode,
+            ..request.clone()
+        })
+        .unwrap();
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
+        let Some(receipt) = typed.receipt() else {
+            continue;
+        };
+        let report = analyze_ownership(&receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
+        for root in report.roots().iter().chain(report.active_disposers()) {
+            let text = print_root(&graph, &report, root);
+            let heading = heading_of(&text).to_string();
+            let name = snapshots::root_name_of(&heading).to_string();
+            assert!(
+                !name.contains('@'),
+                "{fixture} {mode}: the name {name} holds an offset"
+            );
+            assert!(
+                !names.contains(&name),
+                "{fixture} {mode}: two roots print the same name {name}"
+            );
+            names.push(name);
+        }
     }
 }
 
@@ -729,6 +731,23 @@ fn a_rejected_root_without_mir_names_its_findings_or_what_rejects_it() {
                     "the rejected root says why it is rejected: {heading}"
                 );
             }
+        },
+    );
+}
+
+#[test]
+fn a_printer_test_cannot_pass_on_a_program_that_gives_no_receipt() {
+    installed(
+        "mir_printer::a_printer_test_cannot_pass_on_a_program_that_gives_no_receipt",
+        |request| {
+            stage_fixture(&request, "erased-slot");
+            let analyzed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                analyze(request, |_graph, _report| {})
+            }));
+            assert!(
+                analyzed.is_err(),
+                "the printer analyze passed a program that gave no receipt"
+            );
         },
     );
 }
