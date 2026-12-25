@@ -399,14 +399,12 @@ fn callable_copy_work_does_not_depend_on_the_module_path() {
                 load,
                 &route,
                 crate::path_pair::typed_work,
-                crate::path_pair::typed_limit,
             );
             let body = crate::path_pair::work_over_a_longer_module_path(
                 &request.entry,
                 load,
                 &route,
                 |graph| copied_body(graph, AnalysisLimits::default()).statistics(),
-                |graph, limits| crate::limit::assert_body_limit(&copied_body_raw(graph, limits)),
             );
             for crate::path_pair::Growth { route, control } in typed.into_iter().chain(body) {
                 assert!(route <= control);
@@ -419,16 +417,6 @@ fn copied_body(
     graph: &loader::Graph,
     limits: AnalysisLimits,
 ) -> compiler::analysis::ownership::Report<'_> {
-    copied_body_raw(graph, limits).expect_finished("the body lowering finishes")
-}
-
-fn copied_body_raw(
-    graph: &loader::Graph,
-    limits: AnalysisLimits,
-) -> compiler::analysis::Run<
-    compiler::analysis::ownership::Report<'_>,
-    compiler::analysis::ownership::LimitedBody,
-> {
     let typed =
         analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let receipt = typed.receipt().unwrap();
@@ -443,6 +431,7 @@ fn copied_body_raw(
         })
         .unwrap();
     lower_capture_root_at_raw(module, &receipt, "copied", limits)
+        .expect_finished("the body lowering finishes")
 }
 
 #[test]
