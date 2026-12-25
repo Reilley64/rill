@@ -125,7 +125,7 @@ slot right : i32
 slot <right> : i32
 slot <left> : i32
 enabled frame proved
-  cancellation entry at main.rill { if(flag) { return left ; } return right ; }
+  cancellation entry at main.rill { if(flag) { return left; } return right; }
   entry delivery retains nothing
   EndStorage right
   EndStorage left
@@ -147,7 +147,7 @@ L1 (entry)
   Return
 slot <true> : bool
 enabled frame proved
-  cancellation entry at main.rill { return true ; }
+  cancellation entry at main.rill { return true; }
   entry delivery retains nothing
   entry delivery cleans nothing
 selected call unresolved

@@ -96,12 +96,21 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn token_source(&self, module: &loader::Module, span: &Span) -> String {
+        self.token_source_range(module, span.start(), span.end())
+    }
+
+    fn token_source_range(&self, module: &loader::Module, start: usize, end: usize) -> String {
         let mut text = String::new();
         for token in &module.syntax.lexed.tokens {
-            if token.span.start() >= span.start() && token.span.end() <= span.end() {
+            if token.span.start() >= start && token.span.end() <= end {
                 let piece = self.escape(token.span.bytes());
-                let tight =
-                    text.ends_with(['.', '(', '[']) || piece.starts_with(['.', ')', ']', '(']);
+                let tight = if piece.starts_with([',', ';']) {
+                    true
+                } else if text.ends_with(',') {
+                    false
+                } else {
+                    text.ends_with(['.', '(', '[']) || piece.starts_with(['.', ')', ']', '('])
+                };
                 if !text.is_empty() && !tight {
                     text.push(' ');
                 }
@@ -109,6 +118,21 @@ impl<'g, 'a> Printer<'g, 'a> {
             }
         }
         self.cut(&text)
+    }
+
+    fn implementation_header(&self, module: &loader::Module, decl: &loader::Declaration) -> String {
+        let impl_entry = self
+            .graph
+            .implementations()
+            .iter()
+            .find(|entry| entry.declaration == decl.id);
+        match impl_entry {
+            Some(entry) => {
+                let body_start = module.syntax.nodes[entry.body_node].span.start();
+                self.token_source_range(module, decl.span.start(), body_start)
+            }
+            None => "?".to_string(),
+        }
     }
 
     fn escape(&self, bytes: &[u8]) -> String {
@@ -156,43 +180,27 @@ impl<'g, 'a> Printer<'g, 'a> {
         self.token(Some(identity), sort, base, String::new())
     }
 
-    fn family_of(&self, id: &DeclarationId) -> Option<DeclarationId> {
-        self.graph
-            .implementations()
-            .iter()
-            .find(|entry| entry.declaration == *id)
-            .map(|entry| entry.family.clone())
-    }
-
     fn declaration_name(&self, key: &ModuleKey, id: &DeclarationId) -> String {
         let module = self.module(key);
         let declaration = module.declarations.iter().find(|d| &d.id == id);
         match id.kind {
             DeclarationKind::Implementation => {
                 let base = "Implementation".to_string();
-                match self.family_of(id) {
-                    Some(family) => {
-                        let family_name = self
-                            .module(&family.module)
-                            .declarations
-                            .iter()
-                            .find(|d| d.id == family)
-                            .and_then(|d| d.name.clone())
-                            .unwrap_or_default();
-                        let group: Vec<usize> = module
-                            .declarations
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, other)| {
-                                other.id.kind == DeclarationKind::Implementation
-                                    && self.family_of(&other.id) == Some(family.clone())
-                            })
-                            .map(|(index, _)| index)
-                            .collect();
-                        self.ordinal(&base, &family_name, group, id, module)
-                    }
-                    None => format!("{base}:{}", declaration.map(|_| "?").unwrap_or("?")),
-                }
+                let header = declaration
+                    .map(|d| self.implementation_header(module, d))
+                    .unwrap_or_else(|| "?".to_string());
+                let group: Vec<usize> = module
+                    .declarations
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, other)| {
+                        other.id.kind == DeclarationKind::Implementation
+                            && declaration.map(|d| self.implementation_header(module, d))
+                                == Some(self.implementation_header(module, other))
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                self.ordinal(&base, &header, group, id, module)
             }
             DeclarationKind::Expectation => {
                 let text = declaration
