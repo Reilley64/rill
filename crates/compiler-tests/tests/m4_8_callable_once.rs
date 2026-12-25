@@ -1,7 +1,5 @@
 #[path = "support/installed.rs"]
 mod installed;
-#[path = "support/limit.rs"]
-mod limit;
 #[path = "support/path_pair.rs"]
 mod path_pair;
 mod support;
@@ -90,7 +88,6 @@ fn a_once_wrapper_body_pays_for_the_module_path() {
             export: "caller",
         },
         path_pair::typed_work,
-        path_pair::typed_limit,
     );
     for path_pair::Growth { route, control } in growth {
         assert!(

@@ -661,11 +661,11 @@ fn distinct_scalar_targets_share_the_core_index_in_a_targeted_query() {
                     "indexing the additional capture facts must be charged"
                 );
                 assert!(
-                    both - plain < 2 * (one - plain),
+                    2 * (both - one) < one - plain,
                     "a second selected width must not rescan unrelated modules or bodies"
                 );
                 assert!(
-                    mixed - plain < 2 * (one - plain),
+                    2 * (mixed - one) < one - plain,
                     "both families share one capture scan"
                 );
             }
