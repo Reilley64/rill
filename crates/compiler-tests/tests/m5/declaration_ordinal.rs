@@ -73,7 +73,7 @@ fn declaration_ordinals_are_dense_and_equal_in_both_load_modes() {
 }
 
 #[test]
-fn the_declaration_table_shapes_typed_check() {
+fn a_field_read_and_a_borrow_of_a_text_record_result_are_typed_checked_in_both_load_modes() {
     const TEXT: &str = r####"
 type Named = { x: i32; label: string };
 function named(): Named { return Named { x: 1, label: "a" }; }
@@ -81,7 +81,7 @@ function textRead(): i32 { return (&named()).x; }
 function textBind(): void { let view = &named(); }
 "####;
     installed(
-        "declaration_ordinal::the_declaration_table_shapes_typed_check",
+        "declaration_ordinal::a_field_read_and_a_borrow_of_a_text_record_result_are_typed_checked_in_both_load_modes",
         |request| {
             fs::write(&request.entry, format!("{IMPORTS}\n{TEXT}")).unwrap();
             for test_mode in [false, true] {
