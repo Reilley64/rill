@@ -1,5 +1,7 @@
 #[path = "support/installed.rs"]
 mod installed;
+#[path = "support/limit.rs"]
+mod limit;
 mod support;
 
 use compiler::analysis::AnalysisLimits;
@@ -806,6 +808,15 @@ fn missing_evidence(root: &Path, request: &InstalledRequest) {
             .kind,
         FailureKind::SourceChanged
     );
+    let archive_size = usize::try_from(fs::metadata(&archive).unwrap().len()).unwrap();
+    let limited = InstalledRequest {
+        limits: Limits {
+            max_source_bytes: archive_size - 1,
+            ..request.limits
+        },
+        ..request.clone()
+    };
+    limit::assert_load_limit(&loader::load_installed(limited));
 
     let select = |name: &str| Selector {
         module: "core.rill".into(),
@@ -1215,6 +1226,25 @@ fn installed_ordinary_family(request: &InstalledRequest) {
         let graph = loader::load_installed(request.clone()).unwrap();
         let report = analyze_typed(&graph, AnalysisLimits::default())
             .expect_finished("the typed run finishes");
+        let obligations: Vec<_> = report
+            .bodies()
+            .obligations()
+            .iter()
+            .map(|o| (o.reason, o.site.span.bytes()))
+            .collect();
+        let pending: Vec<_> = report
+            .result_use()
+            .unwrap()
+            .pending()
+            .iter()
+            .map(|p| (p.blocker, p.site.span.bytes()))
+            .collect();
+        assert!(
+            report.receipt().is_some(),
+            "mode={test_mode}: {:?}; {:?}; {obligations:?}; {pending:?}",
+            report.completion(),
+            report.core_blockers()
+        );
         let app = graph
             .modules()
             .iter()
@@ -1935,7 +1965,7 @@ fn assert_pair_evidence(graph: &loader::Graph, different_signatures: bool) {
     };
     use compiler::analysis::ordinary::RequirementTarget;
     use compiler::analysis::scalars::NodeFactKind;
-    use compiler::analysis::{Stage, TypeTerm};
+    use compiler::analysis::{QueryError, Stage, TypeTerm};
     use compiler::loader::DeclarationKind;
     use compiler::parser::NodeKind;
 
@@ -2124,6 +2154,12 @@ fn assert_pair_evidence(graph: &loader::Graph, different_signatures: bool) {
             }
         }
     }
+    let second =
+        analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
+    assert!(matches!(
+        second.bodies().goal(&goal.id),
+        Err(QueryError::InvalidRequest)
+    ));
 }
 
 fn partial_collection(request: &InstalledRequest) {
