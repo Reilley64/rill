@@ -678,9 +678,7 @@ fn a_long_source_text_stays_one_whole_line() {
                 let literal = format!("{}{tail}", "a".repeat(120));
                 fs::write(
                     request.entry.clone(),
-                    format!(
-                        "import std::log;\nfunction loud(): void {{ log(&\"{literal}\"); }}\n"
-                    ),
+                    format!("import std::log;\nfunction loud(): void {{ log(&\"{literal}\"); }}\n"),
                 )
                 .unwrap();
                 let text = print_installed(request.clone());

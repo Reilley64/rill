@@ -436,7 +436,11 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn decl_static(&self, key: &ModuleKey, id: &DeclarationId) -> String {
-        format!("{}#{}", self.module_tag(key), self.declaration_name(key, id))
+        format!(
+            "{}#{}",
+            self.module_tag(key),
+            self.declaration_name(key, id)
+        )
     }
 
     fn finding_function(&self, finding: &Finding<'_>) -> String {
