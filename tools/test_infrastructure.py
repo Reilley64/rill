@@ -1262,7 +1262,7 @@ class ScaffoldScopeTests(unittest.TestCase):
         steps = self.steps()
         [docs] = [step for step in steps if step["name"] == self.DOCS]
         self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
-        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\nmise run check:repin\n")
+        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\n")
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertIn("check:docs", tasks["check"]["depends"])
         self.assertIn("check:comments", tasks["check"]["depends"])

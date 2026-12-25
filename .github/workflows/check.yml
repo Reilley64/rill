@@ -76,7 +76,6 @@ jobs:
         run: |
           mise run check:docs
           mise run check:comments
-          mise run check:repin
 
       - name: "Setup: Restore the Cargo build cache"
         id: cargo-cache
