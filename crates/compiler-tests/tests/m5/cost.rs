@@ -4,7 +4,7 @@ use std::{fs, io::Write, path::Path};
 
 pub(crate) fn rows(name: &str, summary: &ModeSummary) -> Vec<String> {
     let mode = if summary.test_mode { "test" } else { "run" };
-    match &summary.outcome {
+    let mut out = match &summary.outcome {
         Outcome::LoadFailed { kind, code, .. } => vec![format!(
             "{name}\t{mode}\tload\t{}:{}\t-\t-\t-",
             kind,
@@ -34,7 +34,14 @@ pub(crate) fn rows(name: &str, summary: &ModeSummary) -> Vec<String> {
             }
             out
         }
+    };
+    for rule in &summary.rules {
+        out.push(format!(
+            "{name}\t{mode}\t{}\t{}\t{}\t{}\t{}",
+            rule.analysis, rule.outcome, rule.work, rule.entries, rule.depth
+        ));
     }
+    out
 }
 
 fn flatten(text: &str) -> String {
@@ -94,7 +101,7 @@ pub(crate) fn measure_list(
                 continue;
             }
         };
-        for summary in pipeline::summarize(request, app, &entry) {
+        for summary in pipeline::summarize_with_rules(request, app, &entry) {
             for row in rows(name, &summary) {
                 writeln!(file, "{row}").unwrap();
             }
@@ -110,6 +117,7 @@ fn summary(outcome: Outcome) -> ModeSummary {
     ModeSummary {
         test_mode: false,
         outcome,
+        rules: Vec::new(),
     }
 }
 
@@ -243,6 +251,63 @@ fn the_mode_column_names_the_load_mode() {
     );
 }
 
+fn rule(
+    analysis: &'static str,
+    outcome: &str,
+    work: usize,
+    entries: usize,
+    depth: usize,
+) -> crate::pipeline::RuleSummary {
+    crate::pipeline::RuleSummary {
+        analysis,
+        outcome: outcome.to_owned(),
+        work,
+        entries,
+        depth,
+    }
+}
+
+#[test]
+fn an_analysed_program_writes_its_rule_rows_after_the_typed_and_graph_rows() {
+    let mut summary = summary(Outcome::Analysed {
+        typed: "Checked".to_owned(),
+        typed_statistics: statistics(10, 7, 3),
+        graph: Some(graph("Incomplete", 5, 4, 2)),
+    });
+    summary.rules = vec![
+        rule("compilable", "Compilable", 15383, 360, 0),
+        rule("testable", "Testable", 15671, 363, 0),
+    ];
+    assert_eq!(
+        rows("good.rill", &summary),
+        [
+            line("good.rill\trun\ttyped\tChecked\t10\t7\t3"),
+            line("good.rill\trun\tgraph\tIncomplete\t5\t4\t2"),
+            line("good.rill\trun\tcompilable\tCompilable\t15383\t360\t0"),
+            line("good.rill\trun\ttestable\tTestable\t15671\t363\t0"),
+        ]
+    );
+}
+
+#[test]
+fn a_blocked_rule_row_in_test_mode_names_its_mode_and_blocker() {
+    let mut summary = summary(Outcome::Analysed {
+        typed: "Checked".to_owned(),
+        typed_statistics: statistics(10, 7, 3),
+        graph: Some(graph("Incomplete", 5, 4, 2)),
+    });
+    summary.test_mode = true;
+    summary.rules = vec![rule("testable", "Incomplete", 13389, 322, 0)];
+    assert_eq!(
+        rows("good.rill", &summary),
+        [
+            line("good.rill\ttest\ttyped\tChecked\t10\t7\t3"),
+            line("good.rill\ttest\tgraph\tIncomplete\t5\t4\t2"),
+            line("good.rill\ttest\ttestable\tIncomplete\t13389\t322\t0"),
+        ]
+    );
+}
+
 #[test]
 fn a_list_measures_every_program_and_reports_what_has_no_answer() {
     crate::installed(
@@ -295,12 +360,26 @@ fn a_list_measures_every_program_and_reports_what_has_no_answer() {
                 "no-main\t-\t-\tmissing entry main.rill\t-\t-\t-",
                 "good.rill\trun\ttyped\tChecked\t",
                 "good.rill\trun\tgraph\t",
+                "good.rill\trun\tcompilable\t",
+                "good.rill\trun\ttestable\t",
                 "good.rill\ttest\ttyped\tChecked\t",
                 "good.rill\ttest\tgraph\t",
+                "good.rill\ttest\ttestable\t",
                 "after.rill\trun\ttyped\tChecked\t",
                 "refused.rill\trun\tload\tSourceRejected:R0400\t-\t-\t-",
             ] {
                 assert!(text.contains(expected), "no {expected:?} in:\n{text}");
+            }
+            for forbidden in [
+                "good.rill\ttest\tcompilable",
+                "refused.rill\trun\tcompilable",
+                "refused.rill\trun\ttestable",
+                "refused.rill\ttest\ttestable",
+            ] {
+                assert!(
+                    !text.contains(forbidden),
+                    "unexpected {forbidden:?} in:\n{text}"
+                );
             }
             assert!(text.ends_with("DONE\n"), "{text}");
             let app_files: Vec<String> = fs::read_dir(&app)
