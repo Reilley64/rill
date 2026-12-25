@@ -374,3 +374,204 @@ fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
         );
     }
 }
+
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+fn check_join_sections(text: &str) {
+    let lines: Vec<&str> = text.lines().collect();
+    for (index, line) in lines.iter().enumerate() {
+        if !line.trim_start().starts_with("ScopedJoin ") {
+            continue;
+        }
+        let depth = indent_of(line);
+        let mut end = lines.len();
+        let mut skip: Option<(usize, usize)> = None;
+        for (offset, other) in lines.iter().enumerate().skip(index + 1) {
+            if other.trim().is_empty() {
+                continue;
+            }
+            let other_depth = indent_of(other);
+            if other_depth <= depth {
+                end = offset;
+                break;
+            }
+            if skip.is_none() && other.trim_start().starts_with("ScopedJoin ") {
+                let nested_depth = other_depth;
+                for (inner, later) in lines.iter().enumerate().skip(offset + 1) {
+                    if later.trim().is_empty() {
+                        continue;
+                    }
+                    if indent_of(later) <= nested_depth {
+                        skip = Some((offset, inner));
+                        break;
+                    }
+                }
+                if skip.is_none() {
+                    skip = Some((offset, lines.len()));
+                }
+            }
+        }
+        let mut definitions: Vec<String> = Vec::new();
+        let mut targets: Vec<String> = Vec::new();
+        for (offset, line) in lines
+            .iter()
+            .enumerate()
+            .skip(index + 1)
+            .take(end.saturating_sub(index + 1))
+        {
+            if skip.is_some_and(|(from, to)| offset >= from && offset < to) {
+                continue;
+            }
+            let trimmed = line.trim_start();
+            if let Some(name) = trimmed.strip_prefix("wait ") {
+                definitions.push(name.to_string());
+            }
+            if let Some(at) = trimmed.rfind("waiting ") {
+                targets.push(trimmed[at + "waiting ".len()..].to_string());
+            }
+        }
+        let fixture = format!("{}:{}:", text.lines().next().unwrap_or("?"), index);
+        for (position, name) in definitions.iter().enumerate() {
+            assert!(
+                !definitions[position + 1..].contains(name),
+                "{fixture} two wait states print the same name {name}"
+            );
+        }
+        for target in &targets {
+            assert!(
+                definitions.contains(target),
+                "{fixture} a transition waits for {target}, which has no wait line; waits are {definitions:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn join_wait_states_are_unique_and_each_has_a_wait_line() {
+    installed(
+        "mir_printer::join_wait_states_are_unique_and_each_has_a_wait_line",
+        |request| {
+            stage_fixture(&request, "grouped");
+            analyze(request, |graph, report| {
+                for root in report.roots().iter().chain(report.active_disposers()) {
+                    check_join_sections(&print_root(graph, report, root));
+                }
+            });
+        },
+    );
+}
+
+#[test]
+fn a_rejected_forwarded_call_names_its_call_and_callee() {
+    installed(
+        "mir_printer::a_rejected_forwarded_call_names_its_call_and_callee",
+        |request| {
+            stage_fixture(&request, "foreign-rc");
+            analyze(request, |graph, report| {
+                let mut found = false;
+                for root in report.roots().iter().chain(report.active_disposers()) {
+                    let text = print_root(graph, report, root);
+                    if !text.starts_with("main.rill#Function:rejected ") {
+                        continue;
+                    }
+                    found = true;
+                    assert!(
+                        text.contains(
+                            "  forwarded call rejected via call at main.rill unsafeMiddle(enter) callee left.rill#Function:bad\n"
+                        ),
+                        "the rejected forwarded call names neither its call nor its callee:\n{text}"
+                    );
+                }
+                assert!(found, "the rejected root exists");
+            });
+        },
+    );
+}
+
+#[test]
+fn a_deferred_checkpoint_tells_its_three_blocks_apart_without_debug_text() {
+    installed(
+        "mir_printer::a_deferred_checkpoint_tells_its_three_blocks_apart_without_debug_text",
+        |request| {
+            let cost = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../../tests/cost/cancellation/installed-defers-delivery-through-replacement.rill",
+            );
+            fs::write(request.entry.clone(), fs::read_to_string(&cost).unwrap()).unwrap();
+            analyze(request, |graph, report| {
+                let mut found = false;
+                for root in report.roots().iter().chain(report.active_disposers()) {
+                    let text = print_root(graph, report, root);
+                    for line in text.lines() {
+                        let Some(rest) = line.split_once("deferred call=").map(|(_, r)| r) else {
+                            continue;
+                        };
+                        found = true;
+                        let (call, after_call) = rest
+                            .split_once(" resume=")
+                            .map_or((rest, ""), |(a, b)| (a, b));
+                        let (resume, after_resume) = after_call
+                            .split_once(" defer fields=")
+                            .map_or((after_call, ""), |(a, b)| (a, b));
+                        let (fields, _) = after_resume
+                            .split_once(" operand=")
+                            .map_or((after_resume, ""), |(a, b)| (a, b));
+                        for (what, reference) in
+                            [("call", call), ("resume", resume), ("defer fields", fields)]
+                        {
+                            assert!(
+                                !reference.ends_with(" {") && !reference.ends_with('('),
+                                "the deferred {what} reference holds Debug text: {line}"
+                            );
+                        }
+                        assert_ne!(
+                            call, resume,
+                            "the deferred checkpoint tells its blocks apart: {line}"
+                        );
+                        assert_ne!(
+                            call, fields,
+                            "the deferred checkpoint tells its blocks apart: {line}"
+                        );
+                        assert_ne!(
+                            resume, fields,
+                            "the deferred checkpoint tells its blocks apart: {line}"
+                        );
+                    }
+                }
+                assert!(found, "the deferred checkpoint prints");
+            });
+        },
+    );
+}
+
+#[test]
+fn two_implementations_of_one_family_are_told_apart_by_their_headers() {
+    installed(
+        "mir_printer::two_implementations_of_one_family_are_told_apart_by_their_headers",
+        |request| {
+            let shared = "SharedNamePrefixLongerThanOneHundredTwentyCharacters".repeat(3);
+            fs::write(
+                request.entry.clone(),
+                format!(
+                    "import std::core::dispose;\ntype T{shared}First = {{ value: i32 }};\ntype T{shared}Second = {{ value: i32 }};\nimplement dispose(value: T{shared}First): void {{ }}\nimplement dispose(value: T{shared}Second): void {{ }}\n"
+                ),
+            )
+            .unwrap();
+            analyze(request, |graph, report| {
+                let text = print_all_roots(graph, report);
+                for tail in ["First", "Second"] {
+                    let name = format!("Implementation:dispose(value: T{shared}{tail}): void");
+                    assert!(
+                        text.contains(&name),
+                        "the implementation is named by its header as written: {name} not found"
+                    );
+                    assert!(
+                        !text.contains(&format!("{name}#")),
+                        "{name} carries an ordinal it does not need"
+                    );
+                }
+            });
+        },
+    );
+}

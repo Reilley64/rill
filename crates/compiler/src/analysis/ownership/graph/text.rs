@@ -1,7 +1,7 @@
 use super::*;
 use crate::loader::{self, DeclarationKind};
 use crate::parser::NodeKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Print one root's MIR as readable, stable text: the verdict and blocker,
 /// blocks, slot types, disposer bodies, cancellation, replacement, delivery
@@ -100,14 +100,26 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn token_source_range(&self, module: &loader::Module, start: usize, end: usize) -> String {
+        self.cut(&self.token_source_text(module, start, end))
+    }
+
+    fn token_source_text(&self, module: &loader::Module, start: usize, end: usize) -> String {
+        let comparisons = self.comparison_spans(module);
         let mut text = String::new();
+        let mut open = false;
         for token in &module.syntax.lexed.tokens {
             if token.span.start() >= start && token.span.end() <= end {
                 let piece = self.escape(token.span.bytes());
+                let comparison = comparisons.contains(&token.span.start());
                 let tight = if piece.starts_with([',', ';']) {
                     true
                 } else if text.ends_with(',') {
                     false
+                } else if open
+                    || (!comparison && matches!(piece.as_str(), "<" | ">" | ">>"))
+                    || (!comparison && piece.as_str() == ":")
+                {
+                    true
                 } else {
                     text.ends_with(['.', '(', '[']) || piece.starts_with(['.', ')', ']', '('])
                 };
@@ -115,9 +127,35 @@ impl<'g, 'a> Printer<'g, 'a> {
                     text.push(' ');
                 }
                 text.push_str(&piece);
+                open = !comparison && matches!(piece.as_str(), "<" | "&");
             }
         }
-        self.cut(&text)
+        text
+    }
+
+    fn comparison_spans(&self, module: &loader::Module) -> BTreeSet<usize> {
+        let mut set = BTreeSet::new();
+        for node in &module.syntax.nodes {
+            if let NodeKind::Binary(operator) = &node.kind
+                && matches!(*operator, "&" | "<" | ">" | "<=" | ">=" | "<<" | ">>")
+                && node.children.len() == 2
+            {
+                let after = module.syntax.nodes[node.children[0]].span.end();
+                let before = module.syntax.nodes[node.children[1]].span.start();
+                for token in &module.syntax.lexed.tokens {
+                    if token.span.end() < after {
+                        continue;
+                    }
+                    if token.span.start() > before {
+                        break;
+                    }
+                    if token.span.bytes() == operator.as_bytes() {
+                        set.insert(token.span.start());
+                    }
+                }
+            }
+        }
+        set
     }
 
     fn implementation_header(&self, module: &loader::Module, decl: &loader::Declaration) -> String {
@@ -126,13 +164,18 @@ impl<'g, 'a> Printer<'g, 'a> {
             .implementations()
             .iter()
             .find(|entry| entry.declaration == decl.id);
-        match impl_entry {
-            Some(entry) => {
-                let body_start = module.syntax.nodes[entry.body_node].span.start();
-                self.token_source_range(module, decl.span.start(), body_start)
+        let entry = impl_entry.expect("an implementation declaration has its implementation entry");
+        let body_start = module.syntax.nodes[entry.body_node].span.start();
+        let mut start = decl.span.start();
+        for token in &module.syntax.lexed.tokens {
+            if token.span.start() >= start && token.span.end() <= body_start {
+                if token.span.bytes() == b"implement" {
+                    start = token.span.end();
+                }
+                break;
             }
-            None => "?".to_string(),
         }
+        self.token_source_text(module, start, body_start)
     }
 
     fn escape(&self, bytes: &[u8]) -> String {
@@ -188,7 +231,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                 let base = "Implementation".to_string();
                 let header = declaration
                     .map(|d| self.implementation_header(module, d))
-                    .unwrap_or_else(|| "?".to_string());
+                    .expect("the implementation declaration is in its module");
                 let group: Vec<usize> = module
                     .declarations
                     .iter()
@@ -205,15 +248,14 @@ impl<'g, 'a> Printer<'g, 'a> {
             DeclarationKind::Expectation => {
                 let text = declaration
                     .map(|d| self.declaration_text(module, d))
-                    .unwrap_or_default();
+                    .expect("the expectation declaration is in its module");
                 let group: Vec<usize> = module
                     .declarations
                     .iter()
                     .enumerate()
                     .filter(|(_, other)| {
                         other.id.kind == DeclarationKind::Expectation
-                            && other.span.bytes()
-                                == declaration.map(|d| d.span.bytes()).unwrap_or(&[])
+                            && self.declaration_text(module, other) == text
                     })
                     .map(|(index, _)| index)
                     .collect();
@@ -227,13 +269,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 }
                 name
             }
-            _ => match declaration {
-                Some(declaration) => match &declaration.name {
+            _ => {
+                let declaration = declaration.expect("the declaration is in its module");
+                match &declaration.name {
                     Some(name) => format!("{:?}:{}", declaration.id.kind, name),
                     None => format!("{:?}", declaration.id.kind),
-                },
-                None => format!("{:?}", id.kind),
-            },
+                }
+            }
         }
     }
 
@@ -346,11 +388,16 @@ impl<'g, 'a> Printer<'g, 'a> {
 
     fn projection(&mut self, projection: Projection<'g>) -> String {
         match projection {
-            Projection::Field(field) => format!(".{}", field.name.as_deref().unwrap_or("?")),
+            Projection::Field(field) => {
+                format!(
+                    ".{}",
+                    field.name.as_deref().expect("a projected field has a name")
+                )
+            }
             Projection::NestedField { outer, inner } => format!(
                 ".{}.{}",
-                outer.name.as_deref().unwrap_or("?"),
-                inner.name.as_deref().unwrap_or("?")
+                outer.name.as_deref().expect("a projected field has a name"),
+                inner.name.as_deref().expect("a projected field has a name")
             ),
             Projection::TupleElement(element) => format!(".{element}"),
             Projection::NestedTupleElement { outer, inner } => format!(".{outer}.{inner}"),
@@ -531,7 +578,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .push(format!("replacement {role} here"));
             }
         }
-        if let Delivery::Rejected { via_call, .. } = enabled_frame
+        if let Delivery::Rejected {
+            finding_id: _,
+            via_call,
+        } = enabled_frame
             && let Some(call) = via_call
         {
             annotations.entry(call.block).or_default().push(format!(
@@ -540,7 +590,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.root_at(call.callee_root)
             ));
         }
-        if let Delivery::Rejected { via_call, .. } = selected_call
+        if let Delivery::Rejected {
+            finding_id: _,
+            via_call,
+        } = selected_call
             && let Some(call) = via_call
         {
             annotations.entry(call.block).or_default().push(format!(
@@ -549,7 +602,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.root_at(call.callee_root)
             ));
         }
-        if let Delivery::Rejected { via_call, .. } = forwarded_call
+        if let Delivery::Rejected {
+            finding_id: _,
+            via_call,
+        } = forwarded_call
             && let Some(call) = via_call
         {
             annotations.entry(call.block).or_default().push(format!(
@@ -558,7 +614,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.root_at(call.callee_root)
             ));
         }
-        if let Delivery::Rejected { via_call, .. } = replacement
+        if let Delivery::Rejected {
+            finding_id: _,
+            via_call,
+        } = replacement
             && let Some(call) = via_call
         {
             annotations.entry(call.block).or_default().push(format!(
@@ -959,13 +1018,16 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn disposer_labels(&self, implementation: &DeclarationId) -> Vec<Section> {
-        self.report
+        let root = self
+            .report
             .active_disposers()
             .iter()
             .find(|root| matches!(root.owner(), BodyOwner::Declaration(id) if id == implementation))
-            .and_then(|root| root.ordinary_mir())
-            .map(Self::labels_of)
-            .unwrap_or_default()
+            .expect("a replacement has an active disposer");
+        let mir = root
+            .ordinary_mir()
+            .expect("the active disposer has ordinary MIR");
+        Self::labels_of(mir)
     }
 
     fn disposer_mir(&self, implementation: &DeclarationId) -> Option<&'a Mir<'g>> {
@@ -977,16 +1039,17 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn block_operation_summary(&self, mir: &Mir<'g>, block: usize) -> String {
-        mir.blocks
+        let b = mir
+            .blocks
             .get(block)
-            .map(|b| {
-                format!("{:#?}", b.operation)
-                    .lines()
-                    .next()
-                    .unwrap_or("?")
-                    .to_string()
-            })
-            .unwrap_or_else(|| format!("block-{block}"))
+            .expect("a block of the checked active disposer MIR");
+        let mut sub = Printer::new(self.graph, self.report);
+        sub.operation(&b.operation, 0);
+        sub.finish()
+            .lines()
+            .next()
+            .expect("the printer prints an operation")
+            .to_string()
     }
 
     fn deferred_block_ref(
@@ -995,10 +1058,11 @@ impl<'g, 'a> Printer<'g, 'a> {
         mir: Option<&Mir<'g>>,
         block: usize,
     ) -> String {
-        let label = match labels.get(block) {
-            Some(section) => section.section.clone(),
-            None => return format!("block-{block}"),
-        };
+        let label = labels
+            .get(block)
+            .expect("a block of the checked active disposer MIR")
+            .section
+            .clone();
         if let Some(mir) = mir {
             let op_summary = self.block_operation_summary(mir, block);
             format!("{label} {op_summary}")
@@ -1614,13 +1678,33 @@ impl<'g, 'a> Printer<'g, 'a> {
                     self.push(indent + 2, line);
                     self.scoped_join_frame(frame, indent + 4);
                 }
+                let hoisted = join_constant_lists(waiting);
+                let hoisted_flags = [
+                    hoisted.retained_backings.is_some(),
+                    hoisted.environment_backings.is_some(),
+                    hoisted.exclusive_backings.is_some(),
+                    hoisted.retained_results.is_some(),
+                ];
                 let state_names: Vec<String> = waiting
                     .iter()
-                    .map(|wait| self.compact_state_name(wait))
+                    .map(|wait| self.compact_state_name(wait, &hoisted_flags))
                     .collect();
+                for (word, list) in [
+                    ("retained backings", &hoisted.retained_backings),
+                    ("environment backings", &hoisted.environment_backings),
+                    ("exclusive backings", &hoisted.exclusive_backings),
+                    ("retained results", &hoisted.retained_results),
+                ] {
+                    if let Some(list) = list {
+                        let places: Vec<String> =
+                            list.iter().map(|p| self.option_place(p)).collect();
+                        let line = format!("{word}=[{}]", places.join(","));
+                        self.push(indent + 2, line);
+                    }
+                }
                 self.join_entries(entries, &state_names, indent + 2);
-                for wait in waiting {
-                    self.join_wait(wait, &state_names, indent + 2);
+                for (index, wait) in waiting.iter().enumerate() {
+                    self.join_wait(wait, &state_names, index, indent + 2);
                 }
                 if !before_commit.is_empty() {
                     self.push(indent + 2, "before commit:".to_string());
@@ -2815,7 +2899,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 yields.push(entries[end].yielded.to_string());
                 end += 1;
             }
-            let line = format!("entry delivery={delivery:?} yielded={}", yields.join(","));
+            let delivery_text = join_delivery_text(delivery);
+            let mut line = String::from("entry");
+            if !delivery_text.is_empty() {
+                line.push_str(&format!(" delivery={delivery_text}"));
+            }
+            line.push_str(&format!(" yielded={}", yields.join(",")));
             match next {
                 JoinNext::Waiting(target) => {
                     let name: String = names
@@ -2833,41 +2922,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn join_wait_fields(&mut self, wait: &JoinWait<'g>) -> Vec<String> {
-        let JoinWait {
-            delivery,
-            deferred,
-            children,
-            stop_requested,
-            initialized_results,
-            retained_backings,
-            environment_backings,
-            exclusive_backings,
-            retained_results,
-            successors: _,
-        } = wait;
-        let mut fields = vec![
-            format!("delivery={delivery:?}"),
-            format!("deferred={deferred}"),
-            format!("children={children:?}"),
-            format!("stop requested={stop_requested:?}"),
-            format!("initialized results={initialized_results:?}"),
-        ];
-        for (name, list) in [
-            ("retained backings", retained_backings),
-            ("environment backings", environment_backings),
-            ("exclusive backings", exclusive_backings),
-            ("retained results", retained_results),
-        ] {
-            if list.iter().any(Option::is_some) {
-                let places: Vec<String> = list.iter().map(|p| self.option_place(p)).collect();
-                fields.push(format!("{name}=[{}]", places.join(", ")));
-            }
-        }
-        fields
-    }
-
-    fn compact_state_name(&mut self, wait: &JoinWait<'g>) -> String {
+    fn compact_state_name(&mut self, wait: &JoinWait<'g>, hoisted: &[bool; 4]) -> String {
         let JoinWait {
             delivery,
             deferred,
@@ -2881,15 +2936,9 @@ impl<'g, 'a> Printer<'g, 'a> {
             successors: _,
         } = wait;
         let mut parts = Vec::new();
-        if delivery.enabled || delivery.pending {
-            let mut flags = Vec::new();
-            if delivery.enabled {
-                flags.push("enabled");
-            }
-            if delivery.pending {
-                flags.push("pending");
-            }
-            parts.push(flags.join(" "));
+        let delivery_text = join_delivery_text(delivery);
+        if !delivery_text.is_empty() {
+            parts.push(delivery_text);
         }
         if *deferred {
             parts.push("deferred".to_string());
@@ -2908,12 +2957,18 @@ impl<'g, 'a> Printer<'g, 'a> {
                 parts.push(format!("result {i}"));
             }
         }
-        for (name, list) in [
-            ("rb", retained_backings),
-            ("eb", environment_backings),
-            ("xb", exclusive_backings),
-            ("rr", retained_results),
-        ] {
+        for (index, (name, list)) in [
+            ("retained backings", retained_backings),
+            ("environment backings", environment_backings),
+            ("exclusive backings", exclusive_backings),
+            ("retained results", retained_results),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if hoisted[index] {
+                continue;
+            }
             if list.iter().any(Option::is_some) {
                 let places: Vec<String> = list.iter().map(|p| self.option_place(p)).collect();
                 parts.push(format!("{name}=[{}]", places.join(",")));
@@ -2926,22 +2981,64 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn join_wait(&mut self, wait: &JoinWait<'g>, names: &[String], indent: usize) {
-        let fields = self.join_wait_fields(wait);
-        self.push(indent, format!("wait {}", fields.join(" ")));
-        for (event, next) in &wait.successors {
-            match next {
-                JoinNext::Waiting(index) => {
-                    let name: String = names
-                        .get(*index)
-                        .cloned()
-                        .expect("a waiting state of this join");
-                    self.push(indent + 2, format!("{event:?} waiting {name}"));
-                }
-                other => {
-                    self.push(indent + 2, format!("{event:?}"));
-                    self.join_next(other, indent + 4, names);
-                }
+    fn join_wait(&mut self, wait: &JoinWait<'g>, names: &[String], index: usize, indent: usize) {
+        let name = names
+            .get(index)
+            .cloned()
+            .expect("a waiting state of this join");
+        self.push(indent, format!("wait {name}"));
+        let mut consumed = vec![false; wait.successors.len()];
+        for (position, (event, next)) in wait.successors.iter().enumerate() {
+            if consumed[position] {
+                continue;
+            }
+            if let JoinEvent::EnterChild {
+                slot,
+                yielded: false,
+            } = event
+                && let Some((other, _)) =
+                    wait.successors.iter().enumerate().skip(position + 1).find(
+                        |(other, (other_event, other_next))| {
+                            !consumed[*other]
+                                && matches!(
+                                    other_event,
+                                    JoinEvent::EnterChild {
+                                        slot: other_slot,
+                                        yielded: true
+                                    } if *other_slot == *slot
+                                )
+                                && format!("{other_next:?}") == format!("{next:?}")
+                        },
+                    )
+            {
+                consumed[other] = true;
+                let text = format!("EnterChild slot={slot} yielded=false,true");
+                self.join_successor(text, next, names, indent + 2);
+                continue;
+            }
+            let text = join_event_text(event);
+            self.join_successor(text, next, names, indent + 2);
+        }
+    }
+
+    fn join_successor(
+        &mut self,
+        text: String,
+        next: &JoinNext<'g>,
+        names: &[String],
+        indent: usize,
+    ) {
+        match next {
+            JoinNext::Waiting(target) => {
+                let name: String = names
+                    .get(*target)
+                    .cloned()
+                    .expect("a waiting state of this join");
+                self.push(indent, format!("{text} waiting {name}"));
+            }
+            other => {
+                self.push(indent, text);
+                self.join_next(other, indent + 2, names);
             }
         }
     }
@@ -2973,11 +3070,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .iter()
                     .map(|p| self.option_place(p))
                     .collect();
-                let line = format!(
-                    "publish delivery={delivery:?} transfers=[{}] retained results=[{}]",
+                let delivery_text = join_delivery_text(delivery);
+                let mut line = String::from("publish");
+                if !delivery_text.is_empty() {
+                    line.push_str(&format!(" delivery={delivery_text}"));
+                }
+                line.push_str(&format!(
+                    " transfers=[{}] retained results=[{}]",
                     pairs.join(", "),
                     retained.join(", ")
-                );
+                ));
                 self.push(indent, line);
             }
             JoinNext::Cancel { retired } => {
@@ -2998,5 +3100,63 @@ impl<'g, 'a> Printer<'g, 'a> {
             }
             JoinNext::CancelBeforeCommit => self.push(indent, "cancel before commit".to_string()),
         }
+    }
+}
+
+fn join_delivery_text(delivery: &JoinDelivery) -> String {
+    let mut flags = Vec::new();
+    if delivery.enabled {
+        flags.push("enabled");
+    }
+    if delivery.pending {
+        flags.push("pending");
+    }
+    flags.join(" ")
+}
+
+fn join_event_text(event: &JoinEvent) -> String {
+    match event {
+        JoinEvent::EnterChild { slot, yielded } => {
+            format!("EnterChild slot={slot} yielded={yielded}")
+        }
+        JoinEvent::StageResult(slot) => format!("StageResult({slot})"),
+        JoinEvent::EndChildView(slot) => format!("EndChildView({slot})"),
+        JoinEvent::CleanChildEnvironment(slot) => {
+            format!("CleanChildEnvironment({slot})")
+        }
+        JoinEvent::FinishChild(slot) => format!("FinishChild({slot})"),
+        JoinEvent::RequestStop => "RequestStop".to_string(),
+        JoinEvent::YieldWhileWaiting => "YieldWhileWaiting".to_string(),
+    }
+}
+
+struct HoistedLists<'w, 'g> {
+    retained_backings: Option<&'w [Option<Place<'g>>; 2]>,
+    environment_backings: Option<&'w [Option<Place<'g>>; 2]>,
+    exclusive_backings: Option<&'w [Option<Place<'g>>; 2]>,
+    retained_results: Option<&'w [Option<Place<'g>>; 2]>,
+}
+
+fn join_constant_lists<'w, 'g>(waiting: &'w [JoinWait<'g>]) -> HoistedLists<'w, 'g> {
+    fn pick<'w, 'g>(
+        waiting: &'w [JoinWait<'g>],
+        f: fn(&'w JoinWait<'g>) -> &'w [Option<Place<'g>>; 2],
+    ) -> Option<&'w [Option<Place<'g>>; 2]> {
+        let mut iter = waiting.iter().map(f);
+        let first = iter.next()?;
+        let first_text = format!("{first:?}");
+        if !iter.all(|other| format!("{other:?}") == first_text) {
+            return None;
+        }
+        if !first.iter().any(Option::is_some) {
+            return None;
+        }
+        Some(first)
+    }
+    HoistedLists {
+        retained_backings: pick(waiting, |wait| &wait.retained_backings),
+        environment_backings: pick(waiting, |wait| &wait.environment_backings),
+        exclusive_backings: pick(waiting, |wait| &wait.exclusive_backings),
+        retained_results: pick(waiting, |wait| &wait.retained_results),
     }
 }
