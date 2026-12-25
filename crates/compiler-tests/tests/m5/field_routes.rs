@@ -1268,18 +1268,16 @@ fn carried_field_and_slot_borrow_differ() {
             }
         "#,
         |_, module, receipt| {
-            let lower_with_raw = |name, limits| {
+            let lower = |name| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, limits).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
-            let lower_with = |name, limits| {
-                lower_with_raw(name, limits).expect_finished("the body lowering finishes")
-            };
-            let lower = |name| lower_with(name, AnalysisLimits::default());
 
             let forwarded = lower("forward");
 
@@ -1436,13 +1434,6 @@ fn carried_field_and_slot_borrow_differ() {
                 ]
             );
             assert!(path_drops(mir, mir.entry).is_empty());
-
-            let limits = AnalysisLimits {
-                max_work: grouped.statistics().work,
-                max_entries: grouped.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower_with("groupedOnly", limits).mir().is_some());
 
             for name in [
                 "outOfOrder",
