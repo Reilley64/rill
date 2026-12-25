@@ -593,7 +593,7 @@ function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
 }
 
 #[test]
-fn scalar_calls_select_their_targets_and_charge_extra_capture_facts() {
+fn distinct_scalar_targets_share_the_core_index_in_a_targeted_query() {
     let main = format!(
         "{MAIN}\nfunction plain(x: &bool): bool {{ return *x; }}\nfunction one(x: &bool): bool {{ return copy(x); }}\nfunction both(x: &bool, y: &i128): bool {{ let wide = copy(y); return copy(x); }}\nfunction oneDispose(x: bool): void {{ dispose(x); }}\nfunction mixed(x: bool, y: i128, z: &i8): i8 {{ dispose(x); dispose(y); return copy(z); }}"
     );
@@ -603,7 +603,7 @@ fn scalar_calls_select_their_targets_and_charge_extra_capture_facts() {
     }
     let mut baseline = [None; 2];
     fixture_with_main(
-        "graph::scalar::scalar_calls_select_their_targets_and_charge_extra_capture_facts",
+        "graph::scalar::distinct_scalar_targets_share_the_core_index_in_a_targeted_query",
         &main,
         &[HELPER, &larger],
         |index, request, graph, receipt, _| {
@@ -656,11 +656,18 @@ fn scalar_calls_select_their_targets_and_charge_extra_capture_facts() {
                 *prior = Some(work);
             } else {
                 let old = prior.unwrap();
-                let plain = work[0] - old[0];
-                let one = work[1] - old[1];
+                let [plain, one, both, _, mixed] = std::array::from_fn(|i| work[i] - old[i]);
                 assert!(
                     one > plain,
                     "indexing the additional capture facts must be charged"
+                );
+                assert!(
+                    both - plain < 2 * (one - plain),
+                    "a second selected width must not rescan unrelated modules or bodies"
+                );
+                assert!(
+                    mixed - plain < 2 * (one - plain),
+                    "both families share one capture scan"
                 );
             }
         },

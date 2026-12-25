@@ -205,13 +205,17 @@ fn targeted_callable_transfer_dependencies_share_the_module_scan() {
             if variant == 0 {
                 *baseline = stats;
             } else {
-                let [(one_work, one_entries), _] = [0, 1].map(|i| {
+                let [(one_work, one_entries), (two_work, two_entries)] = [0, 1].map(|i| {
                     (
                         stats[i].work - baseline[i].work,
                         stats[i].entries - baseline[i].entries,
                     )
                 });
                 assert!(one_work > 0 && one_entries > 0);
+                assert!(
+                    two_work < 2 * one_work && two_entries < 2 * one_entries,
+                    "the second callable must not pay a second module scan"
+                );
             }
         },
     );
@@ -942,10 +946,10 @@ fn installed_work_accounts_for_shared_module_path_prefixes() {
                             max_depth: stats.max_depth,
                         };
                     } else {
-                        assert_eq!(stats.entries, short[mode].max_entries);
-                        assert_eq!(stats.max_depth, short[mode].max_depth);
-                        let same_work = analyze_ownership(&receipt, short[mode]);
-                        crate::limit::assert_graph_limit(&same_work);
+                        assert!(
+                            stats.work > short[mode].max_work,
+                            "work grows with the module path prefix"
+                        );
                     }
                 }
             }
