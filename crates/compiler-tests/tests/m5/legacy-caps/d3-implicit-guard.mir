@@ -1,0 +1,23 @@
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:implicit Checked
+L1 (entry)
+  Cleanup
+    ReleaseGuard operand=lock implementation=std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void entry=std/mutex.rill#Family:releaseGuard
+  None
+  Return
+slot lock : std/mutex.rill#Record:LockGuard<i32>
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ProtectedRelease entry=std/mutex.rill#Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { } 
+
+completion Incomplete

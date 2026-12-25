@@ -24,7 +24,7 @@ mod scalar;
 pub use graph::{
     Delivery, Dependency, DependencyContract, GraphCompletion, GraphForwardedRetainingCall,
     GraphObligation, GraphReport, GraphRetainingCall, KnownRoot, LimitedGraph, RetainingCallSite,
-    RootReport, analyze_ownership,
+    RootReport, analyze_ownership, print_finding, print_root,
 };
 pub use join::{
     JoinChildState, JoinDelivery, JoinEntry, JoinEvent, JoinNext, JoinWait, ScopedJoinFrame,

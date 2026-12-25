@@ -58,8 +58,6 @@ mod guards;
 mod iteration;
 #[path = "m5/iteration_result_use.rs"]
 mod iteration_result_use;
-#[path = "m5/legacy_mir.rs"]
-mod legacy_mir;
 #[path = "m5/legacy_outcomes.rs"]
 mod legacy_outcomes;
 #[path = "support/limit.rs"]
@@ -68,6 +66,10 @@ mod limit;
 mod limit_sweep;
 #[path = "m5/load_on_use.rs"]
 mod load_on_use;
+#[path = "m5/mir_printer.rs"]
+mod mir_printer;
+#[path = "m5/mir_snapshots.rs"]
+mod mir_snapshots;
 #[path = "m5/o05_field_arithmetic.rs"]
 mod o05_field_arithmetic;
 #[path = "m5/o15_arithmetic.rs"]
@@ -112,6 +114,8 @@ mod scoped_join;
 mod screen_agreement;
 #[path = "m5/slot_types.rs"]
 mod slot_types;
+#[path = "support/snapshots.rs"]
+mod snapshots;
 #[path = "m5/std_boundaries.rs"]
 mod std_boundaries;
 #[path = "m5/std_records.rs"]

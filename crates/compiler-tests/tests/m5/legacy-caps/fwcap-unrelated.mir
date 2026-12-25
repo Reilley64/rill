@@ -1,0 +1,46 @@
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:outer Checked
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:middle arguments=[<enter>] into=<middle(enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <middle(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:middle at main.rill middle(enter)
+
+main.rill#Function:middle Checked
+L1 (entry)
+  Copy from=enter into=<enter>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <enter> : bool
+enabled frame proved
+  cancellation entry at main.rill { let _ = enter; }
+  entry delivery retains nothing
+  EndStorage enter
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+completion Incomplete

@@ -26,7 +26,7 @@ NATIVE = "Test: Native acceptance"
 MACOS = "Test: macOS verification"
 LABELS = {SCAFFOLD: "scaffold", NATIVE: "native"}
 SECTIONS = (("codegen-llvm", "mise run test:codegen-llvm"), ("prototypes", "mise run test:prototypes"))
-DIGEST_TEST = "legacy_mir::emitted_mir_matches_published_digests"
+SNAPSHOT_TEST = "mir_snapshots::emitted_mir_matches_snapshot_files"
 LOG_WORKERS = 4
 
 PLATFORM = re.compile(r"\(([^()]+)\)$")
@@ -168,7 +168,7 @@ The step column reads UNKNOWN STEP in a log of an earlier attempt, so the Native
         match = DOCS_LINE.search(line)
         if match:
             docs = f"ok({match.group(1)} destinations)" if match.group(2) == "0" else f"FAIL({match.group(2)} errors)"
-    found["digest"] = "FAIL" if DIGEST_TEST in found["failed_names"] else "ok" if DIGEST_TEST in found["ok_names"] else "-"
+    found["snapshots"] = "FAIL" if SNAPSHOT_TEST in found["failed_names"] else "ok" if SNAPSHOT_TEST in found["ok_names"] else "-"
     found["comments"] = comments or "-"
     found["docs"] = docs or "-"
     return found
@@ -271,11 +271,11 @@ def log_columns(job):
         return ""
     if "error" in found:
         return f"log unavailable ({found['error']})"
-    if job["state"] == "ok" and found["digest"] == "-" and job["workflow"] == SCAFFOLD:
-        return "log incomplete: a green job whose log lacks the digest test (GitHub served a truncated log)"
+    if job["state"] == "ok" and found["snapshots"] == "-" and job["workflow"] == SCAFFOLD:
+        return "log incomplete: a green job whose log lacks the snapshot test (GitHub served a truncated log)"
     columns = f"passed {found['passed']} FAILED {found['failed']} panicked {found['panicked']}"
     if job["workflow"] == SCAFFOLD:
-        return f"{columns} digest {found['digest']} comments {found['comments']} docs {found['docs']}"
+        return f"{columns} snapshots {found['snapshots']} comments {found['comments']} docs {found['docs']}"
     codegen = found["section_passed"].get("codegen-llvm", "-")
     prototypes = found["section_passed"].get("prototypes", "-")
     return f"{columns} codegen-llvm {codegen} prototypes {prototypes}"

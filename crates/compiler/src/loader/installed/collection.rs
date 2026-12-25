@@ -86,4 +86,11 @@ impl<'g> CollectionArtifact<'g> {
     pub fn executable(self) -> &'g Path {
         self.executable
     }
+
+    pub(crate) fn link(self) -> &'static str {
+        match self.link {
+            Link::Provider(_) => "Provider",
+            Link::Representation(_) => "Representation",
+        }
+    }
 }

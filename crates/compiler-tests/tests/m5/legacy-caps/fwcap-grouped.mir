@@ -1,0 +1,99 @@
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:outer Checked
+L1 (entry)
+  Initialize <((false))>
+  Call callee=main.rill#Function:middle arguments=[<((false))>] into=<middle(((false)))>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <middle(((false)))> : void
+slot <((false))> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:middle at main.rill middle(((false)))
+
+main.rill#Function:middle SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize prior
+  Initialize input
+  Borrow source=prior holder=slot exclusive=false
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Borrow source=input holder=<&input> exclusive=false
+  Copy from=enter into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:unsafeBody destination=Local(slot) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call rejected via call at main.rill unsafeBody(&mut slot, &input, enter) callee main.rill#Function:unsafeBody
+  None
+  Cleanup
+    EndStorage slot
+    EndStorage input
+    EndStorage prior
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot prior : bool
+slot input : bool
+slot slot : &bool
+slot <unsafeBody(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call rejected finding R0202 in main.rill#Function:unsafeBody
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:unsafeBody at main.rill unsafeBody(&mut slot, &input, enter)
+
+main.rill#Function:unsafeBody SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Goto L2
+L2
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L3 no=L4
+L3
+  None
+  Goto L2
+L4
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame rejected finding R0202 in main.rill#Function:unsafeBody
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+completion SourceRejected
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }
