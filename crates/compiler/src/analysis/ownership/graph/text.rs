@@ -458,20 +458,19 @@ impl<'g, 'a> Printer<'g, 'a> {
                         == root_owner
             })
             .collect();
-        if !findings.is_empty() {
-            for finding in findings {
-                let line = print_finding(self.graph, report, finding);
-                self.push(0, line);
-            }
-            return;
+        let mut printed = !findings.is_empty();
+        for finding in findings {
+            let line = print_finding(self.graph, report, finding);
+            self.push(0, line);
         }
-        let mut printed = false;
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for dependency in root.dependencies() {
             let bodies = if dependency.contract == DependencyContract::ActiveDisposer {
                 report.active_disposers()
-            } else {
+            } else if dependency.contract == DependencyContract::OrdinaryCall {
                 report.roots()
+            } else {
+                continue;
             };
             let target = bodies.iter().find(|other| {
                 matches!(
@@ -480,7 +479,9 @@ impl<'g, 'a> Printer<'g, 'a> {
                 )
             });
             let Some(target) = target else { continue };
-            if target.ordinary_completion() != Completion::SourceRejected {
+            if std::ptr::eq(target, root)
+                || target.ordinary_completion() != Completion::SourceRejected
+            {
                 continue;
             }
             let disposer = report

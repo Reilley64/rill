@@ -897,3 +897,195 @@ function twice(value: Twice): void { }
         },
     );
 }
+
+#[test]
+fn a_rejected_root_without_mir_prints_its_own_findings_and_what_rejects_it() {
+    installed(
+        "mir_printer::a_rejected_root_without_mir_prints_its_own_findings_and_what_rejects_it",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function broken(): &bool { let local = true; return &local; }
+function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
+    let flag = true;
+    *slot = &flag;
+    while (enter) { continue; }
+    *slot = input;
+    let x = broken();
+}
+function bad(enter: bool): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    unsafeBody(&mut slot, &input, enter);
+}
+function outer(enter: bool): void { bad(enter); }
+",
+            )
+            .unwrap();
+            let text = print_installed(request.clone());
+            assert!(
+                text.contains("main.rill#Function:unsafeBody SourceRejected\nfinding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }\nrejected through main.rill#Function:broken\nenabled frame rejected finding R0202 in main.rill#Function:unsafeBody\n"),
+                "a rejected root prints its own findings and then what rejects it: {text}"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_self_recursive_rejected_root_is_not_named_as_its_own_reason() {
+    installed(
+        "mir_printer::a_self_recursive_rejected_root_is_not_named_as_its_own_reason",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function c(): &bool { let local = true; return &local; }
+function a(n: bool): bool { return b(n); }
+function b(n: bool): bool { if (n) { return a(false); } let x = c(); return true; }
+function self(n: bool): bool { if (n) { return self(false); } let x = c(); return true; }
+function twoCalls(): bool { let x = c(); let y = c(); return a(true); }
+",
+            )
+            .unwrap();
+            let text = print_installed(request.clone());
+            assert!(
+                text.contains("main.rill#Function:self SourceRejected\nrejected through main.rill#Function:c\nenabled frame unresolved\n"),
+                "the recursive root names its rejected callee and nothing else: {text}"
+            );
+            assert!(
+                !text.contains("rejected through main.rill#Function:self"),
+                "a rejected root is never named as its own reason: {text}"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_finding_in_a_nested_function_belongs_to_the_innermost_function() {
+    installed(
+        "mir_printer::a_finding_in_a_nested_function_belongs_to_the_innermost_function",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function outer(enter: bool): &bool {
+    function inner(flag: bool): &bool { let local = flag; return &local; }
+    return inner(enter);
+}
+",
+            )
+            .unwrap();
+            let text = print_installed(request.clone());
+            assert!(
+                text.contains("main.rill#Function:inner SourceRejected\nfinding R0202 site=main.rill return &local; related=main.rill local\nenabled frame unresolved\n"),
+                "the finding of the nested function belongs to it: {text}"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_nested_function_prints_its_places_under_its_own_heading() {
+    installed(
+        "mir_printer::a_nested_function_prints_its_places_under_its_own_heading",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function outer(enter: bool): bool {
+    function inner(enter: bool): bool { let flag = enter; return flag; }
+    let flag = inner(enter);
+    return flag;
+}
+",
+            )
+            .unwrap();
+            let text = print_root_named(request.clone(), "inner");
+            assert_eq!(
+                text,
+                "\
+main.rill#Function:inner Checked
+L1 (entry)
+  Copy from=enter into=flag
+  Copy from=flag into=<flag>
+  Export <flag>
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot flag : bool
+slot <flag> : bool
+enabled frame proved
+  cancellation entry at main.rill { let flag = enter; return flag; }
+  entry delivery retains nothing
+  EndStorage enter
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_startup_root_prints_only_findings_of_its_own_module() {
+    installed(
+        "mir_printer::a_startup_root_prints_only_findings_of_its_own_module",
+        |request| {
+            let app = request.entry.parent().unwrap().to_path_buf();
+            fs::write(
+                app.join("lib.rill"),
+                "\
+export function bad(): &bool { let local = true; return &local; }
+export function viaBad(): bool { let x = bad(); return true; }
+let text = \"a\";
+let moved = text;
+let again = text;
+",
+            )
+            .unwrap();
+            fs::write(
+                request.entry.clone(),
+                "\
+import lib::viaBad;
+let x = viaBad();
+",
+            )
+            .unwrap();
+            let text = print_installed(request.clone());
+            assert!(
+                text.contains("main.rill#Startup SourceRejected\nrejected through lib.rill#Function:viaBad\nenabled frame unresolved\n"),
+                "the startup root prints only the findings of its own module: {text}"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_rejected_root_names_only_a_rejected_dependency() {
+    installed(
+        "mir_printer::a_rejected_root_names_only_a_rejected_dependency",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function checked(): bool { return true; }
+function broken(): &bool { let local = true; return &local; }
+function caller(): void { let x = checked(); let y = broken(); }
+",
+            )
+            .unwrap();
+            let text = print_installed(request.clone());
+            assert!(
+                text.contains("main.rill#Function:caller SourceRejected\nrejected through main.rill#Function:broken\nenabled frame unresolved\n"),
+                "only the rejected dependency is named: {text}"
+            );
+        },
+    );
+}
