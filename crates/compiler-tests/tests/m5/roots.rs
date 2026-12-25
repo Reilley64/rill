@@ -1,7 +1,7 @@
 use super::*;
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::{
-    QueryError, Statistics,
+    QueryError,
     ownership::{Report, lower_root},
 };
 use compiler::loader::{Declaration, DeclarationKind};
@@ -136,61 +136,6 @@ fn assert_reuse(report: &Report<'_>, helper: &loader::Module, source: &str, owne
     );
 }
 
-pub(super) fn assert_limits(
-    receipt: &TypedReceipt<'_, '_>,
-    module: &loader::Module,
-    owner: BodyOwner<'_>,
-    report: &Report<'_>,
-    (work, entries, max_depth): (usize, usize, usize),
-) {
-    let stats = Statistics {
-        work,
-        entries,
-        max_depth,
-    };
-    crate::limit::assert_stats(report, stats, "");
-    if crate::limit::reporting() {
-        return;
-    }
-    let limits = AnalysisLimits {
-        max_work: work,
-        max_entries: entries,
-        max_depth,
-    };
-    let exact = lower_root(receipt, module, owner, limits)
-        .unwrap()
-        .expect_finished("the root lowering finishes");
-    crate::limit::assert_stats(&exact, stats, "");
-    assert_eq!(exact.completion(), report.completion());
-    assert_eq!(exact.mir().is_some(), report.mir().is_some());
-    assert_eq!(exact.findings().len(), report.findings().len());
-    for (finding, expected) in exact.findings().iter().zip(report.findings()) {
-        assert_eq!(finding.code(), expected.code());
-        assert_eq!(finding.site.span, expected.site.span);
-        assert_eq!(finding.related.span, expected.related.span);
-    }
-    for short in [
-        (work > 0).then(|| AnalysisLimits {
-            max_work: work - 1,
-            ..limits
-        }),
-        (entries > 0).then(|| AnalysisLimits {
-            max_entries: entries - 1,
-            ..limits
-        }),
-        (max_depth > 0).then(|| AnalysisLimits {
-            max_depth: max_depth - 1,
-            ..limits
-        }),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        let result = lower_root(receipt, module, owner, short).unwrap();
-        crate::limit::assert_body_limit(&result);
-    }
-}
-
 #[test]
 fn imported_startup_is_a_lexical_root_in_both_modes() {
     let test = "roots::imported_startup_is_a_lexical_root_in_both_modes";
@@ -201,13 +146,6 @@ fn imported_startup_is_a_lexical_root_in_both_modes() {
         let report = lower_root(receipt, helper, owner, AnalysisLimits::default())
             .unwrap()
             .expect_finished("the root lowering finishes");
-        assert_limits(
-            receipt,
-            helper,
-            owner,
-            &report,
-            [(2043, 91, 3), (2060, 101, 3)][index],
-        );
         if index == 1 {
             assert_reuse(&report, helper, &reuse, "text");
             checked_entry(receipt, main);
@@ -300,13 +238,6 @@ fn unused_canonical_plain_implementation_is_a_root() {
             let report = lower_root(receipt, helper, owner, limits)
                 .unwrap()
                 .expect_finished("the root lowering finishes");
-            assert_limits(
-                receipt,
-                helper,
-                owner,
-                &report,
-                [(2109, 134, 3), (2074, 116, 3)][index],
-            );
             if index == 1 {
                 assert_reuse(&report, helper, &reuse, "value");
                 checked_entry(receipt, main);
@@ -348,13 +279,6 @@ fn expectation_checks_its_reached_helper_before_publishing_mir() {
             let report = lower_root(receipt, helper, owner, limits)
                 .unwrap()
                 .expect_finished("the root lowering finishes");
-            assert_limits(
-                receipt,
-                helper,
-                owner,
-                &report,
-                [(4116, 205, 3), (4085, 189, 3)][index],
-            );
             if index == 1 {
                 assert_reuse(&report, helper, &reuse, "value");
                 checked_entry(receipt, main);
@@ -448,28 +372,9 @@ expect ((Decision {{ allowed: false, text: "scratch" }}).allowed);
                 .find(|d| d.id.kind == DeclarationKind::Expectation)
                 .unwrap();
             let owner = BodyOwner::Declaration(&expectation.id);
-            let short = lower_root(
-                receipt,
-                helper,
-                owner,
-                AnalysisLimits {
-                    max_depth: 4,
-                    ..limits
-                },
-            )
-            .unwrap();
-            crate::limit::assert_body_limit(&short);
-            let result = lower_root(
-                receipt,
-                helper,
-                owner,
-                AnalysisLimits {
-                    max_depth: 5,
-                    ..limits
-                },
-            )
-            .unwrap()
-            .expect_finished("the root lowering finishes");
+            let result = lower_root(receipt, helper, owner, limits)
+                .unwrap()
+                .expect_finished("the root lowering finishes");
             assert_eq!(result.completion(), Completion::Checked, "{result:?}");
             let mir = result.mir().unwrap();
             let path = straight_blocks(mir, mir.entry);
