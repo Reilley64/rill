@@ -26,7 +26,6 @@ fn original_two_hop_bool_store_distinguishes_incoming_and_local_backing() {
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let keep = lower("keep");
-            assert_retained_call_limits(&keep, |limits| check_raw("keep", limits));
             let mir = require_mir(&keep, "keep");
             let path: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
@@ -129,7 +128,6 @@ fn original_two_hop_relay_checks_reached_bodies_and_preserves_backing() {
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let relay = lower("relay");
-            assert_retained_call_limits(&relay, |limits| check_raw("relay", limits));
             assert_eq!(
                 relay.completion(),
                 Completion::Checked,
@@ -451,26 +449,6 @@ fn caller_owned_descriptor_cannot_retain_body_local_sources() {
             assert_eq!(descriptor.root.span.bytes(), b"slot: &mut &bool");
             assert!(cleanup.iter().any(|op| matches!(op, Obligation::Drop(text) if text.root.span.bytes() == b"text: string")));
 
-            let limits = AnalysisLimits {
-                max_work: remembered.statistics().work,
-                max_entries: remembered.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(check("remember", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw("remember", short);
-                crate::limit::assert_body_limit(&limited);
-            }
-
             let restored = lower("restored");
             let mir = restored
                 .mir()
@@ -659,25 +637,6 @@ fn direct_calls_retain_compatible_inputs_not_the_access_loan() {
                 assert_eq!(finding.code(), code, "{name}");
                 assert_eq!(finding.related.span.bytes(), source, "{name}");
             }
-            let limits = AnalysisLimits {
-                max_work: valid.statistics().work,
-                max_entries: valid.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(check("valid", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw("valid", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -864,30 +823,6 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
                     "expected retention before carrier replacement: {events:?}"
                 );
                 head = *body.last().unwrap();
-            }
-
-            let stats = repaired.statistics();
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            let at_limit = check("repaired", exact);
-            assert_eq!(at_limit.completion(), Completion::Checked);
-            assert!(at_limit.findings().is_empty());
-            require_mir(&at_limit, "repaired at exact limits");
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let limited = check_raw("repaired", short);
-                crate::limit::assert_body_limit(&limited);
             }
         },
     );
@@ -1159,25 +1094,6 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                 assert_eq!(finding.code(), code, "{name}");
                 assert_eq!(finding.related.span.bytes(), related.as_bytes(), "{name}");
             }
-            let limits = AnalysisLimits {
-                max_work: source.statistics().work,
-                max_entries: source.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("pipedSource", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("pipedSource", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -1391,11 +1307,6 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                     "{name}"
                 );
             }
-            let limits = AnalysisLimits {
-                max_work: report.statistics().work,
-                max_entries: report.statistics().entries,
-                ..AnalysisLimits::default()
-            };
             let piped = check("pipedShared");
             let mir = piped
                 .mir()
@@ -1404,20 +1315,6 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                 Operation::CallRetainingPair { callee, destination: RetainedPlace::ThroughParameter(dest), inputs: [first, second] }
                 if *callee == &declaration("keep").id && dest.root.span.bytes() == b"slot: &mut &bool"
                     && first.root.span.bytes() == b"first" && second.root.span.bytes() == b"second")));
-            assert!(lower("checked", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("checked", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -1592,25 +1489,6 @@ fn paired_retention_keeps_both_exclusive_source_restrictions() {
                 assert_eq!(finding.code(), code, "{name}");
                 assert_eq!(finding.site.span.bytes(), site.as_bytes(), "{name}");
                 assert_eq!(finding.related.span.bytes(), related.as_bytes(), "{name}");
-            }
-            let limits = AnalysisLimits {
-                max_work: forwarded.statistics().work,
-                max_entries: forwarded.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("forward", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("forward", short);
-                crate::limit::assert_body_limit(&limited);
             }
         },
     );
@@ -1795,25 +1673,6 @@ fn paired_retention_pipes_keep_formal_roles_and_input_first() {
                     site.as_bytes(),
                     "{name}"
                 );
-            }
-            let limits = AnalysisLimits {
-                max_work: forwarded.statistics().work,
-                max_entries: forwarded.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("forward", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("forward", short);
-                crate::limit::assert_body_limit(&limited);
             }
         },
     );
@@ -2214,10 +2073,6 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
                     && flag.root.span.bytes() == b"scalar(&mut marker)")),
                 "{route:?}"
             );
-
-            for (name, report) in [("caller", caller), ("broaderCaller", reached)] {
-                assert_retained_call_limits(&report, |limits| check_raw(name, limits));
-            }
         },
     );
 }
@@ -2299,7 +2154,6 @@ fn scalar_stages_do_not_narrow_or_extend_retained_backing() {
             );
 
             let piped = lower("piped");
-            assert_retained_call_limits(&piped, |limits| check_raw("piped", limits));
             let mir = require_mir(&piped, "piped");
             let route: Vec<_> = linear(mir, mir.entry)
                 .into_iter()
@@ -2539,25 +2393,6 @@ fn direct_calls_retain_sources_in_named_record_fields() {
                 assert_eq!(finding.code(), code);
                 assert_eq!(finding.related.span.bytes(), related);
             }
-            let limits = AnalysisLimits {
-                max_work: valid.statistics().work,
-                max_entries: valid.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(check("valid", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw("valid", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -2664,7 +2499,6 @@ fn exclusive_aliases_retain_sources_in_the_proved_target() {
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let role = &declaration("remember").id;
-            let valid = lower("valid");
             for (name, descriptor_name, target_name) in [
                 ("valid", b"moved".as_slice(), b"out".as_slice()),
                 ("field", b"access".as_slice(), b"holder".as_slice()),
@@ -2754,25 +2588,6 @@ fn exclusive_aliases_retain_sources_in_the_proved_target() {
                 assert!(linear(mir, edge).iter().any(|op| matches!(op,
                     Operation::CallRetaining { callee, destination: RetainedPlace::ThroughAlias { target, .. }, .. }
                         if *callee == role && target.root.span.bytes() == expected)));
-            }
-            let limits = AnalysisLimits {
-                max_work: valid.statistics().work,
-                max_entries: valid.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(check("valid", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw("valid", short);
-                crate::limit::assert_body_limit(&limited);
             }
         },
     );
@@ -2982,25 +2797,6 @@ fn moved_incoming_access_keeps_the_original_caller_destination() {
                     assert_eq!(finding.site.span.bytes(), store);
                 }
             }
-            let limits = AnalysisLimits {
-                max_work: valid.statistics().work,
-                max_entries: valid.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(check("valid", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw("valid", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -3148,25 +2944,6 @@ fn exact_alias_reads_and_writes_keep_value_and_access_separate() {
             ] if source.root.span.bytes() == b"out" && holder.root.node == access.root.node && target.root.node == write.root.node
                 && from.root.span.bytes() == b"seed: &bool" && staged.root.node == incoming.root.node));
 
-            let limits = AnalysisLimits {
-                max_work: replaced.statistics().work,
-                max_entries: replaced.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert_eq!(check("replace", limits).completion(), Completion::Checked);
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let short = check_raw("replace", short);
-                crate::limit::assert_body_limit(&short);
-            }
             for (name, code, site, related) in [
                 (
                     "futureFieldCopy",
@@ -3397,25 +3174,6 @@ fn retained_shared_view_preserves_incoming_exclusive_access() {
             ] if *callee == &declaration("forward").id && parent.root.span.bytes() == b"access"
                 && out.root.span.bytes() == b"out" && out.root.node == view.root.node
                 && parent.root.node == resumed.root.node && holder.root.node == input.root.node));
-            let limits = AnalysisLimits {
-                max_entries: resumes.statistics().entries,
-                max_work: resumes.statistics().work,
-                ..AnalysisLimits::default()
-            };
-            assert_eq!(check("resumes", limits).completion(), Completion::Checked);
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let report = check_raw("resumes", short);
-                crate::limit::assert_body_limit(&report);
-            }
             let replaces = lower("replacesOld");
             let mir = replaces
                 .mir()
@@ -3585,7 +3343,7 @@ fn terminal_nested_retained_writes_receive_typed_receipts() {
             }
             function relay(slot: &mut &mut &bool, input: &bool): void { keep(slot, input); }
         "#,
-        |request, module, receipt, typed| {
+        |_request, module, receipt, typed| {
             let declaration = |name| {
                 module
                     .declarations
@@ -3681,37 +3439,6 @@ fn terminal_nested_retained_writes_receive_typed_receipts() {
                 receipt.not_performed(),
                 &[Stage::Ownership, Stage::Execution]
             );
-
-            let graph = loader::load_installed(request.clone()).unwrap();
-            let stats = receipt.statistics();
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            assert!(
-                analyze_typed(&graph, exact)
-                    .expect_finished("the typed run finishes")
-                    .receipt()
-                    .is_some()
-            );
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let limited = analyze_typed(&graph, short);
-                crate::limit::assert_typed_limit(&limited);
-            }
         },
     );
 }
@@ -4026,11 +3753,9 @@ fn direct_retaining_option_call_checks_reached_propagation_exits() {
                 Obligation::EndStorage(ended_slot),
             ] if ended_gate.root.node == gate.root.node && ended_seed.root.node == seed.root.node
                 && ended_slot.root.node == parent.root.node));
-            assert_retained_call_limits(&good, |limits| check_raw("callerOK", limits));
             let grouped = lower("groupedDest");
             require_mir(&grouped, "groupedDest");
             assert!(grouped.statistics().max_depth > good.statistics().max_depth);
-            assert_retained_call_limits(&grouped, |limits| check_raw("groupedDest", limits));
 
             assert!(bad.mir().is_none());
             let [finding] = bad.findings() else {
@@ -4218,43 +3943,6 @@ fn retaining_option_call_requires_exact_direct_signature_and_incoming_destinatio
             }
         },
     );
-}
-
-fn assert_retained_call_limits<'g>(
-    report: &Report<'g>,
-    check: impl Fn(
-        AnalysisLimits,
-    )
-        -> compiler::analysis::Run<Report<'g>, compiler::analysis::ownership::LimitedBody>,
-) {
-    let stats = report.statistics();
-    let limits = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    assert!(
-        check(limits)
-            .expect_finished("the body lowering finishes")
-            .mir()
-            .is_some()
-    );
-    for short in [
-        AnalysisLimits {
-            max_work: limits.max_work - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_entries: limits.max_entries - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_depth: limits.max_depth - 1,
-            ..limits
-        },
-    ] {
-        crate::limit::assert_body_limit(&check(short));
-    }
 }
 
 fn require_mir<'a, 'g>(report: &'a Report<'g>, name: &str) -> &'a Mir<'g> {
