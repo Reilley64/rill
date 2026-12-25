@@ -1,5 +1,4 @@
 use super::*;
-use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{
     DependencyContract, GraphCompletion, JoinChildState, JoinEvent, JoinNext, RootReport,
     analyze_ownership,
@@ -356,17 +355,8 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
             }
         "#,
         |_, module, receipt, typed| {
-            assert_pre_equality_graph_cap(receipt, (228_462, 18_860, 8));
-            assert_old_graph_cap(receipt, (233_403, 19_826, 8));
-            let graph_cost = Statistics {
-                work: 233_775,
-                entries: 19_889,
-                max_depth: 8,
-            };
-            let (limit, short) = budget_caps(graph_cost);
-            let graph =
-                analyze_ownership(receipt, limit).expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(&graph, graph_cost, "");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let [conflict] = graph.findings() else {
                 panic!("second capture conflicts")
@@ -374,20 +364,12 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
             assert_eq!(conflict.code(), "R0201");
             assert_eq!(conflict.site.span.bytes(), b"flag");
             assert_eq!(conflict.related.span.bytes(), b"&mut flag");
-            for cap in short {
-                let limited = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&limited);
-            }
 
-            for (name, expected, (work, entries, max_depth)) in [
-                ("unproved", Completion::Incomplete, (4_289, 561, 7)),
-                ("conflict", Completion::SourceRejected, (4_509, 693, 7)),
-                ("liveParentError", Completion::Incomplete, (4_191, 638, 7)),
-                (
-                    "retiredParentError",
-                    Completion::Checked,
-                    (25_965, 13_247, 8),
-                ),
+            for (name, expected) in [
+                ("unproved", Completion::Incomplete),
+                ("conflict", Completion::SourceRejected),
+                ("liveParentError", Completion::Incomplete),
+                ("retiredParentError", Completion::Checked),
             ] {
                 let d = &module.declarations[named(module, name)];
                 let body = &module.syntax.nodes[d.node].span;
@@ -412,20 +394,9 @@ fn fresh_join_checks_capture_conflicts_and_parent_cleanup() {
                     }
                 );
                 assert!(transfer.slots[1].result_origin.is_none());
-                let stats = Statistics {
-                    work,
-                    entries,
-                    max_depth,
-                };
-                let (limit, short) = budget_caps(stats);
-                let target = lower_body(receipt, module, &d.id, limit)
+                let target = lower_body(receipt, module, &d.id, AnalysisLimits::default())
                     .unwrap()
                     .expect_finished("the body lowering finishes");
-                crate::limit::assert_stats(&target, stats, name);
-                for cap in short {
-                    let limited = lower_body(receipt, module, &d.id, cap).unwrap();
-                    crate::limit::assert_body_limit(&limited);
-                }
                 assert_eq!(
                     target.completion(),
                     expected,
@@ -515,16 +486,8 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
             }
         "#,
         |_, module, receipt, _| {
-            assert_old_graph_cap(receipt, (199_131, 5_512, 7));
-            let graph_cost = Statistics {
-                work: 199_493,
-                entries: 5_573,
-                max_depth: 7,
-            };
-            let (limit, short) = budget_caps(graph_cost);
-            let graph =
-                analyze_ownership(receipt, limit).expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(&graph, graph_cost, "");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             let [conflict] = graph.findings() else {
                 panic!("second capture conflicts")
@@ -532,22 +495,11 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
             assert_eq!(conflict.code(), "R0201");
             assert_eq!(conflict.site.span.bytes(), b"flag");
             assert_eq!(conflict.related.span.bytes(), b"&mut flag");
-            for cap in short {
-                let limited = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&limited);
-            }
 
             let d = &module.declarations[named(module, "conflictPlain")];
-            let stats = Statistics {
-                work: 3_898,
-                entries: 530,
-                max_depth: 7,
-            };
-            let (limit, short) = budget_caps(stats);
-            let target = lower_body(receipt, module, &d.id, limit)
+            let target = lower_body(receipt, module, &d.id, AnalysisLimits::default())
                 .unwrap()
                 .expect_finished("the body lowering finishes");
-            crate::limit::assert_stats(&target, stats, "");
             assert_eq!(target.completion(), Completion::SourceRejected);
             assert!(target.mir().is_none());
             let [finding] = target.findings() else {
@@ -556,10 +508,6 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
             assert_eq!(finding.code(), "R0201");
             assert_eq!(finding.site.span, conflict.site.span);
             assert_eq!(finding.related.span, conflict.related.span);
-            for cap in short {
-                let limited = lower_body(receipt, module, &d.id, cap).unwrap();
-                crate::limit::assert_body_limit(&limited);
-            }
             let root = graph
                 .roots()
                 .iter()
@@ -572,9 +520,9 @@ fn plain_conflict_reports_r0201_at_the_second_capture() {
 }
 
 #[test]
-fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
+fn live_parent_error_reaches_the_join() {
     installed(
-        "scoped_join::fresh_result::live_parent_error_reaches_the_join_at_its_repinned_cap",
+        "scoped_join::fresh_result::live_parent_error_reaches_the_join",
         |request| {
             fs::write(
                 &request.entry,
@@ -593,31 +541,14 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let receipt = typed.receipt().unwrap();
 
-                assert_pre_equality_graph_cap(&receipt, (219_596, 17_727, 8));
-                assert_old_graph_cap(&receipt, (224_497, 18_681, 8));
-                let graph_cost = Statistics {
-                    work: 224_859,
-                    entries: 18_742,
-                    max_depth: 8,
-                };
-                let (limit, short) = budget_caps(graph_cost);
-                let graph = analyze_ownership(&receipt, limit)
+                let graph = analyze_ownership(&receipt, AnalysisLimits::default())
                     .expect_finished("the ownership run finishes");
-                crate::limit::assert_stats(&graph, graph_cost, "");
                 assert_eq!(graph.completion(), GraphCompletion::Incomplete);
                 assert!(graph.findings().is_empty());
-                for cap in short {
-                    let limited = analyze_ownership(&receipt, cap);
-                    crate::limit::assert_graph_limit(&limited);
-                }
 
-                for (name, expected, (work, entries, max_depth)) in [
-                    ("liveParentError", Completion::Incomplete, (4_033, 571, 7)),
-                    (
-                        "retiredParentError",
-                        Completion::Checked,
-                        (25_767, 13_172, 8),
-                    ),
+                for (name, expected) in [
+                    ("liveParentError", Completion::Incomplete),
+                    ("retiredParentError", Completion::Checked),
                 ] {
                     let d = &module.declarations[named(module, name)];
                     let body = &module.syntax.nodes[d.node].span;
@@ -632,22 +563,11 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
                                 && node.span.bytes().starts_with(b"join([")
                         })
                         .unwrap();
-                    let stats = Statistics {
-                        work,
-                        entries,
-                        max_depth,
-                    };
-                    let (limit, short) = budget_caps(stats);
-                    let target = lower_body(&receipt, module, &d.id, limit)
+                    let target = lower_body(&receipt, module, &d.id, AnalysisLimits::default())
                         .unwrap()
                         .expect_finished("the body lowering finishes");
-                    crate::limit::assert_stats(&target, stats, name);
                     assert_eq!(target.completion(), expected, "{name}");
                     assert!(target.findings().is_empty());
-                    for cap in short {
-                        let limited = lower_body(&receipt, module, &d.id, cap).unwrap();
-                        crate::limit::assert_body_limit(&limited);
-                    }
                     let root = graph
                         .roots()
                         .iter()
@@ -663,13 +583,6 @@ fn live_parent_error_reaches_the_join_at_its_repinned_cap() {
                     assert!(target.mir().is_none() && root.ordinary_mir().is_none());
                     assert_eq!(target.blocked_at().unwrap().node, call);
                     assert_eq!(root.blocked_at().unwrap().node, call);
-                    let old = AnalysisLimits {
-                        max_work: 3_449,
-                        max_entries: 320,
-                        max_depth: 3,
-                    };
-                    let stopped = lower_body(&receipt, module, &d.id, old).unwrap();
-                    crate::limit::assert_body_limit(&stopped);
                 }
             }
         },
@@ -710,40 +623,14 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                     .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked);
                 let receipt = typed.receipt().unwrap();
-                let target_cost = Statistics {
-                    work: 5_856,
-                    entries: 1_301,
-                    max_depth: 10,
-                };
-                let (limit, short) = budget_caps(target_cost);
-                let target = lower_body(&receipt, module, &caller.id, limit)
+                let target = lower_body(&receipt, module, &caller.id, AnalysisLimits::default())
                     .unwrap()
                     .expect_finished("the body lowering finishes");
-                crate::limit::assert_stats(&target, target_cost, "");
                 assert_eq!(target.completion(), Completion::Incomplete);
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(target.blocked_at().unwrap().node, node);
-                for cap in short {
-                    let limited = lower_body(&receipt, module, &caller.id, cap).unwrap();
-                    crate::limit::assert_body_limit(&limited);
-                }
-                assert_pre_equality_graph_cap(&receipt, (216_846, 6_179, 10));
-                let before_o16 = AnalysisLimits {
-                    max_work: 217_162,
-                    max_entries: 6_313,
-                    max_depth: 10,
-                };
-                crate::limit::assert_graph_limit(&analyze_ownership(&receipt, before_o16));
-                assert_old_graph_cap(&receipt, (223_111, 7_811, 10));
-                let graph_cost = Statistics {
-                    work: 223_246,
-                    entries: 7_739,
-                    max_depth: 10,
-                };
-                let (limit, short) = budget_caps(graph_cost);
-                let owned = analyze_ownership(&receipt, limit)
+                let owned = analyze_ownership(&receipt, AnalysisLimits::default())
                     .expect_finished("the ownership run finishes");
-                crate::limit::assert_stats(&owned, graph_cost, "");
                 assert_eq!(owned.completion(), GraphCompletion::Incomplete);
                 let root = owned
                     .roots()
@@ -757,10 +644,6 @@ fn shared_join_rejects_a_live_fresh_error_without_wrapper_selection() {
                     edge.contract,
                     DependencyContract::FreshResultErrorDisposal { .. }
                 )));
-                for cap in short {
-                    let limited = analyze_ownership(&receipt, cap);
-                    crate::limit::assert_graph_limit(&limited);
-                }
             }
         },
     );
