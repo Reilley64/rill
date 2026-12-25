@@ -108,6 +108,31 @@ class CostReportTests(unittest.TestCase):
         self.assertEqual(violations, [])
         self.assertIn("Listed: a.rill compilable:", text)
 
+    def test_a_changed_rule_row_shows_its_cost_move_like_any_other_analysis(self):
+        base = [row("a.rill", "run", "compilable", "Compilable", 100, 7, 0),
+                row("b.rill", "run", "testable", "Testable", 200, 8, 0)]
+        head = [row("a.rill", "run", "compilable", "Compilable", 110, 7, 0),
+                row("b.rill", "run", "testable", "Testable", 200, 8, 0)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("1 of 2 programs changed", text)
+        self.assertIn(
+            "| a.rill | run | compilable | Compilable | 100 \u2192 110 (+10) | 7 | 0 |",
+            text,
+        )
+        self.assertNotIn("| b.rill ", text)
+
+    def test_a_changed_rule_outcome_is_shown_like_any_other_analysis(self):
+        base = [row("a.rill", "run", "testable", "Testable", 200, 8, 0)]
+        head = [row("a.rill", "run", "testable", "Incomplete", 210, 8, 0)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("1 of 1 programs changed", text)
+        self.assertIn(
+            "| a.rill | run | testable | Testable \u2192 Incomplete | 200 \u2192 210 (+10) | 8 | 0 |",
+            text,
+        )
+
     def test_a_listed_program_with_no_answer_at_the_head_still_fails(self):
         _, violations = self.compare(
             [], [], head_unanswered=[("a.rill", "panic: x")],
