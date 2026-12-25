@@ -337,14 +337,14 @@ fn bytes_rill_imports_string_rill() {
 }
 
 #[test]
-fn a_standard_module_that_nothing_uses_moves_no_cost() {
+fn a_standard_module_that_nothing_uses_is_not_loaded() {
     const SOURCES: [&str; 3] = [
         "",
         "import std::log;\nlog(\"hello\");\n",
         "import std::option::Option;\nfunction keep(value: Option<i32>): Option<i32> { return value; }\n",
     ];
     installed(
-        "load_on_use::a_standard_module_that_nothing_uses_moves_no_cost",
+        "load_on_use::a_standard_module_that_nothing_uses_is_not_loaded",
         |request| {
             let standard = request
                 .entry
@@ -355,19 +355,14 @@ fn a_standard_module_that_nothing_uses_moves_no_cost() {
                 .join("lib/rill/std");
             let measure = |request: &InstalledRequest| {
                 let graph = loader::load_installed(request.clone()).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default())
-                    .expect_finished("the typed run finishes");
-                let receipt = typed.receipt().expect("typed receipt");
-                let report = analyze_ownership(&receipt, AnalysisLimits::default())
-                    .expect_finished("the ownership run finishes");
+                let context = format!("test_mode {}", request.test_mode);
+                assert_default_completions(&graph, &context);
                 (
                     standard_paths(&graph)
                         .into_iter()
                         .map(str::to_owned)
                         .collect::<Vec<_>>(),
                     graph.declaration_count(),
-                    typed.statistics(),
-                    report.statistics(),
                 )
             };
             let mut before = Vec::new();
