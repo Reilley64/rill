@@ -40,7 +40,7 @@ A `BTreeMap` probe costs one comparison per halving and each comparison can read
 
 Storage is spent twice: as entries and as work. A vector, state clone or temporary reserves its size before it is built, so a limit stops the query before memory grows.
 
-- **Enforced by:** `state_cache_failed_reservation_does_not_insert_pc` (`crates/compiler/src/analysis/ownership/flow.rs`), which fails when the state cache inserts a PC whose reserve failed. The rest of the rule is guidance: review reads the diff for a `budget.reserve(n)` before each new allocation, with `n` covering it. A record split across parallel vectors that grow only together, through one function, is covered by one reserve per record: the ownership slot table's `Slots::push` is the only way to add a slot's local and its type entry, so the caller's reserve covers both.
+- **Enforced by:** `state_cache_failed_reservation_does_not_insert_pc` (`crates/compiler/src/analysis/ownership/flow.rs`), which fails when the state cache inserts a PC whose reserve failed. The rest of the rule is guidance: review reads the diff for a `budget.reserve(n)` before each new allocation, with `n` covering it. Two reserves of this kind have no test of their own — the reference pair's per-slot reserve and the call-result equality's scratch reserve — but the cost report shows a change when one moves. A record split across parallel vectors that grow only together, through one function, is covered by one reserve per record: the ownership slot table's `Slots::push` is the only way to add a slot's local and its type entry, so the caller's reserve covers both.
 
 ## 5. Transparent groups are transparent
 
