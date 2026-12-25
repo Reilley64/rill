@@ -348,3 +348,235 @@ fn components(path: &Path) -> Result<VecDeque<Part>> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::Run;
+    use crate::loader::{Graph, Prelude, Request, Selector, load};
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    fn request(limits: Limits) -> Request {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        Request {
+            entry: root.join("tests/cost/conversions/parse.rill"),
+            standard_root: root.join("stdlib"),
+            prelude: Prelude {
+                copy: Selector {
+                    module: "core.rill".into(),
+                    name: "copy".into(),
+                },
+                dispose: Selector {
+                    module: "core.rill".into(),
+                    name: "dispose".into(),
+                },
+            },
+            target: "loader-boundaries".into(),
+            options: BTreeMap::new(),
+            test_mode: false,
+            limits,
+        }
+    }
+
+    fn content(graph: &Graph) -> String {
+        format!(
+            "{:?}|{:?}|{:?}|{:?}|{:?}|{}",
+            graph.modules(),
+            graph.bindings(),
+            graph.imports(),
+            graph.implementations(),
+            graph.prelude(),
+            graph.declaration_count()
+        )
+    }
+
+    fn spend(graph: &Graph) -> Limits {
+        let mut host = Host::new(Limits::default());
+        host.work = graph.host.work;
+        host.probes = graph.host.probes;
+        host.entries = graph.host.entries;
+        host.bytes = graph.host.bytes;
+        host.retained = graph.host.retained;
+        host.charge(graph.host.observations.len()).unwrap();
+        for (path, root) in graph.host.observations.keys() {
+            host.inspect(path, root.as_deref()).unwrap();
+        }
+        for module in graph.modules() {
+            host.read(module.path.as_path(), false).unwrap();
+        }
+        Limits {
+            max_modules: graph.modules().len(),
+            max_source_bytes: graph
+                .modules()
+                .iter()
+                .map(|module| module.snapshot.bytes().len())
+                .max()
+                .unwrap(),
+            max_total_bytes: host.retained.max(host.bytes.div_ceil(2)),
+            max_work: host.work,
+            max_probes: host.probes,
+            max_directory_entries: host.entries,
+            parser: Limits::default().parser,
+        }
+    }
+
+    #[test]
+    fn every_spent_axis_of_a_plain_load_finishes_at_its_measured_spend_and_gives_the_limited_variant_one_short()
+     {
+        let measured = load(request(Limits::default())).expect("the plain program loads");
+        let caps = spend(&measured);
+        for (axis, spent) in [
+            ("modules", caps.max_modules),
+            ("source bytes", caps.max_source_bytes),
+            ("total bytes", caps.max_total_bytes),
+            ("work", caps.max_work),
+            ("probes", caps.max_probes),
+            ("directory entries", caps.max_directory_entries),
+        ] {
+            assert!(spent >= 1, "the plain program spends no {axis}: {caps:?}");
+        }
+        let exact = load(request(caps)).expect("the exact caps finish");
+        assert!(
+            content(&exact) == content(&measured),
+            "the exact caps change what the load reports"
+        );
+        for (axis, limits) in [
+            (
+                "modules",
+                Limits {
+                    max_modules: caps.max_modules - 1,
+                    ..caps
+                },
+            ),
+            (
+                "source bytes",
+                Limits {
+                    max_source_bytes: caps.max_source_bytes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "total bytes",
+                Limits {
+                    max_total_bytes: caps.max_total_bytes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "work",
+                Limits {
+                    max_work: caps.max_work - 1,
+                    ..caps
+                },
+            ),
+            (
+                "probes",
+                Limits {
+                    max_probes: caps.max_probes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "directory entries",
+                Limits {
+                    max_directory_entries: caps.max_directory_entries - 1,
+                    ..caps
+                },
+            ),
+        ] {
+            let outcome = load(request(limits));
+            assert!(
+                matches!(outcome, Err(Run::ResourceLimit(_))),
+                "the {axis} cap one short does not give the limited variant: finished={}",
+                outcome.is_ok()
+            );
+        }
+    }
+
+    #[test]
+    fn validate_inputs_finishes_at_its_measured_spend_and_gives_the_limited_variant_one_short() {
+        let graph = load(request(Limits::default())).expect("the plain program loads");
+        crate::loader::validate_inputs(&graph, Limits::default())
+            .expect("the default limits validate");
+        let mut host = Host::new(Limits::default());
+        host.charge(graph.host.observations.len()).unwrap();
+        for (path, root) in graph.host.observations.keys() {
+            host.inspect(path, root.as_deref()).unwrap();
+        }
+        for module in graph.modules() {
+            host.read(module.path.as_path(), false).unwrap();
+        }
+        let caps = Limits {
+            max_modules: graph.modules().len(),
+            max_source_bytes: graph
+                .modules()
+                .iter()
+                .map(|module| module.snapshot.bytes().len())
+                .max()
+                .unwrap(),
+            max_total_bytes: host.bytes.div_ceil(2),
+            max_work: host.work,
+            max_probes: host.probes,
+            max_directory_entries: host.entries,
+            parser: Limits::default().parser,
+        };
+        for (axis, spent) in [
+            ("source bytes", caps.max_source_bytes),
+            ("total bytes", caps.max_total_bytes),
+            ("work", caps.max_work),
+            ("probes", caps.max_probes),
+            ("directory entries", caps.max_directory_entries),
+        ] {
+            assert!(spent >= 1, "the validation spends no {axis}: {caps:?}");
+        }
+        crate::loader::validate_inputs(&graph, caps).expect("the exact caps validate");
+        for (axis, limits) in [
+            (
+                "source bytes",
+                Limits {
+                    max_source_bytes: caps.max_source_bytes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "total bytes",
+                Limits {
+                    max_total_bytes: caps.max_total_bytes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "work",
+                Limits {
+                    max_work: caps.max_work - 1,
+                    ..caps
+                },
+            ),
+            (
+                "probes",
+                Limits {
+                    max_probes: caps.max_probes - 1,
+                    ..caps
+                },
+            ),
+            (
+                "directory entries",
+                Limits {
+                    max_directory_entries: caps.max_directory_entries - 1,
+                    ..caps
+                },
+            ),
+        ] {
+            let outcome = crate::loader::validate_inputs(&graph, limits);
+            assert!(
+                matches!(outcome, Err(Run::ResourceLimit(_))),
+                "the {axis} cap one short does not give the limited variant: finished={}",
+                outcome.is_ok()
+            );
+        }
+    }
+}
