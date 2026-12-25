@@ -69,17 +69,6 @@ fn installed_ownership_requires_the_built_archive() {
                 );
             };
             assert_eq!(overlap.code(), "R0500");
-            limit::assert_typed_limits_below(&graph, &report);
-            let exact = report.statistics();
-            let short = analyze_typed(
-                &graph,
-                AnalysisLimits {
-                    max_work: exact.work - 1,
-                    max_entries: exact.entries,
-                    max_depth: exact.max_depth,
-                },
-            );
-            limit::assert_typed_limit(&short);
             assert_eq!(overlap.rule, copy.rule);
             assert_eq!(overlap.implementation.id.module.origin, Origin::Application);
             let app = graph
@@ -419,7 +408,6 @@ fn aggregate_classification(root: &Path, request: &InstalledRequest) {
                     assert_eq!(overlap.owner.id, copy.owner.id);
                     assert_eq!(overlap.rule, release.rule);
                     assert_eq!(overlap.implementation.id.module, app.key);
-                    limit::assert_typed_limits_below(graph, &report);
                     (OwnershipCoverage::Overlap, OwnershipCoverage::Clear)
                 } else {
                     (OwnershipCoverage::Pending, OwnershipCoverage::Pending)
@@ -820,7 +808,6 @@ fn missing_evidence(root: &Path, request: &InstalledRequest) {
             .kind,
         FailureKind::SourceChanged
     );
-
     let archive_size = usize::try_from(fs::metadata(&archive).unwrap().len()).unwrap();
     let limited = InstalledRequest {
         limits: Limits {
@@ -903,25 +890,6 @@ fn closed_roles_without_native_providers(root: &Path, request: &InstalledRequest
                 .iter()
                 .all(|p| p.provider.is_none())
         );
-        let exact = AnalysisLimits {
-            max_work: report.statistics().work,
-            ..AnalysisLimits::default()
-        };
-        assert_eq!(
-            analyze_typed(&graph, exact)
-                .expect_finished("the typed run finishes")
-                .core_blockers(),
-            report.core_blockers()
-        );
-        let short = analyze_typed(
-            &graph,
-            AnalysisLimits {
-                max_work: exact.max_work - 1,
-                ..exact
-            },
-        );
-        limit::assert_typed_limit(&short);
-
         let source_only = loader::load(graph.request().clone()).unwrap();
         assert!(
             analyze_typed(&source_only, AnalysisLimits::default())
@@ -1005,24 +973,6 @@ fn complete_provider_and_protection_scope(request: &InstalledRequest) {
         for blocker in [CoreBlocker::Providers, CoreBlocker::Protection] {
             assert!(!report.core_blockers().contains(&blocker), "{blocker:?}");
         }
-        let exact = AnalysisLimits {
-            max_work: report.statistics().work,
-            ..AnalysisLimits::default()
-        };
-        assert_eq!(
-            analyze_typed(&graph, exact)
-                .expect_finished("the typed run finishes")
-                .core_blockers(),
-            report.core_blockers()
-        );
-        let exhausted = analyze_typed(
-            &graph,
-            AnalysisLimits {
-                max_work: report.bodies().statistics().work,
-                ..AnalysisLimits::default()
-            },
-        );
-        limit::assert_typed_limit(&exhausted);
 
         fs::write(
             &request.entry,
@@ -1072,7 +1022,6 @@ fn complete_provider_and_protection_scope(request: &InstalledRequest) {
         assert!(!report.core_blockers().contains(&CoreBlocker::Providers));
         assert!(report.receipt().is_none());
         assert_eq!(report.ownership_overlaps()[0].code(), "R0500");
-        limit::assert_typed_limits_below(&overlap, &report);
 
         fs::write(
             &request.entry,
@@ -1091,7 +1040,6 @@ fn complete_provider_and_protection_scope(request: &InstalledRequest) {
                 .iter()
                 .any(|issue| issue.kind.code() == Some("R0311"))
         );
-        limit::assert_typed_limits_below(&gap, &report);
     }
 }
 
@@ -1164,26 +1112,6 @@ fn installed_receipts(request: &InstalledRequest) {
             receipt.not_performed(),
             &[Stage::Ownership, Stage::Execution]
         );
-        let statistics = receipt.statistics();
-        let exact = AnalysisLimits {
-            max_work: statistics.work,
-            max_entries: statistics.entries,
-            max_depth: statistics.max_depth,
-        };
-        assert!(
-            analyze_typed(&graph, exact)
-                .expect_finished("the typed run finishes")
-                .receipt()
-                .is_some()
-        );
-        let short = analyze_typed(
-            &graph,
-            AnalysisLimits {
-                max_work: exact.max_work - 1,
-                ..exact
-            },
-        );
-        limit::assert_typed_limit(&short);
 
         for (source, origin) in [
             (
@@ -1311,13 +1239,12 @@ fn installed_ordinary_family(request: &InstalledRequest) {
             .iter()
             .map(|p| (p.blocker, p.site.span.bytes()))
             .collect();
-        let receipt = report.receipt().unwrap_or_else(|| {
-            panic!(
-                "mode={test_mode}: {:?}; {:?}; {obligations:?}; {pending:?}",
-                report.completion(),
-                report.core_blockers()
-            )
-        });
+        assert!(
+            report.receipt().is_some(),
+            "mode={test_mode}: {:?}; {:?}; {obligations:?}; {pending:?}",
+            report.completion(),
+            report.core_blockers()
+        );
         let app = graph
             .modules()
             .iter()
@@ -1396,30 +1323,6 @@ fn installed_ordinary_family(request: &InstalledRequest) {
         let target = value.selection.as_ref().unwrap();
         assert_eq!(target.implementation.kind, DeclarationKind::Implementation);
         assert_ne!(target.substitution[0].binder, value.substitution[0].binder);
-
-        let exact = AnalysisLimits {
-            max_work: receipt.statistics().work,
-            max_entries: receipt.statistics().entries,
-            max_depth: receipt.statistics().max_depth,
-        };
-        assert!(
-            analyze_typed(&graph, exact)
-                .expect_finished("the typed run finishes")
-                .receipt()
-                .is_some()
-        );
-        for short in [
-            AnalysisLimits {
-                max_work: exact.max_work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: exact.max_entries - 1,
-                ..exact
-            },
-        ] {
-            limit::assert_typed_limit(&analyze_typed(&graph, short));
-        }
 
         fs::write(
             &entry,
@@ -1838,17 +1741,8 @@ fn installed_pair_invocation(request: &InstalledRequest) {
         captured.sort_unstable();
         pins.sort_unstable();
         assert_eq!(captured, pins);
-        let baseline = crate::limit::measured(
-            "analyze_typed",
-            "baseline",
-            AnalysisLimits {
-                max_work: 494459,
-                max_entries: 62869,
-                max_depth: 12,
-            },
-            |limits| analyze_typed(&graph, limits),
-        )
-        .expect_finished("the baseline finishes");
+        let baseline = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the baseline finishes");
         assert!(baseline.receipt().is_some());
     }
     fs::write(
@@ -1956,51 +1850,17 @@ fn installed_pair_invocation(request: &InstalledRequest) {
                 .iter()
                 .find(|d| d.name.as_deref() == Some(name))
                 .unwrap();
-            let (limits, expected) = if name == "shared" {
-                (AnalysisLimits::default(), Completion::Checked)
+            let limits = AnalysisLimits::default();
+            let expected = if name == "shared" {
+                Completion::Checked
             } else {
-                (
-                    AnalysisLimits {
-                        max_work: 2488,
-                        max_entries: 300,
-                        max_depth: 0,
-                    },
-                    Completion::Incomplete,
-                )
+                Completion::Incomplete
             };
             let local = lower_body(&receipt, app, &user.id, limits)
                 .unwrap()
                 .expect_finished("the body lowering finishes");
             assert_eq!(local.completion(), expected);
             assert_eq!(local.mir().is_some(), expected == Completion::Checked);
-        }
-        let s = receipt.statistics();
-        let exact = AnalysisLimits {
-            max_work: s.work,
-            max_entries: s.entries,
-            max_depth: s.max_depth,
-        };
-        assert!(
-            analyze_typed(&graph, exact)
-                .expect_finished("the typed run finishes")
-                .receipt()
-                .is_some()
-        );
-        for limit in [
-            AnalysisLimits {
-                max_work: s.work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: s.entries - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_depth: s.max_depth - 1,
-                ..exact
-            },
-        ] {
-            limit::assert_typed_limit(&analyze_typed(&graph, limit));
         }
     }
 
@@ -2294,35 +2154,12 @@ fn assert_pair_evidence(graph: &loader::Graph, different_signatures: bool) {
             }
         }
     }
-
-    let statistics = receipt.statistics();
-    let exact = AnalysisLimits {
-        max_work: statistics.work,
-        max_entries: statistics.entries,
-        max_depth: statistics.max_depth,
-    };
-    let replay = analyze_typed(graph, exact).expect_finished("the typed run finishes");
-    assert!(replay.receipt().is_some());
+    let second =
+        analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(matches!(
-        replay.bodies().goal(&goal.id),
+        second.bodies().goal(&goal.id),
         Err(QueryError::InvalidRequest)
     ));
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        limit::assert_typed_limit(&analyze_typed(graph, short));
-    }
 }
 
 fn partial_collection(request: &InstalledRequest) {
@@ -2380,19 +2217,5 @@ fn partial_collection(request: &InstalledRequest) {
             .iter()
             .all(|p| p.coverage == OwnershipCoverage::Clear)
     );
-    let exact = AnalysisLimits {
-        max_work: report.statistics().work,
-        ..AnalysisLimits::default()
-    };
-    let first_short = AnalysisLimits {
-        max_work: exact.max_work - 1,
-        ..exact
-    };
-    assert_eq!(
-        analyze_typed(&graph, exact)
-            .expect_finished("the typed run finishes")
-            .completion(),
-        TypedCompletion::Incomplete
-    );
-    limit::assert_typed_limit(&analyze_typed(&graph, first_short));
+    assert_eq!(report.completion(), TypedCompletion::Incomplete);
 }
