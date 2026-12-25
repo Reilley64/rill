@@ -6884,6 +6884,10 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
             );
             let plain = lower("skipPlainCarrier", default);
             assert_eq!(mir.blocks.len(), plain.mir().unwrap().blocks.len());
+            assert_eq!(
+                mir.slot_type_count(),
+                plain.mir().unwrap().slot_type_count()
+            );
             let invalid = lower("skipInvalid", default);
             let mir = invalid
                 .mir()
@@ -6924,6 +6928,10 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
                 .mir()
                 .expect("skip the deeper pipe without staging its input");
             assert_eq!(mir.blocks.len(), skipped.mir().unwrap().blocks.len());
+            assert_eq!(
+                mir.slot_type_count(),
+                skipped.mir().unwrap().slot_type_count()
+            );
             assert!(deep_skip.statistics().work > skipped.statistics().work);
             assert!(deep_skip.statistics().max_depth > skipped.statistics().max_depth);
             assert_eq!(calls_on_path(mir, []), [id("stage")]);
