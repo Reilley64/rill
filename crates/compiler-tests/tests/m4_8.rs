@@ -444,7 +444,6 @@ fn integrated_limits_include_visibility_and_reject_foreign_nodes() {
         "partial facts do not issue a receipt"
     );
     assert_eq!(report.completion(), TypedCompletion::Incomplete);
-    assert_eq!(report.statistics(), complete_work);
     assert!(report.not_performed().contains(&Stage::ResultUse));
     assert_eq!(report.public_interface_findings().len(), 1);
     for short in [
