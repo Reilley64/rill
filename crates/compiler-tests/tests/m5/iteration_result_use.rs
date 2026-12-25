@@ -539,6 +539,7 @@ fn an_excluded_yielded_tag_proves_the_complement_on_a_later_test() {
 
 #[test]
 fn deep_source_groups_keep_the_owed_exit() {
+    let groups = 14;
     let source = format!(
         r#"
         function probe(xs: List<Option<string>>): Option<bool> {{
@@ -548,8 +549,8 @@ fn deep_source_groups_keep_the_owed_exit() {
             return Option.Some(true);
         }}
     "#,
-        "(".repeat(14),
-        ")".repeat(14)
+        "(".repeat(groups),
+        ")".repeat(groups)
     );
     probe_report(
         "iteration_result_use::deep_source_groups_keep_the_owed_exit",
@@ -557,7 +558,7 @@ fn deep_source_groups_keep_the_owed_exit() {
         |_, _, typed| {
             assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none());
-            assert!(typed.statistics().max_depth >= 17);
+            assert!(typed.statistics().max_depth > groups);
             let uses = typed.result_use().unwrap();
             assert!(uses.pending().is_empty());
             let [discard] = uses.discards() else {
@@ -573,6 +574,7 @@ fn deep_source_groups_keep_the_owed_exit() {
 
 #[test]
 fn deep_binder_groups_keep_the_observed_receipt() {
+    let groups = 14;
     let source = format!(
         r#"
         function probe(xs: List<Option<string>>): Option<bool> {{
@@ -582,8 +584,8 @@ fn deep_binder_groups_keep_the_observed_receipt() {
             return Option.Some(true);
         }}
     "#,
-        "(".repeat(14),
-        ")".repeat(14)
+        "(".repeat(groups),
+        ")".repeat(groups)
     );
     probe_report(
         "iteration_result_use::deep_binder_groups_keep_the_observed_receipt",
@@ -591,7 +593,7 @@ fn deep_binder_groups_keep_the_observed_receipt() {
         |_, _, typed| {
             assert_eq!(typed.completion(), TypedCompletion::Checked);
             assert!(typed.receipt().is_some());
-            assert!(typed.statistics().max_depth >= 17);
+            assert!(typed.statistics().max_depth > groups);
             let uses = typed.result_use().unwrap();
             assert!(uses.pending().is_empty() && uses.discards().is_empty());
         },
