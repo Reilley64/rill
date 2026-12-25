@@ -304,19 +304,6 @@ fn heading_of(text: &str) -> &str {
     text.lines().next().expect("the printer prints a heading")
 }
 
-fn root_name_of(heading: &str) -> &str {
-    let heading = heading
-        .rsplit_once(", blocked at ")
-        .map_or(heading, |(name, _)| name);
-    heading.rsplit_once(' ').map_or(heading, |(name, word)| {
-        if matches!(word, "Checked" | "SourceRejected" | "Incomplete") {
-            name
-        } else {
-            heading
-        }
-    })
-}
-
 #[test]
 fn root_names_are_unique_and_hold_no_offset() {
     installed(
@@ -360,7 +347,7 @@ fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
                 for root in report.roots().iter().chain(report.active_disposers()) {
                     let text = print_root(graph, report, root);
                     let heading = heading_of(&text).to_string();
-                    let name = root_name_of(&heading).to_string();
+                    let name = snapshots::root_name_of(&heading).to_string();
                     assert!(
                         !name.contains('@'),
                         "{fixture} {mode}: the name {name} holds an offset"

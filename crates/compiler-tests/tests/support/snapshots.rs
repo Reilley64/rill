@@ -223,6 +223,35 @@ pub(crate) fn write_or_compare(
             "{name}: both the single and the split snapshot form exist"
         ));
     }
+    if !agree && single_exists && !split_exists {
+        let published = fs::read_to_string(&single)
+            .unwrap_or_else(|error| panic!("{}: {error}", single.display()));
+        let mut differ = false;
+        for (word, text) in [("normal", normal), ("test", test)] {
+            if text != published {
+                differ = true;
+                failures.push(format!(
+                    "{} differs from the emitted text for {word} mode:\n{}regenerate with `{BLESS_COMMAND}`",
+                    single.display(),
+                    unified_diff(
+                        &format!("{} (published)", single.display()),
+                        &format!("{} (emitted {word} mode)", single.display()),
+                        &published,
+                        text
+                    )
+                ));
+            }
+        }
+        if differ {
+            failures.push(format!(
+                "{name}: the two modes now differ; a bless writes {} and {} and removes {}",
+                split[0].display(),
+                split[1].display(),
+                single.display()
+            ));
+        }
+        return failures;
+    }
     for (path, want) in &wanted {
         match fs::read_to_string(path) {
             Ok(text) if text == *want => {}
@@ -302,10 +331,14 @@ pub(crate) fn check_snapshot_headings(text: &str, context: &str) -> Vec<String> 
     failures
 }
 
-fn root_name_of(heading: &str) -> &str {
+pub(crate) fn root_name_of(heading: &str) -> &str {
     let heading = heading
         .rsplit_once(", blocked at ")
         .map_or(heading, |(name, _)| name);
+    let heading = match heading.rfind(" (") {
+        Some(at) if heading.ends_with(')') => &heading[..at],
+        _ => heading,
+    };
     heading.rsplit_once(' ').map_or(heading, |(name, word)| {
         if matches!(word, "Checked" | "SourceRejected" | "Incomplete") {
             name
@@ -447,6 +480,24 @@ fn compare_fails_on_a_missing_file() {
 }
 
 #[test]
+fn compare_diffs_each_mode_against_a_stale_single_file_when_the_modes_differ() {
+    let dir = CaseDir(temp_case("stale-single-differ"));
+    fs::write(dir.join("prog.mir"), "a\nb\n").unwrap();
+    let failures = write_or_compare(&dir, "prog", "a\nb\n", "a\nX\n", false);
+    assert!(!failures.is_empty(), "the stale single passed the compare");
+    let joined = failures.join("\n");
+    assert!(joined.contains("test mode"), "{joined}");
+    assert!(
+        joined.contains("-b\n") && joined.contains("+X\n"),
+        "{joined}"
+    );
+    assert!(
+        joined.contains("prog.normal.mir") && joined.contains("prog.test.mir"),
+        "{joined}"
+    );
+}
+
+#[test]
 fn compare_fails_when_both_forms_are_present() {
     let dir = CaseDir(temp_case("both"));
     fs::write(dir.join("prog.mir"), "text\n").unwrap();
@@ -527,11 +578,14 @@ fn headings_must_be_unique_and_hold_no_offset() {
         "{}",
         failures[0]
     );
+    let ordinary = "main.rill#Function:bad SourceRejected (ordinary Checked)\nL1\n\nmain.rill#Function:bad Checked\nL2\n";
+    let failures = check_snapshot_headings(ordinary, "case");
+    assert_eq!(failures.len(), 1, "{failures:?}");
 }
 
 #[test]
 fn the_heading_check_ignores_the_completion_and_finding_lines() {
-    let text = "main.rill#Function:a Checked\nL1\n\ncompletion SourceRejected\nfinding R0200 site=main.rill x related=main.rill y\n";
+    let text = "main.rill#Function:a Checked\nL1\n\ncompletion SourceRejected@73\nfinding R0202 site=main.rill x related=main.rill y\n";
     assert!(check_snapshot_headings(text, "case").is_empty());
 }
 
