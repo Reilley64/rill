@@ -4,14 +4,10 @@ use compiler::analysis::conversions::{
     ConversionReport, LimitedConversions, LimitedPair, PairReport,
 };
 use compiler::analysis::generics::{GenericReport, LimitedGeneric};
-use compiler::analysis::ordinary::{
-    LimitedOrdinary, LimitedSelection, OrdinaryAnalysis, SelectionReport,
-};
+use compiler::analysis::ordinary::{LimitedOrdinary, OrdinaryAnalysis};
 use compiler::analysis::ownership::{GraphReport, LimitedBody, LimitedGraph, Report};
-use compiler::analysis::typed::{
-    LimitedTyped, TypedCompletion, TypedReceipt, TypedReport, analyze_typed,
-};
-use compiler::analysis::{AnalysisLimits, Run, Statistics};
+use compiler::analysis::typed::{LimitedTyped, TypedCompletion, TypedReceipt, TypedReport};
+use compiler::analysis::{Run, Statistics};
 use compiler::loader::Graph;
 use std::cell::Cell;
 use std::ffi::OsString;
@@ -161,67 +157,6 @@ impl<R: Measured, L: Measured> Measured for Run<R, L> {
     }
 }
 
-#[track_caller]
-pub(crate) fn assert_stats(
-    measured: &impl Measured,
-    pinned: Statistics,
-    context: impl std::fmt::Display,
-) {
-    if reporting() {
-        record(
-            "stats",
-            &context.to_string(),
-            Some(triple(pinned)),
-            measured.measured_triple(),
-            &measured.measured_completion(),
-        );
-        return;
-    }
-    assert_eq!(measured.measured_triple(), triple(pinned), "{context}");
-}
-
-#[track_caller]
-pub(crate) fn assert_triple(
-    measured: &impl Measured,
-    pinned: Triple,
-    context: impl std::fmt::Display,
-) {
-    if reporting() {
-        record(
-            "triple",
-            &context.to_string(),
-            Some(pinned),
-            measured.measured_triple(),
-            &measured.measured_completion(),
-        );
-        return;
-    }
-    assert_eq!(measured.measured_triple(), pinned, "{context}");
-}
-
-#[track_caller]
-pub(crate) fn measured<R: Measured>(
-    kind: &str,
-    context: &str,
-    limits: AnalysisLimits,
-    call: impl Fn(AnalysisLimits) -> R,
-) -> R {
-    if !reporting() {
-        return call(limits);
-    }
-    let full = call(AnalysisLimits::default());
-    let pinned = (limits.max_work, limits.max_entries, limits.max_depth);
-    let pins = limits.max_work != AnalysisLimits::default().max_work;
-    record(
-        kind,
-        context,
-        pins.then_some(pinned),
-        full.measured_triple(),
-        &full.measured_completion(),
-    );
-    full
-}
-
 pub(crate) fn header_finding(graph: &Graph, report: &OrdinaryAnalysis<'_>) -> bool {
     graph
         .modules()
@@ -255,60 +190,6 @@ pub(crate) fn conversion_header_finding(graph: &Graph, report: &ConversionReport
                 .unwrap()
                 .is_some_and(|header| header.type_metadata().findings().next().is_some())
         })
-}
-
-#[track_caller]
-pub(crate) fn assert_typed_limits_below(graph: &Graph, full: &TypedReport<'_>) {
-    let stats = full.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    assert_eq!(
-        analyze_typed(graph, exact)
-            .expect_finished("the exact cap finishes")
-            .statistics(),
-        stats,
-        "the exact cap replays the run"
-    );
-    let work = (0..64)
-        .map(|step| stats.work * step / 64)
-        .chain(stats.work.saturating_sub(64)..stats.work);
-    for max_work in work {
-        assert_typed_limit_uses(
-            graph,
-            &analyze_typed(graph, AnalysisLimits { max_work, ..exact }),
-        );
-    }
-    assert_typed_limit_uses(
-        graph,
-        &analyze_typed(
-            graph,
-            AnalysisLimits {
-                max_entries: exact.max_entries - 1,
-                ..exact
-            },
-        ),
-    );
-    assert_typed_limit_uses(
-        graph,
-        &analyze_typed(
-            graph,
-            AnalysisLimits {
-                max_depth: exact.max_depth - 1,
-                ..exact
-            },
-        ),
-    );
-}
-
-#[track_caller]
-pub(crate) fn assert_typed_limit_uses(
-    _graph: &Graph,
-    run: &Run<TypedReport<'_>, LimitedTyped<'_>>,
-) {
-    assert_typed_limit(run);
 }
 
 #[track_caller]
@@ -395,43 +276,12 @@ pub(crate) fn assert_ordinary_limit(
 }
 
 #[track_caller]
-pub(crate) fn assert_conversion_limit(
-    _graph: &Graph,
-    run: &Run<ConversionReport<'_, '_>, LimitedConversions>,
-) {
-    let Run::ResourceLimit(limited) = run else {
-        panic!("the run did not stop at its limit: {run:?}");
-    };
-    record(
-        "conversion-limit",
-        "",
-        None,
-        triple(limited.statistics()),
-        "ResourceLimit",
-    );
-}
-
-#[track_caller]
 pub(crate) fn assert_pair_limit(run: &Run<PairReport<'_>, LimitedPair<'_>>) {
     let Run::ResourceLimit(limited) = run else {
         panic!("the run did not stop at its limit: {run:?}");
     };
     record(
         "pair-limit",
-        "",
-        None,
-        triple(limited.statistics()),
-        "ResourceLimit",
-    );
-}
-
-#[track_caller]
-pub(crate) fn assert_selection_limit(run: &Run<SelectionReport<'_>, LimitedSelection<'_>>) {
-    let Run::ResourceLimit(limited) = run else {
-        panic!("the run did not stop at its limit: {run:?}");
-    };
-    record(
-        "selection-limit",
         "",
         None,
         triple(limited.statistics()),
