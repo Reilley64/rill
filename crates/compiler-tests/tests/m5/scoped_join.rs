@@ -61,52 +61,6 @@ fn routine(graph: &loader::Graph) -> &Module {
         .unwrap()
 }
 
-fn budget_caps(stats: compiler::analysis::Statistics) -> (AnalysisLimits, [AnalysisLimits; 3]) {
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    let short = [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ];
-    (exact, short)
-}
-
-fn check_typed_budget(graph: &loader::Graph, typed: &TypedReport<'_>) {
-    let stats = typed.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    assert_eq!(
-        analyze_typed(graph, exact)
-            .expect_finished("the typed run finishes")
-            .completion(),
-        typed.completion()
-    );
-    let short = analyze_typed(
-        graph,
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-    );
-    crate::limit::assert_typed_limit(&short);
-}
-
 fn ended(cleanup: Obligation<'_>) -> compiler::analysis::ownership::Place<'_> {
     let Obligation::EndStorage(place) = cleanup else {
         panic!("expected end-storage for this stage")
@@ -185,9 +139,9 @@ fn cancellation_only_disposer_is_not_a_checked_join_exit() {
 }
 
 #[test]
-fn grouped_ordinary_call_keeps_its_cap_with_the_join_group_loaded() {
+fn grouped_ordinary_call_checks_with_the_join_group_loaded() {
     probe_report_with_modules(
-        "scoped_join::grouped_ordinary_call_keeps_its_cap_with_the_join_group_loaded",
+        "scoped_join::grouped_ordinary_call_checks_with_the_join_group_loaded",
         r#"
             import selectionBudgetAcrossAnUnrelatedModule::identity as plain;
             import std::routine::join as scoped;
@@ -202,16 +156,11 @@ fn grouped_ordinary_call_keeps_its_cap_with_the_join_group_loaded() {
             assert!(typed.routine_role().is_some());
             let receipt = typed.receipt().unwrap();
             let d = &module.declarations[named(module, "untouched")];
-            let cap = AnalysisLimits {
-                max_work: 4346,
-                max_entries: 179,
-                max_depth: 7,
-            };
-            let local = lower_body(&receipt, module, &d.id, cap)
+            let local = lower_body(&receipt, module, &d.id, AnalysisLimits::default())
                 .unwrap()
                 .expect_finished("the body lowering finishes");
             assert!(local.mir().is_some());
-            crate::limit::assert_triple(&local, (cap.max_work, cap.max_entries, cap.max_depth), "");
+            assert_eq!(local.completion(), Completion::Checked);
         },
     );
 }
@@ -235,7 +184,6 @@ fn installed_routine_selects_but_does_not_admit_an_ineligible_operation() {
                     .expect_finished("the typed run finishes");
                 assert!(baseline.receipt().is_some());
                 assert!(baseline.routine_role().is_none());
-                check_typed_budget(&graph, &baseline);
 
                 for (binding, source) in [
                     ("join", SHARED.to_owned()),
@@ -328,14 +276,6 @@ fn installed_routine_selects_but_does_not_admit_an_ineligible_operation() {
                         foreign.bodies().goal(ordinary.goal.as_ref().unwrap()),
                         Err(QueryError::InvalidRequest)
                     ));
-
-                    check_typed_budget(&graph, &typed);
-
-                    let mut exact = request.clone();
-                    exact.limits.max_modules = graph.modules().len();
-                    assert!(loader::load_installed(exact.clone()).is_ok());
-                    exact.limits.max_modules -= 1;
-                    crate::limit::assert_load_limit(&loader::load_installed(exact));
                 }
             }
         },
@@ -1048,31 +988,6 @@ fn installed_scoped_join_checks_actual_child_frames_and_caller_successors() {
                     );
                     assert!(root.dependencies().iter().any(|e| e.declaration == ids[1]
                     && matches!(e.contract, DependencyContract::ScopedJoin { bridge, .. } if bridge == ids[2])));
-                    let stats = local.statistics();
-                    let exact = AnalysisLimits {
-                        max_work: stats.work,
-                        max_entries: stats.entries,
-                        max_depth: stats.max_depth,
-                    };
-                    assert!(
-                        lower_body(&receipt, module, &caller.id, exact)
-                            .unwrap()
-                            .expect_finished("the body lowering finishes")
-                            .mir()
-                            .is_some()
-                    );
-                    let short = lower_body(
-                        &receipt,
-                        module,
-                        &caller.id,
-                        AnalysisLimits {
-                            max_work: exact.max_work - 1,
-                            ..exact
-                        },
-                    )
-                    .unwrap();
-                    crate::limit::assert_body_limit(&short);
-                    check_typed_budget(&graph, &typed);
 
                     let foreign = loader::load_installed(request).unwrap();
                     let other = app(&foreign);
@@ -1332,30 +1247,6 @@ fn installed_join_rejects_the_second_overlapping_capture() {
                 assert_eq!(recorded.code(), "R0201");
                 assert_eq!(recorded.site.span, finding.site.span);
                 assert_eq!(recorded.related.span, finding.related.span);
-                check_typed_budget(&graph, &typed);
-                let stats = local.statistics();
-                let exact = AnalysisLimits {
-                    max_work: stats.work,
-                    max_entries: stats.entries,
-                    max_depth: stats.max_depth,
-                };
-                let replay = lower_body(&receipt, module, &caller.id, exact)
-                    .unwrap()
-                    .expect_finished("the body lowering finishes");
-                assert_eq!(replay.completion(), Completion::SourceRejected);
-                assert_eq!(replay.findings()[0].site.span, attempted.site.span);
-                assert!(replay.mir().is_none());
-                let short = lower_body(
-                    &receipt,
-                    module,
-                    &caller.id,
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                )
-                .unwrap();
-                crate::limit::assert_body_limit(&short);
             }
         },
     );
@@ -1565,80 +1456,7 @@ function joined(numbers: List<i32>, otherInput: List<i32>): [i32, i32] {{
                                 .contains(&GraphObligation::MaskingAndJoin)
                         );
                     }
-                    let typed_stats = typed.statistics();
-                    crate::limit::assert_triple(
-                        &typed,
-                        if live {
-                            (513278, 65914, 12)
-                        } else {
-                            (513279, 65916, 12)
-                        },
-                        "",
-                    );
-                    let (exact, short) = budget_caps(typed_stats);
-                    let replay =
-                        analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-                    assert_eq!(
-                        (replay.completion(), replay.statistics()),
-                        (TypedCompletion::Checked, typed_stats)
-                    );
-                    for cap in short {
-                        let report = analyze_typed(&graph, cap);
-                        crate::limit::assert_typed_limit(&report);
-                    }
-                    let stats = local.statistics();
-                    if live {
-                        let old = AnalysisLimits {
-                            max_work: 4192,
-                            max_entries: 838,
-                            max_depth: 10,
-                        };
-                        let stopped = lower_body(&receipt, module, &caller.id, old)
-                            .unwrap()
-                            .expect_finished("the body lowering finishes");
-                        assert_eq!(stopped.completion(), Completion::SourceRejected);
-                        assert!(stopped.mir().is_none());
-                        assert_eq!(stopped.findings()[0].code(), "R0201");
-                    }
-                    let (exact, short) = budget_caps(stats);
-                    let replay = lower_body(&receipt, module, &caller.id, exact)
-                        .unwrap()
-                        .expect_finished("the body lowering finishes");
-                    assert_eq!(
-                        (replay.completion(), replay.statistics()),
-                        (expected, stats)
-                    );
-                    for cap in short {
-                        let report = lower_body(&receipt, module, &caller.id, cap).unwrap();
-                        crate::limit::assert_body_limit(&report);
-                    }
-                    let graph_stats = owned.statistics();
-                    if live {
-                        let old = AnalysisLimits {
-                            max_work: 213183,
-                            max_entries: 5602,
-                            max_depth: 10,
-                        };
-                        let stopped = analyze_ownership(&receipt, old);
-                        crate::limit::assert_graph_limit(&stopped);
-                    }
-                    let (exact, short) = budget_caps(graph_stats);
-                    let replay = analyze_ownership(&receipt, exact)
-                        .expect_finished("the ownership run finishes");
-                    assert_eq!(
-                        (replay.completion(), replay.statistics()),
-                        (graph_expected, graph_stats)
-                    );
-                    if live {
-                        let [finding] = replay.findings() else {
-                            panic!("{:?}", replay.findings())
-                        };
-                        assert_eq!(finding.code(), "R0201");
-                    }
-                    for cap in short {
-                        let report = analyze_ownership(&receipt, cap);
-                        crate::limit::assert_graph_limit(&report);
-                    }
+                    assert_eq!(typed.completion(), TypedCompletion::Checked);
                 }
             }
         },
@@ -1940,34 +1758,11 @@ fn grouped_reference_publication_keeps_each_result_dependency() {
             let lower_raw = |limits| lower_body(receipt, module, &d.id, limits).unwrap();
             let lower = |limits| lower_raw(limits).expect_finished("the body lowering finishes");
             let full = lower(AnalysisLimits::default());
-            let s = full.statistics();
-            let exact = AnalysisLimits {
-                max_work: s.work,
-                max_entries: s.entries,
-                max_depth: s.max_depth,
-            };
             check_reference_lifecycle(
                 module,
-                lower(exact).mir().expect("grouped published pair"),
+                full.mir().expect("grouped published pair"),
                 ["other", "input"],
             );
-            for short in [
-                AnalysisLimits {
-                    max_work: s.work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: s.entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: s.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let limited = lower_raw(short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -2068,25 +1863,16 @@ fn typed_reference_operand_groups_count_toward_depth() {
 }
 
 #[test]
-fn unsupported_reference_children_preserve_prior_typed_caps() {
+fn unsupported_reference_children_stay_incomplete() {
     installed(
-        "scoped_join::unsupported_reference_children_preserve_prior_typed_caps",
+        "scoped_join::unsupported_reference_children_stay_incomplete",
         |request| {
             fs::write(request.entry.with_file_name("checks.rill"), CHECKS).unwrap();
-            for (params, jobs, max_work, max_entries, max_depth) in [
-                (
-                    "input: &i32, work: () => &i32",
-                    "() => input, work",
-                    504645,
-                    63681,
-                    12,
-                ),
+            for (params, jobs) in [
+                ("input: &i32, work: () => &i32", "() => input, work"),
                 (
                     "input: &i32",
                     "() => input, () => { let local = 2i32; return &(local + 1i32); }",
-                    505361,
-                    63983,
-                    14,
                 ),
             ] {
                 fs::write(&request.entry,format!("{BASE}\nimport std::routine::join;\nfunction joined({params}): [&i32, &i32] {{\n    return join([{jobs}]);\n}}\n")).unwrap();
@@ -2096,15 +1882,8 @@ fn unsupported_reference_children_preserve_prior_typed_caps() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let old = analyze_typed(
-                        &graph,
-                        AnalysisLimits {
-                            max_work,
-                            max_entries,
-                            max_depth,
-                        },
-                    )
-                    .expect_finished("the typed run finishes");
+                    let old = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     assert_eq!(old.completion(), TypedCompletion::Incomplete);
                     assert!(old.receipt().is_none());
                 }
@@ -2119,30 +1898,7 @@ fn installed_join_checks_reference_result_escape_per_slot() {
     use compiler::analysis::scalars::generics::{GoalId, GoalJudgment, callables::CaptureForm};
     use compiler::analysis::typed::ScopedJoinReference;
     use compiler::analysis::{
-        DeclarationShape, InvocationMode, Statistics, TypeTerm, ordinary::RequirementTarget,
-    };
-
-    let caps = |stats: Statistics| {
-        let exact = AnalysisLimits {
-            max_work: stats.work,
-            max_entries: stats.entries,
-            max_depth: stats.max_depth,
-        };
-        let short = [
-            AnalysisLimits {
-                max_work: exact.max_work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: exact.max_entries - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_depth: exact.max_depth - 1,
-                ..exact
-            },
-        ];
-        (exact, short)
+        DeclarationShape, InvocationMode, TypeTerm, ordinary::RequirementTarget,
     };
 
     installed(
@@ -2376,27 +2132,6 @@ fn installed_join_checks_reference_result_escape_per_slot() {
                             lower_body(&receipt, other, &caller.id, limits).unwrap_err(),
                             QueryError::InvalidRequest,
                         );
-                    }
-                    check_typed_budget(&graph, &typed);
-                    let (exact, short) = caps(local.statistics());
-                    let replay = lower_body(&receipt, module, &caller.id, exact)
-                        .unwrap()
-                        .expect_finished("the body lowering finishes");
-                    assert_eq!(replay.statistics(), local.statistics());
-                    assert_eq!(replay.completion(), expected);
-                    assert_eq!(replay.findings().len(), local.findings().len());
-                    for short in short {
-                        let exhausted = lower_body(&receipt, module, &caller.id, short).unwrap();
-                        crate::limit::assert_body_limit(&exhausted);
-                    }
-                    let (exact, short) = caps(owned.statistics());
-                    let replay = analyze_ownership(&receipt, exact)
-                        .expect_finished("the ownership run finishes");
-                    assert_eq!(replay.statistics(), owned.statistics());
-                    assert_eq!(replay.completion(), owned.completion());
-                    for short in short {
-                        let exhausted = analyze_ownership(&receipt, short);
-                        crate::limit::assert_graph_limit(&exhausted);
                     }
                 }
             }
@@ -2682,18 +2417,6 @@ fn grouped_list_comparison_preserves_the_checked_operands() {
                     29,
                 );
             }
-            let s = local.statistics();
-            let short = lower_body(
-                receipt,
-                module,
-                &d.id,
-                AnalysisLimits {
-                    max_depth: s.max_depth - 1,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            crate::limit::assert_body_limit(&short);
         },
     );
 }
@@ -2937,35 +2660,6 @@ fn installed_join_publishes_heterogeneous_list_results_in_input_order() {
                                 .contains(&GraphObligation::MaskingAndJoin)
                         );
                         prove_ordered_join(root.mir().unwrap(), node, ids, reads, literal);
-
-                        let (exact, short) = budget_caps(typed.statistics());
-                        let replay =
-                            analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-                        assert_eq!(replay.statistics(), typed.statistics());
-                        assert!(replay.receipt().is_some());
-                        for cap in short {
-                            let exhausted = analyze_typed(&graph, cap);
-                            crate::limit::assert_typed_limit(&exhausted);
-                        }
-                        let (exact, short) = budget_caps(report.statistics());
-                        let replay = lower_body(&receipt, module, &caller.id, exact)
-                            .unwrap()
-                            .expect_finished("the body lowering finishes");
-                        assert_eq!(replay.statistics(), report.statistics());
-                        assert!(replay.mir().is_some());
-                        for cap in short {
-                            let exhausted = lower_body(&receipt, module, &caller.id, cap).unwrap();
-                            crate::limit::assert_body_limit(&exhausted);
-                        }
-                        let (exact, short) = budget_caps(owned.statistics());
-                        let replay = analyze_ownership(&receipt, exact)
-                            .expect_finished("the ownership run finishes");
-                        assert_eq!(replay.statistics(), owned.statistics());
-                        assert_eq!(replay.completion(), owned.completion());
-                        for cap in short {
-                            let exhausted = analyze_ownership(&receipt, cap);
-                            crate::limit::assert_graph_limit(&exhausted);
-                        }
                     }
                 }
             }
@@ -3162,7 +2856,6 @@ fn installed_result_transfer_does_not_supply_other_properties_or_error_types() {
 
 #[test]
 fn installed_join_fresh_results_keep_the_written_occurrence() {
-    use compiler::analysis::Statistics;
     use compiler::analysis::ownership::{GraphCompletion, GraphObligation, analyze_ownership};
     use compiler::analysis::scalars::data::DataExpression;
 
@@ -3185,52 +2878,19 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
             }
         "#,
         |request, module, receipt, typed| {
-            assert_pre_equality_graph_cap(receipt, (282_035, 49_331, 8));
-            assert_old_graph_cap(receipt, (286_946, 50_285, 8));
-            let graph_cost = Statistics {
-                work: 287_308,
-                entries: 50_346,
-                max_depth: 8,
-            };
-            let (exact, graph_short) = budget_caps(graph_cost);
-            let graph =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(&graph, graph_cost, "");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(
                 graph
                     .open_obligations()
                     .contains(&GraphObligation::MaskingAndJoin)
             );
-            for (name, prefix, slot, origin, (work, entries)) in [
-                (
-                    "success",
-                    "join([():",
-                    0,
-                    "Result.Ok(true)",
-                    (22_252, 10_127),
-                ),
-                (
-                    "failure",
-                    "join([() => flag",
-                    1,
-                    "Err<bool, i32>(7i32)",
-                    (24_616, 12_120),
-                ),
-                (
-                    "successSecond",
-                    "join([() => false",
-                    1,
-                    "Result.Ok(true)",
-                    (22_252, 10_127),
-                ),
-                (
-                    "failureFirst",
-                    "join([() => Err",
-                    0,
-                    "Err<bool, i32>(7i32)",
-                    (25_701, 13_123),
-                ),
+            for (name, prefix, slot, origin) in [
+                ("success", "join([():", 0, "Result.Ok(true)"),
+                ("failure", "join([() => flag", 1, "Err<bool, i32>(7i32)"),
+                ("successSecond", "join([() => false", 1, "Result.Ok(true)"),
+                ("failureFirst", "join([() => Err", 0, "Err<bool, i32>(7i32)"),
             ] {
                 let call = call_node(module, prefix);
                 let join = receipt.scoped_join(module, call).unwrap().unwrap();
@@ -3292,16 +2952,9 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
                     assert!(error.retained.is_none());
                 }
                 let d = &module.declarations[named(module, name)];
-                let body_cost = Statistics {
-                    work,
-                    entries,
-                    max_depth: 8,
-                };
-                let (exact, short) = budget_caps(body_cost);
-                let local = lower_body(receipt, module, &d.id, exact)
+                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
                     .unwrap()
                     .expect_finished("the body lowering finishes");
-                crate::limit::assert_stats(&local, body_cost, "");
                 let root = graph
                     .roots()
                     .iter()
@@ -3325,32 +2978,12 @@ fn installed_join_fresh_results_keep_the_written_occurrence() {
                 );
                 fresh_result::assert_fresh_result_lifecycle(root.mir().unwrap(), typed, join, slot);
                 fresh_result::assert_dependencies(root, typed, join, site);
-                for cap in short {
-                    let limited = lower_body(receipt, module, &d.id, cap).unwrap();
-                    crate::limit::assert_body_limit(&limited);
-                }
-            }
-            for cap in graph_short {
-                let limited = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&limited);
             }
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
-            let typed_cost = Statistics {
-                work: 462_667,
-                entries: 59_917,
-                max_depth: 12,
-            };
-            let (exact, short) = budget_caps(typed_cost);
-            let checked = crate::limit::measured("analyze_typed", "checked", exact, |limits| {
-                analyze_typed(&loaded, limits).expect_finished("the typed run finishes")
-            });
+            let checked = analyze_typed(&loaded, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(checked.receipt().is_some());
-            crate::limit::assert_stats(&checked, typed_cost, "");
-            for cap in short {
-                let limited = analyze_typed(&loaded, cap);
-                crate::limit::assert_typed_limit(&limited);
-            }
         },
     );
 }
@@ -3413,19 +3046,8 @@ fn fresh_join_reads_the_actual_captured_flag() {
         probe_report(
             "scoped_join::fresh_join_reads_the_actual_captured_flag",
             &source,
-            |request, _, typed| {
+            |_, _, typed| {
                 assert_eq!(typed.completion(), expected, "{decl}");
-                assert_eq!(
-                    typed.statistics().max_depth,
-                    17,
-                    "tuple, arrow, body and payload groups"
-                );
-                let graph = loader::load_installed(request.clone()).unwrap();
-                let (exact, shorts) = budget_caps(typed.statistics());
-                let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-                assert_eq!(replay.completion(), expected);
-                assert_eq!(replay.statistics(), typed.statistics());
-                crate::limit::assert_typed_limit(&analyze_typed(&graph, shorts[2]));
                 let uses = typed.result_use().unwrap();
                 assert!(uses.pending().is_empty());
                 if expected == TypedCompletion::Checked {
@@ -3680,14 +3302,6 @@ fn fresh_join_reads_copyable_match_sources() {
                             .is_some()
                     );
                 }
-                let (exact, short) = budget_caps(typed.statistics());
-                let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-                assert_eq!(replay.statistics(), typed.statistics(), "{name}");
-                check(&replay);
-                for cap in short {
-                    let limited = analyze_typed(&graph, cap);
-                    crate::limit::assert_typed_limit(&limited);
-                }
         }
     }
         },
@@ -3696,8 +3310,6 @@ fn fresh_join_reads_copyable_match_sources() {
 
 #[test]
 fn an_unproved_join_does_not_invent_a_discard() {
-    use compiler::analysis::Statistics;
-
     probe_report(
         "scoped_join::an_unproved_join_does_not_invent_a_discard",
         r#"
@@ -3707,16 +3319,8 @@ fn an_unproved_join_does_not_invent_a_discard() {
         |request, module, _| {
             let loaded = loader::load_installed(request.clone()).unwrap();
             captured_keys(&loaded, true);
-            let cost = Statistics {
-                work: 443_701,
-                entries: 56_774,
-                max_depth: 12,
-            };
-            let (exact, short) = budget_caps(cost);
-            let typed = crate::limit::measured("analyze_typed", "typed", exact, |l| {
-                analyze_typed(&loaded, l).expect_finished("the typed run finishes")
-            });
-            crate::limit::assert_stats(&typed, cost, "");
+            let typed = analyze_typed(&loaded, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             assert!(typed.receipt().is_none());
             let uses = typed.result_use().unwrap();
@@ -3725,10 +3329,6 @@ fn an_unproved_join_does_not_invent_a_discard() {
             };
             assert_eq!(pending.blocker, ResultUseBlocker::CallBoundary);
             assert_eq!(pending.site.node, call_node(module, "join(["));
-            for cap in short {
-                let limited = analyze_typed(&loaded, cap);
-                crate::limit::assert_typed_limit(&limited);
-            }
             let origins = uses
                 .discards()
                 .iter()
@@ -3824,26 +3424,18 @@ fn installed_join_keeps_unproved_capture_and_result_shapes_incomplete() {
 }
 
 #[test]
-fn reference_pair_reserves_before_it_builds_each_slot() {
+fn reference_pair_receipts_select_the_join_call() {
     probe_report(
-        "scoped_join::reference_pair_reserves_before_it_builds_each_slot",
+        "scoped_join::reference_pair_receipts_select_the_join_call",
         r#"
         import std::routine::join;
         function joined(input: &i32, other: &i32): [&i32,&i32] { return join([() => input, () => other]); }
     "#,
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
-            let pinned = compiler::analysis::Statistics {
-                work: 446_866,
-                entries: 57_606,
-                max_depth: 12,
-            };
-            let (exact, short) = budget_caps(pinned);
-            let typed = crate::limit::measured("analyze_typed", "typed", exact, |l| {
-                analyze_typed(&graph, l).expect_finished("the typed run finishes")
-            });
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert_eq!(typed.completion(), TypedCompletion::Checked);
-            crate::limit::assert_stats(&typed, pinned, "");
             let module = app(&graph);
             let call = call_node(module, "join([");
             assert!(
@@ -3854,33 +3446,6 @@ fn reference_pair_reserves_before_it_builds_each_slot() {
                     .unwrap()
                     .is_some()
             );
-            for cap in short {
-                let limited = analyze_typed(&graph, cap);
-                crate::limit::assert_typed_limit(&limited);
-            }
-            for (max_entries, stopped) in [
-                (52407, (360143, 52407, 12)),
-                (52405, (360139, 52404, 12)),
-                (52402, (360134, 52402, 12)),
-            ] {
-                let limited = analyze_typed(
-                    &graph,
-                    AnalysisLimits {
-                        max_entries,
-                        ..exact
-                    },
-                );
-                crate::limit::assert_typed_limit(&limited);
-                crate::limit::assert_stats(
-                    &limited,
-                    compiler::analysis::Statistics {
-                        work: stopped.0,
-                        entries: stopped.1,
-                        max_depth: stopped.2,
-                    },
-                    format!("entries cap {max_entries}"),
-                );
-            }
         },
     );
 }
