@@ -938,13 +938,15 @@ impl<'g, 'a> Printer<'g, 'a> {
             remainder,
         } = deferred;
         let disposer_labels = self.disposer_labels(implementation);
+        let disposer_mir = self.disposer_mir(implementation);
         let operand_text = self.place_ref(operand);
         let remainder_text = self.place_ref(remainder);
+        let call_text = self.deferred_block_ref(&disposer_labels, disposer_mir, *call);
+        let resume_text = self.deferred_block_ref(&disposer_labels, disposer_mir, *resume);
+        let defer_fields_text =
+            self.deferred_block_ref(&disposer_labels, disposer_mir, *defer_fields);
         let line = format!(
-            "deferred call={} resume={} defer fields={} operand={operand_text} remainder={remainder_text}",
-            ref_or_unresolved(&disposer_labels, *call),
-            ref_or_unresolved(&disposer_labels, *resume),
-            ref_or_unresolved(&disposer_labels, *defer_fields),
+            "deferred call={call_text} resume={resume_text} defer fields={defer_fields_text} operand={operand_text} remainder={remainder_text}",
         );
         self.push(indent + 2, line);
         if !installed_cleanup.is_empty() {
@@ -965,12 +967,44 @@ impl<'g, 'a> Printer<'g, 'a> {
             .map(Self::labels_of)
             .unwrap_or_default()
     }
-}
 
-fn ref_or_unresolved(labels: &[Section], block: usize) -> String {
-    match labels.get(block) {
-        Some(section) => section.section.clone(),
-        None => "unresolved".to_string(),
+    fn disposer_mir(&self, implementation: &DeclarationId) -> Option<&'a Mir<'g>> {
+        self.report
+            .active_disposers()
+            .iter()
+            .find(|root| matches!(root.owner(), BodyOwner::Declaration(id) if id == implementation))
+            .and_then(|root| root.ordinary_mir())
+    }
+
+    fn block_operation_summary(&self, mir: &Mir<'g>, block: usize) -> String {
+        mir.blocks
+            .get(block)
+            .map(|b| {
+                format!("{:#?}", b.operation)
+                    .lines()
+                    .next()
+                    .unwrap_or("?")
+                    .to_string()
+            })
+            .unwrap_or_else(|| format!("block-{block}"))
+    }
+
+    fn deferred_block_ref(
+        &self,
+        labels: &[Section],
+        mir: Option<&Mir<'g>>,
+        block: usize,
+    ) -> String {
+        let label = match labels.get(block) {
+            Some(section) => section.section.clone(),
+            None => return format!("block-{block}"),
+        };
+        if let Some(mir) = mir {
+            let op_summary = self.block_operation_summary(mir, block);
+            format!("{label} {op_summary}")
+        } else {
+            label
+        }
     }
 }
 
