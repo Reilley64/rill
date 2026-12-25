@@ -690,3 +690,45 @@ fn a_long_source_text_stays_one_whole_line() {
         },
     );
 }
+
+#[test]
+fn a_rejected_judgment_names_the_function_its_finding_is_in() {
+    installed(
+        "mir_printer::a_rejected_judgment_names_the_function_its_finding_is_in",
+        |request| {
+            stage_fixture(&request, "foreign-rc");
+            let text = print_installed(request.clone());
+            for judgment in [
+                "enabled frame rejected finding R0202 in left.rill#Function:unsafeBody",
+                "selected call rejected finding R0202 in left.rill#Function:unsafeBody",
+                "forwarded call rejected finding R0202 in left.rill#Function:unsafeBody",
+            ] {
+                assert!(
+                    text.contains(judgment),
+                    "the rejected judgment names its function: {judgment}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn a_rejected_root_without_mir_names_its_findings_or_what_rejects_it() {
+    installed(
+        "mir_printer::a_rejected_root_without_mir_names_its_findings_or_what_rejects_it",
+        |request| {
+            stage_fixture(&request, "competing");
+            let text = print_installed(request.clone());
+            for heading in [
+                "main.rill#Function:joined SourceRejected\nfinding R0201 site=main.rill &mut numbers related=main.rill &numbers\n",
+                "main.rill#Function:joinedOrder SourceRejected\nrejected through main.rill#Function:joined\n",
+                "main.rill#Expectation:expect joinedOrder(); SourceRejected\nrejected through main.rill#Function:joinedOrder\n",
+            ] {
+                assert!(
+                    text.contains(heading),
+                    "the rejected root says why it is rejected: {heading}"
+                );
+            }
+        },
+    );
+}

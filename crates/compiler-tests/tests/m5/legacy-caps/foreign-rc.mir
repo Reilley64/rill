@@ -39,7 +39,7 @@ slot enter : bool
 slot flag : bool
 slot <input> : &bool
 slot <&flag> : &bool
-enabled frame rejected finding R0202
+enabled frame rejected finding R0202 in left.rill#Function:unsafeBody
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
@@ -72,7 +72,7 @@ slot <&mut slot> : &mut &bool
 slot <&input> : &bool
 slot <enter> : bool
 enabled frame unresolved
-selected call rejected finding R0202
+selected call rejected finding R0202 in left.rill#Function:unsafeBody
 forwarded call unresolved
 replacement unresolved
 dependency OrdinaryCall left.rill#Function:unsafeBody at left.rill unsafeBody(&mut slot, &input, enter)
@@ -101,7 +101,7 @@ slot <unsafeMiddle(enter)> : void
 slot <enter> : bool
 enabled frame unresolved
 selected call unresolved
-forwarded call rejected finding R0202
+forwarded call rejected finding R0202 in left.rill#Function:unsafeBody
 replacement unresolved
 dependency OrdinaryCall left.rill#Function:bad at main.rill unsafeMiddle(enter)
 

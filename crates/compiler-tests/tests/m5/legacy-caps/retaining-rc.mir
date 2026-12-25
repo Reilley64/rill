@@ -322,7 +322,7 @@ slot enter : bool
 slot flag : bool
 slot <input> : &bool
 slot <&flag> : &bool
-enabled frame rejected finding R0202
+enabled frame rejected finding R0202 in main.rill#Function:unsafeBody
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
@@ -355,7 +355,7 @@ slot <&mut slot> : &mut &bool
 slot <&input> : &bool
 slot <enter> : bool
 enabled frame unresolved
-selected call rejected finding R0202
+selected call rejected finding R0202 in main.rill#Function:unsafeBody
 forwarded call unresolved
 replacement unresolved
 dependency OrdinaryCall main.rill#Function:unsafeBody at main.rill unsafeBody(&mut slot, &input, enter)
@@ -375,7 +375,7 @@ slot <bad(enter)> : void
 slot <enter> : bool
 enabled frame unresolved
 selected call unresolved
-forwarded call rejected finding R0202
+forwarded call rejected finding R0202 in main.rill#Function:unsafeBody
 replacement unresolved
 dependency OrdinaryCall main.rill#Function:bad at main.rill bad(enter)
 
@@ -831,7 +831,7 @@ slot flag : bool
 slot <leaf()> : void
 slot <input> : &bool
 slot <&flag> : &bool
-enabled frame rejected finding R0202
+enabled frame rejected finding R0202 in main.rill#Function:unsafeWithNested
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
@@ -919,7 +919,7 @@ slot <nonempty()> : void
 slot <input> : &bool
 slot <leaf()> : void
 slot <&flag> : &bool
-enabled frame rejected finding R0202
+enabled frame rejected finding R0202 in main.rill#Function:badCall
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
@@ -974,7 +974,7 @@ slot <flag> : bool
 slot <input> : &bool
 slot <nonempty()> : void
 slot <&flag> : &bool
-enabled frame rejected finding R0202
+enabled frame rejected finding R0202 in main.rill#Function:badLoop
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
@@ -1046,7 +1046,7 @@ slot flag : bool
 slot <input>#2 : &bool
 slot <input> : &bool
 slot <&flag> : &bool
-enabled frame rejected finding R0202
+enabled frame rejected finding R0202 in main.rill#Function:repairInElse
 selected call unresolved
 forwarded call unresolved
 replacement unresolved

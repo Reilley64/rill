@@ -439,6 +439,14 @@ impl<'g, 'a> Printer<'g, 'a> {
         format!("{}#{}", self.module_tag(key), self.declaration_name(key, id))
     }
 
+    fn finding_function(&self, finding: &Finding<'_>) -> String {
+        let module = self.module(finding.site.module);
+        match Self::place_owner(module, finding.site.node) {
+            Some(id) => self.decl_static(finding.site.module, &id),
+            None => format!("{}#Startup", self.module_tag(finding.site.module)),
+        }
+    }
+
     fn finish(self) -> String {
         let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for (index, token) in self.tokens.iter().enumerate() {
@@ -2551,13 +2559,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("enabled frame rejected finding {code}");
+                let line = format!(
+                    "enabled frame rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }
@@ -2577,13 +2588,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("{name} rejected finding {code}");
+                let line = format!(
+                    "{name} rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }
@@ -2643,13 +2657,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("forwarded call rejected finding {code}");
+                let line = format!(
+                    "forwarded call rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }
@@ -2703,13 +2720,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("replacement rejected finding {code}");
+                let line = format!(
+                    "replacement rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }

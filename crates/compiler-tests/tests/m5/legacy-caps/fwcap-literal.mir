@@ -53,7 +53,7 @@ slot <&mut slot> : &mut &bool
 slot <&input> : &bool
 slot <enter> : bool
 enabled frame unresolved
-selected call rejected finding R0202
+selected call rejected finding R0202 in main.rill#Function:unsafeBody
 forwarded call unresolved
 replacement unresolved
 dependency OrdinaryCall main.rill#Function:unsafeBody at main.rill unsafeBody(&mut slot, &input, enter)
@@ -90,7 +90,7 @@ slot enter : bool
 slot flag : bool
 slot <input> : &bool
 slot <&flag> : &bool
-enabled frame rejected finding R0202
+enabled frame rejected finding R0202 in main.rill#Function:unsafeBody
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
