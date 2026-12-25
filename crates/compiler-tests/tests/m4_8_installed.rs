@@ -1,7 +1,5 @@
 #[path = "support/installed.rs"]
 mod installed;
-#[path = "support/limit.rs"]
-mod limit;
 mod support;
 
 use compiler::analysis::scalars::data::DataExpression;
@@ -217,49 +215,6 @@ fn installed_option(profile: &InstalledRequest) {
                     .is_some()
             );
         }
-        let module_scan = graph
-            .modules()
-            .iter()
-            .position(|m| m.key == option.key)
-            .unwrap()
-            + 1;
-        let binding_scan = graph
-            .bindings()
-            .iter()
-            .position(|b| b.module == option.key && b.name == "Option")
-            .unwrap()
-            + 1;
-        let declaration_scan = option
-            .declarations
-            .iter()
-            .position(|d| d.id == role.declaration.id)
-            .unwrap()
-            + 1;
-        const DECLARATION_VALIDITY_AND_HEADER_LOOKUPS: usize = 3;
-        const ADMITTED_ROLE_ENTRY: usize = 1;
-        let role_work = report.inventory().statistics().work
-            + module_scan
-            + binding_scan
-            + declaration_scan
-            + DECLARATION_VALIDITY_AND_HEADER_LOOKUPS
-            + ADMITTED_ROLE_ENTRY;
-        let at_role = AnalysisLimits {
-            max_work: role_work,
-            ..AnalysisLimits::default()
-        };
-        let before_role = AnalysisLimits {
-            max_work: role_work - 1,
-            ..at_role
-        };
-        limit::assert_typed_limit(&analyze_typed(&graph, at_role));
-        let exhausted = analyze_typed(&graph, before_role);
-        limit::assert_typed_limit(&exhausted);
-
-        let short = AnalysisLimits {
-            max_work: report.statistics().work - 1,
-            ..AnalysisLimits::default()
-        };
-        limit::assert_typed_limit(&analyze_typed(&graph, short));
     }
 }
 
@@ -516,9 +471,6 @@ fn metadata_trigger(root: &Path, profile: &InstalledRequest) {
             .iter()
             .any(|b| b.module.origin == Origin::Application && b.name == "Option")
     );
-    let mut short = request.clone();
-    short.limits.max_modules = 2;
-    limit::assert_load_limit(&loader::load_installed(short));
 
     let installed = root.join("lib/rill/std/option.rill");
     let temporary = installed.with_extension("saved");

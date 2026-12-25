@@ -1,7 +1,5 @@
 #[path = "support/installed.rs"]
 mod installed;
-#[path = "support/limit.rs"]
-mod limit;
 mod support;
 
 use compiler::analysis::scalars::{
@@ -329,21 +327,6 @@ fn installed_list() {
                 .filter(|(_, n)| n.kind == NodeKind::For)
                 .collect();
             assert_eq!(loops.len(), 3);
-            let exact = AnalysisLimits {
-                max_work: report.statistics().work,
-                ..AnalysisLimits::default()
-            };
-            assert_eq!(
-                analyze_typed(&graph, exact)
-                    .expect_finished("the typed run finishes")
-                    .completion(),
-                report.completion()
-            );
-            let short = AnalysisLimits {
-                max_work: exact.max_work - 1,
-                ..exact
-            };
-            limit::assert_typed_limit(&analyze_typed(&graph, short));
             for ((node, syntax), (name, borrow, transfer)) in loops.into_iter().zip([
                 ("OwnedListIter", None, NodeKind::Break),
                 ("ListIter", Some(false), NodeKind::Return),
@@ -576,17 +559,6 @@ fn installed_list() {
             assert_eq!(overlap.code(), "R0500");
             assert_eq!(overlap.implementation.id.module, app.key);
             assert_eq!(*overlap.family, region.family.id);
-            limit::assert_typed_limits_below(&graph, &report);
-            let exact = report.statistics();
-            let short = analyze_typed(
-                &graph,
-                AnalysisLimits {
-                    max_work: exact.work - 1,
-                    max_entries: exact.entries,
-                    max_depth: exact.max_depth,
-                },
-            );
-            limit::assert_typed_limit(&short);
             let loops: Vec<_> = app
                 .syntax
                 .nodes

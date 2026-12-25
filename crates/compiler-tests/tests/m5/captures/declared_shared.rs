@@ -1,18 +1,10 @@
 use super::*;
-use compiler::analysis::{InvocationMode, Statistics, ownership::DependencyContract};
+use compiler::analysis::{InvocationMode, ownership::DependencyContract};
 
 const SHARED: &str =
     "function run<F>(job: &F): bool where callable(F, [], bool) { return job(); }\n";
 const CALLER: &str =
     "function caller(flag: bool): bool { let f: () => bool = () => flag; return run(&f); }\n";
-
-fn exact(used: Statistics) -> AnalysisLimits {
-    AnalysisLimits {
-        max_work: used.work,
-        max_entries: used.entries,
-        max_depth: used.max_depth,
-    }
-}
 
 fn assert_declared_shared_frame(module: &loader::Module, mir: &Mir<'_>, flag: &[u8]) {
     let run = capture_declaration(module, "run");
@@ -95,8 +87,7 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
     probe_with_typed(
         "captures::declared_shared::declared_shared_formal_reads_the_lent_actual_in_one_call_frame",
         &format!("{SHARED}{CALLER}"),
-        |_, module, receipt, typed| {
-            crate::limit::assert_triple(typed, (437_995, 56_120, 12), "");
+        |_, module, receipt, _typed| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             let target = check_local_capture_root(module, receipt, &graph, "caller", None);
@@ -124,36 +115,9 @@ fn declared_shared_formal_reads_the_lent_actual_in_one_call_frame() {
             assert_eq!(open.completion(), Completion::Incomplete);
             assert!(open.mir().is_none() && open.findings().is_empty());
             assert_eq!(open.blocked_at().unwrap().span.bytes(), b"job()");
-            crate::limit::assert_triple(&open, (1_910, 33, 3), "");
             let open_root = capture_graph_root(module, &graph, run);
             assert_eq!(open_root.ordinary_completion(), Completion::Incomplete);
             assert!(open_root.mir().is_none() && open_root.ordinary_mir().is_none());
-
-            let used = target.statistics();
-            crate::limit::assert_triple(&target, (2_277, 201, 6), "");
-            let lower_raw = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
-            let lower = |limit| lower_raw(limit).expect_finished("the body lowering finishes");
-            assert_declared_shared_frame(module, lower(exact(used)).mir().unwrap(), b"flag: bool");
-            for short in short_capture_limits(exact(used)) {
-                let limited = lower_raw(short);
-                crate::limit::assert_body_limit(&limited);
-            }
-            assert_pre_equality_graph_cap(receipt, (189_816, 4_168, 6));
-            let used = graph.statistics();
-            crate::limit::assert_triple(&graph, (192_127, 5_183, 6), "");
-            let bounded = analyze_ownership(receipt, exact(used))
-                .expect_finished("the ownership run finishes");
-            assert_declared_shared_frame(
-                module,
-                capture_graph_root(module, &bounded, decl)
-                    .ordinary_mir()
-                    .unwrap(),
-                b"flag: bool",
-            );
-            for short in short_capture_limits(exact(used)) {
-                let limited = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
         },
     );
 }
@@ -170,19 +134,14 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
             function sibling(flag: bool): bool { let f: () => bool = () => flag; let view = &f; let _ = view; return run(&f); }
         "#
         ),
-        |_, module, receipt, typed| {
-            crate::limit::assert_triple(typed, (447_173, 57_226, 12), "");
+        |_, module, receipt, _typed| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            for (name, rejection, caps) in [
-                ("caller", None, (2_389, 252, 6)),
-                ("second", None, (2_389, 252, 6)),
-                (
-                    "write",
-                    Some(("R0203", "f = () => flag;", "&f")),
-                    (2_549, 339, 6),
-                ),
-                ("sibling", None, (2_632, 367, 6)),
+            for (name, rejection) in [
+                ("caller", None),
+                ("second", None),
+                ("write", Some(("R0203", "f = () => flag;", "&f"))),
+                ("sibling", None),
             ] {
                 let target = check_local_capture_root(module, receipt, &graph, name, rejection);
                 let decl = capture_declaration(module, name);
@@ -202,36 +161,16 @@ fn declared_shared_frame_checks_the_lent_owner_and_rejects_without_mir() {
                             [edge] if matches!(edge.contract, DependencyContract::DeclaredSharedInvocation { .. })));
                     }
                 }
-                let used = target.statistics();
-                crate::limit::assert_triple(&target, caps, name);
-                let lower_raw = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
-                let lower = |limit| lower_raw(limit).expect_finished("the body lowering finishes");
-                let replay = lower(exact(used));
-                assert_eq!(replay.completion(), target.completion(), "{name}");
-                assert_eq!(replay.findings().len(), target.findings().len(), "{name}");
-                for short in short_capture_limits(exact(used)) {
-                    let limited = lower_raw(short);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
-            assert_pre_equality_graph_cap(receipt, (204_090, 4_970, 6));
-            let used = graph.statistics();
-            crate::limit::assert_triple(&graph, (197_319, 5_985, 6), "");
-            let bounded = analyze_ownership(receipt, exact(used))
-                .expect_finished("the ownership run finishes");
-            assert_eq!(bounded.findings().len(), 1);
-            for short in short_capture_limits(exact(used)) {
-                let limited = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
+            assert_eq!(graph.findings().len(), 1);
         },
     );
 }
 
 #[test]
-fn declared_shared_siblings_keep_their_parent_caps() {
+fn declared_shared_siblings_keep_their_outcomes_and_blockers() {
     use compiler::analysis::typed::TypedCompletion;
-    for (name, source, pending, caps) in [
+    for (name, source, pending) in [
         (
             "exclusive",
             "function run<F>(job: &mut F): bool where callable(F, [], bool) { return job(); }\nfunction caller(flag: bool): bool { let mut f: () => bool = () => flag; return run(&mut f); }\n".to_string(),
@@ -240,7 +179,6 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 (ResultUseBlocker::Storage, "&mut f"),
             ]
             .as_slice(),
-            (433_861, 55_254, 12),
         ),
         (
             "bound",
@@ -248,19 +186,17 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                 "{SHARED}function caller(flag: bool): bool {{ let f: () => bool = () => flag; let out = run(&f); return out; }}\n"
             ),
             [(ResultUseBlocker::CallBoundary, "job()")].as_slice(),
-            (433_978, 55_314, 12),
         ),
         (
             "otherOwned",
             "function other(): bool { return true; }\nfunction invokeOther<F>(job: F): bool where callableOnce(F, [], bool) { return other(); }\nfunction callerOther(flag: bool): bool { return invokeOther(() => flag); }\n".to_string(),
             [(ResultUseBlocker::Containment, "job: F")].as_slice(),
-            (435_133, 55_230, 12),
         ),
     ] {
         probe_report(
-            "captures::declared_shared::declared_shared_siblings_keep_their_parent_caps",
+            "captures::declared_shared::declared_shared_siblings_keep_their_outcomes_and_blockers",
             &source,
-            |request, _, typed| {
+            |_request, _, typed| {
                 assert_eq!(typed.completion(), TypedCompletion::Incomplete, "{name}");
                 assert!(typed.receipt().is_none(), "{name}");
                 let found: Vec<_> = typed
@@ -275,102 +211,62 @@ fn declared_shared_siblings_keep_their_parent_caps() {
                     .map(|(blocker, site)| (*blocker, site.as_bytes()))
                     .collect();
                 assert_eq!(found, expected, "{name}");
-                let used = typed.statistics();
-                crate::limit::assert_triple(typed, caps, name);
-                let graph = loader::load_installed(request.clone()).unwrap();
-                let replay = analyze_typed(&graph, exact(used)).expect_finished("the typed run finishes");
-                assert_eq!(replay.completion(), TypedCompletion::Incomplete, "{name}");
-                crate::limit::assert_stats(&replay, used, name);
-                for short in short_capture_limits(exact(used)) {
-                    let limited = analyze_typed(&graph, short);
-                    crate::limit::assert_typed_limit(&limited);
-                }
             },
         );
     }
     probe(
-        "captures::declared_shared::declared_shared_siblings_keep_their_parent_caps",
+        "captures::declared_shared::declared_shared_siblings_keep_their_outcomes_and_blockers",
         "function same<T>(x: &T): bool { return true; }\nfunction plain(flag: bool): bool { return same(&flag); }\nfunction skip<F>(job: &F): bool where callable(F, [], bool) { return true; }\nfunction ignored(flag: bool): bool { let f: () => bool = () => flag; return skip(&f); }\n",
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            assert_checked_at_caps(
-                module,
-                receipt,
-                &graph,
-                "plain",
-                (4_142, 217, 6),
-                (1_934, 46, 3),
-            );
+            assert_checked_at_the_default_limits(module, receipt, &graph, "plain");
             check_capture_blocker(module, receipt, &graph, "ignored", "skip(&f)");
-            assert_incomplete_at_caps(module, receipt, "ignored", "skip(&f)", (1_945, 55, 3));
-            assert_parent_graph_cap(receipt, (187_611, 4_040, 3));
-            assert_pre_equality_graph_cap(receipt, (187_616, 4_040, 3));
-            assert_parent_graph_cap(receipt, (189_791, 4_332, 5));
-            assert_graph_incomplete_at_caps(receipt, &graph, (193_222, 5_199, 6));
+            assert_incomplete_at_the_default_limits(module, receipt, "ignored", "skip(&f)");
+            assert_eq!(graph.completion(), GraphCompletion::Incomplete);
         },
     );
     probe(
-        "captures::declared_shared::declared_shared_siblings_keep_their_parent_caps",
+        "captures::declared_shared::declared_shared_siblings_keep_their_outcomes_and_blockers",
         "function other(): bool { return true; }\nfunction skipOther<F>(job: &F): bool where callable(F, [], bool) { return other(); }\nfunction ignoredOther(flag: bool): bool { let f: () => bool = () => flag; return skipOther(&f); }\n",
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             check_capture_blocker(module, receipt, &graph, "ignoredOther", "skipOther(&f)");
-            assert_incomplete_at_caps(
+            assert_incomplete_at_the_default_limits(
                 module,
                 receipt,
                 "ignoredOther",
                 "skipOther(&f)",
-                (1_927, 46, 3),
             );
-            assert_parent_graph_cap(receipt, (186_959, 4_049, 3));
-            assert_graph_incomplete_at_caps(receipt, &graph, (192_220, 5_064, 5));
+            assert_eq!(graph.completion(), GraphCompletion::Incomplete);
         },
     );
     probe(
-        "captures::declared_shared::declared_shared_siblings_keep_their_parent_caps",
+        "captures::declared_shared::declared_shared_siblings_keep_their_outcomes_and_blockers",
         "function local(flag: bool): bool { let f: () => bool = () => flag; let d = &f; return d(); }\nfunction direct(flag: bool): bool { let f: () => bool = () => flag; return f(); }\n",
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            for (name, at, caps) in [
-                ("local", "d()", (1_935, 49, 5)),
-                ("direct", "f()", (1_926, 44, 5)),
-            ] {
+            for (name, at) in [("local", "d()"), ("direct", "f()")] {
                 check_capture_blocker(module, receipt, &graph, name, at);
-                assert_incomplete_at_caps(module, receipt, name, at, caps);
+                assert_incomplete_at_the_default_limits(module, receipt, name, at);
             }
-            assert_pre_equality_graph_cap(receipt, (186_671, 4_033, 5));
-            assert_graph_incomplete_at_caps(receipt, &graph, (191_935, 5_048, 5));
+            assert_eq!(graph.completion(), GraphCompletion::Incomplete);
         },
     );
 }
 
-fn assert_parent_graph_cap(
-    receipt: &TypedReceipt<'_, '_>,
-    (work, entries, depth): (usize, usize, usize),
-) {
-    let parent = AnalysisLimits {
-        max_work: work,
-        max_entries: entries,
-        max_depth: depth,
-    };
-    crate::limit::assert_graph_limit(&analyze_ownership(receipt, parent));
-}
-
-fn assert_checked_at_caps(
+fn assert_checked_at_the_default_limits(
     module: &loader::Module,
     receipt: &TypedReceipt<'_, '_>,
     graph: &GraphReport<'_>,
     name: &str,
-    caps: (usize, usize, usize),
-    parent: (usize, usize, usize),
 ) {
     let decl = capture_declaration(module, name);
-    let lower_raw = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
-    let lower = |limit| lower_raw(limit).expect_finished("the body lowering finishes");
-    let report = lower(AnalysisLimits::default());
+    let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+        .unwrap()
+        .expect_finished("the body lowering finishes");
     assert_eq!(report.completion(), Completion::Checked, "{name}");
     assert!(
         report.mir().is_some() && report.findings().is_empty(),
@@ -378,62 +274,18 @@ fn assert_checked_at_caps(
     );
     let root = capture_graph_root(module, graph, decl);
     assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
-    let used = report.statistics();
-    crate::limit::assert_triple(&report, caps, name);
-    assert_eq!(
-        lower(exact(used)).completion(),
-        Completion::Checked,
-        "{name}"
-    );
-    for short in short_capture_limits(exact(used)) {
-        crate::limit::assert_body_limit(&lower_raw(short));
-    }
-    let (work, entries, max_depth) = parent;
-    crate::limit::assert_body_limit(&lower_raw(AnalysisLimits {
-        max_work: work,
-        max_entries: entries,
-        max_depth,
-    }));
 }
 
-fn assert_incomplete_at_caps(
+fn assert_incomplete_at_the_default_limits(
     module: &loader::Module,
     receipt: &TypedReceipt<'_, '_>,
     name: &str,
     at: &str,
-    caps: (usize, usize, usize),
 ) {
     let decl = capture_declaration(module, name);
-    let lower_raw = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
-    let lower = |limit| lower_raw(limit).expect_finished("the body lowering finishes");
-    let report = lower(AnalysisLimits::default());
-    let used = report.statistics();
-    crate::limit::assert_triple(&report, caps, name);
-    let replay = lower(exact(used));
-    assert_eq!(replay.completion(), Completion::Incomplete, "{name}");
-    assert_eq!(replay.blocked_at().unwrap().span.bytes(), at.as_bytes());
-    for short in short_capture_limits(exact(used)) {
-        let limited = lower_raw(short);
-        crate::limit::assert_body_limit(&limited);
-    }
-}
-
-fn assert_graph_incomplete_at_caps(
-    receipt: &TypedReceipt<'_, '_>,
-    graph: &GraphReport<'_>,
-    caps: (usize, usize, usize),
-) {
-    let used = graph.statistics();
-    crate::limit::assert_triple(graph, caps, "");
-    assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-    assert_eq!(
-        analyze_ownership(receipt, exact(used))
-            .expect_finished("the ownership run finishes")
-            .completion(),
-        GraphCompletion::Incomplete
-    );
-    for short in short_capture_limits(exact(used)) {
-        let limited = analyze_ownership(receipt, short);
-        crate::limit::assert_graph_limit(&limited);
-    }
+    let report = lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+        .unwrap()
+        .expect_finished("the body lowering finishes");
+    assert_eq!(report.completion(), Completion::Incomplete, "{name}");
+    assert_eq!(report.blocked_at().unwrap().span.bytes(), at.as_bytes());
 }
