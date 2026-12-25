@@ -584,3 +584,56 @@ fn two_implementations_of_one_family_are_told_apart_by_their_headers() {
         },
     );
 }
+
+fn print_installed(request: InstalledRequest) -> String {
+    let graph = loader::load_installed(request).unwrap();
+    let typed =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
+    let receipt = typed.receipt().expect("the program gives a receipt");
+    let report = analyze_ownership(&receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes");
+    print_all_roots(&graph, &report)
+}
+
+#[test]
+fn a_comment_only_edit_to_one_module_leaves_every_roots_text_unchanged() {
+    installed(
+        "mir_printer::a_comment_only_edit_to_one_module_leaves_every_roots_text_unchanged",
+        |request| {
+            let app = request.entry.parent().unwrap().to_path_buf();
+            let helper = |comments: usize| {
+                let mut text = String::new();
+                for _ in 0..comments {
+                    text.push_str("// a comment line\n");
+                }
+                text.push_str("export function store(slot: &mut &bool, input: &bool, enter: bool): void { while (enter) { continue; } *slot = input; }\n");
+                text
+            };
+            fs::write(app.join("helper.rill"), helper(0)).unwrap();
+            fs::write(
+                request.entry.clone(),
+                "\
+import helper::store;
+export function caller(enter: bool): void {
+    let prior = true;
+    let input = false;
+    let mut slot = &prior;
+    store(&mut slot, &input, enter);
+}
+",
+            )
+            .unwrap();
+            let plain = print_installed(request.clone());
+            fs::write(app.join("helper.rill"), helper(12)).unwrap();
+            let commented = print_installed(request.clone());
+            assert_eq!(
+                plain, commented,
+                "a comment-only edit changed the printed text"
+            );
+            assert!(
+                plain.contains("of helper.rill#Function:store"),
+                "a place of another function prints with that function's name: {plain}"
+            );
+        },
+    );
+}

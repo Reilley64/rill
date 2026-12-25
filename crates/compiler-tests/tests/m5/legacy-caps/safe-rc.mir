@@ -34,7 +34,7 @@ forwarded call proved
   caller entry delivery retains nothing
   EndStorage enter
   leaf checkpoint at main.rill while(enter) { continue; }
-  argument staged=<enter> parameter=enter#2
+  argument staged=<enter> parameter=enter of main.rill#Function:goodWithOwner
   caller cleanup:
     Drop outerText
     EndStorage enter
@@ -93,26 +93,26 @@ replacement unresolved
 main.rill#Function:good Checked
 L1 (entry)
   Initialize prior
-  Initialize input#2
-  Borrow source=prior holder=slot#2 exclusive=false
-  Borrow source=slot#2 holder=<&mut slot> exclusive=true
-  Borrow source=input#2 holder=<&input> exclusive=false
-  Copy from=enter#2 into=<enter>
-  CallRetainingWithBool callee=main.rill#Function:safeBody destination=Local(slot#2) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  Initialize input
+  Borrow source=prior holder=slot exclusive=false
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Borrow source=input holder=<&input> exclusive=false
+  Copy from=enter into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:safeBody destination=Local(slot) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
   selected call here at main.rill safeBody(&mut slot, &input, enter) callee main.rill#Function:safeBody
   None
   Cleanup
-    EndStorage slot#2
-    EndStorage input#2
+    EndStorage slot
+    EndStorage input
     EndStorage prior
   Cleanup
-    EndStorage enter#2
+    EndStorage enter
   None
   Return
-slot enter#2 : bool
+slot enter : bool
 slot prior : bool
-slot input#2 : bool
-slot slot#2 : &bool
+slot input : bool
+slot slot : &bool
 slot <safeBody(&mut slot, &input, enter)> : void
 slot <&mut slot> : &mut &bool
 slot <&input> : &bool
@@ -121,18 +121,18 @@ enabled frame unresolved
 selected call proved
   caller entry at main.rill { let prior = false; let input = true; let mut slot = &prior; safeBody(&mut slot, &input, enter); }
   caller entry delivery retains nothing
-  EndStorage enter#2
-  argument staged=<&mut slot> parameter=slot
-  argument staged=<&input> parameter=input
-  argument staged=<enter> parameter=enter
-  destination=slot#2
+  EndStorage enter
+  argument staged=<&mut slot> parameter=slot of main.rill#Function:safeBody
+  argument staged=<&input> parameter=input of main.rill#Function:safeBody
+  argument staged=<enter> parameter=enter of main.rill#Function:safeBody
+  destination=slot
   possible backing prior
-  possible backing input#2
+  possible backing input
   caller cleanup:
-    EndStorage slot#2
-    EndStorage input#2
+    EndStorage slot
+    EndStorage input
     EndStorage prior
-    EndStorage enter#2
+    EndStorage enter
 forwarded call unresolved
 replacement unresolved
 dependency OrdinaryCall main.rill#Function:safeBody at main.rill safeBody(&mut slot, &input, enter)
@@ -229,38 +229,38 @@ main.rill#Function:goodWithOwner Checked
 L1 (entry)
   Initialize callerText
   Initialize initial
-  Borrow source=initial holder=slot#2 exclusive=false
+  Borrow source=initial holder=slot exclusive=false
   Initialize prior
-  Initialize input#2
+  Initialize input
   Borrow source=prior holder=<&prior> exclusive=false
   None
-  Install target=slot#2 incoming=<&prior>
-  Borrow source=slot#2 holder=<&mut slot> exclusive=true
-  Borrow source=input#2 holder=<&input> exclusive=false
-  Copy from=enter#2 into=<enter>
-  CallRetainingWithBool callee=main.rill#Function:safeWithOwner destination=Local(slot#2) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  Install target=slot incoming=<&prior>
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Borrow source=input holder=<&input> exclusive=false
+  Copy from=enter into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:safeWithOwner destination=Local(slot) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
   selected call here at main.rill safeWithOwner(&mut slot, &input, enter) callee main.rill#Function:safeWithOwner
   None
   Initialize callerSuffix
-  Copy from=enter#2 into=<enter>#2
+  Copy from=enter into=<enter>#2
   Export <enter>#2
   Cleanup
     Drop callerSuffix
-    EndStorage slot#2
-    EndStorage input#2
+    EndStorage slot
+    EndStorage input
     EndStorage prior
     EndStorage initial
     Drop callerText
   Cleanup
-    EndStorage enter#2
+    EndStorage enter
   None
   Return
-slot enter#2 : bool
+slot enter : bool
 slot callerText : string
 slot initial : bool
-slot slot#2 : &bool
+slot slot : &bool
 slot prior : bool
-slot input#2 : bool
+slot input : bool
 slot callerSuffix : string
 slot <enter>#2 : bool
 slot <safeWithOwner(&mut slot, &input, enter)> : void
@@ -272,20 +272,20 @@ enabled frame unresolved
 selected call proved
   caller entry at main.rill { let callerText = "caller"; let initial = false; let mut slot = &initial; let prior = false; let input = true; slot = &...
   caller entry delivery retains nothing
-  EndStorage enter#2
-  argument staged=<&mut slot> parameter=slot
-  argument staged=<&input> parameter=input
-  argument staged=<enter> parameter=enter
-  destination=slot#2
+  EndStorage enter
+  argument staged=<&mut slot> parameter=slot of main.rill#Function:safeWithOwner
+  argument staged=<&input> parameter=input of main.rill#Function:safeWithOwner
+  argument staged=<enter> parameter=enter of main.rill#Function:safeWithOwner
+  destination=slot
   possible backing prior
-  possible backing input#2
+  possible backing input
   caller cleanup:
-    EndStorage slot#2
-    EndStorage input#2
+    EndStorage slot
+    EndStorage input
     EndStorage prior
     EndStorage initial
     Drop callerText
-    EndStorage enter#2
+    EndStorage enter
 forwarded call unresolved
 replacement unresolved
 dependency OrdinaryCall main.rill#Function:safeWithOwner at main.rill safeWithOwner(&mut slot, &input, enter)

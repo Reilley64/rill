@@ -56,6 +56,7 @@ struct Printer<'g, 'a> {
     lines: Vec<String>,
     tokens: Vec<TextToken>,
     labels: Vec<Section>,
+    home: Option<(ModuleKey, Option<DeclarationId>)>,
 }
 
 impl<'g, 'a> Printer<'g, 'a> {
@@ -66,6 +67,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             lines: Vec::new(),
             tokens: Vec::new(),
             labels: Vec::new(),
+            home: None,
         }
     }
 
@@ -377,6 +379,23 @@ impl<'g, 'a> Printer<'g, 'a> {
             let text = self.token_source(module, &module.syntax.nodes[node].span);
             format!("<{text}>")
         };
+        let base = if let Some(home) = self.home.as_ref() {
+            let owner = Self::place_owner(module, node);
+            if home.0 != *key || owner != home.1 {
+                match owner {
+                    Some(id) => format!(
+                        "{base} of {}#{}",
+                        self.module_tag(key),
+                        self.declaration_name(key, &id)
+                    ),
+                    None => format!("{base} of {}#Startup", self.module_tag(key)),
+                }
+            } else {
+                base
+            }
+        } else {
+            base
+        };
         let mut suffix = String::new();
         if let Some(projection) = projection {
             suffix = self.projection(projection);
@@ -384,6 +403,24 @@ impl<'g, 'a> Printer<'g, 'a> {
         let identity = Identity(module.key.clone(), node);
         let sort = (module.syntax.nodes[node].span.start(), node);
         self.token(Some(identity), sort, base, suffix)
+    }
+
+    fn place_owner(module: &loader::Module, node: usize) -> Option<DeclarationId> {
+        let span = &module.syntax.nodes[node].span;
+        module
+            .declarations
+            .iter()
+            .filter(|d| {
+                matches!(
+                    d.id.kind,
+                    DeclarationKind::Function
+                        | DeclarationKind::Implementation
+                        | DeclarationKind::Expectation
+                ) && d.span.start() <= span.start()
+                    && span.end() <= d.span.end()
+            })
+            .min_by_key(|d| d.span.end() - d.span.start())
+            .map(|d| d.id.clone())
     }
 
     fn projection(&mut self, projection: Projection<'g>) -> String {
@@ -506,7 +543,13 @@ impl<'g, 'a> Printer<'g, 'a> {
             heading.push_str(&format!(", blocked at {}", self.site(*site)));
         }
         self.push(0, heading);
-        let _ = (site, owner);
+        self.home = Some((
+            site.module.clone(),
+            match owner {
+                BodyOwner::Startup => None,
+                BodyOwner::Declaration(id) => Some((*id).clone()),
+            },
+        ));
         let mut annotations: BTreeMap<usize, Vec<String>> = BTreeMap::new();
         let mut extra_successors: BTreeMap<usize, &CancellationSuccessor<'g>> = BTreeMap::new();
         if let Delivery::Proved(cancellation) = enabled_frame {
