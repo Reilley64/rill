@@ -58,8 +58,8 @@ mod guards;
 mod iteration;
 #[path = "m5/iteration_result_use.rs"]
 mod iteration_result_use;
-#[path = "m5/legacy_caps.rs"]
-mod legacy_caps;
+#[path = "m5/legacy_outcomes.rs"]
+mod legacy_outcomes;
 #[path = "m5/legacy_mir.rs"]
 mod legacy_mir;
 #[path = "support/limit.rs"]
