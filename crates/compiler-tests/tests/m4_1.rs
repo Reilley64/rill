@@ -406,10 +406,11 @@ fn annotation_limits_are_deterministic_and_keep_known_type_uses() {
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    for limits in [AnalysisLimits {
-        max_work: stats.work - 1,
-        ..exact
-    }] {
+    {
+        let limits = AnalysisLimits {
+            max_work: stats.work - 1,
+            ..exact
+        };
         let (first, second) = (
             analyze_declaration_types(&graph, limits),
             analyze_declaration_types(&graph, limits),

@@ -157,10 +157,11 @@ fn exhaustion_is_the_limited_variant_and_is_deterministic() {
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    for limit in [AnalysisLimits {
-        max_work: stats.work - 1,
-        ..exact
-    }] {
+    {
+        let limit = AnalysisLimits {
+            max_work: stats.work - 1,
+            ..exact
+        };
         let (first, second) = (
             check_declarations(&types, contracts(&graph), limit),
             check_declarations(&types, contracts(&graph), limit),
