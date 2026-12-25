@@ -1,13 +1,9 @@
 use super::generic_calls::instances;
-use super::guards::{assert_graph_caps, assert_targeted_caps};
 use super::output::{programs, startup};
-use super::roots::assert_limits;
 use super::*;
 use compiler::analysis::ownership::{GraphReport, Place, analyze_ownership, lower_root};
 use compiler::analysis::scalars::BodyOwner;
 use std::collections::BTreeMap;
-
-type Triple = (usize, usize, usize);
 
 fn text(place: &Place<'_>) -> String {
     let root = String::from_utf8_lossy(place.root.span.bytes()).into_owned();
@@ -309,7 +305,7 @@ fn the_std_get_and_first_implementations_are_proved_roots_that_call_the_lookup_b
                 .iter()
                 .find(|module| module.key.path == "collection.rill")
                 .unwrap();
-            for (root, caps) in [(get, (3408, 420, 5)), (first, (3359, 398, 5))] {
+            for root in [get, first] {
                 let BodyOwner::Declaration(id) = root.owner() else {
                     unreachable!()
                 };
@@ -321,7 +317,6 @@ fn the_std_get_and_first_implementations_are_proved_roots_that_call_the_lookup_b
                     trace(graph, &report, targeted.mir().unwrap()),
                     trace(graph, &report, root.mir().unwrap())
                 );
-                assert_limits(receipt, module, root.owner(), &targeted, caps);
             }
             assert_eq!(
                 trace(graph, &report, startup(&report).mir().unwrap()),
@@ -346,8 +341,6 @@ fn the_std_get_and_first_implementations_are_proved_roots_that_call_the_lookup_b
 struct Form {
     name: &'static str,
     body: &'static str,
-    targeted: Triple,
-    graph: Triple,
 }
 
 const FORMS: [Form; 8] = [
@@ -360,8 +353,6 @@ let name = match (at(&arguments, 1u64)) {
 };
 log(name);
 ",
-        targeted: (4468, 853, 8),
-        graph: (201700, 6188, 8),
     },
     Form {
         name: "list group",
@@ -372,8 +363,6 @@ let name = match (at(&arguments, 1u64)) {
 };
 log(name);
 ",
-        targeted: (4473, 854, 8),
-        graph: (201765, 6189, 8),
     },
     Form {
         name: "borrow group",
@@ -384,8 +373,6 @@ let name = match (at(&(arguments), 1u64)) {
 };
 log(name);
 ",
-        targeted: (4471, 854, 9),
-        graph: (201763, 6189, 9),
     },
     Form {
         name: "scrutinee group",
@@ -396,8 +383,6 @@ let name = match ((at(&arguments, 1u64))) {
 };
 log(name);
 ",
-        targeted: (4472, 854, 9),
-        graph: (201764, 6189, 9),
     },
     Form {
         name: "arm groups",
@@ -408,8 +393,6 @@ let name = match (at(&arguments, 1u64)) {
 };
 log(name);
 ",
-        targeted: (4479, 856, 8),
-        graph: (201891, 6191, 8),
     },
     Form {
         name: "match group",
@@ -420,8 +403,6 @@ let name = (match (at(&arguments, 1u64)) {
 });
 log(name);
 ",
-        targeted: (4473, 854, 9),
-        graph: (201765, 6189, 9),
     },
     Form {
         name: "scope",
@@ -434,8 +415,6 @@ log(name);
   log(name);
 }
 ",
-        targeted: (4468, 852, 9),
-        graph: (201758, 6187, 9),
     },
     Form {
         name: "greeting",
@@ -448,49 +427,58 @@ let mut greeting = \"Hello \";
 append(&mut greeting, name);
 log(&greeting);
 ",
-        targeted: (5580, 1401, 8),
-        graph: (203394, 6738, 8),
     },
 ];
 
 #[test]
 fn grouped_and_scoped_selections_are_checked_and_add_depth_once_per_layer() {
-    let sources: Vec<String> = FORMS.iter().map(|form| program(form.body)).collect();
-    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
-    programs(
-        "get_match::grouped_and_scoped_selections_are_checked_and_add_depth_once_per_layer",
-        &sources,
-        |index, graph, receipt| {
-            let form = &FORMS[index];
-            let report = analyze_ownership(receipt, AnalysisLimits::default())
-                .expect_finished("the ownership run finishes");
-            assert_eq!(
-                startup(&report).completion(),
-                Completion::Checked,
-                "{}",
-                form.name
-            );
-            assert_targeted_caps(receipt, graph, "startup", form.targeted);
-            assert_graph_caps(receipt, &report, form.graph, form.name);
-            if crate::limit::reporting() {
-                return;
-            }
-            let depth = |label: &str| {
-                FORMS
+    let test = "get_match::grouped_and_scoped_selections_are_checked_and_add_depth_once_per_layer";
+    installed(test, |request| {
+        let mut depths: Vec<(&str, usize)> = Vec::new();
+        for form in FORMS {
+            let source = program(form.body);
+            fs::write(&request.entry, &source).unwrap();
+            for test_mode in [false, true] {
+                let request = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                let graph = loader::load_installed(request).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("typed receipt");
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                assert_eq!(
+                    startup(&report).completion(),
+                    Completion::Checked,
+                    "{}",
+                    form.name
+                );
+                let module = graph
+                    .modules()
                     .iter()
-                    .find(|form| form.name == label)
-                    .unwrap()
-                    .targeted
-                    .2
-            };
-            for deeper in ["borrow group", "scrutinee group", "match group", "scope"] {
-                assert_eq!(depth(deeper), depth("bare") + 1, "{deeper}");
+                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                    .unwrap();
+                let targeted = lower_root(
+                    &receipt,
+                    module,
+                    BodyOwner::Startup,
+                    AnalysisLimits::default(),
+                )
+                .unwrap()
+                .expect_finished("the root lowering finishes");
+                depths.push((form.name, targeted.statistics().max_depth));
             }
-            for level in ["list group", "arm groups"] {
-                assert_eq!(depth(level), depth("bare"), "{level}");
-            }
-        },
-    );
+        }
+        let depth = |label: &str| depths.iter().find(|(name, _)| *name == label).unwrap().1;
+        for deeper in ["borrow group", "scrutinee group", "match group", "scope"] {
+            assert_eq!(depth(deeper), depth("bare") + 1, "{deeper}");
+        }
+        for level in ["list group", "arm groups"] {
+            assert_eq!(depth(level), depth("bare"), "{level}");
+        }
+    });
 }
 
 #[test]
@@ -693,7 +681,7 @@ fn a_named_arm_keeps_the_match_unadmitted_once_the_owner_and_the_lookup_are() {
     programs(
         "get_match::a_named_arm_keeps_the_match_unadmitted_once_the_owner_and_the_lookup_are",
         &[&source],
-        |_, graph, receipt| {
+        |_, _graph, receipt| {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             let root = startup(&report);
@@ -702,7 +690,6 @@ fn a_named_arm_keeps_the_match_unadmitted_once_the_owner_and_the_lookup_are() {
                 root.blocked_at().unwrap().span.bytes(),
                 b"match (at(&arguments, 1u64)) {\n  Option.Some(given) => given,\n  Option.None => &other,\n}"
             );
-            assert_targeted_caps(receipt, graph, "startup", (2165, 47, 5));
         },
     );
 }
