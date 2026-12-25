@@ -410,7 +410,7 @@ fn the_diverging_scope_pays_more_of_the_divergence_walk_than_the_log_scope() {
     installed(
         "output::the_diverging_scope_pays_more_of_the_divergence_walk_than_the_log_scope",
         |request| {
-            let mut costs: Vec<(&str, usize, usize)> = Vec::new();
+            let mut costs: Vec<(String, usize, usize)> = Vec::new();
             for (index, source) in sources.iter().enumerate() {
                 fs::write(&request.entry, source).unwrap();
                 for test_mode in [false, true] {
@@ -424,22 +424,48 @@ fn the_diverging_scope_pays_more_of_the_divergence_walk_than_the_log_scope() {
                     let receipt = typed.receipt().expect("typed receipt");
                     let (name, ..) = *rows[index];
                     let (_, report) = startup_report(&graph, &receipt);
-                    costs.push((name, report.statistics().work, report.statistics().entries));
+                    costs.push((
+                        format!("{name} test_mode={test_mode}"),
+                        report.statistics().work,
+                        report.statistics().entries,
+                    ));
                 }
             }
-            let cost = |name: &str| *costs.iter().find(|(row, ..)| *row == name).unwrap();
-            let (_, bare_log_work, bare_log_entries) = cost("piped");
-            let (_, scoped_log_work, scoped_log_entries) = cost("piped scope");
-            let (_, bare_panic_work, bare_panic_entries) = cost("piped panic");
-            let (_, scoped_panic_work, scoped_panic_entries) = cost("piped panic scope");
-            assert!(scoped_log_work > bare_log_work && scoped_panic_work > bare_panic_work);
-            assert!(
-                scoped_log_entries > bare_log_entries && scoped_panic_entries > bare_panic_entries
-            );
-            assert!(scoped_panic_work - bare_panic_work > scoped_log_work - bare_log_work);
-            assert!(
-                scoped_panic_entries - bare_panic_entries > scoped_log_entries - bare_log_entries
-            );
+            let cost = |name: &str, test_mode: bool| -> (usize, usize) {
+                let found = costs
+                    .iter()
+                    .find(|(row, ..)| row == &format!("{name} test_mode={test_mode}"))
+                    .unwrap_or_else(|| {
+                        panic!("no measured cost for {name} at test_mode {test_mode}")
+                    });
+                (found.1, found.2)
+            };
+            for test_mode in [false, true] {
+                let context = format!("test_mode {test_mode}");
+                let (bare_log_work, bare_log_entries) = cost("piped", test_mode);
+                let (scoped_log_work, scoped_log_entries) = cost("piped scope", test_mode);
+                let (bare_panic_work, bare_panic_entries) = cost("piped panic", test_mode);
+                let (scoped_panic_work, scoped_panic_entries) =
+                    cost("piped panic scope", test_mode);
+                assert!(
+                    scoped_log_work > bare_log_work && scoped_panic_work > bare_panic_work,
+                    "{context}"
+                );
+                assert!(
+                    scoped_log_entries > bare_log_entries
+                        && scoped_panic_entries > bare_panic_entries,
+                    "{context}"
+                );
+                assert!(
+                    scoped_panic_work - bare_panic_work > scoped_log_work - bare_log_work,
+                    "{context}"
+                );
+                assert!(
+                    scoped_panic_entries - bare_panic_entries
+                        > scoped_log_entries - bare_log_entries,
+                    "{context}"
+                );
+            }
         },
     );
 }

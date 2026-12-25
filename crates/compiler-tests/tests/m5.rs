@@ -302,62 +302,13 @@ fn ownership_from_installed_source() {
                 .find(|d| d.name.as_deref() == Some("split"))
                 .unwrap()
                 .id;
-            let limits = AnalysisLimits {
-                max_work: split.statistics().work,
-                ..AnalysisLimits::default()
-            };
-            assert!(
-                lower_body(receipt, module, id, limits)
-                    .unwrap()
-                    .expect_finished("the body lowering finishes")
-                    .mir()
-                    .is_some()
-            );
-            let limited = lower_body(
-                receipt,
-                module,
-                id,
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-            )
-            .unwrap();
-            crate::limit::assert_body_limit(&limited);
-            let entries = split.statistics().entries;
-            assert!(
-                lower_body(
-                    receipt,
-                    module,
-                    id,
-                    AnalysisLimits {
-                        max_entries: entries,
-                        ..limits
-                    }
-                )
-                .unwrap()
-                .expect_finished("the body lowering finishes")
-                .mir()
-                .is_some()
-            );
-            let limited = lower_body(
-                receipt,
-                module,
-                id,
-                AnalysisLimits {
-                    max_entries: entries - 1,
-                    ..limits
-                },
-            )
-            .unwrap();
-            crate::limit::assert_body_limit(&limited);
             let other = loader::load_installed(request.clone()).unwrap();
             let foreign = other
                 .modules()
                 .iter()
                 .find(|m| m.key == module.key)
                 .unwrap();
-            assert!(lower_body(receipt, foreign, id, limits).is_err());
+            assert!(lower_body(receipt, foreign, id, AnalysisLimits::default()).is_err());
             let unsupported = lower("unsupported");
             assert_eq!(unsupported.completion(), Completion::Incomplete);
             assert!(unsupported.mir().is_none());

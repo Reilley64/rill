@@ -4054,6 +4054,10 @@ fn wider_propagating_calls_keep_each_reached_prefix() {
                 stop.mir().unwrap().blocks.len(),
                 narrow.mir().unwrap().blocks.len()
             );
+            assert_eq!(
+                stop.mir().unwrap().slot_type_count(),
+                narrow.mir().unwrap().slot_type_count()
+            );
             assert!(stop.statistics().work > narrow.statistics().work);
             let skipped = check("skippedWide", default);
             assert_eq!(skipped.completion(), Completion::Incomplete);
@@ -5539,7 +5543,7 @@ fn live_option_text_cleanup_drops_only_the_initialized_carrier_payload() {
                 if *callee == id("afterDrop") && matches!(cleanup.as_slice(), [Obligation::DropOptionPayload { operand, .. }] if operand.root.node == staged.root.node)),
                 "{actions:?}"
             );
-            for (name, _) in [("conditional", conditional), ("discarded", discarded)] {
+            for name in ["conditional", "discarded"] {
                 assert!(lower(name, AnalysisLimits::default()).mir().is_some());
             }
         },
@@ -8585,6 +8589,10 @@ fn discarded_compound_call_checks_only_reached_ownership() {
             );
             let scalar = lower("stoppedScalar");
             assert_eq!(mir.blocks.len(), scalar.mir().unwrap().blocks.len());
+            assert_eq!(
+                mir.slot_type_count(),
+                scalar.mir().unwrap().slot_type_count()
+            );
             assert!(!linear(mir, mir.entry).iter().any(|op| matches!(op,
                 Operation::Cleanup(actions) if actions.iter().any(|action| matches!(action,
                     Obligation::EndStorage(place) if place.root.span.bytes() == b"broken((input?))")))));

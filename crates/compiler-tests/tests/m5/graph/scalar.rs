@@ -28,6 +28,11 @@ pub(super) fn assert_standard_bodies(
             assert!(root.dependencies().is_empty());
             assert!(matches!(root.enabled_frame(), Delivery::Unresolved));
             assert_copy_body(root.ordinary_mir().unwrap());
+            let targeted = lower_root(receipt, core, root.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
+            assert_eq!(targeted.completion(), Completion::Checked);
+            assert_copy_body(targeted.mir().unwrap());
             checked_lines.push(root.site().span.coordinates().unwrap().0.line + 1);
         } else if provider.role == PrimitiveRole::Dispose && provider.binding.is_none() {
             assert_eq!(root.site().module.path, "core.rill");
@@ -565,6 +570,7 @@ function grouped(x: &bool): bool { return copy(((((((((((x))))))))))); }
 function computed(x: &bool): bool { return copy(((((((((((pass(x)))))))))))); }
 type Pair = { flag: bool; }
 function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
+function ungrouped(x: Pair): bool { return copy(&x.flag); }
 "#,
         |_, module, receipt, _| {
             let run_raw = |name, limits| {
@@ -578,7 +584,6 @@ function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
             for (name, expected) in [
                 ("grouped", Completion::Checked),
                 ("computed", Completion::Incomplete),
-                ("projected", Completion::Incomplete),
             ] {
                 let result = run(name, default);
                 assert_eq!(result.completion(), expected);
@@ -587,6 +592,13 @@ function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
                     "{name}: the grouped form is deeper than the bare one"
                 );
             }
+            let projected_baseline = run("ungrouped", default);
+            let projected = run("projected", default);
+            assert_eq!(projected.completion(), Completion::Incomplete);
+            assert!(
+                projected.statistics().max_depth > projected_baseline.statistics().max_depth,
+                "projected: the grouped form is deeper than the ungrouped one"
+            );
         },
     );
 }

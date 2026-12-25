@@ -2,9 +2,9 @@ use super::*;
 use compiler::analysis::{DeclarationShape, ownership::analyze_ownership, scalars::BodyOwner};
 
 #[test]
-fn grouped_record_fields_keep_the_named_initializer_budget() {
+fn grouped_record_fields_are_deeper_than_the_plain_form() {
     probe(
-        "patterns::commitment::grouped_record_fields_keep_the_named_initializer_budget",
+        "patterns::commitment::grouped_record_fields_are_deeper_than_the_plain_form",
         r#"
         type Flags = { first: bool; second: bool; }
         function supported(input: Option<bool>): Option<bool> {

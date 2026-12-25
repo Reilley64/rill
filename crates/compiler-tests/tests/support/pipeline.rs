@@ -599,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
+    #[should_panic(expected = "the verdict moved at the exact cap")]
     fn a_verdict_that_moves_at_the_joint_cap_fails_the_measurement() {
         let decide = |limits: AnalysisLimits| {
             if limits.max_work < 10 || limits.max_entries < 2 {
@@ -614,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
+    #[should_panic(expected = "the rule's published statistics must equal the search")]
     fn statistics_that_disagree_with_the_search_fail_the_measurement() {
         let decide = |limits: AnalysisLimits| {
             if limits.max_work >= 10 && limits.max_entries >= 7 {
