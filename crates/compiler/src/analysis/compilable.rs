@@ -1046,3 +1046,92 @@ fn top_level_comparison<'g>(
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::typed::analyze_typed;
+    use crate::loader::{Limits, Prelude, Request, Selector, load};
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    fn request() -> Request {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        Request {
+            entry: root
+                .join("tests/cost/boolean-matching/computed-alias-selects-another-place.rill"),
+            standard_root: root.join("stdlib"),
+            prelude: Prelude {
+                copy: Selector {
+                    module: "core.rill".into(),
+                    name: "copy".into(),
+                },
+                dispose: Selector {
+                    module: "core.rill".into(),
+                    name: "dispose".into(),
+                },
+            },
+            target: "compilability-boundaries".into(),
+            options: BTreeMap::new(),
+            test_mode: false,
+            limits: Limits::default(),
+        }
+    }
+
+    #[test]
+    fn compilability_without_a_receipt_finishes_at_its_measured_budget_and_gives_the_limited_variant_one_short()
+     {
+        let graph = load(request()).expect("the plain program loads");
+        let typed = match analyze_typed(&graph, AnalysisLimits::default()) {
+            Run::Finished(typed) => typed,
+            Run::ResourceLimit(_) => panic!("the default limits finish"),
+        };
+        assert!(
+            typed.receipt().is_none(),
+            "the program must carry no receipt"
+        );
+        let mut budget = budget(AnalysisLimits::default());
+        assert!(
+            typed_blocker(&typed, &mut budget).is_ok(),
+            "the rule finds a blocker"
+        );
+        let cost = budget.statistics;
+        assert!(cost.work >= 1, "the rule spends no work: {cost:?}");
+        let exact = AnalysisLimits {
+            max_work: cost.work,
+            max_entries: cost.entries,
+            max_depth: cost.max_depth,
+        };
+        let measured = format!(
+            "{:?}",
+            ProgramAnalysis::new(&graph, &typed, AnalysisLimits::default()).compilability()
+        );
+        let at_exact = format!(
+            "{:?}",
+            ProgramAnalysis::new(&graph, &typed, exact).compilability()
+        );
+        assert!(
+            at_exact == measured,
+            "the exact caps change what the rule reports"
+        );
+        let analysis = ProgramAnalysis::new(
+            &graph,
+            &typed,
+            AnalysisLimits {
+                max_work: cost.work - 1,
+                ..exact
+            },
+        );
+        let limited = analysis.compilability();
+        assert!(
+            matches!(
+                limited,
+                Compilability::Blocked(Blocker::ResourceLimit { .. })
+            ),
+            "the work cap one short does not give the limited variant"
+        );
+    }
+}
