@@ -1107,7 +1107,7 @@ mod tests {
         let exact = AnalysisLimits {
             max_work: cost.work,
             max_entries: cost.entries,
-            ..AnalysisLimits::default()
+            max_depth: cost.max_depth,
         };
         let measured = format!(
             "{:?}",
@@ -1182,7 +1182,7 @@ mod tests {
         let exact = AnalysisLimits {
             max_work: cost.work,
             max_entries: cost.entries,
-            ..AnalysisLimits::default()
+            max_depth: cost.max_depth,
         };
         let measured = format!(
             "{:?}",

@@ -480,9 +480,9 @@ fn append_is_a_proved_root_with_mir() {
 }
 
 #[test]
-fn get_and_first_are_the_new_proved_roots() {
+fn get_and_first_are_checked_and_copy_and_dispose_are_incomplete() {
     installed(
-        "load_on_use::get_and_first_are_the_new_proved_roots",
+        "load_on_use::get_and_first_are_checked_and_copy_and_dispose_are_incomplete",
         |request| {
             fs::write(&request.entry, format!("{}\n", crate::IMPORTS)).unwrap();
             for request in modes(&request) {

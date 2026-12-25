@@ -2,9 +2,9 @@ use super::*;
 use compiler::analysis::{DeclarationShape, ownership::analyze_ownership, scalars::BodyOwner};
 
 #[test]
-fn grouped_record_fields_are_deeper_than_the_plain_form() {
+fn grouped_record_fields_are_incomplete_and_deeper_than_the_supported_form() {
     probe(
-        "patterns::commitment::grouped_record_fields_are_deeper_than_the_plain_form",
+        "patterns::commitment::grouped_record_fields_are_incomplete_and_deeper_than_the_supported_form",
         r#"
         type Flags = { first: bool; second: bool; }
         function supported(input: Option<bool>): Option<bool> {
