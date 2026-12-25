@@ -639,8 +639,9 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn block_ref(&self, block: usize) -> String {
         self.labels
             .get(block)
-            .map(|section| section.section.clone())
-            .unwrap_or_else(|| format!("block-{block}"))
+            .expect("a block index in the MIR")
+            .section
+            .clone()
     }
 
     fn mir(
@@ -2388,7 +2389,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .findings()
                     .get(*finding_id)
                     .map(|f| f.code())
-                    .unwrap_or("unknown");
+                    .expect("a finding of this report");
                 let line = format!("enabled frame rejected finding {code}");
                 self.push(0, line);
             }
@@ -2414,7 +2415,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .findings()
                     .get(*finding_id)
                     .map(|f| f.code())
-                    .unwrap_or("unknown");
+                    .expect("a finding of this report");
                 let line = format!("{name} rejected finding {code}");
                 self.push(0, line);
             }
@@ -2480,7 +2481,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .findings()
                     .get(*finding_id)
                     .map(|f| f.code())
-                    .unwrap_or("unknown");
+                    .expect("a finding of this report");
                 let line = format!("forwarded call rejected finding {code}");
                 self.push(0, line);
             }
@@ -2540,7 +2541,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .findings()
                     .get(*finding_id)
                     .map(|f| f.code())
-                    .unwrap_or("unknown");
+                    .expect("a finding of this report");
                 let line = format!("replacement rejected finding {code}");
                 self.push(0, line);
             }
@@ -2761,7 +2762,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                     let name: String = names
                         .get(*target)
                         .cloned()
-                        .unwrap_or_else(|| format!("state-{target}"));
+                        .expect("a waiting state of this join");
                     self.push(indent, format!("{line} waiting {name}"));
                 }
                 other => {
@@ -2816,7 +2817,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                     let name: String = names
                         .get(*index)
                         .cloned()
-                        .unwrap_or_else(|| format!("state-{index}"));
+                        .expect("a waiting state of this join");
                     self.push(indent + 2, format!("{event:?} waiting {name}"));
                 }
                 other => {
@@ -2833,7 +2834,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                 let name: String = names
                     .get(*index)
                     .cloned()
-                    .unwrap_or_else(|| format!("state-{index}"));
+                    .expect("a waiting state of this join");
                 let line = format!("waiting {name}");
                 self.push(indent, line);
             }
