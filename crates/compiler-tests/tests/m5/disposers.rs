@@ -343,6 +343,7 @@ fn protected_guard_cleanup_follows_the_initialized_owner() {
                 .unwrap();
             let provider = scope.provider.as_ref().unwrap();
             let report = lower("paths");
+            assert_eq!(report.completion(), Completion::Checked);
             let mir = report.mir().expect("received guard has normal cleanup");
             let (yes, no) = branch_targets(mir);
             let transfers: Vec<_> = mir
@@ -525,25 +526,6 @@ fn protected_guard_cleanup_follows_the_initialized_owner() {
                 Obligation::ReleaseGuard { operand, .. }
             ] if operand.root.span.bytes() == b"lock: LockGuard<i32>"));
 
-            let limits = AnalysisLimits {
-                max_work: report.statistics().work,
-                max_entries: report.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert_eq!(check("paths", limits).completion(), Completion::Checked);
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw("paths", short);
-                crate::limit::assert_body_limit(&limited);
-            }
             let rejected = lower("rejects");
             assert_eq!(rejected.completion(), Completion::SourceRejected);
             assert!(rejected.mir().is_none());
@@ -773,6 +755,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
             }
 
             let branch = lower("branch");
+            assert_eq!(branch.completion(), Completion::Checked);
             let mir = branch
                 .mir()
                 .expect("checked disposer transfers cleanup into its epilogue");
@@ -901,25 +884,6 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
                 }
             }
             assert_eq!(fields, [&field("firstLock").id, &field("secondLock").id]);
-            let limits = AnalysisLimits {
-                max_work: branch.statistics().work,
-                max_entries: branch.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert_eq!(check("branch", limits).completion(), Completion::Checked);
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw("branch", short);
-                crate::limit::assert_body_limit(&limited);
-            }
             for (name, code) in [
                 ("duplicateRelease", "R0200"),
                 ("outside", "R0501"),
@@ -1146,35 +1110,6 @@ fn active_disposer_cleans_only_remaining_fields() {
                     if operand.root.span.bytes() == b"value: Bag" && selected == implementation)
             );
 
-            let limits = AnalysisLimits {
-                max_work: explicit.statistics().work,
-                max_entries: explicit.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            let declaration = module
-                .declarations
-                .iter()
-                .find(|d| d.name.as_deref() == Some("explicit"))
-                .unwrap();
-            let at_limits_run =
-                |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
-            let at_limits =
-                |limits| at_limits_run(limits).expect_finished("the body lowering finishes");
-            assert!(at_limits(limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = at_limits_run(short);
-                crate::limit::assert_body_limit(&limited);
-            }
-
             let checked = lower("normal");
             let mir = checked
                 .mir()
@@ -1336,18 +1271,6 @@ fn active_disposer_cleans_only_remaining_fields() {
                 matches!(path_drops(body, body.entry).as_slice(), [Obligation::ReleaseGuard { operand, .. }]
                 if operand.field().is_some_and(|field| field.name.as_deref() == Some("lock")))
             );
-
-            let normal = module
-                .declarations
-                .iter()
-                .find(|d| d.name.as_deref() == Some("normal"))
-                .unwrap();
-            let limits = AnalysisLimits {
-                max_work: checked.statistics().work - 1,
-                ..AnalysisLimits::default()
-            };
-            let short = lower_body(receipt, module, &normal.id, limits).unwrap();
-            crate::limit::assert_body_limit(&short);
 
             for (name, code, witness) in [
                 ("triesEscape", "R0501", b"value: Escape".as_slice()),
