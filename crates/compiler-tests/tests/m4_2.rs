@@ -157,11 +157,32 @@ fn exhaustion_is_the_limited_variant_and_is_deterministic() {
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    {
-        let limit = AnalysisLimits {
+    for limit in [
+        AnalysisLimits {
             max_work: stats.work - 1,
             ..exact
-        };
+        },
+        AnalysisLimits {
+            max_entries: stats.entries - 1,
+            ..exact
+        },
+        AnalysisLimits {
+            max_depth: stats.max_depth - 1,
+            ..exact
+        },
+        AnalysisLimits {
+            max_work: 0,
+            ..exact
+        },
+        AnalysisLimits {
+            max_entries: 0,
+            ..exact
+        },
+        AnalysisLimits {
+            max_depth: 0,
+            ..exact
+        },
+    ] {
         let (first, second) = (
             check_declarations(&types, contracts(&graph), limit),
             check_declarations(&types, contracts(&graph), limit),
@@ -172,6 +193,24 @@ fn exhaustion_is_the_limited_variant_and_is_deterministic() {
         );
         assert_eq!(first.statistics(), second.statistics());
     }
+    f.write(
+        "app/main.rill",
+        "type Dup = { x: i32; x: bool }; type Loop = { next: Loop };",
+    );
+    let graph = f.load();
+    let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
+    check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
+    f.write(
+        "app/main.rill",
+        "type A = { next: A }; type B = { next: B };",
+    );
+    let graph = f.load();
+    let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
+    check_declarations(&types, contracts(&graph), AnalysisLimits::default())
+        .unwrap_err()
+        .expect_finished("the declaration check finishes within its budget");
 }
 
 #[test]
@@ -323,7 +362,7 @@ fn repeated_relocated_queries_keep_ordered_facts_and_capture_isolation() {
 }
 
 #[test]
-fn long_graphs_and_cycles_report_their_layouts_and_cycle_steps() {
+fn long_graphs_and_cycles_use_iterative_containment_checking() {
     let length = 240;
     let chain = |cycle| {
         (0..length)
@@ -343,6 +382,25 @@ fn long_graphs_and_cycles_report_their_layouts_and_cycle_steps() {
     let types = types(&graph);
     let receipt = check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
     assert_eq!(receipt.layouts().count(), length);
+    let small_source = (0..10)
+        .map(|i| {
+            if i + 1 < 10 {
+                format!("type N{i} = {{ next: N{} }};", i + 1)
+            } else {
+                format!("type N{i} = {{ value: i32 }};")
+            }
+        })
+        .collect::<String>();
+    let small = Fixture::new(&small_source);
+    let small_graph = small.load();
+    let small_types = analyze_declaration_types(&small_graph, AnalysisLimits::default()).unwrap();
+    let small_receipt = check_declarations(
+        &small_types,
+        contracts(&small_graph),
+        AnalysisLimits::default(),
+    )
+    .unwrap();
+    assert!(receipt.statistics().max_depth <= small_receipt.statistics().max_depth);
     f.write("app/main.rill", &chain(true));
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
