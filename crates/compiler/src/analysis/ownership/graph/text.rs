@@ -222,8 +222,28 @@ impl<'g, 'a> Printer<'g, 'a> {
             module.syntax.nodes[node].kind,
             NodeKind::Name | NodeKind::NamePattern | NodeKind::Wildcard
         );
+        let binder = matches!(
+            module.syntax.nodes[node].kind,
+            NodeKind::Parameter
+                | NodeKind::ArrowParameter
+                | NodeKind::Binding { .. }
+                | NodeKind::GuardBinding
+        );
         let mut text = if named {
             self.collapsed(module.syntax.nodes[node].span.bytes())
+        } else if binder {
+            match module.syntax.nodes[node].children.iter().find(|&&child| {
+                matches!(
+                    module.syntax.nodes[child].kind,
+                    NodeKind::Name | NodeKind::NamePattern | NodeKind::Wildcard
+                )
+            }) {
+                Some(&child) => self.collapsed(module.syntax.nodes[child].span.bytes()),
+                None => {
+                    let text = self.temp_text(key, &module.syntax.nodes[node].span);
+                    format!("<{text}>")
+                }
+            }
         } else {
             let text = self.temp_text(key, &module.syntax.nodes[node].span);
             format!("<{text}>")
