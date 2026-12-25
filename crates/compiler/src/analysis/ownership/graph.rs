@@ -430,7 +430,8 @@ struct WorkItem<'a, 'g> {
     blocked_at: Option<Site<'g>>,
     ordinary: Option<Mir<'g>>,
     empty_entry: Option<Site<'g>>,
-    retains: bool,
+    retains: RetainsFact,
+    delivery_points: Option<(bool, usize)>,
     trace: Option<flow::CancellationTrace<'a, 'g>>,
     replacement: Option<(flow::ReplacementCandidate<'g>, usize, usize)>,
     replacement_proof: Option<Box<ReplacementCancellation<'g>>>,
@@ -522,7 +523,8 @@ fn push_body<'a, 'g>(
         blocked_at: None,
         ordinary: None,
         empty_entry: None,
-        retains: false,
+        retains: RetainsFact::default(),
+        delivery_points: None,
         trace: None,
         replacement: None,
         replacement_proof: None,
@@ -797,6 +799,7 @@ fn analyze<'g>(
                 .map_err(|_| ())?;
                 let item = &mut work[index];
                 item.ordinary = Some(mir);
+                item.delivery_points = trace.as_ref().map(|trace| trace.delivery_points());
                 item.trace = trace;
                 item.retains = retains;
                 item.replacement = replacement
@@ -900,33 +903,154 @@ fn guard_retained_deliveries<'g>(
     report: &mut Draft<'g>,
     budget: &mut Budget,
 ) -> Result<(), ()> {
-    let mut marked = false;
+    let measure = std::env::var_os("RILL_GUARD_MEASURE").is_some();
+    let mut marked = Vec::new();
     for index in 0..report.source_roots {
         budget.step(1)?;
         let item = &work[index];
-        if item.retains
+        if item.retains.any()
             && item.module.key.origin == Origin::Application
             && item.ordinary_completion == Completion::Checked
             && item.enabled_proof.is_none()
             && item.selected_proof.is_none()
             && item.forwarded_proof.is_none()
-            && !matches!(report.bodies[index].enabled_frame, Delivery::Rejected { .. })
-            && !matches!(report.bodies[index].selected_call, Delivery::Rejected { .. })
-            && !matches!(report.bodies[index].forwarded_call, Delivery::Rejected { .. })
+            && !matches!(
+                report.bodies[index].enabled_frame,
+                Delivery::Rejected { .. }
+            )
+            && !matches!(
+                report.bodies[index].selected_call,
+                Delivery::Rejected { .. }
+            )
+            && !matches!(
+                report.bodies[index].forwarded_call,
+                Delivery::Rejected { .. }
+            )
         {
             let site = report.bodies[index].site;
             work[index].ordinary_completion = Completion::Incomplete;
             work[index].blocked_at.get_or_insert(site);
-            marked = true;
+            marked.push(index);
         }
     }
-    if marked {
-        budget.step(work.len())?;
-        budget.reserve(work.len())?;
-        let mut queue = VecDeque::with_capacity(work.len());
-        propagate(work, &mut queue, Completion::Incomplete);
+    if measure {
+        for &index in &marked {
+            log_guard_mark(work, index, "direct");
+        }
+    }
+    if marked.is_empty() {
+        return Ok(());
+    }
+    let before: Vec<Completion> = work.iter().map(|item| item.ordinary_completion).collect();
+    budget.step(work.len())?;
+    budget.reserve(work.len())?;
+    let mut queue = VecDeque::with_capacity(work.len());
+    propagate(work, &mut queue, Completion::Incomplete);
+    if measure {
+        for (index, item) in work.iter().enumerate() {
+            if before[index] != item.ordinary_completion
+                && item.ordinary_completion == Completion::Incomplete
+            {
+                log_guard_mark(work, index, "propagated");
+            }
+        }
     }
     Ok(())
+}
+
+fn log_guard_mark(work: &[WorkItem<'_, '_>], index: usize, how: &str) {
+    let item = &work[index];
+    let owner = match item.declaration {
+        None => "startup".to_owned(),
+        Some(declaration) => format!(
+            "{:?}:{}",
+            declaration.id.kind,
+            declaration.name.as_deref().unwrap_or("#")
+        ),
+    };
+    let delivery = match item.delivery_points {
+        Some((loop_delivery, calls)) => format!("loop={loop_delivery} calls={calls}"),
+        None => match item.ordinary.as_ref() {
+            Some(mir) => format!(
+                "unproved loop={} calls={}",
+                block_graph_has_cycle(&mir.blocks),
+                mir.blocks
+                    .iter()
+                    .filter(|block| is_call_operation(&block.operation))
+                    .count()
+            ),
+            None => "unmeasured".to_owned(),
+        },
+    };
+    let line = format!(
+        "guard {} {} {} {how} trace={} retained(one={},two={},exclusive={}) replacement={} delivery={delivery}",
+        std::env::var("RILL_GUARD_MEASURE_PROGRAM").unwrap_or_else(|_| "-".to_owned()),
+        item.module.key.path,
+        owner,
+        if item.delivery_points.is_some() {
+            "B"
+        } else {
+            "A"
+        },
+        item.retains.one_hop,
+        item.retains.two_hop,
+        item.retains.exclusive_bool,
+        item.replacement_proof.is_some(),
+    );
+    let mut line = line;
+    line.push('\n');
+    match std::env::var("RILL_GUARD_MEASURE") {
+        Ok(path) if path != "1" && path != "stderr" => {
+            use std::io::Write;
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = file.write_all(line.as_bytes());
+            }
+        }
+        _ => eprintln!("{line}"),
+    }
+}
+
+fn is_call_operation(operation: &Operation<'_>) -> bool {
+    matches!(
+        operation,
+        Operation::Call { .. }
+            | Operation::CallBorrowingRecord { .. }
+            | Operation::CallCallableTransfer { .. }
+            | Operation::CallExclusiveView { .. }
+            | Operation::CallIntoTemporary { .. }
+            | Operation::CallListArrows { .. }
+            | Operation::CallRetaining { .. }
+            | Operation::CallRetainingNoInput { .. }
+            | Operation::CallRetainingPair { .. }
+            | Operation::CallRetainingWithBool { .. }
+            | Operation::CallRetainingWithOptionBool { .. }
+            | Operation::CallScalarCopy { .. }
+            | Operation::CallScalarDispose { .. }
+    )
+}
+
+fn block_graph_has_cycle(blocks: &[Block<'_>]) -> bool {
+    fn visit(block: usize, blocks: &[Block<'_>], color: &mut Vec<u8>) -> bool {
+        color[block] = 1;
+        let edges: &[usize] = match &blocks[block].terminator {
+            Terminator::Goto(target) => std::slice::from_ref(target),
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => &[*yes, *no],
+            _ => &[],
+        };
+        for &next in edges {
+            if color[next] == 1 || (color[next] == 0 && visit(next, blocks, color)) {
+                return true;
+            }
+        }
+        color[block] = 2;
+        false
+    }
+    let mut color = vec![0u8; blocks.len()];
+    (0..blocks.len()).any(|block| color[block] == 0 && visit(block, blocks, &mut color))
 }
 
 fn check_enabled_frames<'g>(

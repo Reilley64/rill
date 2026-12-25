@@ -1730,7 +1730,7 @@ fn checked_graph<'g>(
                     trace: None,
                     replacement: None,
                     empty_entry: None,
-                    retains: false,
+                    retains: RetainsFact::default(),
                 })
         } else {
             let (selected, frame) = if is_disposer {
@@ -1844,12 +1844,25 @@ fn checked_graph<'g>(
     Ok(root)
 }
 
+#[derive(Clone, Copy, Default)]
+pub(in crate::analysis::ownership) struct RetainsFact {
+    pub(in crate::analysis::ownership) one_hop: usize,
+    pub(in crate::analysis::ownership) two_hop: usize,
+    pub(in crate::analysis::ownership) exclusive_bool: bool,
+}
+
+impl RetainsFact {
+    pub(in crate::analysis::ownership) fn any(&self) -> bool {
+        self.one_hop + self.two_hop > 0 || self.exclusive_bool
+    }
+}
+
 struct Lowered<'a, 'g> {
     mir: Mir<'g>,
     trace: Option<flow::CancellationTrace<'a, 'g>>,
     replacement: Option<flow::ReplacementCandidate<'g>>,
     empty_entry: Option<Site<'g>>,
-    retains: bool,
+    retains: RetainsFact,
 }
 
 #[derive(Default)]

@@ -1558,6 +1558,10 @@ impl<'g> CancellationTrace<'_, 'g> {
             .then(|| [slot, input, gate].map(|slot| self.slots[slot].place(self.module)))
     }
 
+    pub(super) fn delivery_points(&self) -> (bool, usize) {
+        (self.delivery.loop_delivery, self.delivery.calls_reached)
+    }
+
     pub(super) fn retaining_call_block(&self) -> Option<usize> {
         if self.delivery.flat
             && !self.delivery.branching
@@ -2370,7 +2374,17 @@ pub(super) fn run<'a, 'g>(
         callable_frame,
         ..
     } = contract;
-    let retains = !retained.is_empty() || retains_exclusive_bool;
+    let retains = RetainsFact {
+        one_hop: retained
+            .values()
+            .filter(|contents| matches!(contents, RetainedContents::OneHop(_)))
+            .count(),
+        two_hop: retained
+            .values()
+            .filter(|contents| matches!(contents, RetainedContents::TwoHop(_)))
+            .count(),
+        exclusive_bool: retains_exclusive_bool,
+    };
     let build::Program {
         slots,
         code,

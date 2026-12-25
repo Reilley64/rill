@@ -2,6 +2,25 @@ use crate::pipeline::{self, ModeSummary, Outcome};
 use compiler::analysis::Statistics;
 use std::{fs, io::Write, path::Path};
 
+fn dump_roots(rows: &mut Vec<String>, name: &str, summary: &ModeSummary) {
+    let Outcome::Analysed {
+        graph: Some(graph), ..
+    } = &summary.outcome
+    else {
+        return;
+    };
+    let mode = if summary.test_mode { "test" } else { "run" };
+    for root in &graph.roots {
+        rows.push(format!(
+            "{name}\t{mode}\t{}\t{}\t{}\t{}",
+            root.module,
+            root.owner,
+            root.completion,
+            root.blocked_at.as_deref().unwrap_or("-")
+        ));
+    }
+}
+
 pub(crate) fn rows(name: &str, summary: &ModeSummary) -> Vec<String> {
     let mode = if summary.test_mode { "test" } else { "run" };
     let mut out = match &summary.outcome {
@@ -57,12 +76,18 @@ pub(crate) fn measure_list(
     let app = request.entry.parent().unwrap();
     let mut file = fs::File::create(out).expect("the result file is writable");
     let mut unanswered = Vec::new();
+    let mut root_rows: Vec<String> = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let fields: Vec<&str> = line.split('\t').collect();
         let (name, kind, path) = (fields[0], fields[1], fields[2]);
         let entry = fields.get(3).copied().unwrap_or("main.rill");
         writeln!(file, "STARTED\t{name}").unwrap();
         file.flush().unwrap();
+        if std::env::var_os("RILL_GUARD_MEASURE")
+            .is_some_and(|value| value != "1" && value != "stderr")
+        {
+            unsafe { std::env::set_var("RILL_GUARD_MEASURE_PROGRAM", name) };
+        }
         let staged = match kind {
             "file" => fs::read_to_string(path).map_or_else(
                 |error| {
@@ -105,8 +130,22 @@ pub(crate) fn measure_list(
             for row in rows(name, &summary) {
                 writeln!(file, "{row}").unwrap();
             }
+            dump_roots(&mut root_rows, name, &summary);
         }
         file.flush().unwrap();
+    }
+    if let Some(path) = std::env::var_os("RILL_M5_COST_ROOTS")
+        && !root_rows.is_empty()
+    {
+        let mut roots = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(Path::new(&path))
+            .expect("the root file is writable");
+        let mut blob = root_rows.join("\n");
+        blob.push('\n');
+        roots.write_all(blob.as_bytes()).unwrap();
+        roots.flush().unwrap();
     }
     writeln!(file, "DONE").unwrap();
     file.flush().unwrap();
