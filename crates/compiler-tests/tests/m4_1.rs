@@ -204,7 +204,7 @@ fn private_intermediate_modules_and_unimported_metadata_do_not_supply_type_names
 }
 
 #[test]
-fn long_explicit_annotation_inputs_keep_their_record_shape() {
+fn long_explicit_annotation_inputs_are_bounded_without_expanding_definitions() {
     let fields = (0..800)
         .map(|i| format!("f{i}: Box<Box<i32>>"))
         .collect::<Vec<_>>()
@@ -228,6 +228,10 @@ fn long_explicit_annotation_inputs_keep_their_record_shape() {
     assert!(
         matches!(&fact.shape, compiler::analysis::DeclarationShape::Record { fields } if fields.len() == 800)
     );
+    let small = Fixture::new("type Box<T> = { value: T }; type Large = { f0: Box<Box<i32>>; };");
+    let small_graph = small.load();
+    let small_receipt = analyze_declaration_types(&small_graph, AnalysisLimits::default()).unwrap();
+    assert!(receipt.statistics().max_depth <= small_receipt.statistics().max_depth);
 }
 
 #[test]
@@ -406,11 +410,32 @@ fn annotation_limits_are_deterministic_and_keep_known_type_uses() {
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    {
-        let limits = AnalysisLimits {
+    for limits in [
+        AnalysisLimits {
             max_work: stats.work - 1,
             ..exact
-        };
+        },
+        AnalysisLimits {
+            max_entries: stats.entries - 1,
+            ..exact
+        },
+        AnalysisLimits {
+            max_depth: stats.max_depth - 1,
+            ..exact
+        },
+        AnalysisLimits {
+            max_work: 0,
+            ..exact
+        },
+        AnalysisLimits {
+            max_entries: 0,
+            ..exact
+        },
+        AnalysisLimits {
+            max_depth: 0,
+            ..exact
+        },
+    ] {
         let (first, second) = (
             analyze_declaration_types(&graph, limits),
             analyze_declaration_types(&graph, limits),
