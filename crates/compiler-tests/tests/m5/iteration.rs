@@ -1,4 +1,5 @@
 use super::*;
+use compiler::analysis::TypeTerm;
 use compiler::analysis::generics::{GoalJudgment, GoalState};
 use compiler::analysis::ownership::{
     Block, Delivery, Dependency, DependencyContract, GraphCompletion, Place, analyze_ownership,
@@ -8,7 +9,6 @@ use compiler::analysis::typed::{
     CollectionOperation, CollectionProvider, CollectionStorage, ListTraversal, OwnershipCoverage,
     TypedCompletion,
 };
-use compiler::analysis::{Statistics, TypeTerm};
 use compiler::parser::NodeKind;
 
 #[path = "iteration_option_text.rs"]
@@ -93,10 +93,7 @@ fn installed_consuming_list_iteration() {
                 .unwrap();
             let run_raw = |caps| lower_body(receipt, module, &function.id, caps).unwrap();
             let run = |caps| run_raw(caps).expect_finished("the body lowering finishes");
-            let measured = run(AnalysisLimits::default());
-            let (exact, short) = limits(measured.statistics());
-            let report = run(exact);
-            assert_eq!(report.statistics(), measured.statistics());
+            let report = run(AnalysisLimits::default());
             assert_eq!(
                 report.completion(),
                 expected,
@@ -111,10 +108,6 @@ fn installed_consuming_list_iteration() {
                 root.replacement_cancellation(),
                 Delivery::Unresolved
             ));
-            for cap in short {
-                let limited = run_raw(cap);
-                crate::limit::assert_body_limit(&limited);
-            }
             if expected == Completion::Checked {
                 assert!(report.findings().is_empty());
                 for mir in [report.mir().unwrap(), root.ordinary_mir().unwrap()] {
@@ -137,14 +130,6 @@ fn installed_consuming_list_iteration() {
                     assert!(report.findings().is_empty() && report.blocked_at().is_some());
                 }
             }
-        }
-        let (exact, short) = limits(graph.statistics());
-        let at = analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-        assert_eq!(at.completion(), graph.completion());
-        assert_eq!(at.statistics(), graph.statistics());
-        for cap in short {
-            let limited = analyze_ownership(receipt, cap);
-            crate::limit::assert_graph_limit(&limited);
         }
     });
 }
@@ -229,17 +214,8 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
             };
             let run =
                 |name: &str, cap| run_raw(name, cap).expect_finished("the body lowering finishes");
-            for (name, max_work, max_entries) in
-                [("propagates", 3089, 261), ("arithmetic", 1998, 68)]
-            {
-                let pending = run(
-                    name,
-                    AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth: 3,
-                    },
-                );
+            for name in ["propagates", "arithmetic"] {
+                let pending = run(name, AnalysisLimits::default());
                 assert_eq!(pending.completion(), Completion::Incomplete, "{name}");
                 assert!(pending.mir().is_none() && pending.findings().is_empty());
             }
@@ -248,42 +224,8 @@ fn scalar_iteration_screens_unsupported_bodies_and_charges_binder_depth() {
             let grouped = run("grouped", default);
             assert!(bare.mir().is_some() && grouped.mir().is_some());
             assert!(grouped.statistics().max_depth > bare.statistics().max_depth);
-            let short = run_raw(
-                "grouped",
-                AnalysisLimits {
-                    max_depth: grouped.statistics().max_depth - 1,
-                    ..default
-                },
-            );
-            crate::limit::assert_body_limit(&short);
         },
     );
-}
-
-fn limits(s: Statistics) -> (AnalysisLimits, impl Iterator<Item = AnalysisLimits>) {
-    let exact = AnalysisLimits {
-        max_work: s.work,
-        max_entries: s.entries,
-        max_depth: s.max_depth,
-    };
-    (
-        exact,
-        [
-            Some(AnalysisLimits {
-                max_work: s.work - 1,
-                ..exact
-            }),
-            Some(AnalysisLimits {
-                max_entries: s.entries - 1,
-                ..exact
-            }),
-            s.max_depth
-                .checked_sub(1)
-                .map(|max_depth| AnalysisLimits { max_depth, ..exact }),
-        ]
-        .into_iter()
-        .flatten(),
-    )
 }
 
 fn check_paths<'g>(

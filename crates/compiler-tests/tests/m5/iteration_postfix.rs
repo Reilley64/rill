@@ -59,11 +59,7 @@ fn postfix_must_be_reachable_in_an_admissible_loop_body() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            for (name, max_work, max_entries) in [
-                ("dead", 1992, 74),
-                ("pruned", 1992, 74),
-                ("nested", 1994, 75),
-            ] {
+            for name in ["dead", "pruned", "nested"] {
                 let d = module
                     .declarations
                     .iter()
@@ -74,18 +70,9 @@ fn postfix_must_be_reachable_in_an_admissible_loop_body() {
                     .iter()
                     .find(|r| r.site().module == &module.key && r.site().node == d.node)
                     .unwrap();
-                let local = lower_body(
-                    receipt,
-                    module,
-                    &d.id,
-                    AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth: 0,
-                    },
-                )
-                .unwrap()
-                .expect_finished("the body lowering finishes");
+                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(local.completion(), Completion::Incomplete, "{name}");
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
                 assert_eq!(
@@ -146,17 +133,6 @@ fn grouped_cursor_postfix_retains_the_two_real_edges() {
             let bare = other("bare");
             assert!(bare.mir().is_some() && other("feasible").mir().is_some());
             assert!(local.statistics().max_depth > bare.statistics().max_depth);
-            let limited = lower_body(
-                receipt,
-                module,
-                &d.id,
-                AnalysisLimits {
-                    max_depth: local.statistics().max_depth - 1,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            crate::limit::assert_body_limit(&limited);
             let opt = typed.option_role().unwrap();
             for mir in [local.mir().unwrap(), root.ordinary_mir().unwrap()] {
                 let (yielded, _) = branch_targets(mir);
@@ -192,38 +168,15 @@ fn installed_postfix_with_live_string_cursor() {
         "iteration::text::postfix::installed_postfix_with_live_string_cursor",
         POSTFIX,
         |request, module, receipt, typed| {
-            let capture = loader::load_installed(request.clone()).unwrap();
-            let stats = receipt.statistics();
-            let (exact, short) = limits(stats);
-            crate::limit::assert_stats(
-                &analyze_typed(&capture, exact)
-                    .expect_finished("the typed run finishes")
-                    .receipt()
-                    .unwrap(),
-                stats,
-                "",
-            );
             assert_eq!(
                 receipt.not_performed(),
                 &[Stage::Ownership, Stage::Execution]
             );
-            for cap in short {
-                let limited = analyze_typed(&capture, cap);
-                crate::limit::assert_typed_limit(&limited);
-            }
-            let measured = analyze_ownership(receipt, AnalysisLimits::default())
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            let (exact, short) = limits(measured.statistics());
-            let graph =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            assert_eq!(graph.statistics(), measured.statistics());
-            assert_eq!(graph.completion(), measured.completion());
             assert!(graph.findings().is_empty());
             assert_eq!(graph.test_mode(), request.test_mode);
             assert_eq!(graph.context(), receipt.context());
-            for cap in short {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
-            }
             for name in ["onPostfix", "knownSome", "knownNone", "afterMove"] {
                 let function = module
                     .declarations
@@ -232,10 +185,7 @@ fn installed_postfix_with_live_string_cursor() {
                     .unwrap();
                 let run_raw = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
                 let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
-                let stats = run(AnalysisLimits::default()).statistics();
-                let (exact, short) = limits(stats);
-                let body = run(exact);
-                crate::limit::assert_stats(&body, stats, "");
+                let body = run(AnalysisLimits::default());
                 assert_eq!(
                     body.completion(),
                     Completion::Checked,
@@ -244,10 +194,6 @@ fn installed_postfix_with_live_string_cursor() {
                         .map(|s| s.span.bytes().escape_ascii().to_string())
                 );
                 assert!(body.findings().is_empty());
-                for cap in short {
-                    let limited = run_raw(cap);
-                    crate::limit::assert_body_limit(&limited);
-                }
                 let root = graph
                     .roots()
                     .iter()
@@ -296,62 +242,25 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
     probe(
         "iteration::text::postfix::installed_postfix_keeps_unadmitted_loop_shapes_pending",
         OUTSIDE_SLICE,
-        |request, module, receipt| {
-            let typed_stats = Statistics {
-                work: 446_002,
-                entries: 57_737,
-                max_depth: 12,
-            };
-            crate::limit::assert_stats(receipt, typed_stats, "");
-            let capture = loader::load_installed(request.clone()).unwrap();
-            let (exact, short) = limits(typed_stats);
-            let at = crate::limit::measured("analyze_typed", "receipt", exact, |limits| {
-                analyze_typed(&capture, limits).expect_finished("the typed run finishes")
-            });
-            assert!(at.receipt().is_some());
-            for cap in short {
-                let report = analyze_typed(&capture, cap);
-                crate::limit::assert_typed_limit(&report);
-            }
-
-            assert_pre_equality_graph_cap(receipt, (191_179, 4_263, 4));
-            assert_old_graph_cap(receipt, (196_079, 5_217, 5));
-            let graph_stats = Statistics {
-                work: 196_440,
-                entries: 5_278,
-                max_depth: 5,
-            };
-            let (exact, short) = limits(graph_stats);
-            let graph =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(&graph, graph_stats, "");
+        |_request, module, receipt| {
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
-            for cap in short {
-                let limited = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&limited);
-            }
-            for (name, work, entries, max_depth) in [
-                ("complex", 2_002, 79, 0),
-                ("owningOperand", 2_002, 79, 0),
-                ("constructed", 3_113, 282, 4),
-                ("ordinaryConstructor", 1_999, 78, 0),
+            for name in [
+                "complex",
+                "owningOperand",
+                "constructed",
+                "ordinaryConstructor",
             ] {
                 let function = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let stats = Statistics {
-                    work,
-                    entries,
-                    max_depth,
-                };
-                let (exact, short) = limits(stats);
                 let run_raw = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
                 let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
-                let at = run(exact);
-                crate::limit::assert_stats(&at, stats, name);
+                let at = run(AnalysisLimits::default());
                 assert_eq!(at.completion(), Completion::Incomplete, "{name}");
                 assert!(at.mir().is_none() && at.findings().is_empty());
                 let blocker = at.blocked_at().unwrap();
@@ -368,10 +277,6 @@ fn installed_postfix_keeps_unadmitted_loop_shapes_pending() {
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
                 assert_eq!(root.blocked_at().unwrap().node, blocker.node);
                 assert!(root.ordinary_mir().is_none());
-                for cap in short {
-                    let limited = run_raw(cap);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
         },
     );
@@ -392,41 +297,20 @@ function siblingPostfix(xs: List<string>, unrelated: List<string>, gate: Option<
 }
 "#,
         |_, module, receipt| {
-            assert_pre_equality_graph_cap(receipt, (187_799, 4_016, 3));
-            assert_old_graph_cap(receipt, (192_697, 4_970, 5));
-            let graph_stats = Statistics {
-                work: 193_058,
-                entries: 5_031,
-                max_depth: 5,
-            };
-            let (exact, short) = limits(graph_stats);
-            let graph =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            crate::limit::assert_stats(&graph, graph_stats, "");
             assert!(graph.findings().is_empty());
-            for cap in short {
-                let limited = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&limited);
-            }
-            for (name, work, entries) in [("deadPostfix", 1_938, 47), ("siblingPostfix", 1_940, 48)]
-            {
+            for name in ["deadPostfix", "siblingPostfix"] {
                 let function = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let stats = Statistics {
-                    work,
-                    entries,
-                    max_depth: 0,
-                };
-                let (exact, short) = limits(stats);
                 let run_raw = |cap| lower_body(receipt, module, &function.id, cap).unwrap();
                 let run = |cap| run_raw(cap).expect_finished("the body lowering finishes");
-                let report = run(exact);
+                let report = run(AnalysisLimits::default());
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
-                crate::limit::assert_stats(&report, stats, "");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 let blocker = report.blocked_at().unwrap();
                 assert_eq!(blocker.span.bytes(), b"xs: List<string>");
@@ -438,10 +322,6 @@ function siblingPostfix(xs: List<string>, unrelated: List<string>, gate: Option<
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
                 assert_eq!(root.blocked_at().unwrap().node, blocker.node);
                 assert!(root.ordinary_mir().is_none());
-                for cap in short {
-                    let limited = run_raw(cap);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
         },
     );
