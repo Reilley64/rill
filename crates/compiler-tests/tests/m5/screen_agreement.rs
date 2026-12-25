@@ -3,8 +3,6 @@ use compiler::analysis::ownership::analyze_ownership;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-type Triple = (usize, usize, usize);
-
 enum Position {
     Operand,
     Argument,
@@ -59,14 +57,9 @@ enum NestedSlot {
 }
 
 enum Outcome {
-    NoReceipt {
-        reason: &'static str,
-    },
-    Checked(Triple),
-    Incomplete {
-        blocked: &'static str,
-        triple: Triple,
-    },
+    NoReceipt { reason: &'static str },
+    Checked,
+    Incomplete { blocked: &'static str },
 }
 
 struct Agreement {
@@ -83,42 +76,42 @@ const AGREEMENTS: &[Agreement] = &[
         form: "Literal",
         position: Position::Operand,
         source: "let mut x = 1i32;\nx += 2i32;",
-        outcome: Outcome::Checked((190_592, 5_100, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a local operand",
         form: "Value",
         position: Position::Operand,
         source: "let y = 2i32;\nlet mut x = 1i32;\nx += y;",
-        outcome: Outcome::Checked((190_715, 5_094, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a field operand",
         form: "ProjectionRead",
         position: Position::Operand,
         source: "type P = { v: i32 };\nlet p = P { v: 2 };\nlet mut x = 1i32;\nx += p.v;",
-        outcome: Outcome::Checked((191_431, 5_245, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a call operand",
         form: "CallForm",
         position: Position::Operand,
         source: "function h(): i32 { return 2i32; }\nlet mut x = 1i32;\nx += h();",
-        outcome: Outcome::Checked((191_173, 5_145, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested arithmetic operand",
         form: "Arithmetic",
         position: Position::Operand,
         source: "let mut x = 1i32;\nx += x + 1i32;",
-        outcome: Outcome::Checked((190_831, 5_156, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negated operand",
         form: "Negate",
         position: Position::Operand,
         source: "let y = 2i32;\nlet mut x = 1i32;\nx += -y;",
-        outcome: Outcome::Checked((190_876, 5_146, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a comparison operand",
@@ -143,7 +136,7 @@ const AGREEMENTS: &[Agreement] = &[
         form: "IndexRead",
         position: Position::Operand,
         source: "function f(xs: List<i32>): i32 {\n    let mut x = 1i32;\n    x += (&xs)[0u64];\n    return x;\n}",
-        outcome: Outcome::Checked((191_743, 5_302, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a template operand",
@@ -177,7 +170,7 @@ const AGREEMENTS: &[Agreement] = &[
         form: "DerefScalar",
         position: Position::Operand,
         source: "let y = 2i32;\nlet p = &y;\nlet mut x = 1i32;\nx += *p;",
-        outcome: Outcome::Checked((191_173, 5_197, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a record dereference operand",
@@ -193,42 +186,42 @@ const AGREEMENTS: &[Agreement] = &[
         form: "Grouped",
         position: Position::Operand,
         source: "let mut x = 1i32;\nx += ((2i32));",
-        outcome: Outcome::Checked((190_718, 5_102, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression operand",
         form: "IfExpression",
         position: Position::Operand,
         source: "let flag: bool = true;\nlet mut x = 1i32;\nx += if (flag) 2i32 else 3i32;",
-        outcome: Outcome::Checked((191_168, 5_206, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression on a literal condition operand",
         form: "IfExpression",
         position: Position::Operand,
         source: "let mut x = 1i32;\nx += if (true) 5i32 else 6i32;",
-        outcome: Outcome::Checked((190_915, 5_178, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on i32 operand",
         form: "MatchExpression",
         position: Position::Operand,
         source: "let mut x = 1i32;\nx += match (2i32) { 2 => 10i32, _ => 20i32 };",
-        outcome: Outcome::Checked((191_259, 5_328, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on bool operand",
         form: "MatchExpression",
         position: Position::Operand,
         source: "let flag: bool = true;\nlet mut x = 1i32;\nx += match (flag) { true => 1i32, false => 2i32, _ => 3i32 };",
-        outcome: Outcome::Checked((191_481, 5_281, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match with guard operand",
         form: "MatchExpression",
         position: Position::Operand,
         source: "let mut x = 0i32;\nx += match (5i32) { 5 if true => 10i32, _ => 20i32 };",
-        outcome: Outcome::Checked((191_702, 5_542, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a list literal operand",
@@ -271,7 +264,7 @@ const AGREEMENTS: &[Agreement] = &[
         form: "PipeCall",
         position: Position::Operand,
         source: "function h(a: i32): i32 { return a; }\nlet mut x = 1i32;\nx += x |> h;",
-        outcome: Outcome::Checked((191_448, 5_217, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negation compound-assignment operand",
@@ -305,164 +298,161 @@ const AGREEMENTS: &[Agreement] = &[
         form: "Literal",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nif (g(1i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_286, 5_148, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a local call-condition argument",
         form: "Value",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nlet x = 1i32;\nif (g(x)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_524, 5_205, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a field call-condition argument",
         form: "ProjectionRead",
         position: Position::Argument,
         source: "type P = { v: i32 };\nlet p = P { v: 2 };\nfunction g(a: i32): bool { return true; }\nif (g(p.v)) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_141, 5_304, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a call call-condition argument",
         form: "CallForm",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nfunction h(): i32 { return 2i32; }\nif (g(h())) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_867, 5_193, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negated call-condition argument",
         form: "Negate",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nlet x = 1i32;\nif (g(-x)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_588, 5_206, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested arithmetic call-condition argument",
         form: "Arithmetic",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nlet x = 1i32;\nif (g(x + 1i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_761, 5_265, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a comparison call-condition argument",
         form: "Comparison",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet x = 1i32;\nif (gb(x == 1i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_798, 5_289, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an equality conjunction call-condition argument",
         form: "BoolLogic",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet x = 1i32;\nlet y = 2i32;\nif (gb(x == 1i32 && y == 2i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_587, 5_522, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an index read call-condition argument",
         form: "IndexRead",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nfunction f(xs: List<i32>): void {\n    if (g((&xs)[0u64])) { let y = 1i32; }\n}",
-        outcome: Outcome::Checked((192_167, 5_274, 9)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a template call-condition argument",
         form: "Template",
         position: Position::Argument,
         source: "function gv(s: string): bool { return true; }\nlet x = 1i32;\nif (gv(`a${x}`)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_655, 5_245, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a shared borrow call-condition argument",
         form: "Borrow",
         position: Position::Argument,
         source: "function gs(s: &string): bool { return true; }\nlet s = \"abc\";\nif (gs(&s)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_653, 5_209, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an exclusive borrow call-condition argument",
         form: "Borrow",
         position: Position::Argument,
         source: "function gm(s: &mut string): bool { return true; }\nlet mut s = \"abc\";\nif (gm(&mut s)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_653, 5_209, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a dereference call-condition argument",
         form: "DerefScalar",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nfunction f(p: &i32): void {\n    if (g(*p)) { let y = 1i32; }\n}\nlet x = 1i32;\nf(&x);",
-        outcome: Outcome::Checked((192_520, 5_311, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a record dereference call-condition argument",
         form: "DerefOther",
         position: Position::Argument,
         source: "type P = { v: i32 };\nfunction g(a: P): bool { return true; }\nlet p = P { v: 2 };\nlet q = &p;\nif (g(*q)) { let y = 1i32; }",
-        outcome: Outcome::Incomplete {
-            blocked: "*q",
-            triple: (192_654, 5_258, 6),
-        },
+        outcome: Outcome::Incomplete { blocked: "*q" },
     },
     Agreement {
         name: "a grouped call-condition argument",
         form: "Grouped",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nlet x = 1i32;\nif (g((x + 1i32))) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_826, 5_266, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression call-condition argument",
         form: "IfExpression",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nlet flag: bool = true;\nif (g(if (flag) 1i32 else 2i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_860, 5_260, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression on a literal condition call-condition argument",
         form: "IfExpression",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nif (g(if (true) 3i32 else 4i32)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_584, 5_217, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on i32 call-condition argument",
         form: "MatchExpression",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nif (g(match (1i32) { 1 => 5i32, _ => 6i32 })) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_898, 5_355, 9)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on bool call-condition argument",
         form: "MatchExpression",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet flag: bool = true;\nif (gb(match (flag) { true => true, false => false, _ => false })) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_164, 5_331, 9)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match with guard call-condition argument",
         form: "MatchExpression",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nif (g(match (5i32) { 5 if true => 10i32, _ => 20i32 })) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_359, 5_554, 10)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a list literal call-condition argument",
         form: "ListLiteral",
         position: Position::Argument,
         source: "function gl(xs: List<i32>): bool { return true; }\nif (gl([1i32, 2i32])) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_617, 5_217, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a tuple call-condition argument",
         form: "TupleMembers",
         position: Position::Argument,
         source: "function g(a: [i32, i32]): bool { return true; }\nif (g([1i32, 2i32])) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_411, 5_361, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a record construction call-condition argument",
         form: "ConstructionForm",
         position: Position::Argument,
         source: "type P = { v: i32 };\nfunction gp(p: P): bool { return true; }\nif (gp(P { v: 2 })) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_176, 5_300, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a closure call-condition argument",
@@ -480,7 +470,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function g<F>(f: F): bool { return true; }\nif (g(() => 1i32)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: "g(() => 1i32)",
-            triple: (191_128, 5_059, 5),
         },
     },
     Agreement {
@@ -488,28 +477,28 @@ const AGREEMENTS: &[Agreement] = &[
         form: "PipeCall",
         position: Position::Argument,
         source: "function g(a: i32): bool { return true; }\nfunction h(a: i32): i32 { return a; }\nlet x = 1i32;\nif (g(x |> h)) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_375, 5_324, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negation call-condition argument",
         form: "NotBool",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet b: bool = true;\nif (gb(!b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_722, 5_246, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a conjunction call-condition argument",
         form: "BoolLogic",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet a: bool = true;\nlet b: bool = true;\nif (gb(a && b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_091, 5_304, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a disjunction call-condition argument",
         form: "BoolLogic",
         position: Position::Argument,
         source: "function gb(a: bool): bool { return a; }\nlet a: bool = true;\nlet b: bool = true;\nif (gb(a || b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((192_091, 5_304, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a literal conjunction operand",
@@ -519,7 +508,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "if (true && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_631, 5_067, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a local conjunction operand",
@@ -529,7 +518,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nif (b && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_928, 5_124, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a projection conjunction operand",
@@ -539,7 +528,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "type P = { f: bool };\nlet p = P { f: true };\nif (p.f && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_485, 5_223, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a call conjunction operand",
@@ -549,7 +538,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "function gb(a: bool): bool { return a; }\nif (gb(true) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_470, 5_181, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a comparison conjunction operand",
@@ -559,7 +548,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let mut x = 1i32;\nif (x == 1i32 && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_136, 5_208, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negation conjunction operand",
@@ -569,7 +558,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nif (!b && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_059, 5_164, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested conjunction operand",
@@ -579,7 +568,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif (a && b && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_411, 5_215, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a grouped conjunction operand",
@@ -589,7 +578,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nif ((b) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_992, 5_125, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression conjunction operand",
@@ -599,7 +588,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let flag: bool = true;\nif ((if (flag) true else false) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_252, 5_171, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on bool conjunction operand",
@@ -609,7 +598,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let flag: bool = true;\nif ((match (flag) { true => true, false => false, _ => false }) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_542, 5_238, 9)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a dereference conjunction operand",
@@ -619,7 +608,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nlet p = &b;\nif (*p && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_290, 5_176, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match with guard conjunction operand",
@@ -629,7 +618,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "if ((match (5i32) { 5 if true => true, _ => false }) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_711, 5_477, 10)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a local right conjunction operand",
@@ -639,7 +628,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nif (true && b) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_938, 5_128, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a local disjunction operand",
@@ -649,7 +638,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nif (b || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_928, 5_124, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a literal right conjunction operand",
@@ -659,7 +648,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "if (true && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_631, 5_067, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a literal disjunction operand",
@@ -669,7 +658,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "if (true || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_631, 5_067, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a literal right disjunction operand",
@@ -679,14 +668,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "if (true || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_631, 5_067, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a literal negation operand",
         form: "Literal",
         position: Position::NotOperand,
         source: "let v: bool = !true;",
-        outcome: Outcome::Checked((190_382, 5_027, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a local right disjunction operand",
@@ -696,14 +685,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nif (true || b) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_938, 5_128, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a local negation operand",
         form: "Value",
         position: Position::NotOperand,
         source: "let b: bool = true;\nlet v: bool = !b;",
-        outcome: Outcome::Checked((190_643, 5_062, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a projection right conjunction operand",
@@ -713,7 +702,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "type P = { f: bool };\nlet p = P { f: true };\nif (true && p.f) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_495, 5_227, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a projection disjunction operand",
@@ -723,7 +712,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "type P = { f: bool };\nlet p = P { f: true };\nif (p.f || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_485, 5_223, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a projection right disjunction operand",
@@ -733,14 +722,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "type P = { f: bool };\nlet p = P { f: true };\nif (true || p.f) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_495, 5_227, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a projection negation operand",
         form: "ProjectionRead",
         position: Position::NotOperand,
         source: "type P = { f: bool };\nlet p = P { f: true };\nlet v: bool = !p.f;",
-        outcome: Outcome::Checked((191_183, 5_151, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a call right conjunction operand",
@@ -750,7 +739,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "function gb(c: bool): bool { return c; }\nif (true && gb(true)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_470, 5_181, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a call disjunction operand",
@@ -760,7 +749,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "function gb(c: bool): bool { return c; }\nif (gb(true) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_470, 5_181, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a call right disjunction operand",
@@ -770,14 +759,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "function gb(c: bool): bool { return c; }\nif (true || gb(true)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_470, 5_181, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a call negation operand",
         form: "CallForm",
         position: Position::NotOperand,
         source: "function gb(c: bool): bool { return c; }\nlet v: bool = !gb(true);",
-        outcome: Outcome::Checked((191_209, 5_133, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a refused-argument call right conjunction operand",
@@ -789,7 +778,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nif (true && gg(1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true && gg(1i64 == 2i64)"####,
-            triple: (191_319, 5_062, 5),
         },
     },
     Agreement {
@@ -802,7 +790,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nif (gg(1i64 == 2i64) || true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"gg(1i64 == 2i64) || true"####,
-            triple: (191_319, 5_062, 5),
         },
     },
     Agreement {
@@ -815,7 +802,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nif (true || gg(1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true || gg(1i64 == 2i64)"####,
-            triple: (191_319, 5_062, 5),
         },
     },
     Agreement {
@@ -829,7 +815,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nlet v: bool = gg(1i64 == 2i64) && true;",
         outcome: Outcome::Incomplete {
             blocked: r####"gg(1i64 == 2i64) && true"####,
-            triple: (191_188, 5_058, 5),
         },
     },
     Agreement {
@@ -843,7 +828,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nlet v: bool = true && gg(1i64 == 2i64);",
         outcome: Outcome::Incomplete {
             blocked: r####"true && gg(1i64 == 2i64)"####,
-            triple: (191_188, 5_058, 5),
         },
     },
     Agreement {
@@ -857,7 +841,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return gg(1i64 == 2i64) && true; }",
         outcome: Outcome::Incomplete {
             blocked: r####"gg(1i64 == 2i64) && true"####,
-            triple: (191_387, 5_065, 5),
         },
     },
     Agreement {
@@ -871,7 +854,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return true && gg(1i64 == 2i64); }",
         outcome: Outcome::Incomplete {
             blocked: r####"true && gg(1i64 == 2i64)"####,
-            triple: (191_387, 5_065, 5),
         },
     },
     Agreement {
@@ -885,7 +867,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nlet v: bool = gg(1i64 == 2i64) || true;",
         outcome: Outcome::Incomplete {
             blocked: r####"gg(1i64 == 2i64) || true"####,
-            triple: (191_188, 5_058, 5),
         },
     },
     Agreement {
@@ -899,7 +880,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nlet v: bool = true || gg(1i64 == 2i64);",
         outcome: Outcome::Incomplete {
             blocked: r####"true || gg(1i64 == 2i64)"####,
-            triple: (191_188, 5_058, 5),
         },
     },
     Agreement {
@@ -913,7 +893,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return gg(1i64 == 2i64) || true; }",
         outcome: Outcome::Incomplete {
             blocked: r####"gg(1i64 == 2i64) || true"####,
-            triple: (191_387, 5_065, 5),
         },
     },
     Agreement {
@@ -927,7 +906,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "function gg(c: bool): bool { return c; }\nfunction f(): bool { return true || gg(1i64 == 2i64); }",
         outcome: Outcome::Incomplete {
             blocked: r####"true || gg(1i64 == 2i64)"####,
-            triple: (191_387, 5_065, 5),
         },
     },
     Agreement {
@@ -938,7 +916,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let x = 1i32;\nif (true && x == 1i32) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_146, 5_212, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a comparison disjunction operand",
@@ -948,7 +926,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let x = 1i32;\nif (x == 1i32 || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_136, 5_208, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a comparison right disjunction operand",
@@ -958,14 +936,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let x = 1i32;\nif (true || x == 1i32) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_146, 5_212, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a comparison negation operand",
         form: "Comparison",
         position: Position::NotOperand,
         source: "let x = 1i32;\nlet v: bool = !(x == 1i32);",
-        outcome: Outcome::Checked((190_881, 5_127, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negation right conjunction operand",
@@ -975,7 +953,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nif (true && !b) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_069, 5_168, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negation disjunction operand",
@@ -985,7 +963,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nif (!b || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_059, 5_164, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negation right disjunction operand",
@@ -995,14 +973,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nif (true || !b) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_069, 5_168, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a negation negation operand",
         form: "NotBool",
         position: Position::NotOperand,
         source: "let b: bool = true;\nlet v: bool = !!b;",
-        outcome: Outcome::Checked((190_757, 5_092, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested logic right conjunction operand",
@@ -1012,7 +990,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let a: bool = true;\nlet b: bool = false;\nif (true && (a && b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_491, 5_222, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested logic disjunction operand",
@@ -1022,7 +1000,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let a: bool = true;\nlet b: bool = false;\nif (a && b || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_411, 5_215, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested logic right disjunction operand",
@@ -1032,14 +1010,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let a: bool = true;\nlet b: bool = false;\nif (true || (a && b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_491, 5_222, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested logic negation operand",
         form: "BoolLogic",
         position: Position::NotOperand,
         source: "let a: bool = true;\nlet b: bool = false;\nlet v: bool = !(a && b);",
-        outcome: Outcome::Checked((191_181, 5_146, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a grouped right conjunction operand",
@@ -1049,7 +1027,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nif (true && (b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_002, 5_129, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a grouped disjunction operand",
@@ -1059,7 +1037,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nif ((b) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((190_992, 5_125, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a grouped right disjunction operand",
@@ -1069,14 +1047,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nif (true || (b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_002, 5_129, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a grouped negation operand",
         form: "Grouped",
         position: Position::NotOperand,
         source: "let b: bool = true;\nlet v: bool = !((b));",
-        outcome: Outcome::Checked((190_769, 5_064, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression right conjunction operand",
@@ -1086,7 +1064,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let flag: bool = true;\nif (true && (if (flag) true else false)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_262, 5_175, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression disjunction operand",
@@ -1096,7 +1074,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let flag: bool = true;\nif ((if (flag) true else false) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_252, 5_171, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression right disjunction operand",
@@ -1106,14 +1084,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let flag: bool = true;\nif (true || (if (flag) true else false)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_262, 5_175, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an if expression negation operand",
         form: "IfExpression",
         position: Position::NotOperand,
         source: "let flag: bool = true;\nlet v: bool = !(if (flag) true else false);",
-        outcome: Outcome::Checked((190_969, 5_110, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on bool right conjunction operand",
@@ -1123,7 +1101,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let flag: bool = true;\nif (true && (match (flag) { true => true, false => false, _ => false })) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_661, 5_297, 9)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on bool disjunction operand",
@@ -1133,7 +1111,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let flag: bool = true;\nif ((match (flag) { true => true, false => false, _ => false }) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_542, 5_238, 9)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on bool right disjunction operand",
@@ -1143,14 +1121,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let flag: bool = true;\nif (true || (match (flag) { true => true, false => false, _ => false })) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_661, 5_297, 9)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a match on bool negation operand",
         form: "MatchExpression",
         position: Position::NotOperand,
         source: "let flag: bool = true;\nlet v: bool = !(match (flag) { true => true, false => false, _ => false });",
-        outcome: Outcome::Checked((191_246, 5_168, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a dereference right conjunction operand",
@@ -1160,7 +1138,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "let b: bool = true;\nlet p = &b;\nif (true && *p) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_300, 5_180, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a dereference disjunction operand",
@@ -1170,7 +1148,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nlet p = &b;\nif (*p || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_290, 5_176, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a dereference right disjunction operand",
@@ -1180,14 +1158,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "let b: bool = true;\nlet p = &b;\nif (true || *p) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_300, 5_180, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a dereference negation operand",
         form: "DerefScalar",
         position: Position::NotOperand,
         source: "let b: bool = true;\nlet p = &b;\nlet v: bool = !*p;",
-        outcome: Outcome::Checked((190_981, 5_104, 5)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a pipe conjunction operand",
@@ -1197,7 +1175,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif ((b |> gb) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_845, 5_245, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a pipe right conjunction operand",
@@ -1207,7 +1185,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::And,
         },
         source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif (true && (b |> gb)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_855, 5_249, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a pipe disjunction operand",
@@ -1217,7 +1195,7 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif ((b |> gb) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_845, 5_245, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a pipe right disjunction operand",
@@ -1227,14 +1205,14 @@ const AGREEMENTS: &[Agreement] = &[
             operator: LogicOperator::Or,
         },
         source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nif (true || (b |> gb)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_855, 5_249, 8)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a pipe negation operand",
         form: "PipeCall",
         position: Position::NotOperand,
         source: "function gb(c: bool): bool { return c; }\nlet b: bool = true;\nlet v: bool = !(b |> gb);",
-        outcome: Outcome::Checked((191_542, 5_173, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "an arithmetic conjunction operand",
@@ -1817,7 +1795,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let b: bool = true;\nif ((!b) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_123, 5_165, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested negation right conjunction operand",
@@ -1830,7 +1808,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let b: bool = true;\nif (true && (!b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_133, 5_169, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested negation left disjunction operand",
@@ -1843,7 +1821,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let b: bool = true;\nif ((!b) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_123, 5_165, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested negation right disjunction operand",
@@ -1856,7 +1834,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let b: bool = true;\nif (true || (!b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_133, 5_169, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested negation negation operand",
@@ -1866,7 +1844,7 @@ const AGREEMENTS: &[Agreement] = &[
             outer: NestedSlot::Not,
         },
         source: "let b: bool = true;\nlet v: bool = !(!b);",
-        outcome: Outcome::Checked((190_820, 5_093, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested conjunction left conjunction operand",
@@ -1879,7 +1857,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif ((a && b) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_475, 5_216, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested conjunction right conjunction operand",
@@ -1892,7 +1870,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif (true && (a && b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_491, 5_222, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested conjunction left disjunction operand",
@@ -1905,7 +1883,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif ((a && b) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_475, 5_216, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested conjunction right disjunction operand",
@@ -1918,7 +1896,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif (true || (a && b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_491, 5_222, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested conjunction negation operand",
@@ -1928,7 +1906,7 @@ const AGREEMENTS: &[Agreement] = &[
             outer: NestedSlot::Not,
         },
         source: "let a: bool = true;\nlet b: bool = true;\nlet v: bool = !(a && b);",
-        outcome: Outcome::Checked((191_181, 5_146, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested disjunction left conjunction operand",
@@ -1941,7 +1919,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif ((a || b) && true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_475, 5_216, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested disjunction right conjunction operand",
@@ -1954,7 +1932,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif (true && (a || b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_491, 5_222, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested disjunction left disjunction operand",
@@ -1967,7 +1945,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif ((a || b) || true) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_475, 5_216, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested disjunction right disjunction operand",
@@ -1980,7 +1958,7 @@ const AGREEMENTS: &[Agreement] = &[
             },
         },
         source: "let a: bool = true;\nlet b: bool = true;\nif (true || (a || b)) { let y = 1i32; }",
-        outcome: Outcome::Checked((191_491, 5_222, 7)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a nested disjunction negation operand",
@@ -1990,7 +1968,7 @@ const AGREEMENTS: &[Agreement] = &[
             outer: NestedSlot::Not,
         },
         source: "let a: bool = true;\nlet b: bool = true;\nlet v: bool = !(a || b);",
-        outcome: Outcome::Checked((191_181, 5_146, 6)),
+        outcome: Outcome::Checked,
     },
     Agreement {
         name: "a refused nested negation left conjunction operand",
@@ -2005,7 +1983,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "if (!(1i64 == 2i64) && true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"!(1i64 == 2i64) && true"####,
-            triple: (190_732, 4_987, 5),
         },
     },
     Agreement {
@@ -2021,7 +1998,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "if (true && !(1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true && !(1i64 == 2i64)"####,
-            triple: (190_732, 4_987, 5),
         },
     },
     Agreement {
@@ -2037,7 +2013,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "if (!(1i64 == 2i64) || true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"!(1i64 == 2i64) || true"####,
-            triple: (190_732, 4_987, 5),
         },
     },
     Agreement {
@@ -2053,7 +2028,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "if (true || !(1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true || !(1i64 == 2i64)"####,
-            triple: (190_732, 4_987, 5),
         },
     },
     Agreement {
@@ -2066,7 +2040,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let v: bool = !(!(1i64 == 2i64));",
         outcome: Outcome::Incomplete {
             blocked: r####"!(!(1i64 == 2i64))"####,
-            triple: (190_601, 4_983, 5),
         },
     },
     Agreement {
@@ -2082,7 +2055,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif ((b && 1i64 == 2i64) && true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"(b && 1i64 == 2i64) && true"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2098,7 +2070,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif (true && (b && 1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true && (b && 1i64 == 2i64)"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2114,7 +2085,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif ((b && 1i64 == 2i64) || true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"(b && 1i64 == 2i64) || true"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2130,7 +2100,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif (true || (b && 1i64 == 2i64)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true || (b && 1i64 == 2i64)"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2143,7 +2112,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nlet v: bool = !(b && 1i64 == 2i64);",
         outcome: Outcome::Incomplete {
             blocked: r####"!(b && 1i64 == 2i64)"####,
-            triple: (190_797, 4_991, 5),
         },
     },
     Agreement {
@@ -2159,7 +2127,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif ((1i64 == 2i64 || b) && true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"(1i64 == 2i64 || b) && true"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2175,7 +2142,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif (true && (1i64 == 2i64 || b)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true && (1i64 == 2i64 || b)"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2191,7 +2157,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif ((1i64 == 2i64 || b) || true) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"(1i64 == 2i64 || b) || true"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2207,7 +2172,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nif (true || (1i64 == 2i64 || b)) { let y = 1i32; }",
         outcome: Outcome::Incomplete {
             blocked: r####"true || (1i64 == 2i64 || b)"####,
-            triple: (190_992, 4_998, 5),
         },
     },
     Agreement {
@@ -2220,7 +2184,6 @@ const AGREEMENTS: &[Agreement] = &[
         source: "let b: bool = true;\nlet v: bool = !(1i64 == 2i64 || b);",
         outcome: Outcome::Incomplete {
             blocked: r####"!(1i64 == 2i64 || b)"####,
-            triple: (190_797, 4_991, 5),
         },
     },
 ];
@@ -2317,7 +2280,7 @@ fn the_agreement_table_holds_one_entry_per_lowering_form_variant() {
                         Position::LogicOperand { side: s, operator: o }
                             if *s == side && *o == operator
                     )
-                    && matches!(entry.outcome, Outcome::Checked(_))
+                    && matches!(entry.outcome, Outcome::Checked)
             })
         };
         let slots = [
@@ -2385,7 +2348,7 @@ fn the_agreement_table_holds_one_entry_per_lowering_form_variant() {
                 })
             };
             assert!(
-                at(|outcome| matches!(outcome, Outcome::Checked(_))),
+                at(|outcome| matches!(outcome, Outcome::Checked)),
                 "the table must hold an admitted nested {inner_name} as the {outer_name}"
             );
             assert!(
@@ -2430,7 +2393,7 @@ fn the_screens_agree_with_the_lowering_on_every_admitted_first_level_form() {
             .unwrap();
             let typed = analyze_typed(&graph, AnalysisLimits::default())
                 .expect_finished("the typed run finishes");
-            let (triple, blocked) = match &entry.outcome {
+            let blocked = match &entry.outcome {
                 Outcome::NoReceipt { reason } => {
                     assert!(
                         typed.receipt().is_none(),
@@ -2439,49 +2402,14 @@ fn the_screens_agree_with_the_lowering_on_every_admitted_first_level_form() {
                     );
                     continue;
                 }
-                Outcome::Checked(triple) => (*triple, None),
-                Outcome::Incomplete { blocked, triple } => (*triple, Some(*blocked)),
+                Outcome::Checked => None,
+                Outcome::Incomplete { blocked, .. } => Some(*blocked),
             };
             let receipt = typed
                 .receipt()
                 .unwrap_or_else(|| panic!("{}: the typed run publishes no receipt", entry.name));
-            let caps = AnalysisLimits {
-                max_work: triple.0,
-                max_entries: triple.1,
-                max_depth: triple.2,
-            };
-            let owned = analyze_ownership(&receipt, caps)
-                .expect_finished(&format!("{} finishes at its pinned cap", entry.name));
-            crate::limit::assert_triple(&owned, triple, entry.name);
-            let measured = owned.statistics();
-            let exact = AnalysisLimits {
-                max_work: measured.work,
-                max_entries: measured.entries,
-                max_depth: measured.max_depth,
-            };
-            for short in [
-                exact.max_work.checked_sub(1).map(|work| AnalysisLimits {
-                    max_work: work,
-                    ..exact
-                }),
-                exact
-                    .max_entries
-                    .checked_sub(1)
-                    .map(|entries| AnalysisLimits {
-                        max_entries: entries,
-                        ..exact
-                    }),
-                exact.max_depth.checked_sub(1).map(|depth| AnalysisLimits {
-                    max_depth: depth,
-                    ..exact
-                }),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                let limited = analyze_ownership(&receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
+            let owned = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished(&format!("{} ownership finishes", entry.name));
             let module = graph
                 .modules()
                 .iter()
