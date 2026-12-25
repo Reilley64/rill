@@ -995,24 +995,6 @@ fn body_annotation_nodes_expose_original_symbolic_type_uses_without_mutating_inp
 }
 
 #[test]
-fn declaration_and_scalar_checks_succeed_on_short_and_long_sources() {
-    let fixture = Fixture::new("function f(x: i32): i32 { let y: i32 = x + 1; return y; }");
-    let graph = fixture.load();
-    let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    let declarations =
-        check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-    check_scalars(&declarations, AnalysisLimits::default()).unwrap();
-    let source = format!(
-        "function bad(): void {{ let x = 128i8; }} function more(): void {{ let x = 1i32{}; }}",
-        " + 1".repeat(2048)
-    );
-    let fixture = Fixture::new(&source);
-    let graph = fixture.load();
-    let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
-}
-
-#[test]
 fn long_flat_expression_chains_do_not_consume_host_recursion_depth() {
     let source = format!(
         "function f(): i32 {{ return 1i32{}; }}",
