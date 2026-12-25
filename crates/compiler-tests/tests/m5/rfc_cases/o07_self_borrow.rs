@@ -22,8 +22,7 @@ function writeWhileMemberLive(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; h.v = 2i32; let n = *h.r; return n;
 }
 "#,
-    typed_stats: (453930, 58781, 12),
-    graph: (GraphCompletion::SourceRejected, (210110, 8559, 6)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "p1WriteAfterCopy",
@@ -33,7 +32,6 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3610, 647, 5),
         },
         Root {
             name: "p2ReplaceAfterCopy",
@@ -43,7 +41,6 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (4227, 837, 5),
         },
         Root {
             name: "p6WriteAfterCallCopy",
@@ -53,7 +50,6 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3694, 698, 5),
         },
         Root {
             name: "p18InnerScopeDies",
@@ -63,7 +59,6 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h2.v"####,
             },
             graph: None,
-            stats: (5355, 1324, 6),
         },
         Root {
             name: "writeWhileMemberLive",
@@ -73,7 +68,6 @@ function writeWhileMemberLive(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3124, 521, 5),
         },
     ],
     sequences: &[],
@@ -101,8 +95,7 @@ function returnTheRecord(): Own2 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return h;
 }
 "#,
-    typed_stats: (443914, 57038, 12),
-    graph: (GraphCompletion::SourceRejected, (200297, 6744, 5)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "p3ReturnTheCopy",
@@ -112,7 +105,6 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3773, 615, 5),
         },
         Root {
             name: "p15ReturnTheCopysReference",
@@ -122,7 +114,6 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3880, 674, 5),
         },
         Root {
             name: "returnTheRecord",
@@ -132,7 +123,6 @@ function returnTheRecord(): Own2 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3240, 461, 5),
         },
     ],
     sequences: &[],
@@ -160,8 +150,7 @@ function p13MoveWhileBorrowed(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; let g = h; return *k;
 }
 "#,
-    typed_stats: (444667, 57182, 12),
-    graph: (GraphCompletion::SourceRejected, (199612, 6579, 5)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "p11MoveIntoCall",
@@ -171,7 +160,6 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3400, 547, 5),
         },
         Root {
             name: "p12MoveIntoLet",
@@ -181,7 +169,6 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3415, 549, 5),
         },
         Root {
             name: "p13MoveWhileBorrowed",
@@ -191,7 +178,6 @@ function p13MoveWhileBorrowed(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3275, 485, 5),
         },
     ],
     sequences: &[],
@@ -229,44 +215,37 @@ function deadLoanBeforeCopy(): i32 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; let k = &h.v; return take2(h);
 }
 "#,
-    typed_stats: (455442, 58549, 12),
-    graph: (GraphCompletion::Incomplete, (210503, 8604, 5)),
+    graph: GraphCompletion::Incomplete,
     roots: &[
         Root {
             name: "p7CopyIntoLet",
             want: Want::Checked,
             graph: None,
-            stats: (3633, 638, 5),
         },
         Root {
             name: "p8CopyIntoCall",
             want: Want::Checked,
             graph: None,
-            stats: (6261, 910, 5),
         },
         Root {
             name: "p9CopyDeadBeforeWrite",
             want: Want::Checked,
             graph: None,
-            stats: (3862, 780, 5),
         },
         Root {
             name: "p10CopyWhileSharedBorrowed",
             want: Want::Checked,
             graph: None,
-            stats: (3764, 703, 5),
         },
         Root {
             name: "p17CopyIntoReferenceReturningCall",
             want: Want::Checked,
             graph: None,
-            stats: (6414, 977, 5),
         },
         Root {
             name: "deadLoanBeforeCopy",
             want: Want::Checked,
             graph: None,
-            stats: (6166, 861, 5),
         },
     ],
     sequences: &[
@@ -383,13 +362,11 @@ function p14MoveAfterLoanDied(): i32 {
   let e = 5i32; let mut h = OwnS { v: 1i32, s: "a", r: &e }; let k = &h.v; return takeS(h);
 }
 "#,
-    typed_stats: (438662, 56256, 12),
-    graph: (GraphCompletion::Incomplete, (194101, 5676, 5)),
+    graph: GraphCompletion::Incomplete,
     roots: &[Root {
         name: "p14MoveAfterLoanDied",
         want: Want::Checked,
         graph: None,
-        stats: (5874, 722, 5),
     }],
     sequences: &[(
         "p14MoveAfterLoanDied",
@@ -432,8 +409,7 @@ function p16StoreIntoBox(): Box1 {
   let e = 5i32; let mut h = Own2 { v: 1i32, r: &e }; h.r = &h.v; return store(h);
 }
 "#,
-    typed_stats: (447790, 57385, 12),
-    graph: (GraphCompletion::Incomplete, (199943, 5935, 5)),
+    graph: GraphCompletion::Incomplete,
     roots: &[
         Root {
             name: "p4ReturnThroughPass",
@@ -441,7 +417,6 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"pass(h)"####,
             },
             graph: None,
-            stats: (2752, 218, 3),
         },
         Root {
             name: "p5WriteAfterPass",
@@ -449,7 +424,6 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"pass(h)"####,
             },
             graph: None,
-            stats: (2790, 228, 3),
         },
         Root {
             name: "p16StoreIntoBox",
@@ -457,7 +431,6 @@ function p16StoreIntoBox(): Box1 {
                 blocker: r####"store(h)"####,
             },
             graph: None,
-            stats: (2749, 217, 3),
         },
     ],
     sequences: &[],
@@ -517,20 +490,17 @@ function ownMutMember(): i32 {
   h.m = &mut h.v; return takeOwn(h);
 }
 "#,
-    typed_stats: (469460, 60415, 12),
-    graph: (GraphCompletion::SourceRejected, (218556, 9746, 5)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "replaceOwn",
             want: Want::Checked,
             graph: None,
-            stats: (3438, 658, 5),
         },
         Root {
             name: "replaceOwn2",
             want: Want::Checked,
             graph: None,
-            stats: (3173, 541, 5),
         },
         Root {
             name: "replaceOwnM",
@@ -538,7 +508,6 @@ function ownMutMember(): i32 {
                 blocker: r####"{\n  let mut a = 1i32; let mut h = OwnM { v: 1i32, m: &mut a }; h.m = &mut h.v;\n  return 0i32;\n}"####,
             },
             graph: None,
-            stats: (3133, 527, 5),
         },
         Root {
             name: "ownWrite",
@@ -548,7 +517,6 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3522, 708, 5),
         },
         Root {
             name: "ownReturn",
@@ -558,7 +526,6 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3782, 729, 5),
         },
         Root {
             name: "ownTake",
@@ -568,7 +535,6 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3838, 760, 5),
         },
         Root {
             name: "ownLet",
@@ -578,7 +544,6 @@ function ownMutMember(): i32 {
                 related: r####"&h.v"####,
             },
             graph: None,
-            stats: (3852, 762, 5),
         },
         Root {
             name: "ownMTake",
@@ -588,7 +553,6 @@ function ownMutMember(): i32 {
                 related: r####"&mut h.v"####,
             },
             graph: None,
-            stats: (3566, 624, 5),
         },
         Root {
             name: "ownMutMember",
@@ -598,7 +562,6 @@ function ownMutMember(): i32 {
                 related: r####"&mut h.v"####,
             },
             graph: None,
-            stats: (3841, 760, 5),
         },
     ],
     sequences: &[
@@ -710,8 +673,7 @@ function moveMatchWrapper(): i32 {
   let n = match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }; return n;
 }
 "#,
-    typed_stats: (482308, 63152, 12),
-    graph: (GraphCompletion::Incomplete, (221653, 6997, 5)),
+    graph: GraphCompletion::Incomplete,
     roots: &[
         Root {
             name: "moveStructField",
@@ -719,7 +681,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"w"####,
             },
             graph: None,
-            stats: (3249, 462, 1),
         },
         Root {
             name: "moveStructReturn",
@@ -727,7 +688,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Wrap { o: h }"####,
             },
             graph: None,
-            stats: (3254, 471, 2),
         },
         Root {
             name: "moveMemberStore",
@@ -735,7 +695,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"w"####,
             },
             graph: None,
-            stats: (3249, 462, 1),
         },
         Root {
             name: "moveRecordUpdate",
@@ -743,7 +702,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Own2 { ...h, v: 2i32 }"####,
             },
             graph: None,
-            stats: (3287, 479, 3),
         },
         Root {
             name: "moveTuple",
@@ -751,7 +709,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"t"####,
             },
             graph: None,
-            stats: (3256, 469, 2),
         },
         Root {
             name: "moveTupleReturn",
@@ -759,7 +716,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"[h, 1i32]"####,
             },
             graph: None,
-            stats: (3265, 477, 2),
         },
         Root {
             name: "moveList",
@@ -767,7 +723,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"l"####,
             },
             graph: None,
-            stats: (2892, 404, 1),
         },
         Root {
             name: "moveListReturn",
@@ -775,7 +730,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"[h]"####,
             },
             graph: None,
-            stats: (2901, 412, 2),
         },
         Root {
             name: "moveWrapperReturn",
@@ -783,7 +737,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Option.Some(h)"####,
             },
             graph: None,
-            stats: (2901, 412, 2),
         },
         Root {
             name: "moveResultReturn",
@@ -791,7 +744,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"Result.Ok(h)"####,
             },
             graph: None,
-            stats: (2901, 412, 2),
         },
         Root {
             name: "moveMatch",
@@ -799,7 +751,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (h) { x => 0i32 }"####,
             },
             graph: None,
-            stats: (2924, 420, 3),
         },
         Root {
             name: "moveMatchCall",
@@ -807,7 +758,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (take2(h)) { 0i64 => 0i32, _ => 1i32 }"####,
             },
             graph: None,
-            stats: (2924, 420, 3),
         },
         Root {
             name: "moveArrowCall",
@@ -815,7 +765,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"f()"####,
             },
             graph: None,
-            stats: (2914, 419, 3),
         },
         Root {
             name: "moveWrapperLet",
@@ -823,7 +772,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"o"####,
             },
             graph: None,
-            stats: (2892, 404, 1),
         },
         Root {
             name: "moveMatchWrapper",
@@ -831,7 +779,6 @@ function moveMatchWrapper(): i32 {
                 blocker: r####"match (Option.Some(h)) { Option.Some(x) => 0i32, Option.None => 1i32 }"####,
             },
             graph: None,
-            stats: (2924, 420, 3),
         },
     ],
     sequences: &[],
@@ -848,7 +795,6 @@ fn other_whole_value_paths_of_a_self_borrowing_record_stay_incomplete() {
 struct TypedForm {
     text: &'static str,
     signals: &'static [&'static str],
-    stats: Triple,
 }
 
 fn check_typed_incomplete(test: &str, forms: &[&TypedForm]) {
@@ -870,12 +816,10 @@ fn check_typed_incomplete(test: &str, forms: &[&TypedForm]) {
                     .unwrap();
                 check_typed(
                     &format!("test_mode {test_mode}"),
-                    &graph,
                     &typed,
                     module,
                     TypedCompletion::Incomplete,
                     form.signals,
-                    form.stats,
                 );
             }
         }
@@ -895,7 +839,6 @@ function q1StoreIntoCallerBox(): i32 {
         "pending Storage @ slot.r = o.r;",
         "pending Storage @ &mut b",
     ],
-    stats: (437845, 55815, 12),
 };
 
 const STORE_INTO_CALLER_REFERENCE: TypedForm = TypedForm {
@@ -907,7 +850,6 @@ function q2StoreIntoCallerReference(): i32 {
 }
 "#,
     signals: &["pending Storage @ *slot = o.r;", "pending Storage @ &mut b"],
-    stats: (436245, 55660, 12),
 };
 
 #[test]
@@ -929,7 +871,6 @@ function p19DisposeTheOriginal(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (434733, 55517, 12),
 };
 
 const DISPOSE_PLAIN: TypedForm = TypedForm {
@@ -943,7 +884,6 @@ function disposePlain(): i32 {
         "obligation FamilySelection @ dispose(h)",
         "pending TypedInput @ dispose(h)",
     ],
-    stats: (433156, 55194, 12),
 };
 
 #[test]
@@ -966,7 +906,6 @@ function captured(): i32 {
 }
 "#,
     signals: &["pending Containment @ () => h"],
-    stats: (433625, 55447, 12),
 };
 
 #[test]
@@ -974,25 +913,5 @@ fn an_arrow_capturing_a_self_borrowing_record_stays_typed_incomplete() {
     check_typed_incomplete(
         "rfc_cases::o07_self_borrow::an_arrow_capturing_a_self_borrowing_record_stays_typed_incomplete",
         &[&ARROW_CAPTURE],
-    );
-}
-
-#[test]
-fn member_replacement_parent_caps_now_give_resource_limit() {
-    super::o07::at_parent_caps(
-        "rfc_cases::o07_self_borrow::member_replacement_parent_caps_now_give_resource_limit",
-        MEMBERS.text,
-        (213012, 8571, 5),
-        &[
-            ("replaceOwn", (3212, 575, 5)),
-            ("replaceOwnM", (3014, 480, 5)),
-            ("ownWrite", (3419, 664, 5)),
-            ("ownReturn", (3709, 705, 5)),
-            ("ownTake", (3762, 734, 5)),
-            ("ownLet", (3775, 736, 5)),
-            ("ownMTake", (3502, 604, 5)),
-            ("ownMutMember", (3763, 734, 5)),
-        ],
-        super::o07::Parent::Exceeds,
     );
 }

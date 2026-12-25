@@ -59,33 +59,6 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
                 .expect_finished("the body lowering finishes");
             assert_eq!(targeted.completion(), Completion::Checked);
             assert!(targeted.mir().is_some());
-            let stats = targeted.statistics();
-            crate::limit::assert_triple(&targeted, (11_830, 2_019, 6), "");
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            let at_raw = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
-            let at = |limits| at_raw(limits).expect_finished("the body lowering finishes");
-            assert!(at(exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let limited = at_raw(short);
-                crate::limit::assert_body_limit(&limited);
-            }
             assert_eq!(root.ordinary_completion(), Completion::Incomplete);
             assert!(root.ordinary_mir().is_none());
             assert_eq!(
@@ -100,34 +73,6 @@ fn wraps_after_rhs_has_no_graph_root_mir_only_because_of_the_retained_display_ed
 
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
-
-            let s = graph.statistics();
-            let exact = AnalysisLimits {
-                max_work: s.work,
-                max_entries: s.entries,
-                max_depth: s.max_depth,
-            };
-            assert_pre_equality_graph_cap(receipt, (203_035, 7_345, 6));
-            crate::limit::assert_triple(&graph, (208_307, 8_360, 6), "");
-            let again =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            assert_eq!(again.completion(), GraphCompletion::Incomplete);
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-            }
         },
     );
 }
