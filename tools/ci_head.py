@@ -271,6 +271,8 @@ def log_columns(job):
         return ""
     if "error" in found:
         return f"log unavailable ({found['error']})"
+    if job["state"] == "ok" and found["digest"] == "-" and job["workflow"] == SCAFFOLD:
+        return "log incomplete: a green job whose log lacks the digest test (GitHub served a truncated log)"
     columns = f"passed {found['passed']} FAILED {found['failed']} panicked {found['panicked']}"
     if job["workflow"] == SCAFFOLD:
         return f"{columns} digest {found['digest']} comments {found['comments']} docs {found['docs']}"
