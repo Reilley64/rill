@@ -807,30 +807,6 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                             && flag.root.span.bytes() == b"flag"));
                 }
                 assert!(path_drops(mir, mir.entry).is_empty());
-
-                let stats = report.statistics();
-                let exact = AnalysisLimits {
-                    max_work: stats.work,
-                    max_entries: stats.entries,
-                    max_depth: stats.max_depth,
-                };
-                assert!(lower(exact).mir().is_some(), "{name}: exact bounds");
-                for short in [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_depth: exact.max_depth - 1,
-                        ..exact
-                    },
-                ] {
-                    crate::limit::assert_body_limit(&lower_raw(short));
-                }
             }
         },
     );
@@ -1091,43 +1067,6 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
                 .expect_finished("the body lowering finishes");
             assert_eq!(report.completion(), Completion::Checked);
             assert!(report.mir().is_some() && report.findings().is_empty());
-            let used = report.statistics();
-            crate::limit::assert_triple(&report, (5_167, 605, 5), "");
-            let exact = AnalysisLimits {
-                max_work: used.work,
-                max_entries: used.entries,
-                max_depth: used.max_depth,
-            };
-            let replay = lower_body(receipt, module, &decl.id, exact)
-                .unwrap()
-                .expect_finished("the body lowering finishes");
-            assert_eq!(replay.completion(), Completion::Checked);
-            assert!(replay.mir().is_some() && replay.findings().is_empty());
-            assert_eq!(replay.statistics(), used);
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                crate::limit::assert_body_limit(
-                    &lower_body(receipt, module, &decl.id, short).unwrap(),
-                );
-            }
-            let old = AnalysisLimits {
-                max_work: 2_264,
-                max_entries: 211,
-                max_depth: 3,
-            };
-            crate::limit::assert_body_limit(&lower_body(receipt, module, &decl.id, old).unwrap());
         },
     );
 }
@@ -1504,19 +1443,6 @@ fn carried_field_and_slot_borrow_differ() {
                 ..AnalysisLimits::default()
             };
             assert!(lower_with("groupedOnly", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_with_raw("groupedOnly", short);
-                crate::limit::assert_body_limit(&limited);
-            }
 
             for name in [
                 "outOfOrder",

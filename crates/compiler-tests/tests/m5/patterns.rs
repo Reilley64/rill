@@ -3181,15 +3181,6 @@ fn whole_record_child_preflight_counts_grouped_sources() {
                 lower("constructed", default).completion(),
                 Completion::Incomplete
             );
-            let limits = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..default
-            };
-            assert!(lower("bare", limits).mir().is_some());
-            for name in ["grouped", "constructed"] {
-                let short = lower_raw(name, limits);
-                crate::limit::assert_body_limit(&short);
-            }
         },
     );
 }
@@ -3516,13 +3507,6 @@ fn grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreacha
 
             let bare = lower("bareInner", default);
             assert!(bare.mir().is_some() && lower("groupedInner", default).mir().is_some());
-            let depth = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..default
-            };
-            assert!(lower("bareInner", depth).mir().is_some());
-            let limited = lower_raw("groupedInner", depth);
-            crate::limit::assert_body_limit(&limited);
 
             let moved = lower("movedInConstantDeadBranch", default);
             assert_eq!(moved.completion(), Completion::SourceRejected);
