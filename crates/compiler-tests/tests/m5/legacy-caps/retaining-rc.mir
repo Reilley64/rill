@@ -216,7 +216,7 @@ slot <input>#2 : &bool
 slot <input> : &bool
 slot <&flag> : &bool
 enabled frame proved
-  cancellation entry at main.rill { let calleeText = "callee"; let flag = true; * slot = &flag; if(enter) { * slot = input; } while(enter) { continue; } *...
+  cancellation entry at main.rill { let calleeText = "callee"; let flag = true; * slot = &flag; if(enter) { * slot = input; } while(enter) { continue; } * slot = input; let calleeSuffix = "only on normal return"; }
   entry delivery retains slot last store none
   EndStorage enter
   EndStorage input
@@ -270,7 +270,7 @@ slot <enter> : bool
 slot <&prior> : &bool
 enabled frame unresolved
 selected call proved
-  caller entry at main.rill { let callerText = "caller"; let initial = false; let mut slot = &initial; let prior = false; let input = true; slot = &...
+  caller entry at main.rill { let callerText = "caller"; let initial = false; let mut slot = &initial; let prior = false; let input = true; slot = &prior; safeWithOwner(&mut slot, &input, enter); let callerSuffix = "only on normal return"; return enter; }
   caller entry delivery retains nothing
   EndStorage enter
   argument staged=<&mut slot> parameter=slot of main.rill#Function:safeWithOwner

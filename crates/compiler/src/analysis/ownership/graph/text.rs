@@ -38,7 +38,6 @@ pub fn print_finding(
 }
 
 const TOKEN: char = '\u{1}';
-const CUT: usize = 120;
 
 #[derive(PartialEq, Eq, Clone)]
 struct Identity(ModuleKey, usize);
@@ -108,11 +107,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn token_source(&self, module: &loader::Module, span: &Span) -> String {
-        self.token_source_range(module, span.start(), span.end())
-    }
-
-    fn token_source_range(&self, module: &loader::Module, start: usize, end: usize) -> String {
-        self.cut(&self.token_source_text(module, start, end))
+        self.token_source_text(module, span.start(), span.end())
     }
 
     fn token_source_text(&self, module: &loader::Module, start: usize, end: usize) -> String {
@@ -208,15 +203,6 @@ impl<'g, 'a> Printer<'g, 'a> {
             }
         }
         out
-    }
-
-    fn cut(&self, text: &str) -> String {
-        if text.chars().count() > CUT {
-            let head: String = text.chars().take(CUT).collect();
-            format!("{head}...")
-        } else {
-            text.to_string()
-        }
     }
 
     fn site(&mut self, site: Site<'g>) -> String {
