@@ -50,6 +50,89 @@ class CostReportTests(unittest.TestCase):
         text, _ = self.compare([], head, base_rev="b1", head_rev="h2")
         self.assertIn("1 of 1 programs changed", text)
 
+    def test_a_whole_new_analysis_is_one_line_not_one_row_per_program(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+                row("b.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = base + [row("a.rill", "run", "compilable", "Compilable", 100, 7, 0),
+                       row("b.rill", "run", "compilable", "Compilable", 100, 7, 0),
+                       row("a.rill", "test", "testable", "Testable", 110, 8, 0),
+                       row("b.rill", "test", "testable", "Testable", 110, 8, 0)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("no change in 2 programs", text)
+        self.assertIn(
+            "- New analysis compilable: 2 new rows; the base measured no row of this analysis.",
+            text,
+        )
+        self.assertIn(
+            "- New analysis testable: 2 new rows; the base measured no row of this analysis.",
+            text,
+        )
+        self.assertNotIn("| a.rill | run | compilable |", text)
+
+    def test_a_program_without_a_base_row_of_a_measured_analysis_is_listed_as_new(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3),
+                row("a.rill", "run", "compilable", "Compilable", 100, 7, 0)]
+        head = base + [row("b.rill", "run", "typed", "Checked", 10, 7, 3),
+                       row("b.rill", "run", "compilable", "Compilable", 100, 7, 0)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("1 of 2 programs changed", text)
+        self.assertIn(
+            "| b.rill | run | compilable | new \u2192 Compilable | - \u2192 100 | - \u2192 7 | - \u2192 0 |",
+            text,
+        )
+
+    def test_a_new_analysis_row_over_the_margin_still_fails(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = base + [row("a.rill", "run", "compilable", "Compilable", 800_000, 7, 0)]
+        _, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("a.rill run compilable: work 800000 exceeds 750,000", violations[0])
+
+    def test_a_new_analysis_row_at_resource_limit_still_fails(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = base + [row("a.rill", "run", "testable", "ResourceLimit", 900, 7, 0)]
+        _, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("a.rill run testable: outcome ResourceLimit", violations[0])
+
+    def test_an_exception_naming_a_rule_analysis_is_honoured(self):
+        base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
+        head = base + [row("a.rill", "run", "compilable", "ResourceLimit", 900, 7, 0)]
+        text, violations = self.compare(
+            base, head,
+            exceptions=[("a.rill", "compilable", "pinned")],
+            base_rev="b1", head_rev="h2",
+        )
+        self.assertEqual(violations, [])
+        self.assertIn("Listed: a.rill compilable:", text)
+
+    def test_a_changed_rule_row_shows_its_cost_move_like_any_other_analysis(self):
+        base = [row("a.rill", "run", "compilable", "Compilable", 100, 7, 0),
+                row("b.rill", "run", "testable", "Testable", 200, 8, 0)]
+        head = [row("a.rill", "run", "compilable", "Compilable", 110, 7, 0),
+                row("b.rill", "run", "testable", "Testable", 200, 8, 0)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("1 of 2 programs changed", text)
+        self.assertIn(
+            "| a.rill | run | compilable | Compilable | 100 \u2192 110 (+10) | 7 | 0 |",
+            text,
+        )
+        self.assertNotIn("| b.rill ", text)
+
+    def test_a_changed_rule_outcome_is_shown_like_any_other_analysis(self):
+        base = [row("a.rill", "run", "testable", "Testable", 200, 8, 0)]
+        head = [row("a.rill", "run", "testable", "Incomplete", 210, 8, 0)]
+        text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
+        self.assertEqual(violations, [])
+        self.assertIn("1 of 1 programs changed", text)
+        self.assertIn(
+            "| a.rill | run | testable | Testable \u2192 Incomplete | 200 \u2192 210 (+10) | 8 | 0 |",
+            text,
+        )
+
     def test_a_listed_program_with_no_answer_at_the_head_still_fails(self):
         _, violations = self.compare(
             [], [], head_unanswered=[("a.rill", "panic: x")],
@@ -503,7 +586,10 @@ class CostReportMainTests(unittest.TestCase):
         (self.root / "tools").mkdir(exist_ok=True)
         (self.root / "tools" / "cost.py").write_text(cost_py if cost_py is not None else COST_PY)
         (self.root / "crates" / "compiler-tests" / "tests" / "m5.rs").write_text("mod cost;\n")
+        (self.root / "crates" / "compiler-tests" / "tests" / "m5").mkdir(parents=True, exist_ok=True)
         (self.root / "crates" / "compiler-tests" / "tests" / "m5" / "cost.rs").write_text("// worker\n")
+        (self.root / "crates" / "compiler-tests" / "tests" / "support").mkdir(parents=True, exist_ok=True)
+        (self.root / "crates" / "compiler-tests" / "tests" / "support" / "pipeline.rs").write_text("// pipeline\n")
 
     def report(self, *extra):
         argv = [
@@ -677,6 +763,12 @@ class CostReportMainTests(unittest.TestCase):
             base = Path(directory)
             cost_report.declare_cost_module(base)
             self.assertFalse((base / "crates").exists())
+
+    def test_the_overlay_copies_the_pipeline_the_worker_rows_read(self):
+        self.assertIn(
+            "crates/compiler-tests/tests/support/pipeline.rs",
+            cost_report.OVERLAY_FILES,
+        )
 
     def test_a_base_measurement_that_writes_no_table_fails_the_step_with_a_report(self):
         self.base_rev = self.make_repo(measurement_in_base=True, base_cost_py=self.BROKEN_BUT_HELPING)
