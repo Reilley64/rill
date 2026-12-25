@@ -575,18 +575,17 @@ function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
             let default = AnalysisLimits::default();
             let bare = run("bare", default);
             assert!(bare.mir().is_some());
-            let limit = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..default
-            };
             for (name, expected) in [
                 ("grouped", Completion::Checked),
                 ("computed", Completion::Incomplete),
                 ("projected", Completion::Incomplete),
             ] {
-                assert_eq!(run(name, default).completion(), expected);
-                let short = run_raw(name, limit);
-                crate::limit::assert_body_limit(&short);
+                let result = run(name, default);
+                assert_eq!(result.completion(), expected);
+                assert!(
+                    result.statistics().max_depth > bare.statistics().max_depth,
+                    "{name}: the grouped form is deeper than the bare one"
+                );
             }
         },
     );

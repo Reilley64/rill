@@ -895,7 +895,7 @@ fn installed_work_accounts_for_shared_module_path_prefixes() {
     installed(
         "graph::installed_work_accounts_for_shared_module_path_prefixes",
         |request| {
-            let mut short = [AnalysisLimits::default(); 2];
+            let mut short_work = [0; 2];
             for width in [1, 96] {
                 let prefix = "p".repeat(width);
                 let helper = format!("{prefix}a");
@@ -940,14 +940,10 @@ fn installed_work_accounts_for_shared_module_path_prefixes() {
                     );
                     let stats = full.statistics();
                     if width == 1 {
-                        short[mode] = AnalysisLimits {
-                            max_work: stats.work,
-                            max_entries: stats.entries,
-                            max_depth: stats.max_depth,
-                        };
+                        short_work[mode] = stats.work;
                     } else {
                         assert!(
-                            stats.work > short[mode].max_work,
+                            stats.work > short_work[mode],
                             "work grows with the module path prefix"
                         );
                     }
