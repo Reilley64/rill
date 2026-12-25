@@ -926,7 +926,7 @@ function outer(enter: bool): void { bad(enter); }
             .unwrap();
             let text = print_installed(request.clone());
             assert!(
-                text.contains("main.rill#Function:unsafeBody SourceRejected\nfinding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }\nrejected through main.rill#Function:broken\n"),
+                text.contains("main.rill#Function:unsafeBody SourceRejected\nfinding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }\nrejected through main.rill#Function:broken\nenabled frame rejected finding R0202 in main.rill#Function:unsafeBody\n"),
                 "a rejected root prints its own findings and then what rejects it: {text}"
             );
         },
@@ -979,8 +979,55 @@ function outer(enter: bool): &bool {
             .unwrap();
             let text = print_installed(request.clone());
             assert!(
-                text.contains("main.rill#Function:inner SourceRejected\nfinding R0202 site=main.rill return &local; related=main.rill local\n"),
+                text.contains("main.rill#Function:inner SourceRejected\nfinding R0202 site=main.rill return &local; related=main.rill local\nenabled frame unresolved\n"),
                 "the finding of the nested function belongs to it: {text}"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_nested_function_prints_its_places_under_its_own_heading() {
+    installed(
+        "mir_printer::a_nested_function_prints_its_places_under_its_own_heading",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function outer(enter: bool): bool {
+    function inner(enter: bool): bool { let flag = enter; return flag; }
+    let flag = inner(enter);
+    return flag;
+}
+",
+            )
+            .unwrap();
+            let text = print_root_named(request.clone(), "inner");
+            assert_eq!(
+                text,
+                "\
+main.rill#Function:inner Checked
+L1 (entry)
+  Copy from=enter into=flag
+  Copy from=flag into=<flag>
+  Export <flag>
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot flag : bool
+slot <flag> : bool
+enabled frame proved
+  cancellation entry at main.rill { let flag = enter; return flag; }
+  entry delivery retains nothing
+  EndStorage enter
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+"
             );
         },
     );
