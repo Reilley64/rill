@@ -142,6 +142,7 @@ forwarded call unresolved
 replacement unresolved
 
 main.rill#Function:joined SourceRejected
+finding R0201 site=main.rill &mut other related=main.rill &other
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved

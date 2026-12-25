@@ -447,6 +447,64 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
+    fn rejected_without_mir(&mut self, root: &RootReport<'g>) {
+        let report = self.report;
+        let site = root.site();
+        let module = self.module(site.module);
+        let owner_span = match root.owner() {
+            BodyOwner::Startup => None,
+            BodyOwner::Declaration(id) => module
+                .declarations
+                .iter()
+                .find(|d| &d.id == id)
+                .map(|d| &d.span),
+        };
+        let findings: Vec<&Finding<'g>> = report
+            .findings()
+            .iter()
+            .filter(|finding| {
+                finding.site.module == site.module
+                    && match owner_span {
+                        Some(span) => {
+                            span.start() <= finding.site.span.start()
+                                && finding.site.span.end() <= span.end()
+                        }
+                        None => false,
+                    }
+            })
+            .collect();
+        if !findings.is_empty() {
+            for finding in findings {
+                let line = print_finding(self.graph, report, finding);
+                self.push(0, line);
+            }
+            return;
+        }
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for dependency in root.dependencies() {
+            let target = report.roots().iter().find(|other| {
+                other.site().module == dependency.site.module
+                    && matches!(
+                        other.owner(),
+                        BodyOwner::Declaration(id) if id == dependency.declaration
+                    )
+            });
+            let Some(target) = target else { continue };
+            if target.ordinary_completion() != Completion::SourceRejected {
+                continue;
+            }
+            let disposer = report
+                .active_disposers()
+                .iter()
+                .any(|other| std::ptr::eq(other, target));
+            let name = self.root_name(target, disposer);
+            if seen.insert(name.clone()) {
+                let line = format!("rejected through {name}");
+                self.push(0, line);
+            }
+        }
+    }
+
     fn finish(self) -> String {
         let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for (index, token) in self.tokens.iter().enumerate() {
@@ -549,6 +607,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 BodyOwner::Declaration(id) => Some((*id).clone()),
             },
         ));
+        if root.completion() == Completion::SourceRejected
+            && root.mir().is_none()
+            && root.ordinary_mir().is_none()
+        {
+            self.rejected_without_mir(root);
+        }
         let mut annotations: BTreeMap<usize, Vec<String>> = BTreeMap::new();
         let mut extra_successors: BTreeMap<usize, &CancellationSuccessor<'g>> = BTreeMap::new();
         if let Delivery::Proved(cancellation) = enabled_frame {
