@@ -168,9 +168,6 @@ The step column reads UNKNOWN STEP in a log of an earlier attempt, so the Native
         match = DOCS_LINE.search(line)
         if match:
             docs = f"ok({match.group(1)} destinations)" if match.group(2) == "0" else f"FAIL({match.group(2)} errors)"
-    caps = sorted(name for name in found["ok_names"] | found["failed_names"] if name.startswith("legacy_caps::"))
-    cap_failed = [name for name in caps if name in found["failed_names"]]
-    found["caps"] = "-" if not caps else f"FAIL({len(cap_failed)})" if cap_failed else f"ok({len(caps)})"
     found["digest"] = "FAIL" if DIGEST_TEST in found["failed_names"] else "ok" if DIGEST_TEST in found["ok_names"] else "-"
     found["comments"] = comments or "-"
     found["docs"] = docs or "-"
@@ -274,11 +271,9 @@ def log_columns(job):
         return ""
     if "error" in found:
         return f"log unavailable ({found['error']})"
-    if job["state"] == "ok" and found["caps"] == "-" and job["workflow"] == SCAFFOLD:
-        return "log incomplete: a green job whose log lacks the cap tests (GitHub served a truncated log)"
     columns = f"passed {found['passed']} FAILED {found['failed']} panicked {found['panicked']}"
     if job["workflow"] == SCAFFOLD:
-        return f"{columns} caps {found['caps']} digest {found['digest']} comments {found['comments']} docs {found['docs']}"
+        return f"{columns} digest {found['digest']} comments {found['comments']} docs {found['docs']}"
     codegen = found["section_passed"].get("codegen-llvm", "-")
     prototypes = found["section_passed"].get("prototypes", "-")
     return f"{columns} codegen-llvm {codegen} prototypes {prototypes}"
