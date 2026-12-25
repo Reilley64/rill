@@ -1,0 +1,151 @@
+checks.rill#Startup Checked
+L1 (entry)
+  Initialize startup
+  Cleanup
+    EndStorage startup
+  None
+  FinishStartup
+slot startup : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+checks.rill#Function:ready Checked
+L1 (entry)
+  Initialize <true>
+  Export <true>
+  None
+  Return
+slot <true> : bool
+enabled frame proved
+  cancellation entry at checks.rill { return true; }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+checks.rill#Expectation:expect ready(); Checked
+L1 (entry)
+  Call callee=checks.rill#Function:ready arguments=[] into=<ready()>
+  Export <ready()>
+  FinishExpectation
+slot <ready()> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall checks.rill#Function:ready at checks.rill ready()
+
+main.rill#Startup Incomplete, blocked at main.rill startup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Implementation:<T> chooseOne(value: &T): bool Incomplete, blocked at main.rill implement<T> chooseOne(value: &T): bool { return true; }
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:usesOrdinary Incomplete, blocked at main.rill chooseOne(&value)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:convertAndShow Incomplete, blocked at main.rill Result.Ok(` ${ values [0u64] } `)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:visit Incomplete, blocked at main.rill for(let _ of values) { continue; }
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:listLifecycle Incomplete, blocked at main.rill iterator
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:retain Incomplete, blocked at main.rill copy(source)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:releaseNative Incomplete, blocked at main.rill counted: Shared<i32>
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:inspectMapped Incomplete, blocked at main.rill value: Option<Result<bool>.Ok>
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:mapSuccess Incomplete, blocked at main.rill mapResult(value, (item: bool) => ! item)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:parse Incomplete, blocked at main.rill tryInto<i32>(input)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:wrap Incomplete, blocked at main.rill Result.Ok(input ? "outer")
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:render Incomplete, blocked at main.rill formatError<i32>(input)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Expectation:expect ready(); Checked
+L1 (entry)
+  Call callee=checks.rill#Function:ready arguments=[] into=<ready()>
+  Export <ready()>
+  FinishExpectation
+slot <ready()> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall checks.rill#Function:ready at main.rill ready()
+
+main.rill#Expectation:expect usesOrdinary(1i32); Incomplete, blocked at main.rill chooseOne(&value)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:usesOrdinary at main.rill usesOrdinary(1i32)
+
+main.rill#Expectation:expect isOk(&Result.Ok(true)); Incomplete, blocked at main.rill isOk(&Result.Ok(true))
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:joined SourceRejected
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+completion SourceRejected
+finding R0202 site=main.rill return &local; related=main.rill local

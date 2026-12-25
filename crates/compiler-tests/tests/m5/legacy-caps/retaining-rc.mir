@@ -1,0 +1,1179 @@
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:nestedGoodWithOwner Checked
+L1 (entry)
+  Initialize outerText
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:goodWithOwner arguments=[<enter>] into=<goodWithOwner(enter)>
+  forwarded call here at main.rill goodWithOwner(enter) callee main.rill#Function:goodWithOwner
+  None
+  Initialize outerSuffix
+  Cleanup
+    Drop outerSuffix
+    Drop outerText
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot outerText : string
+slot outerSuffix : string
+slot <goodWithOwner(enter)> : bool
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call proved
+  caller entry at main.rill { let outerText = "outer"; goodWithOwner(enter); let outerSuffix = "only on normal return"; }
+  caller entry delivery retains nothing
+  EndStorage enter
+  leaf checkpoint at main.rill while(enter) { continue; }
+  argument staged=<enter> parameter=enter#2
+  caller cleanup:
+    Drop outerText
+    EndStorage enter
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:goodWithOwner at main.rill goodWithOwner(enter)
+
+main.rill#Function:safeBody Checked
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  Goto L2
+L2
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L3 no=L4
+L3
+  None
+  Goto L2
+  delivery at this block:
+    loop backedge
+    delivery retains slot last store main.rill * slot = input;
+    EndStorage flag
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+L4
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame proved
+  cancellation entry at main.rill { let flag = true; * slot = &flag; * slot = input; while((((((((enter)))))))) { continue; } }
+  entry delivery retains slot last store none
+  EndStorage enter
+  EndStorage input
+  EndStorage slot
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:good Checked
+L1 (entry)
+  Initialize prior
+  Initialize input#2
+  Borrow source=prior holder=slot#2 exclusive=false
+  Borrow source=slot#2 holder=<&mut slot> exclusive=true
+  Borrow source=input#2 holder=<&input> exclusive=false
+  Copy from=enter#2 into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:safeBody destination=Local(slot#2) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call here at main.rill safeBody(&mut slot, &input, enter) callee main.rill#Function:safeBody
+  None
+  Cleanup
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+  Cleanup
+    EndStorage enter#2
+  None
+  Return
+slot enter#2 : bool
+slot prior : bool
+slot input#2 : bool
+slot slot#2 : &bool
+slot <safeBody(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call proved
+  caller entry at main.rill { let prior = false; let input = true; let mut slot = &prior; safeBody(&mut slot, &input, enter); }
+  caller entry delivery retains nothing
+  EndStorage enter#2
+  argument staged=<&mut slot> parameter=slot
+  argument staged=<&input> parameter=input
+  argument staged=<enter> parameter=enter
+  destination=slot#2
+  possible backing prior
+  possible backing input#2
+  caller cleanup:
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+    EndStorage enter#2
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:safeBody at main.rill safeBody(&mut slot, &input, enter)
+
+main.rill#Function:safeWithOwner Checked
+L1 (entry)
+  Initialize calleeText
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L3
+L2
+  Copy from=input into=<input>
+  Goto L4
+L3
+  Copy from=enter into=None
+  Goto L5
+L4
+  InstallThrough descriptor=slot incoming=<input>
+  Goto L6
+L5
+  None
+  BranchOn test=enter yes=L7 no=L8
+L6
+  Copy from=enter into=None
+  Goto L9
+L7
+  None
+  Goto L3
+L8
+  Copy from=input into=<input>#2
+  Goto L10
+L9
+  None
+  BranchOn test=enter yes=L11 no=L12
+L10
+  InstallThrough descriptor=slot incoming=<input>#2
+  Goto L13
+L11
+  None
+  Goto L6
+  delivery at this block:
+    loop backedge
+    delivery retains slot last store main.rill * slot = input;
+    EndStorage flag
+    Drop calleeText
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+L12
+  Copy from=input into=<input>#2
+  Goto L14
+L13
+  Initialize calleeSuffix
+  Goto L15
+L14
+  InstallThrough descriptor=slot incoming=<input>#2
+  Goto L13
+L15
+  None
+  Cleanup
+    Drop calleeSuffix
+    EndStorage flag
+    Drop calleeText
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot calleeText : string
+slot flag : bool
+slot calleeSuffix : string
+slot <input>#2 : &bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame proved
+  cancellation entry at main.rill { let calleeText = "callee"; let flag = true; * slot = &flag; if(enter) { * slot = input; } while(enter) { continue; } *...
+  entry delivery retains slot last store none
+  EndStorage enter
+  EndStorage input
+  EndStorage slot
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:goodWithOwner Checked
+L1 (entry)
+  Initialize callerText
+  Initialize initial
+  Borrow source=initial holder=slot#2 exclusive=false
+  Initialize prior
+  Initialize input#2
+  Borrow source=prior holder=<&prior> exclusive=false
+  None
+  Install target=slot#2 incoming=<&prior>
+  Borrow source=slot#2 holder=<&mut slot> exclusive=true
+  Borrow source=input#2 holder=<&input> exclusive=false
+  Copy from=enter#2 into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:safeWithOwner destination=Local(slot#2) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call here at main.rill safeWithOwner(&mut slot, &input, enter) callee main.rill#Function:safeWithOwner
+  None
+  Initialize callerSuffix
+  Copy from=enter#2 into=<enter>#2
+  Export <enter>#2
+  Cleanup
+    Drop callerSuffix
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+    EndStorage initial
+    Drop callerText
+  Cleanup
+    EndStorage enter#2
+  None
+  Return
+slot enter#2 : bool
+slot callerText : string
+slot initial : bool
+slot slot#2 : &bool
+slot prior : bool
+slot input#2 : bool
+slot callerSuffix : string
+slot <enter>#2 : bool
+slot <safeWithOwner(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+slot <&prior> : &bool
+enabled frame unresolved
+selected call proved
+  caller entry at main.rill { let callerText = "caller"; let initial = false; let mut slot = &initial; let prior = false; let input = true; slot = &...
+  caller entry delivery retains nothing
+  EndStorage enter#2
+  argument staged=<&mut slot> parameter=slot
+  argument staged=<&input> parameter=input
+  argument staged=<enter> parameter=enter
+  destination=slot#2
+  possible backing prior
+  possible backing input#2
+  caller cleanup:
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+    EndStorage initial
+    Drop callerText
+    EndStorage enter#2
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:safeWithOwner at main.rill safeWithOwner(&mut slot, &input, enter)
+
+main.rill#Function:unsafeBody SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Goto L2
+L2
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L3 no=L4
+L3
+  None
+  Goto L2
+L4
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame rejected finding R0202
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:bad SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize prior
+  Initialize input
+  Borrow source=prior holder=slot exclusive=false
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Borrow source=input holder=<&input> exclusive=false
+  Copy from=enter into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:unsafeBody destination=Local(slot) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call rejected via call at main.rill unsafeBody(&mut slot, &input, enter) callee main.rill#Function:unsafeBody
+  None
+  Cleanup
+    EndStorage slot
+    EndStorage input
+    EndStorage prior
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot prior : bool
+slot input : bool
+slot slot : &bool
+slot <unsafeBody(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call rejected finding R0202
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:unsafeBody at main.rill unsafeBody(&mut slot, &input, enter)
+
+main.rill#Function:nestedCaller SourceRejected (ordinary Checked)
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:bad arguments=[<enter>] into=<bad(enter)>
+  forwarded call rejected via call at main.rill bad(enter) callee main.rill#Function:bad
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <bad(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call rejected finding R0202
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(enter)
+
+main.rill#Implementation:release(value: Owner): void Incomplete, blocked at main.rill implement release(value: Owner): void { nestedCaller(value.enter); }
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:maskedCaller Checked
+L1 (entry)
+  Cleanup
+    InvokeDisposer operand=value implementation=main.rill#Implementation:release(value: Owner): void
+  Initialize <dispose(value)>
+  None
+  Cleanup []
+  None
+  Return
+slot value : Record:Owner
+slot value : bool
+slot value : string
+slot <dispose(value)> : void
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ActiveDisposer main.rill#Implementation:release(value: Owner): void at main.rill dispose(value)
+
+main.rill#Function:constantOuter Checked
+L1 (entry)
+  Initialize <false>
+  Call callee=main.rill#Function:bad arguments=[<false>] into=<bad(false)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <bad(false)> : void
+slot <false> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(false)
+
+main.rill#Function:guardedOuter Checked
+L1 (entry)
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L3
+L2
+  Cleanup
+    EndStorage enter
+  Goto L4
+L3
+  Copy from=enter into=<enter>
+  Goto L5
+L4
+  None
+  Return
+L5
+  Call callee=main.rill#Function:bad arguments=[<enter>] into=<bad(enter)>
+  None
+  Goto L2
+slot enter : bool
+slot <bad(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(enter)
+
+main.rill#Function:alwaysOuter Checked
+L1 (entry)
+  Initialize <true>
+  None
+  BranchOn test=<true> yes=L2 no=L3
+L2
+  Copy from=enter into=<enter>
+  Goto L4
+L3
+  Cleanup
+    EndStorage enter
+  Goto L5
+L4
+  Call callee=main.rill#Function:bad arguments=[<enter>] into=<bad(enter)>
+  Goto L6
+L5
+  None
+  Return
+L6
+  None
+  Goto L3
+slot enter : bool
+slot <bad(enter)> : void
+slot <enter> : bool
+slot <true> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(enter)
+
+main.rill#Function:skippedOuter Checked
+L1 (entry)
+  Initialize <false>
+  None
+  BranchOn test=<false> yes=L2 no=L3
+L2
+  Copy from=enter into=<enter>
+  Goto L4
+L3
+  Cleanup
+    EndStorage enter
+  Goto L5
+L4
+  Call callee=main.rill#Function:bad arguments=[<enter>] into=<bad(enter)>
+  Goto L6
+L5
+  None
+  Return
+L6
+  None
+  Goto L3
+slot enter : bool
+slot <bad(enter)> : void
+slot <enter> : bool
+slot <false> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(enter)
+
+main.rill#Function:unknownOuter Checked
+L1 (entry)
+  Copy from=enter into=gate
+  Copy from=gate into=<gate>
+  Call callee=main.rill#Function:bad arguments=[<gate>] into=<bad(gate)>
+  None
+  Cleanup
+    EndStorage gate
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot gate : bool
+slot <bad(gate)> : void
+slot <gate> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(gate)
+
+main.rill#Function:recurse Checked
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:recurse arguments=[<enter>] into=<recurse(enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <recurse(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:recurse at main.rill recurse(enter)
+
+main.rill#Function:deeper Checked
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:nestedCaller arguments=[<enter>] into=<nestedCaller(enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <nestedCaller(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:nestedCaller at main.rill nestedCaller(enter)
+
+main.rill#Function:infeasibleLeaf Checked
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L3
+L2
+  Copy from=input into=<input>
+  Goto L4
+L3
+  Copy from=enter into=None
+  Goto L5
+L4
+  InstallThrough descriptor=slot incoming=<input>
+  Goto L6
+L5
+  None
+  BranchOn test=enter yes=L7 no=L2
+L6
+  None
+  Goto L8
+L7
+  None
+  Goto L3
+L8
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame proved
+  cancellation entry at main.rill { let flag = true; * slot = &flag; if(enter) { } else { while(enter) { continue; } } * slot = input; }
+  entry delivery retains slot last store none
+  EndStorage enter
+  EndStorage input
+  EndStorage slot
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:infeasibleMiddle Checked
+L1 (entry)
+  Initialize prior
+  Initialize input#2
+  Borrow source=prior holder=slot#2 exclusive=false
+  Borrow source=slot#2 holder=<&mut slot> exclusive=true
+  Borrow source=input#2 holder=<&input> exclusive=false
+  Copy from=enter#2 into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:infeasibleLeaf destination=Local(slot#2) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call here at main.rill infeasibleLeaf(&mut slot, &input, enter) callee main.rill#Function:infeasibleLeaf
+  None
+  Cleanup
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+  Cleanup
+    EndStorage enter#2
+  None
+  Return
+slot enter#2 : bool
+slot prior : bool
+slot input#2 : bool
+slot slot#2 : &bool
+slot <infeasibleLeaf(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call proved
+  caller entry at main.rill { let prior = false; let input = true; let mut slot = &prior; infeasibleLeaf(&mut slot, &input, enter); }
+  caller entry delivery retains nothing
+  EndStorage enter#2
+  argument staged=<&mut slot> parameter=slot
+  argument staged=<&input> parameter=input
+  argument staged=<enter> parameter=enter
+  destination=slot#2
+  possible backing prior
+  possible backing input#2
+  caller cleanup:
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+    EndStorage enter#2
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:infeasibleLeaf at main.rill infeasibleLeaf(&mut slot, &input, enter)
+
+main.rill#Function:infeasibleOuter Checked
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:infeasibleMiddle arguments=[<enter>] into=<infeasibleMiddle(enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <infeasibleMiddle(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:infeasibleMiddle at main.rill infeasibleMiddle(enter)
+
+main.rill#Function:constantCaller Checked
+L1 (entry)
+  Initialize prior
+  Initialize input
+  Borrow source=prior holder=slot exclusive=false
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Borrow source=input holder=<&input> exclusive=false
+  Initialize <false>
+  CallRetainingWithBool callee=main.rill#Function:unsafeBody destination=Local(slot) arguments=[<&mut slot>, <&input>, <false>] input=<&input> second input=None
+  None
+  Cleanup
+    EndStorage slot
+    EndStorage input
+    EndStorage prior
+  None
+  Return
+slot prior : bool
+slot input : bool
+slot slot : &bool
+slot <unsafeBody(&mut slot, &input, false)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <false> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:unsafeBody at main.rill unsafeBody(&mut slot, &input, false)
+
+main.rill#Function:guardedCaller Checked
+L1 (entry)
+  Initialize prior
+  Initialize input
+  Borrow source=prior holder=slot exclusive=false
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L3
+L2
+  Cleanup
+    EndStorage slot
+    EndStorage input
+    EndStorage prior
+  Goto L4
+L3
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Goto L5
+L4
+  Cleanup
+    EndStorage enter
+  Goto L6
+L5
+  Borrow source=input holder=<&input> exclusive=false
+  Goto L7
+L6
+  None
+  Return
+L7
+  Copy from=enter into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:unsafeBody destination=Local(slot) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  None
+  Cleanup
+    EndStorage slot
+    EndStorage input
+    EndStorage prior
+  Goto L4
+slot enter : bool
+slot prior : bool
+slot input : bool
+slot slot : &bool
+slot <unsafeBody(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:unsafeBody at main.rill unsafeBody(&mut slot, &input, enter)
+
+main.rill#Function:guardedMiddleOuter Checked
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:guardedCaller arguments=[<enter>] into=<guardedCaller(enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <guardedCaller(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:guardedCaller at main.rill guardedCaller(enter)
+
+main.rill#Function:leaf Checked
+L1 (entry)
+  None
+  Return
+enabled frame proved
+  cancellation entry at main.rill { }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:unsafeWithNested SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Goto L2
+L2
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L3 no=L4
+L3
+  None
+  Goto L2
+L4
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  Call callee=main.rill#Function:leaf arguments=[] into=<leaf()>
+  None
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <leaf()> : void
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame rejected finding R0202
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:leaf at main.rill leaf()
+
+main.rill#Function:callerOfNestedBody Checked
+L1 (entry)
+  Initialize prior
+  Initialize input
+  Borrow source=prior holder=slot exclusive=false
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Borrow source=input holder=<&input> exclusive=false
+  Copy from=enter into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:unsafeWithNested destination=Local(slot) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  None
+  Cleanup
+    EndStorage slot
+    EndStorage input
+    EndStorage prior
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot prior : bool
+slot input : bool
+slot slot : &bool
+slot <unsafeWithNested(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:unsafeWithNested at main.rill unsafeWithNested(&mut slot, &input, enter)
+
+main.rill#Function:nonempty Checked
+L1 (entry)
+  Call callee=main.rill#Function:leaf arguments=[] into=<leaf()>
+  delivery at this block:
+    callee main.rill#Function:leaf entry at main.rill { }
+    delivery retains nothing
+    delivery cleans nothing
+  None
+  None
+  Return
+slot <leaf()> : void
+enabled frame proved
+  cancellation entry at main.rill { leaf(); }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:leaf at main.rill leaf()
+
+main.rill#Function:badCall SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Call callee=main.rill#Function:leaf arguments=[] into=<leaf()>
+  None
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  Call callee=main.rill#Function:nonempty arguments=[] into=<nonempty()>
+  None
+  Copy from=flag into=<flag>
+  Export <flag>
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot flag : bool
+slot <flag> : bool
+slot <nonempty()> : void
+slot <input> : &bool
+slot <leaf()> : void
+slot <&flag> : &bool
+enabled frame rejected finding R0202
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:leaf at main.rill leaf()
+dependency OrdinaryCall main.rill#Function:nonempty at main.rill nonempty()
+
+main.rill#Function:badLoop SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=takeLoop into=None
+  None
+  BranchOn test=takeLoop yes=L2 no=L3
+L2
+  Copy from=enter into=None
+  Goto L4
+L3
+  Call callee=main.rill#Function:nonempty arguments=[] into=<nonempty()>
+  Goto L5
+L4
+  None
+  BranchOn test=enter yes=L6 no=L7
+L5
+  None
+  Goto L7
+L6
+  None
+  Goto L2
+L7
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  Copy from=flag into=<flag>
+  Export <flag>
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage takeLoop
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot takeLoop : bool
+slot enter : bool
+slot flag : bool
+slot <flag> : bool
+slot <input> : &bool
+slot <nonempty()> : void
+slot <&flag> : &bool
+enabled frame rejected finding R0202
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:nonempty at main.rill nonempty()
+
+main.rill#Function:repairInElse SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L3
+L2
+  Copy from=enter into=None
+  Goto L4
+L3
+  Copy from=input into=<input>
+  Goto L5
+L4
+  None
+  BranchOn test=enter yes=L6 no=L7
+L5
+  InstallThrough descriptor=slot incoming=<input>
+  Goto L8
+L6
+  None
+  Goto L2
+L7
+  Copy from=input into=<input>#2
+  Goto L9
+L8
+  Copy from=enter into=None
+  Goto L10
+L9
+  InstallThrough descriptor=slot incoming=<input>#2
+  Goto L11
+L10
+  None
+  BranchOn test=enter yes=L12 no=L13
+L11
+  None
+  Goto L14
+L12
+  None
+  Goto L8
+L13
+  Copy from=input into=<input>#2
+  Goto L15
+L14
+  Cleanup
+    EndStorage flag
+  Goto L16
+L15
+  InstallThrough descriptor=slot incoming=<input>#2
+  Goto L11
+L16
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input>#2 : &bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame rejected finding R0202
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:breakOnly Checked
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L2
+L2
+  Initialize <false>
+  None
+  BranchOn test=<false> yes=L3 no=L4
+L3
+  Call callee=main.rill#Function:leaf arguments=[] into=<leaf()>
+  Goto L5
+L4
+  Copy from=input into=<input>
+  Goto L6
+L5
+  None
+  Goto L4
+L6
+  InstallThrough descriptor=slot incoming=<input>
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input> : &bool
+slot <leaf()> : void
+slot <false> : bool
+slot <&flag> : &bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:leaf at main.rill leaf()
+
+main.rill#Function:computedOuter Checked
+L1 (entry)
+  Copy from=enter into=<! enter>
+  NotBool operand=<! enter> into=<! enter>
+  Call callee=main.rill#Function:bad arguments=[<! enter>] into=<bad(! enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <bad(! enter)> : void
+slot <! enter> : bool
+slot <! enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(! enter)
+
+main.rill#Function:backedgeOuter Checked
+L1 (entry)
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L3
+L2
+  None
+  Goto L1
+L3
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:bad arguments=[<enter>] into=<bad(enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <bad(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:bad at main.rill bad(enter)
+
+disposer main.rill#Implementation:release(value: Owner): void Checked
+L1 (entry)
+  Copy from=value.enter into=<value.enter>
+  Call callee=main.rill#Function:nestedCaller arguments=[<value.enter>] into=<nestedCaller(value.enter)>
+  None
+  Cleanup
+    DeferDisposerFields from=value into=<{ nestedCaller(value.enter); }>
+  Cleanup
+    Drop <{ nestedCaller(value.enter); }>.text
+    EndStorage <{ nestedCaller(value.enter); }>.enter
+    EndStorage <{ nestedCaller(value.enter); }>
+  None
+  Return
+slot value : Record:Owner
+slot value : bool
+slot value : string
+slot <{ nestedCaller(value.enter); }> : Record:Owner
+slot <{ nestedCaller(value.enter); }> : bool
+slot <{ nestedCaller(value.enter); }> : string
+slot <nestedCaller(value.enter)> : void
+slot <value.enter> : bool
+active leaf main.rill#Function:nestedCaller
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:nestedCaller at main.rill nestedCaller(value.enter)
+
+completion SourceRejected
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag

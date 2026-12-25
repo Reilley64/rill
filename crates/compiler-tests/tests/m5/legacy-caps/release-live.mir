@@ -1,0 +1,1433 @@
+checks.rill#Startup Checked
+L1 (entry)
+  Initialize startup
+  Cleanup
+    EndStorage startup
+  None
+  FinishStartup
+slot startup : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+checks.rill#Function:ready Checked
+L1 (entry)
+  Initialize <true>
+  Export <true>
+  None
+  Return
+slot <true> : bool
+enabled frame proved
+  cancellation entry at checks.rill { return true; }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+checks.rill#Expectation:expect ready(); Checked
+L1 (entry)
+  Call callee=checks.rill#Function:ready arguments=[] into=<ready()>
+  Export <ready()>
+  FinishExpectation
+slot <ready()> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall checks.rill#Function:ready at checks.rill ready()
+
+main.rill#Startup Incomplete, blocked at main.rill startup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Implementation:<T> chooseOne(value: &T): bool Incomplete, blocked at main.rill implement<T> chooseOne(value: &T): bool { return true; }
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:usesOrdinary Incomplete, blocked at main.rill chooseOne(&value)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:convertAndShow Incomplete, blocked at main.rill Result.Ok(` ${ values [0u64] } `)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:visit Incomplete, blocked at main.rill for(let _ of values) { continue; }
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:listLifecycle Incomplete, blocked at main.rill iterator
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:retain Incomplete, blocked at main.rill copy(source)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:releaseNative Incomplete, blocked at main.rill counted: Shared<i32>
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:inspectMapped Incomplete, blocked at main.rill value: Option<Result<bool>.Ok>
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:mapSuccess Incomplete, blocked at main.rill mapResult(value, (item: bool) => ! item)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:parse Incomplete, blocked at main.rill tryInto<i32>(input)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:wrap Incomplete, blocked at main.rill Result.Ok(input ? "outer")
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:render Incomplete, blocked at main.rill formatError<i32>(input)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Expectation:expect ready(); Checked
+L1 (entry)
+  Call callee=checks.rill#Function:ready arguments=[] into=<ready()>
+  Export <ready()>
+  FinishExpectation
+slot <ready()> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall checks.rill#Function:ready at main.rill ready()
+
+main.rill#Expectation:expect usesOrdinary(1i32); Incomplete, blocked at main.rill chooseOne(&value)
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:usesOrdinary at main.rill usesOrdinary(1i32)
+
+main.rill#Expectation:expect isOk(&Result.Ok(true)); Incomplete, blocked at main.rill isOk(&Result.Ok(true))
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:joined Checked
+L1 (entry)
+  Copy from=input into=<input>
+  FormClosure closure=main.rill () => input capture=main.rill input mode=ReadOnly
+  Copy from=other into=<other>
+  FormClosure closure=main.rill () => other capture=main.rill other mode=ReadOnly
+  ScopedJoin family=std/routine.rill#Family:join implementation=std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) bridge=std/routine.rill#Family:joinScopedPair
+    frame 0:
+      origin=main.rill () => input invocation=std/routine.rill joinScopedPair<F1, F2, R1, R2>(work) body site=main.rill input
+      environment=<() => input> capture=<input> backing=input incoming list backing=None exclusive=false result=<join([() => input, () => other])>.0
+      value=false result origin=None
+        body:
+          L1 (entry)
+            Copy from=<input> into=<() => input>
+            Export <() => input>
+            Cleanup
+              EndStorage <input>
+            None
+            Return
+          slot <input> : &i32
+          slot <() => input> : &i32
+    frame 1:
+      origin=main.rill () => other invocation=std/routine.rill joinScopedPair<F1, F2, R1, R2>(work) body site=main.rill other
+      environment=<() => other> capture=<other> backing=other incoming list backing=None exclusive=false result=<join([() => input, () => other])>.1
+      value=false result origin=None
+        body:
+          L1 (entry)
+            Copy from=<other> into=<() => other>
+            Export <() => other>
+            Cleanup
+              EndStorage <other>
+            None
+            Return
+          slot <other> : &i32
+          slot <() => other> : &i32
+    retained backings=[input,other]
+    entry yielded=false,true waiting [environment backings=[input,other]]
+    entry delivery=pending yielded=false,true waiting [pending | environment backings=[input,other]]
+    entry delivery=enabled yielded=false,true waiting [enabled | environment backings=[input,other]]
+    entry delivery=enabled pending yielded=false waiting [enabled pending | environment backings=[input,other]]
+    entry delivery=enabled pending yielded=true
+      cancel before commit
+    wait [environment backings=[input,other]]
+      RequestStop waiting [pending | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [Running, Entry | environment backings=[input,other]]
+      EnterChild slot=1 yielded=false,true waiting [Entry, Running | environment backings=[input,other]]
+    wait [pending | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [pending | Running, Entry | environment backings=[input,other]]
+      EnterChild slot=1 yielded=false,true waiting [pending | Entry, Running | environment backings=[input,other]]
+    wait [enabled | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [enabled | Running, Entry | environment backings=[input,other]]
+      EnterChild slot=1 yielded=false,true waiting [enabled | Entry, Running | environment backings=[input,other]]
+    wait [enabled pending | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=false,true waiting [enabled pending | Running, Entry | environment backings=[input,other]]
+      EnterChild slot=1 yielded=false,true waiting [enabled pending | Entry, Running | environment backings=[input,other]]
+    wait [Running, Entry | environment backings=[input,other]]
+      RequestStop waiting [pending | Running, Entry | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [Running, Running | environment backings=[input,other]]
+    wait [Entry, Running | environment backings=[input,other]]
+      RequestStop waiting [pending | Entry, Running | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [Running, Running | environment backings=[input,other]]
+      StageResult(1) waiting [Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [pending | Running, Entry | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [pending | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [pending | Running, Running | environment backings=[input,other]]
+    wait [pending | Entry, Running | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [pending | Running, Running | environment backings=[input,other]]
+      StageResult(1) waiting [pending | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled | Running, Entry | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | Running, Entry | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [enabled | Running, Running | environment backings=[input,other]]
+    wait [enabled | Entry, Running | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | Entry, Running | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [enabled | Running, Running | environment backings=[input,other]]
+      StageResult(1) waiting [enabled | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled | deferred | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | Entry, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | Entry, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+    wait [enabled pending | Running, Entry | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Running, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      StageResult(0) waiting [enabled pending | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [enabled pending | Running, Running | environment backings=[input,other]]
+    wait [enabled pending | Entry, Running | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Entry, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=false,true waiting [enabled pending | Running, Running | environment backings=[input,other]]
+      StageResult(1) waiting [enabled pending | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop waiting [pending | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+    wait [Running, Running | environment backings=[input,other]]
+      RequestStop waiting [pending | Running, Running | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      StageResult(1) waiting [Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop waiting [pending | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EndChildView(1) waiting [Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [pending | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [pending | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+    wait [pending | Running, Running | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      StageResult(1) waiting [pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [pending | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EndChildView(1) waiting [pending | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [enabled | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+    wait [enabled | Running, Running | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | Running, Running | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [enabled | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | Entry, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | Entry, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+    wait [enabled | deferred | Running, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Running, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, Entry | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | Running, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+    wait [enabled | deferred | Cleaning, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | Cleaning, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+    wait [enabled | deferred | Entry, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Entry, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      StageResult(1) waiting [enabled | deferred | Entry, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled | deferred | Entry, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Entry, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      EndChildView(1) waiting [enabled | deferred | Entry, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled pending | Cleaning, Entry | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Cleaning, Entry | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EndChildView(0) waiting [enabled pending | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [enabled pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+    wait [enabled pending | Running, Running | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      StageResult(0) waiting [enabled pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled pending | Entry, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Entry, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EnterChild slot=0 yielded=false,true waiting [enabled pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled pending | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [pending | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop waiting [pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+    wait [Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop waiting [pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      EndChildView(1) waiting [Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [pending | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      FinishChild(1) waiting [Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [pending | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [pending | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+    wait [pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      EndChildView(1) waiting [pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [pending | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      FinishChild(1) waiting [pending | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [enabled | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+    wait [enabled | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [enabled | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      FinishChild(1) waiting [enabled | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Running, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, Entry | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+    wait [enabled pending | deferred | Cleaning, Entry | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+    wait [enabled pending | deferred | Entry, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      StageResult(1) waiting [enabled pending | deferred | Entry, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled pending | deferred | Entry, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      EndChildView(1) waiting [enabled pending | deferred | Entry, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled | deferred | Cleaning, Entry | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Entry | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+    wait [enabled | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled | deferred | Running, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EndChildView(1) waiting [enabled | deferred | Running, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled | deferred | AtDeliveredExit, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | AtDeliveredExit, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+    wait [enabled | deferred | Cleaning, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      StageResult(1) waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      EndChildView(1) waiting [enabled | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled | deferred | Entry, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Entry, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled | deferred | Entry, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Entry, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Entry, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      FinishChild(1) waiting [enabled | deferred | Entry, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled pending | AtNormalReturn, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | AtNormalReturn, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      FinishChild(0) waiting [enabled pending | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [enabled pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled pending | Cleaning, Running | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EndChildView(0) waiting [enabled pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+    wait [enabled pending | Running, Cleaning | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      StageResult(0) waiting [enabled pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | Entry, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Entry, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=false,true waiting [enabled pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      FinishChild(1) waiting [enabled pending | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [pending | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false,true waiting [Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      RequestStop waiting [pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      FinishChild(1) waiting [Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [pending | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [pending | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false,true waiting [pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      FinishChild(1) waiting [pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [pending | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false,true waiting [enabled | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      FinishChild(1) waiting [enabled | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false,true waiting [enabled | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Cleaning, Entry | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+    wait [enabled pending | deferred | Running, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      EndChildView(1) waiting [enabled pending | deferred | Running, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled pending | deferred | AtDeliveredExit, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | AtDeliveredExit, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+    wait [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      StageResult(1) waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+    wait [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | environment backings=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      EndChildView(1) waiting [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled pending | deferred | Entry, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled pending | deferred | Entry, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Entry, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      FinishChild(1) waiting [enabled pending | deferred | Entry, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled | deferred | AtNormalReturn, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+    wait [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EndChildView(1) waiting [enabled | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+    wait [enabled | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Running, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Running, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      FinishChild(1) waiting [enabled | deferred | Running, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled | deferred | Complete, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | Complete, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+    wait [enabled | deferred | AtDeliveredExit, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      StageResult(1) waiting [enabled | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+    wait [enabled | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      EndChildView(1) waiting [enabled | deferred | AtDeliveredExit, AtDeliveredExit | stop 0 | stop 1]
+    wait [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, AtDeliveredExit | stop 0 | stop 1]
+      FinishChild(1) waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled | deferred | Entry, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Entry, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      FinishChild(1) waiting [enabled | deferred | Entry, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Entry, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Entry, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled pending | Complete, Entry | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Complete, Entry | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false,true waiting [enabled pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled pending | AtNormalReturn, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      FinishChild(0) waiting [enabled pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled pending | Cleaning, Cleaning | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      EndChildView(0) waiting [enabled pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | Running, AtNormalReturn | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      StageResult(0) waiting [enabled pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      FinishChild(1) waiting [enabled pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | Entry, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Entry, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=false,true waiting [enabled pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      StageResult(1) waiting [Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop waiting [pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop waiting [pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(1) waiting [pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      StageResult(1) waiting [enabled | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | deferred | AtNormalReturn, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled pending | deferred | Cleaning, Running | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+    wait [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[input,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EndChildView(1) waiting [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+    wait [enabled pending | deferred | Running, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled pending | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Running, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      FinishChild(1) waiting [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled pending | deferred | Complete, Entry | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+    wait [enabled pending | deferred | AtDeliveredExit, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      StageResult(1) waiting [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+    wait [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      EndChildView(1) waiting [enabled pending | deferred | AtDeliveredExit, AtDeliveredExit | stop 0 | stop 1]
+    wait [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[input,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, AtDeliveredExit | stop 0 | stop 1]
+      FinishChild(1) waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled pending | deferred | Entry, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      FinishChild(1) waiting [enabled pending | deferred | Entry, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Entry, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+    wait [enabled | deferred | Complete, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | Complete, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EndChildView(1) waiting [enabled | deferred | AtNormalReturn, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      FinishChild(1) waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+    wait [enabled | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      FinishChild(1) waiting [enabled | deferred | Running, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Running, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+    wait [enabled | deferred | Complete, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(1) waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+    wait [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled | deferred | Complete, AtDeliveredExit | stop 0 | stop 1]
+    wait [enabled | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled | deferred | AtDeliveredExit, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled | deferred | AtDeliveredExit, AtDeliveredExit | stop 0 | stop 1]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, AtDeliveredExit | stop 0 | stop 1]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, AtDeliveredExit | stop 0 | stop 1]
+      FinishChild(1) waiting [enabled | deferred | AtDeliveredExit, Complete | stop 0 | stop 1]
+    wait [enabled | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      FinishChild(1) waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, Complete | stop 0 | stop 1]
+    wait [enabled | deferred | Entry, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Entry, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Complete, Entry | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, Entry | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false waiting [enabled | deferred | Complete, Running | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled | deferred | Complete, Cleaning | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled pending | Complete, Running | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Complete, Running | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled pending | AtNormalReturn, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      FinishChild(0) waiting [enabled pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | Cleaning, AtNormalReturn | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      EndChildView(0) waiting [enabled pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | Running, Complete | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Running, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      StageResult(0) waiting [enabled pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled | deferred | Entry, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Entry, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled | deferred | Running, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled | deferred | Cleaning, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop waiting [pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop waiting [pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | Complete, Entry | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled pending | deferred | AtNormalReturn, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      StageResult(1) waiting [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EndChildView(1) waiting [enabled pending | deferred | AtNormalReturn, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled pending | deferred | Cleaning, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | deferred | Cleaning, AtDeliveredExit | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      FinishChild(1) waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+    wait [enabled pending | deferred | Running, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      FinishChild(1) waiting [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+    wait [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(1) waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+    wait [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | environment backings=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1]
+    wait [enabled pending | deferred | AtDeliveredExit, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      EndChildView(1) waiting [enabled pending | deferred | AtDeliveredExit, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled pending | deferred | AtDeliveredExit, AtDeliveredExit | stop 0 | stop 1]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1]
+      FinishChild(1) waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1]
+    wait [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      FinishChild(1) waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | environment backings=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1]
+    wait [enabled pending | deferred | Entry, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Complete, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      StageResult(1) waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled | deferred | Complete, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | deferred | AtNormalReturn, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      FinishChild(1) waiting [enabled | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled | deferred | Running, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled | deferred | Complete, AtDeliveredExit | stop 0 | stop 1]
+      RequestStop waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: none
+          slot 1: none
+    wait [enabled | deferred | AtDeliveredExit, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      FinishChild(1) waiting [enabled | deferred | AtDeliveredExit, Complete | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled | deferred | AtDeliveredExit, Complete | stop 0 | stop 1]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: none
+          slot 1: none
+    wait [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, Complete | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled pending | deferred | Complete, Entry | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=1 yielded=false waiting [enabled pending | deferred | Complete, Running | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      EnterChild slot=1 yielded=true waiting [enabled pending | deferred | Complete, Cleaning | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+    wait [enabled | deferred | Complete, Running | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, Running | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      StageResult(1) waiting [enabled | deferred | Complete, Cleaning | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled | deferred | Complete, Cleaning | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, Cleaning | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled | deferred | Complete, AtDeliveredExit | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled pending | Complete, Cleaning | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Complete, Cleaning | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | AtNormalReturn, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(0) waiting [enabled pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | Cleaning, Complete | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Cleaning, Complete | stop 0 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      EndChildView(0) waiting [enabled pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | deferred | Running, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Running, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled | deferred | Cleaning, Complete | stop 0 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | deferred | Entry, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EnterChild slot=0 yielded=false waiting [enabled pending | deferred | Running, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      EnterChild slot=0 yielded=true waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+    wait [enabled | deferred | Cleaning, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtDeliveredExit, Complete | stop 0 | result 1 | retained results=[None,other]]
+    wait [Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        publish transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        publish transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(1)
+        publish delivery=pending transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0)
+        publish delivery=pending transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [enabled | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        publish delivery=enabled transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [enabled | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        publish delivery=enabled transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [enabled pending | deferred | Complete, Running | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(1) waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled pending | deferred | AtNormalReturn, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      EndChildView(1) waiting [enabled pending | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | AtNormalReturn, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      FinishChild(1) waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled pending | deferred | Cleaning, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | environment backings=[input,None] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled pending | deferred | Running, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 1 | environment backings=[None,other] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: none
+          slot 1: none
+    wait [enabled pending | deferred | AtDeliveredExit, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      FinishChild(1) waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: none
+          slot 1: none
+    wait [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+    wait [enabled | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | deferred | Complete, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: none
+    wait [enabled | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: none
+    wait [enabled | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: none
+          slot 1: EndStorage <() => other>
+    wait [enabled | deferred | AtDeliveredExit, Complete | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: none
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | Complete, Running | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(1) waiting [enabled pending | deferred | Complete, Cleaning | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+    wait [enabled pending | deferred | Complete, Cleaning | stop 1 | result 0 | environment backings=[None,other] | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 1 | result 0 | retained results=[input,None]]
+    wait [enabled | deferred | Complete, Cleaning | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, Cleaning | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled | deferred | Complete, AtNormalReturn | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled | deferred | Complete, AtDeliveredExit | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop waiting [enabled pending | deferred | Complete, AtDeliveredExit | stop 1 | result 0 | retained results=[input,None]]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: none
+    wait [enabled pending | Complete, AtNormalReturn | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | Complete, AtNormalReturn | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1)
+        publish delivery=enabled pending transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [enabled pending | AtNormalReturn, Complete | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting waiting [enabled | deferred | AtNormalReturn, Complete | stop 0 | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(0)
+        publish delivery=enabled pending transfers=[(<() => input>,<join([() => input, () => other])>.0), (<() => other>,<join([() => input, () => other])>.1)] retained results=[input, other]
+    wait [enabled | deferred | Cleaning, Complete | stop 0 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled | deferred | AtNormalReturn, Complete | stop 0 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | Running, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      StageResult(0) waiting [enabled pending | deferred | Cleaning, Complete | stop 0 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+    wait [enabled pending | deferred | Cleaning, Complete | stop 0 | result 1 | environment backings=[input,None] | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | result 1 | retained results=[None,other]]
+    wait [enabled | deferred | AtDeliveredExit, Complete | stop 0 | result 1 | retained results=[None,other]]
+      RequestStop waiting [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | result 1 | retained results=[None,other]]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: none
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | Complete, Cleaning | stop 0 | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | Complete, AtDeliveredExit | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: none
+    wait [enabled pending | deferred | AtNormalReturn, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0) waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      FinishChild(1) waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: none
+    wait [enabled pending | deferred | Cleaning, Complete | stop 0 | stop 1 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: none
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | stop 1 | result 1 | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: none
+          slot 1: EndStorage <() => other>
+    wait [enabled | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    wait [enabled | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | Complete, Cleaning | stop 1 | result 0 | result 1 | environment backings=[None,other] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(1) waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 1 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | Complete, AtDeliveredExit | stop 1 | result 0 | retained results=[input,None]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: none
+    wait [enabled | deferred | Complete, AtNormalReturn | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | Complete, AtNormalReturn | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    wait [enabled | deferred | AtNormalReturn, Complete | stop 0 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | result 0 | result 1 | retained results=[input,other]]
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | Cleaning, Complete | stop 0 | result 0 | result 1 | environment backings=[input,None] | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      EndChildView(0) waiting [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | result 0 | result 1 | retained results=[input,other]]
+    wait [enabled pending | deferred | AtDeliveredExit, Complete | stop 0 | result 1 | retained results=[None,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: none
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | Complete, AtNormalReturn | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | Complete, AtNormalReturn | stop 1 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(1)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    wait [enabled pending | deferred | AtNormalReturn, Complete | stop 0 | result 0 | result 1 | retained results=[input,other]]
+      RequestStop stays
+      YieldWhileWaiting stays
+      FinishChild(0)
+        cancel
+          slot 0: EndStorage <() => input>
+          slot 1: EndStorage <() => other>
+    before commit:
+      EndStorage <() => other>
+      EndStorage <() => input>
+    parent exit:
+      exit retains nothing
+      EndStorage other
+      EndStorage input
+  Export <join([() => input, () => other])>
+  Cleanup
+    EndStorage other
+    EndStorage input
+  None
+  Return
+slot input : &i32
+slot other : &i32
+slot <join([() => input, () => other])> : (&i32, &i32)
+slot <join([() => input, () => other])> : &i32
+slot <join([() => input, () => other])> : &i32
+slot <input> : &i32
+slot <other> : &i32
+slot <() => input> : ReadOnly() -> &i32
+slot <() => other> : ReadOnly() -> &i32
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ScopedJoin bridge=Family:joinScopedPair std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) at main.rill join([() => input, () => other])
+
+main.rill#Function:caller SourceRejected
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+completion SourceRejected
+finding R0203 site=main.rill dispose(first) related=main.rill &first

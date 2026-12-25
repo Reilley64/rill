@@ -326,6 +326,7 @@ fn root_names_are_unique_and_hold_no_offset() {
             let mut fixtures: Vec<String> = fs::read_dir(tests.join("legacy-caps"))
                 .unwrap()
                 .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .filter(|name| tests.join("legacy-caps").join(name).is_dir())
                 .collect();
             fixtures.sort();
             for fixture in &fixtures {

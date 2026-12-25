@@ -19,6 +19,24 @@ pub fn print_root(
     printer.finish()
 }
 
+/// Print one finding as a single line: its code and the source text of both
+/// its sites, without positions. The text depends only on the analyzed
+/// program, so a comment-only source edit leaves it unchanged, and it charges
+/// no budget.
+pub fn print_finding(
+    graph: &loader::Graph,
+    report: &GraphReport<'_>,
+    finding: &Finding<'_>,
+) -> String {
+    let printer = Printer::new(graph, report);
+    format!(
+        "finding {} site={} related={}",
+        finding.code(),
+        printer.site_text_full(finding.site),
+        printer.site_text_full(finding.related)
+    )
+}
+
 const TOKEN: char = '\u{1}';
 const CUT: usize = 120;
 
@@ -2358,6 +2376,15 @@ impl<'g, 'a> Printer<'g, 'a> {
             "{} {}",
             self.module_tag(site.module),
             self.token_source(module, site.span)
+        )
+    }
+
+    fn site_text_full(&self, site: Site<'g>) -> String {
+        let module = self.module(site.module);
+        format!(
+            "{} {}",
+            self.module_tag(site.module),
+            self.token_source_text(module, site.span.start(), site.span.end())
         )
     }
 
