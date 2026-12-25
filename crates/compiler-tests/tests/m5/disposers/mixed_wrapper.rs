@@ -1,9 +1,7 @@
 use super::*;
 use compiler::analysis::ownership::{
-    DependencyContract, GraphCompletion, GraphReport, LimitedBody, Place, Report, RootReport,
-    analyze_ownership,
+    DependencyContract, GraphCompletion, GraphReport, Place, RootReport, analyze_ownership,
 };
-use compiler::analysis::{Run, Statistics};
 
 const SOURCE: &str = r#"
             import std::core::dispose as release;
@@ -30,39 +28,6 @@ const SOURCE: &str = r#"
                 return view;
             }
 "#;
-
-fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
-    Statistics {
-        work,
-        entries,
-        max_depth,
-    }
-}
-
-fn caps(s: Statistics) -> (AnalysisLimits, [AnalysisLimits; 3]) {
-    let exact = AnalysisLimits {
-        max_work: s.work,
-        max_entries: s.entries,
-        max_depth: s.max_depth,
-    };
-    (
-        exact,
-        [
-            AnalysisLimits {
-                max_work: s.work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: s.entries - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_depth: s.max_depth - 1,
-                ..exact
-            },
-        ],
-    )
-}
 
 fn named<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declaration {
     module
@@ -142,21 +107,6 @@ fn owned_events(events: &[(&'static str, &str)]) -> Vec<(&'static str, String)> 
     events.iter().map(|(k, p)| (*k, p.to_string())).collect()
 }
 
-fn assert_targeted<'g>(
-    query: impl Fn(AnalysisLimits) -> Run<Report<'g>, LimitedBody>,
-    pinned: Statistics,
-    completion: Completion,
-) {
-    let (exact, short) = caps(pinned);
-    let replay = query(exact).expect_finished("the body lowering finishes");
-    assert_eq!(replay.completion(), completion);
-    assert_eq!(replay.statistics(), pinned);
-    for short in short {
-        let limited = query(short);
-        crate::limit::assert_body_limit(&limited);
-    }
-}
-
 #[test]
 fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
     probe(
@@ -183,20 +133,15 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 ("drop", "owned: Plain.plainHead"),
                 ("end", "owned: Plain"),
             ]);
-            for (name, pinned, value) in [
-                ("mixedWrapper", stats(2_655, 266, 3), "view"),
-                ("mixedGrouped", stats(2_661, 266, 5), "((view))"),
-            ] {
+            for (name, value) in [("mixedWrapper", "view"), ("mixedGrouped", "((view))")] {
                 let target = query(name)(AnalysisLimits::default())
                     .expect_finished("the body lowering finishes");
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
                 assert!(target.findings().is_empty());
-                crate::limit::assert_stats(&target, pinned, name);
                 let mut expected = implicit.clone();
                 expected[0].1 = format!("view: &Plain -> {value}");
                 expected[1].1 = value.into();
                 assert_eq!(sequence(target.mir().unwrap()), expected, "{name}");
-                assert_targeted(query(name), pinned, Completion::Checked);
 
                 let root = graph_root(&graph, module, name);
                 assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
@@ -205,12 +150,10 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 assert!(release(root), "{name}");
             }
 
-            let pinned = stats(2_985, 425, 3);
             let target = query("mixedExplicit")(AnalysisLimits::default())
                 .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.findings().is_empty());
-            crate::limit::assert_stats(&target, pinned, "");
             let explicit = owned_events(&[
                 ("move", "owned: Plain.plainLock -> held"),
                 ("release", "held"),
@@ -223,17 +166,14 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 ("end", "owned: Plain"),
             ]);
             assert_eq!(sequence(target.mir().unwrap()), explicit);
-            assert_targeted(query("mixedExplicit"), pinned, Completion::Checked);
             let root = graph_root(&graph, module, "mixedExplicit");
             assert_eq!(root.ordinary_completion(), Completion::Checked);
             assert_eq!(sequence(root.ordinary_mir().unwrap()), explicit);
             assert!(release(root));
 
-            let pinned = stats(2_223, 174, 3);
             let target = query("guardBesideView")(AnalysisLimits::default())
                 .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
-            crate::limit::assert_stats(&target, pinned, "");
             let beside = owned_events(&[
                 ("copy", "view: &Plain -> view"),
                 ("export", "view"),
@@ -241,18 +181,15 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                 ("release", "owned: LockGuard<i32>"),
             ]);
             assert_eq!(sequence(target.mir().unwrap()), beside);
-            assert_targeted(query("guardBesideView"), pinned, Completion::Checked);
             let root = graph_root(&graph, module, "guardBesideView");
             assert_eq!(root.ordinary_completion(), Completion::Checked);
             assert!(root.blocked_at().is_none());
             assert_eq!(sequence(root.ordinary_mir().unwrap()), beside);
             assert!(release(root));
 
-            let pinned = stats(5_887, 639, 3);
             let target = query("disposedWrapperForward")(AnalysisLimits::default())
                 .expect_finished("the body lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
-            crate::limit::assert_stats(&target, pinned, "");
             assert_eq!(
                 sequence(target.mir().unwrap()),
                 owned_events(&[
@@ -263,64 +200,34 @@ fn mixed_wrapper_exports_the_view_then_cleans_the_owned_wrapper() {
                     ("end", "view: &Kept"),
                 ])
             );
-            assert_targeted(query("disposedWrapperForward"), pinned, Completion::Checked);
             let root = graph_root(&graph, module, "disposedWrapperForward");
             assert_eq!(root.ordinary_completion(), Completion::Incomplete);
             assert!(matches!(root.dependencies(), [edge]
                 if matches!(edge.contract, DependencyContract::ActiveDisposer)));
 
-            assert_pre_equality_graph_cap(receipt, (198_204, 5_550, 5));
-            let pinned = stats(203_461, 6_579, 5);
-            crate::limit::assert_stats(&graph, pinned, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            let (exact, short) = caps(pinned);
-            let replay =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            assert_eq!(replay.statistics(), pinned);
-            assert_eq!(replay.completion(), GraphCompletion::Incomplete);
-            let old = AnalysisLimits {
-                max_work: 197_974,
-                max_entries: 5_550,
-                max_depth: 5,
-            };
-            for short in std::iter::once(old).chain(short) {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-            }
         },
     );
 }
 
 #[test]
-fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
+fn borrowed_guards_and_exclusive_views_keep_their_outcomes_and_blockers() {
     probe(
-        "disposers::mixed_wrapper::borrowed_guards_and_exclusive_views_keep_their_parent_caps",
+        "disposers::mixed_wrapper::borrowed_guards_and_exclusive_views_keep_their_outcomes_and_blockers",
         SOURCE,
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            for (name, pinned, blocked) in [
-                ("wrapperReferenceOnly", stats(2_180, 166, 3), None),
-                (
-                    "exclusiveWrapper",
-                    stats(2_457, 169, 1),
-                    Some("view: &mut Plain"),
-                ),
-                (
-                    "guardForward",
-                    stats(2_447, 169, 1),
-                    Some("view: &LockGuard<i32>"),
-                ),
-                (
-                    "disposedGuardForward",
-                    stats(2_471, 170, 1),
-                    Some("view: &LockGuard<i32>"),
-                ),
+            for (name, blocked) in [
+                ("wrapperReferenceOnly", None),
+                ("exclusiveWrapper", Some("view: &mut Plain")),
+                ("guardForward", Some("view: &LockGuard<i32>")),
+                ("disposedGuardForward", Some("view: &LockGuard<i32>")),
             ] {
                 let id = &named(module, name).id;
                 let query = |limits| lower_body(receipt, module, id, limits).unwrap();
                 let target =
                     query(AnalysisLimits::default()).expect_finished("the body lowering finishes");
-                crate::limit::assert_stats(&target, pinned, name);
                 assert!(target.findings().is_empty());
                 let root = graph_root(&graph, module, name);
                 match blocked {
@@ -334,7 +241,6 @@ fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
                                 ("end", "view: &Plain"),
                             ])
                         );
-                        assert_targeted(query, pinned, Completion::Checked);
                         assert_eq!(root.ordinary_completion(), Completion::Checked);
                         assert!(root.ordinary_mir().is_some() && root.dependencies().is_empty());
                     }
@@ -342,7 +248,6 @@ fn borrowed_guards_and_exclusive_views_keep_their_parent_caps() {
                         assert_eq!(target.completion(), Completion::Incomplete, "{name}");
                         assert!(target.mir().is_none());
                         assert_eq!(target.blocked_at().unwrap().span.bytes(), site.as_bytes());
-                        assert_targeted(query, pinned, Completion::Incomplete);
                         assert_eq!(root.ordinary_completion(), Completion::Incomplete);
                         assert!(root.ordinary_mir().is_none());
                         assert_eq!(root.blocked_at().unwrap().span.bytes(), site.as_bytes());

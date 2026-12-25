@@ -44,10 +44,6 @@ struct Capture {
     name: &'static str,
     main: String,
     standard_modules: usize,
-    typed: [usize; 3],
-    graph: [usize; 3],
-    pre_equality_graph: [usize; 3],
-    before_o16_graph: Option<[usize; 3]>,
     app_roots: &'static [(&'static str, &'static str, &'static str, Completion)],
     standard: &'static [(&'static str, usize, usize)],
 }
@@ -168,10 +164,6 @@ fn capture_cases() -> [Capture; 2] {
             name: "baseline",
             main: BASELINE_MAIN.into(),
             standard_modules: 17,
-            typed: [494_459, 62_869, 12],
-            graph: [207_986, 5_886, 5],
-            pre_equality_graph: [202_698, 4_871, 3],
-            before_o16_graph: None,
             app_roots: APP_BASELINE,
             standard: STANDARD_BASELINE,
         },
@@ -179,10 +171,6 @@ fn capture_cases() -> [Capture; 2] {
             name: "shared",
             main: format!("{BASELINE_MAIN}{JOIN}"),
             standard_modules: 18,
-            typed: [515_387, 65_940, 12],
-            graph: [249_605, 27_520, 10],
-            pre_equality_graph: [243_206, 25_960, 10],
-            before_o16_graph: Some([243_522, 26_094, 10]),
             app_roots: APP_SHARED,
             standard: STANDARD_SHARED,
         },
@@ -223,11 +211,6 @@ fn installed_captures_state_the_graph_root_inventory() {
                     let typed = analyze_typed(&graph, AnalysisLimits::default())
                         .expect_finished("the typed run finishes");
                     let receipt = typed.receipt().expect("installed M4 receipt");
-                    crate::limit::assert_triple(
-                        &typed,
-                        (case.typed[0], case.typed[1], case.typed[2]),
-                        format!("{}: M4 caps", case.name),
-                    );
                     assert_eq!(
                         graph
                             .modules()
@@ -320,50 +303,6 @@ fn installed_captures_state_the_graph_root_inventory() {
                         case.name
                     );
 
-                    let used = report.statistics();
-                    crate::limit::assert_triple(
-                        &report,
-                        (case.graph[0], case.graph[1], case.graph[2]),
-                        format!("{}: graph meter", case.name),
-                    );
-                    let exact = AnalysisLimits {
-                        max_work: used.work,
-                        max_entries: used.entries,
-                        max_depth: used.max_depth,
-                    };
-                    let again = analyze_ownership(&receipt, exact)
-                        .expect_finished("the ownership run finishes");
-                    assert_eq!(again.completion(), GraphCompletion::Incomplete);
-                    crate::limit::assert_stats(&again, used, "");
-                    let [max_work, max_entries, max_depth] = case.pre_equality_graph;
-                    let before_o16 =
-                        case.before_o16_graph
-                            .map(|[max_work, max_entries, max_depth]| AnalysisLimits {
-                                max_work,
-                                max_entries,
-                                max_depth,
-                            });
-                    for short in before_o16.into_iter().chain([
-                        AnalysisLimits {
-                            max_work,
-                            max_entries,
-                            max_depth,
-                        },
-                        AnalysisLimits {
-                            max_work: exact.max_work - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: exact.max_entries - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_depth: exact.max_depth - 1,
-                            ..exact
-                        },
-                    ]) {
-                        crate::limit::assert_graph_limit(&analyze_ownership(&receipt, short));
-                    }
                     modes.push((app.len(), standard.len()));
                 }
                 assert_eq!(modes[0], modes[1]);

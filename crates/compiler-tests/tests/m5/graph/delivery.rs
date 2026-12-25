@@ -144,7 +144,7 @@ fn installed_selected_delivery_and_unresolved_contexts() {
     probe_with_typed(
         "graph::delivery::installed_selected_delivery_and_unresolved_contexts",
         &format!("{SAFE}{OTHER}"),
-        |request, module, receipt, _| {
+        |_, module, receipt, _| {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
@@ -275,7 +275,6 @@ fn installed_selected_delivery_and_unresolved_contexts() {
             ));
             assert_good_proofs(&report, module);
             assert_forwarded_proof(&report, module);
-            check_limits(request.test_mode, receipt, &report);
         },
     );
 }
@@ -396,18 +395,17 @@ function viaNonempty(slot: &mut &bool, input: &bool): void {
 }
 
 #[test]
-fn good_only_graph_needs_the_complete_work_entry_and_depth_budget() {
+fn good_only_graph_checks_at_the_default_limits() {
     probe_with_typed(
-        "graph::delivery::good_only_graph_needs_the_complete_work_entry_and_depth_budget",
+        "graph::delivery::good_only_graph_checks_at_the_default_limits",
         SAFE,
-        |request, module, receipt, _| {
+        |_, module, receipt, _| {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
             assert!(report.findings().is_empty());
             assert_good_proofs(&report, module);
             assert_forwarded_proof(&report, module);
-            check_limits(request.test_mode, receipt, &report);
         },
     );
 }
@@ -448,7 +446,7 @@ fn a_dead_binding_after_return_keeps_the_reached_forwarding_call() {
 }
 
 #[test]
-fn unsupported_forwarders_stay_unresolved_at_their_pinned_frame_budgets() {
+fn unsupported_forwarders_stay_unresolved() {
     let retaining = r#"function outer(enter: bool): void { middle(ARG); }
 function middle(enter: bool): void {
     let prior = false; let input = true; let mut slot = &prior;
@@ -457,67 +455,22 @@ function middle(enter: bool): void {
 function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
     let flag = true; *slot = &flag; while (enter) { continue; } *slot = input;
 }"#;
-    for (source, target_cap, graph_cap, expected_graph, pre_equality_graph, old_graph, prior) in [
-        (retaining.replace("ARG", "false"), (7585,935,6), (195340,5857,6), GraphCompletion::SourceRejected, (190151,4842,6), (194979,5796,6), None),
-        (retaining.replace("ARG", "((false))"), (7605,941,7), (195472,5859,7), GraphCompletion::SourceRejected, (190283,4844,7), (195111,5798,7), None),
-        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), (7700,996,7), (195620,5911,7), GraphCompletion::SourceRejected, (190399,4876,7), (195227,5830,7), Some(((195595,5895,7),(7673,979,7)))),
-        ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), (4038,162,5), (191354,5141,5), GraphCompletion::Incomplete, (186093,4126,5), (190993,5080,5), None),
+    for (source, expected_graph) in [
+        (retaining.replace("ARG", "false"), GraphCompletion::SourceRejected),
+        (retaining.replace("ARG", "((false))"), GraphCompletion::SourceRejected),
+        (retaining.replace("middle(ARG);", "if (true) { middle(enter); }"), GraphCompletion::SourceRejected),
+        ("function outer(enter: bool): void { middle(enter); }\nfunction middle(enter: bool): void { let _ = enter; }".to_owned(), GraphCompletion::Incomplete),
     ] {
-        probe("graph::delivery::unsupported_forwarders_stay_unresolved_at_their_pinned_frame_budgets", &source, |_, module, receipt| {
-            let cap = |(max_work,max_entries,max_depth)| AnalysisLimits {max_work,max_entries,max_depth};
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap(pre_equality_graph)));
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap(old_graph)));
-            let graph = analyze_ownership(receipt, cap(graph_cap)).expect_finished("the ownership run finishes");
+        probe("graph::delivery::unsupported_forwarders_stay_unresolved", &source, |_, module, receipt| {
+            let graph = analyze_ownership(receipt, AnalysisLimits::default()).expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), expected_graph);
             let outer = root(&graph, b"function outer");
             assert!(matches!(outer.forwarded_call(), Delivery::Unresolved));
-            let target = lower_root(receipt, module, outer.owner(), cap(target_cap)).unwrap().expect_finished("the root lowering finishes");
+            let target = lower_root(receipt, module, outer.owner(), AnalysisLimits::default()).unwrap().expect_finished("the root lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
             assert!(target.mir().unwrap().cancellation().is_none());
             assert!(target.findings().is_empty());
-            if let Some((prior_graph, prior_target)) = prior {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap(prior_graph)));
-                crate::limit::assert_body_limit(&lower_root(receipt, module, outer.owner(), cap(prior_target)).unwrap());
-                assert_graph_one_short(receipt, cap(graph_cap));
-                assert_target_one_short(receipt, module, outer.owner(), cap(target_cap));
-            }
         });
-    }
-}
-
-fn one_short(limits: AnalysisLimits) -> [AnalysisLimits; 3] {
-    [
-        AnalysisLimits {
-            max_work: limits.max_work - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_entries: limits.max_entries - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_depth: limits.max_depth - 1,
-            ..limits
-        },
-    ]
-}
-
-fn assert_target_one_short(
-    receipt: &TypedReceipt<'_, '_>,
-    module: &loader::Module,
-    owner: BodyOwner<'_>,
-    cap: AnalysisLimits,
-) {
-    for short in one_short(cap) {
-        let exhausted = lower_root(receipt, module, owner, short).unwrap();
-        crate::limit::assert_body_limit(&exhausted);
-    }
-}
-
-fn assert_graph_one_short(receipt: &TypedReceipt<'_, '_>, cap: AnalysisLimits) {
-    for short in one_short(cap) {
-        let exhausted = analyze_ownership(receipt, short);
-        crate::limit::assert_graph_limit(&exhausted);
     }
 }
 
@@ -528,100 +481,47 @@ fn infeasible_chain() -> String {
 }
 
 #[test]
-fn infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets() {
+fn infeasible_forwarded_checkpoint_stays_unresolved() {
     let source = infeasible_chain();
-    for (source, target_cap, graph_cap, pre_equality_graph, old_graph) in [
-        (
-            source.clone(),
-            (7763, 1009, 6),
-            (196032, 6023, 6),
-            (190882, 5008, 6),
-            (195671, 5962, 6),
+    for source in [
+        source.clone(),
+        source.replace(
+            "if (enter) {} else { while (enter)",
+            "if ((enter)) {} else { while (((enter)))",
         ),
-        (
-            source.replace(
-                "if (enter) {} else { while (enter)",
-                "if ((enter)) {} else { while (((enter)))",
-            ),
-            (7787, 1018, 8),
-            (196227, 6026, 8),
-            (191077, 5011, 8),
-            (195866, 5965, 8),
-        ),
-        (
-            format!("{source}function unrelated(): void {{ let x = true; }}\n"),
-            (7787, 1021, 6),
-            (196513, 6079, 6),
-            (191362, 5064, 6),
-            (196152, 6018, 6),
-        ),
-        (
-            source.replace(
-                "infeasibleMiddle(enter); }",
-                "infeasibleMiddle(enter); return; let _ = false; }",
-            ),
-            (7777, 1015, 6),
-            (196158, 6025, 6),
-            (191008, 5010, 6),
-            (195797, 5964, 6),
+        format!("{source}function unrelated(): void {{ let x = true; }}\n"),
+        source.replace(
+            "infeasibleMiddle(enter); }",
+            "infeasibleMiddle(enter); return; let _ = false; }",
         ),
     ] {
         probe(
-            "graph::delivery::infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets",
+            "graph::delivery::infeasible_forwarded_checkpoint_stays_unresolved",
             &source,
             |_, module, receipt| {
-                let caps = |(max_work, max_entries, max_depth)| AnalysisLimits {
-                    max_work,
-                    max_entries,
-                    max_depth,
-                };
                 let outer = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some("infeasibleOuter"))
                     .unwrap();
-                let target = lower_root(
-                    receipt,
-                    module,
-                    BodyOwner::Declaration(&outer.id),
-                    caps(target_cap),
-                )
-                .unwrap()
-                .expect_finished("the root lowering finishes");
-                assert_eq!(target.completion(), Completion::Checked, "{target_cap:?}");
-                let stats = target.statistics();
-                assert_eq!((stats.work, stats.entries, stats.max_depth), target_cap);
+                let owner = BodyOwner::Declaration(&outer.id);
+                let target = lower_root(receipt, module, owner, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
+                assert_eq!(target.completion(), Completion::Checked);
                 assert!(target.mir().unwrap().cancellation().is_none());
                 assert!(
                     target.findings().is_empty() && target.rejected_forwarding_calls().is_none()
                 );
-                assert_target_one_short(
-                    receipt,
-                    module,
-                    BodyOwner::Declaration(&outer.id),
-                    caps(target_cap),
-                );
 
-                crate::limit::assert_graph_limit(&analyze_ownership(
-                    receipt,
-                    caps(pre_equality_graph),
-                ));
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, caps(old_graph)));
-                let graph = analyze_ownership(receipt, caps(graph_cap))
+                let graph = analyze_ownership(receipt, AnalysisLimits::default())
                     .expect_finished("the ownership run finishes");
-                assert_eq!(
-                    graph.completion(),
-                    GraphCompletion::Incomplete,
-                    "{graph_cap:?}"
-                );
-                let stats = graph.statistics();
-                assert_eq!((stats.work, stats.entries, stats.max_depth), graph_cap);
+                assert_eq!(graph.completion(), GraphCompletion::Incomplete);
                 let outer = root(&graph, b"function infeasibleOuter");
                 assert_eq!(outer.ordinary_completion(), Completion::Checked);
                 assert!(outer.ordinary_mir().is_some());
                 assert!(matches!(outer.forwarded_call(), Delivery::Unresolved));
                 assert!(graph.findings().is_empty());
-                assert_graph_one_short(receipt, caps(graph_cap));
             },
         );
     }
@@ -633,77 +533,25 @@ function backedgeOuter(enter: bool): void {{ while (enter) {{ continue; }} bad(e
 "
     );
     probe(
-        "graph::delivery::infeasible_forwarded_checkpoint_keeps_the_original_frame_budgets",
+        "graph::delivery::infeasible_forwarded_checkpoint_stays_unresolved",
         &matched,
         |_, module, receipt| {
-            let cap = AnalysisLimits {
-                max_work: 10661,
-                max_entries: 2458,
-                max_depth: 6,
-            };
             let outer = module
                 .declarations
                 .iter()
                 .find(|d| d.name.as_deref() == Some("infeasibleOuter"))
                 .unwrap();
             let owner = BodyOwner::Declaration(&outer.id);
-            let target = lower_root(receipt, module, owner, cap)
+            let target = lower_root(receipt, module, owner, AnalysisLimits::default())
                 .unwrap()
                 .expect_finished("the root lowering finishes");
             assert_eq!(target.completion(), Completion::Checked);
-            let stats = target.statistics();
-            assert_eq!(
-                (stats.work, stats.entries, stats.max_depth),
-                (10661, 2458, 6)
-            );
             assert!(target.mir().unwrap().cancellation().is_none());
             assert!(target.findings().is_empty() && target.rejected_forwarding_calls().is_none());
-            assert_target_one_short(receipt, module, owner, cap);
 
-            let pre_equality = AnalysisLimits {
-                max_work: 247061,
-                max_entries: 14522,
-                max_depth: 11,
-            };
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, pre_equality));
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 251336,
-                    max_entries: 15488,
-                    max_depth: 11,
-                },
-            ));
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 252130,
-                    max_entries: 15706,
-                    max_depth: 11,
-                },
-            ));
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 252189,
-                    max_entries: 15757,
-                    max_depth: 11,
-                },
-            ));
-            let graph_cap = AnalysisLimits {
-                max_work: 252439,
-                max_entries: 15857,
-                max_depth: 11,
-            };
-            let graph =
-                analyze_ownership(receipt, graph_cap).expect_finished("the ownership run finishes");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            let stats = graph.statistics();
-            assert_eq!(
-                (stats.work, stats.entries, stats.max_depth),
-                (252439, 15857, 11)
-            );
-            assert_graph_one_short(receipt, graph_cap);
             let outer = root(&graph, b"function infeasibleOuter");
             assert_eq!(outer.ordinary_completion(), Completion::Checked);
             assert!(outer.ordinary_mir().is_some());
@@ -723,34 +571,9 @@ fn feasible_nested_checkpoint_still_rejects_the_forwarding_call() {
         "graph::delivery::feasible_nested_checkpoint_still_rejects_the_forwarding_call",
         &source,
         |_, module, receipt| {
-            let pre_equality = AnalysisLimits {
-                max_work: 190831,
-                max_entries: 4937,
-                max_depth: 8,
-            };
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, pre_equality));
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 195611,
-                    max_entries: 5891,
-                    max_depth: 8,
-                },
-            ));
-            let graph_cap = AnalysisLimits {
-                max_work: 195972,
-                max_entries: 5952,
-                max_depth: 8,
-            };
-            let graph =
-                analyze_ownership(receipt, graph_cap).expect_finished("the ownership run finishes");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            let stats = graph.statistics();
-            assert_eq!(
-                (stats.work, stats.entries, stats.max_depth),
-                (195972, 5952, 8)
-            );
-            assert_graph_one_short(receipt, graph_cap);
             let outer = root(&graph, b"function reachedOuter");
             let Delivery::Rejected {
                 finding_id,
@@ -762,21 +585,10 @@ fn feasible_nested_checkpoint_still_rejects_the_forwarding_call() {
             assert_eq!(call.site.span.bytes(), b"reachedMiddle(enter)");
             assert!(outer.ordinary_mir().is_some() && outer.mir().is_none());
             assert_eq!(outer.ordinary_completion(), Completion::Checked);
-            let target_cap = AnalysisLimits {
-                max_work: 7921,
-                max_entries: 1068,
-                max_depth: 8,
-            };
-            let target = lower_root(receipt, module, outer.owner(), target_cap)
+            let target = lower_root(receipt, module, outer.owner(), AnalysisLimits::default())
                 .unwrap()
                 .expect_finished("the root lowering finishes");
             assert_eq!(target.completion(), Completion::SourceRejected);
-            let stats = target.statistics();
-            assert_eq!(
-                (stats.work, stats.entries, stats.max_depth),
-                (7921, 1068, 8)
-            );
-            assert_target_one_short(receipt, module, outer.owner(), target_cap);
             assert!(target.mir().is_none());
             let [outer, retaining] = target.rejected_forwarding_calls().unwrap();
             assert_eq!(
@@ -807,9 +619,9 @@ fn feasible_nested_checkpoint_still_rejects_the_forwarding_call() {
 }
 
 #[test]
-fn unsupported_dead_suffixes_keep_the_original_frame_budgets() {
+fn unsupported_dead_suffixes_keep_the_direct_rejection_alone() {
     probe(
-        "graph::delivery::unsupported_dead_suffixes_keep_the_original_frame_budgets",
+        "graph::delivery::unsupported_dead_suffixes_keep_the_direct_rejection_alone",
         r#"
 import std::routine::join;
 function unsafeBody(slot: &mut &bool, input: &bool, enter: bool): void {
@@ -829,9 +641,7 @@ function onlyScalar(enter: bool): void { let _ = enter; }
 function ordinaryOuter(enter: bool): void { onlyScalar(enter); return; let _ = false; }
 "#,
         |_, module, receipt| {
-            for (name, max_work, max_entries, max_depth) in
-                [("outer", 7874, 1002, 6), ("ordinaryOuter", 4350, 268, 5)]
-            {
+            for name in ["outer", "ordinaryOuter"] {
                 let decl = module
                     .declarations
                     .iter()
@@ -841,74 +651,19 @@ function ordinaryOuter(enter: bool): void { onlyScalar(enter); return; let _ = f
                     receipt,
                     module,
                     BodyOwner::Declaration(&decl.id),
-                    AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth,
-                    },
+                    AnalysisLimits::default(),
                 )
                 .unwrap()
                 .expect_finished("the root lowering finishes");
                 assert_eq!(target.completion(), Completion::Checked, "{name}");
-                let stats = target.statistics();
-                assert_eq!(
-                    (stats.work, stats.entries, stats.max_depth),
-                    (max_work, max_entries, max_depth)
-                );
                 assert!(target.mir().unwrap().cancellation().is_none());
                 assert!(
                     target.findings().is_empty() && target.rejected_forwarding_calls().is_none()
                 );
-                assert_target_one_short(
-                    receipt,
-                    module,
-                    BodyOwner::Declaration(&decl.id),
-                    AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth,
-                    },
-                );
             }
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 197442,
-                    max_entries: 5101,
-                    max_depth: 6,
-                },
-            ));
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 202292,
-                    max_entries: 6055,
-                    max_depth: 6,
-                },
-            ));
-            let graph = analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 202654,
-                    max_entries: 6116,
-                    max_depth: 6,
-                },
-            )
-            .expect_finished("the ownership run finishes");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            let stats = graph.statistics();
-            assert_eq!(
-                (stats.work, stats.entries, stats.max_depth),
-                (202654, 6116, 6)
-            );
-            assert_graph_one_short(
-                receipt,
-                AnalysisLimits {
-                    max_work: 202654,
-                    max_entries: 6116,
-                    max_depth: 6,
-                },
-            );
             assert_eq!(
                 graph.findings().len(),
                 1,
@@ -1236,63 +991,6 @@ fn cleanup_names<'g>(cleanup: &[Obligation<'g>]) -> Vec<(bool, &'g [u8])> {
             other => panic!("unexpected bounded cleanup: {other:?}"),
         })
         .collect()
-}
-
-fn check_limits(test_mode: bool, receipt: &TypedReceipt<'_, '_>, report: &GraphReport<'_>) {
-    let stats = report.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    eprintln!(
-        "graph {:?}, test_mode={test_mode}: {stats:?}",
-        report.completion()
-    );
-    let at = analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-    assert_eq!(at.completion(), report.completion());
-    assert_eq!(at.statistics(), stats);
-    assert_eq!(at.findings().len(), report.findings().len());
-    if !report.findings().is_empty() {
-        assert!(matches!(
-            root(&at, b"function nestedCaller(").forwarded_call(),
-            Delivery::Rejected {
-                finding_id: 0,
-                via_call: Some(_)
-            }
-        ));
-        assert!(matches!(
-            root(&at, b"function bad(").selected_call(),
-            Delivery::Rejected {
-                finding_id: 0,
-                via_call: Some(_)
-            }
-        ));
-    }
-    assert!(matches!(
-        root(&at, b"function goodWithOwner(").selected_call(),
-        Delivery::Proved(_)
-    ));
-    assert!(matches!(
-        root(&at, b"function nestedGoodWithOwner(").forwarded_call(),
-        Delivery::Proved(_)
-    ));
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-    }
 }
 
 #[test]

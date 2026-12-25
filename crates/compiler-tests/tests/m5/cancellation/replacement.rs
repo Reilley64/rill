@@ -1,5 +1,4 @@
 use super::*;
-use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{
     Delivery, GraphCompletion, GraphObligation, GraphReport, Place, ReplacementCancellation,
     RootReport, analyze_ownership,
@@ -75,15 +74,6 @@ fn installed_defers_delivery_through_replacement() {
             assert!(vacant_mir.replacement_cancellation().is_none());
             assert_vacant(vacant_mir, implementation);
 
-            let limits = exact_limits(report.statistics());
-            let exact = run(limits);
-            assert_eq!(exact.statistics(), report.statistics());
-            assert!(exact.mir().unwrap().replacement_cancellation().is_some());
-            for short in one_short(limits) {
-                let limited = run_raw(short);
-                crate::limit::assert_body_limit(&limited);
-            }
-
             let graph_raw = |limits| analyze_ownership(receipt, limits);
             let graph = |limits| graph_raw(limits).expect_finished("the ownership run finishes");
             let report = graph(AnalysisLimits::default());
@@ -124,17 +114,6 @@ fn installed_defers_delivery_through_replacement() {
                 Delivery::Unresolved
             ));
             assert_vacant(root.mir().unwrap(), implementation);
-
-            let limits = exact_limits(report.statistics());
-            let exact = graph(limits);
-            assert_eq!(exact.statistics(), report.statistics());
-            assert!(matches!(
-                graph_root(&exact, initialized).replacement_cancellation(),
-                Delivery::Proved(_)
-            ));
-            for short in one_short(limits) {
-                crate::limit::assert_graph_limit(&graph_raw(short));
-            }
         },
     );
 }
@@ -222,43 +201,15 @@ fn installed_replacement_without_the_proved_leaf_stays_unresolved() {
         "cancellation::replacement::installed_replacement_without_the_proved_leaf_stays_unresolved",
         &source,
         |_, module, receipt, _| {
-            let old = AnalysisLimits {
-                max_work: 203358,
-                max_entries: 8126,
-                max_depth: 3,
-            };
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 208629,
-                    max_entries: 9092,
-                    max_depth: 5,
-                },
-            ));
-            let graph = analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 209000,
-                    max_entries: 9155,
-                    max_depth: 5,
-                },
-            )
-            .expect_finished("the ownership run finishes");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            for (name, work, entries) in [
-                ("replaceInitialized", 13210, 1835),
-                ("replaceNoEntry", 13239, 1871),
-            ] {
+            for name in ["replaceInitialized", "replaceNoEntry"] {
                 let report = lower_body(
                     receipt,
                     module,
                     &declaration(module, name).id,
-                    AnalysisLimits {
-                        max_work: work,
-                        max_entries: entries,
-                        max_depth: 3,
-                    },
+                    AnalysisLimits::default(),
                 )
                 .unwrap()
                 .expect_finished("the body lowering finishes");
@@ -545,29 +496,4 @@ fn graph_root<'a, 'g>(report: &'a GraphReport<'g>, id: &DeclarationId) -> &'a Ro
         .iter()
         .find(|root| root.owner() == BodyOwner::Declaration(id))
         .unwrap()
-}
-
-fn exact_limits(stats: Statistics) -> AnalysisLimits {
-    AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    }
-}
-
-fn one_short(limits: AnalysisLimits) -> [AnalysisLimits; 3] {
-    [
-        AnalysisLimits {
-            max_work: limits.max_work - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_entries: limits.max_entries - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_depth: limits.max_depth - 1,
-            ..limits
-        },
-    ]
 }

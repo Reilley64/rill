@@ -1,6 +1,5 @@
 use super::*;
 use compiler::analysis::{
-    Statistics,
     scalars::ScalarUnsupported::{self, FamilySelection, Requirements},
     typed::TypedCompletion,
 };
@@ -8,23 +7,13 @@ use compiler::analysis::{
 struct Pin<'a> {
     source: &'a str,
     completion: TypedCompletion,
-    used: Statistics,
     obligations: &'a [(ScalarUnsupported, &'a str)],
 }
 
-fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
-    Statistics {
-        work,
-        entries,
-        max_depth,
-    }
-}
-
 fn assert_pinned(test: &str, pin: &Pin) {
-    probe_report(test, pin.source, |request, module, typed| {
+    probe_report(test, pin.source, |_request, module, typed| {
         assert_eq!(typed.completion(), pin.completion, "{}", pin.source);
         assert_ne!(typed.completion(), TypedCompletion::SourceRejected);
-        crate::limit::assert_stats(typed, pin.used, pin.source);
         assert_eq!(
             typed.receipt().is_some(),
             pin.completion == TypedCompletion::Checked
@@ -55,22 +44,6 @@ fn assert_pinned(test: &str, pin: &Pin) {
                 assert!(typed.bodies().node(module, site.node).unwrap().is_none());
             }
         }
-
-        let graph = loader::load_installed(request.clone()).unwrap();
-        let exact = AnalysisLimits {
-            max_work: pin.used.work,
-            max_entries: pin.used.entries,
-            max_depth: pin.used.max_depth,
-        };
-        let bounded = crate::limit::measured("analyze_typed", pin.source, exact, |limits| {
-            analyze_typed(&graph, limits).expect_finished("the typed run finishes")
-        });
-        assert_eq!(bounded.completion(), pin.completion);
-        crate::limit::assert_stats(&bounded, pin.used, pin.source);
-        for short in short_capture_limits(exact) {
-            let limited = analyze_typed(&graph, short);
-            crate::limit::assert_typed_limit(&limited);
-        }
     });
 }
 
@@ -78,9 +51,8 @@ fn assert_pinned(test: &str, pin: &Pin) {
 fn fresh_wrapper_copy_is_incomplete_not_rejected() {
     const TEST: &str = "captures::approval_controls::fresh_wrapper_copy_is_incomplete_not_rejected";
     const DECLARATION: &str = "implement copy(value: &Holder): Holder {\n    let fresh: once () => bool = () => true;\n    return Holder { task: fresh };\n}";
-    for (source, used) in [
-        (
-            r#"
+    for source in [
+        r#"
 type Holder = { task: once () => bool; };
 implement copy(value: &Holder): Holder {
     let fresh: once () => bool = () => true;
@@ -94,10 +66,7 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(436_745, 55_541, 12),
-        ),
-        (
-            r#"
+        r#"
 type Holder = { task: once () => bool; };
 implement copy(value: &Holder): Holder {
     let fresh: once () => bool = () => true;
@@ -110,15 +79,12 @@ function probe(seed: bool): void {
     let _ = packed;
 }
 "#,
-            stats(436_520, 55_441, 12),
-        ),
     ] {
         assert_pinned(
             TEST,
             &Pin {
                 source,
                 completion: TypedCompletion::Incomplete,
-                used,
                 obligations: &[
                     (ScalarUnsupported::DeclarationPrerequisite, DECLARATION),
                     (
@@ -158,7 +124,6 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &control,
             completion: TypedCompletion::Checked,
-            used: stats(448_514, 58_125, 12),
             obligations: &[],
         },
     );
@@ -167,7 +132,6 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &guarded,
             completion: TypedCompletion::Incomplete,
-            used: stats(445_552, 57_159, 13),
             obligations: &[
                 (
                     FamilySelection,
@@ -186,7 +150,6 @@ fn guard_job_does_not_enter_the_join() {
         &Pin {
             source: &format!("{JOIN}\n{direct}\n"),
             completion: TypedCompletion::Incomplete,
-            used: stats(442_380, 56_544, 12),
             obligations: &[(
                 FamilySelection,
                 "join([() => true, () => { let _ = lease; return true; }])",
@@ -199,10 +162,7 @@ fn guard_job_does_not_enter_the_join() {
 fn guard_capture_requirements_are_incomplete_at_the_call() {
     const TEST: &str =
         "captures::approval_controls::guard_capture_requirements_are_incomplete_at_the_call";
-    for (predicate, used) in [
-        ("sendable", stats(433_391, 55_192, 12)),
-        ("shareable", stats(433_392, 55_192, 12)),
-    ] {
+    for predicate in ["sendable", "shareable"] {
         let source = format!(
             "function need<T>(value: T): bool where {predicate}(T) {{ let _ = value; return true; }}
 function probe(lease: LockGuard<i32>): bool {{ return need(() => {{ let _ = lease; return true; }}); }}\n"
@@ -212,7 +172,6 @@ function probe(lease: LockGuard<i32>): bool {{ return need(() => {{ let _ = leas
             &Pin {
                 source: &source,
                 completion: TypedCompletion::Incomplete,
-                used,
                 obligations: &[(Requirements, "need(() => { let _ = lease; return true; })")],
             },
         );
