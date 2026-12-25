@@ -1741,3 +1741,69 @@ fn assert_place(
     assert_eq!(place.root.span, &module.syntax.nodes[node].span);
     assert!(place.projection.is_none());
 }
+
+#[test]
+fn each_live_condition_multiplies_the_path_walk_cost_the_caller_pays() {
+    fn live_conditions(count: usize) -> String {
+        let parameters: Vec<String> = (0..count).map(|i| format!("b{i}: bool")).collect();
+        let mut body = String::new();
+        for _ in 0..2 {
+            for i in 0..count {
+                body.push_str(&format!("        if (b{i}) {{}}\n"));
+            }
+        }
+        format!(
+            "function leaf{count}(): void {{}}\nfunction f{count}({}): void {{\n{body}        leaf{count}();\n}}\n",
+            parameters.join(", ")
+        )
+    }
+    probe(
+        "cancellation::each_live_condition_multiplies_the_path_walk_cost_the_caller_pays",
+        &format!(
+            "{}{}{}",
+            live_conditions(8),
+            live_conditions(9),
+            live_conditions(10)
+        ),
+        |_, module, receipt| {
+            let mut work = [0usize; 3];
+            let mut entries = [0usize; 3];
+            for (index, count) in [8usize, 9, 10].into_iter().enumerate() {
+                let declaration = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(&format!("f{count}")))
+                    .unwrap();
+                let local = lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
+                assert_eq!(local.completion(), Completion::Checked, "f{count}");
+                assert!(
+                    local.mir().unwrap().cancellation().is_some(),
+                    "f{count} publishes a cancellation proof, so the path walk ran"
+                );
+                let statistics = local.statistics();
+                work[index] = statistics.work;
+                entries[index] = statistics.entries;
+            }
+            let step_work = work[1] - work[0];
+            let next_step_work = work[2] - work[1];
+            assert!(
+                2 * next_step_work > 3 * step_work,
+                "the work step from nine to ten live conditions is {next_step_work} and from eight to nine is {step_work} (work {} {} {}): the second step must multiply the first, so the path walk is paid by the caller's budget",
+                work[0],
+                work[1],
+                work[2]
+            );
+            let step_entries = entries[1] - entries[0];
+            let next_step_entries = entries[2] - entries[1];
+            assert!(
+                2 * next_step_entries > 3 * step_entries,
+                "the entries step from nine to ten live conditions is {next_step_entries} and from eight to nine is {step_entries} (entries {} {} {}): the second step must multiply the first, so the path walk is paid by the caller's budget",
+                entries[0],
+                entries[1],
+                entries[2]
+            );
+        },
+    );
+}
