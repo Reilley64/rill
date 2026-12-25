@@ -3,7 +3,7 @@ use compiler::analysis::ownership::{GraphReport, RootReport, analyze_ownership, 
 use compiler::analysis::scalars::BodyOwner;
 use compiler::loader::{self, DeclarationKind};
 
-fn stage_fixture(request: &InstalledRequest, fixture: &str) {
+pub(crate) fn stage_fixture(request: &InstalledRequest, fixture: &str) {
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5");
     let app = request.entry.parent().unwrap();
     for stale in fs::read_dir(app).unwrap() {
@@ -34,8 +34,7 @@ fn root_named<'a, 'g>(
                         .find(|m| m.key.path == module_path)
                         .and_then(|m| m.declarations.iter().find(|d| &d.id == id))
                         .is_some_and(|d| {
-                            d.name.as_deref() == Some(name)
-                                && id.kind == DeclarationKind::Function
+                            d.name.as_deref() == Some(name) && id.kind == DeclarationKind::Function
                         }),
                 }
         })
@@ -50,7 +49,7 @@ fn print_all_roots(graph: &loader::Graph, report: &GraphReport<'_>) -> String {
     text
 }
 
-fn print_debug_all_roots(graph: &loader::Graph, report: &GraphReport<'_>) -> String {
+fn print_debug_all_roots(report: &GraphReport<'_>) -> String {
     report
         .roots()
         .iter()
@@ -60,10 +59,13 @@ fn print_debug_all_roots(graph: &loader::Graph, report: &GraphReport<'_>) -> Str
         .join("\n")
 }
 
-fn analyze(request: InstalledRequest, check: impl FnOnce(&loader::Graph, &GraphReport<'_>)) {
+pub(crate) fn analyze(
+    request: InstalledRequest,
+    check: impl FnOnce(&loader::Graph, &GraphReport<'_>),
+) {
     let graph = loader::load_installed(request).unwrap();
-    let typed = analyze_typed(&graph, AnalysisLimits::default())
-        .expect_finished("the typed run finishes");
+    let typed =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let Some(receipt) = typed.receipt() else {
         return;
     };
@@ -89,10 +91,10 @@ export function ready(): bool { return true; }
             )
             .unwrap();
             analyze(request, |graph, report| {
-            let pick = root_named(graph, report, "main.rill", "pick");
-            assert_eq!(
-                print_root(graph, report, pick),
-                "\
+                let pick = root_named(graph, report, "main.rill", "pick");
+                assert_eq!(
+                    print_root(graph, report, pick),
+                    "\
 main.rill#Function:pick Checked
 L1 (entry)
   Copy from=flag into=None
@@ -123,7 +125,7 @@ slot right : i32
 slot <right> : i32
 slot <left> : i32
 enabled frame proved
-  cancellation entry at main.rill { if ( flag ) { return left ; } return right ; }
+  cancellation entry at main.rill { if(flag) { return left ; } return right ; }
   entry delivery retains nothing
   EndStorage right
   EndStorage left
@@ -132,11 +134,11 @@ selected call unresolved
 forwarded call unresolved
 replacement unresolved
 "
-            );
-            let ready = root_named(graph, report, "main.rill", "ready");
-            assert_eq!(
-                print_root(graph, report, ready),
-                "\
+                );
+                let ready = root_named(graph, report, "main.rill", "ready");
+                assert_eq!(
+                    print_root(graph, report, ready),
+                    "\
 main.rill#Function:ready Checked
 L1 (entry)
   Initialize <true>
@@ -152,7 +154,7 @@ selected call unresolved
 forwarded call unresolved
 replacement unresolved
 "
-            );
+                );
             });
         },
     );
@@ -173,7 +175,7 @@ fn a_comment_edit_to_the_standard_library_leaves_the_text_unchanged() {
                 .join("lib/rill/std");
             fs::write(
                 app.join("main.rill"),
-                "import std::extra_probe::P;\nfunction take(p: &P): i32 { return 0i32; }\n",
+                "import std::extra_probe::{P, helper};\nfunction take(p: &P): i32 { return helper(); }\n",
             )
             .unwrap();
             fs::write(
@@ -185,6 +187,7 @@ export function helper(): i32 {
     // comment inside
     return 7i32;
 }
+expect helper() == 7i32;
 ",
             )
             .unwrap();
@@ -192,7 +195,7 @@ export function helper(): i32 {
                 let mut pair = (String::new(), String::new());
                 analyze(request, |graph, report| {
                     pair = (
-                        print_debug_all_roots(graph, report),
+                        print_debug_all_roots(report),
                         print_all_roots(graph, report),
                     );
                 });
@@ -201,10 +204,15 @@ export function helper(): i32 {
             let (before_debug, before_text) = load(request.clone());
             let extra = stdlib.join("extra_probe.rill");
             let original = fs::read_to_string(&extra).unwrap();
-            let edited = original.replace(
-                "export function helper(): i32 {\n",
-                "export function helper(): i32 {\n    // another comment\n",
-            );
+            let edited = original
+                .replace(
+                    "export function helper(): i32 {\n",
+                    "export function helper(): i32 {\n    // another comment\n",
+                )
+                .replace(
+                    "expect helper() == 7i32;",
+                    "expect /* one more comment */ helper() == 7i32;",
+                );
             assert_ne!(original, edited, "the edit must change the file");
             fs::write(&extra, &edited).unwrap();
             let (after_debug, after_text) = load(request);
@@ -224,7 +232,13 @@ fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
         |request| {
             stage_fixture(&request, "live-parent-err");
             let target = env!("RILL_ANALYSIS_TARGET");
-            let install = request.entry.parent().unwrap().parent().unwrap().to_path_buf();
+            let install = request
+                .entry
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .to_path_buf();
             let mut text = String::new();
             analyze(request.clone(), |graph, report| {
                 text = print_all_roots(graph, report);
@@ -242,8 +256,11 @@ fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
                 assert!(
                     !text.contains(&needle),
                     "the text holds {what}: {}",
-                    &text[text.floor_char_boundary(text.find(&needle).unwrap_or(0).saturating_sub(80))
-                        ..text.ceil_char_boundary((text.find(&needle).unwrap_or(0) + 80).min(text.len()))]
+                    &text[text
+                        .floor_char_boundary(text.find(&needle).unwrap_or(0).saturating_sub(80))
+                        ..text.ceil_char_boundary(
+                            (text.find(&needle).unwrap_or(0) + 80).min(text.len())
+                        )]
                 );
             }
             let second = std::env::temp_dir().join(format!(
@@ -262,7 +279,10 @@ fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
                 second_text = print_all_roots(graph, report);
             });
             fs::remove_dir_all(&second).unwrap();
-            assert_eq!(text, second_text, "the same text from two installs at different paths");
+            assert_eq!(
+                text, second_text,
+                "the same text from two installs at different paths"
+            );
         },
     );
 }
@@ -288,41 +308,42 @@ fn root_name_of(heading: &str) -> &str {
     let heading = heading
         .rsplit_once(", blocked at ")
         .map_or(heading, |(name, _)| name);
-    heading
-        .rsplit_once(' ')
-        .map_or(heading, |(name, word)| {
-            if matches!(word, "Checked" | "SourceRejected" | "Incomplete") {
-                name
-            } else {
-                heading
-            }
-        })
+    heading.rsplit_once(' ').map_or(heading, |(name, word)| {
+        if matches!(word, "Checked" | "SourceRejected" | "Incomplete") {
+            name
+        } else {
+            heading
+        }
+    })
 }
 
 #[test]
 fn root_names_are_unique_and_hold_no_offset() {
-    installed("mir_printer::root_names_are_unique_and_hold_no_offset", |request| {
-        let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5");
-        let mut fixtures: Vec<String> = fs::read_dir(tests.join("legacy-caps"))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        fixtures.sort();
-        for fixture in &fixtures {
-            stage_fixture(&request, fixture);
-            assert_program_root_names(&request, fixture);
-        }
-        fs::write(
-            request.entry.clone(),
-            "\
+    installed(
+        "mir_printer::root_names_are_unique_and_hold_no_offset",
+        |request| {
+            let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5");
+            let mut fixtures: Vec<String> = fs::read_dir(tests.join("legacy-caps"))
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            fixtures.sort();
+            for fixture in &fixtures {
+                stage_fixture(&request, fixture);
+                assert_program_root_names(&request, fixture);
+            }
+            fs::write(
+                request.entry.clone(),
+                "\
 function ready(): bool { return true; }
 expect ready();
 expect ready();
 ",
-        )
-        .unwrap();
-        assert_program_root_names(&request, "equal-expectations");
-    });
+            )
+            .unwrap();
+            assert_program_root_names(&request, "equal-expectations");
+        },
+    );
 }
 
 fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
@@ -335,38 +356,21 @@ fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
                 ..request.clone()
             },
             |graph, report| {
-        for root in report.roots().iter().chain(report.active_disposers()) {
-            let text = print_root(graph, report, root);
-            let heading = heading_of(&text).to_string();
-            let name = root_name_of(&heading).to_string();
-            assert!(
-                !name.contains('@'),
-                "{fixture} {mode}: the name {name} holds an offset"
-            );
-            assert!(
-                !names.contains(&name),
-                "{fixture} {mode}: two roots print the same name {name}"
-            );
-            names.push(name);
-        }
+                for root in report.roots().iter().chain(report.active_disposers()) {
+                    let text = print_root(graph, report, root);
+                    let heading = heading_of(&text).to_string();
+                    let name = root_name_of(&heading).to_string();
+                    assert!(
+                        !name.contains('@'),
+                        "{fixture} {mode}: the name {name} holds an offset"
+                    );
+                    assert!(
+                        !names.contains(&name),
+                        "{fixture} {mode}: two roots print the same name {name}"
+                    );
+                    names.push(name);
+                }
             },
         );
     }
-}
-#[test]
-fn probe_extra_roots() {
-    installed("mir_printer::probe_extra_roots", |request| {
-        let app = request.entry.parent().unwrap();
-        let stdlib = request.entry.parent().unwrap().parent().unwrap().join("lib/rill/std");
-        fs::write(app.join("main.rill"), "import std::extra_probe::P;\nfunction take(p: &P): i32 { return 0i32; }\n").unwrap();
-        fs::write(stdlib.join("extra_probe.rill"), "// above\nexport type P = { x: i32 };\nexport function helper(): i32 {\n    // inside\n    return 7i32;\n}\n").unwrap();
-        let out = PathBuf::from(std::env::var("FAULT_OUT").expect("FAULT_OUT"));
-        analyze(request, |graph, report| {
-            let mut text = String::new();
-            for root in report.roots().iter().chain(report.active_disposers()) {
-                text.push_str(&format!("ROOT {} debug-len={}\n", heading_of(&print_root(graph, report, root)), format!("{root:?}").len()));
-            }
-            fs::write(out, text).unwrap();
-        });
-    });
 }

@@ -63,9 +63,20 @@ impl<'g, 'a> Printer<'g, 'a> {
             .unwrap_or_else(|| panic!("the module {} is in the graph", key.path))
     }
 
-    fn token(&mut self, identity: Option<Identity>, sort: (usize, usize), base: String, suffix: String) -> String {
+    fn token(
+        &mut self,
+        identity: Option<Identity>,
+        sort: (usize, usize),
+        base: String,
+        suffix: String,
+    ) -> String {
         let index = self.tokens.len();
-        self.tokens.push(TextToken { identity, sort, base, suffix });
+        self.tokens.push(TextToken {
+            identity,
+            sort,
+            base,
+            suffix,
+        });
         format!("{TOKEN}{index}{TOKEN}")
     }
 
@@ -76,7 +87,11 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn declaration_text(&self, module: &loader::Module, declaration: &loader::Declaration) -> String {
+    fn declaration_text(
+        &self,
+        module: &loader::Module,
+        declaration: &loader::Declaration,
+    ) -> String {
         self.token_source(module, &declaration.span)
     }
 
@@ -84,10 +99,13 @@ impl<'g, 'a> Printer<'g, 'a> {
         let mut text = String::new();
         for token in &module.syntax.lexed.tokens {
             if token.span.start() >= span.start() && token.span.end() <= span.end() {
-                if !text.is_empty() {
+                let piece = self.escape(token.span.bytes());
+                let tight =
+                    text.ends_with(['.', '(', '[']) || piece.starts_with(['.', ')', ']', '(']);
+                if !text.is_empty() && !tight {
                     text.push(' ');
                 }
-                text.push_str(&self.escape(token.span.bytes()));
+                text.push_str(&piece);
             }
         }
         self.cut(&text)
@@ -158,7 +176,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                             .module(&family.module)
                             .declarations
                             .iter()
-                            .find(|d| &d.id == &family)
+                            .find(|d| d.id == family)
                             .and_then(|d| d.name.clone())
                             .unwrap_or_default();
                         let group: Vec<usize> = module
@@ -186,7 +204,8 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .enumerate()
                     .filter(|(_, other)| {
                         other.id.kind == DeclarationKind::Expectation
-                            && other.span.bytes() == declaration.map(|d| d.span.bytes()).unwrap_or(&[])
+                            && other.span.bytes()
+                                == declaration.map(|d| d.span.bytes()).unwrap_or(&[])
                     })
                     .map(|(index, _)| index)
                     .collect();
@@ -251,7 +270,11 @@ impl<'g, 'a> Printer<'g, 'a> {
         } = root;
         let name = match owner {
             BodyOwner::Startup => format!("{}#Startup", self.module_tag(site.module)),
-            BodyOwner::Declaration(id) => format!("{}#{}", self.module_tag(&id.module), self.declaration_name(&id.module, id)),
+            BodyOwner::Declaration(id) => format!(
+                "{}#{}",
+                self.module_tag(&id.module),
+                self.declaration_name(&id.module, id)
+            ),
         };
         if disposer {
             format!("disposer {name}")
@@ -260,7 +283,12 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn place(&mut self, key: &ModuleKey, node: usize, projection: Option<Projection<'g>>) -> String {
+    fn place(
+        &mut self,
+        key: &ModuleKey,
+        node: usize,
+        projection: Option<Projection<'g>>,
+    ) -> String {
         let module = self.module(key);
         let named = matches!(
             module.syntax.nodes[node].kind,
@@ -318,11 +346,9 @@ impl<'g, 'a> Printer<'g, 'a> {
             ),
             Projection::TupleElement(element) => format!(".{element}"),
             Projection::NestedTupleElement { outer, inner } => format!(".{outer}.{inner}"),
-            Projection::VariantPayload { variant, index } => format!(
-                ".{}[{}]",
-                self.decl_static(&variant.module, variant),
-                index
-            ),
+            Projection::VariantPayload { variant, index } => {
+                format!(".{}[{}]", self.decl_static(&variant.module, variant), index)
+            }
         }
     }
 
@@ -356,9 +382,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 } else {
                     format!("{base}#{}", rank + 1)
                 };
-                for &index in members.iter().filter(|index| {
-                    self.tokens[**index].identity.as_ref() == Some(identity)
-                }) {
+                for &index in members
+                    .iter()
+                    .filter(|index| self.tokens[**index].identity.as_ref() == Some(identity))
+                {
                     resolved[index] = Some(name.clone());
                 }
             }
@@ -490,16 +517,22 @@ impl<'g, 'a> Printer<'g, 'a> {
                 (*post_install_call, "post install call"),
                 (*ordinary_suffix, "ordinary suffix"),
             ] {
-                annotations.entry(block).or_default().push(format!("replacement {role} here"));
+                annotations
+                    .entry(block)
+                    .or_default()
+                    .push(format!("replacement {role} here"));
             }
         }
-        if let Delivery::Rejected { finding_id: _, via_call } = enabled_frame
+        if let Delivery::Rejected {
+            finding_id: _,
+            via_call,
+        } = enabled_frame
             && let Some(call) = via_call
         {
-            annotations
-                .entry(call.block)
-                .or_default()
-                .push(format!("enabled frame rejected via call at {}", self.site(call.site)));
+            annotations.entry(call.block).or_default().push(format!(
+                "enabled frame rejected via call at {}",
+                self.site(call.site)
+            ));
         }
         if let Some(mir) = ordinary_mir {
             self.mir(mir, 0, &annotations, &extra_successors);
@@ -635,15 +668,17 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             self.operation(operation, indent + 2);
-            let fallthrough = matches!(terminator, Terminator::Goto(target) if *target == index + 1
-                && self.labels.get(index + 1).is_some_and(|next| next.own.is_none()));
-            if !fallthrough {
+            let goto_to_joined = matches!(terminator, Terminator::Goto(target)
+                if self.labels.get(*target).is_some_and(|section| section.own.is_none()));
+            if !goto_to_joined {
                 self.terminator(terminator, indent + 2);
             }
             if fresh_result_storage.is_some() {
                 self.push(indent + 2, "fresh result storage".to_string());
             }
-            if cancellation.as_ref().is_some_and(|proof| proof.successor(index).is_some())
+            if cancellation
+                .as_ref()
+                .is_some_and(|proof| proof.successor(index).is_some())
                 || extra_successors.contains_key(&index)
             {
                 self.push(indent + 2, "delivery at this block:".to_string());
@@ -664,7 +699,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
         for (node, ty) in mir.slot_types() {
             if let Some(first) = blocks.first() {
-                let text = self.place(&first.site.module, node, None);
+                let text = self.place(first.site.module, node, None);
                 let line = format!("slot {text} : {}", self.type_text(ty));
                 self.push(indent, line);
             }
@@ -704,7 +739,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, "loop backedge".to_string());
                 self.cancellation_exit("delivery", on_delivery, indent);
             }
-            CancellationSuccessor::CalleeEntry { callee, entry, on_delivery } => {
+            CancellationSuccessor::CalleeEntry {
+                callee,
+                entry,
+                on_delivery,
+            } => {
                 let line = format!(
                     "callee {} entry at {}",
                     self.decl(callee),
@@ -778,7 +817,10 @@ impl<'g, 'a> Printer<'g, 'a> {
         self.push(indent, line);
         self.push(indent + 2, "body:".to_string());
         self.mir(body, indent + 4, &BTreeMap::new(), &BTreeMap::new());
-        let SuspendedForwardingFrame { argument, caller_cleanup } = suspended;
+        let SuspendedForwardingFrame {
+            argument,
+            caller_cleanup,
+        } = suspended;
         let CancellationArgument { staged, parameter } = argument;
         let line = format!(
             "argument staged={} parameter={}",
@@ -803,7 +845,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Some(retained) => {
-                let RetainedAtDelivery { parameter, last_store } = retained;
+                let RetainedAtDelivery {
+                    parameter,
+                    last_store,
+                } = retained;
                 let last = match last_store {
                     Some(site) => self.site(*site),
                     None => "none".to_string(),
@@ -904,7 +949,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn place_ref(&mut self, place: &Place<'g>) -> String {
-        self.place(&place.root.module, place.root.node, place.projection)
+        self.place(place.root.module, place.root.node, place.projection)
     }
 
     fn operation(&mut self, operation: &Operation<'g>, indent: usize) {
@@ -925,7 +970,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 let line = format!("Move from={from_text} into={into_text}");
                 self.push(indent, line);
             }
-            Operation::CommitListText { elements, into, backing, provider } => {
+            Operation::CommitListText {
+                elements,
+                into,
+                backing,
+                provider,
+            } => {
                 let places: Vec<String> = elements.iter().map(|p| self.place_ref(p)).collect();
                 let line = format!(
                     "CommitListText elements=[{}] into={} backing={} provider={}",
@@ -936,7 +986,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::CommitListRecordText { elements, into, backing, provider } => {
+            Operation::CommitListRecordText {
+                elements,
+                into,
+                backing,
+                provider,
+            } => {
                 let places: Vec<String> = elements.iter().map(|p| self.place_ref(p)).collect();
                 let line = format!(
                     "CommitListRecordText elements=[{}] into={} backing={} provider={}",
@@ -947,7 +1002,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::CommitListI32 { elements, into, backing, provider } => {
+            Operation::CommitListI32 {
+                elements,
+                into,
+                backing,
+                provider,
+            } => {
                 let places: Vec<String> = elements.iter().map(|p| self.place_ref(p)).collect();
                 let line = format!(
                     "CommitListI32 elements=[{}] into={} backing={} provider={}",
@@ -958,7 +1018,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::OpenOwnedListI32 { source, cursor, backing, provider } => {
+            Operation::OpenOwnedListI32 {
+                source,
+                cursor,
+                backing,
+                provider,
+            } => {
                 let line = format!(
                     "OpenOwnedListI32 source={} cursor={} backing={} provider={}",
                     self.place_ref(source),
@@ -968,7 +1033,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::AdvanceOwnedListI32 { cursor, into, some, none, provider } => {
+            Operation::AdvanceOwnedListI32 {
+                cursor,
+                into,
+                some,
+                none,
+                provider,
+            } => {
                 let line = format!(
                     "AdvanceOwnedListI32 cursor={} into={} some={} none={} provider={}",
                     self.place_ref(cursor),
@@ -979,7 +1050,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::OpenOwnedListText { source, cursor, source_backing, cursor_backing, provider } => {
+            Operation::OpenOwnedListText {
+                source,
+                cursor,
+                source_backing,
+                cursor_backing,
+                provider,
+            } => {
                 let line = format!(
                     "OpenOwnedListText source={} cursor={} source backing={} cursor backing={} provider={}",
                     self.place_ref(source),
@@ -990,7 +1067,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::AdvanceOwnedListText { cursor, into, some, none, provider } => {
+            Operation::AdvanceOwnedListText {
+                cursor,
+                into,
+                some,
+                none,
+                provider,
+            } => {
                 let line = format!(
                     "AdvanceOwnedListText cursor={} into={} some={} none={} provider={}",
                     self.place_ref(cursor),
@@ -1001,7 +1084,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::OpenOwnedListOptionText { source, cursor, source_backing, cursor_backing, provider } => {
+            Operation::OpenOwnedListOptionText {
+                source,
+                cursor,
+                source_backing,
+                cursor_backing,
+                provider,
+            } => {
                 let line = format!(
                     "OpenOwnedListOptionText source={} cursor={} source backing={} cursor backing={} provider={}",
                     self.place_ref(source),
@@ -1012,7 +1101,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::AdvanceOwnedListOptionText { cursor, into, some, none, provider } => {
+            Operation::AdvanceOwnedListOptionText {
+                cursor,
+                into,
+                some,
+                none,
+                provider,
+            } => {
                 let line = format!(
                     "AdvanceOwnedListOptionText cursor={} into={} some={} none={} provider={}",
                     self.place_ref(cursor),
@@ -1023,7 +1118,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::OpenOwnedListRecordText { source, cursor, source_backing, cursor_backing, provider } => {
+            Operation::OpenOwnedListRecordText {
+                source,
+                cursor,
+                source_backing,
+                cursor_backing,
+                provider,
+            } => {
                 let line = format!(
                     "OpenOwnedListRecordText source={} cursor={} source backing={} cursor backing={} provider={}",
                     self.place_ref(source),
@@ -1034,7 +1135,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::AdvanceOwnedListRecordText { cursor, into, some, none, provider } => {
+            Operation::AdvanceOwnedListRecordText {
+                cursor,
+                into,
+                some,
+                none,
+                provider,
+            } => {
                 let line = format!(
                     "AdvanceOwnedListRecordText cursor={} into={} some={} none={} provider={}",
                     self.place_ref(cursor),
@@ -1045,7 +1152,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::Borrow { source, holder, exclusive } => {
+            Operation::Borrow {
+                source,
+                holder,
+                exclusive,
+            } => {
                 let line = format!(
                     "Borrow source={} holder={} exclusive={exclusive}",
                     self.place_ref(source),
@@ -1053,7 +1164,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::Reborrow { parent, holder, exclusive } => {
+            Operation::Reborrow {
+                parent,
+                holder,
+                exclusive,
+            } => {
                 let line = format!(
                     "Reborrow parent={} holder={} exclusive={exclusive}",
                     self.place_ref(parent),
@@ -1066,7 +1181,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 let line = format!("Dereference {text}");
                 self.push(indent, line);
             }
-            Operation::ReadListI32 { view, backing, exclusive, index, into, owner, representation, provider } => {
+            Operation::ReadListI32 {
+                view,
+                backing,
+                exclusive,
+                index,
+                into,
+                owner,
+                representation,
+                provider,
+            } => {
                 let line = format!(
                     "ReadListI32 view={} backing={} exclusive={exclusive} index={index} into={} owner={} representation={} provider={}",
                     self.place_ref(view),
@@ -1078,7 +1202,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::LookupListElement { list, index, into, lookup } => {
+            Operation::LookupListElement {
+                list,
+                index,
+                into,
+                lookup,
+            } => {
                 let line = format!(
                     "LookupListElement list={} index={} into={} lookup={}",
                     self.place_ref(list),
@@ -1088,80 +1217,176 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::EqualI32Literal { from, literal, into } => {
-                let line = format!("EqualI32Literal from={} literal={literal} into={}", self.place_ref(from), self.place_ref(into));
+            Operation::EqualI32Literal {
+                from,
+                literal,
+                into,
+            } => {
+                let line = format!(
+                    "EqualI32Literal from={} literal={literal} into={}",
+                    self.place_ref(from),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::CheckedI32Multiply { left, literal, into } => {
-                let line = format!("CheckedI32Multiply left={} literal={literal} into={}", self.place_ref(left), self.place_ref(into));
+            Operation::CheckedI32Multiply {
+                left,
+                literal,
+                into,
+            } => {
+                let line = format!(
+                    "CheckedI32Multiply left={} literal={literal} into={}",
+                    self.place_ref(left),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::CheckedI32Mul { left, right, into } => {
-                let line = format!("CheckedI32Mul left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "CheckedI32Mul left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::CheckedI32Add { left, right, into } => {
-                let line = format!("CheckedI32Add left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "CheckedI32Add left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::CheckedI32Sub { left, right, into } => {
-                let line = format!("CheckedI32Sub left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "CheckedI32Sub left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::CheckedI32Div { left, right, into } => {
-                let line = format!("CheckedI32Div left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "CheckedI32Div left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::CheckedI32Rem { left, right, into } => {
-                let line = format!("CheckedI32Rem left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "CheckedI32Rem left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::NegateI32 { operand, into } => {
-                let line = format!("NegateI32 operand={} into={}", self.place_ref(operand), self.place_ref(into));
+                let line = format!(
+                    "NegateI32 operand={} into={}",
+                    self.place_ref(operand),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::NotBool { operand, into } => {
-                let line = format!("NotBool operand={} into={}", self.place_ref(operand), self.place_ref(into));
+                let line = format!(
+                    "NotBool operand={} into={}",
+                    self.place_ref(operand),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::EqualI32 { left, right, into } => {
-                let line = format!("EqualI32 left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "EqualI32 left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::NotEqualI32 { left, right, into } => {
-                let line = format!("NotEqualI32 left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "NotEqualI32 left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::LessI32 { left, right, into } => {
-                let line = format!("LessI32 left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "LessI32 left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::LessEqI32 { left, right, into } => {
-                let line = format!("LessEqI32 left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "LessEqI32 left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::GreaterI32 { left, right, into } => {
-                let line = format!("GreaterI32 left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "GreaterI32 left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::GreaterEqI32 { left, right, into } => {
-                let line = format!("GreaterEqI32 left={} right={} into={}", self.place_ref(left), self.place_ref(right), self.place_ref(into));
+                let line = format!(
+                    "GreaterEqI32 left={} right={} into={}",
+                    self.place_ref(left),
+                    self.place_ref(right),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::FormatI32Template { holes, into } => {
                 let places: Vec<String> = holes.iter().map(|p| self.place_ref(p)).collect();
-                let line = format!("FormatI32Template holes=[{}] into={}", places.join(", "), self.place_ref(into));
+                let line = format!(
+                    "FormatI32Template holes=[{}] into={}",
+                    places.join(", "),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::BorrowStatic { holder, literal } => {
-                let line = format!("BorrowStatic holder={} literal={}", self.place_ref(holder), self.site(*literal));
+                let line = format!(
+                    "BorrowStatic holder={} literal={}",
+                    self.place_ref(holder),
+                    self.site(*literal)
+                );
                 self.push(indent, line);
             }
             Operation::CopyReferent { from, into } => {
-                let line = format!("CopyReferent from={} into={}", self.place_ref(from), self.place_ref(into));
+                let line = format!(
+                    "CopyReferent from={} into={}",
+                    self.place_ref(from),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::BindBorrowedMember { descriptor, projection, into, binding } => {
+            Operation::BindBorrowedMember {
+                descriptor,
+                projection,
+                into,
+                binding,
+            } => {
                 let projection_text = self.projection(*projection);
                 let line = format!(
                     "BindBorrowedMember descriptor={} projection={projection_text} into={} binding={binding:?}",
@@ -1170,26 +1395,60 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::FormClosure { closure, capture, mode } => {
-                let line = format!("FormClosure closure={} capture={} mode={mode:?}", self.site(*closure), self.site(*capture));
+            Operation::FormClosure {
+                closure,
+                capture,
+                mode,
+            } => {
+                let line = format!(
+                    "FormClosure closure={} capture={} mode={mode:?}",
+                    self.site(*closure),
+                    self.site(*capture)
+                );
                 self.push(indent, line);
             }
-            Operation::FormScopedValueArrow { environment, capture } => {
-                let line = format!("FormScopedValueArrow environment={} capture={}", self.place_ref(environment), self.option_place(capture));
+            Operation::FormScopedValueArrow {
+                environment,
+                capture,
+            } => {
+                let line = format!(
+                    "FormScopedValueArrow environment={} capture={}",
+                    self.place_ref(environment),
+                    self.option_place(capture)
+                );
                 self.push(indent, line);
             }
             Operation::StageScopedValue { from, retirement } => {
                 let retirement_text = self.cleanup_text(retirement);
-                let line = format!("StageScopedValue from={} retirement={retirement_text}", self.place_ref(from));
+                let line = format!(
+                    "StageScopedValue from={} retirement={retirement_text}",
+                    self.place_ref(from)
+                );
                 self.push(indent, line);
             }
-            Operation::FormClosurePair { closure, captures, mode } => {
+            Operation::FormClosurePair {
+                closure,
+                captures,
+                mode,
+            } => {
                 let sites: Vec<String> = captures.iter().map(|s| self.site(*s)).collect();
-                let line = format!("FormClosurePair closure={} captures=[{}] mode={mode:?}", self.site(*closure), sites.join(", "));
+                let line = format!(
+                    "FormClosurePair closure={} captures=[{}] mode={mode:?}",
+                    self.site(*closure),
+                    sites.join(", ")
+                );
                 self.push(indent, line);
             }
-            Operation::CopyClosure { from, into, origin, captures } => {
-                let effects: Vec<String> = captures.iter().map(|c| self.capture_copy_effect(c)).collect();
+            Operation::CopyClosure {
+                from,
+                into,
+                origin,
+                captures,
+            } => {
+                let effects: Vec<String> = captures
+                    .iter()
+                    .map(|c| self.capture_copy_effect(c))
+                    .collect();
                 let line = format!(
                     "CopyClosure from={} into={} origin={} captures=[{}]",
                     self.place_ref(from),
@@ -1199,7 +1458,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::Call { callee, arguments, into } => {
+            Operation::Call {
+                callee,
+                arguments,
+                into,
+            } => {
                 let places: Vec<String> = arguments.iter().map(|p| self.place_ref(p)).collect();
                 let line = format!(
                     "Call callee={} arguments=[{}] into={}",
@@ -1218,10 +1481,20 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::AppendText { target, text } => {
-                let line = format!("AppendText target={} text={}", self.place_ref(target), self.place_ref(text));
+                let line = format!(
+                    "AppendText target={} text={}",
+                    self.place_ref(target),
+                    self.place_ref(text)
+                );
                 self.push(indent, line);
             }
-            Operation::CallCallableTransfer { callee, argument, into, layout, body } => {
+            Operation::CallCallableTransfer {
+                callee,
+                argument,
+                into,
+                layout,
+                body,
+            } => {
                 let line = format!(
                     "CallCallableTransfer callee={} argument={} into={} layout={}",
                     self.decl(callee),
@@ -1233,7 +1506,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent + 2, "body:".to_string());
                 self.mir(body, indent + 4, &BTreeMap::new(), &BTreeMap::new());
             }
-            Operation::CallListArrows { implementation, body, slots } => {
+            Operation::CallListArrows {
+                implementation,
+                body,
+                slots,
+            } => {
                 let line = format!(
                     "CallListArrows implementation={} body={}",
                     self.decl(implementation),
@@ -1247,7 +1524,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 }
             }
             Operation::ScopedJoin(proof) => {
-                let ScopedJoinProof { family, implementation, bridge, frames, entries, waiting, before_commit, parent_exit } = proof.as_ref();
+                let ScopedJoinProof {
+                    family,
+                    implementation,
+                    bridge,
+                    frames,
+                    entries,
+                    waiting,
+                    before_commit,
+                    parent_exit,
+                } = proof.as_ref();
                 let line = format!(
                     "ScopedJoin family={} implementation={} bridge={}",
                     self.decl(family),
@@ -1260,11 +1546,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                     self.push(indent + 2, line);
                     self.scoped_join_frame(frame, indent + 4);
                 }
-                for entry in entries {
-                    self.join_entry(entry, indent + 2);
-                }
+                let state_names: Vec<String> = waiting
+                    .iter()
+                    .map(|wait| self.join_wait_fields(wait).join(" "))
+                    .collect();
+                self.join_entries(entries, &state_names, indent + 2);
                 for wait in waiting {
-                    self.join_wait(wait, indent + 2);
+                    self.join_wait(wait, &state_names, indent + 2);
                 }
                 if !before_commit.is_empty() {
                     self.push(indent + 2, "before commit:".to_string());
@@ -1276,7 +1564,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent + 2, "parent exit:".to_string());
                 self.cancellation_exit("exit", parent_exit, indent + 4);
             }
-            Operation::CallScalarCopy { implementation, argument, into } => {
+            Operation::CallScalarCopy {
+                implementation,
+                argument,
+                into,
+            } => {
                 let line = format!(
                     "CallScalarCopy implementation={} argument={} into={}",
                     self.decl(implementation),
@@ -1286,31 +1578,85 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::DisposeText { operand, element } => {
-                let line = format!("DisposeText operand={} element={}", self.place_ref(operand), self.text_element_disposal(element));
+                let line = format!(
+                    "DisposeText operand={} element={}",
+                    self.place_ref(operand),
+                    self.text_element_disposal(element)
+                );
                 self.push(indent, line);
             }
-            Operation::CallScalarDispose { implementation, operand } => {
-                let line = format!("CallScalarDispose implementation={} operand={}", self.decl(implementation), self.place_ref(operand));
+            Operation::CallScalarDispose {
+                implementation,
+                operand,
+            } => {
+                let line = format!(
+                    "CallScalarDispose implementation={} operand={}",
+                    self.decl(implementation),
+                    self.place_ref(operand)
+                );
                 self.push(indent, line);
             }
-            Operation::CallBorrowingRecord { callee, argument, into } => {
-                let line = format!("CallBorrowingRecord callee={} argument={} into={}", self.decl(callee), self.place_ref(argument), self.place_ref(into));
+            Operation::CallBorrowingRecord {
+                callee,
+                argument,
+                into,
+            } => {
+                let line = format!(
+                    "CallBorrowingRecord callee={} argument={} into={}",
+                    self.decl(callee),
+                    self.place_ref(argument),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::CallExclusiveView { callee, argument, into } => {
-                let line = format!("CallExclusiveView callee={} argument={} into={}", self.decl(callee), self.place_ref(argument), self.place_ref(into));
+            Operation::CallExclusiveView {
+                callee,
+                argument,
+                into,
+            } => {
+                let line = format!(
+                    "CallExclusiveView callee={} argument={} into={}",
+                    self.decl(callee),
+                    self.place_ref(argument),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::CallIntoTemporary { callee, arguments, into } => {
+            Operation::CallIntoTemporary {
+                callee,
+                arguments,
+                into,
+            } => {
                 let places: Vec<String> = arguments.iter().map(|p| self.place_ref(p)).collect();
-                let line = format!("CallIntoTemporary callee={} arguments=[{}] into={}", self.decl(callee), places.join(", "), self.place_ref(into));
+                let line = format!(
+                    "CallIntoTemporary callee={} arguments=[{}] into={}",
+                    self.decl(callee),
+                    places.join(", "),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::InvokeClosurePair { receiver, origin, into } => {
-                let line = format!("InvokeClosurePair receiver={} origin={} into={}", self.place_ref(receiver), self.site(*origin), self.place_ref(into));
+            Operation::InvokeClosurePair {
+                receiver,
+                origin,
+                into,
+            } => {
+                let line = format!(
+                    "InvokeClosurePair receiver={} origin={} into={}",
+                    self.place_ref(receiver),
+                    self.site(*origin),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::InvokeDeclaredOnce { callee, formal, invocation, argument, origin, into } => {
+            Operation::InvokeDeclaredOnce {
+                callee,
+                formal,
+                invocation,
+                argument,
+                origin,
+                into,
+            } => {
                 let line = format!(
                     "InvokeDeclaredOnce callee={} formal={} invocation={} argument={} origin={} into={}",
                     self.decl(callee),
@@ -1322,7 +1668,15 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::InvokeDeclaredShared { callee, formal, invocation, argument, receiver, origin, into } => {
+            Operation::InvokeDeclaredShared {
+                callee,
+                formal,
+                invocation,
+                argument,
+                receiver,
+                origin,
+                into,
+            } => {
                 let line = format!(
                     "InvokeDeclaredShared callee={} formal={} invocation={} argument={} receiver={} origin={} into={}",
                     self.decl(callee),
@@ -1335,11 +1689,26 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::InvokeReadOnlyClosurePair { receiver, origin, into } => {
-                let line = format!("InvokeReadOnlyClosurePair receiver={} origin={} into={}", self.place_ref(receiver), self.site(*origin), self.place_ref(into));
+            Operation::InvokeReadOnlyClosurePair {
+                receiver,
+                origin,
+                into,
+            } => {
+                let line = format!(
+                    "InvokeReadOnlyClosurePair receiver={} origin={} into={}",
+                    self.place_ref(receiver),
+                    self.site(*origin),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::InvokeMutableI32Cell { receiver, origin, field, addend, into } => {
+            Operation::InvokeMutableI32Cell {
+                receiver,
+                origin,
+                field,
+                addend,
+                into,
+            } => {
                 let line = format!(
                     "InvokeMutableI32Cell receiver={} origin={} field={} addend={addend} into={}",
                     self.place_ref(receiver),
@@ -1349,7 +1718,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::CallRetaining { callee, destination, input } => {
+            Operation::CallRetaining {
+                callee,
+                destination,
+                input,
+            } => {
                 let line = format!(
                     "CallRetaining callee={} destination={} input={}",
                     self.decl(callee),
@@ -1358,16 +1731,38 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::CallRetainingNoInput { callee, destination } => {
-                let line = format!("CallRetainingNoInput callee={} destination={}", self.decl(callee), self.retained_place(destination));
+            Operation::CallRetainingNoInput {
+                callee,
+                destination,
+            } => {
+                let line = format!(
+                    "CallRetainingNoInput callee={} destination={}",
+                    self.decl(callee),
+                    self.retained_place(destination)
+                );
                 self.push(indent, line);
             }
-            Operation::CallRetainingPair { callee, destination, inputs } => {
+            Operation::CallRetainingPair {
+                callee,
+                destination,
+                inputs,
+            } => {
                 let places: Vec<String> = inputs.iter().map(|p| self.place_ref(p)).collect();
-                let line = format!("CallRetainingPair callee={} destination={} inputs=[{}]", self.decl(callee), self.retained_place(destination), places.join(", "));
+                let line = format!(
+                    "CallRetainingPair callee={} destination={} inputs=[{}]",
+                    self.decl(callee),
+                    self.retained_place(destination),
+                    places.join(", ")
+                );
                 self.push(indent, line);
             }
-            Operation::CallRetainingWithBool { callee, destination, arguments, input, second_input } => {
+            Operation::CallRetainingWithBool {
+                callee,
+                destination,
+                arguments,
+                input,
+                second_input,
+            } => {
                 let places: Vec<String> = arguments.iter().map(|p| self.place_ref(p)).collect();
                 let line = format!(
                     "CallRetainingWithBool callee={} destination={} arguments=[{}] input={} second input={}",
@@ -1379,7 +1774,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::CallRetainingWithOptionBool { callee, destination, arguments, into } => {
+            Operation::CallRetainingWithOptionBool {
+                callee,
+                destination,
+                arguments,
+                into,
+            } => {
                 let places: Vec<String> = arguments.iter().map(|p| self.place_ref(p)).collect();
                 let line = format!(
                     "CallRetainingWithOptionBool callee={} destination={} arguments=[{}] into={}",
@@ -1391,15 +1791,27 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::TestVariant { operand, success } => {
-                let line = format!("TestVariant operand={} success={}", self.place_ref(operand), self.decl(success));
+                let line = format!(
+                    "TestVariant operand={} success={}",
+                    self.place_ref(operand),
+                    self.decl(success)
+                );
                 self.push(indent, line);
             }
             Operation::CopyOptionPayload { operand, into } => {
-                let line = format!("CopyOptionPayload operand={} into={}", self.place_ref(operand), self.place_ref(into));
+                let line = format!(
+                    "CopyOptionPayload operand={} into={}",
+                    self.place_ref(operand),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::TakeOptionPayload { operand, into } => {
-                let line = format!("TakeOptionPayload operand={} into={}", self.place_ref(operand), self.place_ref(into));
+                let line = format!(
+                    "TakeOptionPayload operand={} into={}",
+                    self.place_ref(operand),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
             Operation::EndEmptyOption(place) => {
@@ -1407,11 +1819,26 @@ impl<'g, 'a> Printer<'g, 'a> {
                 let line = format!("EndEmptyOption {text}");
                 self.push(indent, line);
             }
-            Operation::ConstructVariant { variant, payload, into } => {
-                let line = format!("ConstructVariant variant={} payload={} into={}", self.decl(variant), self.option_place(payload), self.place_ref(into));
+            Operation::ConstructVariant {
+                variant,
+                payload,
+                into,
+            } => {
+                let line = format!(
+                    "ConstructVariant variant={} payload={} into={}",
+                    self.decl(variant),
+                    self.option_place(payload),
+                    self.place_ref(into)
+                );
                 self.push(indent, line);
             }
-            Operation::ConstructResultError { constructor, variant, wrapper, payload, into } => {
+            Operation::ConstructResultError {
+                constructor,
+                variant,
+                wrapper,
+                payload,
+                into,
+            } => {
                 let line = format!(
                     "ConstructResultError constructor={} variant={} wrapper={} payload={} into={}",
                     self.decl(constructor),
@@ -1423,10 +1850,19 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::TakeResultSuccess { operand, into } => {
-                let line = format!("TakeResultSuccess operand={} into={}", self.place_ref(operand), self.option_place(into));
+                let line = format!(
+                    "TakeResultSuccess operand={} into={}",
+                    self.place_ref(operand),
+                    self.option_place(into)
+                );
                 self.push(indent, line);
             }
-            Operation::ForwardResultFailure { operand, into, variant, wrapper } => {
+            Operation::ForwardResultFailure {
+                operand,
+                into,
+                variant,
+                wrapper,
+            } => {
                 let line = format!(
                     "ForwardResultFailure operand={} into={} variant={} wrapper={}",
                     self.place_ref(operand),
@@ -1436,7 +1872,12 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::DropResultFailure { operand, variant, wrapper, storage_source: _ } => {
+            Operation::DropResultFailure {
+                operand,
+                variant,
+                wrapper,
+                storage_source: _,
+            } => {
                 let line = format!(
                     "DropResultFailure operand={} variant={} wrapper={}",
                     self.place_ref(operand),
@@ -1445,8 +1886,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::WrapResultFailure { operand, payload, into, variant, wrapper, origin, cause_display } => {
-                let module = self.module(&operand.root.module);
+            Operation::WrapResultFailure {
+                operand,
+                payload,
+                into,
+                variant,
+                wrapper,
+                origin,
+                cause_display,
+            } => {
+                let module = self.module(operand.root.module);
                 let origin_text = self.token_source(module, origin);
                 let line = format!(
                     "WrapResultFailure operand={} payload={} into={} variant={} wrapper={} origin={origin_text} cause display={}",
@@ -1460,7 +1909,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::Dispose { callee, operand } => {
-                let line = format!("Dispose callee={} operand={}", self.decl(callee), self.place_ref(operand));
+                let line = format!(
+                    "Dispose callee={} operand={}",
+                    self.decl(callee),
+                    self.place_ref(operand)
+                );
                 self.push(indent, line);
             }
             Operation::EndDescriptor { operand } => {
@@ -1468,19 +1921,41 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::Install { target, incoming } => {
-                let line = format!("Install target={} incoming={}", self.place_ref(target), self.place_ref(incoming));
+                let line = format!(
+                    "Install target={} incoming={}",
+                    self.place_ref(target),
+                    self.place_ref(incoming)
+                );
                 self.push(indent, line);
             }
             Operation::CopyThrough { descriptor, into } => {
-                let line = format!("CopyThrough descriptor={} into={}", self.place_ref(descriptor), self.option_place(into));
+                let line = format!(
+                    "CopyThrough descriptor={} into={}",
+                    self.place_ref(descriptor),
+                    self.option_place(into)
+                );
                 self.push(indent, line);
             }
-            Operation::InstallThrough { descriptor, incoming } => {
-                let line = format!("InstallThrough descriptor={} incoming={}", self.place_ref(descriptor), self.place_ref(incoming));
+            Operation::InstallThrough {
+                descriptor,
+                incoming,
+            } => {
+                let line = format!(
+                    "InstallThrough descriptor={} incoming={}",
+                    self.place_ref(descriptor),
+                    self.place_ref(incoming)
+                );
                 self.push(indent, line);
             }
-            Operation::InstallThroughTwoHop { parameter, incoming } => {
-                let line = format!("InstallThroughTwoHop parameter={} incoming={}", self.place_ref(parameter), self.place_ref(incoming));
+            Operation::InstallThroughTwoHop {
+                parameter,
+                incoming,
+            } => {
+                let line = format!(
+                    "InstallThroughTwoHop parameter={} incoming={}",
+                    self.place_ref(parameter),
+                    self.place_ref(incoming)
+                );
                 self.push(indent, line);
             }
             Operation::Export(place) => {
@@ -1494,7 +1969,11 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::DropCapture { closure, field } => {
-                let line = format!("DropCapture closure={} field={}", self.site(*closure), self.site(*field));
+                let line = format!(
+                    "DropCapture closure={} field={}",
+                    self.site(*closure),
+                    self.site(*field)
+                );
                 self.push(indent, line);
             }
             Operation::Cleanup(cleanups) => {
@@ -1515,7 +1994,11 @@ impl<'g, 'a> Printer<'g, 'a> {
         let line = match terminator {
             Terminator::Goto(target) => format!("Goto {}", self.block_ref(*target)),
             Terminator::Branch { yes, no } => {
-                format!("Branch yes={} no={}", self.block_ref(*yes), self.block_ref(*no))
+                format!(
+                    "Branch yes={} no={}",
+                    self.block_ref(*yes),
+                    self.block_ref(*no)
+                )
             }
             Terminator::BranchOn { test, yes, no } => format!(
                 "BranchOn test={} yes={} no={}",
@@ -1534,7 +2017,13 @@ impl<'g, 'a> Printer<'g, 'a> {
         match cleanup {
             Cleanup::EndStorage(place) => format!("EndStorage {}", self.place_ref(place)),
             Cleanup::Drop(place) => format!("Drop {}", self.place_ref(place)),
-            Cleanup::DropFreshResultError { operand, origin, variant, wrapper, storage_source: _ } => format!(
+            Cleanup::DropFreshResultError {
+                operand,
+                origin,
+                variant,
+                wrapper,
+                storage_source: _,
+            } => format!(
                 "DropFreshResultError operand={} origin={} variant={} wrapper={}",
                 self.place_ref(operand),
                 self.site(*origin),
@@ -1556,44 +2045,74 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.place_ref(operand),
                 self.callable_layout(layout)
             ),
-            Cleanup::InvokeDisposer { operand, implementation } => format!(
+            Cleanup::InvokeDisposer {
+                operand,
+                implementation,
+            } => format!(
                 "InvokeDisposer operand={} implementation={}",
                 self.place_ref(operand),
                 self.decl(implementation)
             ),
-            Cleanup::ReleaseGuard { operand, implementation, entry } => format!(
+            Cleanup::ReleaseGuard {
+                operand,
+                implementation,
+                entry,
+            } => format!(
                 "ReleaseGuard operand={} implementation={} entry={}",
                 self.place_ref(operand),
                 self.decl(implementation),
                 self.decl(entry)
             ),
-            Cleanup::DisposeListI32 { operand, implementation, bridge } => format!(
+            Cleanup::DisposeListI32 {
+                operand,
+                implementation,
+                bridge,
+            } => format!(
                 "DisposeListI32 operand={} implementation={} bridge={}",
                 self.place_ref(operand),
                 self.decl(implementation),
                 self.decl(bridge)
             ),
-            Cleanup::DisposeList { operand, implementation, bridge, element } => format!(
+            Cleanup::DisposeList {
+                operand,
+                implementation,
+                bridge,
+                element,
+            } => format!(
                 "DisposeList operand={} implementation={} bridge={} element={}",
                 self.place_ref(operand),
                 self.decl(implementation),
                 self.decl(bridge),
                 self.element_disposal(element)
             ),
-            Cleanup::DisposeOwnedListIterI32 { cursor, implementation, bridge } => format!(
+            Cleanup::DisposeOwnedListIterI32 {
+                cursor,
+                implementation,
+                bridge,
+            } => format!(
                 "DisposeOwnedListIterI32 cursor={} implementation={} bridge={}",
                 self.place_ref(cursor),
                 self.decl(implementation),
                 self.decl(bridge)
             ),
-            Cleanup::DisposeListText { operand, implementation, bridge, element } => format!(
+            Cleanup::DisposeListText {
+                operand,
+                implementation,
+                bridge,
+                element,
+            } => format!(
                 "DisposeListText operand={} implementation={} bridge={} element={}",
                 self.place_ref(operand),
                 self.decl(implementation),
                 self.decl(bridge),
                 self.text_element_disposal(element)
             ),
-            Cleanup::DisposeOwnedListIterText { cursor, implementation, bridge, element } => format!(
+            Cleanup::DisposeOwnedListIterText {
+                cursor,
+                implementation,
+                bridge,
+                element,
+            } => format!(
                 "DisposeOwnedListIterText cursor={} implementation={} bridge={} element={}",
                 self.place_ref(cursor),
                 self.decl(implementation),
@@ -1605,21 +2124,36 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.place_ref(operand),
                 self.option_text_disposal(element)
             ),
-            Cleanup::DisposeListOptionText { operand, implementation, bridge, element } => format!(
+            Cleanup::DisposeListOptionText {
+                operand,
+                implementation,
+                bridge,
+                element,
+            } => format!(
                 "DisposeListOptionText operand={} implementation={} bridge={} element={}",
                 self.place_ref(operand),
                 self.decl(implementation),
                 self.decl(bridge),
                 self.option_text_disposal(element)
             ),
-            Cleanup::DisposeOwnedListIterOptionText { cursor, implementation, bridge, element } => format!(
+            Cleanup::DisposeOwnedListIterOptionText {
+                cursor,
+                implementation,
+                bridge,
+                element,
+            } => format!(
                 "DisposeOwnedListIterOptionText cursor={} implementation={} bridge={} element={}",
                 self.place_ref(cursor),
                 self.decl(implementation),
                 self.decl(bridge),
                 self.option_text_disposal(element)
             ),
-            Cleanup::DisposeOwnedListIterRecordText { cursor, implementation, bridge, element } => format!(
+            Cleanup::DisposeOwnedListIterRecordText {
+                cursor,
+                implementation,
+                bridge,
+                element,
+            } => format!(
                 "DisposeOwnedListIterRecordText cursor={} implementation={} bridge={} element={}",
                 self.place_ref(cursor),
                 self.decl(implementation),
@@ -1636,7 +2170,9 @@ impl<'g, 'a> Printer<'g, 'a> {
 
     fn element_disposal(&self, element: &ElementDisposal<'g>) -> String {
         match element {
-            ElementDisposal::Owner(owner) => format!("Owner({})", self.decl_static(&owner.module, owner)),
+            ElementDisposal::Owner(owner) => {
+                format!("Owner({})", self.decl_static(&owner.module, owner))
+            }
         }
     }
 
@@ -1681,12 +2217,20 @@ impl<'g, 'a> Printer<'g, 'a> {
 
     fn capture_copy_effect(&self, effect: &CaptureCopyEffect<'g>) -> String {
         match effect {
-            CaptureCopyEffect::Scalar { field, implementation, primitive } => format!(
+            CaptureCopyEffect::Scalar {
+                field,
+                implementation,
+                primitive,
+            } => format!(
                 "Scalar {{ field={} implementation={} primitive={primitive:?} }}",
                 self.site_text_static(*field),
                 self.decl_static(&implementation.module, implementation)
             ),
-            CaptureCopyEffect::Text { field, copy, dispose } => format!(
+            CaptureCopyEffect::Text {
+                field,
+                copy,
+                dispose,
+            } => format!(
                 "Text {{ field={} copy={copy:?} dispose={dispose:?} }}",
                 self.site_text_static(*field)
             ),
@@ -1712,8 +2256,13 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn retained_place(&mut self, place: &RetainedPlace<'g>) -> String {
         match place {
             RetainedPlace::Local(place) => format!("Local({})", self.place_ref(place)),
-            RetainedPlace::ThroughParameter(place) => format!("ThroughParameter({})", self.place_ref(place)),
-            RetainedPlace::ThroughTwoHopParameter { parameter, argument } => format!(
+            RetainedPlace::ThroughParameter(place) => {
+                format!("ThroughParameter({})", self.place_ref(place))
+            }
+            RetainedPlace::ThroughTwoHopParameter {
+                parameter,
+                argument,
+            } => format!(
                 "ThroughTwoHopParameter parameter={} argument={}",
                 self.place_ref(parameter),
                 self.place_ref(argument)
@@ -1723,7 +2272,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.place_ref(descriptor),
                 self.place_ref(target)
             ),
-            RetainedPlace::ThroughParameterAlias { descriptor, parameter } => format!(
+            RetainedPlace::ThroughParameterAlias {
+                descriptor,
+                parameter,
+            } => format!(
                 "ThroughParameterAlias descriptor={} parameter={}",
                 self.place_ref(descriptor),
                 self.place_ref(parameter)
@@ -1743,7 +2295,10 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn collection_provider(&self, provider: &CollectionProvider<'g>) -> String {
         format!(
             "{} {} {}",
-            self.decl_static(&provider.implementation.id.module, &provider.implementation.id),
+            self.decl_static(
+                &provider.implementation.id.module,
+                &provider.implementation.id
+            ),
             self.decl_static(&provider.bridge.id.module, &provider.bridge.id),
             provider.artifact.link()
         )
@@ -1752,7 +2307,10 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn type_text(&self, ty: &Type<'g>) -> String {
         match ty.as_ref() {
             TypeTerm::Primitive(intrinsic) => intrinsic.name().to_string(),
-            TypeTerm::Parameter { declaration, position } => format!(
+            TypeTerm::Parameter {
+                declaration,
+                position,
+            } => format!(
                 "{}[{}]",
                 self.decl_static(&declaration.module, declaration),
                 position
@@ -1762,11 +2320,15 @@ impl<'g, 'a> Printer<'g, 'a> {
                 if *mutable { "mut " } else { "" },
                 self.type_text(referent)
             ),
-            TypeTerm::Nominal { declaration, arguments } => {
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } => {
                 if arguments.is_empty() {
                     self.decl_static(&declaration.module, declaration)
                 } else {
-                    let arguments: Vec<String> = arguments.iter().map(|ty| self.type_text(ty)).collect();
+                    let arguments: Vec<String> =
+                        arguments.iter().map(|ty| self.type_text(ty)).collect();
                     format!(
                         "{}<{}>",
                         self.decl_static(&declaration.module, declaration),
@@ -1774,7 +2336,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                     )
                 }
             }
-            TypeTerm::Variant { parent, declaration } => format!(
+            TypeTerm::Variant {
+                parent,
+                declaration,
+            } => format!(
                 "{}.{}",
                 self.type_text(parent),
                 self.decl_static(&declaration.module, declaration)
@@ -1783,8 +2348,13 @@ impl<'g, 'a> Printer<'g, 'a> {
                 let items: Vec<String> = items.iter().map(|ty| self.type_text(ty)).collect();
                 format!("({})", items.join(", "))
             }
-            TypeTerm::Callable { mode, parameters, result } => {
-                let parameters: Vec<String> = parameters.iter().map(|ty| self.type_text(ty)).collect();
+            TypeTerm::Callable {
+                mode,
+                parameters,
+                result,
+            } => {
+                let parameters: Vec<String> =
+                    parameters.iter().map(|ty| self.type_text(ty)).collect();
                 format!(
                     "{mode:?}({}) -> {}",
                     parameters.join(", "),
@@ -1801,8 +2371,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(0, "enabled frame proved".to_string());
                 self.cancellation_facts(cancellation, 2);
             }
-            Delivery::Rejected { finding_id, via_call: _ } => {
-                let code = self.report.findings().get(*finding_id).map(|f| f.code()).unwrap_or("unknown");
+            Delivery::Rejected {
+                finding_id,
+                via_call: _,
+            } => {
+                let code = self
+                    .report
+                    .findings()
+                    .get(*finding_id)
+                    .map(|f| f.code())
+                    .unwrap_or("unknown");
                 let line = format!("enabled frame rejected finding {code}");
                 self.push(0, line);
             }
@@ -1819,8 +2397,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(0, format!("{name} proved"));
                 self.graph_retaining_call_facts(call, 2);
             }
-            Delivery::Rejected { finding_id, via_call: _ } => {
-                let code = self.report.findings().get(*finding_id).map(|f| f.code()).unwrap_or("unknown");
+            Delivery::Rejected {
+                finding_id,
+                via_call: _,
+            } => {
+                let code = self
+                    .report
+                    .findings()
+                    .get(*finding_id)
+                    .map(|f| f.code())
+                    .unwrap_or("unknown");
                 let line = format!("{name} rejected finding {code}");
                 self.push(0, line);
             }
@@ -1837,7 +2423,12 @@ impl<'g, 'a> Printer<'g, 'a> {
         let line = format!("caller entry at {}", self.site(*caller_entry_site));
         self.push(indent, line);
         self.cancellation_exit("caller entry delivery", on_caller_entry_delivery, indent);
-        let SuspendedRetainingFrame { arguments, destination, possible_backing, caller_cleanup } = suspended;
+        let SuspendedRetainingFrame {
+            arguments,
+            destination,
+            possible_backing,
+            caller_cleanup,
+        } = suspended;
         for argument in arguments {
             let CancellationArgument { staged, parameter } = argument;
             let line = format!(
@@ -1862,22 +2453,37 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn delivery_forwarded(&mut self, delivery: &Delivery<'g, Box<GraphForwardedRetainingCall<'g>>>) {
+    fn delivery_forwarded(
+        &mut self,
+        delivery: &Delivery<'g, Box<GraphForwardedRetainingCall<'g>>>,
+    ) {
         match delivery {
             Delivery::Unresolved => self.push(0, "forwarded call unresolved".to_string()),
             Delivery::Proved(call) => {
                 self.push(0, "forwarded call proved".to_string());
                 self.graph_forwarded_call_facts(call, 2);
             }
-            Delivery::Rejected { finding_id, via_call: _ } => {
-                let code = self.report.findings().get(*finding_id).map(|f| f.code()).unwrap_or("unknown");
+            Delivery::Rejected {
+                finding_id,
+                via_call: _,
+            } => {
+                let code = self
+                    .report
+                    .findings()
+                    .get(*finding_id)
+                    .map(|f| f.code())
+                    .unwrap_or("unknown");
                 let line = format!("forwarded call rejected finding {code}");
                 self.push(0, line);
             }
         }
     }
 
-    fn graph_forwarded_call_facts(&mut self, call: &GraphForwardedRetainingCall<'g>, indent: usize) {
+    fn graph_forwarded_call_facts(
+        &mut self,
+        call: &GraphForwardedRetainingCall<'g>,
+        indent: usize,
+    ) {
         let GraphForwardedRetainingCall {
             call: _,
             caller_entry_site,
@@ -1890,7 +2496,10 @@ impl<'g, 'a> Printer<'g, 'a> {
         self.cancellation_exit("caller entry delivery", on_caller_entry_delivery, indent);
         let line = format!("leaf checkpoint at {}", self.site(*leaf_checkpoint));
         self.push(indent, line);
-        let SuspendedForwardingFrame { argument, caller_cleanup } = suspended;
+        let SuspendedForwardingFrame {
+            argument,
+            caller_cleanup,
+        } = suspended;
         let CancellationArgument { staged, parameter } = argument;
         let line = format!(
             "argument staged={} parameter={}",
@@ -1914,8 +2523,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(0, "replacement proved".to_string());
                 self.replacement_interval(interval, 2);
             }
-            Delivery::Rejected { finding_id, via_call: _ } => {
-                let code = self.report.findings().get(*finding_id).map(|f| f.code()).unwrap_or("unknown");
+            Delivery::Rejected {
+                finding_id,
+                via_call: _,
+            } => {
+                let code = self
+                    .report
+                    .findings()
+                    .get(*finding_id)
+                    .map(|f| f.code())
+                    .unwrap_or("unknown");
                 let line = format!("replacement rejected finding {code}");
                 self.push(0, line);
             }
@@ -1923,7 +2540,11 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn dependency(&mut self, dependency: &Dependency<'g>) {
-        let Dependency { site, declaration, contract } = dependency;
+        let Dependency {
+            site,
+            declaration,
+            contract,
+        } = dependency;
         let line = format!(
             "dependency {} {} at {}",
             self.contract(contract),
@@ -1936,22 +2557,48 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn contract(&self, contract: &DependencyContract<'g>) -> String {
         match contract {
             DependencyContract::OrdinaryCall => "OrdinaryCall".to_string(),
-            DependencyContract::CallableTransfer(layout) => format!("CallableTransfer {}", self.callable_layout(layout)),
-            DependencyContract::SynchronousListArrows { body: _, arrow_bodies: _ } => "SynchronousListArrows".to_string(),
-            DependencyContract::DeclaredOnceInvocation { invocation: _, origin: _ } => "DeclaredOnceInvocation".to_string(),
-            DependencyContract::DeclaredSharedInvocation { invocation: _, origin: _ } => "DeclaredSharedInvocation".to_string(),
-            DependencyContract::ScopedJoin { bridge, arrow_bodies: _ } => format!("ScopedJoin bridge={}", self.decl_static(&bridge.module, bridge)),
+            DependencyContract::CallableTransfer(layout) => {
+                format!("CallableTransfer {}", self.callable_layout(layout))
+            }
+            DependencyContract::SynchronousListArrows {
+                body: _,
+                arrow_bodies: _,
+            } => "SynchronousListArrows".to_string(),
+            DependencyContract::DeclaredOnceInvocation {
+                invocation: _,
+                origin: _,
+            } => "DeclaredOnceInvocation".to_string(),
+            DependencyContract::DeclaredSharedInvocation {
+                invocation: _,
+                origin: _,
+            } => "DeclaredSharedInvocation".to_string(),
+            DependencyContract::ScopedJoin {
+                bridge,
+                arrow_bodies: _,
+            } => format!(
+                "ScopedJoin bridge={}",
+                self.decl_static(&bridge.module, bridge)
+            ),
             DependencyContract::DeclaredSignature => "DeclaredSignature".to_string(),
             DependencyContract::ActiveDisposer => "ActiveDisposer".to_string(),
             DependencyContract::BuiltinDispose => "BuiltinDispose".to_string(),
-            DependencyContract::ProtectedRelease { entry } => format!("ProtectedRelease entry={}", self.decl_static(&entry.module, entry)),
-            DependencyContract::ListI32Disposal { bridge } => format!("ListI32Disposal bridge={}", self.decl_static(&bridge.module, bridge)),
+            DependencyContract::ProtectedRelease { entry } => format!(
+                "ProtectedRelease entry={}",
+                self.decl_static(&entry.module, entry)
+            ),
+            DependencyContract::ListI32Disposal { bridge } => format!(
+                "ListI32Disposal bridge={}",
+                self.decl_static(&bridge.module, bridge)
+            ),
             DependencyContract::ListElementDisposal { bridge, element } => format!(
                 "ListElementDisposal bridge={} element={}",
                 self.decl_static(&bridge.module, bridge),
                 self.element_disposal(element)
             ),
-            DependencyContract::ListLookup { bridge } => format!("ListLookup bridge={}", self.decl_static(&bridge.module, bridge)),
+            DependencyContract::ListLookup { bridge } => format!(
+                "ListLookup bridge={}",
+                self.decl_static(&bridge.module, bridge)
+            ),
             DependencyContract::ListI32Iteration { operation, bridge } => format!(
                 "ListI32Iteration operation={} bridge={}",
                 operation.rust_item(),
@@ -1962,7 +2609,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 operation.rust_item(),
                 self.decl_static(&bridge.module, bridge)
             ),
-            DependencyContract::ListTextElementDisposal { bridge } => format!("ListTextElementDisposal bridge={}", self.decl_static(&bridge.module, bridge)),
+            DependencyContract::ListTextElementDisposal { bridge } => format!(
+                "ListTextElementDisposal bridge={}",
+                self.decl_static(&bridge.module, bridge)
+            ),
             DependencyContract::ListOptionTextCollection { operation, bridge } => format!(
                 "ListOptionTextCollection operation={} bridge={}",
                 operation.rust_item(),
@@ -1985,12 +2635,20 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.decl_static(&bridge.module, bridge)
             ),
             DependencyContract::ResultConstructor => "ResultConstructor".to_string(),
-            DependencyContract::FreshResultConstructor { variant, wrapper, storage_source: _ } => format!(
+            DependencyContract::FreshResultConstructor {
+                variant,
+                wrapper,
+                storage_source: _,
+            } => format!(
                 "FreshResultConstructor variant={} wrapper={}",
                 self.decl_static(&variant.module, variant),
                 self.decl_static(&wrapper.module, wrapper)
             ),
-            DependencyContract::FreshResultErrorDisposal { origin: _, variant, storage_source: _ } => format!(
+            DependencyContract::FreshResultErrorDisposal {
+                origin: _,
+                variant,
+                storage_source: _,
+            } => format!(
                 "FreshResultErrorDisposal variant={}",
                 self.decl_static(&variant.module, variant)
             ),
@@ -1999,7 +2657,17 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn list_arrow_frame(&mut self, frame: &ListArrowFrame<'g>, indent: usize) {
-        let ListArrowFrame { origin, invocation, body_site, environment, capture, backing, incoming_backing, result, body } = frame;
+        let ListArrowFrame {
+            origin,
+            invocation,
+            body_site,
+            environment,
+            capture,
+            backing,
+            incoming_backing,
+            result,
+            body,
+        } = frame;
         let line = format!(
             "origin={} invocation={} body site={}",
             self.site(*origin),
@@ -2021,7 +2689,20 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn scoped_join_frame(&mut self, frame: &ScopedJoinFrame<'g>, indent: usize) {
-        let ScopedJoinFrame { origin, invocation, body_site, environment, capture, backing, incoming_list_backing, exclusive, result, body, value, result_origin } = frame;
+        let ScopedJoinFrame {
+            origin,
+            invocation,
+            body_site,
+            environment,
+            capture,
+            backing,
+            incoming_list_backing,
+            exclusive,
+            result,
+            body,
+            value,
+            result_origin,
+        } = frame;
         let line = format!(
             "origin={} invocation={} body site={}",
             self.site(*origin),
@@ -2048,48 +2729,123 @@ impl<'g, 'a> Printer<'g, 'a> {
         self.mir(body, indent + 4, &BTreeMap::new(), &BTreeMap::new());
     }
 
-    fn join_entry(&mut self, entry: &JoinEntry<'g>, indent: usize) {
-        let JoinEntry { delivery, yielded, next } = entry;
-        let line = format!("entry delivery={delivery:?} yielded={yielded}");
-        self.push(indent, line);
-        self.join_next(next, indent + 2);
+    fn join_entries(&mut self, entries: &[JoinEntry<'g>], names: &[String], indent: usize) {
+        let mut index = 0;
+        while index < entries.len() {
+            let entry = &entries[index];
+            let JoinEntry {
+                delivery,
+                yielded,
+                next,
+            } = entry;
+            let mut yields = vec![yielded.to_string()];
+            let mut end = index + 1;
+            while end < entries.len()
+                && entries[end].delivery == *delivery
+                && format!("{:?}", entries[end].next) == format!("{:?}", next)
+            {
+                yields.push(entries[end].yielded.to_string());
+                end += 1;
+            }
+            let line = format!("entry delivery={delivery:?} yielded={}", yields.join(","));
+            match next {
+                JoinNext::Waiting(target) => {
+                    let name: String = names
+                        .get(*target)
+                        .cloned()
+                        .unwrap_or_else(|| format!("state-{target}"));
+                    self.push(indent, format!("{line} waiting {name}"));
+                }
+                other => {
+                    self.push(indent, line);
+                    self.join_next(other, indent + 2, names);
+                }
+            }
+            index = end;
+        }
     }
 
-    fn join_wait(&mut self, wait: &JoinWait<'g>, indent: usize) {
-        let JoinWait { delivery, deferred, children, stop_requested, initialized_results, retained_backings, environment_backings, exclusive_backings, retained_results, successors } = wait;
-        let line = format!(
-            "wait delivery={delivery:?} deferred={deferred} children={children:?} stop requested={stop_requested:?} initialized results={initialized_results:?}",
-        );
-        self.push(indent, line);
+    fn join_wait_fields(&mut self, wait: &JoinWait<'g>) -> Vec<String> {
+        let JoinWait {
+            delivery,
+            deferred,
+            children,
+            stop_requested,
+            initialized_results,
+            retained_backings,
+            environment_backings,
+            exclusive_backings,
+            retained_results,
+            successors: _,
+        } = wait;
+        let mut fields = vec![
+            format!("delivery={delivery:?}"),
+            format!("deferred={deferred}"),
+            format!("children={children:?}"),
+            format!("stop requested={stop_requested:?}"),
+            format!("initialized results={initialized_results:?}"),
+        ];
         for (name, list) in [
             ("retained backings", retained_backings),
             ("environment backings", environment_backings),
             ("exclusive backings", exclusive_backings),
             ("retained results", retained_results),
         ] {
-            let places: Vec<String> = list.iter().map(|p| self.option_place(p)).collect();
-            let line = format!("{name}=[{}]", places.join(", "));
-            self.push(indent + 2, line);
+            if list.iter().any(Option::is_some) {
+                let places: Vec<String> = list.iter().map(|p| self.option_place(p)).collect();
+                fields.push(format!("{name}=[{}]", places.join(", ")));
+            }
         }
-        for (event, next) in successors {
-            let line = format!("{event:?}:");
-            self.push(indent + 2, line);
-            self.join_next(next, indent + 4);
+        fields
+    }
+
+    fn join_wait(&mut self, wait: &JoinWait<'g>, names: &[String], indent: usize) {
+        let fields = self.join_wait_fields(wait);
+        self.push(indent, format!("wait {}", fields.join(" ")));
+        for (event, next) in &wait.successors {
+            match next {
+                JoinNext::Waiting(index) => {
+                    let name: String = names
+                        .get(*index)
+                        .cloned()
+                        .unwrap_or_else(|| format!("state-{index}"));
+                    self.push(indent + 2, format!("{event:?} waiting {name}"));
+                }
+                other => {
+                    self.push(indent + 2, format!("{event:?}"));
+                    self.join_next(other, indent + 4, names);
+                }
+            }
         }
     }
 
-    fn join_next(&mut self, next: &JoinNext<'g>, indent: usize) {
+    fn join_next(&mut self, next: &JoinNext<'g>, indent: usize, names: &[String]) {
         match next {
             JoinNext::Waiting(index) => {
-                let line = format!("waiting {index}");
+                let name: String = names
+                    .get(*index)
+                    .cloned()
+                    .unwrap_or_else(|| format!("state-{index}"));
+                let line = format!("waiting {name}");
                 self.push(indent, line);
             }
-            JoinNext::Publish { delivery, transfers, retained_results } => {
+            JoinNext::Publish {
+                delivery,
+                transfers,
+                retained_results,
+            } => {
                 let mut pairs = Vec::new();
                 for (actual, member) in transfers {
-                    pairs.push(format!("({},{})", self.place_ref(actual), self.place_ref(member)));
+                    pairs.push(format!(
+                        "({},{})",
+                        self.place_ref(actual),
+                        self.place_ref(member)
+                    ));
                 }
-                let retained: Vec<String> = retained_results.iter().map(|p| self.option_place(p)).collect();
+                let retained: Vec<String> = retained_results
+                    .iter()
+                    .map(|p| self.option_place(p))
+                    .collect();
                 let line = format!(
                     "publish delivery={delivery:?} transfers=[{}] retained results=[{}]",
                     pairs.join(", "),
