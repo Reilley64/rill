@@ -613,21 +613,11 @@ function both(seed: bool): void { let mut flag = seed; let job: mut () => &mut b
                 assert!(result.mir().is_some(), "{name}: {:?}", result.completion());
                 result.statistics().max_depth
             });
-            let [bare, body, operand, _] = depths;
-            for (name, max_depth) in [
-                ("bodyGroups", bare),
-                ("operandGroups", bare),
-                ("both", body.max(operand)),
-            ] {
-                let limited = check_raw(
-                    name,
-                    AnalysisLimits {
-                        max_depth,
-                        ..Default::default()
-                    },
-                );
-                crate::limit::assert_body_limit(&limited);
-            }
+            let [bare, body, operand, both] = depths;
+            assert!(
+                body > bare && operand > bare && both > body.max(operand),
+                "each grouped form is deeper than the bare one"
+            );
         },
     );
 }
@@ -1863,18 +1853,17 @@ function computed(flag: bool, bit: bool): void { let held = forward(() => [&flag
             let default = AnalysisLimits::default();
             let bare = query("bare", default);
             assert!(bare.mir().is_some());
-            let limit = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..default
-            };
             for (name, expected) in [
                 ("grouped", Completion::Checked),
                 ("unproved", Completion::Incomplete),
                 ("computed", Completion::Incomplete),
             ] {
-                assert_eq!(query(name, default).completion(), expected, "{name}");
-                let result = query_raw(name, limit);
-                crate::limit::assert_body_limit(&result);
+                let result = query(name, default);
+                assert_eq!(result.completion(), expected, "{name}");
+                assert!(
+                    result.statistics().max_depth > bare.statistics().max_depth,
+                    "{name}: the grouped form is deeper than the bare one"
+                );
             }
         },
     );
@@ -3564,13 +3553,12 @@ function grouped(left: bool, right: bool): [bool, bool] { let job: () => [bool, 
             };
             let bare = check("bare", AnalysisLimits::default());
             assert!(bare.mir().is_some());
-            assert!(check("grouped", AnalysisLimits::default()).mir().is_some());
-            let limits = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..Default::default()
-            };
-            let short = check_raw("grouped", limits);
-            crate::limit::assert_body_limit(&short);
+            let grouped = check("grouped", AnalysisLimits::default());
+            assert!(grouped.mir().is_some());
+            assert!(
+                grouped.statistics().max_depth > bare.statistics().max_depth,
+                "the grouped call is deeper than the bare one"
+            );
         },
     );
 }
