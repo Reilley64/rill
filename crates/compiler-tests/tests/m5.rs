@@ -58,6 +58,8 @@ mod guards;
 mod iteration;
 #[path = "m5/iteration_result_use.rs"]
 mod iteration_result_use;
+#[path = "m5/mir_printer.rs"]
+mod mir_printer;
 #[path = "m5/legacy_mir.rs"]
 mod legacy_mir;
 #[path = "m5/legacy_outcomes.rs"]
