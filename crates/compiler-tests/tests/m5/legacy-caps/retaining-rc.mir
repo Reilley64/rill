@@ -394,7 +394,7 @@ L1 (entry)
   Cleanup []
   None
   Return
-slot value : Record:Owner
+slot value : main.rill#Record:Owner
 slot value : bool
 slot value : string
 slot <dispose(value)> : void
@@ -1156,10 +1156,10 @@ L1 (entry)
     EndStorage <{ nestedCaller(value.enter); }>
   None
   Return
-slot value : Record:Owner
+slot value : main.rill#Record:Owner
 slot value : bool
 slot value : string
-slot <{ nestedCaller(value.enter); }> : Record:Owner
+slot <{ nestedCaller(value.enter); }> : main.rill#Record:Owner
 slot <{ nestedCaller(value.enter); }> : bool
 slot <{ nestedCaller(value.enter); }> : string
 slot <nestedCaller(value.enter)> : void

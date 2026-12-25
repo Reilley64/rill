@@ -637,3 +637,56 @@ export function caller(enter: bool): void {
         },
     );
 }
+
+#[test]
+fn a_type_declaration_prints_with_its_module() {
+    installed(
+        "mir_printer::a_type_declaration_prints_with_its_module",
+        |request| {
+            let app = request.entry.parent().unwrap().to_path_buf();
+            for module in ["a", "b"] {
+                fs::write(
+                    app.join(format!("{module}.rill")),
+                    "export type Item = { value: i32 };\n",
+                )
+                .unwrap();
+                fs::write(
+                    request.entry.clone(),
+                    format!(
+                        "import {module}::Item;\nfunction pick(item: Item): i32 {{ return item.value; }}\n"
+                    ),
+                )
+                .unwrap();
+                let text = print_installed(request.clone());
+                assert!(
+                    text.contains(&format!("{module}.rill#Record:Item")),
+                    "the type prints with its module {module}.rill"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn a_long_source_text_stays_one_whole_line() {
+    installed(
+        "mir_printer::a_long_source_text_stays_one_whole_line",
+        |request| {
+            for tail in ["AAAA", "BBBB"] {
+                let literal = format!("{}{tail}", "a".repeat(120));
+                fs::write(
+                    request.entry.clone(),
+                    format!(
+                        "import std::log;\nfunction loud(): void {{ log(&\"{literal}\"); }}\n"
+                    ),
+                )
+                .unwrap();
+                let text = print_installed(request.clone());
+                assert!(
+                    text.contains(&literal),
+                    "the source text is not cut at {tail}"
+                );
+            }
+        },
+    );
+}

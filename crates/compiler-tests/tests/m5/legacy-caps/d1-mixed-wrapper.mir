@@ -19,17 +19,17 @@ L1 (entry)
     EndStorage owned
   None
   Return
-slot owned : Record:Plain
+slot owned : main.rill#Record:Plain
 slot owned : string
-slot owned : Record:LockGuard<i32>
+slot owned : std/mutex.rill#Record:LockGuard<i32>
 slot owned : string
-slot view : &Record:Plain
-slot <view> : &Record:Plain
+slot view : &main.rill#Record:Plain
+slot <view> : &main.rill#Record:Plain
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ProtectedRelease entry=Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { return view; }
+dependency ProtectedRelease entry=std/mutex.rill#Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { return view; }
 
 main.rill#Function:mixedGrouped Checked
 L1 (entry)
@@ -43,17 +43,17 @@ L1 (entry)
     EndStorage owned
   None
   Return
-slot owned : Record:Plain
+slot owned : main.rill#Record:Plain
 slot owned : string
-slot owned : Record:LockGuard<i32>
+slot owned : std/mutex.rill#Record:LockGuard<i32>
 slot owned : string
-slot view : &Record:Plain
-slot <((view))> : &Record:Plain
+slot view : &main.rill#Record:Plain
+slot <((view))> : &main.rill#Record:Plain
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ProtectedRelease entry=Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { return((view)); }
+dependency ProtectedRelease entry=std/mutex.rill#Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { return((view)); }
 
 main.rill#Function:mixedExplicit Checked
 L1 (entry)
@@ -72,19 +72,19 @@ L1 (entry)
     EndStorage owned
   None
   Return
-slot owned : Record:Plain
+slot owned : main.rill#Record:Plain
 slot owned : string
-slot owned : Record:LockGuard<i32>
+slot owned : std/mutex.rill#Record:LockGuard<i32>
 slot owned : string
-slot view : &Record:Plain
-slot held : Record:LockGuard<i32>
-slot <view> : &Record:Plain
+slot view : &main.rill#Record:Plain
+slot held : std/mutex.rill#Record:LockGuard<i32>
+slot <view> : &main.rill#Record:Plain
 slot <dispose(held)> : void
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ProtectedRelease entry=Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill dispose(held)
+dependency ProtectedRelease entry=std/mutex.rill#Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill dispose(held)
 
 main.rill#Function:guardBesideView Checked
 L1 (entry)
@@ -95,14 +95,14 @@ L1 (entry)
     ReleaseGuard operand=owned implementation=std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void entry=std/mutex.rill#Family:releaseGuard
   None
   Return
-slot owned : Record:LockGuard<i32>
-slot view : &Record:Plain
-slot <view> : &Record:Plain
+slot owned : std/mutex.rill#Record:LockGuard<i32>
+slot view : &main.rill#Record:Plain
+slot <view> : &main.rill#Record:Plain
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ProtectedRelease entry=Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { return view; }
+dependency ProtectedRelease entry=std/mutex.rill#Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { return view; }
 
 main.rill#Function:wrapperReferenceOnly Checked
 L1 (entry)
@@ -112,8 +112,8 @@ L1 (entry)
     EndStorage view
   None
   Return
-slot view : &Record:Plain
-slot <view> : &Record:Plain
+slot view : &main.rill#Record:Plain
+slot <view> : &main.rill#Record:Plain
 enabled frame proved
   cancellation entry at main.rill { return view; }
   entry delivery retains nothing
@@ -158,6 +158,6 @@ enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ProtectedRelease entry=Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { }
+dependency ProtectedRelease entry=std/mutex.rill#Family:releaseGuard std/mutex.rill#Implementation:<T> dispose(value: LockGuard<T>): void at main.rill { }
 
 completion Incomplete

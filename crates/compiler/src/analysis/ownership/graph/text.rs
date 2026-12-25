@@ -445,7 +445,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn decl_static(&self, key: &ModuleKey, id: &DeclarationId) -> String {
-        self.declaration_name(key, id)
+        format!("{}#{}", self.module_tag(key), self.declaration_name(key, id))
     }
 
     fn finish(self) -> String {

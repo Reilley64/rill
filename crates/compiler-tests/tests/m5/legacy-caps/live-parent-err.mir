@@ -37,8 +37,8 @@ L1 (entry)
               EndStorage <(): Result<bool, i32> => Result.Ok(true)>
             None
             Return
-          slot <(): Result<bool, i32> => Result.Ok(true)> : ReadOnly() -> Enum:Result<bool, i32>
-          slot <Result.Ok(true)> : Enum:Result<bool, i32>
+          slot <(): Result<bool, i32> => Result.Ok(true)> : ReadOnly() -> std/result.rill#Enum:Result<bool, i32>
+          slot <Result.Ok(true)> : std/result.rill#Enum:Result<bool, i32>
           slot <true> : bool
     frame 1:
       origin=main.rill () => false invocation=std/routine.rill joinScopedPair<F1, F2, R1, R2>(work) body site=main.rill false
@@ -1282,20 +1282,20 @@ L1 (entry)
   Cleanup []
   None
   Return
-slot error : Enum:Result<bool, i32>
-slot <join([(): Result<bool, i32> => Result.Ok(true), () => false])> : (Enum:Result<bool, i32>, bool)
-slot <join([(): Result<bool, i32> => Result.Ok(true), () => false])> : Enum:Result<bool, i32>
+slot error : std/result.rill#Enum:Result<bool, i32>
+slot <join([(): Result<bool, i32> => Result.Ok(true), () => false])> : (std/result.rill#Enum:Result<bool, i32>, bool)
+slot <join([(): Result<bool, i32> => Result.Ok(true), () => false])> : std/result.rill#Enum:Result<bool, i32>
 slot <join([(): Result<bool, i32> => Result.Ok(true), () => false])> : bool
-slot <(): Result<bool, i32> => Result.Ok(true)> : ReadOnly() -> Enum:Result<bool, i32>
+slot <(): Result<bool, i32> => Result.Ok(true)> : ReadOnly() -> std/result.rill#Enum:Result<bool, i32>
 slot <() => false> : ReadOnly() -> bool
-slot <error> : Enum:Result<bool, i32>
+slot <error> : std/result.rill#Enum:Result<bool, i32>
 slot <11i32> : i32
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency FreshResultConstructor variant=Variant:Err wrapper=Record:Err std/result.rill#Family:Err at main.rill Err<bool, i32>(11i32)
-dependency FreshResultErrorDisposal variant=Variant:Err std/result.rill#Record:Err at main.rill let _ = error;
-dependency ScopedJoin bridge=Family:joinScopedPair std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) at main.rill join([(): Result<bool, i32> => Result.Ok(true), () => false])
+dependency FreshResultConstructor variant=std/result.rill#Variant:Err wrapper=std/result.rill#Record:Err std/result.rill#Family:Err at main.rill Err<bool, i32>(11i32)
+dependency FreshResultErrorDisposal variant=std/result.rill#Variant:Err std/result.rill#Record:Err at main.rill let _ = error;
+dependency ScopedJoin bridge=std/routine.rill#Family:joinScopedPair std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) at main.rill join([(): Result<bool, i32> => Result.Ok(true), () => false])
 
 completion Incomplete
