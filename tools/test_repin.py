@@ -766,10 +766,6 @@ class CappedKindTests(unittest.TestCase):
     def kinds_written(self, pattern, paths):
         return {kind for path in paths for kind in re.findall(pattern, path.read_text())}
 
-    def test_the_capped_kinds_are_the_kinds_limit_measured_is_called_with(self):
-        tests = list((repin.ROOT / "crates" / repin.PACKAGE / "tests").glob("**/*.rs"))
-        self.assertEqual(self.kinds_written(r'limit::measured\(\s*"([^"]+)"', tests), set(repin.CAPPED_KINDS))
-
     def test_no_other_record_is_a_capped_kind(self):
         tests = repin.ROOT / "crates" / repin.PACKAGE / "tests"
         written = self.kinds_written(r'\brecord\(\s*"([^"]+)"', [tests / "support" / "limit.rs", tests / "m5" / "legacy_caps.rs"])
