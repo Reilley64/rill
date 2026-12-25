@@ -751,3 +751,51 @@ fn a_printer_test_cannot_pass_on_a_program_that_gives_no_receipt() {
         },
     );
 }
+
+#[test]
+fn the_three_i32_comparisons_print_their_operands_and_result() {
+    installed(
+        "mir_printer::the_three_i32_comparisons_print_their_operands_and_result",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function le(a: i32, b: i32): bool { return a <= b; }
+function gt(a: i32, b: i32): bool { return a > b; }
+function ge(a: i32, b: i32): bool { return a >= b; }
+",
+            )
+            .unwrap();
+            let text = print_installed(request.clone());
+            for line in [
+                "LessEqI32 left=<a> right=<b> into=<a <= b>",
+                "GreaterI32 left=<a> right=<b> into=<a > b>",
+                "GreaterEqI32 left=<a> right=<b> into=<a >= b>",
+            ] {
+                assert!(text.contains(line), "the comparison prints as {line}");
+            }
+        },
+    );
+}
+
+#[test]
+fn a_prefix_ampersand_in_a_type_prints_tight() {
+    installed(
+        "mir_printer::a_prefix_ampersand_in_a_type_prints_tight",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+function take(value: &&bool): void;
+implement take(value: &&bool): void { }
+",
+            )
+            .unwrap();
+            let text = print_installed(request.clone());
+            assert!(
+                text.contains("take(value: &&bool)"),
+                "the prefix && in a type prints tight: {text}"
+            );
+        },
+    );
+}
