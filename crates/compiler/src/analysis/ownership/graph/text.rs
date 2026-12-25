@@ -531,15 +531,40 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .push(format!("replacement {role} here"));
             }
         }
-        if let Delivery::Rejected {
-            finding_id: _,
-            via_call,
-        } = enabled_frame
+        if let Delivery::Rejected { via_call, .. } = enabled_frame
             && let Some(call) = via_call
         {
             annotations.entry(call.block).or_default().push(format!(
-                "enabled frame rejected via call at {}",
-                self.site(call.site)
+                "enabled frame rejected via call at {} callee {}",
+                self.site(call.site),
+                self.root_at(call.callee_root)
+            ));
+        }
+        if let Delivery::Rejected { via_call, .. } = selected_call
+            && let Some(call) = via_call
+        {
+            annotations.entry(call.block).or_default().push(format!(
+                "selected call rejected via call at {} callee {}",
+                self.site(call.site),
+                self.root_at(call.callee_root)
+            ));
+        }
+        if let Delivery::Rejected { via_call, .. } = forwarded_call
+            && let Some(call) = via_call
+        {
+            annotations.entry(call.block).or_default().push(format!(
+                "forwarded call rejected via call at {} callee {}",
+                self.site(call.site),
+                self.root_at(call.callee_root)
+            ));
+        }
+        if let Delivery::Rejected { via_call, .. } = replacement
+            && let Some(call) = via_call
+        {
+            annotations.entry(call.block).or_default().push(format!(
+                "replacement rejected via call at {} callee {}",
+                self.site(call.site),
+                self.root_at(call.callee_root)
             ));
         }
         if let Some(mir) = ordinary_mir {
