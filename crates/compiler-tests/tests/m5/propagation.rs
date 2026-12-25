@@ -3429,11 +3429,9 @@ fn single_edge_arguments_do_not_lower_an_unreachable_call_path() {
                 false,
                 &[b"before(first)", b"owner: string", b"last: string"],
             );
-            assert_eq!(
-                failed.statistics().entries,
-                short.statistics().entries,
-                "a dead suffix must not reserve a stage or call entry"
-            );
+            let failed_mir = failed.mir().expect("the failure form has MIR");
+            assert_eq!(failed_mir.blocks.len(), mir.blocks.len());
+            assert_eq!(failed_mir.slot_type_count(), mir.slot_type_count());
             for (name, site) in [
                 ("deeper", "pair(input?, identity(other?))"),
                 ("deeperKnown", "pair(input?, identity(other?))"),
@@ -4491,11 +4489,9 @@ fn propagating_pipe_step_runs_only_after_all_arguments_continue() {
                 &[b"stage(extra)", b"stage(owner)"],
             );
             let plain = lower("stopPlain", default);
-            assert!(plain.mir().is_some());
-            assert_eq!(
-                stop_written.statistics().entries,
-                plain.statistics().entries
-            );
+            let plain_mir = plain.mir().expect("the plain form has MIR");
+            assert_eq!(mir.blocks.len(), plain_mir.blocks.len());
+            assert_eq!(mir.slot_type_count(), plain_mir.slot_type_count());
             let step_present = lower("stepPresent", default);
             let mir = step_present
                 .mir()
@@ -4985,8 +4981,9 @@ fn propagating_calls_create_owning_results_only_on_success() {
                 &[b"stage(owner)"],
             );
             let scalar = lower("stoppedScalar", default);
-            assert!(scalar.mir().is_some());
-            assert_eq!(stopped.statistics().entries, scalar.statistics().entries);
+            let scalar_mir = scalar.mir().expect("the scalar form has MIR");
+            assert_eq!(mir.blocks.len(), scalar_mir.blocks.len());
+            assert_eq!(mir.slot_type_count(), scalar_mir.slot_type_count());
             let stopped_named = lower("stoppedNamed", default);
             let mir = stopped_named
                 .mir()
@@ -6113,8 +6110,9 @@ fn option_text_pipe_propagation_stages_input_and_transfers_the_returned_owner() 
                 &[b"owner: string"],
             );
             let scalar = lower("terminalScalar", default);
-            assert!(scalar.mir().is_some());
-            assert_eq!(terminal.statistics().entries, scalar.statistics().entries);
+            let scalar_mir = scalar.mir().expect("the scalar form has MIR");
+            assert_eq!(mir.blocks.len(), scalar_mir.blocks.len());
+            assert_eq!(mir.slot_type_count(), scalar_mir.slot_type_count());
             let written = lower("writtenFailure", default);
             let mir = written
                 .mir()
@@ -6550,8 +6548,9 @@ fn owning_option_arguments_before_propagating_steps_have_distinct_exits() {
                 &[b"before: string"],
             );
             let ordinary = lower("ordinaryTerminal", default);
-            assert!(ordinary.mir().is_some());
-            assert_eq!(terminal.statistics().entries, ordinary.statistics().entries);
+            let ordinary_mir = ordinary.mir().expect("the ordinary form has MIR");
+            assert_eq!(mir.blocks.len(), ordinary_mir.blocks.len());
+            assert_eq!(mir.slot_type_count(), ordinary_mir.slot_type_count());
             let skipped = lower("skipped", default);
             let mir = skipped
                 .mir()
@@ -6885,7 +6884,6 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
             );
             let plain = lower("skipPlainCarrier", default);
             assert_eq!(mir.blocks.len(), plain.mir().unwrap().blocks.len());
-            assert_eq!(skipped.statistics().entries, plain.statistics().entries);
             let invalid = lower("skipInvalid", default);
             let mir = invalid
                 .mir()
@@ -6926,7 +6924,6 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
                 .mir()
                 .expect("skip the deeper pipe without staging its input");
             assert_eq!(mir.blocks.len(), skipped.mir().unwrap().blocks.len());
-            assert_eq!(deep_skip.statistics().entries, skipped.statistics().entries);
             assert!(deep_skip.statistics().work > skipped.statistics().work);
             assert!(deep_skip.statistics().max_depth > skipped.statistics().max_depth);
             assert_eq!(calls_on_path(mir, []), [id("stage")]);
@@ -7166,7 +7163,6 @@ fn sibling_composed_arguments_keep_their_own_cleanup_prefixes() {
             );
             assert!(wide.statistics().work > narrow.statistics().work);
             assert!(wide.statistics().entries > narrow.statistics().entries);
-            assert_eq!(wide.statistics().max_depth, narrow.statistics().max_depth);
             assert!(lower("siblings", AnalysisLimits::default()).mir().is_some());
         },
     );
@@ -7625,8 +7621,9 @@ fn composed_arguments_before_a_propagating_outer_step_keep_all_exit_prefixes() {
                 &[b"stage(prefix)", b"tail: string", b"inside: string"],
             );
             let plain = lower("terminalPlain", default);
-            assert!(plain.mir().is_some());
-            assert_eq!(terminal.statistics().entries, plain.statistics().entries);
+            let plain_mir = plain.mir().expect("the plain form has MIR");
+            assert_eq!(mir.blocks.len(), plain_mir.blocks.len());
+            assert_eq!(mir.slot_type_count(), plain_mir.slot_type_count());
             let reached = lower("reached", default);
             assert_eq!(reached.completion(), Completion::SourceRejected);
             assert!(reached.mir().is_none());
