@@ -822,6 +822,8 @@ fn analyze<'g>(
     propagate(&mut work, &mut queue, Completion::SourceRejected);
     propagate(&mut work, &mut queue, Completion::Incomplete);
     check_enabled_frames(&mut work, report, &mut findings, budget)?;
+    // Guard: propagate Incomplete from newly-marked roots to their callers.
+    propagate(&mut work, &mut queue, Completion::Incomplete);
     check_selected_calls(&mut work, report, budget)?;
 
     budget.step(work.len())?;
@@ -965,7 +967,16 @@ fn check_enabled_frames<'g>(
                     work[index].retaining_parameters = trace.retaining_parameters();
                 }
             }
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => {}
+            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => {
+                // Guard: application bodies with retained contents whose trace
+                // is unresolved become Incomplete. This keeps the hole closed
+                // for shapes later slices admit without deciding the walk.
+                if item.module.key.origin == Origin::Application
+                    && work[index].ordinary_completion == Completion::Checked
+                {
+                    work[index].ordinary_completion = Completion::Incomplete;
+                }
+            }
         }
         if retaining_block.is_some() {
             work[index].retaining_leaf = retaining_leaf;
