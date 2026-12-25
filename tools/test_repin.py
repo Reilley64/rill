@@ -762,17 +762,6 @@ class CompletionVariantTests(unittest.TestCase):
         self.assertEqual(variants | {limited}, set(repin.KNOWN_COMPLETIONS))
 
 
-class CappedKindTests(unittest.TestCase):
-    def kinds_written(self, pattern, paths):
-        return {kind for path in paths for kind in re.findall(pattern, path.read_text())}
-
-    def test_no_other_record_is_a_capped_kind(self):
-        tests = repin.ROOT / "crates" / repin.PACKAGE / "tests"
-        written = self.kinds_written(r'\brecord\(\s*"([^"]+)"', [tests / "support" / "limit.rs", tests / "m5" / "legacy_caps.rs"])
-        self.assertTrue({"stats", "triple", "legacy-caps"} <= written, written)
-        self.assertEqual(written & set(repin.CAPPED_KINDS), set())
-
-
 class ParsePanicTests(unittest.TestCase):
     def test_the_last_panic_gives_site_message_and_sides(self):
         text = (

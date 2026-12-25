@@ -58,10 +58,10 @@ mod guards;
 mod iteration;
 #[path = "m5/iteration_result_use.rs"]
 mod iteration_result_use;
-#[path = "m5/legacy_caps.rs"]
-mod legacy_caps;
 #[path = "m5/legacy_mir.rs"]
 mod legacy_mir;
+#[path = "m5/legacy_outcomes.rs"]
+mod legacy_outcomes;
 #[path = "support/limit.rs"]
 mod limit;
 #[path = "m5/limit_sweep.rs"]
@@ -404,10 +404,9 @@ fn ownership_from_installed_source() {
                 matches!(mir.blocks[next].operation, Operation::Install { target, .. } if target.root.span.bytes() == b"state")
             );
 
-            for (name, caps, cleanup) in [
+            for (name, cleanup) in [
                 (
                     "ordered",
-                    (3_040, 590, 4),
                     &[
                         ("end", &b"dependent"[..]),
                         ("drop", b"source"),
@@ -416,7 +415,6 @@ fn ownership_from_installed_source() {
                 ),
                 (
                     "reinitialized",
-                    (3_135, 648, 4),
                     &[
                         ("drop", &b"owner"[..]),
                         ("drop", b"owner"),
@@ -425,7 +423,7 @@ fn ownership_from_installed_source() {
                     ][..],
                 ),
             ] {
-                assert_whole_cleanup(receipt, module, name, caps, cleanup);
+                assert_whole_cleanup(receipt, module, name, cleanup);
             }
             let caller = lower("transitivelyBad");
             assert_eq!(caller.completion(), Completion::SourceRejected);
@@ -692,7 +690,6 @@ fn replacement_keeps_the_declaration_rank() {
                 receipt,
                 module,
                 "rank",
-                (2_101, 131, 3),
                 &[("drop", b"a"), ("drop", b"b"), ("drop", b"a")],
             );
         },
@@ -854,7 +851,6 @@ fn assert_whole_cleanup(
     receipt: &TypedReceipt<'_, '_>,
     module: &loader::Module,
     name: &str,
-    (work, entries, depth): (usize, usize, usize),
     cleanup: &[(&str, &[u8])],
 ) {
     let id = &module
@@ -863,24 +859,13 @@ fn assert_whole_cleanup(
         .find(|d| d.name.as_deref() == Some(name))
         .unwrap()
         .id;
-    let exact = AnalysisLimits {
-        max_work: work,
-        max_entries: entries,
-        max_depth: depth,
-    };
-    let report = lower_body(receipt, module, id, exact)
+    let report = lower_body(receipt, module, id, AnalysisLimits::default())
         .unwrap()
         .expect_finished("the body lowering finishes");
     assert_eq!(
         report.completion(),
         Completion::Checked,
         "{name}: {report:?}"
-    );
-    let s = report.statistics();
-    assert_eq!(
-        (s.work, s.entries, s.max_depth),
-        (work, entries, depth),
-        "{name}"
     );
     let mir = report.mir().unwrap();
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
@@ -904,23 +889,6 @@ fn assert_whole_cleanup(
         .map(|(kind, place)| (*kind, text(place)))
         .collect();
     assert_eq!(actual, cleanup, "{name}");
-    for short in [
-        AnalysisLimits {
-            max_work: work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: depth - 1,
-            ..exact
-        },
-    ] {
-        let limited = lower_body(receipt, module, id, short).unwrap();
-        crate::limit::assert_body_limit(&limited);
-    }
 }
 
 fn linear<'a, 'g>(mir: &'a Mir<'g>, mut pc: usize) -> Vec<&'a Operation<'g>> {

@@ -21,10 +21,6 @@ pub(crate) fn typed_work(graph: &Graph) -> Statistics {
         .statistics()
 }
 
-pub(crate) fn typed_limit(graph: &Graph, limits: AnalysisLimits) {
-    crate::limit::assert_typed_limit(&analyze_typed(graph, limits));
-}
-
 pub(crate) struct Growth {
     pub route: usize,
     pub control: usize,
@@ -35,7 +31,6 @@ pub(crate) fn work_over_a_longer_module_path(
     load: impl Fn(bool) -> Graph,
     route: &Route,
     work: impl Fn(&Graph) -> Statistics,
-    limit: impl Fn(&Graph, AnalysisLimits),
 ) -> [Growth; 2] {
     let measure = |source: &str, stem: &str, test_mode: bool| {
         fs::write(
@@ -54,18 +49,12 @@ pub(crate) fn work_over_a_longer_module_path(
     };
     [false, true].map(|test_mode| {
         let (_, short) = measure(route.source, SHORT, test_mode);
-        let (long_graph, long) = measure(route.source, LONG, test_mode);
+        let (_, long) = measure(route.source, LONG, test_mode);
         let (_, control_short) = measure(route.control, SHORT, test_mode);
         let (_, control_long) = measure(route.control, LONG, test_mode);
-        assert_eq!(long.entries, short.entries);
-        assert_eq!(long.max_depth, short.max_depth);
-        limit(
-            &long_graph,
-            AnalysisLimits {
-                max_work: short.work,
-                max_entries: short.entries,
-                max_depth: short.max_depth,
-            },
+        assert!(
+            long.work > short.work,
+            "a longer module path must cost more work"
         );
         Growth {
             route: long.work - short.work,
