@@ -873,3 +873,27 @@ implement take(value: &&bool): void { }
         },
     );
 }
+
+#[test]
+fn a_rejected_active_disposer_prints_rejected_through_it() {
+    installed(
+        "mir_printer::a_rejected_active_disposer_prints_rejected_through_it",
+        |request| {
+            fs::write(
+                request.entry.clone(),
+                "\
+import std::core::dispose as release;
+type Twice = { manual: string; }
+implement release(value: Twice): void { dispose(value.manual); dispose(value.manual); }
+function twice(value: Twice): void { }
+",
+            )
+            .unwrap();
+            let text = print_root_named(request.clone(), "twice");
+            assert!(
+                text.contains("rejected through disposer"),
+                "a rejected active disposer prints rejected through: {text}"
+            );
+        },
+    );
+}

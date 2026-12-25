@@ -468,16 +468,17 @@ impl<'g, 'a> Printer<'g, 'a> {
         let mut printed = false;
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for dependency in root.dependencies() {
-            let target = report
-                .roots()
-                .iter()
-                .chain(report.active_disposers())
-                .find(|other| {
-                    matches!(
-                        other.owner(),
-                        BodyOwner::Declaration(id) if id == dependency.declaration
-                    )
-                });
+            let bodies = if dependency.contract == DependencyContract::ActiveDisposer {
+                report.active_disposers()
+            } else {
+                report.roots()
+            };
+            let target = bodies.iter().find(|other| {
+                matches!(
+                    other.owner(),
+                    BodyOwner::Declaration(id) if id == dependency.declaration
+                )
+            });
             let Some(target) = target else { continue };
             if target.ordinary_completion() != Completion::SourceRejected {
                 continue;
