@@ -414,8 +414,10 @@ fn check_join_sections(text: &str) -> usize {
                 }
             }
         }
+        let fixture = format!("{}:{}:", text.lines().next().unwrap_or("?"), index);
         let mut definitions: Vec<String> = Vec::new();
         let mut targets: Vec<String> = Vec::new();
+        let mut current_wait: Option<(usize, String)> = None;
         for (offset, line) in lines
             .iter()
             .enumerate()
@@ -426,14 +428,28 @@ fn check_join_sections(text: &str) -> usize {
                 continue;
             }
             let trimmed = line.trim_start();
+            let depth = indent_of(line);
             if let Some(name) = trimmed.strip_prefix("wait ") {
+                current_wait = Some((depth, name.to_string()));
                 definitions.push(name.to_string());
             }
+            if trimmed.ends_with(" stays") {
+                assert!(
+                    current_wait.as_ref().is_some_and(|(at, _)| depth > *at),
+                    "{fixture} line {offset}: stays outside a wait state: {line}"
+                );
+            }
             if let Some(at) = trimmed.rfind("waiting ") {
-                targets.push(trimmed[at + "waiting ".len()..].to_string());
+                let target = trimmed[at + "waiting ".len()..].to_string();
+                if let Some((_, name)) = current_wait.as_ref().filter(|(at, _)| depth > *at) {
+                    assert_ne!(
+                        target, *name,
+                        "{fixture} line {offset}: a transition inside {name} waits for itself and must print stays: {line}"
+                    );
+                }
+                targets.push(target);
             }
         }
-        let fixture = format!("{}:{}:", text.lines().next().unwrap_or("?"), index);
         for (position, name) in definitions.iter().enumerate() {
             assert!(
                 !definitions[position + 1..].contains(name),

@@ -2976,11 +2976,11 @@ impl<'g, 'a> Printer<'g, 'a> {
             {
                 consumed[other] = true;
                 let text = format!("EnterChild slot={slot} yielded=false,true");
-                self.join_successor(text, next, names, indent + 2);
+                self.join_successor(text, next, names, index, indent + 2);
                 continue;
             }
             let text = join_event_text(event);
-            self.join_successor(text, next, names, indent + 2);
+            self.join_successor(text, next, names, index, indent + 2);
         }
     }
 
@@ -2989,10 +2989,15 @@ impl<'g, 'a> Printer<'g, 'a> {
         text: String,
         next: &JoinNext<'g>,
         names: &[String],
+        index: usize,
         indent: usize,
     ) {
         match next {
             JoinNext::Waiting(target) => {
+                if *target == index {
+                    self.push(indent, format!("{text} stays"));
+                    return;
+                }
                 let name: String = names
                     .get(*target)
                     .cloned()
