@@ -4,7 +4,8 @@
 their listed names) plus the extracted fixture programs of a corpus directory (default `tests/cost/`), measures
 each in both load modes through the M5 probe worker (`crates/compiler-tests/tests/m5/cost.rs`), and writes
 `target/cost/cost.tsv`: one row per program, mode, analysis (`load` when the load is refused, else `typed` and
-`graph`), with the seven columns program, mode, analysis, outcome, work, entries, depth in that order. A program
+`graph`, plus the compilability rule's `compilable` on run rows and `testable` on run and test rows of every
+program whose typed and graph runs finish), with the seven columns program, mode, analysis, outcome, work, entries, depth in that order. A program
 the harness has no answer for (a missing or unreadable file, a crash, a timeout) is listed in the sibling
 `target/cost/unanswered.tsv` with its reason, does not hide the programs after it, and makes the task fail; a
 load refusal is a measured outcome and passes. The corpus directory, the prototypes directory and the output path
@@ -30,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKER_TEST = "cost::cost_measure"
 COLUMNS = ("program", "mode", "analysis", "outcome", "work", "entries", "depth")
 MODE_ORDER = {"run": 0, "test": 1}
-ANALYSIS_ORDER = {"load": 0, "typed": 1, "graph": 2}
+ANALYSIS_ORDER = {"load": 0, "typed": 1, "graph": 2, "compilable": 3, "testable": 4}
 EMBEDDED = ("hello-world", "string-append", "string-append-growth")
 STATUS_TSV = Path("crates/compiler-tests/tests/m5/prototype-status.tsv")
 HELLO_WORLD = re.compile(r'const HELLO_WORLD: &str = "((?:[^"\\]|\\.)*)";')

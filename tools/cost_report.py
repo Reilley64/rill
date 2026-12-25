@@ -7,7 +7,10 @@ axis's highest program on the first line, names the committed exception list on 
 step - after writing the whole report - when a program outside the list is over 75% of the default budget
 or has the outcome ResourceLimit on any head row, or when any
 program, listed or not, has no answer at the head. A cost change alone does not fail; a load refused for the source does not
-fail; a listed row back within the limit is reported so the list can shrink.
+fail; a listed row back within the limit is reported so the list can shrink. The rule analyses `compilable` and
+`testable` are measured and compared like the others; when the base measured no row of one of them, the report
+says so in one line for that analysis with its number of new rows instead of one row per program, and a program
+the base has no row of is listed as new.
 
     mise run cost:report -- [--base <rev>] [--out <file>] [--summary] [--comment-file <file>]
 """
@@ -25,12 +28,14 @@ ROOT = Path(__file__).resolve().parents[1]
 OVERLAY_FILES = (
     "tools/cost.py",
     "crates/compiler-tests/tests/m5/cost.rs",
+    "crates/compiler-tests/tests/support/pipeline.rs",
 )
 COST_MODULE = '#[path = "m5/cost.rs"]\nmod cost;\n'
 SUMMARY_LIMIT = 950_000
 COMMENT_LIMIT = 65_000
 BUDGET = {"work": 1_000_000, "entries": 100_000, "depth": 64}
 LIMIT_SHARE = 75
+RULE_ANALYSES = ("compilable", "testable")
 WORK_LIMIT = BUDGET["work"] * LIMIT_SHARE // 100
 ENTRIES_LIMIT = BUDGET["entries"] * LIMIT_SHARE // 100
 DEPTH_LIMIT = BUDGET["depth"] * LIMIT_SHARE // 100
@@ -53,6 +58,34 @@ def programs_per_mode(rows):
     for entry in rows:
         per_program.setdefault(entry[0], {}).setdefault(entry[1], []).append(entry)
     return per_program
+
+
+def new_analyses(base_rows, head_rows):
+    """The rule analyses the base measured no row of and the head measured rows of."""
+    base_analyses = {entry[2] for entry in base_rows}
+    head_analyses = {entry[2] for entry in head_rows}
+    return [
+        analysis
+        for analysis in RULE_ANALYSES
+        if analysis not in base_analyses and analysis in head_analyses
+    ]
+
+
+def without_new_analyses(rows, new):
+    """The rows whose analysis is not one the base measured no row of."""
+    return [entry for entry in rows if entry[2] not in new]
+
+
+def new_analysis_lines(head_rows, new):
+    """One line per newly introduced analysis, with its number of new rows."""
+    counts = {analysis: 0 for analysis in new}
+    for entry in head_rows:
+        if entry[2] in counts:
+            counts[entry[2]] += 1
+    return [
+        f"New analysis {analysis}: {count} new rows; the base measured no row of this analysis."
+        for analysis, count in counts.items()
+    ]
 
 
 def highest_outside_list(rows, exceptions):
@@ -112,7 +145,7 @@ def changed_programs(base_rows, head_rows):
 
 def diff_cells(old, new):
     """The rendered cells of one analysis on the two sides (either may be None), or None when nothing moved."""
-    old_outcome = "-" if old is None else old[3]
+    old_outcome = "new" if old is None else old[3]
     new_outcome = "-" if new is None else new[3]
     outcome_changed = old_outcome != new_outcome
     cells = [old_outcome] if not outcome_changed else [f"{old_outcome} \u2192 {new_outcome}"]
@@ -333,7 +366,9 @@ def compare(base_rows, head_rows, head_unanswered,
     """Render the report for two measurements; returns (text, violations)."""
     exception_set = {(program, analysis) for program, analysis, _ in exceptions}
     programs = sorted({entry[0] for entry in head_rows} | {name for name, _ in head_unanswered})
-    changed = changed_programs(base_rows, head_rows)
+    new = new_analyses(base_rows, head_rows)
+    measured_head = without_new_analyses(head_rows, new)
+    changed = changed_programs(base_rows, measured_head)
     highest = highest_outside_list(head_rows, exception_set)
     limit = (
         f"Compiler cost: limit {LIMIT_SHARE}% of the default budget ({WORK_LIMIT:,} work, {ENTRIES_LIMIT:,} entries,"
@@ -349,11 +384,12 @@ def compare(base_rows, head_rows, head_unanswered,
         lines.append(
             f"Compiler cost: no change in {len(programs)} programs (base {base_rev}, head {head_rev})."
         )
-    entries = changed_table(base_rows, head_rows)
+    entries = changed_table(base_rows, measured_head)
     if entries:
         lines.append("")
         lines.extend(render_table(entries))
-    bullets = [f"- {line}" for line in listed_lines(head_rows, exceptions)]
+    bullets = [f"- {line}" for line in new_analysis_lines(head_rows, new)]
+    bullets.extend(f"- {line}" for line in listed_lines(head_rows, exceptions))
     if removed:
         bullets.append("- Removed from the corpus: " + ", ".join(sorted(removed)))
     bullets.extend(f"- {line}" for line in closest_to_limit(head_rows, exception_set))
