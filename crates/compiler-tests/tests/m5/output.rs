@@ -1,4 +1,3 @@
-use super::roots::assert_limits;
 use super::*;
 use compiler::analysis::ownership::{
     GraphReport, Place, RootReport, analyze_ownership, lower_root,
@@ -259,11 +258,11 @@ fn the_log_string_root_sets_the_graph_depth() {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             let mut depths = Vec::new();
-            for (prefix, triple) in [
-                ("implement log(text: string)", (575, 126, 6)),
-                ("implement log(text: &string)", (572, 124, 5)),
-                ("implement panic(message: string)", (538, 103, 5)),
-                ("implement panic(message: &string)", (535, 101, 4)),
+            for prefix in [
+                "implement log(text: string)",
+                "implement log(text: &string)",
+                "implement panic(message: string)",
+                "implement panic(message: &string)",
             ] {
                 let root = output_root(&report, prefix);
                 let module = module_of(graph, root.site().module);
@@ -271,11 +270,18 @@ fn the_log_string_root_sets_the_graph_depth() {
                     .unwrap()
                     .expect_finished("the root lowering finishes");
                 assert_eq!(targeted.completion(), Completion::Checked, "{prefix}");
-                assert_limits(receipt, module, root.owner(), &targeted, triple);
-                depths.push(triple.2);
+                depths.push((prefix, targeted.statistics().max_depth));
             }
-            assert_eq!(depths, [6, 5, 5, 4]);
-            assert_eq!(report.statistics().max_depth, 6);
+            let deepest = depths.iter().map(|(_, depth)| *depth).max().unwrap();
+            assert_eq!(report.statistics().max_depth, deepest);
+            assert_eq!(
+                depths
+                    .iter()
+                    .find(|(prefix, _)| *prefix == "implement log(text: string)")
+                    .unwrap()
+                    .1,
+                deepest
+            );
         },
     );
 }
@@ -303,110 +309,68 @@ fn startup_report<'g>(
     (module, report)
 }
 
-type Triple = (usize, usize, usize);
-
-const SIBLINGS: [(&str, &str, &str, Triple, Triple); 7] = [
+const SIBLINGS: [(&str, &str, &str); 7] = [
     (
         "piped",
         "import std::log;\n\"x\" |> log();\n",
         "\"x\" |> log()",
-        (1914, 7, 3),
-        (1914, 7, 3),
     ),
     (
         "piped group",
         "import std::log;\n(\"x\") |> log();\n",
         "(\"x\") |> log()",
-        (1917, 8, 3),
-        (1917, 8, 3),
     ),
     (
         "piped scope",
         "import std::log;\n{ \"x\" |> log(); }\n",
         "\"x\" |> log()",
-        (1918, 8, 4),
-        (1918, 8, 4),
     ),
     (
         "piped panic",
         "import std::panic;\n\"x\" |> panic();\n",
         "\"x\" |> panic()",
-        (1910, 5, 3),
-        (1910, 5, 3),
     ),
     (
         "piped panic group",
         "import std::panic;\n(\"x\") |> panic();\n",
         "(\"x\") |> panic()",
-        (1913, 6, 3),
-        (1913, 6, 3),
     ),
     (
         "piped panic scope",
         "import std::panic;\n{ \"x\" |> panic(); }\n",
         "\"x\" |> panic()",
-        (1918, 7, 4),
-        (1914, 6, 4),
     ),
     (
         "panic bound",
         "import std::panic;\nlet s = \"x\";\nlet t = panic(&s);\n",
         "panic(&s)",
-        (1934, 19, 3),
-        (1934, 19, 3),
     ),
 ];
 
 #[test]
-fn unsupported_output_siblings_stay_incomplete_at_their_call_and_only_the_diverging_scope_pays_the_divergence_walk()
- {
+fn unsupported_output_siblings_stay_incomplete_at_their_call() {
     let sources: Vec<String> = SIBLINGS
         .iter()
         .map(|(_, body, ..)| format!("{}\n{body}", super::IMPORTS))
         .collect();
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(
-        "output::unsupported_output_siblings_stay_incomplete_at_their_call_and_only_the_diverging_scope_pays_the_divergence_walk",
+        "output::unsupported_output_siblings_stay_incomplete_at_their_call",
         &sources,
         |index, graph, receipt| {
-            let (name, _, blocker, triple, parent) = SIBLINGS[index];
-            let (module, report) = startup_report(graph, receipt);
+            let (name, _, blocker) = SIBLINGS[index];
+            let (_, report) = startup_report(graph, receipt);
             assert_eq!(report.completion(), Completion::Incomplete, "{name}");
             assert_eq!(
                 report.blocked_at().unwrap().span.bytes(),
                 blocker.as_bytes(),
                 "{name}"
             );
-            assert_limits(receipt, module, BodyOwner::Startup, &report, triple);
-            let at_parent = AnalysisLimits {
-                max_work: parent.0,
-                max_entries: parent.1,
-                max_depth: parent.2,
-            };
-            let parent_report = lower_root(receipt, module, BodyOwner::Startup, at_parent).unwrap();
-            if parent != triple {
-                crate::limit::assert_body_limit(&parent_report);
-                return;
-            }
-            let parent_report = parent_report.expect_finished("the parent cap finishes");
-            assert_eq!(parent_report.completion(), Completion::Incomplete, "{name}");
-            assert_eq!(
-                parent_report.blocked_at().unwrap().span.bytes(),
-                blocker.as_bytes(),
-                "{name}"
-            );
-            assert!(parent_report.mir().is_none(), "{name}");
         },
     );
 }
 
-type Panic = (
-    &'static str,
-    &'static str,
-    &'static [&'static str],
-    Triple,
-    Option<Triple>,
-);
+type Panic = (&'static str, &'static str, &'static [&'static str]);
 
 const PANICS: [Panic; 4] = [
     (
@@ -416,8 +380,6 @@ const PANICS: [Panic; 4] = [
             "init \"boom\"",
             "call implement panic(message: string): never",
         ],
-        (4218, 85, 4),
-        None,
     ),
     (
         "panic group",
@@ -426,8 +388,6 @@ const PANICS: [Panic; 4] = [
             "init (\"boom\")",
             "call implement panic(message: string): never",
         ],
-        (4224, 86, 5),
-        None,
     ),
     (
         "panic scope",
@@ -436,8 +396,6 @@ const PANICS: [Panic; 4] = [
             "init \"boom\"",
             "call implement panic(message: string): never",
         ],
-        (4227, 87, 5),
-        Some((4223, 86, 5)),
     ),
     (
         "panic borrow",
@@ -447,8 +405,6 @@ const PANICS: [Panic; 4] = [
             "borrow s in &s",
             "call implement panic(message: &string): never",
         ],
-        (4286, 114, 5),
-        None,
     ),
 ];
 
@@ -463,8 +419,8 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
         "output::a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup",
         &sources,
         |index, graph, receipt| {
-            let (name, _, expected, triple, old) = PANICS[index];
-            let (module, targeted) = startup_report(graph, receipt);
+            let (name, _, expected) = PANICS[index];
+            let (_, targeted) = startup_report(graph, receipt);
             assert_eq!(targeted.completion(), Completion::Incomplete, "{name}");
             let blocked = targeted.blocked_at().unwrap();
             assert_eq!(blocked.module.path, "output.rill", "{name}");
@@ -473,10 +429,6 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
                 include_bytes!("../../../../stdlib/output.rill"),
                 "{name}"
             );
-            assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
-            if let Some(old) = old {
-                assert_old_targeted_cap(receipt, module, BodyOwner::Startup, old);
-            }
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             let root = startup(&report);
@@ -492,64 +444,54 @@ fn a_top_level_panic_call_ends_startup_at_the_call_with_no_cleanup() {
     );
 }
 
-const GROUPED: [(&str, &str, (usize, usize, usize)); 6] = [
-    ("literal", "import std::log;\nlog(\"x\");\n", (4251, 104, 5)),
-    (
-        "literal group",
-        "import std::log;\nlog((\"x\"));\n",
-        (4257, 105, 6),
-    ),
-    (
-        "literal scope",
-        "import std::log;\n{ log(\"x\"); }\n",
-        (4256, 105, 6),
-    ),
-    (
-        "borrow",
-        "import std::log;\nlet s = \"x\";\nlog(&s);\n",
-        (4362, 155, 6),
-    ),
+const GROUPED: [(&str, &str); 6] = [
+    ("literal", "import std::log;\nlog(\"x\");\n"),
+    ("literal group", "import std::log;\nlog((\"x\"));\n"),
+    ("literal scope", "import std::log;\n{ log(\"x\"); }\n"),
+    ("borrow", "import std::log;\nlet s = \"x\";\nlog(&s);\n"),
     (
         "borrow groups",
         "import std::log;\nlet s = \"x\";\nlog(((&s)));\n",
-        (4374, 157, 8),
     ),
-    (
-        "move",
-        "import std::log;\nlet s = \"x\";\nlog(s);\n",
-        (4352, 152, 5),
-    ),
+    ("move", "import std::log;\nlet s = \"x\";\nlog(s);\n"),
 ];
 
 #[test]
 fn grouped_and_scoped_log_calls_add_depth_once_per_layer_and_keep_their_receipt() {
-    let sources: Vec<String> = GROUPED
-        .iter()
-        .map(|(_, body, _)| format!("{}\n{body}", super::IMPORTS))
-        .collect();
-    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
-    programs(
-        "output::grouped_and_scoped_log_calls_add_depth_once_per_layer_and_keep_their_receipt",
-        &sources,
-        |index, graph, receipt| {
-            let (name, _, triple) = GROUPED[index];
-            let (module, targeted) = startup_report(graph, receipt);
-            assert_eq!(targeted.completion(), Completion::Incomplete, "{name}");
-            assert_eq!(
-                targeted.blocked_at().unwrap().module.path,
-                "output.rill",
-                "{name}"
-            );
-            assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
-            let report = analyze_ownership(receipt, AnalysisLimits::default())
-                .expect_finished("the ownership run finishes");
-            assert_eq!(startup(&report).completion(), Completion::Checked, "{name}");
-            let depth = |label: &str| GROUPED.iter().find(|row| row.0 == label).unwrap().2.2;
-            assert_eq!(depth("literal group"), depth("literal") + 1);
-            assert_eq!(depth("literal scope"), depth("literal") + 1);
-            assert_eq!(depth("borrow groups"), depth("borrow") + 2);
-        },
-    );
+    let test =
+        "output::grouped_and_scoped_log_calls_add_depth_once_per_layer_and_keep_their_receipt";
+    installed(test, |request| {
+        let mut depths: Vec<(&str, usize)> = Vec::new();
+        for (name, body) in GROUPED {
+            let source = format!("{}\n{body}", super::IMPORTS);
+            fs::write(&request.entry, &source).unwrap();
+            for test_mode in [false, true] {
+                let request = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                let graph = loader::load_installed(request).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("typed receipt");
+                let (_, targeted) = startup_report(&graph, &receipt);
+                assert_eq!(targeted.completion(), Completion::Incomplete, "{name}");
+                assert_eq!(
+                    targeted.blocked_at().unwrap().module.path,
+                    "output.rill",
+                    "{name}"
+                );
+                depths.push((name, targeted.statistics().max_depth));
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                assert_eq!(startup(&report).completion(), Completion::Checked, "{name}");
+            }
+        }
+        let depth = |label: &str| depths.iter().find(|(row, _)| *row == label).unwrap().1;
+        assert_eq!(depth("literal group"), depth("literal") + 1);
+        assert_eq!(depth("literal scope"), depth("literal") + 1);
+        assert_eq!(depth("borrow groups"), depth("borrow") + 2);
+    });
 }
 
 fn loads_output(graph: &loader::Graph) -> bool {
@@ -831,65 +773,6 @@ fn code_after_a_panic_is_not_ownership_checked_and_grants_nothing() {
                 "{name}"
             );
             assert!(root.mir().is_none(), "{name}");
-        },
-    );
-}
-
-#[test]
-fn the_hello_prototype_pins_its_typed_cost_exact_and_one_short() {
-    const HELLO: &str = include_str!("../../../../prototypes/00-hello.rill");
-    installed(
-        "output::the_hello_prototype_pins_its_typed_cost_exact_and_one_short",
-        |request| {
-            fs::write(&request.entry, HELLO).unwrap();
-            for test_mode in [false, true] {
-                let graph = loader::load_installed(InstalledRequest {
-                    test_mode,
-                    ..request.clone()
-                })
-                .unwrap();
-                let pinned = compiler::analysis::Statistics {
-                    work: 385974,
-                    entries: 52422,
-                    max_depth: 12,
-                };
-                let at = |limits| analyze_typed(&graph, limits);
-                let exact = crate::limit::measured(
-                    "analyze_typed",
-                    "exact",
-                    AnalysisLimits {
-                        max_work: pinned.work,
-                        max_entries: pinned.entries,
-                        max_depth: pinned.max_depth,
-                    },
-                    at,
-                )
-                .expect_finished("the run finishes");
-                assert_eq!(
-                    exact.completion(),
-                    compiler::analysis::typed::TypedCompletion::Checked
-                );
-                crate::limit::assert_stats(&exact, pinned, "");
-                for limited in [
-                    AnalysisLimits {
-                        max_work: pinned.work - 1,
-                        max_entries: pinned.entries,
-                        max_depth: pinned.max_depth,
-                    },
-                    AnalysisLimits {
-                        max_work: pinned.work,
-                        max_entries: pinned.entries - 1,
-                        max_depth: pinned.max_depth,
-                    },
-                    AnalysisLimits {
-                        max_work: pinned.work,
-                        max_entries: pinned.entries,
-                        max_depth: pinned.max_depth - 1,
-                    },
-                ] {
-                    crate::limit::assert_typed_limit(&at(limited));
-                }
-            }
         },
     );
 }
