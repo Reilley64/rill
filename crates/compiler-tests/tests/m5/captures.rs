@@ -3195,9 +3195,9 @@ fn mutable_cell_receiver_checks() {
 }
 
 #[test]
-fn mutable_cell_preflight_checks_depth_before_inspecting_the_update() {
+fn mutable_cell_update_is_incomplete_and_has_no_mir() {
     probe(
-        "captures::mutable_cell_preflight_checks_depth_before_inspecting_the_update",
+        "captures::mutable_cell_update_is_incomplete_and_has_no_mir",
         r#"
 function f(): i32 {
     let mut seed = 0i32;

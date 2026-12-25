@@ -137,9 +137,9 @@ fn a_grouped_formatting_operand_is_deeper_than_its_bare_form_and_adds_no_uses() 
 }
 
 #[test]
-fn a_grouped_conversion_operand_is_deeper_than_its_bare_form_and_adds_no_uses() {
+fn a_grouped_conversion_operand_keeps_its_bare_forms_outcome_and_adds_no_uses() {
     check_rows(
-        "grouped_operands::a_grouped_conversion_operand_is_deeper_than_its_bare_form_and_adds_no_uses",
+        "grouped_operands::a_grouped_conversion_operand_keeps_its_bare_forms_outcome_and_adds_no_uses",
         &[
             Row {
                 name: "into with a numeric operand",
@@ -190,9 +190,9 @@ fn a_grouped_generic_call_operand_is_deeper_than_its_bare_form_and_adds_no_uses(
 }
 
 #[test]
-fn a_grouped_ordinary_call_or_iteration_operand_is_deeper_than_its_bare_form_and_adds_no_uses() {
+fn a_grouped_ordinary_call_or_iteration_operand_keeps_its_bare_forms_outcome_and_adds_no_uses() {
     check_rows(
-        "grouped_operands::a_grouped_ordinary_call_or_iteration_operand_is_deeper_than_its_bare_form_and_adds_no_uses",
+        "grouped_operands::a_grouped_ordinary_call_or_iteration_operand_keeps_its_bare_forms_outcome_and_adds_no_uses",
         &[
             Row {
                 name: "iterate",

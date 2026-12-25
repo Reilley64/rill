@@ -1,5 +1,5 @@
 use super::*;
-use compiler::analysis::ownership::{Completion, GraphCompletion, analyze_ownership, lower_root};
+use compiler::analysis::ownership::{Completion, GraphCompletion, analyze_ownership};
 use compiler::analysis::scalars::{BodyOwner, ScalarUnsupported};
 use compiler::analysis::typed::TypedCompletion;
 use compiler::loader::DeclarationKind;
@@ -446,55 +446,43 @@ fn the_string_module_stays_unloaded_for_a_program_that_loads_result() {
 }
 
 #[test]
-fn append_is_the_one_new_proved_root_and_sets_no_depth() {
-    installed(
-        "load_on_use::append_is_the_one_new_proved_root_and_sets_no_depth",
-        |request| {
-            fs::write(&request.entry, format!("{}\n", crate::IMPORTS)).unwrap();
-            for request in modes(&request) {
-                let context = format!("test_mode {}", request.test_mode);
-                let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default())
-                    .expect_finished("the typed run finishes");
-                let receipt = typed.receipt().expect("typed receipt");
-                let report = analyze_ownership(&receipt, AnalysisLimits::default())
-                    .expect_finished("the ownership run finishes");
-                assert_eq!(report.roots().len(), 167, "{context}");
-                let string = graph
-                    .modules()
-                    .iter()
-                    .find(|m| m.key.origin == Origin::Standard && m.key.path == "string.rill")
-                    .unwrap();
-                let append = string
-                    .declarations
-                    .iter()
-                    .find(|d| d.name.as_deref() == Some("append"))
-                    .unwrap();
-                let root = report
-                    .roots()
-                    .iter()
-                    .find(|r| matches!(r.owner(), BodyOwner::Declaration(id) if *id == append.id))
-                    .unwrap();
-                assert_eq!(root.completion(), Completion::Checked, "{context}");
-                assert!(root.mir().is_some(), "{context}");
-                let alone = lower_root(
-                    &receipt,
-                    string,
-                    BodyOwner::Declaration(&append.id),
-                    AnalysisLimits::default(),
-                )
-                .unwrap()
-                .expect_finished("the root lowering finishes");
-                assert!(alone.statistics().max_depth <= report.statistics().max_depth);
-            }
-        },
-    );
+fn append_is_a_proved_root_with_mir() {
+    installed("load_on_use::append_is_a_proved_root_with_mir", |request| {
+        fs::write(&request.entry, format!("{}\n", crate::IMPORTS)).unwrap();
+        for request in modes(&request) {
+            let context = format!("test_mode {}", request.test_mode);
+            let graph = loader::load_installed(request).unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed.receipt().expect("typed receipt");
+            let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            assert_eq!(report.roots().len(), 167, "{context}");
+            let string = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Standard && m.key.path == "string.rill")
+                .unwrap();
+            let append = string
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("append"))
+                .unwrap();
+            let root = report
+                .roots()
+                .iter()
+                .find(|r| matches!(r.owner(), BodyOwner::Declaration(id) if *id == append.id))
+                .unwrap();
+            assert_eq!(root.completion(), Completion::Checked, "{context}");
+            assert!(root.mir().is_some(), "{context}");
+        }
+    });
 }
 
 #[test]
-fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
+fn get_and_first_are_checked_and_copy_and_dispose_are_incomplete() {
     installed(
-        "load_on_use::get_and_first_are_the_new_proved_roots_and_set_no_depth",
+        "load_on_use::get_and_first_are_checked_and_copy_and_dispose_are_incomplete",
         |request| {
             fs::write(&request.entry, format!("{}\n", crate::IMPORTS)).unwrap();
             for request in modes(&request) {
@@ -506,11 +494,6 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                 let report = analyze_ownership(&receipt, AnalysisLimits::default())
                     .expect_finished("the ownership run finishes");
                 assert_eq!(report.roots().len(), 167, "{context}");
-                let collection = graph
-                    .modules()
-                    .iter()
-                    .find(|m| m.key.origin == Origin::Standard && m.key.path == "collection.rill")
-                    .unwrap();
                 let completions: Vec<_> = report
                     .roots()
                     .iter()
@@ -530,18 +513,6 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                         .into_iter()
                         .find(|prefix| text.starts_with(prefix.as_bytes()))
                         .unwrap();
-                        let alone = lower_root(
-                            &receipt,
-                            collection,
-                            root.owner(),
-                            AnalysisLimits::default(),
-                        )
-                        .unwrap()
-                        .expect_finished("the root lowering finishes");
-                        assert!(
-                            alone.statistics().max_depth <= report.statistics().max_depth,
-                            "{name}"
-                        );
                         (name, root.completion())
                     })
                     .collect();

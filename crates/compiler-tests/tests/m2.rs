@@ -1102,6 +1102,62 @@ fn a_failed_lookahead_keeps_the_work_it_spent() {
     assert_eq!(lookahead.nodes.len(), direct.nodes.len());
     assert_eq!(lookahead.views.len(), direct.views.len());
     assert!(lookahead.work > direct.work);
+    let source = snapshot("a < b");
+    let lexed = lex(&source);
+    let exact = ParseLimits {
+        max_work: lookahead.work,
+        ..ParseLimits::default()
+    };
+    assert!(parse(&source, &lexed, EntryPoint::Expression, exact).is_ok());
+    let short = ParseLimits {
+        max_work: lookahead.work - 1,
+        ..exact
+    };
+    assert_eq!(
+        parse(&source, &lexed, EntryPoint::Expression, short)
+            .unwrap_err()
+            .kind,
+        FailureKind::ResourceLimit
+    );
+}
+
+#[test]
+fn a_nested_source_parses_at_its_nesting_cap_and_one_short_is_a_limit() {
+    let layers = 5usize;
+    let source = snapshot(format!("{}x{}", "(".repeat(layers), ")".repeat(layers)));
+    let lexed = lex(&source);
+    let mut cap = 0;
+    loop {
+        let result = parse(
+            &source,
+            &lexed,
+            EntryPoint::Expression,
+            ParseLimits {
+                max_nesting: cap,
+                ..ParseLimits::default()
+            },
+        );
+        match result {
+            Ok(_) => break,
+            Err(error) => assert_eq!(error.kind, FailureKind::ResourceLimit),
+        }
+        cap += 1;
+    }
+    assert_eq!(
+        parse(
+            &source,
+            &lexed,
+            EntryPoint::Expression,
+            ParseLimits {
+                max_nesting: cap - 1,
+                ..ParseLimits::default()
+            },
+        )
+        .unwrap_err()
+        .kind,
+        FailureKind::ResourceLimit
+    );
+    assert_eq!(cap, layers + 1);
 }
 
 #[test]

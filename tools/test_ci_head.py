@@ -56,7 +56,7 @@ SCAFFOLD_LOG = (
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::replays_every_published_outcome ... ok")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends ... ok")
-    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::nested_caller_and_rejected_are_source_rejected_at_their_slot_copy ... ok")
+    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::nested_caller_and_rejected_are_source_rejected_at_their_slot_write ... ok")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_mir::emitted_mir_matches_published_digests ... ok")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test a::plain ... ok")
 )

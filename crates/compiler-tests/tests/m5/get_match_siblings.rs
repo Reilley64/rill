@@ -92,14 +92,14 @@ const SIBLINGS: [Sibling; 12] = [
 ];
 
 #[test]
-fn unadmitted_siblings_keep_their_parent_caps_and_blockers() {
+fn unadmitted_siblings_keep_their_blockers() {
     let sources: Vec<String> = SIBLINGS
         .iter()
         .map(|sibling| format!("{}\n{HEAD}{}", super::IMPORTS, sibling.body))
         .collect();
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(
-        "get_match_siblings::unadmitted_siblings_keep_their_parent_caps_and_blockers",
+        "get_match_siblings::unadmitted_siblings_keep_their_blockers",
         &sources,
         |index, graph, receipt| {
             let sibling = &SIBLINGS[index];
