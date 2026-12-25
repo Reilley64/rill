@@ -557,7 +557,7 @@ fn nested_blocks(layers: usize) -> String {
 }
 
 #[test]
-fn the_divergence_walk_shapes_check() {
+fn the_divergence_walk_shapes_check_and_a_grouped_loop_condition_is_deeper() {
     let deep = nested_blocks(40);
     let cases: [(&str, &str); 8] = [
         ("one returning block", "{ return; }"),
@@ -578,7 +578,7 @@ fn the_divergence_walk_shapes_check() {
     for (name, body) in cases {
         let source = format!("function f(c: bool): void {{ {body} let after = 1i32; }}\n");
         probe_with_typed(
-            "constant_branches::the_divergence_walk_shapes_check",
+            "constant_branches::the_divergence_walk_shapes_check_and_a_grouped_loop_condition_is_deeper",
             &source,
             |_, module, receipt, _| {
                 let id = &module
@@ -587,16 +587,33 @@ fn the_divergence_walk_shapes_check() {
                     .find(|d| d.name.as_deref() == Some("f"))
                     .unwrap()
                     .id;
-                let run = |limits| {
-                    lower_body(receipt, module, id, limits)
-                        .unwrap()
-                        .expect_finished("the body lowering finishes")
-                };
-                let report = run(AnalysisLimits::default());
+                let report = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
             },
         );
     }
+    probe_with_typed(
+        "constant_branches::the_divergence_walk_shapes_check_and_a_grouped_loop_condition_is_deeper",
+        "function bare(c: bool): void { while (true) { } let after = 1i32; }\nfunction grouped(c: bool): void { while (((true))) { } let after = 1i32; }\n",
+        |_, module, receipt, _| {
+            let depth = |name: &str| {
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap()
+                    .id;
+                let report = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                report.statistics().max_depth
+            };
+            assert!(depth("grouped") > depth("bare"));
+        },
+    );
 }
 
 #[test]
