@@ -87,14 +87,6 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn declaration_text(
-        &self,
-        module: &loader::Module,
-        declaration: &loader::Declaration,
-    ) -> String {
-        self.token_source(module, &declaration.span)
-    }
-
     fn token_source(&self, module: &loader::Module, span: &Span) -> String {
         self.token_source_range(module, span.start(), span.end())
     }
@@ -127,7 +119,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                     text.push(' ');
                 }
                 text.push_str(&piece);
-                open = !comparison && matches!(piece.as_str(), "<" | "&");
+                open = !comparison && matches!(piece.as_str(), "<" | "&" | "&&");
             }
         }
         text
@@ -137,16 +129,19 @@ impl<'g, 'a> Printer<'g, 'a> {
         let mut set = BTreeSet::new();
         for node in &module.syntax.nodes {
             if let NodeKind::Binary(operator) = &node.kind
-                && matches!(*operator, "&" | "<" | ">" | "<=" | ">=" | "<<" | ">>")
+                && matches!(
+                    *operator,
+                    "&" | "&&" | "<" | ">" | "<=" | ">=" | "<<" | ">>"
+                )
                 && node.children.len() == 2
             {
                 let after = module.syntax.nodes[node.children[0]].span.end();
                 let before = module.syntax.nodes[node.children[1]].span.start();
                 for token in &module.syntax.lexed.tokens {
-                    if token.span.end() < after {
+                    if token.span.end() <= after {
                         continue;
                     }
-                    if token.span.start() > before {
+                    if token.span.start() >= before {
                         break;
                     }
                     if token.span.bytes() == operator.as_bytes() {
@@ -247,7 +242,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             }
             DeclarationKind::Expectation => {
                 let text = declaration
-                    .map(|d| self.declaration_text(module, d))
+                    .map(|d| self.token_source_text(module, d.span.start(), d.span.end()))
                     .expect("the expectation declaration is in its module");
                 let group: Vec<usize> = module
                     .declarations
@@ -255,7 +250,8 @@ impl<'g, 'a> Printer<'g, 'a> {
                     .enumerate()
                     .filter(|(_, other)| {
                         other.id.kind == DeclarationKind::Expectation
-                            && self.declaration_text(module, other) == text
+                            && self.token_source_text(module, other.span.start(), other.span.end())
+                                == text
                     })
                     .map(|(index, _)| index)
                     .collect();
@@ -996,8 +992,8 @@ impl<'g, 'a> Printer<'g, 'a> {
             operand,
             remainder,
         } = deferred;
-        let disposer_labels = self.disposer_labels(implementation);
         let disposer_mir = self.disposer_mir(implementation);
+        let disposer_labels = Self::labels_of(disposer_mir);
         let operand_text = self.place_ref(operand);
         let remainder_text = self.place_ref(remainder);
         let call_text = self.deferred_block_ref(&disposer_labels, disposer_mir, *call);
@@ -1017,25 +1013,15 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn disposer_labels(&self, implementation: &DeclarationId) -> Vec<Section> {
+    fn disposer_mir(&self, implementation: &DeclarationId) -> &'a Mir<'g> {
         let root = self
             .report
             .active_disposers()
             .iter()
             .find(|root| matches!(root.owner(), BodyOwner::Declaration(id) if id == implementation))
             .expect("a replacement has an active disposer");
-        let mir = root
-            .ordinary_mir()
-            .expect("the active disposer has ordinary MIR");
-        Self::labels_of(mir)
-    }
-
-    fn disposer_mir(&self, implementation: &DeclarationId) -> Option<&'a Mir<'g>> {
-        self.report
-            .active_disposers()
-            .iter()
-            .find(|root| matches!(root.owner(), BodyOwner::Declaration(id) if id == implementation))
-            .and_then(|root| root.ordinary_mir())
+        root.ordinary_mir()
+            .expect("the active disposer has ordinary MIR")
     }
 
     fn block_operation_summary(&self, mir: &Mir<'g>, block: usize) -> String {
@@ -1052,23 +1038,14 @@ impl<'g, 'a> Printer<'g, 'a> {
             .to_string()
     }
 
-    fn deferred_block_ref(
-        &self,
-        labels: &[Section],
-        mir: Option<&Mir<'g>>,
-        block: usize,
-    ) -> String {
+    fn deferred_block_ref(&self, labels: &[Section], mir: &Mir<'g>, block: usize) -> String {
         let label = labels
             .get(block)
             .expect("a block of the checked active disposer MIR")
             .section
             .clone();
-        if let Some(mir) = mir {
-            let op_summary = self.block_operation_summary(mir, block);
-            format!("{label} {op_summary}")
-        } else {
-            label
-        }
+        let op_summary = self.block_operation_summary(mir, block);
+        format!("{label} {op_summary}")
     }
 }
 

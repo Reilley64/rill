@@ -379,8 +379,9 @@ fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-fn check_join_sections(text: &str) {
+fn check_join_sections(text: &str) -> usize {
     let lines: Vec<&str> = text.lines().collect();
+    let mut checked = 0;
     for (index, line) in lines.iter().enumerate() {
         if !line.trim_start().starts_with("ScopedJoin ") {
             continue;
@@ -445,7 +446,9 @@ fn check_join_sections(text: &str) {
                 "{fixture} a transition waits for {target}, which has no wait line; waits are {definitions:?}"
             );
         }
+        checked += 1;
     }
+    checked
 }
 
 #[test]
@@ -455,9 +458,11 @@ fn join_wait_states_are_unique_and_each_has_a_wait_line() {
         |request| {
             stage_fixture(&request, "grouped");
             analyze(request, |graph, report| {
+                let mut checked = 0;
                 for root in report.roots().iter().chain(report.active_disposers()) {
-                    check_join_sections(&print_root(graph, report, root));
+                    checked += check_join_sections(&print_root(graph, report, root));
                 }
+                assert!(checked > 0, "the fixture prints a join to check");
             });
         },
     );
