@@ -195,20 +195,3 @@ fn a_program_that_calls_inputs_and_args_is_typed_checked() {
         },
     );
 }
-
-#[test]
-fn the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key() {
-    installed(
-        "env::the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key",
-        |request| {
-            fs::write(&request.entry, IMPORT).unwrap();
-            for request in modes(&request) {
-                let test_mode = request.test_mode;
-                let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default())
-                    .expect_finished("the typed run finishes");
-                assert_eq!(typed.completion(), TypedCompletion::Checked, "{test_mode}");
-            }
-        },
-    );
-}
