@@ -135,7 +135,9 @@ fn installed_boolean_matches() {
     );
     installed(&root, "equivalent arm-local copy classes", &source, checked);
 
-    for groups in [0, 15] {
+    let bare_depths = std::cell::RefCell::new(Vec::<usize>::new());
+    let grouped_depths = std::cell::RefCell::new(Vec::<usize>::new());
+    for (groups, sink) in [(0usize, &bare_depths), (15usize, &grouped_depths)] {
         let source = format!(
             "\nfunction probe(flag: bool): bool {{ match (flag) {{ v => {{ {}let _ = {}v{};{} }} }}; return true; }}\n",
             "{".repeat(15),
@@ -143,7 +145,21 @@ fn installed_boolean_matches() {
             ")".repeat(groups),
             "}".repeat(15)
         );
-        installed(&root, "written discarded read depth", &source, checked);
+        installed(&root, "written discarded read depth", &source, |report| {
+            checked(report);
+            sink.borrow_mut().push(report.statistics().max_depth);
+        });
+    }
+    assert_eq!(bare_depths.borrow().len(), grouped_depths.borrow().len());
+    for (bare, grouped) in bare_depths
+        .borrow()
+        .iter()
+        .zip(grouped_depths.borrow().iter())
+    {
+        assert!(
+            grouped > bare,
+            "the grouped form is not deeper than the bare one"
+        );
     }
 
     installed(
@@ -542,7 +558,47 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
         installed(&root, name, &source, checked);
     }
 
-    for (name, source, outcome) in boolean_copy_cells() {
+    const AXES: [(&str, &[&str]); 4] = [
+        (
+            "source",
+            &[
+                "parameter",
+                "other parameter",
+                "mutable local",
+                "immutable local",
+                "computed alias to other place",
+            ],
+        ),
+        ("binder", &["immutable", "mutable"]),
+        (
+            "before the match",
+            &[
+                "none",
+                "write source",
+                "lend source",
+                "lend source by call",
+                "write copy",
+                "lend copy",
+                "lend copy by call",
+            ],
+        ),
+        ("another local", &["none", "write", "lend", "lend by call"]),
+    ];
+    let cells = boolean_copy_cells();
+    for (index, (name, at, _, _)) in cells.iter().enumerate() {
+        assert_eq!(at.len(), AXES.len(), "{name}");
+        for ((axis, forms), form) in AXES.iter().zip(at.iter()) {
+            assert!(
+                forms.contains(form),
+                "{name}: `{form}` is not a form of axis {axis}"
+            );
+        }
+        for (other, other_at, _, _) in &cells[..index] {
+            assert_ne!(other_at, at, "{other} and {name} share a cell");
+            assert_ne!(other, name, "two cells are named {name}");
+        }
+    }
+    for (name, _, source, outcome) in cells {
         installed(&root, name, &source, |report| match outcome {
             Outcome::Checked => checked(report),
             Outcome::Unpaid => unpaid(report),
@@ -575,35 +631,41 @@ enum Outcome {
     Storage,
 }
 
-fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
+fn boolean_copy_cells() -> Vec<(&'static str, &'static [&'static str; 4], String, Outcome)> {
     vec![
         (
             "pre: mutable binder",
+            &["parameter", "mutable", "none", "none"],
             pre("let mut before = flag;", "before"),
             Outcome::Checked,
         ),
         (
             "pre: mutable source",
+            &["mutable local", "immutable", "none", "none"],
             MUTABLE_SOURCE.to_owned(),
             Outcome::Checked,
         ),
         (
             "pre: immutable local source",
+            &["immutable local", "immutable", "none", "none"],
             MUTABLE_SOURCE.replace("let mut current", "let current"),
             Outcome::Checked,
         ),
         (
             "pre: copy of another parameter",
+            &["other parameter", "immutable", "none", "none"],
             pre("let before = other;", "before"),
             Outcome::Unpaid,
         ),
         (
             "pre: mutable binder reassigned before the match",
+            &["parameter", "mutable", "write copy", "none"],
             pre("let mut before = flag; before = !flag;", "before"),
             Outcome::Unpaid,
         ),
         (
             "pre: mutable source reassigned after the copy",
+            &["mutable local", "immutable", "write source", "none"],
             MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; current = !flag;",
@@ -612,6 +674,7 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "pre: mutable copy of the source, then lent mutably (ri-px1.11.13, 2A-F1)",
+            &["mutable local", "mutable", "lend copy", "none"],
             MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let mut before = current; let r = &mut before;",
@@ -620,6 +683,7 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "pre: mutable source written, then another local written (ri-j6fm, X2)",
+            &["mutable local", "immutable", "write source", "write"],
             MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; current = !flag; let mut z = flag; z = !flag;",
@@ -628,6 +692,7 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "pre: mutable source written, then another local lent mutably (ri-j6fm, X3)",
+            &["mutable local", "immutable", "write source", "lend"],
             MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; current = !flag; let mut z = flag; let w = &mut z;",
@@ -636,6 +701,7 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "pre: mutable source lent, then another local written (ri-j6fm, 2A-F2 a)",
+            &["mutable local", "immutable", "lend source", "write"],
             MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; let r = &mut current; let mut z = flag; z = !flag;",
@@ -644,6 +710,7 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "pre: mutable copy lent, then another local written (ri-j6fm, 2A-F2 b)",
+            &["mutable local", "mutable", "lend copy", "write"],
             MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let mut before = current; let r = &mut before; let mut z = flag; z = !flag;",
@@ -652,11 +719,13 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "computed: alias selects another place",
+            &["computed alias to other place", "immutable", "none", "none"],
             COMPUTED.replace("&flag else &flag", "&flag else &other"),
             Outcome::Unpaid,
         ),
         (
             "pre: mutable binder lent mutably before the match",
+            &["parameter", "mutable", "lend copy by call", "none"],
             format!(
                 "{FLIP}{}",
                 pre("let mut before = flag; flip(&mut before);", "before")
@@ -665,6 +734,7 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "pre: mutable source lent mutably after the copy",
+            &["mutable local", "immutable", "lend source by call", "none"],
             format!(
                 "{FLIP}{}",
                 MUTABLE_SOURCE.replace(
@@ -676,6 +746,7 @@ fn boolean_copy_cells() -> Vec<(&'static str, String, Outcome)> {
         ),
         (
             "pre: mutable source written, then another local lent by a call (ri-j6fm, X4)",
+            &["mutable local", "immutable", "write source", "lend by call"],
             format!(
                 "{FLIP}{}",
                 MUTABLE_SOURCE.replace(
