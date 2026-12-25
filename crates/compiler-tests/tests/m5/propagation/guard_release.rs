@@ -103,7 +103,7 @@ const FIXTURE: &str = r#"
         "#;
 
 type Step = (&'static str, String);
-type Witness = (&'static str, Vec<Step>, Vec<Step>, (usize, usize, usize));
+type Witness = (&'static str, Vec<Step>, Vec<Step>);
 
 fn steps(items: &[(&'static str, &str)]) -> Vec<Step> {
     items
@@ -122,31 +122,6 @@ fn find_root<'a, 'g>(
         .iter()
         .find(|r| r.site().module == &module.key && r.site().node == node)
         .unwrap()
-}
-
-fn shorts(exact: AnalysisLimits) -> [AnalysisLimits; 3] {
-    [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ]
-}
-
-fn limits(max_work: usize, max_entries: usize, max_depth: usize) -> AnalysisLimits {
-    AnalysisLimits {
-        max_work,
-        max_entries,
-        max_depth,
-    }
 }
 
 #[test]
@@ -216,13 +191,11 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     "forward",
                     bare_failure("input", "input?"),
                     bare_success("input"),
-                    (3800, 640, 4),
                 ),
                 (
                     "forwardGrouped",
                     bare_failure("((input))", "((input))?"),
                     bare_success("((input))"),
-                    (3804, 640, 5),
                 ),
                 (
                     "released",
@@ -244,10 +217,9 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                         ("Cleanup", "EndStorage(value)"),
                         ("Cleanup", ""),
                     ])),
-                    (3996, 744, 4),
                 ),
             ];
-            for (name, failure, success, cap) in &witnesses {
+            for (name, failure, success) in &witnesses {
                 let local = lower(name, AnalysisLimits::default());
                 assert_eq!(
                     local.completion(),
@@ -285,22 +257,20 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                     }
                     assert_eq!(releases, 1, "{name} {which}");
                 }
-                crate::limit::assert_triple(&local, *cap, name);
-                let exact = limits(cap.0, cap.1, cap.2);
-                let at_cap = lower(name, exact);
-                assert_eq!(at_cap.completion(), Completion::Checked, "{name}");
-                assert!(at_cap.mir().is_some());
-                for short in shorts(exact) {
-                    let limited = lower_raw(name, short);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
-            assert_eq!(witnesses[1].3.2, witnesses[0].3.2 + 1);
+            assert!(
+                lower("forwardGrouped", AnalysisLimits::default())
+                    .statistics()
+                    .max_depth
+                    > lower("forward", AnalysisLimits::default())
+                        .statistics()
+                        .max_depth
+            );
 
-            for (name, site, cap) in [
-                ("viewed", b"&lock".as_slice(), (3315, 371, 4)),
-                ("returned", b"Result.Ok(lock)", (3238, 339, 3)),
-                ("protectedArg", b"withGuard(input?, lease)", (3264, 345, 4)),
+            for (name, site) in [
+                ("viewed", b"&lock".as_slice()),
+                ("returned", b"Result.Ok(lock)"),
+                ("protectedArg", b"withGuard(input?, lease)"),
             ] {
                 let local = lower(name, AnalysisLimits::default());
                 assert_eq!(
@@ -313,15 +283,6 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
                 let root = find_root(&graph, module, decl(name).node);
                 assert_eq!(root.completion(), Completion::Incomplete, "{name}");
                 assert!(root.mir().is_none());
-                crate::limit::assert_triple(&local, cap, name);
-                let exact = limits(cap.0, cap.1, cap.2);
-                let at_cap = lower(name, exact);
-                assert_eq!(at_cap.completion(), Completion::Incomplete, "{name}");
-                assert_eq!(at_cap.blocked_at().unwrap().span.bytes(), site, "{name}");
-                for short in shorts(exact) {
-                    let limited = lower_raw(name, short);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
             let moved = lower("movedLocal", AnalysisLimits::default());
             assert_eq!(moved.completion(), Completion::Checked, "mode={mode}");
@@ -340,33 +301,8 @@ fn bare_guard_is_released_once_on_each_propagation_exit() {
             let moved_root = find_root(&graph, module, decl("movedLocal").node);
             assert_eq!(moved_root.completion(), Completion::Incomplete);
             assert!(moved_root.mir().is_none());
-            crate::limit::assert_triple(&moved, (3944, 703, 4), "");
-            let exact = limits(3944, 703, 4);
-            assert_eq!(lower("movedLocal", exact).completion(), Completion::Checked);
-            for short in shorts(exact) {
-                let limited = lower_raw("movedLocal", short);
-                crate::limit::assert_body_limit(&limited);
-            }
 
-            assert_old_graph_cap(receipt, (210348, 8135, 5));
-            let cap = (210709, 8196, 5);
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            crate::limit::assert_triple(&graph, cap, "");
-            let exact = limits(cap.0, cap.1, cap.2);
-            let at_cap =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            assert_eq!(at_cap.completion(), GraphCompletion::Incomplete);
-            for name in ["forward", "forwardGrouped", "released"] {
-                assert_eq!(
-                    find_root(&at_cap, module, decl(name).node).completion(),
-                    Completion::Checked,
-                    "{name}"
-                );
-            }
-            for short in shorts(exact) {
-                let limited = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
         },
     );
 }

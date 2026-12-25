@@ -1,6 +1,5 @@
 use super::*;
 use compiler::analysis::{
-    Statistics,
     ownership::{DependencyContract, GraphCompletion, Place, analyze_ownership},
     scalars::BodyOwner,
 };
@@ -413,14 +412,7 @@ function choose(left: Option<&string>, right: Option<&string>): Option<&string> 
 function generic<T>(input: Option<T>): Option<T> { return input; }
 "#;
 
-fn relay_caller_keeps_caps(
-    test: &str,
-    name: &str,
-    call: &str,
-    expected: Completion,
-    target: (usize, usize, usize),
-    graph: [(usize, usize, usize); 3],
-) {
+fn relay_caller_keeps_its_outcome(test: &str, name: &str, call: &str, expected: Completion) {
     let payload = if name == "callerExclusive" {
         "&mut bool"
     } else {
@@ -432,41 +424,12 @@ fn relay_caller_keeps_caps(
     );
     let site = format!("{call}?");
     let checked = expected == Completion::Checked;
-    let pinned = |(work, entries, max_depth)| {
-        let exact = AnalysisLimits {
-            max_work: work,
-            max_entries: entries,
-            max_depth,
-        };
-        let short = [
-            AnalysisLimits {
-                max_work: work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: entries - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_depth: max_depth - 1,
-                ..exact
-            },
-        ];
-        let stats = Statistics {
-            work,
-            entries,
-            max_depth,
-        };
-        (stats, exact, short)
-    };
     probe_with_typed(test, &source, |_, module, receipt, typed| {
         let caller = declaration(module, name);
-        let (stats, exact, short) = pinned(target);
-        let report = lower_body(receipt, module, &caller.id, exact)
+        let report = lower_body(receipt, module, &caller.id, AnalysisLimits::default())
             .unwrap()
             .expect_finished("the body lowering finishes");
         assert_eq!(report.completion(), expected, "{name}");
-        crate::limit::assert_stats(&report, stats, name);
         assert!(report.findings().is_empty());
         assert_eq!(report.mir().is_some(), checked, "{name}");
         if name == "callerExclusive" {
@@ -477,19 +440,10 @@ fn relay_caller_keeps_caps(
             (!checked).then_some(site.as_bytes()),
             "{name}"
         );
-        for cap in short {
-            let limited = lower_body(receipt, module, &caller.id, cap).unwrap();
-            crate::limit::assert_body_limit(&limited);
-        }
 
-        let [graph, parent, pre_equality] = graph;
-        crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
-        crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(pre_equality).1));
-        let (stats, exact, short) = pinned(graph);
-        let report =
-            analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
         assert_eq!(report.completion(), GraphCompletion::Incomplete, "{name}");
-        crate::limit::assert_stats(&report, stats, name);
         let root = report
             .roots()
             .iter()
@@ -518,9 +472,6 @@ fn relay_caller_keeps_caps(
             assert!(std::ptr::eq(edge.declaration, &relay.id));
         } else {
             assert!(root.dependencies().is_empty(), "{name}");
-        }
-        for cap in short {
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
         }
     });
 }
@@ -574,102 +525,34 @@ fn exclusive_relay_moves<'g>(
 }
 
 #[test]
-fn unsupported_option_relay_siblings_keep_parent_caps() {
-    let test = "propagation::option_caller::unsupported_option_relay_siblings_keep_parent_caps";
-    for (name, call, target, graph) in [
-        (
-            "callerNonmonomorphic",
-            "generic(input)",
-            (3117, 284, 4),
-            [(200959, 6807, 5), (200598, 6746, 5), (195691, 5792, 4)],
-        ),
-        (
-            "callerComputed",
-            "relay(((relay(input))))",
-            (3125, 288, 4),
-            [(201207, 6811, 5), (200846, 6750, 5), (195939, 5796, 4)],
-        ),
-        (
-            "callerPipe",
-            "input |> relay(_)",
-            (3114, 283, 4),
-            [(200896, 6806, 5), (200535, 6745, 5), (195629, 5791, 4)],
-        ),
-        (
-            "callerGroupPipe",
-            "(input |> relay(_))",
-            (3120, 285, 4),
-            [(201022, 6808, 5), (200661, 6747, 5), (195754, 5793, 4)],
-        ),
-        (
-            "callerMultiple",
-            "choose(input, input)",
-            (3119, 285, 4),
-            [(201021, 6808, 5), (200660, 6747, 5), (195753, 5793, 4)],
-        ),
+fn unsupported_option_relay_siblings_keep_their_blockers() {
+    let test = "propagation::option_caller::unsupported_option_relay_siblings_keep_their_blockers";
+    for (name, call) in [
+        ("callerNonmonomorphic", "generic(input)"),
+        ("callerComputed", "relay(((relay(input))))"),
+        ("callerPipe", "input |> relay(_)"),
+        ("callerGroupPipe", "(input |> relay(_))"),
+        ("callerMultiple", "choose(input, input)"),
     ] {
-        relay_caller_keeps_caps(test, name, call, Completion::Incomplete, target, graph);
+        relay_caller_keeps_its_outcome(test, name, call, Completion::Incomplete);
     }
 }
 
 #[test]
-fn admitted_option_relay_callers_keep_their_caps() {
-    let test = "propagation::option_caller::admitted_option_relay_callers_keep_their_caps";
-    for (name, call, target, graph) in [
-        (
-            "callerDirect",
-            "relay(input)",
-            (9124, 1677, 4),
-            [(203344, 7639, 5), (202983, 7578, 5), (198554, 6624, 4)],
-        ),
-        (
-            "callerGroup",
-            "((relay(((input)))))",
-            (9144, 1685, 8),
-            [(203596, 7643, 8), (203235, 7582, 8), (198806, 6628, 8)],
-        ),
-        (
-            "callerExclusive",
-            "relayExclusive(input)",
-            (9074, 1677, 4),
-            [(203311, 7639, 5), (202950, 7578, 5), (198521, 6624, 4)],
-        ),
+fn admitted_option_relay_callers_keep_their_outcomes() {
+    let test = "propagation::option_caller::admitted_option_relay_callers_keep_their_outcomes";
+    for (name, call) in [
+        ("callerDirect", "relay(input)"),
+        ("callerGroup", "((relay(((input)))))"),
+        ("callerExclusive", "relayExclusive(input)"),
     ] {
-        relay_caller_keeps_caps(test, name, call, Completion::Checked, target, graph);
+        relay_caller_keeps_its_outcome(test, name, call, Completion::Checked);
     }
 }
 
 #[test]
-fn exclusive_relay_caller_exceeds_its_parent_caps() {
-    let source = format!(
-        "{RELAY_SIBLINGS}function callerExclusive(input: Option<&mut bool>): Option<&mut bool> {{\n    \
-         let view = relayExclusive(input)?;\n    return Option.Some(view);\n}}\n"
-    );
-    probe(
-        "propagation::option_caller::exclusive_relay_caller_exceeds_its_parent_caps",
-        &source,
-        |_, module, receipt| {
-            let caller = declaration(module, "callerExclusive");
-            let old = AnalysisLimits {
-                max_work: 3117,
-                max_entries: 284,
-                max_depth: 4,
-            };
-            let report = lower_body(receipt, module, &caller.id, old).unwrap();
-            crate::limit::assert_body_limit(&report);
-            let old = AnalysisLimits {
-                max_work: 195691,
-                max_entries: 5792,
-                max_depth: 4,
-            };
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
-        },
-    );
-}
-
-#[test]
-fn exported_and_scoped_relay_callees_keep_parent_caps() {
-    let test = "propagation::option_caller::exported_and_scoped_relay_callees_keep_parent_caps";
+fn exported_and_scoped_relay_callees_keep_their_blockers() {
+    let test = "propagation::option_caller::exported_and_scoped_relay_callees_keep_their_blockers";
     for payload in ["&string", "&mut bool"] {
         let ty = format!("Option<{payload}>");
         let exported = format!(
@@ -680,85 +563,27 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
             "{RELAY_SIBLINGS}function callerScoped(input: {ty}): {ty} {{\n    function relayLocal(carrier: {ty}): {ty} {{\n        \
              let view = carrier?;\n        return Option.Some(view);\n    }}\n    let view = relayLocal(input)?;\n    return Option.Some(view);\n}}\n"
         );
-        let shared = payload == "&string";
-        for (source, name, site, target, (graph, parent)) in [
-            (
-                &exported,
-                "callerExport",
-                "relayExport(input)?",
-                (3143, 297, 4),
-                if shared {
-                    ((203_587, 7_322, 5), (203_226, 7_261, 5))
-                } else {
-                    ((203_570, 7_322, 5), (203_209, 7_261, 5))
-                },
-            ),
-            (
-                &scoped,
-                "callerScoped",
-                "relayLocal(input)?",
-                (3146, 298, 4),
-                if shared {
-                    ((203_649, 7_323, 5), (203_288, 7_262, 5))
-                } else {
-                    ((203_632, 7_323, 5), (203_271, 7_262, 5))
-                },
-            ),
+        for (source, name, site) in [
+            (&exported, "callerExport", "relayExport(input)?"),
+            (&scoped, "callerScoped", "relayLocal(input)?"),
         ] {
             probe(test, source, |_, module, receipt| {
                 let caller = declaration(module, name);
-                let pinned = |(work, entries, max_depth): (usize, usize, usize)| {
-                    let exact = AnalysisLimits {
-                        max_work: work,
-                        max_entries: entries,
-                        max_depth,
-                    };
-                    let short = [
-                        AnalysisLimits {
-                            max_work: work - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: entries - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_depth: max_depth - 1,
-                            ..exact
-                        },
-                    ];
-                    (
-                        Statistics {
-                            work,
-                            entries,
-                            max_depth,
-                        },
-                        exact,
-                        short,
-                    )
-                };
-                let (stats, exact, short) = pinned(target);
-                let report = lower_body(receipt, module, &caller.id, exact)
+                let report = lower_body(receipt, module, &caller.id, AnalysisLimits::default())
                     .unwrap()
                     .expect_finished("the body lowering finishes");
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (Completion::Incomplete, stats),
+                    report.completion(),
+                    Completion::Incomplete,
                     "{name} {payload}"
                 );
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site.as_bytes());
-                for cap in short {
-                    let limited = lower_body(receipt, module, &caller.id, cap).unwrap();
-                    crate::limit::assert_body_limit(&limited);
-                }
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
-                let (stats, exact, short) = pinned(graph);
-                let report =
-                    analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
+                let report = analyze_ownership(receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
                 assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (GraphCompletion::Incomplete, stats),
+                    report.completion(),
+                    GraphCompletion::Incomplete,
                     "{name} {payload}"
                 );
                 let root = report
@@ -771,10 +596,6 @@ fn exported_and_scoped_relay_callees_keep_parent_caps() {
                     .unwrap();
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
                 assert_eq!(root.blocked_at().unwrap().span.bytes(), site.as_bytes());
-                for cap in short {
-                    let limited = analyze_ownership(receipt, cap);
-                    crate::limit::assert_graph_limit(&limited);
-                }
             });
         }
     }

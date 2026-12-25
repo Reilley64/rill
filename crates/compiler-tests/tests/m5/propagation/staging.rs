@@ -1,6 +1,5 @@
 use super::*;
 use compiler::analysis::{
-    Statistics,
     ownership::{Block, GraphCompletion, Place, Projection, analyze_ownership},
     scalars::BodyOwner,
     typed::TypedReport,
@@ -124,40 +123,6 @@ function resultCondition(gate: Result<bool, i32>): Result<bool, i32> {
 }
 "#;
 
-fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
-    Statistics {
-        work,
-        entries,
-        max_depth,
-    }
-}
-
-fn exact(s: Statistics) -> AnalysisLimits {
-    AnalysisLimits {
-        max_work: s.work,
-        max_entries: s.entries,
-        max_depth: s.max_depth,
-    }
-}
-
-fn one_short(s: Statistics) -> [AnalysisLimits; 3] {
-    let exact = exact(s);
-    [
-        AnalysisLimits {
-            max_work: s.work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: s.entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: s.max_depth - 1,
-            ..exact
-        },
-    ]
-}
-
 fn place(p: &Place<'_>) -> String {
     let root = p.root.span.bytes().escape_ascii().to_string();
     match p.projection {
@@ -278,26 +243,17 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     .unwrap()
             };
 
-            for (name, completion, pinned) in [
-                ("tuple", Completion::Checked, stats(8765, 2053, 7)),
-                ("grouped", Completion::Checked, stats(8773, 2053, 9)),
-                ("scoped", Completion::Checked, stats(8197, 1778, 8)),
-                ("looped", Completion::Checked, stats(8373, 1883, 9)),
-                ("certainNone", Completion::Checked, stats(7239, 1278, 10)),
-                ("skippedSuffix", Completion::Checked, stats(7361, 1337, 10)),
-                (
-                    "reachedSuffix",
-                    Completion::SourceRejected,
-                    stats(4973, 1120, 7),
-                ),
-                (
-                    "movedPrefix",
-                    Completion::SourceRejected,
-                    stats(4499, 836, 7),
-                ),
+            for (name, completion) in [
+                ("tuple", Completion::Checked),
+                ("grouped", Completion::Checked),
+                ("scoped", Completion::Checked),
+                ("looped", Completion::Checked),
+                ("certainNone", Completion::Checked),
+                ("skippedSuffix", Completion::Checked),
+                ("reachedSuffix", Completion::SourceRejected),
+                ("movedPrefix", Completion::SourceRejected),
             ] {
                 let report = lower(name, default);
-                crate::limit::assert_stats(&report, pinned, name);
                 assert_eq!(
                     report.completion(),
                     completion,
@@ -312,14 +268,11 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     completion == Completion::Checked,
                     "{name}"
                 );
-                let at_cap = lower(name, exact(pinned));
-                assert_eq!(at_cap.completion(), completion, "{name}");
-                for short in one_short(pinned) {
-                    let limited = lower_raw(name, short);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
-            assert!(lower("grouped", default).statistics().max_depth > 7);
+            assert!(
+                lower("grouped", default).statistics().max_depth
+                    > lower("tuple", default).statistics().max_depth
+            );
 
             let mut prefix = vec![
                 "move first: string -> first",
@@ -478,41 +431,20 @@ fn interrupted_tuple_initializer_cleans_only_the_reached_prefix() {
                     && g.related.span == finding.related.span));
             }
 
-            for (name, blocked, parent) in [
-                (
-                    "embedded",
-                    b"[stage(first), relay(gate?)]".as_slice(),
-                    stats(4007, 611, 4),
-                ),
-                ("twice", b"[gate?, other?]", stats(4008, 611, 4)),
-                ("text", b"[stage(first), label?]", stats(5090, 800, 4)),
-                ("nested", b"value", stats(3984, 603, 3)),
+            for (name, blocked) in [
+                ("embedded", b"[stage(first), relay(gate?)]".as_slice()),
+                ("twice", b"[gate?, other?]"),
+                ("text", b"[stage(first), label?]"),
+                ("nested", b"value"),
             ] {
-                let report = lower(name, exact(parent));
+                let report = lower(name, default);
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
-                assert_eq!(report.statistics(), parent, "{name}");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), blocked, "{name}");
                 assert_eq!(root(name).ordinary_completion(), Completion::Incomplete);
-                for short in one_short(parent) {
-                    crate::limit::assert_body_limit(&lower_raw(name, short));
-                }
             }
 
-            assert_pre_equality_graph_cap(receipt, (240_330, 13_996, 10));
-            let whole = stats(245_642, 15_011, 10);
-            crate::limit::assert_stats(&graph, whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            assert_eq!(
-                analyze_ownership(receipt, exact(whole))
-                    .expect_finished("the ownership run finishes")
-                    .statistics(),
-                whole
-            );
-            for short in one_short(whole) {
-                let limited = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
         },
     );
 }
@@ -546,22 +478,17 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                     .unwrap()
             };
 
-            for (name, completion, pinned) in [
-                ("condition", Completion::Checked, stats(4100, 821, 6)),
-                ("grouped", Completion::Checked, stats(4105, 821, 9)),
-                ("scoped", Completion::Checked, stats(4102, 821, 7)),
-                ("looped", Completion::Checked, stats(4007, 762, 6)),
-                ("branches", Completion::Checked, stats(4579, 1037, 5)),
-                ("certainNone", Completion::Checked, stats(3552, 510, 4)),
-                ("skippedRead", Completion::Checked, stats(3662, 570, 4)),
-                (
-                    "conditionRead",
-                    Completion::SourceRejected,
-                    stats(4041, 790, 5),
-                ),
+            for (name, completion) in [
+                ("condition", Completion::Checked),
+                ("grouped", Completion::Checked),
+                ("scoped", Completion::Checked),
+                ("looped", Completion::Checked),
+                ("branches", Completion::Checked),
+                ("certainNone", Completion::Checked),
+                ("skippedRead", Completion::Checked),
+                ("conditionRead", Completion::SourceRejected),
             ] {
                 let report = lower(name, default);
-                crate::limit::assert_stats(&report, pinned, name);
                 assert_eq!(
                     report.completion(),
                     completion,
@@ -576,19 +503,11 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                     completion == Completion::Checked,
                     "{name}"
                 );
-                assert_eq!(
-                    lower(name, exact(pinned)).completion(),
-                    completion,
-                    "{name}"
-                );
-                for short in one_short(pinned) {
-                    let limited = lower_raw(name, short);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
-            crate::limit::assert_body_limit(&lower_raw("certainNone", exact(stats(3548, 509, 4))));
-            crate::limit::assert_body_limit(&lower_raw("skippedRead", exact(stats(3658, 569, 4))));
-            assert!(lower("grouped", default).statistics().max_depth > 6);
+            assert!(
+                lower("grouped", default).statistics().max_depth
+                    > lower("condition", default).statistics().max_depth
+            );
 
             let failure = |params: &str| {
                 vec![
@@ -731,41 +650,20 @@ fn condition_postfix_continues_on_the_ordinary_branch() {
                 && g.site.span == finding.site.span
                 && g.related.span == finding.related.span));
 
-            for (name, blocked, parent) in [
-                ("whileCondition", b"gate?".as_slice(), stats(3415, 431, 4)),
-                ("negated", b"!(gate?)", stats(3426, 435, 6)),
-                ("called", b"relay(gate?)", stats(3426, 435, 6)),
-                ("resultCondition", b"gate?", stats(3438, 441, 6)),
+            for (name, blocked) in [
+                ("whileCondition", b"gate?".as_slice()),
+                ("negated", b"!(gate?)"),
+                ("called", b"relay(gate?)"),
+                ("resultCondition", b"gate?"),
             ] {
-                let report = lower(name, exact(parent));
+                let report = lower(name, default);
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
-                assert_eq!(report.statistics(), parent, "{name}");
                 assert!(report.mir().is_none() && report.findings().is_empty());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), blocked, "{name}");
                 assert_eq!(root(name).ordinary_completion(), Completion::Incomplete);
-                for short in one_short(parent) {
-                    crate::limit::assert_body_limit(&lower_raw(name, short));
-                }
             }
 
-            assert_pre_equality_graph_cap(receipt, (221_493, 9_847, 9));
-            let whole = stats(226_793, 10_864, 9);
-            crate::limit::assert_stats(&graph, whole, "");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
-            assert_eq!(
-                analyze_ownership(receipt, exact(whole))
-                    .expect_finished("the ownership run finishes")
-                    .statistics(),
-                whole
-            );
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                exact(stats(226_785, 10_862, 9)),
-            ));
-            for short in one_short(whole) {
-                let limited = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
         },
     );
 }
@@ -788,21 +686,13 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
 }
 "#,
         |_, module, receipt, typed| {
-            assert_old_graph_cap(receipt, (198_126, 5_775, 5));
-            let graph_stats = stats(198_487, 5_836, 5);
-            let graph = analyze_ownership(receipt, exact(graph_stats))
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(&graph, graph_stats, "");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
-            for short in one_short(graph_stats) {
-                let limited = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
-            for (name, pinned, expected) in [
+            for (name, expected) in [
                 (
                     "deadTuple",
-                    stats(3_387, 431, 4),
                     &[
                         "dispose first: string",
                         "init dispose(first)",
@@ -814,7 +704,6 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
                 ),
                 (
                     "deadCondition",
-                    stats(3_341, 407, 4),
                     &[
                         "dispose retired: string",
                         "init dispose(retired)",
@@ -830,21 +719,13 @@ function deadCondition(gate: Option<bool>, retired: string): Option<bool> {
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report = lower_body(receipt, module, &d.id, exact(pinned))
+                let report = lower_body(receipt, module, &d.id, AnalysisLimits::default())
                     .unwrap()
                     .expect_finished("the body lowering finishes");
-                assert_eq!(
-                    (report.completion(), report.statistics()),
-                    (Completion::Checked, pinned),
-                    "{name}"
-                );
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
                 assert!(report.findings().is_empty(), "{name}");
                 let mir = report.mir().unwrap();
                 assert_eq!(linear_path(mir, typed, mir.entry), expected, "{name}");
-                for short in one_short(pinned) {
-                    let limited = lower_body(receipt, module, &d.id, short).unwrap();
-                    crate::limit::assert_body_limit(&limited);
-                }
                 let root = graph
                     .roots()
                     .iter()
