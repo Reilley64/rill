@@ -12,8 +12,6 @@ mod option;
 #[path = "guards/result.rs"]
 mod result;
 
-pub(super) type Triple = (usize, usize, usize);
-
 pub(super) fn programs(
     test: &str,
     sources: &[&str],
