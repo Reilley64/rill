@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const BLESS_COMMAND: &str = "RILL_BLESS_MIR=1 mise run test:m5 -- mir_snapshots";
+pub(crate) const NO_RECEIPT: &str = "no MIR: typing did not finish clean\n";
 const DIFF_CAP: usize = 240;
 const DIFF_CELLS: u64 = 16_000_000;
 

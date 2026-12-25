@@ -314,10 +314,21 @@ fn root_names_are_unique_and_hold_no_offset() {
                 .filter(|name| tests.join("legacy-caps").join(name).is_dir())
                 .collect();
             fixtures.sort();
+            let mut without_receipt = 0;
             for fixture in &fixtures {
+                let published =
+                    fs::read_to_string(tests.join("legacy-caps").join(format!("{fixture}.mir")))
+                        .unwrap();
+                if published == snapshots::NO_RECEIPT {
+                    without_receipt += 1;
+                }
                 stage_fixture(&request, fixture);
                 assert_program_root_names(&request, fixture);
             }
+            assert_eq!(
+                without_receipt, 11,
+                "the programs whose snapshot file says no receipt"
+            );
             fs::write(
                 request.entry.clone(),
                 "\
@@ -327,15 +338,28 @@ expect ready();
 ",
             )
             .unwrap();
-            assert_program_root_names(&request, "equal-expectations");
+            for test_mode in [false, true] {
+                let request = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                analyze(request, |graph, report| {
+                    assert_unique_root_names("equal-expectations", graph, report);
+                });
+            }
         },
     );
 }
 
 fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
+    let published = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/m5/legacy-caps")
+            .join(format!("{fixture}.mir")),
+    )
+    .unwrap();
+    let no_receipt = published == snapshots::NO_RECEIPT;
     for test_mode in [false, true] {
-        let mode = if test_mode { "test" } else { "normal" };
-        let mut names: Vec<String> = Vec::new();
         let graph = loader::load_installed(InstalledRequest {
             test_mode,
             ..request.clone()
@@ -343,25 +367,39 @@ fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
         .unwrap();
         let typed = analyze_typed(&graph, AnalysisLimits::default())
             .expect_finished("the typed run finishes");
-        let Some(receipt) = typed.receipt() else {
-            continue;
-        };
-        let report = analyze_ownership(&receipt, AnalysisLimits::default())
-            .expect_finished("the ownership run finishes");
-        for root in report.roots().iter().chain(report.active_disposers()) {
-            let text = print_root(&graph, &report, root);
-            let heading = heading_of(&text).to_string();
-            let name = snapshots::root_name_of(&heading).to_string();
-            assert!(
-                !name.contains('@'),
-                "{fixture} {mode}: the name {name} holds an offset"
-            );
-            assert!(
-                !names.contains(&name),
-                "{fixture} {mode}: two roots print the same name {name}"
-            );
-            names.push(name);
+        match typed.receipt() {
+            None => assert!(
+                no_receipt,
+                "{fixture}: the program gave no receipt but its snapshot file holds roots"
+            ),
+            Some(receipt) => {
+                assert!(
+                    !no_receipt,
+                    "{fixture}: the snapshot file says no receipt but the program gave one"
+                );
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                assert_unique_root_names(fixture, &graph, &report);
+            }
         }
+    }
+}
+
+fn assert_unique_root_names(fixture: &str, graph: &loader::Graph, report: &GraphReport<'_>) {
+    let mut names: Vec<String> = Vec::new();
+    for root in report.roots().iter().chain(report.active_disposers()) {
+        let text = print_root(graph, report, root);
+        let heading = heading_of(&text).to_string();
+        let name = snapshots::root_name_of(&heading).to_string();
+        assert!(
+            !name.contains('@'),
+            "{fixture}: the name {name} holds an offset"
+        );
+        assert!(
+            !names.contains(&name),
+            "{fixture}: two roots print the same name {name}"
+        );
+        names.push(name);
     }
 }
 
@@ -588,13 +626,20 @@ fn two_implementations_of_one_family_are_told_apart_by_their_headers() {
 }
 
 fn print_installed(request: InstalledRequest) -> String {
-    let graph = loader::load_installed(request).unwrap();
-    let typed =
-        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
-    let receipt = typed.receipt().expect("the program gives a receipt");
-    let report = analyze_ownership(&receipt, AnalysisLimits::default())
-        .expect_finished("the ownership run finishes");
-    print_all_roots(&graph, &report)
+    let mut text = String::new();
+    analyze(request, |graph, report| {
+        text = print_all_roots(graph, report);
+    });
+    text
+}
+
+fn print_root_named(request: InstalledRequest, name: &str) -> String {
+    let mut text = String::new();
+    analyze(request, |graph, report| {
+        let root = root_named(graph, report, "main.rill", name);
+        text = print_root(graph, report, root);
+    });
+    text
 }
 
 #[test]
@@ -652,6 +697,9 @@ fn a_type_declaration_prints_with_its_module() {
                     "export type Item = { value: i32 };\n",
                 )
                 .unwrap();
+            }
+            let mut roots = [String::new(), String::new()];
+            for (index, module) in ["a", "b"].into_iter().enumerate() {
                 fs::write(
                     request.entry.clone(),
                     format!(
@@ -659,12 +707,14 @@ fn a_type_declaration_prints_with_its_module() {
                     ),
                 )
                 .unwrap();
-                let text = print_installed(request.clone());
-                assert!(
-                    text.contains(&format!("{module}.rill#Record:Item")),
-                    "the type prints with its module {module}.rill"
-                );
+                roots[index] = print_root_named(request.clone(), "pick");
             }
+            assert_ne!(
+                roots[0], roots[1],
+                "two programs that print alike at the base now differ"
+            );
+            assert!(roots[0].contains("a.rill#Record:Item"));
+            assert!(roots[1].contains("b.rill#Record:Item"));
         },
     );
 }
@@ -674,19 +724,24 @@ fn a_long_source_text_stays_one_whole_line() {
     installed(
         "mir_printer::a_long_source_text_stays_one_whole_line",
         |request| {
-            for tail in ["AAAA", "BBBB"] {
+            let mut texts = [String::new(), String::new()];
+            for (index, tail) in ["AAAA", "BBBB"].into_iter().enumerate() {
                 let literal = format!("{}{tail}", "a".repeat(120));
                 fs::write(
                     request.entry.clone(),
                     format!("import std::log;\nfunction loud(): void {{ log(&\"{literal}\"); }}\n"),
                 )
                 .unwrap();
-                let text = print_installed(request.clone());
+                texts[index] = print_installed(request.clone());
                 assert!(
-                    text.contains(&literal),
+                    texts[index].contains(&literal),
                     "the source text is not cut at {tail}"
                 );
             }
+            assert_ne!(
+                texts[0], texts[1],
+                "two programs that print alike at the base now differ"
+            );
         },
     );
 }
@@ -713,22 +768,35 @@ fn a_rejected_judgment_names_the_function_its_finding_is_in() {
 }
 
 #[test]
-fn a_rejected_root_without_mir_names_its_findings_or_what_rejects_it() {
+fn a_rejected_root_without_mir_prints_the_findings_in_it() {
     installed(
-        "mir_printer::a_rejected_root_without_mir_names_its_findings_or_what_rejects_it",
+        "mir_printer::a_rejected_root_without_mir_prints_the_findings_in_it",
         |request| {
             stage_fixture(&request, "competing");
             let text = print_installed(request.clone());
-            for heading in [
-                "main.rill#Function:joined SourceRejected\nfinding R0201 site=main.rill &mut numbers related=main.rill &numbers\n",
-                "main.rill#Function:joinedOrder SourceRejected\nrejected through main.rill#Function:joined\n",
-                "main.rill#Expectation:expect joinedOrder(); SourceRejected\nrejected through main.rill#Function:joinedOrder\n",
-            ] {
-                assert!(
-                    text.contains(heading),
-                    "the rejected root says why it is rejected: {heading}"
-                );
-            }
+            assert!(
+                text.contains("main.rill#Function:joined SourceRejected\nfinding R0201 site=main.rill &mut numbers related=main.rill &numbers\n"),
+                "the rejected root prints the findings in it"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_rejected_root_without_mir_names_what_rejects_it() {
+    installed(
+        "mir_printer::a_rejected_root_without_mir_names_what_rejects_it",
+        |request| {
+            stage_fixture(&request, "competing");
+            let text = print_installed(request.clone());
+            assert!(
+                text.contains("main.rill#Function:joinedOrder SourceRejected\nrejected through main.rill#Function:joined\n"),
+                "the rejected root names the dependency it is rejected through"
+            );
+            assert!(
+                text.contains("main.rill#Expectation:expect joinedOrder(); SourceRejected\nrejected through main.rill#Function:joinedOrder\n"),
+                "the expectation names the dependency it is rejected through"
+            );
         },
     );
 }
@@ -742,9 +810,17 @@ fn a_printer_test_cannot_pass_on_a_program_that_gives_no_receipt() {
             let analyzed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 analyze(request, |_graph, _report| {})
             }));
+            let Err(payload) = analyzed else {
+                panic!("the printer analyze passed a program that gave no receipt");
+            };
+            let message = payload
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| payload.downcast_ref::<&str>().copied())
+                .unwrap_or_default();
             assert!(
-                analyzed.is_err(),
-                "the printer analyze passed a program that gave no receipt"
+                message.contains("gave no receipt"),
+                "the analyze stopped for another reason: {message}"
             );
         },
     );

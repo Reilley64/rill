@@ -2,7 +2,6 @@ use super::*;
 use compiler::analysis::ownership::{GraphReport, analyze_ownership, print_finding, print_root};
 
 const BLESS: &str = "RILL_BLESS_MIR";
-const NO_RECEIPT: &str = "no MIR: typing did not finish clean\n";
 
 #[test]
 fn emitted_mir_matches_snapshot_files() {
@@ -42,7 +41,7 @@ fn emitted_mir_matches_snapshot_files() {
                     let typed = analyze_typed(&graph, AnalysisLimits::default())
                         .expect_finished("the typed run finishes");
                     *mode = match typed.receipt() {
-                        None => NO_RECEIPT.to_string(),
+                        None => snapshots::NO_RECEIPT.to_string(),
                         Some(receipt) => {
                             let report = analyze_ownership(&receipt, AnalysisLimits::default())
                                 .expect_finished("the ownership run finishes");
