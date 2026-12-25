@@ -451,7 +451,6 @@ struct Sibling {
     source: &'static str,
     root: &'static str,
     blocked: &'static str,
-    old_targeted: Option<Triple>,
 }
 
 const SIBLINGS: [Sibling; 9] = [
@@ -465,7 +464,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"guard let value = make(true) else { return; }"#,
-        old_targeted: None,
     },
     Sibling {
         name: "a break failure block",
@@ -479,7 +477,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"guard let value = make(true) else { break; }"#,
-        old_targeted: None,
     },
     Sibling {
         name: "a continue failure block",
@@ -493,7 +490,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"guard let value = make(true) else { continue; }"#,
-        old_targeted: Some((1898, 24, 4)),
     },
     Sibling {
         name: "an error binding",
@@ -506,7 +502,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"guard let value = make(true) else (failure) { panic("no"); }"#,
-        old_targeted: None,
     },
     Sibling {
         name: "a Result<string, i32>",
@@ -519,7 +514,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"Result.Ok("a")"#,
-        old_targeted: Some((1934, 22, 2)),
     },
     Sibling {
         name: "a Result<string, string>",
@@ -532,7 +526,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"Result.Ok("a")"#,
-        old_targeted: Some((1934, 22, 2)),
     },
     Sibling {
         name: "a Result<i32, string>",
@@ -545,7 +538,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"Result.Ok(1i32)"#,
-        old_targeted: Some((1934, 22, 2)),
     },
     Sibling {
         name: "a Result<List<string>, i32>",
@@ -558,7 +550,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"guard let value = make(true) else { panic("no"); }"#,
-        old_targeted: None,
     },
     Sibling {
         name: "a user error type",
@@ -572,7 +563,6 @@ function run(): void {
 "#,
         root: "run",
         blocked: r#"Result.Ok(true)"#,
-        old_targeted: Some((1936, 23, 2)),
     },
 ];
 
@@ -606,30 +596,21 @@ fn result_guard_siblings_that_stay_unsupported_keep_their_blockers() {
                 sibling.name
             );
             assert!(blocked.mir().is_none(), "{}", sibling.name);
-            if let Some((work, entries, max_depth)) = sibling.old_targeted {
-                let module = graph
-                    .modules()
-                    .iter()
-                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
-                    .unwrap();
-                let declaration = module
-                    .declarations
-                    .iter()
-                    .find(|d| d.name.as_deref() == Some(sibling.root))
-                    .unwrap();
-                let owner = BodyOwner::Declaration(&declaration.id);
-                let old = AnalysisLimits {
-                    max_work: work,
-                    max_entries: entries,
-                    max_depth,
-                };
-                let old = lower_root(receipt, module, owner, old).unwrap();
-                crate::limit::assert_body_limit(&old);
-                let targeted = lower_root(receipt, module, owner, AnalysisLimits::default())
-                    .unwrap()
-                    .expect_finished("the root lowering finishes");
-                assert!(targeted.mir().is_none(), "{}", sibling.name);
-            }
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                .unwrap();
+            let declaration = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some(sibling.root))
+                .unwrap();
+            let owner = BodyOwner::Declaration(&declaration.id);
+            let targeted = lower_root(receipt, module, owner, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
+            assert!(targeted.mir().is_none(), "{}", sibling.name);
         },
     );
 }
